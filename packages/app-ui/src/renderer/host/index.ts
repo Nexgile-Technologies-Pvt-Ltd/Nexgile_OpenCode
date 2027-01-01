@@ -19,7 +19,7 @@ import type { HostDictation } from '../dictation/source'
 import { callNeeds, mayUseChannel, missingRights } from '@nexgile/shared/protocol/cloud-rights'
 import { setHostFilesPlatform } from '../lib/platform'
 
-export type { AppHost, CrashReporter, FilesPlatform, FileUpload, FileUploadProblem, FileUploadRoom, FileUploadsState, HostAnswerHandoff, HostBrowserSignIns, HostCapabilities, HostCapabilityFlag, HostComputer, HostComputerEditor, HostDatabases, HostEditorPlace, HostFeatureFlags, HostFeatureKey, HostFileUploads, HostKind, HostLogger, HostMethodName, HostOrganisation, HostOwnStart, HostOwnUse, HostPreviews, HostPublishing, HostPreviewsProps, HostPullRequestReviewProps, HostRules, HostSourceSignIns, HostTaskRun, HostTaskStarts, HostThreadMachines, HostWebEditor, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
+export type { AppHost, CrashReporter, FilesPlatform, FileUpload, FileUploadProblem, FileUploadRoom, FileUploadsState, HostAnswerHandoff, HostBrowserSignIns, HostCapabilities, HostCapabilityFlag, HostComputer, HostComputerEditor, HostDatabases, HostEditorPlace, HostFeatureFlags, HostFeatureKey, HostFileUploads, HostKind, HostLogger, HostMethodName, HostOrganisation, HostOwnStart, HostOwnUse, HostPreviews, HostPublishing, HostPreviewsProps, HostPullRequestReviewProps, HostRules, HostSourceSignIns, HostTalk, HostTaskRun, HostTaskStarts, HostThreadMachines, HostWebEditor, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
 
 let installed: AppHost | null = null
 

@@ -1,0 +1,14 @@
+{
+  "$comment": "Build-time values of the web app for installations of one customer (CTL-10, docs/cloud/single-customer.md#the-web-app): one build for all of them, with names that lead nowhere (RFC 2606). infra/single-customer/names.ts puts the names of an installation in their place, in a bucket of files or in the front door of one machine. Public: every value ends up in the bundle, so never a secret, and never the name of a customer. What belongs to Nexgile stays empty: no error reports, no status page, no support address.",
+  "NEXGILE_FRAMES_APP_ORIGINS": "https://app.installation.invalid",
+  "NEXGILE_WEB_PUBLIC_ACCOUNT_SIGNUP_URL": "",
+  "NEXGILE_WEB_PUBLIC_ACCOUNT_URL": "",
+  "NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS": "",
+  "NEXGILE_WEB_PUBLIC_FEEDBACK_URL": "",
+  "NEXGILE_WEB_PUBLIC_FRAMES_ORIGIN": "https://frames.installation-frames.invalid",
+  "NEXGILE_WEB_PUBLIC_OBJECT_STORAGE_ORIGIN": "https://storage.installation.invalid",
+  "NEXGILE_WEB_PUBLIC_PREVIEWS_ADDRESS": "",
+  "NEXGILE_WEB_PUBLIC_SENTRY_DSN": "",
+  "NEXGILE_WEB_PUBLIC_STATUS_URL": "",
+  "NEXGILE_WEB_PUBLIC_SUPPORT_EMAIL": ""
+}

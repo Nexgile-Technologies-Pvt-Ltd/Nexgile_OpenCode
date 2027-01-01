@@ -20,6 +20,10 @@ describe('what the graph is told', () => {
     expect(entries.map(({ id }) => id)).toEqual(['order', 'turnover'])
     expect(JSON.stringify(entries)).not.toMatch(/net_value|What we sold/)
   })
+  test('that somebody wants an entry out is said only of one that counts', () => {
+    const entries = graphEntriesOf([seen('word', 'a', {}, { leaving: true }), seen('word', 'b', {}, { leaving: false }), seen('word', 'c', {}, { leaving: true, state: 'draft' })])
+    expect(entries.map(({ id, leaving }) => [id, leaving])).toEqual([['a', true], ['b', undefined], ['c', undefined]])
+  })
   test('the area is the one of the entry and not the one that its text names, and long texts are cut', () => {
     const [one, two] = graphEntriesOf([seen('word', 'a', { area: 'Somewhere else' }, { area: 'Sales' }), seen('word', 'b', { area: 'Somewhere else' }, { title: 'x'.repeat(2_000) })])
     expect([one?.area, two?.area, two?.title.length]).toEqual(['Sales', undefined, 300])

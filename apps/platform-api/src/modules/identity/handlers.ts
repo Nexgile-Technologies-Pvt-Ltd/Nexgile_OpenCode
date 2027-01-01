@@ -307,6 +307,7 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
           productFlags,
           ...(languages && { languages }),
           currentOrgId,
+          ...(config.singleOrg && { isSingleOrg: true as const }),
           ...(me.emailVerified && me.email && config.operators.includes(me.email.toLowerCase()) && { operates: true as const }),
         }
       },

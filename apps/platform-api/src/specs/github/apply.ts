@@ -35,7 +35,7 @@ import { tellTogether } from '../../notifications/together.ts'
 import { readOnlyRow } from '../authz.ts'
 import { isExportBranch } from '../repo-sync/store.ts'
 import { notifyTakenBack } from '../work-items/notify.ts'
-import { keyOf, type WorkItemRow } from '../work-items/records.ts'
+import { keyOf, lockItems, type WorkItemRow } from '../work-items/records.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import type { FollowedRequest } from '../repo-sync/followed-request.ts'
 import { pullRequestName } from '../repo-sync/host-pages.ts'
@@ -218,7 +218,16 @@ export async function applyPullRequest(tx: OrgTx, c: WorkItemsContext, repo: Syn
   const projects = await connectedProjects(tx, repo.id)
   const out: ApplyResult = { result: 'applied', linked: [], moved: [], leftOut: [], refreshed: 0, overLimit: [], projects: [] }
   if (projects.length === 0) return { ...out, result: 'not_connected' }
-  const links = await linksOf(tx, repo, number, projects.map((p) => p.projectId))
+  const findLinks = () => linksOf(tx, repo, number, projects.map((p) => p.projectId))
+  let links = await findLinks()
+  // The items before their links, and all at once: somebody who deletes one of them, or takes this pull request off it, has the item and then asks
+  // for the link. What they did while this waited is read again.
+  const lockAll = async (named: readonly MentionedItem[]) => {
+    const ids = [...links.filter((l) => l.unlinkedAt === null).map((l) => l.itemId), ...named.map((item) => item.id)]
+    if (ids.length === 0) return
+    await lockItems(tx, ids)
+    links = await findLinks()
+  }
   const at = opts.at.toISOString()
   const ref: PullRequestRefData | null = pr ? pullRequestRef(repo, pr) : null
   const source = sourceOf(repo, number)
@@ -233,6 +242,7 @@ export async function applyPullRequest(tx: OrgTx, c: WorkItemsContext, repo: Syn
     const { items: mentioned, overLimit, claimed, inPassing } = await mentionedItems(tx, mentionedKeys(exported ? { ...pr, body: null } : pr), projects)
     out.overLimit = overLimit
     const items = exported ? mentioned : await withTakenBack(tx, repo, pr, mentioned, projects)
+    await lockAll(items)
     for (const item of items) {
       named.add(item.id)
       takesBack.set(item.id, item.takesBack)
@@ -258,7 +268,7 @@ export async function applyPullRequest(tx: OrgTx, c: WorkItemsContext, repo: Syn
       out.linked.push(item.key)
       links.push({ id: link.id, itemId: item.id, projectId: item.projectId, ref: own, origin: 'mention', unlinkedAt: null })
     }
-  }
+  } else await lockAll([])
 
   // 3. each active link's ref
   const active = links.filter((l) => l.unlinkedAt === null)

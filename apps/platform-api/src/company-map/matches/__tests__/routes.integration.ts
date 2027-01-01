@@ -3,45 +3,17 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { createJobQueue } from '@nexgile/db'
 import { CompanyMapDecided, CompanyMapTried, MAP_MATCH_ROUTES, MapMatch, MapMatchPairs } from '@nexgile/platform-client'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
-import type { AppDeps } from '../../../http/deps.ts'
 import { type JobContext, JobRegistry } from '../../../jobs/registry.ts'
-import { companyMapHandlers } from '../../routes.ts'
-import { ITSELF, takeInCowork } from '../../sources/changes.ts'
-import { COMPANY_MAP_FLAG, sourcesEnv } from '../../sources/env.ts'
-import { matchEnv } from '../env.ts'
-import { matchHandlers } from '../handlers.ts'
 import { registerMatchJobs } from '../jobs.ts'
-import { MATCH_DUE_JOB, MATCH_JOB, type MatchEnv } from '../work.ts'
-import { type ListsWorld, listsWorld, matchEntry, objectEntry } from './lists-world.ts'
+import { MATCH_DUE_JOB, MATCH_JOB } from '../work.ts'
+import { matchEntry, objectEntry } from './lists-world.ts'
+import { type MatchWorld, matchWorld, said } from './match-world.ts'
 
 const ENTRY = 'clients'
-let w: ListsWorld
-let deps: AppDeps
-let env: MatchEnv
+let w: MatchWorld
 const registry = new JobRegistry()
-
-const flag = async (isOn: boolean) => {
-  await w.x.w.t.admin`
-    insert into feature_flags (key, rules, updated_at, updated_by) values (${COMPANY_MAP_FLAG}, ${{ enabled: isOn, percent: 100 }}::jsonb, now(), 'test')
-    on conflict (key) do update set rules = excluded.rules, updated_at = now()`
-  // a read that is under way began before this change, and the first call only waits for it
-  await w.x.w.deps.flags.refresh()
-  await w.x.w.deps.flags.refresh()
-}
-const map = (rest: string) => `/api/v1/orgs/${w.x.A}/company-map${rest}`
-const call = (who: Person, method: string, rest: string, body?: unknown) => w.x.api.call(who, method, map(rest), body)
-const ok = async (answer: ReturnType<typeof call>, status = 200): Promise<unknown> => {
-  const { status: got, text, body } = await answer
-  expect([got, text.slice(0, 500)]).toEqual([status, expect.any(String)])
-  return body
-}
-/** What a program of the map keeps to itself is not sent by a person. */
-const said = ({ state: _state, ...content }: Record<string, unknown>) => content
-const write = async (kind: string, content: Record<string, unknown>) => CompanyMapDecided.parse(await ok(call(w.x.P.editor, 'POST', '/entries', { kind, content: said(content) }), 201)).entry
-async function approve(key: string): Promise<CompanyMapDecided['entry']> {
-  const now = (await ok(call(w.x.P.admin, 'GET', `/entries/${key}`))) as { digest: string; revision: number }
-  return CompanyMapDecided.parse(await ok(call(w.x.P.admin, 'POST', `/entries/${key}`, { decision: 'approve', seen: now.digest, revision: now.revision }))).entry
-}
+const call: MatchWorld['call'] = (...given) => w.call(...given)
+const ok: MatchWorld['ok'] = (...given) => w.ok(...given)
 const match = async (who: Person = w.x.P.editor) => MapMatch.parse(await ok(call(who, 'GET', `/matches/${ENTRY}`)))
 /** The jobs that wait, as a worker of the service does them. */
 async function work(): Promise<number> {
@@ -54,14 +26,8 @@ const run = (kind: string, orgId: string | null, payload: Record<string, unknown
 } as JobContext)
 
 beforeAll(async () => {
-  w = await listsWorld({ seed: 41, left: 90, right: 80, both: 60 }, (given, data) => {
-    deps = given
-    env = { ...matchEnv(given), ...data }
-    return { ...companyMapHandlers(given), ...matchHandlers(given, env) }
-  })
-  registerMatchJobs(registry, () => env)
-  await flag(true)
-  await w.x.w.t.db.withOrg(w.x.A, (tx) => takeInCowork(sourcesEnv(deps), tx, ITSELF), { name: 'test' })
+  w = await matchWorld({ seed: 41, left: 90, right: 80, both: 60 })
+  registerMatchJobs(registry, () => w.env)
 }, 120_000)
 afterAll(() => w?.close(), 60_000)
 beforeEach(() => { w.x.w.clock.now += 120_000 })
@@ -77,11 +43,13 @@ describe('a match of the map, over its routes', () => {
     // an object that closes a field: the match cannot be approved, and says which field of which list it is
     const closed = objectEntry('client', 'sales.clients', 'support')
     ;(closed.fields as Record<string, { agents_may?: unknown }>).f_phone!.agents_may = 'never'
-    const client = await write('object', closed)
-    await write('object', objectEntry('customer', 'sales.customers_of_crm', 'crm'))
-    const draft = await write('match', matchEntry())
+    const client = await w.write('object', closed)
+    await w.write('object', objectEntry('customer', 'sales.customers_of_crm', 'crm'))
+    const draft = await w.write('match', matchEntry())
     expect(draft).toMatchObject({ kind: 'match', risk: 'middle', blocks: expect.arrayContaining(['not_complete']) })
     expect(draft.problems).toEqual([{ path: ['compare', expect.any(String), 'from'], message: '"Client of Support" does not say that lists may be joined by "f_phone". Add "join" to what agents may do with it.' }])
+    // the list and its filter name the sources of both lists
+    expect(draft.sources).toEqual(['database support', 'database crm'])
     expect(draft.names.map(({ kind, id, title }) => [kind, id, title])).toEqual([['object', 'client', 'Client of Support'], ['object', 'customer', 'Customer']])
     const refused = await call(editor, 'POST', `/matches/${ENTRY}/runs`, {})
     expect([refused.status, refused.body.error.details.reason, refused.body.error.details.why]).toEqual([409, 'no_match', 'closed_field'])
@@ -97,7 +65,7 @@ describe('a match of the map, over its routes', () => {
     expect(done!.numbers!.same).toBeGreaterThan(40)
     expect((await call(admin, 'PUT', `/matches/${ENTRY}/kept`, { keep: true })).body.error.details.reason).toBe('not_approved')
 
-    for (const key of ['object/client', 'object/customer', `match/${ENTRY}`]) await approve(key)
+    for (const key of ['object/client', 'object/customer', `match/${ENTRY}`]) await w.approve(key)
     const kept = MapMatch.parse(await ok(call(admin, 'PUT', `/matches/${ENTRY}/kept`, { keep: true })))
     expect(kept).toMatchObject({ counts: true, kept: { person: { id: admin.userId }, paused: null }, may: { run: true, keep: true } })
     expect(await work()).toBe(1)
@@ -146,7 +114,7 @@ describe('a match of the map, over its routes', () => {
 
   test('with the switch off there is no route and no job, and what was kept is there when it is on again', async () => {
     const before = await match()
-    await flag(false)
+    await w.flag(false)
     for (const { method, path } of Object.values(MAP_MATCH_ROUTES)) {
       const answer = await w.x.api.call(w.x.P.admin, method, path.replace(':orgId', w.x.A).replace(':entryId', ENTRY), method === 'GET' ? undefined : path.endsWith('/stop') ? { run: Bun.randomUUIDv7() } : path.endsWith('/kept') ? { keep: false } : {})
       expect([path, answer.status, answer.body.error.code]).toEqual([path, 403, 'feature_disabled'])
@@ -154,17 +122,28 @@ describe('a match of the map, over its routes', () => {
     w.x.w.clock.now = new Date(before.kept!.nextAt!).getTime() + 1_000
     await run(MATCH_DUE_JOB, null, {})
     expect(await work()).toBe(0)
-    await flag(true)
+    await w.flag(true)
     expect((await match()).kept).toEqual(before.kept)
   }, 30_000)
 
-  test('taken out of the map it is there for nobody, and its pairs go', async () => {
+  test('taken out of the map it is there for nobody, and its pairs go without waiting for the night', async () => {
     const { admin } = w.x.P
+    const kept = async () => (await w.x.w.t.admin`select (select count(*)::int from company_match_pairs) as pairs, (select count(*)::int from company_match_keeps where matched_at is not null) as kept, (select min(next_at) from company_match_keeps) as next`)[0] as { pairs: number; kept: number; next: Date | null }
+    // this night is over, and the next one is far away
+    await run(MATCH_DUE_JOB, null, {})
+    await work()
+    const before = await kept()
+    expect([before.pairs > 0, before.kept, before.next!.getTime() > w.x.w.clock.now + 3_600_000]).toEqual([true, 1, true])
+    await run(MATCH_DUE_JOB, null, {})
+    expect(await work()).toBe(0)
     const now = (await ok(call(admin, 'GET', `/entries/match/${ENTRY}`))) as CompanyMapDecided['entry']
     await ok(call(admin, 'POST', `/entries/match/${ENTRY}`, { decision: 'take_out', revision: now.revision, note: 'Both have a number now.' }))
     expect((await call(admin, 'GET', `/matches/${ENTRY}`)).status).toBe(404)
     await run(MATCH_DUE_JOB, null, {})
-    await work()
-    expect((await w.x.w.t.admin`select (select count(*)::int from company_match_pairs) as pairs, (select count(*)::int from company_match_keeps where matched_at is not null) as kept`)[0]).toEqual({ pairs: 0, kept: 0 })
+    expect(await work()).toBe(1)
+    expect(await kept()).toEqual({ pairs: 0, kept: 0, next: null })
+    // and nobody begins with it again a minute later
+    await run(MATCH_DUE_JOB, null, {})
+    expect(await work()).toBe(0)
   }, 30_000)
 })

@@ -17,7 +17,7 @@ import { whyNoAnswer } from '../../data-connections/answers.ts'
 import { ask, estimate } from '../../data-connections/ask.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
 import { seesWhole } from '../../data-connections/rows-of-person.ts'
-import { WRITING } from '../../data-connections/statement/systems.ts'
+import { ofApps, WRITING } from '../../data-connections/statement/systems.ts'
 import * as store from '../../data-connections/store.ts'
 import { ApiError } from '../../http/errors.ts'
 import { NoMatch } from './why.ts'
@@ -43,6 +43,8 @@ export interface ListOf {
 }
 export interface OpenList {
   list: ListOf
+  /** What people call its connection. */
+  source: string
   system: store.ConnectionRow['system']
   /** Rows that the connection gives in one answer. */
   portion: number
@@ -77,7 +79,7 @@ const MOST_LETTERS = 1_000
 const SEVERAL: ReadonlySet<Field> = new Set(['phone', 'mail'])
 
 /** The table that the map means. Of two with its name, the one in the schema where the connection is at home. */
-async function tableOf(tx: OrgTx, row: store.ConnectionRow, { table }: Pick<ListOf, 'table'>) {
+export async function tableOf(tx: OrgTx, row: store.ConnectionRow, { table }: Pick<ListOf, 'table'>) {
   const tables = await store.tablesCalled(tx, row.id, table, 2, { orNotSet: true })
   return (tables.length === 2 ? tables.find(({ schema }) => schema === row.cataloguePlace?.schema) : tables[0]) ?? null
 }
@@ -121,7 +123,7 @@ export async function openList(env: DataEnv, reader: Reader, list: ListOf): Prom
   }))
   const changed = list.changed === null ? null : column(list.changed)
   return {
-    list, system: row.system, portion: row.limits.rows, dayBytes: row.limits.personDayBytes, from: `${quoted(table.schema)}.${quoted(table.name)}`, keys, columns, places,
+    list, source: row.name, system: row.system, portion: row.limits.rows, dayBytes: row.limits.personDayBytes, from: `${quoted(table.schema)}.${quoted(table.name)}`, keys, columns, places,
     changed: changed && { column: quoted(changed.name), type: changed.type },
   }
 }
@@ -131,7 +133,7 @@ export async function openList(env: DataEnv, reader: Reader, list: ListOf): Prom
 const AGAIN_SMALLER: ReadonlySet<DataReason> = new Set(['too_large'])
 
 /** Null: the answer was too large. */
-async function askFor(env: DataEnv, reader: Reader, { list }: OpenList, what: string, statement: string, signal: AbortSignal): Promise<Array<Array<string | null>> | null> {
+async function askFor(env: DataEnv, reader: Reader, { list, source }: OpenList, what: string, statement: string, signal: AbortSignal): Promise<Array<Array<string | null>> | null> {
   const title = `Match: ${list.title.slice(0, DATA_LIMITS.titleChars - what.length - 10)}, ${what}`
   let asked
   try {
@@ -145,7 +147,7 @@ async function askFor(env: DataEnv, reader: Reader, { list }: OpenList, what: st
   signal.throwIfAborted()
   if (question.reason !== null && AGAIN_SMALLER.has(question.reason)) return null
   const said = question.message ?? 'The question was asked, and its answer was lost on the way.'
-  throw new NoMatch(question.reason === null || whyNoAnswer(question.reason) === 'away' ? 'away' : 'not_asked', { list: list.title, said })
+  throw new NoMatch(question.reason === null || whyNoAnswer(question.reason) === 'away' ? 'away' : 'not_asked', { list: list.title, source, said })
 }
 
 const ZONED = /with time zone|^timestamptz|_(?:tz|ltz)\b|^datetimeoffset/i
@@ -161,15 +163,15 @@ export function timeIn({ system }: Pick<OpenList, 'system'>, type: string, at: s
   // BigQuery and Databricks call a time with its zone "timestamp", the others one without
   const isZoned = ZONED.test(type) || ((system === 'bigquery' || system === 'databricks') && /^timestamp$/i.test(type))
   const offset = zone === undefined || /^(?:z|utc)$/i.test(zone) ? '+00:00' : /^[+-]\d\d$/.test(zone) ? `${zone}:00` : zone.includes(':') ? zone : `${zone.slice(0, 3)}:${zone.slice(3)}`
-  if (isZoned) return `cast(${text(system === 'sqlserver' ? `${local} ${offset}` : `${local}${offset}`)} as ${{ postgresql: 'timestamptz', redshift: 'timestamptz', snowflake: 'timestamp_tz', bigquery: 'timestamp', databricks: 'timestamp', sqlserver: 'datetimeoffset' }[system]})`
-  return `cast(${text(local)} as ${{ postgresql: 'timestamp', redshift: 'timestamp', snowflake: 'timestamp_ntz', bigquery: 'datetime', databricks: 'timestamp_ntz', sqlserver: 'datetime2' }[system]})`
+  if (isZoned) return `cast(${text(system === 'sqlserver' ? `${local} ${offset}` : `${local}${offset}`)} as ${{ postgresql: 'timestamptz', redshift: 'timestamptz', snowflake: 'timestamp_tz', bigquery: 'timestamp', databricks: 'timestamp', sqlserver: 'datetimeoffset', ...ofApps('timestamptz') }[system]})`
+  return `cast(${text(local)} as ${{ postgresql: 'timestamp', redshift: 'timestamp', snowflake: 'timestamp_ntz', bigquery: 'datetime', databricks: 'timestamp_ntz', sqlserver: 'datetime2', ...ofApps('timestamp') }[system]})`
 }
 
 const counted = (said: string | null | undefined): number | null => (said !== null && said !== undefined && /^\d+(?:\.0+)?$/.test(said) ? Number(said) : null)
 
 /** How many records there are, and how many have changed since `since`. Asked before anything else, and before the records are read: what changes meanwhile is new the next time. */
 export async function stateOf(env: DataEnv, reader: Reader, open: OpenList, signal: AbortSignal): Promise<ListState> {
-  const broken = () => new NoMatch('not_asked', { list: open.list.title, said: 'The database did not say how many records there are.' })
+  const broken = () => new NoMatch('not_asked', { list: open.list.title, source: open.source, said: 'The database did not say how many records there are.' })
   const all = await askFor(env, reader, open, 'how many', `select count(*) as n${open.changed ? `, max(${open.changed.column}) as newest` : ''} from ${open.from}`, signal)
   const rows = counted(all?.[0]?.[0])
   if (rows === null) throw broken()
@@ -259,7 +261,7 @@ async function readOnce(env: DataEnv, reader: Reader, open: OpenList, into: Rows
     const again = last !== null && portion > 1 ? 1 : 0
     const rows = await askFor(env, reader, open, `records from ${read - again + 1}`, portionOf(open, read - again, portion, since), signal)
     if (rows === null) {
-      if (portion <= SMALLEST_PORTION) throw new NoMatch('not_asked', { list: open.list.title, said: 'Its records are too long to be read.' })
+      if (portion <= SMALLEST_PORTION) throw new NoMatch('not_asked', { list: open.list.title, source: open.source, said: 'Its records are too long to be read.' })
       portion = Math.max(SMALLEST_PORTION, Math.floor(portion / 2))
       continue
     }

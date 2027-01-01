@@ -892,7 +892,7 @@ function foundInMemory({ t }: Words, { found, only_words: why }: EventOf<'memory
   if (!found) return null
   const count = found.words + found.both
   if (why === undefined) return t('runs.memory.found', { meaning: found.meaning + found.both, words: count })
-  return t('runs.memory.onlyWords', { words: count, why: t(`runs.memory.why.${why === 'no_model' || why === 'not_ready' || why === 'kept' || why === 'only_codes' || why === 'service_away' ? why : 'away'}`) })
+  return t('runs.memory.onlyWords', { words: count, why: t(`runs.memory.why.${why === 'no_model' || why === 'not_ready' || why === 'stopped' || why === 'kept' || why === 'only_codes' || why === 'service_away' ? why : 'away'}`) })
 }
 
 const PROPOSED_AS = { waits: 'runs.proposed.waits', kept: 'runs.proposed.kept', known: 'runs.proposed.known', waited: 'runs.proposed.waited', try: 'runs.proposed.try' } as const satisfies Record<Exclude<EventOf<'memory.proposed'>['facts'][number]['as'], 'left_out'>, TextKey>

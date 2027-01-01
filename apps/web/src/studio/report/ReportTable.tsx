@@ -10,6 +10,7 @@ import { ShellLink } from '../../shell/ShellLink'
 import { FIELD, LABEL } from '../release/parts'
 import { MoreButton } from '../changes/parts'
 import { daysWords, groupedWords, linesWith } from './words'
+import { useFindInAddress } from '../find-in-address'
 
 /** Before somebody asks for the others. */
 const FIRST_LINES = 25
@@ -56,7 +57,7 @@ export function ReportTable<By extends string, Column extends string, Key, Sums>
   const { nameOf, isUsed, byWords, columnWords } = kind
   const { then, total, beside } = report
   const grouped = groupedWords(t, report, byWords)
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useFindInAddress('row')
   const looked = useDeferredValue(search)
   const [most, setMost] = useState(FIRST_LINES)
   const [changed, setChanged] = useState<ReadonlyMap<string, boolean>>(new Map())

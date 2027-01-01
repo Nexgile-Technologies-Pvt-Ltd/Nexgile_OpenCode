@@ -18,8 +18,11 @@ export interface MapTab {
 }
 
 export const MAP_TABS: readonly MapTab[] = [
-  { id: 'graph', label: 'companyMap.tabs.graph', page: lazy(() => import('./graph/GraphPage')) },
+  { id: 'graph', label: 'companyMap.tabs.graph', page: lazy(() => import('./graph/GraphPage')), hasButton: true },
   { id: 'entries', label: 'companyMap.tabs.entries', page: lazy(() => import('./EntriesPage')) },
   { id: 'sources', label: 'companyMap.tabs.sources', page: lazy(() => import('./sources/SourcesPage')), hasButton: true },
   { id: 'ask', label: 'companyMap.tabs.ask', page: lazy(() => import('./ask/AskPage')) },
+  { id: 'drafts', label: 'companyMap.tabs.drafts', page: lazy(() => import('./drafts/DraftsPage')) },
+  { id: 'versions', label: 'companyMap.tabs.versions', page: lazy(() => import('./versions/VersionsPage')) },
+  { id: 'quality', label: 'companyMap.tabs.quality', page: lazy(() => import('./quality/QualityPage')), hasButton: true },
 ]

@@ -12,6 +12,7 @@ import { whyWords } from './fit-words'
 import { readFile } from './JudgeFacts'
 import { BADGE, Card, Chips, FIELD, Segments, Switch } from './parts'
 import { agreesWords, looksWords } from './words'
+import { useChoiceInAddress, useFindInAddress } from '../find-in-address'
 
 export type JudgePlace = { judge: string } | { file: string }
 
@@ -71,7 +72,7 @@ const plain = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').to
 export function JudgeList({ heading, orgName, library, ofProject, proposal, files, isProject, onTab, open, hrefOf, onMove, mayEdit, busy, onSwitch, hasPrograms }: JudgeListProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useFindInAddress('find')
   const wanted = useDeferredValue(plain(search.trim()))
   const lines = useMemo((): Line[] => {
     const notesOf = (has: StudioProjectJudge): string[] => [
@@ -112,7 +113,7 @@ export function JudgeList({ heading, orgName, library, ofProject, proposal, file
     })
   }, [t, library, ofProject, proposal, files, isProject, orgName])
   // every word that somebody typed, in any order
-  const [chosen, setGroup] = useState<Group>('all')
+  const [chosen, setGroup] = useChoiceInAddress<Group>('kind', JUDGE_GROUPS, 'all')
   const hasMany = lines.length > FEW
   const group = hasMany ? chosen : 'all'
   const found = useMemo(() => {

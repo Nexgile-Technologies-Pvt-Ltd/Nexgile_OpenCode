@@ -26,7 +26,7 @@ import {
   type FeatureComparison,
 } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
-import { syncFeatureRules } from '../feature-rules.ts'
+import { syncRulesOf } from '../feature-rules.ts'
 import { limitReached, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { mayChange, readableSystems, readerOf, requireChange, requireSystems, type SystemOf } from './access.ts'
 import { readLook, startLook } from './look.ts'
@@ -182,7 +182,7 @@ export async function openComparison(tx: OrgTx, userId: string, id: string, opts
 
 /** The rules of its features by their document, each document read up to its text. */
 export async function rulesOf(tx: OrgTx, members: readonly store.MemberRow[], at: Date): Promise<Map<string, store.RuleRow[]>> {
-  for (const m of members) await syncFeatureRules(tx, m.id, at)
+  await syncRulesOf(tx, members.map((m) => m.id), at)
   return Map.groupBy(await store.rulesIn(tx, members.map((m) => m.id)), (r) => r.documentId)
 }
 
@@ -248,6 +248,8 @@ export async function removeFeature(tx: OrgTx, ctx: SpecsContext, actor: SpecsCh
   const id = documentId.toLowerCase()
   const rest = open.members.filter((m) => m.id !== id)
   if (rest.length < open.members.length && new Set(rest.map((m) => m.projectId)).size < 2) throw refused('needs_two', 'A comparison needs features of two systems. Delete the comparison instead.')
+  // the pages before the table, as whoever writes in one of them has them: the answer below reads the rules of those that stay
+  await rulesOf(tx, rest, new Date(ctx.now()))
   if (!(await store.takeOut(tx, comparisonId, id, new Date(ctx.now())))) throw new ApiError('not_found')
   await said(tx, ctx, actor, comparisonId, 'feature_removed', { features: 1 })
   return openComparison(tx, actor.userId, comparisonId)

@@ -20,7 +20,7 @@ import { rulesOfNow, wordingKey } from '../rule-certainty.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import { documentAgainst, pointsLikeThis, type LikePoint } from './alike.ts'
 import { decidePoint, pointDetail, type OpenPointsEnv } from './service.ts'
-import { pointsFor, readPoint, sideRowsOf, type OpenPointRow } from './store.ts'
+import { holdPages, pointsFor, readPoint, sideRowsOf, type OpenPointRow } from './store.ts'
 
 const cut = (text: string, max: number) => Array.from(text).slice(0, max).join('')
 
@@ -29,8 +29,9 @@ const changed = (points: readonly number[]) =>
 
 /** The points that one press decides, held in one order whoever presses where: two people who decide two of them wait for each other. */
 export async function holdPoints(tx: OrgTx, projectId: string, numbers: readonly number[]): Promise<void> {
+  await holdPages(tx, projectId, { points: numbers })
   await tx.named('specs.open_points.hold')`
-    select id from open_points where org_id = ${tx.orgId} and project_id = ${projectId} and number = any(array(select n::int from jsonb_array_elements_text(${[...new Set(numbers)]}::jsonb) n)) order by number for update`
+    select id from open_points where org_id = ${tx.orgId} and project_id = ${projectId} and number = any(array(select n::int from jsonb_array_elements_text(${[...new Set(numbers)]}::jsonb) n)) order by number for no key update`
 }
 
 /** The other points about a sentence of this one that the person may read: to be asked before it is decided. */

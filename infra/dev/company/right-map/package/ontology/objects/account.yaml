@@ -5,14 +5,14 @@ table: crm.accounts
 key: [account_no]
 fields:
   account_no: { type: string, title: Account number, description: "Such as C-004711.", agents_may: [show, join] }
-  name: { type: string, title: Name, agents_may: [show, group] }
-  city: { type: string, title: Town, agents_may: [show, group] }
-  postal_code: { type: string, title: Postal code, agents_may: [show, group] }
-  street: { type: string, title: Street, agents_may: [show] }
-  country: { type: string, nullable: true, title: Country, description: "Two letters. The ERP is right when the two differ.", agents_may: [show, group] }
+  name: { type: string, title: Name, agents_may: [show, group, join] }
+  city: { type: string, title: Town, agents_may: [show, group, join] }
+  postal_code: { type: string, title: Postal code, agents_may: [show, group, join] }
+  street: { type: string, title: Street, agents_may: [show, join] }
+  country: { type: string, nullable: true, title: Country, description: "Two letters. The ERP is right when the two differ.", agents_may: [show, group, join] }
   region: { type: string, title: Region, enum: [North, South, East, West], agents_may: [show, group, join] }
-  phone: { type: string, nullable: true, title: Phone, personal: true, agents_may: never }
-  email: { type: string, title: Email address, personal: true, agents_may: never }
+  phone: { type: string, nullable: true, title: Phone, personal: true, agents_may: [join] }
+  email: { type: string, title: Email address, personal: true, agents_may: [join] }
   branch: { type: string, title: Branch, agents_may: [show, group] }
   key_account: { type: boolean, title: Key account, agents_may: [show, group] }
   person_in_charge: { type: string, title: Person in charge, column: in_charge, personal: true, description: "The ERP names another person for many customers, and nobody has decided which one is right.", agents_may: [show] }

@@ -6,13 +6,14 @@
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { DATA_NOTE_LIMITS, MapAnswer, MapAskLine } from '@nexgile/platform-client'
+import { DATA_NOTE_LIMITS, type DataTableEntry, MapAnswer, MapAskLine } from '@nexgile/platform-client'
 import { parse } from 'yaml'
 import { dataWorld, HERE } from '../../apps/platform-api/src/data-connections/__tests__/data-world.ts'
 import type { CameOut } from '../../apps/platform-api/src/company-map/quality/judge.ts'
 import { ScriptedChat } from '../../apps/platform-api/test/helpers/scripted-chat.ts'
 import { addMember, type Person, type WorldApp } from '../../apps/platform-api/test/helpers/two-orgs.ts'
-import { PEOPLE } from '../../infra/dev/company/crm.ts'
+import { CRM_BY_REGION, PEOPLE } from '../../infra/dev/company/crm.ts'
+import { ERP_BY_REGION } from '../../infra/dev/company/erp.ts'
 import { installInPostgres, LOGINS, removeFromPostgres, SCHEMAS, SYSTEMS, type SystemName } from '../../infra/dev/company/install.ts'
 import { ASKERS } from '../../infra/dev/company/questions.ts'
 import { entriesOf } from '../../infra/dev/company/right-map.ts'
@@ -26,6 +27,8 @@ export const NAMES: Readonly<Record<SystemName, string>> = { crm: 'CRM', erp: 'E
 const ABOUT: Readonly<Record<SystemName, string>> = {
   crm: 'Customers, contacts, contracts and calls.', erp: 'Orders, invoices, products and stock.', support: 'Clients and their claims.', warehouse: 'Parcels, returns and targets.', salesforce: 'Opportunities of the sellers.',
 }
+/** The systems that give each person the customers of their regions: the tables of which that holds, and those that say who sees what and are for nobody who asks. */
+const BY_REGION: Partial<Record<SystemName, { own: readonly string[]; closed: readonly string[] }>> = { crm: { own: CRM_BY_REGION, closed: ['user_regions'] }, erp: { own: ERP_BY_REGION, closed: ['ZREGION'] } }
 export const isAsker = (mail: string): mail is (typeof ASKERS)[number] => (ASKERS as readonly string[]).includes(mail)
 
 export interface Came {
@@ -110,9 +113,17 @@ export async function openMeasuredWorld({ way, model, seed, size = 'small', say 
     for (const system of SYSTEMS) {
       const closed = PEOPLE.filter(({ mail, mayNotAsk }) => isAsker(mail) && mayNotAsk.includes(system)).map(({ mail }) => mail)
       const open = [...people].filter(([mail]) => !closed.includes(mail as never)).map(([, { userId }]) => userId)
+      const byRegion = BY_REGION[system]
+      const login = byRegion ? LOGINS.person : LOGINS.reader
       const { id } = await x.connected({
-        name: NAMES[system], about: ABOUT[system], system: 'postgresql', way: 'password', settings: { host: url.hostname, port: Number(url.port || 5432), database: databases[system], user: LOGINS.reader.name, tls: 'off' }, secret: { password: LOGINS.reader.password },
+        name: NAMES[system], about: ABOUT[system], system: 'postgresql', way: 'password', settings: { host: url.hostname, port: Number(url.port || 5432), database: databases[system], user: login.name, tls: 'off' }, secret: { password: login.password },
       } as never, { seen: { schemas: [SCHEMAS[system]], tables: [] }, audience: closed.length === 0 ? { of: 'everyone', people: [] } : { of: 'people', people: open } })
+      if (byRegion) {
+        // a view reads with the rights of whoever made it, so nobody can say of its rows whose they are: it stays closed (docs/cloud/data-rows.md)
+        const seen = (await x.call(x.P.admin, 'GET', `${x.at(id)}/tables?limit=100`, undefined, 200)).items as DataTableEntry[]
+        const tables = seen.filter(({ name, kind }) => kind === 'table' && !byRegion.closed.includes(name)).map(({ schema, name }) => ({ schema, name, sees: byRegion.own.includes(name) ? ('own' as const) : ('all' as const), column: null, is: null, field: null }))
+        await x.change(id, { rows: { by: 'database', tables } })
+      }
       if (way === 'notes') for (const { about, note } of notesOf(system)) await x.call(x.P.admin, 'POST', `${x.at(id)}/notes`, { about, note }, 201)
     }
     const name = model?.id ?? 'deepseek-flash'

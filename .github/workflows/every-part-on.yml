@@ -6,7 +6,7 @@
 # - console: a twelfth of the browser tests of the Console in each job, in Chromium. What a browser does otherwise, agents-e2e.yml sees.
 # - studio: a sixth of Studio's browser tests in each job, in Chromium, on the local stack.
 #
-# It runs each night and by hand, not for each push: together the jobs need about 13 hours of machines. At most five run at a time, so that the
+# It runs each night and by hand, not for each push: together the jobs need about 18 hours of machines. At most five run at a time, so that the
 # checks which a merge waits for find one.
 name: Every part on
 
@@ -30,7 +30,8 @@ jobs:
   runtime:
     name: Every part on, Runtime (${{ matrix.shard }}/10)
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # a part takes about an hour there; every-part-on-workflow.test.ts holds the time against the files of each part
+    timeout-minutes: 100
     strategy:
       fail-fast: false
       max-parallel: 2
@@ -94,7 +95,7 @@ jobs:
     name: Every part on, Console (${{ matrix.shard }}/12)
     runs-on: ubuntu-latest
     # About 20 minutes, as in agents-e2e.yml
-    timeout-minutes: 45
+    timeout-minutes: 70
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -217,8 +218,9 @@ jobs:
       - name: Build the Console
         run: bun run --cwd apps/agent-console build
 
+      # `--web=tests`: the development version of the app in a few files, as in web-e2e.yml
       - name: Start the local stack
-        run: bun run cloud:dev --detach
+        run: bun run cloud:dev --detach --web=tests
 
       - name: Studio in a browser
         env:

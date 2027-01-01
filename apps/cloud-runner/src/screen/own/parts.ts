@@ -2,7 +2,8 @@
  * MCH-11: what is on the screen of a phone in Xcode's simulator, for ./macos.ts: the simulator gives the parts of the app in it to the accessibility service of
  * macOS, as it does for somebody who cannot see them. macOS lets a program ask for them once a person gave it the consent "Accessibility".
  */
-import { dlopen, type Pointer } from 'bun:ffi'
+import { dlopen } from 'bun:ffi'
+import type { Address } from './smaller.ts'
 
 const FRAMEWORKS = '/System/Library/Frameworks'
 const access = dlopen(`${FRAMEWORKS}/ApplicationServices.framework/ApplicationServices`, {
@@ -55,8 +56,8 @@ export interface SaidPart {
 }
 
 // they live as long as this program
-const words = new Map<string, Pointer>()
-const word = (text: string): Pointer => {
+const words = new Map<string, Address>()
+const word = (text: string): Address => {
   const known = words.get(text)
   if (known) return known
   const made = core.CFStringCreateWithCString(null, Buffer.from(`${text}\0`), UTF8)!
@@ -66,13 +67,13 @@ const word = (text: string): Pointer => {
 
 const ASKED = ['AXRole', 'AXSubrole', 'AXTitle', 'AXDescription', 'AXValue', 'AXPlaceholderValue', 'AXIdentifier', 'AXPosition', 'AXSize', 'AXEnabled', 'AXFocused', 'AXSelected', 'AXChildren'] as const
 type Asked = typeof ASKED[number]
-let asked: Pointer | null = null
-const askedList = (): Pointer => (asked ??= core.CFArrayCreate(null, new BigUint64Array(ASKED.map((name) => BigInt(word(name)))), ASKED.length, null)!)
+let asked: Address | null = null
+const askedList = (): Address => (asked ??= core.CFArrayCreate(null, new BigUint64Array(ASKED.map((name) => BigInt(word(name)))), ASKED.length, null)!)
 
 const kinds = { text: core.CFStringGetTypeID(), yes: core.CFBooleanGetTypeID(), number: core.CFNumberGetTypeID(), list: core.CFArrayGetTypeID(), place: access.AXValueGetTypeID() }
 
 /** A value as this language has it; of a list its pointers, which live as long as the list. */
-function read(value: Pointer | null): string | number | boolean | [number, number] | Pointer[] | null {
+function read(value: Address | null): string | number | boolean | [number, number] | Address[] | null {
   if (!value) return null
   const kind = core.CFGetTypeID(value)
   if (kind === kinds.text) {
@@ -94,10 +95,10 @@ function read(value: Pointer | null): string | number | boolean | [number, numbe
 }
 
 /** Asks an element for everything at once, and calls `then` while the answer lives. */
-function ask<T>(element: Pointer, then: (said: Partial<Record<Asked, ReturnType<typeof read>>>) => T): T | null {
+function ask<T>(element: Address, then: (said: Partial<Record<Asked, ReturnType<typeof read>>>) => T): T | null {
   const into = new BigUint64Array(1)
   if (access.AXUIElementCopyMultipleAttributeValues(element, askedList(), 0, into) !== 0) return null
-  const list = Number(into[0]) as Pointer
+  const list = Number(into[0]) as Address
   if (!list) return null
   try {
     return then(Object.fromEntries(ASKED.map((name, i) => [name, read(core.CFArrayGetValueAtIndex(list, i))])))
@@ -107,7 +108,7 @@ function ask<T>(element: Pointer, then: (said: Partial<Record<Asked, ReturnType<
 }
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '')
-const list = (value: unknown): Pointer[] => (Array.isArray(value) ? value as Pointer[] : [])
+const list = (value: unknown): Address[] => (Array.isArray(value) ? value as Address[] : [])
 const boxOf = (said: Partial<Record<Asked, unknown>>): SaidPart['box'] | null => {
   const [at, size] = [said.AXPosition, said.AXSize]
   return Array.isArray(at) && Array.isArray(size) ? { x: at[0], y: at[1], width: size[0], height: size[1] } : null
@@ -124,7 +125,7 @@ export function phoneIn(pid: number, name: string, isWhole: boolean): { frame: S
     access.AXUIElementSetMessagingTimeout(app, ANSWER_SECONDS)
     const into = new BigUint64Array(1)
     const code = access.AXUIElementCopyAttributeValue(app, word('AXWindows'), into)
-    const windows = Number(into[0]) as Pointer
+    const windows = Number(into[0]) as Address
     if (code !== 0 || !windows) throw new Error(`the simulator does not say its windows (${code})`)
     try {
       const window = list(read(windows)).find((one) => ask(one, (said) => text(said.AXTitle).startsWith(name)))
@@ -141,7 +142,7 @@ export function phoneIn(pid: number, name: string, isWhole: boolean): { frame: S
   }
 }
 
-function inside(element: Pointer, depth: number, isWhole: boolean): { frame: SaidPart['box']; parts: SaidPart[] } | null {
+function inside(element: Address, depth: number, isWhole: boolean): { frame: SaidPart['box']; parts: SaidPart[] } | null {
   if (depth > 8) return null
   return ask(element, (said) => {
     const frame = boxOf(said)
@@ -158,7 +159,7 @@ function inside(element: Pointer, depth: number, isWhole: boolean): { frame: Sai
   })
 }
 
-function collect(element: Pointer, depth: number, into: SaidPart[]): void {
+function collect(element: Address, depth: number, into: SaidPart[]): void {
   if (depth > DEEPEST || into.length >= MOST_PARTS) return
   ask(element, (said) => {
     const box = boxOf(said)

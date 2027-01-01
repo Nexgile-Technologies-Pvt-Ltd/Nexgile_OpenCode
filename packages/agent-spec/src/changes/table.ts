@@ -260,7 +260,7 @@ const READ_CALL: Shape = {
         },
       },
       query: { name: 'call', fields: { query: value(unclear), person: value(guards(), optional), ...rows } },
-      question: { name: 'call', fields: { question: { as: 'set', one: gives() }, given_tables: value(gives(), { ...optional, only: true }), person: value(guards(), optional), ...rows } },
+      question: { name: 'call', fields: { question: { as: 'set', one: gives() }, things: { as: 'set', one: gives(), optional: true }, across: { as: 'set', one: gives(), optional: true }, given_tables: value(gives(), { ...optional, only: true }), person: value(guards(), optional), ...rows } },
       search: { name: 'call', fields: { search: value(unclear), by: value(unclear, absent('words')), where: { as: 'items', covers: ['field', 'is', 'value', 'case', 'today', 'or_empty'], like: (item) => String(item.field), one: guards(), optional: true }, age: value(unclear, { covers: ['counts', 'half_after_days', 'never_below', 'day', 'field'], ...optional }), limit: value(more(count), optional), finds: value(unclear, absent('pages')), ...ofTheWeb } },
       resource: { name: 'call', fields: { resource: value(unclear) } },
       prompt: { name: 'prompt', fields: { prompt: value(unclear), digest: value(unclear), values: { as: 'values', one: unclear, optional: true } } },
@@ -487,6 +487,8 @@ const OBJECT: Shape = {
     table: value(neutral, optional),
     key: value(unclear),
     fields: { as: 'things', by: 'name', shape: OBJECT_FIELD, one: neutral },
+    // with another rate, or another day on which it holds, every amount that is changed comes out differently
+    rates: value(unclear, { ...optional, covers: ['currency', 'since', 'rate', 'into', 'where'] }),
     questions: { as: 'group', optional: true, risk: gives(), shape: QUESTIONS },
   },
 }
@@ -537,6 +539,7 @@ const NUMBER: Shape = {
     formula: { as: 'expression', risk: unclear, inRows: true },
     where: { as: 'expression', risk: unclear, inRows: true, optional: true },
     unit: value(unclear, optional),
+    rates: value(unclear, { ...optional, covers: ['object', 'day'] }),
     day: value(unclear, optional),
     also: { as: 'set', one: neutral, optional: true },
     // without it nobody notices that the number is worked out in a wrong way

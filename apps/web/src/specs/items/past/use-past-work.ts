@@ -97,18 +97,22 @@ export interface FeatureChoice {
 }
 const choicesOf = (nodes: readonly FeatureTreeNode[]): FeatureChoice[] => nodes.map(({ id, title, level }) => ({ id, title, level }))
 
-/** The features of the project, asked for when somebody first wants to choose one. Null until they are there; empty also when they cannot be read. */
-export function useFeatureChoices(client: SpecsClient, { orgId, projectId }: PastParams): { features: readonly FeatureChoice[] | null; ask(): void } {
-  const [features, setFeatures] = useState<readonly FeatureChoice[] | null>(null)
+/** Null until they are there. Whoever asks after they could not be read reads them again. */
+export type PastFeatures = readonly FeatureChoice[] | 'notRead' | null
+
+/** The features of the project, asked for when somebody first wants to choose one. */
+export function useFeatureChoices(client: SpecsClient, { orgId, projectId }: PastParams): { features: PastFeatures; ask(): void } {
+  const [features, setFeatures] = useState<PastFeatures>(null)
   const asked = useRef(false)
   const ask = useCallback(() => {
     if (asked.current) return
     asked.current = true
+    setFeatures(null)
     client.call('specs.features.tree', { params: { orgId, projectId } }).then(
       (tree) => setFeatures(choicesOf(tree.items)),
       () => {
         asked.current = false
-        setFeatures([])
+        setFeatures('notRead')
       },
     )
   }, [client, orgId, projectId])

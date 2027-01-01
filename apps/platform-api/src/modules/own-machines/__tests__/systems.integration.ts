@@ -192,6 +192,14 @@ describe('with a Windows machine and a Mac', () => {
     await patiently(() => call(members().admin, 'DELETE', at(`/machine-pools/${pool}`), { accepted: true }))
   })
 
+  test.each(['asked', 'all'] as const)('nobody chose a place, and the only machine with its system is in a pool (%s): it goes there, past the machines of other systems that are in none', async (usedBy) => {
+    const pool = (await patiently(() => call(members().admin, 'POST', at('/machine-pools'), { name: 'Windows', usedBy }))).body.pool.id as string
+    expect((await patch(windows, { poolId: pool, accepted: true })).status).toBe(200)
+    expect(await row((await made({ system: 'windows' })).id)).toMatchObject({ own_machine_pool_id: pool, own_machine_id: windows.identity.machineId })
+    expect(await row((await made({ system: 'macos' })).id)).toMatchObject({ own_machine_pool_id: null, own_machine_id: mac.identity.machineId })
+    await patiently(() => call(members().admin, 'DELETE', at(`/machine-pools/${pool}`), { accepted: true }))
+  })
+
   test('what works alone is for Linux: a thread of it, an environment, an agent', async () => {
     const res = await call(members().admin, 'POST', at('/environments'), { name: 'x', resourceClass: 'small', timeZone: 'UTC', system: 'windows' })
     expect([res.status, res.status === 201 ? (await row(res.body.environment.workspaceId)).system : null]).toBeOneOf([[400, null], [403, null], [201, 'linux']])

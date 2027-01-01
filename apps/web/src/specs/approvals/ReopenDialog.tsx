@@ -60,7 +60,7 @@ export function ReopenDialog({ target, projectId, step, isOver = false, also, co
   const [chosen, setChosen] = useState('')
   const running = useRef(false)
   const title = t('specs.approvals.reopen.title', { file: step.file })
-  const { open, tellLeft } = useStillOpen(target.orgId, step.file, title)
+  const { open, tellLeft } = useStillOpen(target.orgId, step.file, title, { label: t('specs.approvals.reopen.reason'), text: reason })
   const { client, orgId, specId } = target
   const readRests = useCallback(() => {
     client.call('specs.changeRequests.ofPhase', { params: { orgId, specId, phase: step.phase } }).then(

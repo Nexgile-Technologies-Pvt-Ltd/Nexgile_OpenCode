@@ -9,11 +9,12 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from nexgile_adk._yaml import Json
+from nexgile_adk.errors import WrongPackage
 from nexgile_adk.expr import Column, Expr, Reference, about_rows
-from nexgile_adk.part import Condition, Role, expression_text, written
+from nexgile_adk.part import Condition, Part, Role, expression_text, written
 from nexgile_adk.resources import Connection
 
-__all__ = ["Formula", "Questions", "Row", "RowOfPerson", "Rows", "RowsOfRole", "all_rows", "questions", "rows"]
+__all__ = ["Formula", "Questions", "Row", "RowOfPerson", "Rows", "RowsAcross", "RowsOfRole", "all_rows", "questions", "rows"]
 
 
 class Row:
@@ -28,6 +29,18 @@ class Row:
 
     def __getitem__(self, name: str) -> Column:
         return Column(name)
+
+
+class RowOfTable(Row):
+    """One row of another table, in a number over a thing. Its columns stand behind the name of the table: ``order_line.pieces``."""
+
+    __slots__ = ("_table",)
+
+    def __init__(self, table: str) -> None:
+        self._table = table
+
+    def __getitem__(self, name: str) -> Column:
+        return Column(name, self._table)
 
 
 class Rows:
@@ -52,13 +65,36 @@ class RowOfPerson(Rows):
         return Reference("person")
 
 
-class Formula(Rows):
+class RowsAcross(Rows):
+    """In a number over a thing: the row, and a row of another table that it leads to."""
+
+    __slots__ = ("_parts",)
+
+    def __init__(self) -> None:
+        self._parts: list[Part] = []
+
+    def row_of(self, table: Part) -> Row:
+        """A row of another table or of another thing, whose name stands in front of its columns: ``c.row_of(order_line).pieces``."""
+        if not isinstance(table, Part) or table.kind not in ("object", "thing"):
+            raise WrongPackage(f"c.row_of(…) takes an object or a thing of the map, and this is {table!r}.")
+        self._parts.append(table)
+        return RowOfTable(table.id.replace("-", "_"))
+
+
+class Formula(RowsAcross):
     """In the formula of a number: the row, and what can be said about all rows that count.
 
     ``only`` takes only those rows for which it is true: ``c.count(c.row.shipped_day <= c.row.promised_day)``.
     """
 
     __slots__ = ()
+
+    def of(self, number: Part) -> Expr:
+        """Another number of the map, in a number over a thing: ``1000 * c.of(claims) / c.of(orders)``. Each is worked out in its own source first."""
+        if not isinstance(number, Part) or number.kind != "number":
+            raise WrongPackage(f"c.of(…) takes another number of the map, and this is {number!r}.")
+        self._parts.append(number)
+        return Column(number.id.replace("-", "_"))
 
     def sum(self, value: Expr, only: Expr | None = None) -> Expr:
         """All values added up. Of no row it is 0."""

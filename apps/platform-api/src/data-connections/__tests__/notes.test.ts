@@ -1,6 +1,7 @@
 /** WIS-5 (#2367): which notes fit a question. */
 import { describe, expect, test } from 'bun:test'
-import { fits, notesFor, wordsOf } from '../notes.ts'
+import { wordsOf } from '@nexgile/agent-ontology/sayings'
+import { fits, notesFor } from '../notes.ts'
 
 const term = (word: string) => ({ schema: null, table: null, term: word })
 const table = (name: string, schema = 'sales') => ({ schema, table: name, term: null })

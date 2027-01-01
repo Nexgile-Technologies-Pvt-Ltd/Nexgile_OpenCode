@@ -95,6 +95,7 @@ const SEES_EVERY_FILE: Record<string, string> = {
   'specs/recovery/left-out.ts': 'WHL-6: the ids of the files that a run leaves out, so that its agents are not given them; a file that the person who started it may not open any more is still left out',
   'specs/recovery/source-store.ts': 'takes the words of a file that is refused or deleted out of the long recovery runs, by its id (SOU-1); nothing of a file is answered',
   'specs/recovery/source-view.ts': 'how many files of the project the person who opens a run may not open, and how many of these it read: numbers, no name (SOU-1)',
+  'specs/demands/lists.ts': 'holds the files of a list while their sections are read, so that whoever deletes one and this wait for each other only once; neither a name nor a word is taken from them (#2487)',
   'specs/requirement-sources.ts': 'locks the files of sources, so that none is deleted meanwhile',
   'specs/source-changes/rows.ts': 'which places have a source that changed, and how many: the same for everyone, so nobody approves past one; `sourcesFor` leaves the words and names out',
   'specs/source-changes/validity.ts': 'whether a place is asked about because its file ends, the same for everyone; `sourcesFor` leaves the days out',

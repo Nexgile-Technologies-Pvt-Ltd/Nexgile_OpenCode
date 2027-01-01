@@ -427,7 +427,7 @@ test('an answer that fails says so and can be asked again; a line that is cut wh
   expect((await listed(page, org)).own[0]!.description).toBe(words)
 })
 
-test('names of every kind, 200 roles and 1,000 people with one of them', async ({ page, org }) => {
+test('@speed names of every kind, 200 roles and 1,000 people with one of them', async ({ page, org }) => {
   test.setTimeout(200_000)
   await rolesOn(org)
   const client = platformClient(page.request)
@@ -454,6 +454,15 @@ test('names of every kind, 200 roles and 1,000 people with one of them', async (
   await expect(holders(page).locator('[data-role-holder]')).toHaveCount(OWN_ROLE_LIMITS.page)
   await holders(page).locator('[data-role-holders-more]').click()
   await expect(holders(page).locator('[data-role-holder]')).toHaveCount(2 * OWN_ROLE_LIMITS.page)
+  // the three cards are narrow beside each other: no field stands out over its card
+  for (const width of [1024, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 800 })
+    expect(await page.locator('[data-role-list], [data-role-holders], [data-role-card]').evaluateAll((cards) => cards.flatMap((one) => [...one.querySelectorAll('input')].filter((field) => {
+      const [inside, around] = [field.getBoundingClientRect(), one.getBoundingClientRect()]
+      return inside.width > 0 && (inside.left < around.left || inside.right > around.right)
+    }).map((field) => field.getAttribute('aria-label')))), `fields that stand out at ${width} pixels`).toEqual([])
+  }
+  await page.setViewportSize({ width: 1280, height: 800 })
   await holders(page).getByRole('searchbox').fill('person 0777')
   await expect(holders(page).locator('[data-role-holder]')).toHaveCount(1)
   await holders(page).getByRole('searchbox').fill('nobody at all')

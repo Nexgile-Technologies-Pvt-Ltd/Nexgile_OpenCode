@@ -190,6 +190,8 @@ export function ownProcess({ child, atOnce, largeOnes, mostMs, mostMemory, room 
     const time = new WorkTime(mostMs, () => end('too_much'), isFromAway(bytes) ? MOST_WITH_WAITING_MS : null)
     const cancel = () => end('canceled')
     signal?.addEventListener('abort', cancel, { once: true })
+    // a stop that came while its folder was made is not heard again
+    if (signal?.aborted) cancel()
     let lost: { why: unknown } | null = null
     try {
       const said = !isAskedFor(bytes) ? await new Response(process.stdout).text() : await answering(process.stdout, bytes, process.stdin as FileSink, isFromAway(bytes) ? time : null).catch((error: unknown) => {

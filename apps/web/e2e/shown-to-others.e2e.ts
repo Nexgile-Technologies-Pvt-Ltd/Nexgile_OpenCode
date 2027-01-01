@@ -7,21 +7,22 @@
  *   repairs it, and they see it at the same address without a reload. Its chat is shared to read, then to write. A creation is published and opens on a phone on
  *   the next day, while the workspace sleeps.
  * - Eight people with and without the right try the three links, before and after the end, and the platform's own addresses behind them.
+ * - The same once with the keyboard only, and once at 390 pixels, for whoever shares and for whoever looks.
  * - Ways from a shared page to the app, to the workspace or to another shared page: none gives anything.
- * - The switches off: nothing is offered, and the links lead nowhere.
+ * - The switches off: nothing is offered, and the links lead nowhere; on again, and all is as it was.
  */
-import type { Browser, BrowserContext, Page } from '@playwright/test'
+import type { Browser, BrowserContext, Locator, Page } from '@playwright/test'
 import { doesWhatIsWritten } from '../../cloud-runner/src/__tests__/helpers/does-what-is-written.ts'
 import { autoModeVerdict, lastUserText, offeredToolName } from '../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from './support/admin.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { platformClient } from './support/platform.ts'
-import { openTerminal, pressInBar, run, terminalHere } from './support/previews.ts'
+import { barSays, openTerminal, pressInBar, run, terminalHere } from './support/previews.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, cardState, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
-import { allowFakeGithubFavicon, asOwner, createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
+import { allowFakeGithubFavicon, asOwner, createReadyWorkspace, deleteWorkspaces, runnerCall } from './support/workspace.ts'
 
 const SWITCHES = ['cloud.previews', 'cloud.shared_chats', 'cloud.published_creations']
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) })
@@ -89,16 +90,51 @@ async function visitor(browser: Browser, email: string | null, viewport = { widt
   const context = await browser.newContext({ baseURL: stack.web, viewport })
   contexts.push(context)
   const page = await context.newPage()
+  await page.addInitScript(() => { const errors: string[] = (globalThis as unknown as { errors: string[] }).errors = []; addEventListener('error', event => errors.push((event as ErrorEvent).message)) })
   if (email) await signInAs(page, email, '/account')
   return page
 }
+
+/** How somebody gets to a thing and uses it: with the mouse or a thumb, or with nothing but the keyboard. */
+interface Hand {
+  press(target: Locator): Promise<void>
+  write(target: Locator, text: string): Promise<void>
+  choose(radio: Locator): Promise<void>
+}
+const pointer: Hand = { press: target => target.click(), write: (target, text) => target.fill(text), choose: radio => radio.check() }
+function keyboardOf(page: Page): Hand {
+  const has = (target: Locator) => target.evaluate((one) => { let at = document.activeElement; while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement; return one === at })
+  const reach = async (target: Locator) => {
+    await expect(target).toBeVisible({ timeout: 60_000 })
+    await expect(target).toBeEnabled()
+    for (let presses = 0; presses < 250; presses++) {
+      if (await has(target)) return
+      await page.keyboard.press('Tab')
+    }
+    throw new Error(`The keyboard does not get to ${target}. It stands at ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 300))}`)
+  }
+  return {
+    press: async (target) => { await reach(target); await page.keyboard.press('Enter') },
+    write: async (target, text) => { await reach(target); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.type(text) },
+    choose: async (radio) => {
+      // Tab stops at the one of the group that is chosen; the arrows go on from there
+      const name = await radio.getAttribute('name')
+      await reach(radio.page().locator(`input[type="radio"][name="${name}"]:checked`))
+      for (let presses = 0; presses < 10 && !(await radio.isChecked()); presses++) await page.keyboard.press('ArrowDown')
+      await expect(radio).toBeChecked()
+    },
+  }
+}
+
+/** Our bar makes no mistake in the app's window: a dev server shows each one over the whole app. */
+const errorsOf = (page: Page) => page.evaluate(() => (globalThis as unknown as { errors: string[] }).errors)
 
 interface Links { preview: string; chat: string; page: string }
 /** What somebody sees at each of the three links. */
 async function sees(page: Page, links: Links): Promise<Record<keyof Links, string>> {
   const settle = async (read: () => Promise<string | null>) => {
     let found: string | null = null
-    await expect.poll(async () => (found = await read()), { timeout: 30_000, intervals: [100, 250, 500] }).not.toBeNull()
+    await expect.poll(async () => (found = await read()), { timeout: 60_000, intervals: [100, 250, 500] }).not.toBeNull()
     return found!
   }
   const attribute = async (name: string) => page.locator(`[${name}]`).first().getAttribute(name, { timeout: 200 }).catch(() => null)
@@ -117,7 +153,8 @@ async function sees(page: Page, links: Links): Promise<Record<keyof Links, strin
     if (state) return state === 'loading' ? null : state
     // Somebody outside of the organisation does not get as far as the page
     const title = await page.getByRole('heading', { level: 1 }).first().textContent({ timeout: 200 }).catch(() => null)
-    const isSettled = title !== null && title === seenTitle
+    // The page of a shared chat has a title before it knows the chat
+    const isSettled = title !== null && title === seenTitle && title !== en('web.titles.sharedChat')
     seenTitle = title
     return isSettled ? title : null
   })
@@ -138,7 +175,7 @@ test.describe('shown to others, as one way (#2298)', () => {
     await deleteWorkspaces(org)
   })
 
-  test('@slow a thread builds, a colleague looks, writes and sees the repair; its chat to read, then to write; a page on the next day; eight people before and after the end; the switches off', async ({ page, browser, org, addMember, fakeGithub, scriptedModel, consoleGuard, requestGuard }) => {
+  test('@slow a thread builds, a colleague looks, writes and sees the repair; its chat to read, then to write; a page on the next day; eight people before and after the end', async ({ page, browser, org, addMember, fakeGithub, scriptedModel, consoleGuard, requestGuard }) => {
     test.setTimeout(600_000)
     page.setDefaultTimeout(20_000)
     page.setDefaultNavigationTimeout(90_000)
@@ -189,6 +226,8 @@ test.describe('shown to others, as one way (#2298)', () => {
     await victor.getByRole('button', { name: en('web.preview.first.open') }).click()
     const pay = victor.locator('#pay')
     await expect(pay).toHaveText('Pay', { timeout: 30_000 })
+    // Olivia typed the app's command into the thread's terminal, and the bar says all the same which state of the code it is
+    await expect.poll(() => barSays(victor, 'nexgile/thread-'), { message: 'the branch in the bar' }).toBe(true)
     await victor.evaluate(() => { (globalThis as unknown as { stays: boolean }).stays = true })
     await pressInBar(victor, 'Leave a comment here')
     const place = (await pay.boundingBox())!
@@ -208,7 +247,10 @@ test.describe('shown to others, as one way (#2298)', () => {
     await victor.evaluate(() => { document.adoptedStyleSheets = [] })
     await expect.poll(top, { message: 'the room for the bar, after the app threw its style sheets away' }).toBeGreaterThan(30)
     await shot(victor, '2-repaired')
+    expect(await errorsOf(victor)).toEqual([])
     await expect(page.getByText('Say Order and pay here, please').first()).toBeVisible()
+    await expect(page.getByRole('img', { name: 'preview-comment.png' }).first(), 'the picture that came along').toBeVisible()
+    await expect(page.getByText('[Attached')).toHaveCount(0)
     await shot(page, '3-comment-in-chat')
 
     // The same chat, for Victor to read and for Eddie to write in
@@ -276,7 +318,13 @@ test.describe('shown to others, as one way (#2298)', () => {
       'Gina, a viewer of another organisation': await visitor(browser, 'viewer@globex.test'),
       'nobody signed in': await visitor(browser, null),
     }
-    const table = async () => Object.fromEntries(await Promise.all(Object.entries(others).map(async ([who, tab]) => [who, await sees(tab, links)] as const)))
+    const table = async () => {
+      // Four at a time: eight browsers that load the whole app at one moment are slower together
+      const seen: Record<string, Record<keyof Links, string>> = {}
+      const all = Object.entries(others)
+      for (let at = 0; at < all.length; at += 4) await Promise.all(all.slice(at, at + 4).map(async ([who, tab]) => { seen[who] = await sees(tab, links) }))
+      return seen
+    }
     const before = await table()
     console.log(`[#2298] before the end: ${JSON.stringify(before, null, 1)}`)
     await test.info().attach('before the end', { body: JSON.stringify(before, null, 2), contentType: 'application/json' })
@@ -302,9 +350,39 @@ test.describe('shown to others, as one way (#2298)', () => {
     await phone.goto(chat)
     await expect(phone.locator('[data-shared-block]').filter({ hasText: 'Yes, it is ready.' }).first()).toBeVisible({ timeout: 30_000 })
     await shot(phone, '8-chat-on-a-phone-asleep')
+    // The preview wakes the workspace for somebody who came to look
     await phone.goto(preview)
-    await expect(phone.locator('body')).toContainText(/\w/)
-    await shot(phone, '9-preview-asleep')
+    const open = phone.getByRole('button', { name: en('web.preview.first.open') }), app = phone.getByRole('heading', { name: 'Your basket' })
+    const woken = Date.now()
+    await expect(open.or(app).or(phone.getByRole('heading', { level: 1 })).first()).toBeVisible({ timeout: 30_000 })
+    if (await open.isVisible()) await open.click()
+    await expect(phone.getByRole('heading', { level: 1 })).not.toHaveText('Your basket')
+    await shot(phone, '9-preview-wakes')
+    // Somebody typed its command in a terminal, so nobody else knows how it starts: the page says whom to ask, and opens by itself when it runs
+    await expect(phone.getByRole('heading', { level: 1 })).toHaveText('Nothing answers on port 5173', { timeout: 150_000 })
+    await expect(phone.getByText('Ask Olivia Owner to start it.')).toBeVisible()
+    await shot(phone, '9b-preview-asks')
+    const at = { orgId: org.id, workspaceId: workspace.id }
+    expect(await runnerCall(page, at, 'terminal:open', [chatId, { cols: 120, rows: 30 }])).toMatchObject({ kind: 'result' })
+    await runnerCall(page, at, 'terminal:write', [chatId, '(cd shop && bun ./index.html --port 5173 </dev/null >/tmp/shop.log 2>&1) &\r'])
+    await expect(app).toBeVisible({ timeout: 60_000 })
+    await expect(phone.locator('#pay')).toHaveText('Order and pay')
+    test.info().annotations.push({ type: 'from the sleeping workspace to the app', description: `${Date.now() - woken} ms` })
+    await shot(phone, '10-preview-woken')
+
+    // The switches off for the organisation: nothing is offered, and the links lead nowhere. On again: as it was
+    for (const flag of SWITCHES) await setFlag(flag, '--deny-org', org.slug)
+    const off = await table()
+    await test.info().attach('the switches off', { body: JSON.stringify(off, null, 2), contentType: 'application/json' })
+    console.log(`[#2298] the switches off: ${JSON.stringify(off, null, 1)}`)
+    for (const [who, seen] of Object.entries(off)) for (const [link, value] of Object.entries(seen)) expect(value, `${who}: ${link}`).not.toBe(given[link as keyof Links])
+    await page.reload()
+    await expect(page.getByRole('button', { name: en('browser.togglePane'), exact: true })).toBeVisible({ timeout: 90_000 })
+    await expect(page.getByTestId('share-chat')).toHaveCount(0)
+    await expect(page.locator('[data-share], [data-share-look], a[href*="/agents/published"], a[href*="/agents/shared"]')).toHaveCount(0)
+    await shot(page, '11-switches-off')
+    for (const flag of SWITCHES) await setFlag(flag, '--allow-org', org.slug)
+    expect(await table()).toEqual(before)
 
     // The end of all three. Whoever has them open loses them
     await asOwner(org, async (client) => {
@@ -321,6 +399,160 @@ test.describe('shown to others, as one way (#2298)', () => {
     await test.info().attach('after the end', { body: JSON.stringify(after, null, 2), contentType: 'application/json' })
     for (const [who, seen] of Object.entries(after)) for (const [link, value] of Object.entries(seen)) expect(value, `${who}: ${link}`).not.toBe(given[link as keyof Links])
   })
+
+  test('an administrator finds the guide from each page of the settings, at the part that is about it', async ({ page, org }) => {
+    for (const flag of [...SWITCHES, 'cloud.org_sign_ins']) await setFlag(flag, '--allow-org', org.slug)
+    for (const [path, heading] of [['previews', 'Show an app that runs'], ['published-pages', 'Put a page online'], ['shared-chats', 'Share a chat'], ['browser-sign-ins', 'Sign in once for all workspaces']] as const) {
+      await page.goto(`/o/${org.slug}/settings/${path}`)
+      const [guide] = await Promise.all([page.context().waitForEvent('page'), page.getByRole('main').getByRole('link', { name: en('web.settings.connections.guideOpen') }).click()])
+      await expect(guide.getByRole('heading', { level: 1 })).toHaveText('Show others what was made')
+      await expect(guide.getByRole('heading', { level: 2, name: heading })).toBeInViewport()
+      await guide.close()
+    }
+  })
+
+  for (const { how, size, hand } of [
+    { how: 'with the keyboard only', size: { width: 1440, height: 900 }, hand: keyboardOf },
+    { how: 'at 390 pixels', size: { width: 390, height: 844 }, hand: () => pointer },
+  ]) {
+    test(`@slow ${how}: an app, a chat and a page are shared, looked at, written about and ended`, async ({ page, browser, org, addMember, fakeGithub, scriptedModel, consoleGuard, requestGuard }) => {
+      test.setTimeout(480_000)
+      page.setDefaultTimeout(20_000)
+      page.setDefaultNavigationTimeout(90_000)
+      consoleGuard.allow(/status of 40[34]/)
+      await page.setViewportSize({ width: 1440, height: 900 })
+      for (const flag of SWITCHES) await setFlag(flag, '--allow-org', org.slug)
+      const victorId = await addMember(org, 'viewer@acme.test', 'viewer')
+      const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model: await scriptedModel(respond, { reply: 'Ready.' }), guard: consoleGuard }, { files: SHOP })
+      await openTerminal(page)
+      const chatId = /session\/([\w.-]+)/.exec(decodeURIComponent(page.url()))![1]!
+      await run(page, '(cd shop && bun ./index.html --port 5173 </dev/null >/tmp/shop.log 2>&1) & until curl -sf localhost:5173 >/dev/null; do sleep 0.2; done; echo ready-$((1+1))', /ready-2/)
+      const say = page.locator('[contenteditable="true"]').last()
+      await say.fill('Is it ready?')
+      await say.press('Enter')
+      await expect(page.getByText('Yes, it is ready.')).toBeVisible({ timeout: 60_000 })
+      const creationId = await page.evaluate(async (content) => {
+        const api = (globalThis as unknown as { electronAPI: { getWindowWorkspace(): Promise<string>; createArtifact(ws: string, input: unknown): Promise<{ id: string }> } }).electronAPI
+        return (await api.createArtifact(await api.getWindowWorkspace(), { name: 'Orders', content, type: 'html', description: 'A creation of a test.', icon: 'chart' })).id
+      }, PAGE)
+      await page.getByRole('button', { name: en('terminal.togglePane'), exact: true }).click()
+      await page.setViewportSize(size)
+      const by = hand(page)
+      const mark = how.replaceAll(' ', '-')
+
+      // The app
+      const openBrowser = async () => {
+        if (size.width > 600) return by.press(page.getByRole('button', { name: en('browser.togglePane'), exact: true }))
+        await page.getByRole('button', { name: en('session.actionsFor', { title: 'Ready.' }), exact: true }).filter({ visible: true }).first().click()
+        await page.getByRole('dialog').getByRole('button', { name: en('browser.togglePane'), exact: true }).click()
+      }
+      await openBrowser()
+      const card = page.locator('[data-share-card]')
+      await by.press(page.locator('[data-share]').filter({ visible: true }).first())
+      await expect(card).toHaveAttribute('data-share-card', 'new')
+      await by.choose(card.locator('[data-share-with="people"]'))
+      await by.write(card.locator('[data-person-input]'), 'Victor')
+      await expect(card.locator('[data-person-option]').first()).toBeVisible()
+      if (by === pointer) await card.locator('[data-person-option]').first().click()
+      else { await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter') }
+      await shot(page, `${mark}-1-share`)
+      await by.press(card.locator('[data-share-now]'))
+      await expect(card).toHaveAttribute('data-share-card', 'shared', { timeout: 30_000 })
+      const preview = await card.locator('[data-share-link]').inputValue()
+      requestGuard.allow(new URL(preview).origin)
+      await shot(page, `${mark}-2-shared`)
+      await page.keyboard.press('Escape')
+      await expect(card).toHaveCount(0)
+
+      // Its chat
+      await by.press(page.getByTestId('share-chat').filter({ visible: true }).first())
+      const panel = page.getByTestId('share-chat-pane')
+      await expect(panel.locator('[data-share-look]')).toHaveAttribute('data-share-look', 'ready', { timeout: 30_000 })
+      await by.write(panel.getByRole('combobox', { name: en('cloud.sharedChat.share.whom.label') }), 'victor')
+      await expect(panel.locator(`[data-share-found="${victorId}"]`)).toBeVisible()
+      if (by === pointer) await panel.locator(`[data-share-found="${victorId}"]`).click()
+      else { await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter') }
+      await by.press(panel.locator('[data-share-give]'))
+      await expect(panel.locator(`[data-share-person="${victorId}"]`)).toBeVisible()
+      await shot(page, `${mark}-3-chat-shared`)
+      const { share } = await asOwner(org, client => client.call('sharedChats.ofChat', { params: { orgId: org.id, workspaceId: workspace.id, chatId } }))
+      const chat = `${stack.web}/o/${org.slug}/agents/shared/${share!.id}`
+
+      // A creation
+      const maker = await page.context().newPage()
+      await maker.setViewportSize(size)
+      const byMaker = hand(maker)
+      await maker.goto(`/o/${org.slug}/agents/published/of/${workspace.id}/${creationId}`)
+      await expect(maker.locator('[data-publish-look]')).toHaveAttribute('data-publish-look', 'ready', { timeout: 60_000 })
+      await byMaker.choose(maker.locator('[data-publish-for="people"]'))
+      await byMaker.write(maker.locator('[data-person-input]'), 'Victor')
+      await expect(maker.locator('[data-person-option]').first()).toBeVisible()
+      if (byMaker === pointer) await maker.locator('[data-person-option]').first().click()
+      else { await maker.keyboard.press('ArrowDown'); await maker.keyboard.press('Enter') }
+      await byMaker.press(maker.locator('[data-publish-now]'))
+      await expect(maker.locator('[data-publish-card]')).toHaveAttribute('data-publish-card', 'published', { timeout: 60_000 })
+      const published = await maker.locator('[data-published-address]').inputValue()
+      await shot(maker, `${mark}-4-published`)
+
+      // Victor looks at all three, and writes about the app
+      const victor = await visitor(browser, 'viewer@acme.test', size)
+      const byVictor = hand(victor)
+      await victor.goto(preview)
+      await byVictor.press(victor.getByRole('button', { name: en('web.preview.first.open') }))
+      await expect(victor.locator('#pay')).toHaveText('Pay now', { timeout: 30_000 })
+      if (byVictor === pointer) {
+        await pressInBar(victor, 'Leave a comment here')
+        await victor.locator('#pay').click({ force: true })
+      } else {
+        // The bar is behind the app's own things: its button, then the bar's
+        await victor.keyboard.press('Tab')
+        await victor.keyboard.press('Tab')
+        await victor.keyboard.press('Enter')
+        await expect.poll(() => barSays(victor, 'Choose what your comment is about.')).toBe(true)
+        for (let presses = 0; presses < 20 && !(await victor.evaluate(() => document.activeElement?.id === 'pay')); presses++) await victor.keyboard.press('Tab')
+        await shot(victor, `${mark}-5a-choosing`)
+        await victor.keyboard.press('Enter')
+      }
+      const words = async () => { for (const frame of victor.frames()) if (await frame.locator('#text').count() > 0) return frame; return null }
+      await expect.poll(async () => (await words()) !== null, { timeout: 15_000, message: 'the card for the comment' }).toBe(true)
+      const frame = (await words())!
+      if (byVictor === pointer) await frame.locator('#text').fill('Is it ready, this button?')
+      else { await expect(frame.locator('#text')).toBeFocused(); await victor.keyboard.type('Is it ready, this button?') }
+      await shot(victor, `${mark}-5-comment`)
+      await byVictor.press(frame.getByRole('button', { name: 'Send to the chat' }))
+      await expect.poll(() => barSays(victor, 'Your comment is in the chat.').then(async said => said || (await frame.getByText('Your comment is in the chat.').count()) > 0), { timeout: 30_000 }).toBe(true)
+      expect(await errorsOf(victor)).toEqual([])
+      await expect(page.getByText('Is it ready, this button?').first()).toBeAttached({ timeout: 30_000 })
+      await victor.goto(chat)
+      await expect(victor.locator('[data-shared-block]').filter({ hasText: 'Yes, it is ready.' }).first()).toBeVisible({ timeout: 30_000 })
+      await expect(victor.getByRole('img', { name: 'preview-comment.png' }).first()).toBeVisible()
+      await expect(victor.getByText('[Attached')).toHaveCount(0)
+      await expect(victor.getByText('/data/')).toHaveCount(0)
+      await expect(page.getByText(en('threads.outside.sent.preview', { person: 'Victor Viewer' }))).toHaveCount(1)
+      await shot(victor, `${mark}-6-chat`)
+      await victor.goto(published)
+      await expect(victor.frameLocator('[data-published-frame] iframe').getByRole('heading', { level: 1 })).toHaveText('Orders of the week', { timeout: 30_000 })
+      await shot(victor, `${mark}-7-page`)
+      for (const tab of [page, maker, victor]) expect(await tab.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'nothing stands out at the side').toBeLessThanOrEqual(0)
+
+      // The end of each
+      await by.press(panel.locator(`[data-share-person="${victorId}"] [data-share-end]`))
+      await expect(panel.locator(`[data-share-person="${victorId}"]`)).toHaveCount(0)
+      await openBrowser()
+      await by.press(page.locator('[data-share]').filter({ visible: true }).first())
+      await by.press(card.locator('[data-share-end]'))
+      if (by !== pointer) await expect(card.locator('[data-share-end-now]')).toBeFocused()
+      await by.press(card.locator('[data-share-end-now]'))
+      await expect(card).toHaveAttribute('data-share-card', 'new', { timeout: 30_000 })
+      await byMaker.press(maker.locator('[data-unpublish]'))
+      await byMaker.press(maker.locator('dialog[data-settings-dialog="unpublish"]').getByRole('button', { name: en('cloud.published.end.button'), exact: true }))
+      await expect(maker).toHaveURL(new RegExp(`/o/${org.slug}/agents/published$`))
+      const after = await sees(victor, { preview, chat, page: published })
+      expect(after.preview).not.toBe('the app')
+      expect(after.chat).not.toBe('open')
+      expect(after.page).not.toBe('the page')
+    })
+  }
 
   test('@slow 50 ways from a shared page to the app, to the workspace or to another shared page give nothing', async ({ page, browser, org, addMember, fakeGithub, scriptedModel, consoleGuard }) => {
     test.setTimeout(600_000)

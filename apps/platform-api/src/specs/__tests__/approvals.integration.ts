@@ -11,6 +11,7 @@ import { SpecApprovals, SpecPhaseApprovalResult, type SpecPhase } from '@nexgile
 import { createCollabProvider, yjsAdapter, type CollabProvider, type CollabSocket, type CollabTicket, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { currentPhase, parseWorkflowState, reopenPhase, type SpecFlow, type SpecWorkflowState } from '@nexgile/spec-model/flows'
 import * as Y from 'yjs'
+import { oneAfterTheOther } from '../../../test/helpers/at-once.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import type { SpecsCollabConfig } from '../../config.ts'
 import { startServers, WebSocketRouteRegistry, type RunningServers } from '../../server.ts'
@@ -766,6 +767,51 @@ describe('approvers who lose their rights', () => {
     expect(again.body).toMatchObject({ count: 1, required: 1, approved: true })
     expect((await allRows(spec.id)).map((r) => [r.userId, r.reason])).toEqual([[P.admin.userId, 'text_changed'], [P.admin.userId, null]])
     expect(await lockOf(reqId)).toBe('approved')
+  })
+
+  test('somebody who approved leaves the project, or the organisation, while the spec is approved or sent back: they come one after the other, never in a circle', async () => {
+    for (const from of ['project', 'organisation'] as const) {
+      const who = await w.signIn(`apv-meanwhile-${from}-${Date.now().toString(36)}@a.test`)
+      await addMember(w, A, who, 'editor')
+      expect((await w.call(P.owner, 'PUT', `/api/v1/orgs/${A}/spec-projects/${projectId}/members/${who.userId}`, { role: 'editor' })).status).toBe(200)
+      const spec = await newSpec()
+      expect((await policy(P.owner, spec, { required: 2, approvers: [who.userId, P.editor.userId] })).status).toBe(200)
+      expect((await approve(who, spec, 'requirements')).body.count).toBe(1)
+      const item = await w.call(P.owner, 'POST', `/api/v1/orgs/${A}/spec-projects/${projectId}/work-items`, { title: 'Theirs', assigneeId: who.userId })
+      expect(item.status).toBe(201)
+      const left = await oneAfterTheOther(
+        w,
+        // as whoever approves, reopens or sends back: the spec, and then its approvals and the work items
+        (tx) => tx`select 1 from specs where id = ${spec.id} for no key update`,
+        () => w.call(P.owner, 'DELETE', from === 'project' ? `/api/v1/orgs/${A}/spec-projects/${projectId}/members/${who.userId}` : `/api/v1/orgs/${A}/members/${who.userId}`),
+        async (tx) => {
+          await tx`select 1 from spec_phase_approvals where spec_id = ${spec.id} for no key update`
+          await tx`select 1 from work_items where id = ${item.body.id} for no key update`
+        },
+      )
+      expect([from, left.status]).toEqual([from, 204])
+      expect(await openRows(spec.id)).toEqual([])
+      expect((await allRows(spec.id))[0]).toMatchObject({ reason: 'approver_removed' })
+      expect((await approvals(P.owner, spec)).policy.approvers).toEqual([P.editor.userId])
+    }
+  })
+
+  test('two who approved the same specs leave at the same moment: both are out, and both specs wait for others', async () => {
+    const two = [await w.signIn(`apv-two-a-${Date.now().toString(36)}@a.test`), await w.signIn(`apv-two-b-${Date.now().toString(36)}@a.test`)]
+    const at = (who: Person) => `/api/v1/orgs/${A}/spec-projects/${projectId}/members/${who.userId}`
+    for (const who of two) {
+      await addMember(w, A, who, 'editor')
+      expect((await w.call(P.owner, 'PUT', at(who), { role: 'editor' })).status).toBe(200)
+    }
+    const specs = [await newSpec(), await newSpec(), await newSpec()]
+    for (const [i, spec] of specs.entries()) {
+      expect((await policy(P.owner, spec, { required: 3, approvers: two.map((p) => p.userId) })).status).toBe(200)
+      // each of them approved some of the specs and is only named in the others
+      for (const [j, who] of two.entries()) if (i !== j) expect((await approve(who, spec, 'requirements')).status).toBe(200)
+    }
+    const left = await Promise.all([w.call(P.owner, 'DELETE', at(two[0]!)), w.call(P.owner, 'DELETE', `/api/v1/orgs/${A}/members/${two[1]!.userId}`)])
+    expect(left.map((r) => r.status)).toEqual([204, 204])
+    for (const spec of specs) expect([await openRows(spec.id), (await approvals(P.owner, spec)).policy.approvers]).toEqual([[], []])
   })
 
   test('who approved and who reopened keep their name after they left, as long as they have an account; nobody else does (#1323)', async () => {

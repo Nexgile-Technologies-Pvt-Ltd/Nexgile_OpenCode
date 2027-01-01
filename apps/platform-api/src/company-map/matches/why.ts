@@ -25,9 +25,9 @@ export interface NoMatchDetails {
   day: { list: string; bytes: number; left: number; questions: number; rows: number }
   moves: { list: string }
   /** What the database or its limits said, in their words (data-connections/ask.ts). */
-  not_asked: { list: string; said: string }
+  not_asked: { list: string; source: string; said: string }
   /** The same, and a little later it can work. */
-  away: { list: string; said: string }
+  away: { list: string; source: string; said: string }
   too_long: Record<string, never>
   broken: Record<string, never>
 }
@@ -50,8 +50,8 @@ const SENTENCES: { [R in NoMatchReason]: (details: NoMatchDetails[R]) => string 
   portions: ({ list, questions, most, rows }) => `Reading “${list}” would take ${many(questions)} questions, because this connection gives at most ${many(rows)} rows in one answer, and a match asks at most ${many(most)}. Whoever looks after the connection can allow more rows under Settings, Databases. Nothing was read.`,
   day: ({ list, bytes, left, questions, rows }) => `Reading “${list}” takes ${many(questions)} questions, because this connection gives at most ${many(rows)} rows in one answer. Together they would read about ${bytesInWords(bytes)}, and you may read ${bytesInWords(left)} more there today. Nothing was read.`,
   moves: ({ list }) => `“${list}” was changed again and again while it was read, so some records could be missing. Try it again at a quieter time.`,
-  not_asked: ({ list, said }) => `“${list}” could not be read. ${said}`,
-  away: ({ list, said }) => `“${list}” could not be read now. ${said}`,
+  not_asked: ({ list, source, said }) => `“${list}” could not be read from ${source}. ${said}`,
+  away: ({ list, source, said }) => `“${list}” could not be read from ${source} now. ${said}`,
   too_long: () => 'The match took longer than three minutes and was stopped. Compare fewer fields, or smaller lists.',
   broken: () => 'The match ended because of a mistake here. Nothing of it was kept.',
 }

@@ -19,6 +19,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
+import { NotRead } from '../components/choices'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { pasteMarkdown } from '../markdown-paste'
@@ -89,6 +90,8 @@ export interface NewItemFormProps {
   features: readonly ItemFeature[]
   /** The features that the product has today. */
   product?: readonly ProductFeature[]
+  /** Says that they could not be read. */
+  productMissing?: ReactNode
   /** The choice of a rule, while a feature of the product is chosen. */
   rule?: ReactNode
   assignees: readonly ProjectPerson[]
@@ -100,7 +103,7 @@ export interface NewItemFormProps {
   onChange(values: NewItemValues): void
 }
 
-export function NewItemForm({ values, features, product = [], rule, assignees, me, part, problem, onChange }: NewItemFormProps) {
+export function NewItemForm({ values, features, product = [], productMissing, rule, assignees, me, part, problem, onChange }: NewItemFormProps) {
   const { t } = useTranslation()
   const id = useId()
   const set = (change: Partial<NewItemValues>) => onChange({ ...values, ...change })
@@ -128,6 +131,7 @@ export function NewItemForm({ values, features, product = [], rule, assignees, m
           <FeatureGroups specs={features.map((f) => <option key={f.id} value={f.id}>{f.title}</option>)} features={product} />
         </select>
       </Labelled>
+      {productMissing}
       {rule}
       <div className="grid gap-4 sm:grid-cols-3">
         <Labelled id={`${id}-type`} label={t('specs.workItems.field.type')}>
@@ -216,7 +220,8 @@ export function NewWorkItemDialog({ org, project, client, features, assignees, f
       <NewItemForm
         values={values}
         features={features}
-        product={product}
+        product={product.items ?? undefined}
+        productMissing={<NotRead choices={product} />}
         rule={values.documentId && (
           <RuleOfFeature
             key={values.documentId}

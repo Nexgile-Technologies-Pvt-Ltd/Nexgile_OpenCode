@@ -31,7 +31,7 @@ export async function lookWhatIsDue(env: DataEnv, signal?: AbortSignal): Promise
   const { due, forgotten, dropped } = await env.db.system('data.due', async (tx) => {
     const orgs = (await organisationsWithConnections(tx)).filter(env.isOn)
     return {
-      due: orgs.length === 0 ? [] : await dueConnections(tx, orgs, at, IN_A_LOOK),
+      due: orgs.length === 0 ? [] : await dueConnections(tx, { all: orgs, apps: orgs.filter(env.mapIsOn) }, at, IN_A_LOOK),
       forgotten: await forgottenQuestions(tx, before, IN_A_LOOK),
       dropped: (await dropOldQuestions(tx, new Date(at.getTime() - DATA_LIMITS.questionsKeptDays * DAY_MS), 5_000)) + (await dropOldRuns(tx, new Date(at.getTime() - DATA_PAGE_LIMITS.runsKeptDays * DAY_MS), 5_000)) +
         // USE-10: what people asked the company map
@@ -64,7 +64,8 @@ export async function lookWhatIsDue(env: DataEnv, signal?: AbortSignal): Promise
   return { checks, stopped, dropped, asked: asked + again }
 }
 
-export function registerDataJobs(registry: JobRegistry, envOf: () => DataEnv): void {
+/** `afterCheck`: hears of each check that has ended, whatever it found (CMP-8: the company map looks what it means for its entries). */
+export function registerDataJobs(registry: JobRegistry, envOf: () => DataEnv, afterCheck?: (orgId: string, connectionId: string) => Promise<unknown>): void {
   if (registry.has(CHECK_JOB)) return
   registry.register(CHECK_JOB, {
     samplePayload: { connectionId: '0190a0a0-0000-7000-8000-000000000001', checkId: '0190a0a0-0000-7000-8000-000000000002' },
@@ -75,6 +76,7 @@ export function registerDataJobs(registry: JobRegistry, envOf: () => DataEnv): v
       const { orgId } = ctx
       if (!orgId || typeof connectionId !== 'string' || typeof checkId !== 'string' || !env.isOn(orgId)) return
       const isOver = await check(env, orgId, connectionId, checkId, ctx.signal)
+      if (isOver) await afterCheck?.(orgId, connectionId)
       ctx.log.info(isOver ? 'A database that chats can ask was checked' : 'Another check took the place of this one', { event: CHECK_JOB, connection_id: connectionId })
     },
   })

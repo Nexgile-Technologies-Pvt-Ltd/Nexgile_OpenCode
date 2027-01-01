@@ -43,7 +43,8 @@ import { flagsStore, type FlagsStore } from './flags'
 import { keepTyping, returnComments } from './kept-typing'
 import { keepWords } from './new-build'
 import { noteRefusal } from './address-refusals'
-import { platform, setAddressRefusedHandler, setLegalNotAcceptedHandler, setOrgSuspendedHandler, setSamePersonHandler, setSsoRequiredHandler, setUnauthorizedHandler } from './platform'
+import { noteKeyRefusal } from './key-refusals'
+import { platform, setAddressRefusedHandler, setLegalNotAcceptedHandler, setOrgSuspendedHandler, setOwnKeyRefusedHandler, setSamePersonHandler, setSsoRequiredHandler, setUnauthorizedHandler } from './platform'
 import { switcherOrg } from './org-switch'
 import { rememberReauth } from './reauth-back'
 import { keepHash } from './kept-hash'
@@ -58,6 +59,8 @@ export interface ShellSession {
   currentOrgId: string | null
   /** SWI-2: one of the people who run the product, whom the settings of the installation name. */
   operates?: true
+  /** CTL-10: an installation for one organisation: nobody creates another one or a personal space. */
+  isSingleOrg?: true
   /** EVR-5: the languages that count for them; absent: everything is in English. */
   languages?: Me['languages']
 }
@@ -212,7 +215,7 @@ export class SessionStore {
         this.post(signedInMessage(me.user.id))
       }
       const currentOrgId = this.ownOrg(me.memberships) ?? me.currentOrgId
-      this.set({ state: 'signed-in', session: { user: me.user, memberships: me.memberships, currentOrgId, ...(me.operates && { operates: true as const }), ...(me.languages && { languages: me.languages }) }, ...(this.snap.reauth ? { reauth: this.snap.reauth } : {}) })
+      this.set({ state: 'signed-in', session: { user: me.user, memberships: me.memberships, currentOrgId, ...(me.operates && { operates: true as const }), ...(me.isSingleOrg && { isSingleOrg: true as const }), ...(me.languages && { languages: me.languages }) }, ...(this.snap.reauth ? { reauth: this.snap.reauth } : {}) })
     } catch (error) {
       if (mine !== this.sequence) return
       const code = (error as { code?: unknown } | null)?.code
@@ -460,6 +463,8 @@ setOrgSuspendedHandler(() => void sessionStore.refresh())
 setLegalNotAcceptedHandler(sessionStore.legalNotAccepted)
 // CTL-4: a 403 address_refused puts the page that says so in the place of the organisation's
 setAddressRefusedHandler((details, url) => noteRefusal(details, url, sessionStore.snapshot().session?.memberships ?? [], window.location.pathname))
+// CTL-9: a 403 own_key_refused puts the page that says so there
+setOwnKeyRefusedHandler((details, url) => noteKeyRefusal(details, url, sessionStore.snapshot().session?.memberships ?? [], window.location.pathname))
 // A fresh CSRF token of somebody else: what this page was asked to do is not theirs
 setSamePersonHandler(sessionStore.isSamePerson)
 if (typeof document !== 'undefined') {

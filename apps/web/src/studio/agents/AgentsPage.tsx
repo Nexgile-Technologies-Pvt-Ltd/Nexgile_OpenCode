@@ -2,11 +2,12 @@
  * Every agent of every project, `/o/:orgSlug/studio/agents` (#1770, docs/agents/agents-list.md): "do we have one for invoices already?" What it
  * is for, what it may do, and where it works. The words and the filters stand in the address. With `studio.gaps.lib` on it is `register/RegistryPage.tsx` (LIB-1).
  */
-import { lazy, Suspense, useId, type ReactNode } from 'react'
+import { Suspense, useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Bot, Eye, FileWarning, Gavel, MessageSquareText, Search, Zap, type LucideIcon } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import { memberAllows, STUDIO_AGENT_DOES, STUDIO_AGENT_STAGES, STUDIO_AGENTS_LIMITS as L, type StudioAgentDoes, type StudioAgentItem, type StudioAgentStage } from '@nexgile/platform-client'
+import { lazyCode } from '@nexgile/ui/lazy-part'
 import { formatDate, formatNumber } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { LoadingRows } from '../../shell/LoadingState'
@@ -28,7 +29,7 @@ import type { RegistryClient } from './register/RegistryPage'
 import { useAgents, type Agents } from './use-agents'
 import { isFiltered, keyOf, pathOfAgent, wantedOf, wantedPath, type Wanted } from './wanted'
 
-const RegistryPage = lazy(() => import('./register/RegistryPage'))
+const RegistryPage = lazyCode(() => import('./register/RegistryPage'))
 
 const DOES: Readonly<Record<StudioAgentDoes, { label: string; icon: LucideIcon }>> = {
   acts: { label: 'studio.agents.does.acts', icon: Zap },

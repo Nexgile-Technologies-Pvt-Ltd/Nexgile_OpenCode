@@ -1209,6 +1209,20 @@
  * A workspace reached with SSH (CLI-4: three routes, the rule of it, a ticket and the sentences of its refusals, 3 KB) makes it 2,236 KB and 551 KB.
  * Who sees which rows of a database (ACR-5: five routes, the choice on a connection and what is kept of people for it, 6 KB) makes it 2,243 KB and 553 KB.
  * Versions of the company map (CMP-7: six routes, what is different between two, who uses an entry, and the way back, 4 KB) make it 2,247 KB and 554 KB.
+ * Plugins of the organisation (CTL-14: nineteen routes, what a plugin may do, its versions and what is different in one, and what a runner hears, 7 KB)
+ * make it 2,254 KB and 554 KB.
+ * What goes out of an installation for one customer (CTL-10: four routes, the kinds of connections and the version, 2 KB) makes it 2,256 KB and 554 KB.
+ * Changing the company map in its graph (GRF-2: three routes, a link that is tried, everything that is saved at once and what became of each, 4 KB) makes it 2,261 KB and 555 KB.
+ * Presses in Studio whose answer got lost (END-5: a key, and the version that somebody saw, in more requests), who uses an entry of the company map (CMP-7),
+ * and one right (1 KB) make it 2,262 KB and 556 KB.
+ * Models of other programs that come into the company map (DRF-4: six routes, what each entry would become, and how a number came out, 4 KB) make it 2,267 KB and 557 KB.
+ * Four systems that are no database beside the databases of a chat (ACR-8: their forms, calls and who confirmed what an account may do, 2 KB) makes it 2,270 KB and 558 KB.
+ * When a source of the company map changes (CMP-8: three routes, a change with what it hits, and what a person says to it, 3 KB) makes it 2,273 KB and 559 KB.
+ * The ways in for threads that an administrator closes (the epic DOR: two routes, 1 KB) make it 2,274 KB and 559 KB.
+ * An organisation's own key (CTL-9: six routes, a key at each of three clouds, what lies under it, and what a check and a change-over say, 5 KB) makes it
+ * 2,279 KB and 561 KB.
+ * How right the company map is (PRV-2: eight routes, a question with its known answer, a measurement and what came out, 5 KB) makes it 2,284 KB and 563 KB.
+ * Notes on databases and terms of Specs beside the company map (CMP-6: four routes, and what became of each, 2 KB) make it 2,286 KB and 564 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1224,7 +1238,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 2247 * 1024, gzipBytes: 554 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 2286 * 1024, gzipBytes: 564 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

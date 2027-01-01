@@ -2,8 +2,9 @@
  * The business map of a project (ONT-6, docs/agents/map-review.md): the list on one side, and on the other the entry that is open. After a
  * decision the next entry opens. On a phone the entry takes the place of the list. The address keeps the filters and the entry.
  */
+import { lazyCode } from '@nexgile/ui/lazy-part'
 import { LoadingRows } from '../../shell/LoadingState'
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { EmptyState } from '../EmptyState'
 import { Map as MapIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -35,7 +36,7 @@ import { InFile, Uses } from './InPackage'
 import { projectMap } from './map-calls'
 import type { MapKey } from './map-entry'
 import { MapList } from './MapList'
-import { MapStore } from './map-store'
+import { MapStore, waitingOf } from './map-store'
 import { LINK, Problem } from './parts'
 import { PeoplePage } from './PeoplePage'
 import { keyText, MAP_VIEWS, NO_FILTERS, placeOf, queryOf, sameKey, type MapFilters, type MapPlace } from './place'
@@ -49,13 +50,13 @@ import { TogetherPage } from './TogetherPage'
 import { useReview } from './use-review'
 
 /** Read when somebody opens it: most people never take in a service. */
-const ServicePage = lazy(() => import('./service/ServicePage').then(({ ServicePage: page }) => ({ default: page })))
+const ServicePage = lazyCode(() => import('./service/ServicePage').then(({ ServicePage: page }) => ({ default: page })))
 
-const TextsPage = lazy(() => import('./texts/TextsPage').then(({ TextsPage: page }) => ({ default: page })))
+const TextsPage = lazyCode(() => import('./texts/TextsPage').then(({ TextsPage: page }) => ({ default: page })))
 
-const ContentPage = lazy(() => import('./content/ContentPage').then(({ ContentPage: page }) => ({ default: page })))
+const ContentPage = lazyCode(() => import('./content/ContentPage').then(({ ContentPage: page }) => ({ default: page })))
 
-const DatabasePage = lazy(() => import('./questions/DatabasePage').then(({ DatabasePage: page }) => ({ default: page })))
+const DatabasePage = lazyCode(() => import('./questions/DatabasePage').then(({ DatabasePage: page }) => ({ default: page })))
 
 const BUTTON_LINK = 'inline-flex min-h-8 items-center rounded-lg border border-border bg-background px-3 py-1.5 text-label-sm font-medium text-foreground shadow-lift-1 hover:bg-fill-hover'
 
@@ -145,7 +146,7 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
   const services = useMemo(() => (listed.about?.facets.sources ?? []).flatMap(({ value }) => (value.startsWith(SERVICE) ? [value.slice(SERVICE.length)] : [])), [listed.about])
   const hasCalls = takesInServices && (listed.about?.facets.sources ?? []).some(({ value }) => HAS_CALLS.test(value))
   const isAboutQuestions = view === 'questions' && asked !== null
-  const waiting = isAboutQuestions ? waitingIn(asked).length : listed.about ? listed.about.states.draft + listed.about.states.tested + listed.about.states.outdated : 0
+  const waiting = isAboutQuestions ? waitingIn(asked).length : listed.about ? waitingOf(listed.about) : 0
   /** Of these, the person has approved so many already: somebody else has to decide about them (#2087). */
   const others = isAboutQuestions || !mayDecide || !listed.about ? { total: 0, keys: [] } : listed.about.approvedByYou
   const isForOthers = waiting > 0 && others.total >= waiting

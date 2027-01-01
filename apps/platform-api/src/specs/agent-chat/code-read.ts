@@ -35,7 +35,7 @@ export function withOpened(read: AgentChatCodeRead, repo: AgentChatOpenedReposit
 /** `code_read` of the streaming answer, under its row lock; null when it does not stream any more. */
 export async function lockCodeRead(tx: OrgTx, messageId: string): Promise<{ read: AgentChatCodeRead } | null> {
   const [row] = await tx.named('specs.agent_chat.code_read_lock')<{ codeRead: unknown }>`
-    select code_read as "codeRead" from spec_agent_chat_messages where id = ${messageId} and org_id = ${tx.orgId} and status = 'streaming' for update`
+    select code_read as "codeRead" from spec_agent_chat_messages where id = ${messageId} and org_id = ${tx.orgId} and status = 'streaming' for no key update`
   return row ? { read: codeReadOf(row.codeRead) ?? { main: 0, onDemand: 0, opened: [] } } : null
 }
 

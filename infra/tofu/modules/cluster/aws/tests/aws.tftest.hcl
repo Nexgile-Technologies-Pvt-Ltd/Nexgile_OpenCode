@@ -154,6 +154,20 @@ run "production_cannot_be_deleted" {
   }
 }
 
+run "a_customer_s_cannot_be_deleted_either" {
+  command = plan
+  variables {
+    env                 = "custshop1"
+    admin_identities    = ["arn:aws:iam::222222222222:role/nexgile-production-break-glass"]
+    deployer_identities = ["arn:aws:iam::222222222222:role/nexgile-production-deploy"]
+  }
+
+  assert {
+    condition     = aws_eks_cluster.this.deletion_protection
+    error_message = "A customer's cluster has deletion protection."
+  }
+}
+
 run "an_identity_that_is_not_a_role_is_refused" {
   command = plan
   variables {

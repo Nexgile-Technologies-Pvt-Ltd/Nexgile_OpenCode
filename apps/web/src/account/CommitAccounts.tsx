@@ -15,6 +15,7 @@ import { SettingsCard } from '../settings/components/SettingsCard'
 import { isHandledBySession } from '../shell/errors'
 import { platform } from '../shell/platform'
 import { spaceName } from '../shell/spaces'
+import { useStillHere } from '../shell/use-still-here'
 import { OwnSigningKey } from './OwnSigningKey'
 import { gitAccountsProblem, placeStateOf, safeLinkUrl, startAccountLink, unlinkAccount, type GitAccountsProblem, type PlaceState } from './git-account-links'
 
@@ -36,16 +37,19 @@ export function CommitAccounts({ org, onStart, onUnlinked, onStale }: {
   const { t } = useTranslation()
   const id = useId()
   const [goingTo, setGoingTo] = useState<string | null>(null)
+  const stillHere = useStillHere()
   const [unlinking, setUnlinking] = useState<PersonGitPlace | null>(null)
   const [problem, setProblem] = useState<GitAccountsProblem | null>(null)
 
   async function link(place: PersonGitPlace) {
     if (goingTo !== null) return
+    const isHere = stillHere()
     setGoingTo(place.baseUrl)
     setProblem(null)
     onStart()
     try {
       const url = safeLinkUrl(await startAccountLink(platform, org, place))
+      if (!isHere()) return setGoingTo(null)
       if (!url) throw new Error('not an address')
       window.location.assign(url)
     } catch (error) {

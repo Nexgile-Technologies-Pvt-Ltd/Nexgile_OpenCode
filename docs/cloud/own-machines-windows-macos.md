@@ -4,8 +4,8 @@
 (MCH-11, [#2336](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2336)). It is a part of [machines of your own](own-machines.md), behind the same switch `cloud.own_machines`, and
 everything there holds here too, except what this page says. It is off by default.
 
-> **State.** The program was tried on computers with Windows Server and macOS that GitHub lends for tests, with a made-up Nexgile and made-up projects. Nobody has used it on a computer of a company yet. The steps
-> for that stand on [#2294](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2294).
+> **State.** The tests for computers with Windows and macOS (`.github/workflows/machine-systems.yml`) are written and wait for such computers; until they ran, only the parts that Linux can run were tried, with a made-up
+> Nexgile, made-up projects and a made-up Xcode. Nobody has used it on a computer of a company yet. The steps for that stand on [#2294](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2294).
 
 1. [Read this first: there is no container](#read-this-first-there-is-no-container)
 2. [What the machine needs](#what-the-machine-needs)

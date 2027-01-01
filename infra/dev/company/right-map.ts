@@ -33,7 +33,7 @@ export interface LeftOut { table: string; why: string; /** The table that says t
 export const readLeftOut = (): LeftOut[] => readList('right-map/left-out.yaml', { table: A_TEXT, why: A_TEXT, 'instead?': A_TEXT })
 
 /** What the formula of a number alone does not say yet. Said in `right-map/known.yaml`. */
-export const NEEDS = ['tests', 'rates', 'lines', 'once', 'hours', 'bought', 'numbers'] as const
+export const NEEDS = ['once', 'hours', 'bought', 'numbers'] as const
 export interface Known { number: string; question?: string; group?: string; needs?: Array<(typeof NEEDS)[number]> }
 export const readKnown = (): Known[] => readList('right-map/known.yaml', { number: A_TEXT, 'question?': A_TEXT, 'group?': A_TEXT, 'needs?': someOf(...NEEDS) })
 

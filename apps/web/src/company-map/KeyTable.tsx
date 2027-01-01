@@ -51,7 +51,7 @@ export function keyRows(thing: Content, read: ReadEntries): KeyRow[] {
     const first = (field: string): string => { const { examples } = own(field); return Array.isArray(examples) ? textOf(examples[0]) : '' }
     return {
       name, source: textOf(source) || name, leads: name === leading,
-      place: table === '' ? null : `${table}.${fields.map((field) => textOf(own(field).column) || field).join(' + ')}`,
+      place: table === '' ? null : [table, fields.map((field) => textOf(own(field).column) || field).join(' + ')].filter((part) => part !== '').join('.'),
       fields: fields.map((field) => ({ name: field, title: titles.get(field) ?? field })),
       numbers: new Set(fields.filter((field) => own(field).type === 'integer' || own(field).format === 'decimal')),
       rule: rule as KeyReading, match: textOf(match) || null, example: fields.map(first),

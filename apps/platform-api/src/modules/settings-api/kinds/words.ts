@@ -72,6 +72,9 @@ export const KIND_WORDS: Readonly<Record<SettingsKind, { title: string; why?: st
   'rule-sets': { title: 'Sets of rules that differ from those of the organisation' },
   'message-rules': { title: 'What is looked for in messages, files and results before they go to a model', why: 'the secret of a service of your own is shown once, to the person who makes a new one on the page' },
   'message-rules-for-all': { title: 'What holds for all rules for messages: whom to ask, and what everybody may read' },
+  'plugin-rules': { title: 'Which plugins may be used: all, only those of the list, or none' },
+  plugins: { title: 'The plugins of the list: which ones everybody has, which ones are recommended, allowed or forbidden', why: 'one out of a file is added on the page, and there a person takes over a newer version, who saw what it does' },
+  'plugin-marketplaces': { title: 'Marketplaces of plugins, allowed or forbidden as a whole' },
   'cloud-sign-ins': { title: 'For the work of which repositories, or under which sets of rules, commands sign in to a cloud account without a saved key', why: 'the page also shows what to enter in the cloud, and tries it' },
   'personal-secrets': { title: 'Whether people may have secrets of their own, for which names, and whose value counts when both have the name' },
   'rule-places': { title: 'Where such a set holds: a repository, a group, a workspace and others', why: 'a place does not change: take the set away there and give it to another place' },
@@ -123,9 +126,11 @@ export const NOT: readonly NotByCode[] = [
     routes: ['sso.domains.create', 'sso.domains.verify', 'sso.domains.delete', 'sso.providers.create', 'sso.providers.update', 'sso.providers.delete', 'sso.providers.test', 'sso.providers.activate', 'sso.providers.disable', 'sso.settings.update', 'sso.directory.token', 'sso.directory.forget'],
   },
   { name: 'Closing, restoring and handing over the organisation', page: 'general', why: 'an owner who has just signed in does it, and types the name of the organisation: it cannot be taken back by a program', routes: ['orgs.delete', 'orgs.restore', 'orgs.transfer'] },
+  { name: 'The organisation’s own key for its data', page: 'sign-in-data', why: 'with the key its data is lost: an owner who has just signed in puts the data under it and takes it away again, and tries it first', routes: ['customerKey.set', 'customerKey.remove', 'customerKey.check', 'customerKey.use', 'customerKey.return'] },
   { name: 'Making an owner', page: 'members', why: 'only an owner does it, on the page. A token can give every other role that its person may give', routes: [] },
   { name: 'API tokens', page: 'api-tokens', why: 'a token that makes tokens would give itself more time and more rights: a person who has just signed in makes them', routes: ['orgs.apiTokens.create', 'orgs.apiTokens.revoke', 'orgs.apiTokens.workspaces.set', 'me.apiTokens.create', 'me.apiTokens.revoke'] },
   { name: 'Hosts that are called when a thread from outside ends', page: 'api-tokens', why: 'its key is shown once, to the person who gives it to the other side', routes: ['callbackHosts.add', 'callbackHosts.renew', 'callbackHosts.remove'] },
+  { name: 'Closing and opening a way in for threads: the API, other AI tools, the terminal program', page: 'api-tokens', why: 'a token would open its own way in again: a person who is signed in decides it', routes: ['threadDoors.set'] },
   { name: 'Opening and closing the lock of the approvals by agents', page: 'automatic-review', why: 'it is the emergency stop: whoever opens it again has looked at what happened', routes: ['reviews.approvals.lock'] },
   { name: 'The licence of the Android tools, for phones in workspaces', page: 'workspaces', why: 'a licence is accepted by a person who has read it', routes: ['orgs.phones.setLicence'] },
   { name: 'The webhook of a Git server', page: 'git', why: 'its key is shown once, to the person who enters it at the Git server', routes: ['git.connections.webhook'] },
@@ -136,6 +141,7 @@ export const NOT: readonly NotByCode[] = [
   { name: 'Installing the app on GitHub', page: 'git', why: 'GitHub asks the person who installs it, in the browser', routes: ['git.install'] },
   { name: 'A sign-in of the browser at a test environment for every workspace', page: 'browser-sign-ins', why: 'somebody signs in there in a browser first, and an administrator who is signed in says for how long it holds for all', routes: ['browserSignIns.share', 'browserSignIns.renew', 'browserSignIns.end'] },
   { name: 'Connecting a chat program, and whose account is whose there', page: 'chat-programs', why: 'the chat program asks the person who connects it, in the browser', routes: ['chatPrograms.prepare', 'chatPrograms.connect', 'chatPrograms.claimLink', 'chatPrograms.lookAtLink', 'chatPrograms.unlink'] },
+  { name: 'What may leave an installation of your own, and the question whether there is a newer version', page: 'sign-in-data', why: 'each switch lets something out of the company, or stops something that people wait for: an Owner or Admin who has just signed in decides it. Whoever runs the installation closes a line for good with PLATFORM_OUTGOING_OFF', routes: ['installation.switch', 'installation.look'] },
   { name: 'Plan and payment', page: 'billing', why: 'it is a purchase: a person makes it at the payment provider, and says where the invoices go', routes: ['billing.checkout', 'billing.portal', 'billing.email.update'] },
   { name: 'Opening a new part of Studio, and who is in charge of Studio', page: 'new-parts', why: 'whoever opens a part says why, and that stands beside it', routes: ['studio.parts.turn', 'studio.parts.ask', 'studio.access.updateSettings', 'studio.access.letIn', 'orgs.people.setShown'] },
   {
@@ -168,6 +174,12 @@ export const NOT: readonly NotByCode[] = [
   },
   { name: 'Handing a step of the setup to a colleague', page: 'setup', why: 'it is a message from one person to another', routes: ['orgs.setup.handovers.create', 'orgs.setup.handovers.extend', 'orgs.setup.handovers.revoke'] },
   {
+    name: 'A plugin out of a file, a newer version of a plugin, and looking for one at once',
+    page: 'plugins',
+    why: 'a plugin runs programs in everybody’s work: a person reads what a newer version does before anybody uses it. New versions are looked for every day',
+    routes: ['orgPlugins.fromFile', 'orgPlugins.takeOver', 'orgPlugins.look', 'orgPlugins.lookMarketplace'],
+  },
+  {
     name: 'The sources of the company map: which databases are one and the same, who is responsible for each, and who sees it',
     page: null,
     why: 'that two databases are the same is a judgement: a person looks at both and answers for it',
@@ -192,7 +204,7 @@ export const NOT: readonly NotByCode[] = [
     why: 'one wrong word opens the rows of others, so a person looks first at what somebody else would get',
     routes: ['data.putPerson', 'data.tryRows'],
   },
-  { name: 'The account that a person has in such a database', page: 'databases', why: 'its password is theirs, and only they enter it', routes: ['data.putMyAccount', 'data.deleteMyAccount'] },
+  { name: 'The account that a person has in such a database', page: 'databases', why: 'its password or sign-in is theirs, and only they enter it', routes: ['data.putMyAccount', 'data.beginMyAccount', 'data.deleteMyAccount'] },
   { name: 'Exporting all data of the organisation', page: 'data', why: 'there is nothing to set, and an owner or admin who has just signed in asks for it', routes: ['orgs.exports.create'] },
 ]
 

@@ -28,7 +28,8 @@ export interface AskingAnswer {
   /** The ids of both questions, when whoever asks has written them down before. */
   ids?: { asked: string; checked: string }
 }
-export type Answered = { card: DataAnswerCard } | { no: DataNoAnswer; reason: DataReason | null }
+/** `hasChanged`: something that the question names is gone from the database since it was read last. */
+export type Answered = { card: DataAnswerCard } | { no: DataNoAnswer; reason: DataReason | null; hasChanged?: boolean }
 
 /** So long a question waits for a place: the same page in several tabs is asked one after the other. */
 const PLACE_MS = 25_000
@@ -71,7 +72,13 @@ export async function askForAnswer(env: DataEnv, asking: AskingAnswer, signal: A
   const [first, second] = await Promise.allSettled([one(asked, asking.statement, asking.title), asking.checkStatement === null ? null : one(checked, asking.checkStatement, `${asking.title.slice(0, DATA_LIMITS.titleChars - 14)} (second way)`)])
   if (first.status === 'rejected') throw first.reason
   if (second.status === 'rejected') throw second.reason
-  for (const answered of [first.value, second.value]) if (answered && answered.question.state !== 'ok') return { no: { why: whyNoAnswer(answered.question.reason), message: answered.question.message ?? '' }, reason: answered.question.reason }
+  for (const answered of [first.value, second.value]) {
+    if (!answered || answered.question.state === 'ok') continue
+    const { reason, message } = answered.question
+    // a column was there when somebody kept this question. A table can also be one that nobody may ask any more
+    const why = answered.hasChanged || reason === 'no_column' ? 'changed' : whyNoAnswer(reason)
+    return { no: { why, message: message ?? '' }, reason, ...(answered.hasChanged && { hasChanged: true }) }
+  }
   const [source, check] = [sourceOf(first.value, manages), second.value === null ? null : sourceOf(second.value, manages)]
   if (source === null || (second.value !== null && check === null)) return { no: { why: 'away', message: LOST }, reason: 'connection_lost' }
   const notes = await env.db.withOrg(orgId, (tx) => notesNow(tx, connectionId, asking.noteIds), { name: 'data.answer_notes' })

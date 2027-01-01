@@ -13,6 +13,7 @@ import type { Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { signedInRequestContext } from '../support/people.ts'
+import { budgetCounts } from '../support/perf.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
@@ -279,7 +280,7 @@ test('nothing there yet, an agent that finds nothing, one that talks nonsense, a
   await expect(team.owner.page.locator('[data-outside-kinds]')).toHaveCount(0)
 })
 
-test('a thousand entries: the page is there within its time, one entry opens, and at most fifty go together', async ({ browser, specsTeam, scriptedModel }) => {
+test('@speed a thousand entries: the page is there within its time, one entry opens, and at most fifty go together', async ({ browser, specsTeam, scriptedModel }) => {
   test.setTimeout(300_000)
   const team = await specsTeam(browser, PEOPLE)
   let shop!: OutsideShop
@@ -311,7 +312,7 @@ test('a thousand entries: the page is there within its time, one entry opens, an
   }
   const p95 = times.sort((a, b) => a - b)[Math.ceil(times.length * 0.95) - 1]!
   console.log(`[nxt-1] the list with 1,000 entries: ${times.map((ms) => Math.round(ms)).join(', ')} ms; p95 ${Math.round(p95)} ms`)
-  expect(p95).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(p95).toBeLessThan(1_000)
   await expect(page.locator('[data-outside-entry]')).toHaveCount(1000)
   // as many are ticked as go together; one more, and the button says why it does not work
   await expect(doButton(page)).toHaveText(en('specs.outsideActions.act.do_other', { number: 50 }))

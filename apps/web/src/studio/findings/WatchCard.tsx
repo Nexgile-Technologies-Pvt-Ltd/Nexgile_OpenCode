@@ -15,6 +15,7 @@ import { NotAll } from '../improve/parts'
 import { findingsProblem, Refused } from './problems'
 import { FIELD, Labelled, Switch } from '../judges/parts'
 import { CARD, SECTION_TITLE } from '../layout'
+import { useOnce } from '../once'
 import { useStep } from '../release/parts'
 import { nameOr } from '../release/words'
 import { useSeen } from '../seen'
@@ -35,7 +36,7 @@ interface WatchCardProps {
   watch: StudioWatch
   mayEdit: boolean
   /** The level of its heading. */
-  level?: 2 | 4
+  level?: 2 | 3
   /** Reads it again. */
   onChanged(): void
 }
@@ -47,6 +48,7 @@ export function WatchCard({ client, params, watch, mayEdit, level = 2, onChanged
   const [typed, setTyped] = useState<Partial<Set> | null>(null)
   const [seen, orTold] = useSeen(watch, (one) => JSON.stringify([one.isOn, setOf(one)]), typed !== null)
   const [said, setSaid] = useState<'on' | 'off' | 'saved' | null>(null)
+  const once = useOnce()
   const { busy, error, run } = useStep(onChanged, findingsProblem)
   const now = { ...setOf(watch), ...typed }
   const isChanged = !isSame(now, setOf(watch))
@@ -61,7 +63,8 @@ export function WatchCard({ client, params, watch, mayEdit, level = 2, onChanged
     const { isShared, ...set } = now
     // whoever sets it first says by whose clock its days begin. Somebody elsewhere who changes the money does not move them
     const timeZone = version === 0 ? (browserTimeZone() ?? watch.timeZone) : watch.timeZone
-    await orTold(client.call('studio.watches.set', { params, body: { runtimeId: runtime.id, area, agent, isOn, ...set, timeZone, version, ...(isShared && { staysShared: true as const }) } }))
+    const body = { runtimeId: runtime.id, area, agent, isOn, ...set, timeZone, version, ...(isShared && { staysShared: true as const }) }
+    await orTold(once({ isOn, now }, (idempotencyKey, sent) => client.call('studio.watches.set', { params, body: sent }, { idempotencyKey }), body))
     setTyped(null)
     setSaid(isOn === watch.isOn ? 'saved' : isOn ? 'on' : 'off')
     onChanged()

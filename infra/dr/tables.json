@@ -197,6 +197,9 @@
   "cowork_callback_hosts": {
     "optional": true
   },
+  "cowork_closed_doors": {
+    "optional": true
+  },
   "cowork_thread_callbacks": {
     "optional": true
   },
@@ -868,10 +871,31 @@
   "cloud_sign_ins": {
     "optional": true
   },
+  "object_seals": {
+    "optional": true
+  },
+  "org_customer_keys": {
+    "optional": true
+  },
   "identity_keys": {
     "optional": true
   },
   "identity_names": {
+    "optional": true
+  },
+  "org_plugin_marketplaces": {
+    "optional": true
+  },
+  "org_plugin_rules": {
+    "optional": true
+  },
+  "org_plugin_troubles": {
+    "optional": true
+  },
+  "org_plugin_versions": {
+    "optional": true
+  },
+  "org_plugins": {
     "optional": true
   },
   "org_rule_set_places": {
@@ -2750,6 +2774,12 @@
   "company_map_entries": {
     "optional": true
   },
+  "company_map_looks": {
+    "optional": true
+  },
+  "company_map_table_prints": {
+    "optional": true
+  },
   "company_map_texts": {
     "optional": true
   },
@@ -2757,6 +2787,9 @@
     "optional": true
   },
   "company_map_versions": {
+    "optional": true
+  },
+  "company_map_watched": {
     "optional": true
   },
   "company_maps": {
@@ -2786,7 +2819,22 @@
   "company_map_asked": {
     "optional": true
   },
+  "company_map_models": {
+    "optional": true
+  },
+  "company_map_measured": {
+    "optional": true
+  },
+  "company_map_measures": {
+    "optional": true
+  },
+  "company_map_notes": {
+    "optional": true
+  },
   "company_map_places": {
+    "optional": true
+  },
+  "company_map_questions": {
     "optional": true
   },
   "company_match_keeps": {
@@ -2811,6 +2859,9 @@
     "optional": true
   },
   "data_person_accounts": {
+    "optional": true
+  },
+  "data_person_tries": {
     "optional": true
   },
   "data_questions": {
@@ -2874,6 +2925,15 @@
     "optional": true
   },
   "benefit_threads": {
+    "optional": true
+  },
+  "org_outgoing": {
+    "optional": true
+  },
+  "org_update_looks": {
+    "optional": true
+  },
+  "first_owner_links": {
     "optional": true
   }
 }

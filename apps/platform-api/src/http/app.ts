@@ -8,7 +8,7 @@ import { HTTPException } from 'hono/http-exception'
 import { ERROR_CODES, type ErrorCode } from '@nexgile/platform-client'
 import { ANONYMOUS, type AppEnv } from './context.ts'
 import type { AppDeps } from './deps.ts'
-import { isDbUnavailable } from '@nexgile/db'
+import { DbDeadlockError, isDbUnavailable } from '@nexgile/db'
 import { isKeyUnavailable } from '../modules/keys/provider.ts'
 import { isPageLoad, toErrorPage } from './error-page.ts'
 import { ApiError, toErrorResponse, unstorableText } from './errors.ts'
@@ -26,6 +26,7 @@ import type { DevObjectStore } from '../modules/storage/local-stores.ts'
 import { ObjectStoreUnavailableError, type ObjectStore } from '../modules/storage/object-store.ts'
 import { feedbackSenderGate } from '../feedback/sender-gate.ts'
 import { MCP_ROUTE_ID, mcpGate } from '../mcp/gate.ts'
+import { addSealedFiles, SEALED_FILES_ROUTES } from '../modules/storage/sealed-files-route.ts'
 import { addPersonGit } from '../modules/git/person/proxy.ts'
 import { addPersonSourceCalls } from '../modules/person-sources/call.ts'
 import { addWorkspaceGit } from '../relay/workspace-git.ts'
@@ -129,7 +130,10 @@ function onError(deps: AppDeps) {
         ...(err.code ? { code: err.code } : {}),
       })
       apiError =
-        err.reason === 'provider_unavailable'
+        // CTL-9: nothing is wrong with the platform; the organisation itself can change it
+        err.reason === 'own_key_refused' || err.reason === 'own_key_no_answer'
+          ? new ApiError('own_key_refused')
+        : err.reason === 'provider_unavailable'
           ? new ApiError('unavailable', 'The key service is unavailable. Try again shortly.', { headers: { 'Retry-After': '5' } })
           : new ApiError('unavailable')
     } else if (err instanceof ObjectStoreUnavailableError) {
@@ -137,9 +141,9 @@ function onError(deps: AppDeps) {
       log.warn('Object storage is unavailable', { event: 'storage_unavailable', route: c.get('routeId') ?? 'unmatched', op: err.op, code: err.reason })
       apiError = ROOM_GONE.has(err.reason) ? noRoom() : new ApiError('unavailable', 'Object storage is unavailable. Try again shortly.', { headers: { 'Retry-After': '5' } })
     } else if (isDbUnavailable(err)) {
-      // A busy pool, a cancelled statement, a lost connection or a full disk: 503, never a 500 (PLT-02).
-      const event = err.reason === 'pool_timeout' ? 'db_pool_timeout' : err.reason === 'statement_timeout' ? 'db_statement_timeout' : err.reason === 'disk_full' ? 'db_disk_full' : 'db_unavailable'
-      log.warn(err.message, { event, route: c.get('routeId') ?? 'unmatched', query: err.queryName })
+      // A busy pool, a cancelled statement, a lost connection, a full disk or a deadlock: 503, never a 500 (PLT-02).
+      const event = err.reason === 'pool_timeout' ? 'db_pool_timeout' : err.reason === 'statement_timeout' ? 'db_statement_timeout' : err.reason === 'disk_full' ? 'db_disk_full' : err.reason === 'deadlock' ? 'db_deadlock' : 'db_unavailable'
+      log.warn(err.message, { event, route: c.get('routeId') ?? 'unmatched', query: err.queryName, ...(err instanceof DbDeadlockError ? { waited_at: err.waitedAt } : {}) })
       apiError = err.reason === 'disk_full' ? noRoom() : new ApiError('unavailable', undefined, { headers: { 'Retry-After': '1' } })
     } else if (callerGone(err, c)) {
       // a closed tab, a lost network, a sender that gave up: no failure of the service, and nobody reads the answer
@@ -256,7 +260,9 @@ export function createPublicApp(deps: AppDeps, routes: RouteTable, handlers: Rec
   addWorkspaceGit(app, deps)
   // PRQ-6: where the same runners push in the name of the person who works there
   addPersonGit(app, deps)
-  const bound = [...bindRoutes(app, routes, handlers as never, { listener: 'public', deps }), ...devObjects]
+  // CTL-9: links to the files that only the platform can open
+  addSealedFiles(app, deps)
+  const bound = [...bindRoutes(app, routes, handlers as never, { listener: 'public', deps }), ...devObjects, ...SEALED_FILES_ROUTES]
   app.options('*', preflight(deps, bound))
   app.notFound(notFound(bound))
   return { app, listener: 'public', bound }

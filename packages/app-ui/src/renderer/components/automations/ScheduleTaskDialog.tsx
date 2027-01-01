@@ -13,7 +13,7 @@ import { useHostCapabilities } from '@/host'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useRegisterModal } from '@/context/ModalContext'
-import { navigate, routes } from '@/lib/navigate'
+import { navigate, navigateFromHere, routes } from '@/lib/navigate'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -81,6 +81,7 @@ function ScheduleTaskForm({ draft, onClose, workspaceId, project, mayUseAuto }: 
   const handleSave = async () => {
     if (!canSave) return
     setSaving(true)
+    const goFromHere = navigateFromHere()
     try {
       const created = await window.electronAPI.createProjectSchedule({
         workspaceId,
@@ -94,7 +95,7 @@ function ScheduleTaskForm({ draft, onClose, workspaceId, project, mayUseAuto }: 
         ...(project ? {} : { permissionMode: access }),
       })
       // What starts it is added on its page, so that is where it goes on
-      if (repeat === 'none') navigate(routes.view.automationsScheduled(created.id))
+      if (repeat === 'none') goFromHere(routes.view.automationsScheduled(created.id))
       toast.success(t('scheduleCommand.created'), repeat === 'none' ? undefined : {
         action: {
           label: t('scheduleCommand.view'),

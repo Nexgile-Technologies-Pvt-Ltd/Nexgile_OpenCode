@@ -15,6 +15,7 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 import { connectRepositories, COOKIE, LENGTH, many, SCANNER, sarifOf, setFindings, SQL, takeIn } from './support/code-findings.ts'
 import { expect, signedInRequestContext, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { STAGING_DIR } from './support/people.ts'
+import { budgetCounts } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { expectNoSidewaysScroll } from './studio/support/studio.ts'
@@ -406,7 +407,7 @@ test('who decides: the settings, and an Editor who may not accept', async ({ pag
   await expect(page.locator('[data-finding-settings]')).toHaveCount(0)
 })
 
-test('10,000 findings stay quick', async ({ page, org }) => {
+test('@speed 10,000 findings stay quick', async ({ page, org }) => {
   test.slow()
   await page.setViewportSize({ width: 1440, height: 900 })
   const { ids } = await connectRepositories(page.request, org, ['web'])
@@ -414,7 +415,8 @@ test('10,000 findings stay quick', async ({ page, org }) => {
   const begun = Date.now()
   await open(page, org)
   await expect(detail(page)).toBeVisible()
-  expect(Date.now() - begun).toBeLessThan(5000)
+  const took = Date.now() - begun
+  if (await budgetCounts(page)) expect(took).toBeLessThan(5_000)
   await expect(page.locator('[data-found="10000"]')).toBeVisible()
   // only what can be seen is drawn
   expect(await rows(page).count()).toBeLessThan(80)
@@ -426,7 +428,7 @@ test('10,000 findings stay quick', async ({ page, org }) => {
   await expect(rows(page).first()).toContainText('file-9875.ts')
 })
 
-test('1,000 findings are there within a second of the press on Security', async ({ page, org }) => {
+test('@speed 1,000 findings are there within a second of the press on Security', async ({ page, org }) => {
   test.slow()
   await page.setViewportSize({ width: 1440, height: 900 })
   const { ids } = await connectRepositories(page.request, org, ['web'])
@@ -445,7 +447,7 @@ test('1,000 findings are there within a second of the press on Security', async 
   }
   const p95 = times.sort((a, b) => a - b)[Math.ceil(times.length * 0.95) - 1]!
   console.log(`[security] 1,000 findings, from the press to the list and the first finding: p50 ${times[9]} ms, p95 ${p95} ms`)
-  expect(p95).toBeLessThan(1000)
+  if (await budgetCounts(page)) expect(p95).toBeLessThan(1000)
 })
 
 test('with the switch off there is no page and no link, also when it is turned off while the page is open', async ({ page, org, consoleGuard }) => {

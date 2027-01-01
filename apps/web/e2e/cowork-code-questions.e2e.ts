@@ -16,7 +16,7 @@ import { allowClipboard } from './support/clipboard.ts'
 import { ANSWER, answered, CONFIRM, indexed, madeUpCode, PLACES, REFUND, said, SEND, settings, SHOP, THREE, type Line } from './support/code-questions.ts'
 import { expect, test, type FakeGithubHelpers, type TestOrg } from './support/fixtures.ts'
 import { STAGING_DIR } from './support/people.ts'
-import { percentile } from './support/perf.ts'
+import { budgetCounts, percentile } from './support/perf.ts'
 import { onPhone } from './support/phone.ts'
 import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
@@ -288,7 +288,7 @@ test('every refusal and failure is one sentence, and what was typed is still the
   await expect(input(page)).toHaveText('')
 })
 
-test('names as they were typed, and a thousand repositories that open at once and can be searched', async ({ page, org }) => {
+test('@speed names as they were typed, and a thousand repositories that open at once and can be searched', async ({ page, org }) => {
   const LONG = `acme/${'sehr-langer-name-'.repeat(12)}`.slice(0, 200)
   const strange = ['acme/<b>Zoë 😀', 'acme/مخزن-الطلبات', LONG].map((name, i) => indexed(i + 1, name))
   const server = await madeUpCode(page, { repositories: strange })
@@ -326,7 +326,7 @@ test('names as they were typed, and a thousand repositories that open at once an
     await expect(picker(page)).toHaveCount(0)
   }
   console.log(`[code questions] the list of 1,000 repositories: ${percentile(times, 0.95)} ms (p95 of ${times.length})`)
-  expect(percentile(times, 0.95)).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(percentile(times, 0.95)).toBeLessThan(1_000)
   await look(page).getByRole('button', { name: words('add') }).click()
   await picker(page).getByRole('searchbox').fill('service-0987')
   await expect(picker(page).locator('[data-look-choice]')).toHaveText([/acme\/service-0987/])

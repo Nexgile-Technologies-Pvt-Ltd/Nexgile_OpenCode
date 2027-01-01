@@ -22,6 +22,7 @@ import { BUDGET_PERIODS } from './budgets.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, isOneLine, noBidiControls, ONE_LINE_MESSAGE, Timestamp } from './common.ts'
 import { COWORK_THREAD_DOORS } from './cowork-threads.ts'
 import { MODEL_WORDS } from './model-words.ts'
+import { ORG_PLUGIN_NAME } from './org-plugins.ts'
 import { PREVIEW_REACHES } from './previews.ts'
 import { RESOURCE_CLASS_NAMES } from './workspaces.ts'
 
@@ -45,11 +46,11 @@ export const RULE_SET_LIMITS = {
  * What a set can say, in the order of the page (what happens to the text of a message is CTL-13's, #2393). Each kind is held by a part of its own (docs/cloud/rule-sets.md names it), and
  * `apps/cloud-runner/src/rules/__tests__/rules.test.ts` fails for one that nobody holds.
  */
-export const RULE_KINDS = ['models', 'mode', 'approvals', 'network', 'sources', 'skills', 'secrets', 'threadsAtOnce', 'threadsADay', 'mergeWhenReady', 'sharing', 'size'] as const
+export const RULE_KINDS = ['models', 'mode', 'approvals', 'network', 'sources', 'skills', 'plugins', 'givenPlugins', 'secrets', 'threadsAtOnce', 'threadsADay', 'mergeWhenReady', 'sharing', 'size'] as const
 export type RuleKind = (typeof RULE_KINDS)[number]
 
 /** The rules that refuse what somebody tries. The others let it wait, ask a person first, or hold before the work begins. */
-export const RULES_THAT_REFUSE = ['models', 'network', 'sources', 'skills', 'threadsADay', 'mergeWhenReady', 'sharing'] as const satisfies readonly RuleKind[]
+export const RULES_THAT_REFUSE = ['models', 'network', 'sources', 'skills', 'plugins', 'threadsADay', 'mergeWhenReady', 'sharing'] as const satisfies readonly RuleKind[]
 export type RefusedByRules = (typeof RULES_THAT_REFUSE)[number]
 
 /** What an agent, a terminal or a schedule does not do for a person whose roles leave the right out (CTL-3). */
@@ -81,6 +82,10 @@ export const SetRules = z.strictObject({
   sources: Globs.optional(),
   /** Only these skills. */
   skills: Globs.optional(),
+  /** Only these plugins, of those that the organisation allows (CTL-14). */
+  plugins: Globs.optional(),
+  /** Plugins of the organisation's list (`ORG_PLUGIN_NAME`) that are always there, beside those for everybody (CTL-14). */
+  givenPlugins: z.array(z.string().trim().regex(ORG_PLUGIN_NAME)).min(1).max(RULE_SET_LIMITS.list).refine(once, { message: 'names something twice' }).optional(),
   /** Only these of the secrets that the workspace gets otherwise. */
   secrets: Globs.optional(),
   threadsAtOnce: Threads.optional(),

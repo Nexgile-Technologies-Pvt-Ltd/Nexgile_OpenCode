@@ -177,7 +177,7 @@ describe('stopping', () => {
     const at = new Date(env.now())
     const waiting = await inOrg(async (tx) => {
       const id = (await store.insertRun(tx, { entryId: ENTRY, match: w.match, gist: digestOf(w.match), why: 'night', personId: w.editor.userId, at }))!
-      await store.runWaits(tx, id, { next: new Date(at.getTime() + 600_000), reason: 'away', details: { list: 'Customers of the CRM', said: 'It does not answer.' } })
+      await store.runWaits(tx, id, { next: new Date(at.getTime() + 600_000), reason: 'away', details: { list: 'Customers of the CRM', source: 'CRM', said: 'It does not answer.' } })
       return id
     })
     expect((await view()).runs).toMatchObject([{ state: 'waiting', by: 'night', why: { reason: 'away' } }])

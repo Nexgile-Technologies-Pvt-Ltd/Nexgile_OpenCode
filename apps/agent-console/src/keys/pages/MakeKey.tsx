@@ -18,6 +18,7 @@ import { momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { ownersText } from '../../memory/owners.ts'
+import { useFound } from '../../work/useFound.tsx'
 import { daysFor, emptyDraft, fieldsNamed, keyRolesOf, nameOfAgent, newKeyOf, type KeyChoices, type KeyDraft, type KeyField } from '../draft.ts'
 
 interface Made {
@@ -277,6 +278,7 @@ function ForGuard({ area, draft: { guard }, change, errorOf }: Omit<PartProps, '
   const id = useId()
   const known = useAnswer('guard.policies', { params: { area } })
   const { policies, perMinute } = guard
+  const { found, field } = useFound(known.data?.policies ?? [], { textsOf: ({ name, title }) => [name, title] })
   return (
     <>
       <Choices field="policies" label={t('keys.guard')} hint={t('keys.guard.more')} error={errorOf('policies')}>
@@ -289,8 +291,10 @@ function ForGuard({ area, draft: { guard }, change, errorOf }: Omit<PartProps, '
         {policies !== null && (
           <KnownPart known={known} isSecond>
             {known.data?.policies.length === 0 && <p className="ps-6 text-label text-secondary">{t('keys.guard.none')}</p>}
+            {field && <div className="mb-1 ps-6">{field}</div>}
+            {known.data !== undefined && known.data.policies.length > 0 && found.length === 0 && <p className="ps-6 text-label">{t('shell.list.found', { count: 0 })}</p>}
             <div className="max-h-72 overflow-y-auto ps-6">
-              {known.data?.policies.map(({ name, title }) => (
+              {found.map(({ name, title }) => (
                 <label key={name} className="flex min-h-8 items-start gap-2 py-1 text-label pointer-coarse:min-h-11">
                   <input
                     type="checkbox"

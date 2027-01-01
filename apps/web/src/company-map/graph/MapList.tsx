@@ -110,7 +110,7 @@ function ListRow({ row: { key, entry, line, isPart, sources, about }, isOpen, bo
         {line && <p className="text-label-sm"><Sentence line={{ ...line, entry: undefined }} from={end(line.from)} to={end(line.to)} at={null} hrefOf={hrefOf} /></p>}
         {about.map((one) => <p key={one.key} className="text-label-sm"><Sentence line={one} from={{ ...end(one.from), key }} to={end(one.to)} at={key} hrefOf={hrefOf} /></p>)}
       </div>
-      <span className="shrink-0 text-label-sm"><State state={entry.state} /></span>
+      <span className="shrink-0 text-label-sm"><State entry={entry} /></span>
     </li>
   )
 }

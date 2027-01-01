@@ -19,7 +19,7 @@
  *   the last hour is paused there until the oldest of them is an hour old (429 `suggestions_paused` with
  *   `Retry-After`), and the people who may decide are told once (`specs.suggestion.proposed`, reason `paused`).
  * - `decideSuggestion` (accept, reject; `specs.suggestion.decide`) and `withdrawSuggestion` (the author): the record
- *   row is locked (`for update`), only a `pending` one is decided (409 `already_decided` with who and when), and the
+ *   row is locked (`for no key update`), only a `pending` one is decided (409 `already_decided` with who and when), and the
  *   decision is one server change through SPC-15's `adapter.edit`. Marks no longer in the document make the record
  *   `outdated` (409 `suggestion_outdated`). A server change is stored before any connection sees it (SPC-02's room),
  *   so a change that cannot be stored leaves the record `pending` and the document as it was (503 `unavailable`,
@@ -853,7 +853,7 @@ async function typedSuggestion(env: SuggestionsEnv, actor: SuggestionActor, orgI
       const mine = await tx.named('specs.suggestions.own_typed')<{ id: string; updatedAt: Date }>`
         select id, updated_at as "updatedAt" from spec_suggestions
         where org_id = ${tx.orgId} and document_id = ${documentId} and status = 'pending' and source = 'person' and author_user_id = ${actor.userId}
-        order by created_at, id for update`
+        order by created_at, id for no key update`
       const own = new Set(mine.map((s) => s.id))
       const recent = new Set(mine.filter((s) => env.now() - s.updatedAt.getTime() < TYPED_ON_MS).map((s) => s.id))
       let made: WrittenMarks | null = null
@@ -1389,7 +1389,7 @@ export async function getSuggestion(tx: OrgTx, id: string): Promise<SuggestionRo
 
 /** Locks a record for a decision (its row only: the document's row is the server change's). */
 async function lockRow(tx: OrgTx, id: string): Promise<(SuggestionRow & { lock: string; kindOfDocument: SpecDocumentKind; specId: string | null }) | null> {
-  const rows = await tx.named('specs.suggestions.lock')<{ id: string }>`select id from spec_suggestions where id = ${id} and org_id = ${tx.orgId} for update`
+  const rows = await tx.named('specs.suggestions.lock')<{ id: string }>`select id from spec_suggestions where id = ${id} and org_id = ${tx.orgId} for no key update`
   if (!rows[0]) return null
   const row = await readRow(tx, id)
   if (!row) return null
@@ -1601,7 +1601,7 @@ export interface BulkResult {
 }
 
 /**
- * The suggestions a bulk decision is about, locked (`for update`): with `ids`, those of this document whatever their
+ * The suggestions a bulk decision is about, locked (`for no key update`): with `ids`, those of this document whatever their
  * status (an id of another document is 404); else the pending ones of the author and source given. What somebody changed on
  * a published page (SRC-18) is no author's: the person of its record only stands in for whoever it was.
  */
@@ -1620,7 +1620,7 @@ async function lockBulk(tx: OrgTx, documentId: string, input: BulkDecision): Pro
       and (${input.until ?? null}::timestamptz is null or s.created_at <= ${input.until ?? null}::timestamptz)
     order by s.created_at, s.id
     limit ${SUGGESTION_LIMITS.bulkMax + 1}
-    for update of s`
+    for no key update of s`
   if (ids && rows.length !== new Set(input.ids).size) throw new ApiError('not_found')
   if (rows.length > SUGGESTION_LIMITS.bulkMax) throw invalid('body', `selects more than ${SUGGESTION_LIMITS.bulkMax} suggestions`)
   return rows
@@ -2201,7 +2201,7 @@ async function lockAlso(tx: OrgTx, documentId: string, ids: readonly string[], l
     select ${ROW_COLUMNS(tx)}
     from spec_suggestions s left join users ua on ua.id = s.author_user_id left join users ud on ud.id = s.decided_by
     where s.org_id = ${tx.orgId} and s.document_id = ${documentId} and s.id = any(${uuidArray(others)}::uuid[])
-    order by s.created_at, s.id for update of s`
+    order by s.created_at, s.id for no key update of s`
 }
 
 /** Why a decision on this suggestion is not one that this person can undo now. */

@@ -5,13 +5,13 @@ import { withOtherNames, fieldsOfFormula } from '../formula.ts'
 import { join, joined, type Joined } from '../join.ts'
 import type { Plan } from '../plan.ts'
 import { halves, split } from '../split.ts'
-import { change, joinStep, make, newId, rename, takeOutStep } from '../steps.ts'
+import { change, joinStep, make, newId, rename, splitStep, takeOutStep } from '../steps.ts'
 import { takeOut } from '../take-out.ts'
 import type { MapText, MapTexts, Step } from '../types.ts'
-import { apply, done, isWork, mapAfter, netOf, NO_WORK, redo, undo, type Work, without } from '../work.ts'
-import { COMPANY, inputsOf, mapOf, packageOf, text } from './made-up.ts'
+import { afterSave, apply, done, isWork, mapAfter, netOf, NO_WORK, redo, takenBack, undo, type Work } from '../work.ts'
+import { COMPANY, inputsOf, mapOf, packageOf, text, TWO_THINGS } from './made-up.ts'
 
-const ONLY_OBJECTS: MapTexts = new Map([...COMPANY].filter(([key]) => !key.startsWith('thing/') && !key.startsWith('link/') && !key.startsWith('word/') && key !== 'number/credit-given'))
+const ONLY_OBJECTS: MapTexts = new Map([...COMPANY].filter(([key]) => !key.startsWith('thing/') && !key.startsWith('link/') && !key.startsWith('word/') && !['number/credit-given', 'number/freight-cost', 'number/freight-share'].includes(key)))
 const into = (map: MapTexts, one: string, other: string): Joined => { const both = joined(map, { into: one, from: other }); if (typeof both === 'string') throw new Error(both); return both }
 const thing = (id: string, content: Record<string, unknown>): MapText => text('thing', id, content)
 const lines = ({ effects }: Plan) => Object.fromEntries(effects.map(({ key, becomes, why, choices }) => [key, [becomes, why, choices.join(' ')].filter((one) => one !== undefined).join(', ')]))
@@ -24,6 +24,15 @@ describe('a formula with other names', () => {
     expect(withOtherNames('state != "state" and not region == "DE"', (field) => (field === 'state' ? 'status' : field))).toBe('status != "state" and not region == "DE"')
     // a word of the language is written so that it stays a field
     expect(withOtherNames('region == "DE"', () => 'in')).toBe('${row.in} == "DE"')
+  })
+  test('of a number over a thing, the name of a table stands in front of a field and is one with it', () => {
+    const formula = { over: 'thing', isFormula: true } as const
+    expect(fieldsOfFormula('sum(invoice.net_amount * 2) / turnover', formula)).toEqual(['invoice.net_amount'])
+    expect(withOtherNames('sum(invoice.net_amount) / sum(net_amount)', (name) => (name === 'invoice.net_amount' ? 'bill.amount' : name), formula)).toBe('sum(bill.amount) / sum(net_amount)')
+    // another number has the same name as a field
+    expect(withOtherNames('sum(net_amount) / net_amount', () => 'amount', formula)).toBe('sum(amount) / net_amount')
+    // over one table no other one is named
+    expect(fieldsOfFormula('sum(invoice.net_amount)')).toBeNull()
   })
   test('what nobody can read is said, and not guessed', () => expect([withOtherNames('sum(', (field) => field), fieldsOfFormula('sum(a')]).toEqual([null, null]))
 })
@@ -106,6 +115,15 @@ describe('joining with a thing', () => {
     expect(contentIn(apply(map, [counts]), 'number/mood')).toMatchObject({ thing: 'customer', formula: 'count_different(mood)' })
     expect(contentIn(apply(map, [counts]), 'link/same-as')).toMatchObject({ from: { thing: 'customer' }, to: { thing: 'customer' } })
   })
+  test('a number follows the one that goes with every name in its formula, and keeps the rest', () => {
+    const map = before(text('number', 'mood', { title: 'Mood', thing: 'customer', formula: 'count_different(client.mood) / freight_cost', where: 'client.mood > 1 and key_account == true', known: { is: '3', where: 'client.mood == 1' } }))
+    const plan = all(map)
+    // the formula names the freight too, so it is no number over one table and cannot keep that
+    expect(lines(plan)['number/mood']).toEqual(expect.stringMatching(/^(changes|follows).* follows out$/))
+    const after = contentIn(apply(map, [plan]), 'number/mood')!
+    const name = Object.entries((contentIn(apply(map, [plan]), 'thing/customer')!.in as Record<string, { fields?: Record<string, string> }>)).flatMap(([, { fields = {} }]) => Object.entries(fields)).find(([, own]) => own === 'happy')![0]
+    expect(after).toMatchObject({ thing: 'customer', formula: `count_different(customer.${name}) / freight_cost`, where: `customer.${name} > 1 and key_account == true`, known: { is: '3', where: `customer.${name} == 1` } })
+  })
   test('two parts in the same source have two names, and each says where it lies', () => {
     const map = before(thing('buyer', { title: 'Buyer', in: { erp: { object: 'invoice', key: 'customer_no' }, freight: { object: 'parcel', key: 'ref' } }, leading: 'erp', leads: { country: 'erp' } }))
     const both = into(map, 'thing/customer', 'thing/buyer')
@@ -120,6 +138,25 @@ describe('joining with a thing', () => {
   })
   test('what cannot be one is refused', () => {
     expect([joined(COMPANY, { into: 'thing/customer', from: 'thing/customer' }), joined(COMPANY, { into: 'thing/customer', from: 'object/kna1' }), joined(COMPANY, { into: 'thing/customer', from: 'word/customer' }), joined(COMPANY, { into: 'thing/customer', from: 'thing/nobody' })]).toEqual(['same_box', 'is_part', 'not_these', 'not_these'])
+  })
+})
+
+describe('a number that is made of others', () => {
+  const freight = contentIn(COMPANY, 'number/freight-cost')!
+  const named = (...more: MapText[]): MapTexts => new Map([...COMPANY, ...mapOf(...more)])
+  const costOf = (thing: string): MapText => text('number', 'cost-of-lines', { ...freight, title: 'Cost of the lines', thing, formula: 'sum(order_line.cost)' })
+
+  test('goes with each of them, and with what has a field in its formula', () => {
+    expect(lines(takeOut(COMPANY, ['number/turnover']))).toMatchObject({ 'number/freight-share': 'out, needs_it, out' })
+    expect(lines(takeOut(named(costOf('customer')), ['thing/order-line']))).toMatchObject({ 'number/freight-cost': 'out, needs_it, out', 'number/freight-share': 'out, needs_it, out', 'number/cost-of-lines': 'out, needs_it, out' })
+    expect(lines(takeOut(COMPANY, ['object/rate']))).toMatchObject({ 'number/freight-cost': 'out, needs_it, out', 'number/freight-share': 'out, needs_it, out' })
+  })
+  test('gives something else when one of them does', () => {
+    // the parcels say which lines there are, so the cost is another one
+    const both = into(named(text('object', 'pallet', { ...contentIn(COMPANY, 'object/parcel')!, title: 'Pallets' })), 'thing/order-line', 'object/pallet')
+    const map = named(text('object', 'pallet', { ...contentIn(COMPANY, 'object/parcel')!, title: 'Pallets' }))
+    const plan = join(map, { into: 'thing/order-line', from: 'object/pallet', thing: thing('order-line', { ...both.content, leading: 'parcels' }) })
+    expect(lines(plan)).toMatchObject({ 'number/freight-cost': expect.stringMatching(/^changes, /), 'number/freight-share': 'changes, other_number, stays' })
   })
 })
 
@@ -138,6 +175,11 @@ describe('splitting a thing', () => {
     // it asks for a key account of the CRM and the credit limit of the ERP
     expect(lines(split(COMPANY, two(['crm'])))['number/credit-given']).toBe('out, no_field, out')
   })
+  test('a number that is worked out from other numbers stays, whichever fields go', () => {
+    const map = new Map([...COMPANY, ...mapOf(text('number', 'claims', { title: 'Claims', object: 'invoice', formula: 'count()' }), text('number', 'share', { title: 'Share', thing: 'customer', formula: '1000 * claims / 2' }))])
+    // it goes with the part that says which ones there are, like every other number
+    expect([['crm'], ['erp'], ['support']].map((parts) => lines(split(map, two(parts, map)))['number/share'])).toEqual(['follows, follows stays out', 'same, stays follows out', 'same, stays follows out'])
+  })
   test('there has to be something on each side', () => {
     const say = (parts: string[], of = 'thing/customer') => halves(COMPANY, { thing: of, parts })
     expect([say([]), say(['crm', 'erp', 'support']), say(['crm'], 'thing/plant'), say(['crm'], 'object/kna1'), say(['nobody'])].map((one) => (typeof one === 'string' ? one : 'two'))).toEqual(['none_goes', 'all_go', Object.keys(COMPANY.get('thing/plant')!.content.in as object).length === 1 ? 'one_part' : 'none_goes', 'no_thing', 'none_goes'])
@@ -155,12 +197,41 @@ describe('taking out', () => {
     expect(errors(apply(map, [plan]))).toEqual([])
     expect(takeOutStep(map, 'thing/customer', '1').what).toEqual({ do: 'take_out', kind: 'thing', title: 'Customer', more: plan.out.length - 1 })
   })
+  test('a number goes with the numbers that are worked out from it, and not with a number over a field of the same name', () => {
+    const number = (id: string, formula: string) => text('number', id, { title: id, thing: 'customer', formula })
+    const map = new Map([...COMPANY, ...mapOf(number('claims', 'count()'), number('share', '1000 * claims / 2'), number('twice', '2 * share'), number('name', 'count()'), number('names', 'count_different(name)'))])
+    expect(lines(takeOut(map, ['number/claims']))).toEqual({ 'number/share': 'out, needs_it, out', 'number/twice': 'out, needs_it, out' })
+    expect(lines(takeOut(map, ['number/name']))).toEqual({})
+    // the object goes, and with it nothing that only names other numbers
+    expect(lines(takeOut(map, ['object/kna1']))['number/twice']).toBe('same, stays')
+  })
   test('an object leaves the thing with its other parts, another one leads, and what needs its fields goes', () => {
     const plan = takeOut(COMPANY, ['object/kna1'])
     const after = apply(COMPANY, [plan])
     expect(Object.keys(contentIn(after, 'thing/customer')!.in as object)).toEqual(['crm', 'support'])
     expect(lines(plan)).toMatchObject({ 'thing/customer': 'changes, without_it, stays', 'number/credit-given': 'out, no_field, out', 'link/customer-plant': 'out, no_field, out' })
     expect(errors(after)).toEqual([])
+  })
+  test('a lookup never gets a source by a step: it says when the part that leads lies in one that it does not ask', () => {
+    const map = new Map([...COMPANY, ...mapOf(text('read', 'one', { title: 'one', connection: 'crm', call: { question: [], things: ['customer'], across: ['support'], limit: 10 } }), text('read', 'all', { title: 'all', connection: 'crm', call: { question: [], things: ['customer'], across: ['erp', 'support'], limit: 10 } }))])
+    // the account of the CRM leads. Without it the customer of the ERP does
+    const plan = takeOut(map, ['object/account'])
+    expect(lines(plan)).toMatchObject({ 'read/one': 'unused, not_asked, stays' })
+    expect(Object.keys(lines(plan))).not.toContain('read/all')
+    expect(contentIn(apply(map, [plan]), 'read/one')!.call).toMatchObject({ across: ['support'] })
+  })
+  test('a lookup over several sources goes on without a thing, goes with the last one, and asks for the one that two things have become', () => {
+    const ask = (id: string, call: object) => text('read', id, { title: id, connection: 'crm', call: { ...call, across: ['erp', 'support'], limit: 10 } })
+    const map = new Map([...TWO_THINGS, ...mapOf(ask('one', { question: [], things: ['client', 'customer'] }), ask('two', { question: ['invoice'], things: ['client'] }), ask('three', { question: [], things: ['client'] }))])
+    const without = takeOut(map, ['thing/client'])
+    expect(lines(without)).toMatchObject({ 'read/one': 'changes, without_it, stays', 'read/two': 'changes, without_it, stays', 'read/three': 'out, needs_it, out' })
+    const after = apply(map, [without])
+    expect([contentIn(after, 'read/one')!.call, contentIn(after, 'read/two')!.call]).toEqual([{ question: [], things: ['customer'], across: ['erp', 'support'], limit: 10 }, { question: ['invoice'], across: ['erp', 'support'], limit: 10 }])
+    const both = into(map, 'thing/customer', 'thing/client')
+    const plan = join(map, { into: 'thing/customer', from: 'thing/client', thing: thing('customer', both.content) })
+    expect(lines(plan)).toMatchObject({ 'read/one': 'follows, follows', 'read/two': 'follows, follows', 'read/three': 'follows, follows' })
+    const joined = apply(map, [plan])
+    for (const id of ['one', 'two', 'three']) expect(contentIn(joined, `read/${id}`)!.call).toMatchObject({ things: ['customer'] })
   })
   test('lookups go on without an object that they only name, and go with the last one that they ask', () => {
     const read = (id: string, call: object, more: object = {}) => text('read', id, { title: id, connection: 'erp', call, ...more })
@@ -205,9 +276,31 @@ describe('the steps of a person', () => {
     const made = make(COMPANY, text('word', 'w', { title: 'W' }), '1')
     expect(netOf(COMPANY, done(done(NO_WORK, made), takeOutStep(apply(COMPANY, [made]), 'word/w', '2')))).toEqual([])
   })
-  test('what somebody leaves to another person is out of all steps', () => {
-    const work = without(two(), 'thing/customer')
-    expect([work.at, work.steps.map(({ id }) => id), without(undo(two()), 'number/turnover')]).toEqual([1, ['2'], { steps: [two().steps[0]!], at: 1 }])
+  test('what somebody leaves to another person goes with everything that was built on it', () => {
+    const left = (work: Work, key: string) => { const { work: after, gone } = takenBack(COMPANY, work, key); return [after.at, after.steps.map(({ id }) => id), gone.map(({ id }) => id)] }
+    expect([left(two(), 'thing/customer'), left(undo(two()), 'number/turnover'), left(two(), 'object/nobody')]).toEqual([[1, ['2'], ['1']], [1, ['1'], ['2']], [2, ['1', '2'], []]])
+    // a thing of two parts is split, the new one gets a link, and the link goes with the split
+    const both = halves(COMPANY, { thing: 'thing/customer', parts: ['erp'] }) as Exclude<ReturnType<typeof halves>, string>
+    const halved = splitStep(COMPANY, { thing: 'thing/customer', stays: text('thing', 'customer', both.stays), goes: text('thing', 'client', { ...both.goes, title: 'Client' }) }, 's')
+    const map = apply(COMPANY, [halved])
+    const linked = make(map, text('link', 'new', { title: 'pays', from: { thing: 'client' }, to: { thing: 'customer' } }), 'l')
+    const work = done(done(done(NO_WORK, name(COMPANY, 'Buyer', '0')), make(COMPANY, text('word', 'w', { title: 'W' }), 'w')), halved)
+    expect(left(done(work, linked), 'thing/customer')).toEqual([1, ['w'], ['0', 's', 'l']])
+  })
+  test('after a save only later steps are left, and they follow the ids that the map gave', () => {
+    const made = make(COMPANY, text('thing', 'factory', { title: 'Factory', in: { erp: { object: 'plant' } } }), 'a')
+    const map = apply(COMPANY, [made])
+    const linked = make(map, text('link', 'makes', { title: 'makes', from: { thing: 'factory' }, to: { thing: 'customer' } }), 'b')
+    const ids = new Map([['thing/factory', 'factory-2']])
+    const saved = apply(COMPANY, [{ put: [{ ...made.put[0]!, id: 'factory-2' }], out: [] }])
+    const first = done(NO_WORK, made)
+    expect(afterSave(COMPANY, first, ['a'], saved, ids)).toEqual(NO_WORK)
+    const went = afterSave(COMPANY, done(first, linked), ['a'], saved, ids)
+    expect([went.at, went.steps.map(({ id }) => id), went.steps[0]!.put[0]!.content.from]).toEqual([1, ['b'], { thing: 'factory-2' }])
+    // taken back while nobody knew that it was saved: the next save takes it out again
+    const back = afterSave(COMPANY, undo(first), ['a'], saved, ids)
+    expect([back.at, back.steps.map(({ put, out }) => [put, out])]).toEqual([1, [[[], ['thing/factory-2']]]])
+    expect(mapAfter(saved, back)).toEqual(COMPANY)
   })
   test('only what a browser kept of it is taken for it', () => {
     expect([two(), NO_WORK].map((one) => isWork(JSON.parse(JSON.stringify(one))))).toEqual([true, true])

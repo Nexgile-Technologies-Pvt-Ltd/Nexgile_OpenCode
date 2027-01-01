@@ -1,0 +1,118 @@
+/**
+ * What the changes of a source mean for the entries that rest on it (CMP-8, docs/cloud/company-map-changes.md). Without a database: the entries, what is known of the last look, and how the source
+ * is now go in, and what was found comes out. The rules by the clock are those of the Runtime (`packages/agent-ontology/src/watch`).
+ *
+ * What is looked at is the text that counts, or that counted until it was stopped. A draft beside it gives no answer to anybody, so it is not looked at.
+ */
+import type { EntryContent } from '@nexgile/agent-ontology/entry'
+import { sourceChanges, tablesFor, withNewPlace, type Renamed, type SourceBefore, type SourceChange, type SourceNow, type SourceTable } from '@nexgile/agent-ontology/evidence'
+import type { TableName } from '@nexgile/agent-ontology/from-sql'
+import { DAY, decide } from '@nexgile/agent-ontology/watch'
+import { COMPANY_MAP_LIMITS as L, type CompanyMapKey } from '@nexgile/platform-client'
+import { nameOf } from '../needs.ts'
+import { needsOfEntries, type EntryNeed } from './needs.ts'
+import type { Finding, KnownTable, Watched } from './store.ts'
+
+/** So long an entry stays in use while somebody is asked whether it is still right: nobody knows what a type means that the company made itself. */
+export const ASK_FOR_MS = 7 * DAY
+
+/** Without the names that could be the new ones: everybody who may see the entry reads this, and a table that Cowork keeps to itself can be among them. */
+export const reasonOf = (changes: readonly Pick<SourceChange, 'fact'>[]): string => [...new Set(changes.map(({ fact }) => fact))].join(' ').slice(0, L.note)
+
+/** An entry with the text that counts, or that counted until it was stopped. */
+export interface WatchedText {
+  key: CompanyMapKey
+  title: string
+  content: EntryContent
+  digest: string
+  state: 'approved' | 'outdated'
+  approvedAt: Date
+}
+
+/** How a source is now, and what was known before. */
+export interface SourceLook {
+  now: SourceNow
+  /** When it was read. Everything is decided as of this moment, so that whoever looks at the same list again finds the same. */
+  readAt: Date
+  /** When somebody looks at it. Before that nobody could know of a change, whoever approved something meanwhile. */
+  lookedAt: Date
+  /** How the tables were, by their prints. */
+  prints: ReadonlyMap<string, SourceTable>
+  /** When a table of the list was seen first. Undefined: it is not in it. */
+  since(table: TableName): number | undefined
+}
+
+export interface Judged extends Watched {
+  text: WatchedText
+  /** What the text says with the new names that somebody has confirmed. */
+  content: EntryContent
+  /** The tables of the source that it needs (`placeKey`), as far as they are there. */
+  needs: string[]
+  /** It gives no answer from now on. */
+  stops: boolean
+  /** Whoever is responsible has not heard of this. */
+  isNews: boolean
+}
+
+export const placeKey = ({ schema, name }: TableName): string => `${schema}\0${name}`
+export const knownTables = (before: readonly KnownTable[] | null, now: SourceNow, readAt: Date): KnownTable[] => {
+  const since = new Map(before?.map(([schema, name, at]) => [placeKey({ schema, name }), at]))
+  return now.tables.map(({ schema, name }): KnownTable => [schema, name, since.get(placeKey({ schema, name })) ?? (before === null ? 0 : readAt.getTime())])
+}
+
+/** A text with the new names that were confirmed for it. What does not stand in it stays as it is. */
+export const withAnswers = (content: EntryContent, same: readonly Renamed[], engine: SourceNow['engine']): EntryContent => same.reduce((text, one) => (withNewPlace(text, one, engine) as EntryContent | null) ?? text, content)
+
+/** What somebody was told of a finding: that it waits for them, and that it gives no answer any more, are two messages. */
+export const toldAs = ({ state, seen }: Pick<Finding, 'state' | 'seen'>): string => `${state} ${seen}`
+
+const rowName = (key: CompanyMapKey, source: string): string => `${nameOf(key)} ${source}`
+
+/**
+ * Judges all entries of a source together, because a number needs the columns that its object names. Entries that somebody stopped by hand are left out: what a person decided is no matter of a
+ * program. `unread`: entries whose form nobody knows any more.
+ */
+export function judge(texts: readonly WatchedText[], watched: readonly Watched[], sources: readonly string[], look: SourceLook): { judged: Judged[]; unread: string[] } {
+  const known = new Map(watched.map((one) => [rowName(one.key, one.source), one]))
+  const byName = new Map(texts.map((text) => [nameOf(text.key), text]))
+  const answersOf = new Map<string, Renamed[]>()
+  for (const { key, same } of watched) if (same.length > 0) answersOf.set(nameOf(key), [...(answersOf.get(nameOf(key)) ?? []), ...same])
+  const asWritten = needsOfEntries(texts.map(({ key, content }) => ({ kind: key.kind, content })), sources)
+  const contents = new Map(texts.map(({ key, content }) => [nameOf(key), withAnswers(content, answersOf.get(nameOf(key)) ?? [], look.now.engine)]))
+  const answered = answersOf.size === 0 ? null : new Map(needsOfEntries(texts.map(({ key }) => ({ kind: key.kind, content: contents.get(nameOf(key))! })), sources).needs.map((one) => [rowName(one.key, one.source), one]))
+
+  const judged = asWritten.needs.flatMap((own): Judged[] => {
+    const text = byName.get(nameOf(own.key))!
+    const row = known.get(rowName(own.key, own.source)) ?? null
+    if (text.state === 'outdated' && !row?.finding) return []
+    const first = judgeOne(text, own, row, look)
+    const needed = answered?.get(rowName(own.key, own.source))
+    // the source is as it was, whatever somebody said about a new name meanwhile
+    if (!needed || first.finding === null || first.finding.state === 'back') return [{ ...first, content: text.content, ...(first.finding?.state === 'back' && { same: [] }) }]
+    return [{ ...judgeOne(text, needed, row, look), content: contents.get(nameOf(own.key))! }]
+  })
+  return { judged, unread: asWritten.unread }
+}
+
+function judgeOne(text: WatchedText, { key, source, need }: EntryNeed, row: Watched | null, { now, readAt, lookedAt, prints, since }: SourceLook): Omit<Judged, 'content'> {
+  const isStopped = text.state === 'outdated'
+  // somebody approved it after the change was seen: then it is right as it is, and only what is missing says otherwise
+  const isKnown = row?.finding != null && !isStopped && text.approvedAt > row.finding.foundAt
+  const tables = row?.tables.flatMap((print) => prints.get(print) ?? []) ?? []
+  const before: SourceBefore | null = row?.rightAt ? { engine: now.engine, tables, wasThere: (table) => (since(table) ?? Infinity) <= row.rightAt!.getTime(), ...(isKnown && { isPast: true }) } : null
+  const right = isKnown ? [] : row?.right ?? []
+  const changes = sourceChanges(need, before, now, text.title).filter(({ place, is, isWhole }) => isWhole || is === null || !right.some((one) => one.place === place && one.is === is))
+  const earlier = row?.finding && !isKnown ? { ...row.finding, state: row.finding.state === 'back' ? ('stopped' as const) : row.finding.state, digest: row.digest } : null
+  const decision = decide(changes, earlier, { at: readAt, digest: text.digest, askForMs: ASK_FOR_MS })
+  const base = { key, source, text, digest: text.digest, needs: [...new Set(tablesFor(need, now).map(placeKey))], right, same: isKnown ? [] : row?.same ?? [], told: row?.told ?? null }
+  if (decision) {
+    const finding: Finding = { state: decision.state, seen: decision.seen, until: decision.until, foundAt: earlier?.foundAt ?? lookedAt, changes }
+    return { ...base, tables: row?.tables ?? [], rightAt: row?.rightAt ?? null, finding, stops: decision.state === 'stopped' && !isStopped, isNews: decision.state !== 'waiting' && row?.told !== toldAs(finding) }
+  }
+  // a program does not take back what it stopped: one press of a person does
+  if (isStopped) {
+    const finding: Finding = { ...row!.finding!, state: 'back', until: null }
+    return { ...base, tables: row!.tables, rightAt: row!.rightAt, finding, stops: false, isNews: row!.told !== toldAs(finding) }
+  }
+  return { ...base, tables: [], rightAt: readAt, finding: null, right: [], same: [], told: null, stops: false, isNews: false }
+}

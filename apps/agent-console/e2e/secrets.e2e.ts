@@ -66,7 +66,7 @@ async function looksRight(page: Page): Promise<void> {
   for (const colorScheme of ['dark', 'light'] as const) {
     await page.emulateMedia({ colorScheme })
     // 640: as a window of 1280 at a zoom of 200 %
-    for (const width of [1440, 640, 390, 320]) {
+    for (const width of [1440, 1024, 700, 640, 390, 320]) {
       await page.setViewportSize({ width, height: 800 })
       await fits(page)
       if (width === 1440 || width === 320) await expectAccessible(page)

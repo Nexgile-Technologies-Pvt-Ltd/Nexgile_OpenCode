@@ -181,5 +181,5 @@ describe('numbers', () => {
 test('what it used is said for each part, and no row of it', async () => {
   const answer = await putTogether({ parts: partsOf(world), asks: [COUNT, step('select count(*) from sale s join client c on s.buyer = c.no')], asker })
   expect(answer.ok && answer.used.rows).toEqual({ sale: 60, client: 16 })
-  expect(answer.ok && Object.keys(answer.used).sort()).toEqual(['bytes', 'memoryBytes', 'ms', 'rows'])
+  expect(answer.ok && Object.keys(answer.used).sort()).toEqual(['bytes', 'memoryBytes', 'ms', 'rows', 'twice'])
 })

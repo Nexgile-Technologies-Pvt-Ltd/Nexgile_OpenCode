@@ -37,12 +37,12 @@ const NO_ROW = { none: 'changes nothing: it says what would be wrong with a text
 
 const LAST_EVENT = /^[0-9]{1,19}$/
 
-function doerOf(ctx: RequestContext): Doer {
+export function doerOf(ctx: RequestContext): Doer {
   const { actorType, actorId } = auditActor(ctx.principal)
   return { audit: { type: actorType, id: actorId }, meta: { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent')?.slice(0, 512) ?? null } }
 }
 
-/** The person in front of the page, who decides. Also for the routes of the versions, so that this file alone makes one. */
+/** The person in front of the page, who decides, with the rights that they have at this moment. Also for the routes of the versions and of the graph, so that this file alone makes one. */
 export function deciderOf(ctx: RequestContext): Decider {
   const person = SignedIn.of(ctx)
   return { ...doerOf(ctx), person, viewer: { ...viewerOf(ctx), userId: person.userId } }

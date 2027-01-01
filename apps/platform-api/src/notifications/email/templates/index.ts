@@ -117,6 +117,8 @@ function longDate(iso: string): string {
 }
 
 /** WIS-5: the page of a kept answer. */
+/** CMP-8: the sources of the company map, at the box of this one. */
+const mapSourcesPath = (ctx: PathContext, source: string) => `${orgPath(ctx)}/map/sources/${enc(source)}`
 const dataPagePath = (ctx: PathContext, pageId: string) => `${orgPath(ctx)}/agents/data/${enc(pageId)}`
 /** WIS-5: the number first, as the card of the page has it, and whether two ways of counting say the same. */
 function dataAnswer(data: NotificationPayload<'data.answer'>, ctx: RenderContext): EmailBody {
@@ -561,14 +563,29 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  'customer_key.locked': (data, ctx) => {
+    const params = { orgName: ctx.orgName, time: longTime(data.since) }
+    const subject: Msg = { key: `${P}.customer_key.locked.subject`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [
+        { key: data.reason === 'refused' ? `${P}.customer_key.locked.refused` : `${P}.customer_key.locked.no_answer`, params },
+        { key: `${P}.customer_key.locked.what` },
+        { key: `${P}.customer_key.locked.again` },
+      ],
+      action: { label: { key: `${P}.customer_key.locked.action` }, href: `${orgPath(ctx)}/settings/sign-in-data` },
+      reason: reason(ctx),
+    }
+  },
   'org.suspended': (data, ctx) => {
     const subject: Msg = { key: `${P}.org.suspended.subject`, params: { orgName: ctx.orgName } }
     return {
       subject,
       heading: subject,
       paragraphs: [
-        { key: `${P}.org.suspended.body`, params: { orgName: ctx.orgName, date: longDate(data.suspendedAt) } },
-        { key: `${P}.org.suspended.support` },
+        { key: ctx.isSingleOrg ? `${P}.org.suspended.ownBody` : `${P}.org.suspended.body`, params: { orgName: ctx.orgName, date: longDate(data.suspendedAt) } },
+        { key: ctx.isSingleOrg ? `${P}.org.suspended.ownSupport` : `${P}.org.suspended.support` },
       ],
       action: { label: { key: `${P}.org.suspended.action` }, href: orgPath(ctx) },
       reason: reason(ctx),
@@ -716,6 +733,40 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  // CMP-7: what changed, where the reader uses it, and the page that shows both texts
+  'company_map.changed': mapChangedEmail,
+  // CMP-8: the name of a source, of an entry and of a column are left out of a short email
+  'company_map.source_changed': (data, ctx) => {
+    const isShort = ctx.detail === 'minimal'
+    const base = `${P}.company_map.source_changed`
+    const params = { source: data.name, title: data.title, count: data.more }
+    const subject: Msg = isShort ? { key: `${base}.minimal.subject` } : { key: `${base}.${data.what}.subject`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [
+        ...(isShort ? [] : [{ key: `${base}.${data.more > 0 ? 'several' : 'one'}`, params }, ...(data.reason === '' || data.what === 'back' ? [] : [{ key: `${P}.data.answer.line`, params: { text: data.reason } }])]),
+        { key: `${base}.${data.what}.body` },
+      ],
+      action: { label: { key: `${base}.action` }, href: mapSourcesPath(ctx, data.source) },
+      reason: reason(ctx),
+    }
+  },
+  'company_map.source_repaired': (data, ctx) => {
+    const isShort = ctx.detail === 'minimal'
+    const base = `${P}.company_map.source_repaired`
+    const params = { source: data.name, title: data.title, count: data.more, name: data.actorName ?? '' }
+    const subject: Msg = isShort ? { key: `${base}.minimal.subject` } : { key: `${base}.subject`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: isShort ? [{ key: `${base}.minimal.body` }] : [{ key: `${base}.${data.more > 0 ? 'several' : 'one'}`, params }, ...(data.actorName === null ? [] : [{ key: `${base}.by`, params }])],
+      action: { label: { key: `${P}.company_map.source_changed.action` }, href: mapSourcesPath(ctx, data.source) },
+      reason: reason(ctx),
+    }
+  },
+  'company_map.note_asked': mapNoteAskedEmail,
+  'company_map.note_decided': mapNoteDecidedEmail,
   // MCH-10: which machine it is about and, of several, how many more
   'machine.away': (data, ctx) => aboutMachines(ctx, 'machine.away', { name: data.name, date: longDate(data.since), time: `${data.since.slice(11, 16)} UTC` }, data.more),
   'machine.disk_full': (data, ctx) => aboutMachines(ctx, 'machine.disk_full', { name: data.name, percent: data.percent }, data.more),
@@ -914,9 +965,9 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       subject,
       heading: subject,
       paragraphs: [
-        { key: `${P}.privacy.breach_notice.body`, params: { orgName: ctx.orgName, date: longDate(data.detectedAt), incident: data.incident } },
+        { key: ctx.isSingleOrg ? `${P}.privacy.breach_notice.ownBody` : `${P}.privacy.breach_notice.body`, params: { orgName: ctx.orgName, date: longDate(data.detectedAt), incident: data.incident } },
         ...data.data.map((kind): Msg => ({ key: `${P}.privacy.breach_notice.data.${kind}` })),
-        { key: `${P}.privacy.breach_notice.next`, params: { incident: data.incident } },
+        { key: ctx.isSingleOrg ? `${P}.privacy.breach_notice.ownNext` : `${P}.privacy.breach_notice.next`, params: { incident: data.incident } },
       ],
       action: { label: { key: `${P}.privacy.breach_notice.action` }, href: orgPath(ctx) },
       reason: reason(ctx),
@@ -1073,6 +1124,9 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'handover.left': (data, ctx) => handoverEmail('left', data, null, ctx),
   'skills.version.waits': (data, ctx) => skillVersionEmail('waits', data, ctx),
   'skills.version.decided': (data, ctx) => skillVersionEmail(data.decision, data, ctx),
+  'plugins.version.waits': pluginVersionsEmail,
+  'plugins.place.problem': pluginPlaceEmail,
+  'plugins.trouble': pluginTroubleEmail,
   'studio.release.waits': (data, ctx) => studioReleaseEmail('waits', data, ctx),
   'studio.release.decided': (data, ctx) => studioReleaseEmail(data.what, data, ctx),
   'studio.promotion.waits': (data, ctx) => studioPromotionEmail('waits', data, ctx),
@@ -2031,6 +2085,71 @@ function handoverEmail(kind: 'left' | NotificationPayload<'handover.passed_on'>[
     action: { label: { key: `${P}.handover.${kind}.action` }, href: `${orgPath(ctx)}${place}` },
     reason: reason(ctx),
   }
+}
+
+const pluginsPage = (ctx: RenderContext): NonNullable<EmailBody['action']> => ({ label: { key: `${P}.plugins.action` }, href: `${orgPath(ctx)}/settings/plugins` })
+
+/** CTL-14: new versions of plugins wait for somebody who reads what they change, and takes them over. */
+function pluginVersionsEmail({ name, version, more, marketplace }: NotificationPayload<'plugins.version.waits'>, ctx: RenderContext): EmailBody {
+  const isNamed = ctx.detail === 'full'
+  const subject: Msg = !isNamed ? { key: `${P}.plugins.version.subjectMinimal` } : more > 0 ? { key: `${P}.plugins.version.subjectMore`, params: { name, count: more } } : version ? { key: `${P}.plugins.version.subject`, params: { name, version } } : { key: `${P}.plugins.version.subjectNoVersion`, params: { name } }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [...(isNamed && marketplace ? [{ key: `${P}.plugins.version.from`, params: { marketplace } }] : []), { key: `${P}.plugins.version.body` }],
+    action: pluginsPage(ctx),
+    reason: reason(ctx),
+  }
+}
+
+/** CTL-14: where a plugin or a marketplace comes from cannot be read any more. */
+function pluginPlaceEmail({ name, isMarketplace, problem }: NotificationPayload<'plugins.place.problem'>, ctx: RenderContext): EmailBody {
+  const what = isMarketplace ? 'marketplace' : 'plugin'
+  const subject: Msg = ctx.detail === 'full' ? { key: `${P}.plugins.place.${what}.subject`, params: { name } } : { key: `${P}.plugins.place.${what}.subjectMinimal` }
+  return { subject, heading: subject, paragraphs: [{ key: `${P}.plugins.place.${problem}` }, { key: `${P}.plugins.place.stays` }], action: pluginsPage(ctx), reason: reason(ctx) }
+}
+
+/** CTL-14: a workspace cannot use a plugin as it was taken over. */
+function pluginTroubleEmail({ name, what, workspace }: NotificationPayload<'plugins.trouble'>, ctx: RenderContext): EmailBody {
+  const isNamed = ctx.detail === 'full'
+  const subject: Msg = isNamed ? { key: `${P}.plugins.trouble.subject`, params: { name } } : { key: `${P}.plugins.trouble.subjectMinimal` }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [...(isNamed ? [{ key: `${P}.plugins.trouble.where`, params: { workspaceName: workspace } }] : []), { key: `${P}.plugins.trouble.${what}` }],
+    action: pluginsPage(ctx),
+    reason: reason(ctx),
+  }
+}
+
+/** CMP-7: with `minimal` detail neither the entry nor a place is named. */
+function mapChangedEmail({ title, became, more, places, morePlaces, since, at }: NotificationPayload<'company_map.changed'>, ctx: RenderContext): EmailBody {
+  const base = `${P}.company_map.changed`
+  const isNamed = ctx.detail === 'full'
+  const subject: Msg = isNamed ? { key: `${base}.${became}.subject`, params: { title } } : { key: `${base}.minimal.subject` }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [
+      { key: `${base}.${became}.body` }, ...(more > 0 ? [{ key: `${base}.more`, params: { count: more } }] : []),
+      ...(isNamed ? [{ key: `${base}.places` }, ...places.map((place): Msg => ({ key: `${base}.place`, params: { place } })), ...(morePlaces > 0 ? [{ key: `${base}.morePlaces`, params: { count: morePlaces } }] : [])] : []),
+    ],
+    action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}/map/versions?${new URLSearchParams({ ...(since ? { from: since } : {}), to: at })}` },
+    reason: reason(ctx),
+  }
+}
+
+const pathOfEntry = ({ kind, id }: { kind: string; id: string }): string => `/map/entries?entry=${encodeURIComponent(`${kind}/${id}`)}`
+/** CMP-6: with `minimal` detail neither the word nor a person is named. */
+function mapNoteAskedEmail({ word, actorName, entry }: NotificationPayload<'company_map.note_asked'>, ctx: RenderContext): EmailBody {
+  const base = `${P}.company_map.note_asked`
+  const subject: Msg = ctx.detail === 'full' ? { key: `${base}.subject`, params: { word, actorName: actorName ?? String(ctx.t(`${P}.specs.phase.someone`)) } } : { key: `${base}.minimal.subject` }
+  return { subject, heading: subject, paragraphs: [{ key: `${base}.body` }], action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}${entry ? pathOfEntry(entry) : '/map/notes'}` }, reason: reason(ctx) }
+}
+function mapNoteDecidedEmail({ word, right, isYours, entry }: NotificationPayload<'company_map.note_decided'>, ctx: RenderContext): EmailBody {
+  const base = `${P}.company_map.note_decided`
+  const subject: Msg = ctx.detail === 'full' ? { key: `${base}.${right}.subject`, params: { word } } : { key: `${base}.minimal.subject` }
+  return { subject, heading: subject, paragraphs: [{ key: `${base}.${right}.${isYours ? 'note' : 'entry'}` }], action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}${pathOfEntry(entry)}` }, reason: reason(ctx) }
 }
 
 /** SAG-03 (#1308): that a version of a library skill waits for a review, or what became of it. */

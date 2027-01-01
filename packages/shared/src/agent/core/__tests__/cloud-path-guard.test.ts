@@ -378,8 +378,8 @@ linuxOnly('a session kept apart from the others of its workspace', () => {
     sessions = join(root, 'sessions')
     own = join(sessions, APART)
     anothers = join(sessions, 'another-persons')
-    for (const dir of [join(own, 'long_responses'), join(anothers, 'long_responses'), join(root, 'sources', 'specs-chat-1'), join(config, 'docs'), join(config, 'skills', 'review'), join(config, 'skills-plan'), join(config, 'org-skills', 'org-1', 'checkouts', 'house')]) mkdirSync(dir, { recursive: true })
-    for (const file of [join(own, 'session.jsonl'), join(own, 'long_responses', 'a.txt'), join(anothers, 'session.jsonl'), join(anothers, 'long_responses', 'b.txt'), join(root, 'sources', 'specs-chat-1', 'config.json'), join(config, 'docs', 'skills.md'), join(config, 'skills', 'review', 'SKILL.md'), join(config, 'skills-plan', 'x.md'), join(config, 'org-skills', 'org-1', 'checkouts', 'house', 'SKILL.md'), join(config, 'org-skills', 'org-1', 'state.json')]) writeFileSync(file, 'text')
+    for (const dir of [join(own, 'long_responses'), join(anothers, 'long_responses'), join(root, 'sources', 'specs-chat-1'), join(config, 'docs'), join(config, 'skills', 'review'), join(config, 'skills-plan'), join(config, 'org-skills', 'org-1', 'checkouts', 'house'), join(config, 'org-plugins', 'org-1', 'abc', 'depot')]) mkdirSync(dir, { recursive: true })
+    for (const file of [join(own, 'session.jsonl'), join(own, 'long_responses', 'a.txt'), join(anothers, 'session.jsonl'), join(anothers, 'long_responses', 'b.txt'), join(root, 'sources', 'specs-chat-1', 'config.json'), join(config, 'docs', 'skills.md'), join(config, 'skills', 'review', 'SKILL.md'), join(config, 'skills-plan', 'x.md'), join(config, 'org-skills', 'org-1', 'checkouts', 'house', 'SKILL.md'), join(config, 'org-skills', 'org-1', 'state.json'), join(config, 'org-plugins', 'org-1', 'abc', 'depot', 'guide.md')]) writeFileSync(file, 'text')
     symlinkSync(join(anothers, 'session.jsonl'), join(checkout, 'chat-link'))
     setSessionKeptApart(APART, true)
   })
@@ -396,7 +396,7 @@ linuxOnly('a session kept apart from the others of its workspace', () => {
     // what holds the others' folders is not searched or listed either
     for (const tool of ['Grep', 'Glob', 'LS', 'Find']) for (const path of [sessions, join(config, 'workspaces'), config]) expect([tool, path, refusal(tool, toolInput(tool, path))?.pathClass]).toEqual([tool, path, 'config'])
 
-    for (const path of [join(own, 'session.jsonl'), join(own, 'long_responses', 'a.txt'), join(config, 'docs', 'skills.md'), join(config, 'skills', 'review', 'SKILL.md'), join(config, 'skills-plan', 'x.md'), join(config, 'org-skills', 'org-1', 'checkouts', 'house', 'SKILL.md'), join(checkout, 'app.ts')]) {
+    for (const path of [join(own, 'session.jsonl'), join(own, 'long_responses', 'a.txt'), join(config, 'docs', 'skills.md'), join(config, 'skills', 'review', 'SKILL.md'), join(config, 'skills-plan', 'x.md'), join(config, 'org-skills', 'org-1', 'checkouts', 'house', 'SKILL.md'), join(config, 'org-plugins', 'org-1', 'abc', 'depot', 'guide.md'), join(checkout, 'app.ts')]) {
       expect([path, refusal('Read', { file_path: path })]).toEqual([path, null])
       expect(refusal('mcp__session__call_llm', { attachments: [path] })).toBeNull()
     }

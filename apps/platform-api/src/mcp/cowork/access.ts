@@ -79,6 +79,8 @@ function refused(reason: string, slug: string): OrganisationRefuses {
   switch (reason) {
     case 'suspended':
       return new OrganisationRefuses('forbidden', `The organisation ${slug} is suspended.`, { reason: 'org_suspended', organisation: slug })
+    case 'own_key':
+      return new OrganisationRefuses('forbidden', `The data of ${slug} lies under a key of its own that cannot be used at the moment. Only an owner or admin of the organisation can change that.`, { reason: 'own_key_refused', organisation: slug })
     case 'sso_required':
       return new OrganisationRefuses('forbidden', `${slug} requires signing in through its single sign-on provider: sign this app in again through it.`, { reason: 'sso_required', organisation: slug })
     case 'not_member':

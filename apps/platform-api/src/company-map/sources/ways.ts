@@ -43,7 +43,11 @@ export async function around(env: Pick<SourcesEnv, 'isDataOn'>, tx: OrgTx, asker
   const told = await toldSources(tx, runtimeIds)
   return {
     connections: new Map(rows.map((row) => [row.id, row])),
-    stateOfConnection: (row) => (isOn ? stateNow(row, relays) : 'off'),
+    stateOfConnection: (row) => {
+      const state = isOn ? stateNow(row, relays) : 'off'
+      // what is missing is said where it is done (Settings, Databases)
+      return state === 'confirm' ? 'failing' : state
+    },
     runtimes: await runtimesOf(tx, runtimeIds ?? [...new Set(told.map(({ runtimeId }) => runtimeId))]),
     told: new Map(told.map((row) => [toldKey(row), row])),
   }

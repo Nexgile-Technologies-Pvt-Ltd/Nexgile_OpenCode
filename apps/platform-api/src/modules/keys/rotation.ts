@@ -18,7 +18,7 @@ import type { Db, OrgTx, Tx } from '@nexgile/db'
 import { createAuditSink, type AuditSink } from '../../audit/sink.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { bytes, ORG_KEY_ROTATED, orgKeyAad, type OrgKeyring } from './crypto.ts'
-import { isKeyUnavailable, type KeyProvider } from './provider.ts'
+import { isKeyUnavailable, isOwnKeyAway, type KeyProvider } from './provider.ts'
 import { openPage, resealPage, SEALED_COLUMNS, type ColumnPage } from './sealed-columns.ts'
 import { pushKeyAad } from '../../notifications/push/key-aad.ts'
 import { identityKeyAad, signingKeyAad } from './signing.ts'
@@ -33,6 +33,10 @@ export interface RotationOptions {
   now?: () => number
   /** Who runs it, for the audit row (`operator`, the command line). */
   actorId?: string
+  /** `rotateOrg` for an organisation that changes over to its own key (CTL-9) is work of the platform. */
+  actorType?: 'operator' | 'system'
+  /** `rotateOrg`: so many values are encrypted anew by now. */
+  onBatch?(done: number): Promise<void>
   /** PLT-10's sink for `keys.master_rotated` and `keys.org_rotated`; a strict one of its own when absent. */
   audit?: AuditSink
 }
@@ -325,6 +329,7 @@ export async function rotateOrg(db: Db, keyring: OrgKeyring, orgId: string, opti
     workspaceKeys += done.workspaceKeys
     if (done.secrets + done.workspaceKeys === 0) break
     options.logger?.info('Organisation key rotation: batch done', { event: 'keys_rotation_progress', command: 'rotate-org', org_id: orgId, batch, rows_done: secrets + workspaceKeys })
+    await options.onBatch?.(secrets + workspaceKeys)
     await pause(options.pauseMs)
   }
 
@@ -336,6 +341,7 @@ export async function rotateOrg(db: Db, keyring: OrgKeyring, orgId: string, opti
       return page
     })
     others += all.done
+    if (all.done > 0) await options.onBatch?.(secrets + workspaceKeys + others)
   }
 
   // 3. Retire the old versions; the update waits for writes that still hold one of them, then the last pass catches
@@ -359,7 +365,7 @@ export async function rotateOrg(db: Db, keyring: OrgKeyring, orgId: string, opti
       await sinkOf(db, options).record(
         {
           orgId,
-          actor: { type: 'operator', id: options.actorId ?? 'keys.ts' },
+          actor: { type: options.actorType ?? 'operator', id: options.actorId ?? 'keys.ts' },
           action: 'keys.org_rotated',
           target: { type: 'organization', id: orgId },
           outcome: 'success',
@@ -385,15 +391,15 @@ export async function rotateOrg(db: Db, keyring: OrgKeyring, orgId: string, opti
   return result
 }
 
-/** Inserts data key `version` for the transaction's organisation, wrapped with the current master key. */
+/** Inserts data key `version` for the transaction's organisation, wrapped with the current master key, and with the organisation's own first where it has one in use. */
 async function createVersion(tx: OrgTx, keyring: OrgKeyring, version: number, now: () => number): Promise<void> {
   const dek = new Uint8Array(32)
   crypto.getRandomValues(dek)
-  const w = await keyring.provider.wrap(dek, orgKeyAad(tx.orgId, version))
+  const { wrapped: w, customerKeyId } = await keyring.wrapNew(tx, version, dek)
   dek.fill(0)
   await tx.named('keys.rotate_org_insert')`
-    insert into org_keys (org_id, version, kek_id, wrapped, iv, tag, created_at)
-    values (${tx.orgId}, ${version}, ${w.kekId}, ${w.ciphertext}, ${w.iv}, ${w.tag}, ${new Date(now())})`
+    insert into org_keys (org_id, version, kek_id, wrapped, iv, tag, customer_key_id, created_at)
+    values (${tx.orgId}, ${version}, ${w.kekId}, ${w.ciphertext}, ${w.iv}, ${w.tag}, ${customerKeyId}, ${new Date(now())})`
 }
 
 export interface VerifyResult {
@@ -403,6 +409,8 @@ export interface VerifyResult {
   workspaceKeys: number
   others: number
   failures: KeyFailure[]
+  /** Organisations whose own key (CTL-9) does not open their data now. That is theirs to decide, so it is no failure, and nothing of them was looked at. */
+  ownKeyAway: string[]
 }
 
 /** Opens every key and value; failures are reported by id, never with a value. */
@@ -410,15 +418,16 @@ export async function verifyKeys(db: Db, keyring: OrgKeyring, options: RotationO
   const batchSize = options.batchSize ?? ROTATION_BATCH_SIZE
   const provider = keyring.provider
   const failures: KeyFailure[] = []
-  const result: VerifyResult = { orgKeys: 0, signingKeys: 0, secrets: 0, workspaceKeys: 0, others: 0, failures }
+  const ownKeyAway = new Set<string>()
+  const result: VerifyResult = { orgKeys: 0, signingKeys: 0, secrets: 0, workspaceKeys: 0, others: 0, failures, ownKeyAway: [] }
   const orgs: string[] = []
 
   let after = { org: UUID_MIN, version: 0 }
   for (;;) {
     const rows = await db.system(
       'keys.master',
-      (tx) => tx.named('keys.verify_org_keys')<{ org_id: string; version: number; kek_id: string; wrapped: Uint8Array; iv: Uint8Array; tag: Uint8Array }>`
-        select org_id, version, kek_id, wrapped, iv, tag from org_keys
+      (tx) => tx.named('keys.verify_org_keys')<{ org_id: string; version: number; kek_id: string; wrapped: Uint8Array; iv: Uint8Array; tag: Uint8Array; customer_key_id: string | null }>`
+        select org_id, version, kek_id, wrapped, iv, tag, customer_key_id from org_keys
         where (org_id, version) > (${after.org}::uuid, ${after.version}::int) order by org_id, version limit ${batchSize}`,
       { name: 'keys.verify_org_keys' },
     )
@@ -426,11 +435,15 @@ export async function verifyKeys(db: Db, keyring: OrgKeyring, options: RotationO
     for (const r of rows) {
       if (orgs[orgs.length - 1] !== r.org_id) orgs.push(r.org_id)
       try {
-        const dek = await provider.unwrap({ kekId: r.kek_id, ciphertext: bytes(r.wrapped), iv: bytes(r.iv), tag: bytes(r.tag) }, orgKeyAad(r.org_id, Number(r.version)))
+        const { dek } = await db.withOrg(r.org_id, (tx) => keyring.openRow(tx, r), { name: 'keys.verify_org_key' })
         dek.fill(0)
         result.orgKeys += 1
       } catch (err) {
         if (!isKeyUnavailable(err)) throw err
+        if (isOwnKeyAway(err)) {
+          ownKeyAway.add(r.org_id)
+          continue
+        }
         rethrowUnavailable(err)
         failures.push({ kind: 'org_key', id: `${r.org_id}:${r.version}`, reason: err.reason === 'unknown_key' ? `unknown master key ${r.kek_id}` : 'decrypt_failed' })
       }
@@ -459,7 +472,8 @@ export async function verifyKeys(db: Db, keyring: OrgKeyring, options: RotationO
     }
   }
 
-  for (const orgId of orgs) {
+  result.ownKeyAway = [...ownKeyAway]
+  for (const orgId of orgs.filter((id) => !ownKeyAway.has(id))) {
     let afterId = UUID_MIN
     for (;;) {
       const done = await db.withOrg(

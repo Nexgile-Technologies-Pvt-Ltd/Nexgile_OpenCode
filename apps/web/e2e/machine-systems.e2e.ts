@@ -178,6 +178,7 @@ async function onOwnSystem(page: Page, answers: { screen: ScreenState; phones: P
   const replies: Record<string, (args: unknown[]) => unknown> = {
     'screen:state': () => answers.screen,
     'phone:state': () => answers.phones,
+    'phone:start': () => answers.phones,
     'phone:takeover': () => answers.phones,
     'phone:do': () => answers.phones,
     'phone:watch': ([id]) => {

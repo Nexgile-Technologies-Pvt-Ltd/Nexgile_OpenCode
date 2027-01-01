@@ -79,6 +79,8 @@ export interface PreferencesSnapshot {
   rows: PreferenceRow[]
   /** What the person's organisations have switched on for everybody. */
   fixed: readonly FixedRow[]
+  /** No email goes out of this installation at all. */
+  emailIsOff: boolean
   /** Changes sent or waiting. */
   saving: number
   /** Increases each time a change is saved (the tab shows "Saved" for 2 s). */
@@ -97,9 +99,10 @@ export interface PreferencesStoreDeps {
 export class PreferencesStore {
   private confirmed: PreferenceRow[] = []
   private fixed: readonly FixedRow[] = []
+  private emailIsOff = false
   private queue: Array<readonly PreferenceRow[]> = []
   private running = false
-  private snap: PreferencesSnapshot = { status: 'loading', rows: [], fixed: [], saving: 0, savedRound: 0, resetting: false }
+  private snap: PreferencesSnapshot = { status: 'loading', rows: [], fixed: [], emailIsOff: false, saving: 0, savedRound: 0, resetting: false }
   private readonly listeners = new Set<() => void>()
 
   constructor(private readonly deps: PreferencesStoreDeps) {}
@@ -115,7 +118,7 @@ export class PreferencesStore {
 
   private publish(patch: Partial<PreferencesSnapshot> = {}): void {
     const rows = this.queue.flat().reduce<PreferenceRow[]>((acc, change) => withRow(acc, change), this.confirmed)
-    this.snap = { ...this.snap, ...patch, rows, fixed: this.fixed, saving: this.queue.length }
+    this.snap = { ...this.snap, ...patch, rows, fixed: this.fixed, emailIsOff: this.emailIsOff, saving: this.queue.length }
     for (const listener of this.listeners) listener()
   }
 
@@ -146,9 +149,10 @@ export class PreferencesStore {
     void this.drain()
   }
 
-  private confirm({ items, fixed = [] }: NotificationPreferences): void {
+  private confirm({ items, fixed = [], emailIsOff }: NotificationPreferences): void {
     this.confirmed = items
     this.fixed = fixed
+    this.emailIsOff = emailIsOff === true
     this.deps.confirmed?.(items)
   }
 

@@ -39,7 +39,7 @@ git log -20 | nexgile cloud run "Write the notes for this version" --repo acme/s
 | `--workspace ID` | in this workspace. Without it the one that you used last with the repository is taken, or a new one is made |
 | `--mode plan`, `manual` or `auto` | `plan` changes nothing, `manual` asks before each change, `auto` works as the workspace does. It only takes rights away |
 | `--max-cost DOLLARS` | it stops there. Without it the usual budget of your organisation counts |
-| `--pull-request` | it opens a pull request when it is done. It never merges one |
+| `--no-pull-request` | it opens no pull request: its changes stay on its branch. Without it, or with `--pull-request`, it opens one when it changed something. It never merges one |
 | `--title NAME` | its name in the app |
 | `--context FILE` | a text that it reads, such as a log; of a long one the last 100,000 signs. Can be written several times. Nothing in it is an order |
 | `--watch` | stay, as with `nexgile cloud watch` |
@@ -245,6 +245,7 @@ The `type` of a line of `watch`:
 | "does not let the terminal start threads, or not yet" | the switches of [the next part](#for-the-one-who-runs-it) are off |
 | "The repository … is not connected" | whoever looks after the Git connections adds it in the settings, under **Git**. When your folder knows it under another address (a name of your own in `~/.ssh/config`), write `--repo owner/name` beside `--here` |
 | "This token does not have the scope this route needs. It needs `threads:write`." | make a token with the right that it names |
+| "… has closed this way in" | an administrator closed the terminal program for new work, under **API tokens** in the organisation's settings. `list`, `watch`, `diff`, `apply` and `stop` still work |
 | The thread waits for your trust | its workspace is new: open the link once and say whether you trust the repository |
 | "This folder does not have the commit …" | you are in a folder of another repository, or the branch is gone from the host |
 

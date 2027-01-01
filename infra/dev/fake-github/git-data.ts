@@ -479,6 +479,10 @@ export interface MergeOf {
 
 export type MergeMethod = 'merge' | 'squash' | 'rebase'
 
+/** Whether the settings of the repository allow it. */
+export const mayMerge = (repo: { mergeMethods?: MergeMethod[] } | undefined, method: MergeMethod): boolean => !repo?.mergeMethods || repo.mergeMethods.includes(method)
+export const notAllowed = (method: MergeMethod): string => `${{ merge: 'Merge commits', squash: 'Squash merges', rebase: 'Rebase merges' }[method]} are not allowed on this repository.`
+
 /**
  * The merged pull request as a commit that no branch has yet, in one of the three ways of GitHub: a merge commit with the base and the head
  * as parents; one commit with the texts of all of them (`squash`); or each commit made again on the base, with its author and its text
@@ -519,6 +523,9 @@ export function mergedCommit(s: FakeState, fullName: string, of: MergeOf, method
  */
 export function mergeIntoBase(s: FakeState, fullName: string, of: MergeOf, method: MergeMethod = 'merge'): string | null {
   const merged = mergedCommit(s, fullName, of, method)
+  const dir = s.gitDir(fullName)
   // the old value: a base that moved meanwhile is not overwritten
-  return merged && gitBytes(s.gitDir(fullName), ['update-ref', `refs/heads/${of.base}`, merged.sha, merged.onto]).code === 0 ? merged.sha : null
+  if (!merged || gitBytes(dir, ['update-ref', `refs/heads/${of.base}`, merged.sha, merged.onto]).code !== 0) return null
+  if (s.repo(fullName)?.deletesBranches) gitBytes(dir, ['update-ref', '-d', `refs/heads/${of.head}`, of.headSha])
+  return merged.sha
 }

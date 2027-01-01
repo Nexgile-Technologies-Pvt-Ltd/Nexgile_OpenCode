@@ -39,6 +39,7 @@ describe('the tables', () => {
     expect(text).toContain('There are more tables. Use query')
     expect(tablesText(SALES, { schemas: [], items: [], isMore: false }, 'refunds')).toContain('No table that may be seen has the words "refunds"')
     expect(tablesText({ ...SALES, state: 'choose' }, { schemas: [], items: [], isMore: false })).toContain('nobody has chosen yet what may be seen')
+    expect(tablesText({ ...SALES, state: 'confirm' }, { schemas: [], items: [], isMore: false })).toContain('nobody has confirmed yet that its account can only read')
   })
   test('the columns say which are hidden, and a query finds some', () => {
     const columns = [{ name: 'id', type: 'number', about: null, shown: 'all' as const }, { name: 'email', type: 'text', about: 'Of the person', shown: 'nothing' as const }, { name: 'phone', type: 'text', about: null, shown: 'last_four' as const }]

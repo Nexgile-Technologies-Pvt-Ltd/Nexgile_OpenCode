@@ -487,8 +487,21 @@ describe('a comment', () => {
     expect(all.engine.comments[0]).toMatchObject({ owner: one.chat, chat: one.chat, port: one.port, id: words.id, by: { id: admin.userId }, text: words.text, place: words.place, picture: PNG })
     // One line in the audit log, without a word of it
     const rows = await audits(one.id, 'preview.commented')
-    expect(rows).toEqual([{ actor_type: 'user', actor_id: admin.userId, details: { workspace_id: workspaceId, with_picture: true } }])
+    expect(rows).toEqual([{ actor_type: 'user', actor_id: admin.userId, details: { workspace_id: workspaceId, comment_id: words.id, with_picture: true } }])
     expect(JSON.stringify(all.log.entries())).not.toContain('too small')
+  })
+
+  test('that reached the chat before the platform could write it down is written down when it comes again, and once when it comes many times at one moment', async () => {
+    const one = await newApp()
+    const { admin } = people()
+    const { send } = await frameOf(one, (await all.enter(one, admin)).cookie)
+    const words = comment()
+    // The copy of the platform that brought it to the chat ended there
+    all.engine.comments.push({ port: one.port, owner: one.chat, chat: one.chat, by: { id: admin.userId, name: 'Adam Admin' }, text: words.text, place: words.place as never, picture: null, id: words.id })
+    const all8 = await Promise.all(Array.from({ length: 8 }, () => send!(words)))
+    expect(all8.map(({ code }) => code)).toEqual(all8.map(() => 'sent'))
+    expect(all.engine.comments).toHaveLength(1)
+    expect((await audits(one.id, 'preview.commented')).map(({ details }) => details)).toEqual([{ workspace_id: workspaceId, comment_id: words.id, with_picture: false }])
   })
 
   test('is refused without the right, for another preview, from elsewhere, and with a body that is none', async () => {

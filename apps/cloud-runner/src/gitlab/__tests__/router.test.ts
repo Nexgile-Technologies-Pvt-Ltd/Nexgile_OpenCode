@@ -216,7 +216,7 @@ describe('RunnerThreadGitHost', () => {
       calls.push(`${name}.${method}`)
       return method === 'mergeMethod' ? 'merge' : method === 'baseFailingChecks' ? { branch: 'main', sha: 'x', names: ['ci'] } : undefined
     }
-    const methods = ['prForBranch', 'prCreate', 'branchOnRemote', 'prBody', 'prEditBody', 'prView', 'prInlineComments', 'viewerLogin', 'mergeMethod', 'prMerge', 'baseFailingChecks', 'checkAt']
+    const methods = ['prForBranch', 'prCreate', 'branchOnRemote', 'prBody', 'prEditBody', 'prView', 'prInlineComments', 'viewerLogin', 'mergeMethod', 'prMerge', 'baseFailingChecks', 'checkAt', 'prSetBase', 'prReopen']
     return Object.fromEntries(methods.map(m => [m, rec(m)])) as unknown as ThreadGitHost & ThreadGitLab
   }
 
@@ -263,6 +263,15 @@ describe('RunnerThreadGitHost', () => {
     expect(await r.requestsBy('/w/gl-ssh')).toBe('gitlab')
     expect(await r.requestsBy('/w/generic')).toBe('agent')
     expect(await r.requestsBy('/w/none')).toBe('agent')
+  })
+
+  test('a git that gave no answer in time says nothing about the host: nobody takes that for "the agent opens its requests"', async () => {
+    const run: CommandRunner = async () => ({ code: null, stdout: '', stderr: 'Timed out after 10 s.' })
+    const nothing = recording('other', [])
+    const r = new RunnerThreadGitHost({ github: nothing, gitlab: nothing, azure_devops: nothing, bitbucket: nothing, githubHost: () => 'github.com', entries: () => ENTRIES, copies: () => COPIES, run })
+    for (const ask of [() => r.requestsBy('/w/bb'), () => r.prForBranch('/w/bb', 'b'), () => r.branchOnRemote('/w/bb', 'b')]) {
+      await expect(ask()).rejects.toThrow('Git did not say where origin is. Timed out after 10 s.')
+    }
   })
 
   describe('in the name of who asked (PRQ-6)', () => {
@@ -320,7 +329,9 @@ describe('RunnerThreadGitHost', () => {
     await r.prMerge('/w/gl', gl, { method: 'merge', head: 'a'.repeat(40) })
     expect(asked).toEqual([[['olivia'], ORIGINS['/w/gl']], [[], ORIGINS['/w/gl']]])
     expect(calls.splice(0)).toEqual(['gitlab.prMerge', 'gitlab.prMerge'])
+    await r.mayWrite('/w/gl', ['olivia'])
     no = 'GitLab lets Olivia only read acme/platform/api.'
+    await expect(r.mayWrite('/w/gl', ['olivia'])).rejects.toThrow(no)
     await expect(r.prMerge('/w/gl', gl, { method: 'merge', head: 'a'.repeat(40), for: ['olivia'] })).rejects.toThrow(no)
     expect(calls).toEqual([])
   })
@@ -349,6 +360,10 @@ describe('RunnerThreadGitHost', () => {
     // AUT-7: a check of a commit is asked for where the folder comes from
     for (const folder of ['/w/gh', '/w/gl', '/w/az', '/w/bb']) await r.checkAt(folder, 'a'.repeat(40), 'build', 'main')
     expect(calls.splice(-4)).toEqual(['github.checkAt', 'gitlab.checkAt', 'azure.checkAt', 'bitbucket.checkAt'])
+    // PRQ-10: where a part of a stack goes
+    for (const pr of [gh, gl, az, bb]) await r.prSetBase('/w/gh', pr, 'main')
+    for (const pr of [gh, gl, az, bb]) await r.prReopen('/w/gh', pr)
+    expect(calls.splice(-8)).toEqual(['prSetBase', 'prReopen'].flatMap(method => ['github', 'gitlab', 'azure', 'bitbucket'].map(host => `${host}.${method}`)))
     await expect(r.checkAt('/w/az-gone', 'a'.repeat(40), 'build')).rejects.toThrow(NOT_AVAILABLE_MESSAGE)
     expect(calls).toEqual(['github.prView', 'gitlab.prView', 'gitlab.prBody', 'gitlab.prEditBody', 'gitlab.prInlineComments', 'gitlab.viewerLogin', 'gitlab.mergeMethod', 'github.prMerge', 'github.baseFailingChecks'])
   })

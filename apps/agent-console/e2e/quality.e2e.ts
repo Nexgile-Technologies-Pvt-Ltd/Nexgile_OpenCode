@@ -511,8 +511,8 @@ test('light and dark, in both languages, on every width, with names as people wr
     await expect(main(page)).toContainText(long)
     for (const colorScheme of ['dark', 'light'] as const) {
       await page.emulateMedia({ colorScheme })
-      // 640: as a window of 1280 at a zoom of 200 %
-      for (const width of [1440, 1280, 640, 390, 320]) {
+      // 640: as a window of 1280 at a zoom of 200 %. 1024 and 700: a tablet and half a window, where a table still has its columns but little room
+      for (const width of [1440, 1280, 1024, 700, 640, 390, 320]) {
         await page.setViewportSize({ width, height: 800 })
         await fits(page)
         if (width === 1280 || width === 320) await expectAccessible(page)

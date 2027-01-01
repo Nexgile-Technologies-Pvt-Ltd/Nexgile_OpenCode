@@ -4,8 +4,10 @@ import { keyRuleTests } from './key-rules-tests.ts'
 import { keySqlTests } from './key-sql-tests.ts'
 import { placeOn } from './meanings-servers.ts'
 import { meaningTests } from './meanings-tests.ts'
+import { partsTests } from './parts-tests.ts'
 
 meaningTests('mysql', () => placeOn('mysql'))
 askedTests('mysql', () => placeOn('mysql'))
 keyRuleTests('mysql', () => placeOn('mysql'))
 keySqlTests('mysql', () => placeOn('mysql'))
+partsTests('mysql', () => placeOn('mysql'))

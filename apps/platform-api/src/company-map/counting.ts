@@ -11,7 +11,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { EntryContent } from '@nexgile/agent-ontology/entry'
 import type { CompanyMapKey, CompanyMapKind, CompanyMapState, CompanyMapVersionMark } from '@nexgile/platform-client'
 import { textList } from '../studio/lists.ts'
-import { DATABASE, isVisible, openSources, seesDrafts, tableOf, type OpenSources, type Viewer } from './access.ts'
+import { DATABASE, isOpenName, isVisible, openSources, seesDrafts, tableOf, type OpenSources, type Viewer } from './access.ts'
 import { asNodes, nameOf, namesIn } from './needs.ts'
 import { withoutClosedParts } from './parts.ts'
 import { versionAt } from './versions/store.ts'
@@ -81,7 +81,13 @@ async function missingIn(tx: OrgTx, open: OpenSources, at: { today: string; vers
   // where the table of a query does not count, nobody knows its columns: a word of the query is a number when the map has one with this name
   const words = notHere(named.flatMap((keys, index) => (entries[index]!.kind === 'example' ? keys.filter(({ kind }) => kind === 'number') : [])))
   const numbers = new Set((await readEntries(tx, words)).map(({ entry }) => entry.content.id))
-  return named.map((keys, index) => (entries[index]!.kind === 'example' ? keys.filter(({ kind, id }) => kind !== 'number' || numbers.has(id)) : keys))
+  // a table in a formula is the thing of this name, when the map has one that does not count
+  const tables = named.flatMap((keys, index) => (entries[index]!.kind === 'number' ? keys.filter(({ kind }) => kind === 'object') : []))
+  const things = new Set((await readEntries(tx, tables.map(({ id }) => ({ kind: 'thing', id })))).map(({ entry }) => entry.content.id))
+  return named.map((keys, index) => {
+    if (entries[index]!.kind === 'number') return keys.map((key) => (key.kind === 'object' && things.has(key.id) ? { kind: 'thing', id: key.id } : key))
+    return entries[index]!.kind === 'example' ? keys.filter(({ kind, id }) => kind !== 'number' || numbers.has(id)) : keys
+  })
 }
 
 /** An entry as somebody sees it on a page of the map. `content` is without what they may not see. */
@@ -92,12 +98,16 @@ export interface SeenEntry extends CompanyMapKey {
   /** An approved text of it is in use, whatever the state is. */
   counts: boolean
   area: string | null
+  /** `database crm`, `document prices.pdf`: where it comes from, and every source that is asked for it, without those that this person may not ask. */
+  sources: string[]
   revision: number
   more: boolean
+  /** It counts, and somebody wants it out. */
+  leaving: boolean
 }
 
-const ofRow = (row: MapRow) => ({ kind: row.entry.kind, content: row.entry.content, state: stateOf(row), counts: countsNow(row), area: row.area, revision: row.revision })
-const ofText = ({ kind, content, state, area, revision }: TextRow) => ({ kind, content, state, counts: state === 'approved', area, revision })
+const ofRow = (row: MapRow) => ({ kind: row.entry.kind, content: row.entry.content, state: stateOf(row), counts: countsNow(row), area: row.area, sources: row.sources, revision: row.revision, leaving: row.leaving !== undefined && countsNow(row) })
+const ofText = ({ kind, content, state, area, sources, revision }: TextRow) => ({ kind, content, state, counts: state === 'approved', area, sources, revision, leaving: false })
 
 /** The rows that somebody sees: as they are written now, or the texts that count. Entries that somebody took out only when they are asked for. */
 export async function seenRows(tx: OrgTx, viewer: Viewer, open: OpenSources, keys: readonly CompanyMapKey[] | null): Promise<{ written: MapRow[]; texts: TextRow[] }> {
@@ -113,7 +123,7 @@ export async function seenEntries(tx: OrgTx, viewer: Viewer, keys: readonly Comp
   const { written, texts } = await seenRows(tx, viewer, open, keys)
   const here = written.filter(({ removed }) => !removed).map(ofRow)
   const cut = [...(await withoutClosedParts(tx, open, 'entries', here)), ...(await withoutClosedParts(tx, open, 'texts', texts))]
-  return [...here, ...texts.map(ofText)].map((row, index) => ({ ...row, ...cut[index]!, id: row.content.id, title: titleOf(row.content) })).sort((a, b) => (nameOf(a) < nameOf(b) ? -1 : 1))
+  return [...here, ...texts.map(ofText)].map((row, index) => ({ ...row, ...cut[index]!, id: row.content.id, title: titleOf(row.content), sources: row.sources.filter((name) => isOpenName(open, name)) })).sort((a, b) => (nameOf(a) < nameOf(b) ? -1 : 1))
 }
 
 /** One of them, or null: it is not there, or not for this person, which is the same for them. */

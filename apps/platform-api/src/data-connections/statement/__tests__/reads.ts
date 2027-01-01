@@ -1,5 +1,32 @@
 /** WIS-4 (#2366): questions as an analyst writes them, in the SQL of each warehouse. All of them only read, and all have to pass. */
-import type { SystemKind } from '../systems.ts'
+import { ofApps, type SystemKind } from '../systems.ts'
+
+/** Of a system that is no database: an engine of its own works the answer out, in the SQL of DuckDB. */
+const DUCKDB: readonly string[] = [
+  `select date_trunc('week', CloseDate) w, count(distinct AccountId) filter (where not IsClosed) n, median(Amount), quantile_cont(Amount, 0.9) from sales.orders o left join customers a on a.Id = o.AccountId group by all order by all`,
+  `with recursive t(n) as (select 1 union all select n+1 from t where n<10) select * from t`,
+  `select "Order".*, c::text, extract(year from a), a::date - interval 7 day, cast(a as decimal(18,2)), try_cast(b as integer) from "few"."Order" "Order", customers c`,
+  `select row_number() over w, lag(a, 1) over (partition by b order by c rows between unbounded preceding and current row) from t window w as (partition by a order by b)`,
+  `select a from t qualify row_number() over (partition by b order by c desc) = 1`,
+  `select * exclude (Phone) from t`,
+  `select * replace (upper(Name) as Name) from t`,
+  `select a from t group by grouping sets ((a),()), rollup(b), cube(c)`,
+  `select distinct on (a) a, b from t order by a, b`,
+  `select a from t union all select b from u except select 1 intersect select 2`,
+  `select case when a then 1 else 0 end, case b when 1 then 'x' end, coalesce(a,b), ifnull(a,b), nullif(a,0), a between 1 and 2, a in (1,2), a not in (select b from u), exists (select 1 from u where u.i=t.i), a like 'x%' escape '!', a ilike 'x%', if(a>1,'x','y') from t`,
+  `select t.*, u.x as "X Y" from (select 1 as a) as t(a) cross join u natural join v right join w using (i) full outer join z on z.i=w.i`,
+  `select a from t order by a desc nulls last limit 5 offset 2`,
+  `with a as materialized (select 1), b as not materialized (select 2) select * from a, b`,
+  `select string_agg(a, ', ' order by b desc), list(distinct a), arg_max(a, b), count_if(a > 1), any_value(a), mode(a), approx_count_distinct(a) from t`,
+  `select strftime(d, '%Y-%m'), date_diff('day', a, b), date_part('month', a), monthname(a), last_day(a), make_date(2026, 1, 1), timezone('Europe/Berlin', a), current_date, now() from t`,
+  `select * from generate_series(date '2026-01-01', date '2026-12-01', interval 1 month) g(m)`,
+  `select * from unnest([1,2]) x(a)`,
+  `(select 1) union (select 2)`,
+  `select * from (values (1,'a'),(2,'b')) as v(a,b)`,
+  `select count(*) from t where a in (values (1),(2))`,
+  `select $$it's$$, 'a\\b'`,
+  `select regexp_extract(a, 'x(\\d+)', 1), regexp_matches(a, 'x'), split_part(a, '-', 1), strip_accents(a), levenshtein(a, b), lower(trim(a)), round(a, 2), a % 2 from t`,
+]
 
 export const READS: Readonly<Record<SystemKind, readonly string[]>> = {
   postgresql: [
@@ -112,4 +139,5 @@ export const READS: Readonly<Record<SystemKind, readonly string[]>> = {
     "with recursive x(a) as (select 1 union all select a+1 from x where a<5) select * from x",
     "select json_extract_path_text(a,'b'), a::super, trunc(a), to_char(a,'YYYY'), convert(int,a), convert_timezone('UTC','CET',a) from t"
   ],
+  ...ofApps(DUCKDB),
 }

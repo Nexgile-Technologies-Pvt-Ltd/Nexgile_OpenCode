@@ -44,6 +44,7 @@ repositories stay closed for everybody, and the card names the server.
 - Whoever has a place in a workspace is asked for again before an hour is over, also while they keep it open.
 - **When the host does not answer**, what it said last holds for an hour. Then what is there stays closed, and the page says that the host does not answer. It opens with the next answer.
 - A public repository is open to everybody in the organisation, and nobody is asked.
+- Where the organisation has more than one GitHub account connected and one of them suspended or removed the App, what is there stays closed. What a person may read at the others counts all the same.
 - When somebody unlinks their account, or links another one, everything that the account before could read is closed in the same moment.
 
 This was tried with made-up services that answer as the documents of the hosts say, not yet with accounts at real ones.
@@ -61,6 +62,9 @@ What a person may not read is answered as if it were not there. A page never say
 
 It is one limit for all of them: the database gives a page only the rows that its person may read, whatever the page asks for. A test walks over every address of the API as somebody
 without rights and fails when one names a repository.
+
+**Administrators read it in the audit log**: that the place of somebody in a workspace closed (`workspace.access_held`), and each time they tried to begin or open something there all the same
+(`authz.denied`, with the reason `repository_rights`). A page that is left open and asks again and again is written once an hour.
 
 **Who runs the organisation** still sees every repository where a rule is set for one: the connections, cost limits, machines, sets of rules, sign-ins for clouds. A rule for a repository
 that they cannot see would hold unseen. They do not see its code there. The description of an environment is their text, and shown as they wrote it.

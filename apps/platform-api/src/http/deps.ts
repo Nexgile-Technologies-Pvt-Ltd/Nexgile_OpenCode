@@ -52,6 +52,7 @@ import { guestVisits } from '../specs/guests/visits.ts'
 import { memberDays, type MemberDays } from '../modules/orgs/people/days.ts'
 import { ADDRESS_LISTS_FLAG, AddressLists, createAddressListMetrics } from '../modules/address-lists/address-lists.ts'
 import { withAddresses } from '../modules/address-lists/came-from.ts'
+import { Installation } from '../modules/installation/installation.ts'
 import { createRunnerCalls, type RunnerCalls } from '../modules/runners/call-runner.ts'
 import { ThreadCopies } from '../modules/runners/threads/copies.ts'
 import { ThreadMachines } from '../modules/runners/threads/machines.ts'
@@ -122,6 +123,10 @@ import { commentsOnOf } from '../trackers/comments.ts'
 import { useTicketSourcesSwitch } from '../trackers/quotes.ts'
 import { usePersonalDataSwitch } from '../knowledge/personal-data/policy.ts'
 import { createObjectsService, type ObjectsService } from '../modules/storage/objects-service.ts'
+import { FileLinks, FileSeals } from '../modules/storage/sealed.ts'
+import { HeldCustomerKeys } from '../modules/customer-keys/held.ts'
+import { CUSTOMER_KEYS_FLAG } from '../modules/customer-keys/switch.ts'
+import type { MoveEnv } from '../modules/customer-keys/move.ts'
 import { createDeletionHooks, type DeletionHooks } from '../modules/storage/deletion.ts'
 import { createNotifier, type Notifier } from '../notifications/notify.ts'
 import { createPushServices, type PushServices } from '../notifications/push/index.ts'
@@ -133,6 +138,7 @@ import { olderFilesOff, withKnowledgeLimits } from '../knowledge/object-class.ts
 import { IDENTITY_FLAG, useIdentitySwitch } from '../modules/cloud-sign-ins/switch.ts'
 import { PERSONAL_SECRETS_FLAG, usePersonalSecretsSwitch } from '../modules/personal-secrets/switch.ts'
 import { MESSAGE_RULES_FLAG, useMessageRulesSwitch } from '../modules/message-rules/switch.ts'
+import { PLUGIN_RULES_FLAG, usePluginRulesSwitch } from '../modules/org-plugins/switch.ts'
 import { RULE_SETS_FLAG, useRuleSetsSwitch } from '../modules/rule-sets/switch.ts'
 import { useBudgets } from '../modules/usage/budget-gate.ts'
 import { BUDGETS_FLAG } from '../modules/usage/budgets.ts'
@@ -190,6 +196,10 @@ export interface AppDeps {
   memberDays: MemberDays
   /** CTL-4: from which addresses each organisation is reached. The authorizer asks it; whatever stays open asks it again (modules/address-lists). */
   addressLists: AddressLists
+  /** CTL-10: an installation for one organisation: what may go out of it, and its versions (modules/installation). */
+  installation: Installation
+  /** CTL-9: the organisations' own keys, what looks after them and what changes an organisation over. */
+  customerKeys: MoveEnv
   /** LST-3: the event streams that end once their caller has to sign in through the organisation (modules/sso/open-streams.ts). */
   openStreams: OpenStreams
   /**
@@ -361,8 +371,10 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   let askReaders: AskReaders = async () => undefined
   const db = askingDb(ownDb, (...asked) => askReaders(...asked))
   const auditSink = overrides.auditSink ?? createAuditSink({ db, env: config.env, registry: metrics.registry, logger })
-  const keys = overrides.keys ?? createKeyServices({ config, db, logger, metrics, now: overrides.now ?? Date.now, audit: auditSink })
   const now = overrides.now ?? Date.now
+  // CTL-9: an organisation's data keys can lie under a key of its own, in its own cloud account
+  const ownKeysWith = (identity: KeyServices['identity']) => new HeldCustomerKeys({ config, identity, logger, now })
+  const keys = overrides.keys ?? createKeyServices({ config, db, logger, metrics, now, audit: auditSink, customers: ownKeysWith })
   const flags =
     overrides.flags ??
     new FlagService({
@@ -390,6 +402,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   useIdentitySwitch((orgId) => flags.isEnabled(IDENTITY_FLAG, { orgId }))
   usePersonalSecretsSwitch((orgId) => flags.isEnabled(PERSONAL_SECRETS_FLAG, { orgId }))
   useMessageRulesSwitch((orgId) => flags.isEnabled(MESSAGE_RULES_FLAG, { orgId }))
+  usePluginRulesSwitch((orgId) => flags.isEnabled(PLUGIN_RULES_FLAG, { orgId }))
   useAreasSwitch((orgId, userId) => flags.isEnabled('specs.areas', { orgId, userId }))
   usePassagesSwitch((orgId) => flags.isEnabled('specs.knowledge_passages', { orgId }))
   useWithdrawalsSwitch((orgId) => flags.isEnabled('specs.knowledge_withdrawals', { orgId }))
@@ -612,11 +625,18 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       // PLT-11: the plan's storage.bytes.max
       quota: usage.quotas.storagePolicy(OBJECT_CLASSES),
       mostLinkSeconds: (orgId) => addressLists.mostLinkSeconds(orgId),
+      seals: { files: new FileSeals(keys.keyring), links: new FileLinks(keys, config.publicUrl, now) },
       auditSink,
       now,
       log: logger,
       metrics: storageMetrics,
     })
+  const customerKeys: MoveEnv = overrides.customerKeys ?? {
+    db, audit: auditSink, notifier, queue: createJobQueue(db), logger, now, runners, config, objects,
+    isOffered: (orgId) => flags.isEnabled(CUSTOMER_KEYS_FLAG, { orgId }),
+    keyring: keys.keyring,
+    held: keys.keyring.customers instanceof HeldCustomerKeys ? keys.keyring.customers : ownKeysWith(keys.identity),
+  }
   const gitTokens = overrides.gitTokens ?? createGitTokenDeps({ db, config, auditSink, logger, keys, registry: metrics.registry, notifier, now, azureEnabled: (orgId) => flags.isEnabled('cloud.azure_devops', { orgId }), bitbucketEnabled: (orgId) => flags.isEnabled('cloud.bitbucket', { orgId }), relay: relays.git })
   const embedder = overrides.embedder !== undefined ? overrides.embedder : embedderFor(config.knowledge)
   const storageDeletion = overrides.storageDeletion ?? createDeletionHooks({ db, store: objectStore, replica: objectReplica, classes: objects.classes, auditSink, log: logger })
@@ -703,6 +723,8 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       },
     ), config.trustProxyHops),
     addressLists,
+    installation: overrides.installation ?? new Installation({ config, db, auditSink, logger, now }),
+    customerKeys,
     openStreams: overrides.openStreams ?? new OpenStreams({ db: ownDb, logger, ssoEnforcementOff: config.sso.enforcementOff }),
     csrfVerifier: overrides.csrfVerifier ?? refuseAllCsrfVerifier,
     audit: overrides.audit ?? logAuditHook(logger),

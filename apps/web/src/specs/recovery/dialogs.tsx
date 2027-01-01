@@ -4,7 +4,7 @@
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { RECOVERY_LIMITS, type AutomationOfferId, type ModelWord, type ProjectModelWords, type RecoveryArea, type RecoveryRun, type RecoveryRunList } from '@nexgile/platform-client'
+import { RECOVERY_LIMITS, type AutomationOfferId, type ModelWord, type ProjectModelWords, type RecoveryArea, type RecoveryRun, type RecoveryRunList, type UpdateRecoveryAreaBody } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -14,6 +14,7 @@ import { useWithoutPrice, WithoutPrice } from '../agent/without-price'
 import { FirstWeek, switchOnFirstWeek, useFirstWeek, type FirstWeekAnswer } from '../automations/FirstWeek'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
+import { sendUnlessSo } from '../hooks/already-so'
 import { useRequestKey } from '../hooks/useRequestKey'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { mayChooseModel } from '../model-words/model-words'
@@ -382,6 +383,16 @@ interface AreaFormProps extends AreaDialogProps {
   versionOf(area: RecoveryArea): number
 }
 
+/** Changes an area. What is stored already, by a press whose answer never came, is no conflict. */
+function changeArea({ client, params, area, versionOf }: Pick<AreaFormProps, 'client' | 'params' | 'area' | 'versionOf'>, change: Omit<UpdateRecoveryAreaBody, 'version'>): Promise<RecoveryArea | undefined> {
+  return sendUnlessSo<RecoveryArea | undefined>(
+    change,
+    () => client.call('specs.recovery.updateArea', { params: { ...params, areaId: area.id }, body: { version: versionOf(area), ...change } }),
+    async () => (await client.call('specs.recovery.areas', { params, query: { after: area.position - 1, limit: 1 } })).items.find((a) => a.id === area.id),
+    (now) => now && { ...now, leftOut: now.state === 'left_out', maxCostUsd: now.branch?.maxCostUsd },
+  )
+}
+
 /** Not a place of the list: the area stays where it is. */
 const STAYS = '-'
 
@@ -399,7 +410,7 @@ function ChangeArea({ client, params, area, areas, onClose, onStale, onSaved, ve
   const save = () =>
     send(async () => {
       const body = { ...(name.trim() !== first.current.name ? { name: name.trim() } : {}), ...(after === STAYS ? {} : { after: after || null }) }
-      if (Object.keys(body).length > 0) await client.call('specs.recovery.updateArea', { params: { ...params, areaId: area.id }, body: { version: versionOf(area), ...body } })
+      if (Object.keys(body).length > 0) await changeArea({ client, params, area, versionOf }, body)
       onSaved()
     })
   return (
@@ -449,7 +460,7 @@ function LeaveOut({ client, params, area, onClose, onStale, onSaved, versionOf }
       onSubmit={() => {
         if (fault) return void document.getElementById(id)?.focus()
         void send(async () => {
-          await client.call('specs.recovery.updateArea', { params: { ...params, areaId: area.id }, body: { version: versionOf(area), leftOut: true, ...(typed ? { reason: typed } : {}) } })
+          await changeArea({ client, params, area, versionOf }, { leftOut: true, ...(typed ? { reason: typed } : {}) })
           onSaved()
         })
       }}
@@ -568,7 +579,7 @@ function Limit({ client, params, area, onClose, onStale, onSaved, versionOf }: A
         setTouched(true)
         if (fault) return void document.getElementById(id)?.focus()
         void send(async () => {
-          await client.call('specs.recovery.updateArea', { params: { ...params, areaId: area.id }, body: { version: versionOf(area), maxCostUsd: amount, ...(ended ? { leftOut: false } : {}) } })
+          await changeArea({ client, params, area, versionOf }, { maxCostUsd: amount, ...(ended ? { leftOut: false } : {}) })
           onSaved()
         })
       }}

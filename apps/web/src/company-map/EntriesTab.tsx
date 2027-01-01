@@ -4,6 +4,7 @@
  */
 import { Map as MapIcon } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { memberAllows } from '@nexgile/platform-client'
 import { formatNumber } from '../format'
 import { PrimaryButton } from '../pages/page-parts'
 import { keptCount, useKeepPlace } from '../shell/kept-place'
@@ -20,7 +21,7 @@ import { EntryStore } from '../studio/ontology/entry-store'
 import { EntryView } from '../studio/ontology/EntryView'
 import { MapList } from '../studio/ontology/MapList'
 import type { MapKey } from '../studio/ontology/map-entry'
-import { MapStore } from '../studio/ontology/map-store'
+import { MapStore, waitingOf, waits } from '../studio/ontology/map-store'
 import { MapWords, useMapText } from '../studio/ontology/map-text'
 import { LINK, Problem } from '../studio/ontology/parts'
 import { keyText, sameKey } from '../studio/ontology/place'
@@ -38,8 +39,14 @@ import { companyMap, isCompanyKind, type MapClient } from './map'
 import { MatchOfEntry } from './matches/MatchOfEntry'
 import type { MatchClient } from './matches/use-match'
 import { ALL, placeOf, queryOf, type CompanyFilters, type EntriesPlace } from './place'
+import { mapPath } from './paths'
 import { problemWords } from './problem-words'
-import { COMPANY_WORDS } from './words'
+import { Uses, placesIn } from './versions/Uses'
+import { useUses, type VersionsClient } from './versions/use-versions'
+import type { ValuesSeen } from './versions/Values'
+import { WhatItChanges } from './versions/WhatItChanges'
+import { THUMB, versionsQuery } from './versions/place'
+import { COMPANY_WORDS, READER_WORDS } from './words'
 import { EntryForm, type Writing } from './write/EntryForm'
 import { fromPerson } from './write/new'
 import { ChooseKind, NewEntry } from './write/NewEntry'
@@ -52,6 +59,8 @@ export interface EntriesTabProps {
   client: MapClient & EventsClient & StudioClient
   /** What compares the lists of a match. The made-up company has none: nothing stands behind its sources. */
   matches?: MatchClient
+  /** What knows who uses an entry, and what a change does to a number. The made-up company has none. */
+  versions?: VersionsClient
   /** The address of this tab with this query. */
   pathOf(query: Record<string, string | null>): string
   /** The made-up company, whose decisions stand in no audit log. */
@@ -62,7 +71,7 @@ export function EntriesTab(props: EntriesTabProps) {
   return <MapWords.Provider value={COMPANY_WORDS}><Entries {...props} /></MapWords.Provider>
 }
 
-function Entries({ org, client, matches, pathOf, isExample = false }: EntriesTabProps) {
+function Entries({ org, client, matches, versions, pathOf, isExample = false }: EntriesTabProps) {
   const t = useMapText()
   const search = useShellSearch()
   const place = useMemo(() => placeOf(search), [search])
@@ -96,7 +105,7 @@ function Entries({ org, client, matches, pathOf, isExample = false }: EntriesTab
   useMapEvents(client, org.orgId, (event) => {
     const { key, entry } = one.getSnapshot()
     // what this person just did here has this revision already
-    if (key && (event.type === 'map' || (sameKey(event, key) && event.revision !== entry?.revision))) void one.read()
+    if (key && (event.type === 'map' || (sameKey(event, key) && event.revision !== entry?.revision))) { void one.read(); usedAgain.current() }
     // many changes at once are one look at the list
     again.current ??= setTimeout(() => { again.current = null; void list.read(list.getSnapshot().filters) }, 400)
   })
@@ -106,15 +115,22 @@ function Entries({ org, client, matches, pathOf, isExample = false }: EntriesTab
   useEffect(() => { if (isListed) listing.current?.querySelector('[data-row-open]')?.scrollIntoView({ block: 'nearest' }) }, [openText, isListed])
   useNameInTitle(isShown ? entryName(shown.entry!) : openKey === null || shown.error !== null ? null : undefined)
 
+  const used = useUses(versions ?? null, org.orgId, isShown && openText && shown.entry!.state !== 'removed' ? [openText] : [])
+  const usedAgain = useRef(used.again)
+  usedAgain.current = used.again
+  /** What is known of both values of the number that is open, while a change of it waits. */
+  const [seen, setSeen] = useState<ValuesSeen | null>(null)
+  const mayAsk = versions !== undefined && memberAllows(org, 'data.ask')
+  const sure = seen === null || seen === 'known' ? null : { says: t(`companyMap.values.anyway.${seen}`), yes: t('companyMap.values.anyway.do'), no: t('companyMap.values.anyway.wait') }
   const may = shown.entry?.may ?? about?.may ?? { write: false, approve: false }
   const roles = useMemo(() => (about?.facets.owners ?? []).flatMap(({ value }) => (value?.startsWith('role:') ? [value] : [])), [about])
   const areas = useMemo(() => (about?.facets.areas ?? []).flatMap(({ value }) => value ?? []), [about])
   /** What can be asked. A document is a source too, and nobody asks it. */
   const sources = useMemo(() => [...new Set((about?.facets.sources ?? []).flatMap(({ value }) => (value.startsWith('document ') || value.startsWith('person ') ? [] : sourceKey(value))))], [about])
-  const waiting = about ? about.states.draft + about.states.tested + about.states.outdated : 0
-  useSayFacts(about && { entries: waiting + about.states.approved, waiting: about.may?.write || about.may?.approve ? waiting : null, mayWrite: about.may?.write === true })
+  const waiting = about ? waitingOf(about) : 0
+  useSayFacts(about && { entries: waiting + about.states.approved - (about.leaving ?? 0), waiting: about.may?.write || about.may?.approve ? waiting : null, mayWrite: about.may?.write === true })
   const isBeside = openKey !== null || page !== null || isFinished
-  const first = entries.find(({ state }) => state === 'draft' || state === 'tested' || state === 'outdated') ?? entries[0]
+  const first = entries.find(waits) ?? entries[0]
   const back = <ShellLink href={path({})} onClick={() => setDone(null)} className={`${LINK} text-label-sm`} data-map-back="">{t('companyMap.back')}</ShellLink>
   // whoever may decide has to know what their yes does, and whose yes it needs
   const isAlone = about?.settings.alone === true
@@ -127,11 +143,13 @@ function Entries({ org, client, matches, pathOf, isExample = false }: EntriesTab
   return (
     <div className="flex min-h-full min-w-0 flex-col min-[50rem]:h-full min-[50rem]:flex-row" data-company-entries="" data-ready={about ? '' : undefined}>
       <div ref={listing} className={`min-w-0 flex-col min-[50rem]:flex min-[50rem]:min-h-0 min-[50rem]:w-[26rem] min-[50rem]:flex-none min-[80rem]:w-[29.5rem] min-[50rem]:border-e min-[50rem]:border-border ${isBeside ? 'hidden' : 'flex flex-1'}`} data-map-list="">
-        <MapList
-          snapshot={listed} open={openKey} hrefOf={hrefOf} onOpen={() => go.current()} onFilters={(next) => onFilters({ ...filters, ...next })} onMore={() => void list.more()} onRetry={() => void list.read(filters)}
-          chosen={chosen} onChoose={may.approve ? choose : null} onLookAtChosen={() => { setDone(null); navigateShell(path({ page: 'together' })) }}
-          bar={<FiltersBar snapshot={listed} onFilters={onFilters} />} rowOf={(item, isWithOthers) => <Row item={item} isWithOthers={isWithOthers} />}
-        />
+        <MapWords.Provider value={about?.may && !about.may.write && !about.may.approve ? READER_WORDS : COMPANY_WORDS}>
+          <MapList
+            snapshot={listed} open={openKey} hrefOf={hrefOf} onOpen={() => go.current()} onFilters={(next) => onFilters({ ...filters, ...next })} onMore={() => void list.more()} onRetry={() => void list.read(filters)}
+            chosen={chosen} onChoose={may.approve ? choose : null} onLookAtChosen={() => { setDone(null); navigateShell(path({ page: 'together' })) }}
+            bar={<FiltersBar snapshot={listed} onFilters={onFilters} />} rowOf={(item, isWithOthers) => <Row item={item} isWithOthers={isWithOthers} />}
+          />
+        </MapWords.Provider>
       </div>
       <div className={`min-w-0 flex-1 flex-col min-[50rem]:flex min-[50rem]:min-h-0 min-[50rem]:overflow-y-auto ${isBeside ? 'flex' : 'hidden'}`} data-map-pane="" data-keeps-place="page">
         <div role="status" className="empty:sr-only">
@@ -152,20 +170,28 @@ function Entries({ org, client, matches, pathOf, isExample = false }: EntriesTab
             card={(ref) => {
               const card = (chip: ReactNode = null, below: ReactNode = null) => (
                 <EntryCard
-                  entry={shown.entry!} calls={calls} heading={ref} hrefOf={hrefOf} chip={chip}
+                  entry={shown.entry!} calls={calls} heading={ref} hrefOf={hrefOf} chip={chip} usedBy={used.value && !used.isOther ? t('companyMap.uses.places', { count: placesIn(used.value), number: formatNumber(placesIn(used.value)) }) : undefined}
                   area={<AreaFact key={openText} area={shown.entry!.area} areas={areas} busy={shown.sending !== null} onSay={may.write && shown.entry!.state !== 'removed' ? (area) => void decide(shown.entry!, { decision: 'area', revision: shown.entry!.revision, area }) : null} />}
                   {...(may.write && shown.entry!.state !== 'removed' && { onAnswer: (field) => decisions.current?.change(field) })}
                 >{below}</EntryCard>
               )
-              return shown.entry!.kind === 'match' && matches ? <MatchOfEntry key={openText} entry={shown.entry!} client={matches} orgId={org.orgId} calls={calls} card={card} /> : card()
+              const { kind, revision, state } = shown.entry!
+              if (kind === 'match' && matches) return <MatchOfEntry key={openText} entry={shown.entry!} client={matches} orgId={org.orgId} calls={calls} card={card} />
+              return <>{card()}{kind === 'number' && versions && mayAsk && state !== 'removed' && <WhatItChanges key={`${openText} ${revision}`} entry={shown.entry!} client={versions} orgId={org.orgId} isOpen onSeen={setSeen} />}</>
             }}
-            uses={<p className="text-secondary">{t('companyMap.uses.notKnown')}</p>} sayProblem={(problem) => problemWords(t, shown.entry!.kind, shown.entry!.content, problem)} keptIn={<AsFile entry={shown.entry!} />}
+            uses={!versions ? <p className="text-secondary">{t('companyMap.uses.notKnown')}</p> : (
+              <>
+                <Uses read={used} hrefOf={(path) => `/o/${encodeURIComponent(org.slug)}${path}`} />
+                {(shown.entry!.counts || shown.entry!.approved) && <p><ShellLink href={mapPath(org.slug, 'versions', versionsQuery({ entry: openText }))} className={`${LINK} ${THUMB}`} data-entry-versions="">{t('companyMap.uses.versions')}</ShellLink></p>}
+              </>
+            )}
+            sayProblem={(problem) => problemWords(t, shown.entry!.kind, shown.entry!.content, problem)} keptIn={<AsFile entry={shown.entry!} />}
             onDecide={(body) => void decide(shown.entry!, body)} onSeen={() => { one.seen(); heading.current?.focus() }}
             {...(may.write && shown.entry!.state !== 'removed' && { onAnswer: (field: string | null) => decisions.current?.change(field) })}
           >
             {(may.approve || may.write) && (
               <Decisions
-                ref={decisions} key={`${openText} ${shown.entry!.revision}`} entry={shown.entry!} sending={shown.sending} calls={calls} client={client} orgId={org.orgId} roles={roles} may={may} about={decisionAbout} onOpen={(isForm) => setWrites(isForm ? openText : null)}
+                ref={decisions} key={`${openText} ${shown.entry!.revision}`} entry={shown.entry!} sending={shown.sending} calls={calls} client={client} orgId={org.orgId} roles={roles} may={may} sure={sure} about={decisionAbout} onOpen={(isForm) => setWrites(isForm ? openText : null)}
                 formOf={({ entry, first: before, about: wanted, onWrite, ...props }) => isCompanyKind(entry.kind) && (
                   <EntryForm
                     {...props} kind={entry.kind} id={entry.id} was={entry.content} names={entry.names} sources={sources} source={entry.sources.flatMap((one) => (one.startsWith('database ') ? [sourceKey(one)] : []))[0] ?? ''} onSource={null} calls={calls} tryIt={calls.tryIt} about={wanted} mayApprove={isAlone && may.approve}

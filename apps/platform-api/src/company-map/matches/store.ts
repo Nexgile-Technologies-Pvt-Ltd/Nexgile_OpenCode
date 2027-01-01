@@ -156,8 +156,13 @@ export async function nextNight(tx: OrgTx, entryId: string, from: Date): Promise
 export interface Due { orgId: string; id: string }
 export const organisationsWithMatches = async (tx: Tx): Promise<string[]> =>
   (await tx.named('company_map.match_orgs')<{ id: string }>`select org_id as id from company_match_keeps where next_at is not null union select org_id from company_match_runs where state = 'waiting'`).map(({ id }) => id)
-export const dueKeeps = async (tx: Tx, orgIds: readonly string[], at: Date, limit: number): Promise<Due[]> =>
-  [...(await tx.named('company_map.match_due')<Due>`select org_id as "orgId", entry_id as id from company_match_keeps where next_at <= ${at} and org_id = any(${textArray(orgIds)}::uuid[]) order by next_at limit ${limit}`)]
+/** Those whose night has come, and with `isGone` those whose match does not count in the map any more: nobody waits for the night to forget their pairs. */
+export const dueKeeps = async (tx: Tx, orgIds: readonly string[], at: Date, limit: number): Promise<Array<Due & { isGone: boolean }>> =>
+  [...(await tx.named('company_map.match_due')<Due & { isGone: boolean }>`
+    select k.org_id as "orgId", k.entry_id as id, k.next_at > ${at} as "isGone" from company_match_keeps k
+    where k.next_at is not null and k.org_id = any(${textArray(orgIds)}::uuid[])
+      and (k.next_at <= ${at} or exists (select 1 from company_map_entries e where e.org_id = k.org_id and e.kind = 'match' and e.entry_id = k.entry_id and not e.counts))
+    order by k.next_at limit ${limit}`)]
 export const waitingRuns = async (tx: Tx, orgIds: readonly string[], at: Date, limit: number): Promise<Due[]> =>
   [...(await tx.named('company_map.match_waiting')<Due>`
     select org_id as "orgId", id from company_match_runs where state = 'waiting' and next_try_at <= ${at} and (held_until is null or held_until < ${at}) and org_id = any(${textArray(orgIds)}::uuid[]) order by next_try_at limit ${limit}`)]

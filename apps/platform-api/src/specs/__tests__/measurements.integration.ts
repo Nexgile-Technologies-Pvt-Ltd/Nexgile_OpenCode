@@ -19,6 +19,7 @@ import { NO_TABLES, savedTables } from '@nexgile/file-readers/testing/saved-tabl
 import { MEASUREMENT_LIMITS, SPECS_MEASUREMENT_ROUTES, SourcesToCheck, type ImportedMeasurements, type Measurements, type SuggestedMeasuredTargets } from '@nexgile/platform-client'
 import { qualityTargetsOf } from '@nexgile/spec-model/quality-targets'
 import { authHeaders } from '../../../test/helpers/sign-in.ts'
+import { oneAfterTheOther } from '../../../test/helpers/at-once.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { insertToken } from '../../modules/api-tokens/store.ts'
@@ -278,7 +279,16 @@ describe('a second file after the change', () => {
     expect([stale.status, stale.body.error.details]).toEqual([409, { reason: 'changed_again' }])
     const now = (await toCheck(projectId)).items[0]!.source
     expect(now.measurement!.change).toEqual({ percent: 22 })
-    const said = await confirm(documentId, now.id, now.measurement!.changedAt!)
+    // said while a file is imported: it waits for the project's measurements, and has nothing that the import asks for next
+    const said = await oneAfterTheOther(
+      w,
+      (tx) => tx`select pg_advisory_xact_lock(hashtextextended(${`measurements:${A}:${projectId}`}, 0))`,
+      () => confirm(documentId, now.id, now.measurement!.changedAt!),
+      async (tx) => {
+        await tx`select 1 from requirement_sources where id = ${now.id} for no key update`
+        await tx`select 1 from requirement_source_measurements where source_id = ${now.id} for update`
+      },
+    )
     expect(said.body).toMatchObject({ measurement: { state: 'same', now: null, seen: { average: 610 }, limit: 750 }, confirmed: { by: P.editor.userId } })
     expect((await toCheck(projectId)).items).toEqual([])
     // the same day tells nobody a second time of the same project

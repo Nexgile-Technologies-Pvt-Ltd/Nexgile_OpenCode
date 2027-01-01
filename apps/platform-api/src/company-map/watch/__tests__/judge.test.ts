@@ -1,0 +1,178 @@
+/** What the changes of a source mean for the entries that rest on it, by the clock and without a database (CMP-8). */
+import { describe, expect, test } from 'bun:test'
+import type { EntryContent } from '@nexgile/agent-ontology/entry'
+import type { SourceTable } from '@nexgile/agent-ontology/evidence'
+import type { CompanyMapKind } from '@nexgile/platform-client'
+import { ASK_FOR_MS, judge, type Judged, knownTables, placeKey, type WatchedText } from '../judge.ts'
+import { printsNow } from '../look.ts'
+import type { KnownTable, Watched } from '../store.ts'
+
+const DAY = 86_400_000
+const START = Date.parse('2026-12-29T02:00:00Z')
+/** From the moment in which a source was read to the look at it. */
+const LATER = 20_000
+type Columns = Record<string, string>
+const INVOICES: Columns = { id: 'bigint', customer: 'varchar(20)', amount: 'numeric(12,2)', booked: 'date', paid: 'timestamp without time zone' }
+const table = (name: string, columns: Columns, more: Partial<SourceTable> = {}): SourceTable => ({ schema: 'public', name, kind: 'table', columns: Object.entries(columns).map(([column, type]) => ({ name: column, type })), ...more })
+const renamed = (columns: Columns, names: Record<string, string>): Columns => Object.fromEntries(Object.entries(columns).map(([name, type]) => [names[name] ?? name, type]))
+const without = (columns: Columns, ...names: string[]): Columns => Object.fromEntries(Object.entries(columns).filter(([name]) => !names.includes(name)))
+
+const INVOICE = {
+  id: 'invoice', title: 'Invoice', table: 'public.invoices', key: ['number'], source: { kind: 'database', ref: 'erp' },
+  fields: { number: { type: 'integer', column: 'id' }, customer: { type: 'string' }, amount: { type: 'string', format: 'decimal', currency: 'EUR' }, day: { type: 'string', format: 'date', column: 'booked' }, paid: { type: 'string', format: 'date-time' } },
+} as unknown as EntryContent
+const TURNOVER = { id: 'turnover', title: 'Turnover', description: 'All invoices.', object: 'invoice', formula: 'sum(amount)', unit: 'EUR', day: 'day' } as unknown as EntryContent
+const text = (kind: CompanyMapKind, content: EntryContent, more: Partial<WatchedText> = {}): WatchedText => ({ key: { kind, id: content.id }, title: content.title ?? content.id, content, digest: `sha256:${content.id}`, state: 'approved', approvedAt: new Date(START - DAY), ...more })
+
+/** The looks at one source, one after the other, as they are kept between two of them. */
+function world(texts: WatchedText[] = [text('object', INVOICE), text('number', TURNOVER)]) {
+  let known: KnownTable[] | null = null
+  let watched: Watched[] = []
+  const prints = new Map<string, SourceTable>()
+  const look = (tables: SourceTable[], at: number, { isCut }: { isCut?: boolean } = {}): Judged[] => {
+    const now = { engine: 'postgresql' as const, tables, ...(isCut && { isCut }) }
+    const readAt = new Date(START + at)
+    known = knownTables(known, now, readAt)
+    const since = new Map(known.map(([schema, name, when]) => [placeKey({ schema, name }), when]))
+    const seen = { now, readAt, lookedAt: new Date(START + at + LATER), prints, since: (one: { schema: string; name: string }) => since.get(placeKey(one)) }
+    const { judged } = judge(texts, watched, ['erp'], seen)
+    watched = judged.map((one) => ({ ...one, tables: one.finding ? one.tables : printsNow({ needs: one.needs, look: seen }, prints) }))
+    texts = texts.map((one) => (judged.some(({ key, stops }) => stops && key.kind === one.key.kind && key.id === one.key.id) ? { ...one, state: 'outdated' } : one))
+    return judged
+  }
+  return {
+    look,
+    said: (...args: Parameters<typeof look>) => look(...args).map(({ key, finding, stops }) => `${key.kind} ${finding?.state ?? 'right'}${stops ? ' stops' : ''}`),
+    set: (change: (one: WatchedText) => WatchedText) => { texts = texts.map(change) },
+    answer: (change: (one: Watched) => Watched) => { watched = watched.map(change) },
+  }
+}
+const right = ['number right', 'object right']
+const asSaid = (said: string[]) => said.toSorted()
+
+describe('what an entry needs is there', () => {
+  test('a first look finds everything right, and harmless changes after it too', () => {
+    const w = world()
+    for (const [at, columns] of [INVOICES, { ...INVOICES, note: 'text' }, Object.fromEntries(Object.entries(INVOICES).reverse()), { ...INVOICES, amount: 'numeric(20,4)', customer: 'varchar(200)' }].entries()) expect(asSaid(w.said([table('invoices', columns)], at * DAY))).toEqual(right)
+  })
+  test('a column that no entry names may go', () => {
+    const w = world([text('object', { ...INVOICE, fields: { number: { type: 'integer', column: 'id' } } } as unknown as EntryContent)])
+    w.look([table('invoices', INVOICES)], 0)
+    expect(w.said([table('invoices', { id: 'bigint' })], DAY)).toEqual(['object right'])
+  })
+})
+
+describe('something is gone', () => {
+  test('a column: what needs it stops at once, with the new name that fits, and only that', () => {
+    const w = world([text('object', INVOICE), text('number', TURNOVER), text('number', { ...TURNOVER, id: 'count', formula: 'count()' } as EntryContent)])
+    w.look([table('invoices', INVOICES)], 0)
+    const found = w.look([table('invoices', renamed(INVOICES, { amount: 'total' }))], DAY)
+    const by = new Map(found.map((one) => [one.key.id, one]))
+    expect([by.get('invoice')!.stops, by.get('turnover')!.stops, by.get('count')!.stops]).toEqual([true, true, false])
+    expect(by.get('turnover')!.finding!.changes).toMatchObject([{ code: 'gone', column: 'amount', isLikely: true, fits: [{ column: 'total' }] }])
+    expect(by.get('turnover')!.isNews).toBe(true)
+    // the same list once more: nothing new, and nobody hears of it again
+    const again = w.look([table('invoices', renamed(INVOICES, { amount: 'total' }))], 2 * DAY)
+    expect(again.map(({ stops, finding }) => [stops, finding?.state ?? null])).toEqual(found.map(({ finding }) => [false, finding?.state ?? null]))
+  })
+  test('a whole table: a list that was read half an hour later decides, and until then it stays in use', () => {
+    const w = world()
+    w.look([table('invoices', INVOICES)], 0)
+    expect(asSaid(w.said([table('orders', { id: 'bigint' })], DAY))).toEqual(['number waiting', 'object waiting'])
+    expect(asSaid(w.said([table('orders', { id: 'bigint' })], DAY + 20 * 60_000))).toEqual(['number waiting', 'object waiting'])
+    expect(asSaid(w.said([table('orders', { id: 'bigint' })], DAY + 31 * 60_000))).toEqual(['number stopped stops', 'object stopped stops'])
+  })
+  test('a whole table that is there again at the second look was never gone', () => {
+    const w = world()
+    w.look([table('invoices', INVOICES)], 0)
+    w.look([], DAY)
+    expect(asSaid(w.said([table('invoices', INVOICES)], DAY + 31 * 60_000))).toEqual(right)
+  })
+  test('a table that a cut list does not hold is not gone', () => {
+    const w = world()
+    w.look([table('invoices', INVOICES)], 0)
+    expect(asSaid(w.said([table('orders', { id: 'bigint' })], DAY, { isCut: true }))).toEqual(right)
+  })
+  test('a table that was there before is not the new name of one that is gone', () => {
+    const w = world()
+    w.look([table('invoices', INVOICES), table('invoices_2025', INVOICES)], 0)
+    expect(w.look([table('invoices_2025', INVOICES)], DAY)[0]!.finding!.changes[0]!.fits).toEqual([])
+    const other = world()
+    other.look([table('invoices', INVOICES)], 0)
+    expect(other.look([table('bills', INVOICES)], DAY)[0]!.finding!.changes[0]).toMatchObject({ isLikely: true, fits: [{ table: { schema: 'public', name: 'bills' }, column: null }] })
+  })
+})
+
+describe('something is another sort', () => {
+  test.each([
+    ['a number is a text', { amount: 'varchar(20)' }, ['number stopped stops', 'object stopped stops']],
+    ['a day is a text', { booked: 'text' }, ['number stopped stops', 'object stopped stops']],
+    ['a moment has a time zone now', { paid: 'timestamp with time zone' }, ['number right', 'object stopped stops']],
+    ['a type of the company itself is asked about', { customer: 'customer_no' }, ['number right', 'object asked']],
+  ])('%s', (_, other, said) => {
+    const w = world()
+    w.look([table('invoices', INVOICES)], 0)
+    expect(asSaid(w.said([table('invoices', { ...INVOICES, ...other })], DAY))).toEqual(said)
+  })
+  test('what nobody answers for stops when the time is over, and not before', () => {
+    const w = world()
+    w.look([table('invoices', INVOICES)], 0)
+    const now = [table('invoices', { ...INVOICES, customer: 'customer_no' })]
+    w.look(now, DAY)
+    expect(asSaid(w.said(now, DAY + ASK_FOR_MS - 60_000))).toEqual(['number right', 'object asked'])
+    expect(asSaid(w.said(now, DAY + ASK_FOR_MS + 60_000))).toEqual(['number right', 'object stopped stops'])
+  })
+})
+
+describe('after a change', () => {
+  const changed = [table('invoices', renamed(INVOICES, { amount: 'total' }))]
+  test('the source is as it was: a program does not put it back in use, and says once that a person can', () => {
+    const w = world()
+    w.look([table('invoices', INVOICES)], 0)
+    w.look(changed, DAY)
+    const back = w.look([table('invoices', INVOICES)], 2 * DAY)
+    expect(back.map(({ finding, text: { state }, isNews }) => [finding!.state, state, isNews])).toEqual([['back', 'outdated', true], ['back', 'outdated', true]])
+    // gone again before anybody pressed
+    expect(asSaid(w.said(changed, 3 * DAY))).toEqual(['number stopped', 'object stopped'])
+  })
+  test('somebody approved it after the change was seen: it is right as it is', () => {
+    const w = world()
+    w.look([table('invoices', INVOICES)], 0)
+    const other = [table('invoices', { ...INVOICES, paid: 'timestamp with time zone' })]
+    expect(asSaid(w.said(other, DAY))).toEqual(['number right', 'object stopped stops'])
+    w.set((one) => ({ ...one, state: 'approved', approvedAt: new Date(START + DAY + 60_000) }))
+    expect(asSaid(w.said(other, 2 * DAY))).toEqual(right)
+    // and the next change counts from there
+    expect(asSaid(w.said([table('invoices', INVOICES)], 3 * DAY))).toEqual(['number right', 'object stopped stops'])
+  })
+  test('somebody approved it after the source had changed, and before anybody knew: it stops all the same', () => {
+    const w = world()
+    w.look([table('invoices', INVOICES)], 0)
+    w.set((one) => ({ ...one, approvedAt: new Date(START + DAY + LATER / 2) }))
+    const other = [table('invoices', { ...INVOICES, paid: 'timestamp with time zone' })]
+    expect(asSaid(w.said(other, DAY))).toEqual(['number right', 'object stopped stops'])
+    expect(asSaid(w.said(other, 2 * DAY))).toEqual(['number right', 'object stopped'])
+  })
+  test('somebody approved it although the column is gone: it stops again, with the same new name', () => {
+    const w = world()
+    w.look([table('invoices', INVOICES)], 0)
+    w.look(changed, DAY)
+    w.set((one) => ({ ...one, state: 'approved', approvedAt: new Date(START + DAY + 60_000) }))
+    const found = w.look(changed, 2 * DAY)
+    expect(found.map(({ stops, finding }) => [stops, finding!.changes[0]!.isLikely])).toEqual([[true, true], [true, true]])
+  })
+  test('an entry that a person stopped is left alone', () => {
+    const w = world([text('object', INVOICE, { state: 'outdated' })])
+    expect(w.look([table('invoices', {})], 0)).toEqual([])
+  })
+  test('the new name is confirmed: with it the entry is right, and another change still waits', () => {
+    const w = world([text('object', INVOICE)])
+    w.look([table('invoices', INVOICES)], 0)
+    const two = [table('invoices', { ...without(renamed(INVOICES, { amount: 'total' }), 'customer') })]
+    expect(w.look(two, DAY)[0]!.finding!.changes.map(({ column }) => column)).toEqual(['customer', 'amount'])
+    w.answer((one) => ({ ...one, same: [{ from: { table: { schema: 'public', name: 'invoices' }, column: 'amount' }, to: { table: { schema: 'public', name: 'invoices' }, column: 'total' } } as never] }))
+    const [left] = w.look(two, 2 * DAY)
+    expect(left!.finding!.changes.map(({ column }) => column)).toEqual(['customer'])
+    expect((left!.content as unknown as { fields: Record<string, { column?: string }> }).fields.amount).toMatchObject({ column: 'total' })
+  })
+})

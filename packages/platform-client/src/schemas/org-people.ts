@@ -225,7 +225,7 @@ export const PeopleChange = z
 export type PeopleChange = z.input<typeof PeopleChange>
 
 /** Why somebody was left as they are. */
-export const PEOPLE_KEPT_WHY = ['same', 'changed', 'gone', 'yourself', 'owner', 'last_owner', 'too_much', 'owner_stays', 'account_deleted', 'invited', 'member', 'no_seat', 'too_many_emails', 'not_allowed'] as const
+export const PEOPLE_KEPT_WHY = ['same', 'changed', 'gone', 'yourself', 'owner', 'last_owner', 'too_much', 'owner_stays', 'account_deleted', 'invited', 'member', 'no_seat', 'too_many_emails', 'no_mail', 'not_allowed'] as const
 export type PeopleKeptWhy = (typeof PEOPLE_KEPT_WHY)[number]
 export const PeopleChanged = z.strictObject({
   /** In the order in which they were asked for. */

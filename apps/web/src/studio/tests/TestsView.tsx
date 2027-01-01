@@ -2,8 +2,9 @@
  * The tests of a project (EVL-4, docs/agents/test-sets.md): those of the package, the sets of settled cases, and what no test touches. The
  * address names the set that is open, a page of it, and which of its cases are shown.
  */
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { lazyCode } from '@nexgile/ui/lazy-part'
 import { LoadingRows } from '../../shell/LoadingState'
 import { ArrowLeft } from 'lucide-react'
 import { PAGE_STACK } from '../layout'
@@ -27,14 +28,14 @@ import { SetPage } from './SetPage'
 import { useKept } from './use-kept'
 import { fieldsOf } from './values'
 
-const JudgesPage = lazy(() => import('../judges/JudgesPage').then((module) => ({ default: module.JudgesPage })))
-const ProposedPage = lazy(() => import('../proposed/ProposedPage').then((module) => ({ default: module.ProposedPage })))
-const ReportPage = lazy(() => import('../trend/ReportPage').then((module) => ({ default: module.ReportPage })))
-const SimulatePage = lazy(() => import('../simulate/SimulatePage').then((module) => ({ default: module.SimulatePage })))
-const RunsPage = lazy(() => import('./runs/RunsPage').then((module) => ({ default: module.RunsPage })))
-const SavedPage = lazy(() => import('./SavedPage').then((module) => ({ default: module.SavedPage })))
-const ImprovePage = lazy(() => import('../improve/ImprovePage').then((module) => ({ default: module.ImprovePage })))
-const ScoresPage = lazy(() => import('../classes/ScoresPage').then((module) => ({ default: module.ScoresPage })))
+const JudgesPage = lazyCode(() => import('../judges/JudgesPage').then((module) => ({ default: module.JudgesPage })))
+const ProposedPage = lazyCode(() => import('../proposed/ProposedPage').then((module) => ({ default: module.ProposedPage })))
+const ReportPage = lazyCode(() => import('../trend/ReportPage').then((module) => ({ default: module.ReportPage })))
+const SimulatePage = lazyCode(() => import('../simulate/SimulatePage').then((module) => ({ default: module.SimulatePage })))
+const RunsPage = lazyCode(() => import('./runs/RunsPage').then((module) => ({ default: module.RunsPage })))
+const SavedPage = lazyCode(() => import('./SavedPage').then((module) => ({ default: module.SavedPage })))
+const ImprovePage = lazyCode(() => import('../improve/ImprovePage').then((module) => ({ default: module.ImprovePage })))
+const ScoresPage = lazyCode(() => import('../classes/ScoresPage').then((module) => ({ default: module.ScoresPage })))
 /** They read something else than the page with all tests, and say themselves when they are there. Each group stands behind its own switch: `studio.gaps.qua` and `studio.gaps.flw`. */
 const OF_QUALITY: ReadonlySet<string | null> = new Set(['judges', 'proposed', 'report', 'simulate', 'improve'])
 const OF_FLOW: ReadonlySet<string | null> = new Set(['scores'])

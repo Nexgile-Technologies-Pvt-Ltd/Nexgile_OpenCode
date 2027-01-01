@@ -3,13 +3,13 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import * as yaml from 'js-yaml'
-import { findIntegrationTests, shardOf } from '../run-platform-integration-tests.ts'
+import { findIntegrationTests, LONG_FILES, OTHER_FILE, shardOf } from '../run-platform-integration-tests.ts'
 import { checkWorkflow } from '../ci/workflow-rules'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 const FILE = '.github/workflows/every-part-on.yml'
 const text = readFileSync(join(ROOT, FILE), 'utf8')
-interface Job { name: string; strategy: { 'fail-fast': boolean; 'max-parallel': number; matrix: { shard: number[] } }; steps: Array<{ name?: string; run?: string; env?: Record<string, string> }> }
+interface Job { name: string; 'timeout-minutes': number; strategy: { 'fail-fast': boolean; 'max-parallel': number; matrix: { shard: number[] } }; steps: Array<{ name?: string; run?: string; env?: Record<string, string> }> }
 const workflow = yaml.load(text) as { on: { schedule: Array<{ cron: string }>; workflow_dispatch: null }; env: Record<string, string>; concurrency: Record<string, unknown>; jobs: Record<string, Job> }
 const runOf = (job: string, name: string): string => workflow.jobs[job]!.steps.find((step) => step.name === name)!.run!
 
@@ -40,5 +40,13 @@ describe('Every part on', () => {
     const all = findIntegrationTests().filter((file) => file.includes('apps/agent-runtime/'))
     const shards = workflow.jobs.runtime!.strategy.matrix.shard
     expect(shards.flatMap((shard) => shardOf(all, `${shard}/${shards.length}`)).sort()).toEqual(all)
+  })
+
+  test('no part of the Runtime is cut off: its files take half as long again with every part on, and the machine needs ten minutes before them', () => {
+    const { strategy, 'timeout-minutes': minutes } = workflow.jobs.runtime!
+    const all = findIntegrationTests().filter((file) => file.includes('apps/agent-runtime/'))
+    const { shard: shards } = strategy.matrix
+    const longest = Math.max(...shards.map((shard) => shardOf(all, `${shard}/${shards.length}`).reduce((sum, file) => sum + (LONG_FILES[file] ?? OTHER_FILE), 0)))
+    expect((longest * 1.5) / 60 + 10).toBeLessThan(minutes)
   })
 })

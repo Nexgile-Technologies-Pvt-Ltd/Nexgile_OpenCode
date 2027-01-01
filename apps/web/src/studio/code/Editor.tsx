@@ -133,6 +133,24 @@ export interface EditorHandle {
   press(command: EditorCommand): EditorLine
 }
 
+/** So long after a press in the text a focus still comes from it, also from a long one on a phone. */
+const PRESS_MS = 1500
+
+/**
+ * Whoever comes back to the text with the keys is where they were. While the focus is somewhere else, the editor may make its lines anew,
+ * and the browser then leaves its own cursor behind the last of them. The editor sometimes took that for a choice of the person, and they
+ * were at the end of the file. A press with a mouse or a finger says itself where the cursor goes.
+ */
+function placeAfterKeys(): Extension {
+  let pressed = -Infinity
+  return EditorView.domEventObservers({
+    pointerdown: () => { pressed = performance.now() },
+    blur: () => { pressed = -Infinity },
+    // It has the focus already: this only puts the browser's cursor where the editor's is
+    focus: (_, view) => { if (performance.now() - pressed > PRESS_MS) view.focus() },
+  })
+}
+
 /** The part that is different, so that everything else in the editor stays where it is. */
 export function smallestChange(from: string, to: string): { from: number; to: number; insert: string } {
   let start = 0
@@ -206,6 +224,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(prop
       keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap]),
       Prec.lowest(keymap.of([{ key: 'Escape', run: () => { flush(); now.current.onLeave(); return true } }])),
       EditorView.domEventHandlers({ blur: () => { flush() } }),
+      placeAfterKeys(),
       EditorView.updateListener.of((update) => {
         if ((update.docChanged || placesIn(update.state) !== placesIn(update.startState)) && !update.transactions.some((one) => one.annotation(fromOutside))) typed()
         if (update.docChanged || update.selectionSet) tellPlace(update.state)

@@ -17,11 +17,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1114 channels.
+1117 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 869 | 0 |
+| Served by runner | 872 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 180 | |
@@ -729,7 +729,7 @@ Not offered:
 
 ### plugins
 
-21 channels: 20 work, 1 not offered.
+23 channels: 22 work, 1 not offered.
 
 Works in the cloud:
 
@@ -754,6 +754,8 @@ Works in the cloud:
 | `plugins:checkUpdates` | Served by runner | viewer and up | As on the desktop. |
 | `plugins:update` | Served by runner | owner and up, with `cowork.settings` | As on the desktop. |
 | `plugins:approveReview` | Served by runner | owner and up, with `cowork.settings` and `cowork.approve` | Approves a plugin's commands for every member. |
+| `plugins:listOfOrganization` | Served by runner | viewer and up | What the organisation allows of plugins, and its list. |
+| `plugins:installFromOrganization` | Served by runner | owner and up, with `cowork.settings` | Installs a plugin of the organisation's list for every member. |
 | `plugins:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 
 Not offered:
@@ -1929,7 +1931,7 @@ Works in the cloud:
 
 ### threads
 
-80 channels: 78 work, 2 not offered.
+81 channels: 79 work, 2 not offered.
 
 Works in the cloud:
 
@@ -1981,6 +1983,7 @@ Works in the cloud:
 | `threads:rememberInsights` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `threads:prAction` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `threads:setPrSwitch` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `threads:stackAction` | Served by runner | editor and up, with `cowork.threads.start` | A stack of pull requests (PRQ-10, `cloud.stacked_prs`): Merge stack from below needs the right to merge; the other actions need the right to start work. |
 | `threads:getPrJobLog` | Served by runner | viewer and up | The lines around the failure of a failed job that a pull request card names, read from the Git host with the workspace's connection, secrets hidden (PRQ-8). |
 | `threads:getPrText` | Served by runner | viewer and up | The description of a pull request on a card, read from the Git host with the workspace's connection, and the template that it follows (PRQ-11). |
 | `threads:answerBudget` | Served by runner | editor and up, with `cowork.approve` | As on the desktop. |

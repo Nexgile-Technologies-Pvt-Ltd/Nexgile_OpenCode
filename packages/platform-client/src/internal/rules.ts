@@ -11,11 +11,18 @@
  * CTL-13 (#2393): the rules for messages (docs/cloud/message-rules.md) come with the same answer, in `messages`, while their own switch is on. The runner says
  * that it holds them (`held` with `messages`): one that is too old for them does not, and the page names its workspace.
  *
+ * CTL-14 (#2394): what the organisation says about plugins (docs/cloud/plugin-rules.md) comes with it too, in `plugins`. The runner fetches the copy of each
+ * plugin itself and says which ones it cannot use as they are:
+ *
+ * GET  /internal/v1/runner/plugins/:pluginId/versions/:number/bundle   runner.orgPlugins.bundle     the tar of the version that is used
+ * POST /internal/v1/runner/plugins/troubles                            runner.orgPlugins.troubles   everything that is wrong now, each time all of it
+ *
  * Answers accept extra fields, as every runner answer does; a kind of rule that a runner does not know it cannot hold, and it says so (`unknown`).
  * Browser-safe: zod only, no Node imports.
  */
 import { z } from 'zod'
 import { MESSAGE_RULE_ACTIONS, MESSAGE_RULE_LIMITS, MESSAGE_RULE_KINDS } from '../schemas/message-rules.ts'
+import { ORG_PLUGIN_BUNDLE_TYPE, ORG_PLUGIN_LIMITS, PLUGIN_TROUBLES, PluginRulesToHold } from '../schemas/org-plugins.ts'
 import { RULE_DOORS, RULE_PLACES, RULE_SET_LIMITS, SetRules } from '../schemas/rule-sets.ts'
 
 /** The part of the routes after `/internal/v1/runner/`. */
@@ -79,6 +86,8 @@ export const RulesAnswer = z.object({
   doors: z.array(z.object({ id: z.enum(RULE_DOORS).or(z.string().max(40)), sets: Which })),
   /** Left out: messages are not looked at in this organisation. */
   messages: HeldMessageRules.optional(),
+  /** Left out: the organisation says nothing about plugins. */
+  plugins: PluginRulesToHold.optional(),
 })
 export type RulesAnswer = z.infer<typeof RulesAnswer>
 
@@ -94,5 +103,16 @@ export const RunnerRulesHeld = z.strictObject({
   unknown: z.array(z.string().max(60)).max(50).optional(),
   /** It holds the rules for messages too, every one of them. */
   messages: z.literal(true).optional(),
+  /** It holds what the organisation says about plugins, as it stood at this `stamp`. */
+  plugins: z.number().int().min(0).optional(),
 })
 export type RunnerRulesHeld = z.infer<typeof RunnerRulesHeld>
+
+/** The parts of the routes after `/internal/v1/runner/`. */
+export const ORG_PLUGIN_TROUBLES_ROUTE = 'plugins/troubles'
+export const orgPluginBundleRoute = (pluginId: string, number: number): string => `plugins/${pluginId}/versions/${number}/bundle`
+export const RunnerPluginTroubles = z.strictObject({
+  troubles: z.array(z.strictObject({ id: Uuid, number: z.number().int().min(1), what: z.enum(PLUGIN_TROUBLES), words: z.string().max(300) })).max(ORG_PLUGIN_LIMITS.plugins),
+})
+export type RunnerPluginTroubles = z.infer<typeof RunnerPluginTroubles>
+export { ORG_PLUGIN_BUNDLE_TYPE }

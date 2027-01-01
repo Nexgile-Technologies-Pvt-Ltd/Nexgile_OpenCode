@@ -23,7 +23,7 @@ import { waitForHolds } from '../holds/waits.ts'
 import { lockCircles } from '../project-requests/links.ts'
 import { NOTHING_NOT_NOW, notNowOfSpec } from '../scope/not-now.ts'
 import { liveTasks, planItemsOf, specTasksOf, syncDependencies, underSpecLock, writeTasksDocument, type WorkItemsEnv } from './live.ts'
-import { keyOf } from './records.ts'
+import { keyOf, lockItems } from './records.ts'
 import { applyFromTasks, createWorkItem, linesWritten, setTaskRef, type WorkItemActor } from './service.ts'
 import type { TaskStateChar } from '@nexgile/spec-editor'
 import { linkLines, planGeneration, type DocOp } from './tasks-doc.ts'
@@ -102,6 +102,7 @@ export async function generateWorkItems(env: WorkItemsEnv, orgId: string, specId
       orgId,
       async (tx) => {
         await lockCircles(tx, spec.projectId)
+        await lockItems(tx, [...plan.relink.map(({ item }) => item.id), ...made.map((m) => m.id), ...plan.orphanedPending.map((item) => item.id)])
         await linesWritten(tx, [
           ...plan.relink.filter(({ item }) => written.has(item.key)).map(({ task, item }) => ({ id: item.id, ref: { specId, documentId: spec.documentId, taskId: task.id, mark: task.state } })),
           ...made.filter((m) => written.has(m.key)).map((m) => ({ id: m.id, ref: { specId, documentId: spec.documentId, taskId: m.taskId, mark: m.mark } })),

@@ -24,14 +24,18 @@ import { NumberFields } from '../../studio/ontology/questions/NumberFields'
 import { Sentences } from '../EntryCard'
 import { fieldsOfOthers, namedIn, plainOf } from '../plain'
 import type { CompanyFilters } from '../place'
-import { problemWords } from '../problem-words'
+import { problemWords, valueAt } from '../problem-words'
 import { fieldsIn, useRead } from '../read'
 import { useSourceName } from '../sources'
 import { MatchFields } from '../matches/MatchFields'
 import { EntryCombo, EntryPicker } from './EntryPicker'
+import { dataFieldsOf } from './data-fields'
+import { DataFields } from './DataFields'
 import { LinkFields } from './LinkFields'
 import { ObjectFields } from './ObjectFields'
 import { draftOf, fileOfText, kindOfPart, withValue } from './package'
+import { casesOf } from './rule-cases'
+import { RuleFields } from './RuleFields'
 import { SourceField } from './SourceField'
 import { ThingFields } from './ThingFields'
 import { useTry, type TryIt } from './use-try'
@@ -44,11 +48,19 @@ const DRAWN: Readonly<Partial<Record<CompanyMapKind, ReadonlySet<string>>>> = {
   match: new Set(['from', 'to', 'compare', 'sure', 'look']),
 }
 const OF_TABLE: ReadonlySet<string> = new Set(['table', 'key', 'fields', 'questions'])
+/** As long as a rule says no more than its cases do. Whoever adds a calculation or a person who decides goes on with the form of the format. */
+const OF_CASES: ReadonlySet<string> = new Set(['input', 'output', 'table'])
 const NONE: ReadonlySet<string> = new Set()
+/** What is missing and what is not in the map stands above, in words. */
+const SAID_ABOVE: ReadonlySet<string> = new Set(['complete', 'names'])
 const NOT_TRIED: ReadonlySet<string> = new Set(['id', 'owner', 'source', 'state'])
 /** What nobody has to press "+" for. */
 const OPENED: Readonly<Partial<Record<CompanyMapKind, readonly string[]>>> = {
   object: ['table', 'fields', 'key'], example: ['question', 'query', 'also'], rule: ['input', 'output'], read: ['object', 'connection', 'input', 'output'], action: ['object', 'connection', 'effect', 'approval', 'limit'],
+}
+/** What the format says about these fields is about the files of a package, and a company has none. */
+const EXPLAINED: Readonly<Partial<Record<CompanyMapKind, Readonly<Record<string, string>>>>> = {
+  read: { connection: 'companyMap.write.explain.connection' }, action: { connection: 'companyMap.write.explain.connection', 'check.read': 'companyMap.write.explain.read' }, example: { query: 'companyMap.write.explain.query' },
 }
 
 export interface Writing { content: Record<string, unknown>; text: string | null }
@@ -82,13 +94,15 @@ export interface EntryFormProps {
   children?: ReactNode
   /** What the service said to the last press. */
   problem?: ReactNode
+  /** Where nothing is saved with the press yet: what the button says, and what comes of it. */
+  words?: { save: string; then: string }
   /** Null: nothing is written. */
   onWrite(writing: Writing | null): void
   onSave(content: Record<string, unknown>, approve: boolean): void
   onCancel(): void
 }
 
-export function EntryForm({ kind, id, was, first, names, sources, busy, calls, tryIt, about = null, isOlder = false, mayApprove, source, onSource, children, problem, onWrite, onSave, onCancel }: EntryFormProps) {
+export function EntryForm({ kind, id, was, first, names, sources, busy, calls, tryIt, about = null, isOlder = false, mayApprove, source, onSource, children, problem, words, onWrite, onSave, onCancel }: EntryFormProps) {
   const t = useMapText()
   const place = useId()
   const form = useRef<HTMLFormElement>(null)
@@ -98,7 +112,10 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
   const [lacks, setLacks] = useState(false)
   // what the map does not have is not asked for
   const notThere = new Set(names.filter(({ state }) => state === null).map(keyText))
-  const objects = useRead(calls, ((kind === 'read' || kind === 'action') && textOf(content.object) !== '' ? [`object/${textOf(content.object)}`] : fieldsOfOthers(kind, content)).filter((key) => !notThere.has(key)))
+  // a lookup and an action offer the fields of their object, and an action those that the lookup gives which checks it
+  const itsObject = kind === 'read' || kind === 'action' ? textOf(content.object) : ''
+  const itsCheck = kind === 'action' ? textOf(fieldsOf(content.check).read) : ''
+  const objects = useRead(calls, [...(itsObject === '' ? fieldsOfOthers(kind, content) : [`object/${itsObject}`]), ...(itsCheck === '' ? [] : [`read/${itsCheck}`])].filter((key) => !notThere.has(key)))
   const nameOf = useSourceName()
   const named = useMemo(() => namedIn({ names: [...names, ...picked] }, objects, nameOf), [names, picked, objects, nameOf])
   const sentences = useMemo(() => (text === null ? plainOf(t, { kind, id: id ?? '', title: textOf(content.title) || t('companyMap.write.it'), content }, named) : []), [t, kind, id, content, named, text])
@@ -109,6 +126,8 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
   const tried = useTry(tryIt, kind, id, text === null && !isAsBefore ? cleaned(content) : null)
   // a new entry gets its id from its name, and the rest stands in the form below, which nobody tries
   const problems = tried !== null && tried !== 'failed' ? tried.tried.problems.filter(({ path: [first] }) => id !== null || first === undefined || !NOT_TRIED.has(first)) : []
+
+  const checks = tried !== null && tried !== 'failed' ? tried.tried.checks.filter(({ name }) => !SAID_ABOVE.has(name)) : []
 
   const write = (next: Writing) => {
     setWriting(next)
@@ -122,7 +141,10 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
   /** Somebody wants to write each field of a table by themselves, with its type. */
   const [isByHand, setIsByHand] = useState(false)
   const isTable = kind === 'object' && !isByHand
-  const drawn = isTable ? OF_TABLE : (DRAWN[kind] ?? NONE)
+  const isCases = kind === 'rule' && casesOf(content) !== null
+  const isCall = kind === 'read' || kind === 'action'
+  const lines = isCall ? (['input', 'output'] as const).filter((side) => dataFieldsOf(content[side]) !== null) : []
+  const drawn: ReadonlySet<string> = isTable ? OF_TABLE : isCases ? OF_CASES : isCall ? new Set(lines) : (DRAWN[kind] ?? NONE)
   const isHidden = (path: StepPath) => path.length === 1 && (AROUND.has(String(path[0])) || drawn.has(String(path[0])))
   const field = draft && formAt(draft.files, draft.file)
   const asField = field && field.input.kind === 'group' && field.input.fields.some((one) => !isHidden(one.path)) ? field : null
@@ -140,12 +162,20 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
       {kind === 'link' && <LinkFields content={content} disabled={busy} calls={calls} named={named} objects={objects} onPick={(key, title) => pick(key, title)} onChange={change} />}
       {kind === 'match' && <MatchFields content={content} disabled={busy} calls={calls} named={named} read={objects} onPick={pick} onChange={change} />}
       {isTable && <ObjectFields content={content} source={source} onSource={onSource} keys={sources} disabled={busy} aboutColumn={about?.field?.startsWith('fields.') ? about.field.split('.')[1]! : null} onChange={change} />}
+      {isCases && <RuleFields content={content} isNew={id === null} disabled={busy} onChange={change} />}
+      {lines.map((side) => (
+        <DataFields
+          key={side} content={content} side={side} isNew={id === null} showsNames disabled={busy} onChange={change}
+          label={t(`companyMap.write.call.${side}`)} hint={t(`companyMap.write.call.${side}Hint`)} add={t(`companyMap.write.call.${side}Add`)}
+        />
+      ))}
       {kind === 'object' && <button type="button" disabled={busy} onClick={() => setIsByHand(!isByHand)} className={TEXT_BUTTON} data-by-hand={isByHand ? 'yes' : 'no'}>{t(isByHand ? 'companyMap.write.object.byTable' : 'companyMap.write.object.byHand')}</button>}
       {asField && draft && (
         <FieldForm
           key={text === null ? 'form' : 'text'} field={asField} title={textOf(content.title)} files={draft.files} file={draft.file} part={draft.part} disabled={busy} asTyped opened={OPENED[kind] ?? []} isHidden={isHidden}
           onSet={(path, value: Json | undefined) => { const next = withValue(draft, path, value); if (next === null) return false; change(next); return true }}
-          calls={({ path }) => (path.length !== 1 ? null : path[0] === 'object' ? t('companyMap.kind.object') : path[0] === 'connection' ? t('companyMap.card.sources', { count: 1 }) : null)}
+          calls={({ path }) => (path.length === 1 ? fieldLabel(t, kind, String(path[0])) : null)}
+          explains={({ path }) => { const said = EXPLAINED[kind]?.[path.join('.')]; return said === undefined ? null : t(said) }}
           named={([of], { id: fieldId, label, describedBy, isWrong, disabled }, name, set) => {
             const its = of && of.before === '' ? kindOfPart(of.part) : null
             if (its) {
@@ -157,7 +187,7 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
               <SourceField id={fieldId} name="connection" label={label} describedBy={describedBy} isWrong={isWrong} disabled={disabled} value={name} keys={sources} onChange={(key) => set(key || undefined)} />
             )
           }}
-          problemAt={(path) => problems.find((one) => one.path.join('.') === path.join('.'))?.message ?? null}
+          problemAt={(path) => { const [found, value] = [problems.find((one) => one.path.join('.') === path.join('.')), valueAt(content, path)]; return !found ? null : value === undefined || value === '' ? t('companyMap.write.stillMissing') : found.message }}
         />
       )}
     </>
@@ -215,7 +245,7 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
   }
   return (
     <form ref={form} noValidate onSubmit={(event) => { event.preventDefault(); save(false) }} aria-label={t(id === null ? 'companyMap.write.titleNew' : 'studio.map.change.title')} className="flex min-w-0 flex-col gap-4" data-write-entry={isText ? 'text' : 'form'} data-write-kind={kind}>
-      {id !== null && <h3 className={SECTION_TITLE}>{t('studio.map.change.title')}</h3>}
+      {id !== null && !words && <h3 className={SECTION_TITLE}>{t('studio.map.change.title')}</h3>}
       {isOlder && <Notice tone="info"><p data-written-before="">{t('studio.map.change.olderText')}</p></Notice>}
       {isText ? (
         <Labelled label={t('studio.map.change.text')}>
@@ -256,8 +286,8 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
                     </ul>
                   </>
                 )}
-                {tried.tried.checks.length > 0 && <CheckLines results={tried.tried.checks} />}
-                {problems.length === 0 && tried.tried.checks.length === 0 && <p>{t('companyMap.write.fits')}</p>}
+                {problems.length === 0 && !checks.some(({ outcome }) => outcome === 'failed') && <p>{t('companyMap.write.fits')}</p>}
+                {checks.length > 0 && <CheckLines results={checks} />}
               </>
             )}
           </div>
@@ -266,7 +296,7 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
       <div role="alert">{lacks && <Notice>{t('companyMap.write.lacksTitle')}</Notice>}</div>
       {problem}
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <PrimaryButton type="submit" disabled={busy} data-write-save="draft">{t('companyMap.write.save')}</PrimaryButton>
+        <PrimaryButton type="submit" disabled={busy} data-write-save="draft">{words?.save ?? t('companyMap.write.save')}</PrimaryButton>
         {mayApprove && <SecondaryButton disabled={busy} onClick={() => save(true)} data-write-save="approve">{t('studio.map.change.saveApprove')}</SecondaryButton>}
         <SecondaryButton disabled={busy} onClick={onCancel} data-write-cancel="">{t('common.cancel')}</SecondaryButton>
         {hasForm && (
@@ -280,7 +310,7 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
           >{t(isText ? 'studio.map.change.asForm' : 'studio.map.change.asText')}</button>
         )}
       </div>
-      <p className="text-label-sm text-secondary">{t(mayApprove ? 'companyMap.write.thenAlone' : 'companyMap.write.then')}</p>
+      <p className="text-label-sm text-secondary">{words?.then ?? t(mayApprove ? 'companyMap.write.thenAlone' : 'companyMap.write.then')}</p>
     </form>
   )
 }

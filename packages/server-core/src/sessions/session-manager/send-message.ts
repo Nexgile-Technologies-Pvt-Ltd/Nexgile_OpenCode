@@ -774,7 +774,7 @@ export async function sendAdmittedMessage(
   let pluginPlan: PluginTurnPlan | null = null
   if (!options?.hidden && !isCompactCommand) {
     try {
-      pluginPlan = planPluginTurn(managed.workspace.rootPath, message, managed.workingDirectory, { isSkillAllowed: skillCheckForSession(managed), resolveInvocation: !customSlash })
+      pluginPlan = forChat(managed.id, () => planPluginTurn(managed.workspace.rootPath, message, managed.workingDirectory, { isSkillAllowed: skillCheckForSession(managed), resolveInvocation: !customSlash }))
       if (pluginPlan.activated.length > 0) {
         sessionLog.info(`Plugins active for this turn: ${pluginPlan.activated.map(a => a.keyword ? `${a.pluginName} ("${a.keyword}")` : a.pluginName).join(', ')}`)
       }
@@ -822,7 +822,7 @@ export async function sendAdmittedMessage(
 
       const requiredSources = new Set<string>(pluginPlan?.sourceSlugs ?? [])
       for (const slug of turnSkillSlugs) {
-        const skill = loadSkillBySlug(workspaceRoot, slug, managed.workingDirectory)
+        const skill = forChat(managed.id, () => loadSkillBySlug(workspaceRoot, slug, managed.workingDirectory))
         if (skill?.metadata.requiredSources) {
           for (const src of skill.metadata.requiredSources) {
             requiredSources.add(src)

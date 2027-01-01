@@ -908,6 +908,9 @@ export interface ElectronAPI {
   updatePlugin(workspaceId: string, name: string, options?: { acceptScan?: string }): Promise<PluginInstallResult>
   /** Accept the security scan of a plugin the agent registered and turn it on (#66) */
   approvePluginReview(workspaceId: string, name: string, contentHash: string): Promise<LoadedPlugin>
+  /** What the organisation allows of plugins, and its list; null where nobody says anything (CTL-14) */
+  listOrganizationPlugins(workspaceId: string): Promise<import('@nexgile/shared/plugins/types').OrganizationPlugins | null>
+  installOrganizationPlugin(workspaceId: string, name: string, options?: { overwrite?: boolean }): Promise<PluginInstallResult>
   // Catalog (#63): plugins, MCP servers and APIs from registries
   /** User or workspace mcp.json (#69): its path, created with an empty server list when missing */
   openMcpConfigFile(workspaceId: string, scope: 'user' | 'workspace' | 'project', sessionId?: string): Promise<string>
@@ -1709,6 +1712,8 @@ export interface ElectronAPI {
     prAction(workspaceId: string, projectIdOrSlug: string, threadId: string, action: import('@nexgile/shared/threads/pull-requests').ThreadPrButton): Promise<{ openUrl?: string; asked?: true; pr?: import('@nexgile/shared/threads/types').ThreadPr }>
     /** THR-16: a PR card's switch: `watch` (Tell the thread about failing checks and review comments) or `mergeWhenReady`. */
     setPrSwitch(workspaceId: string, projectIdOrSlug: string, threadId: string, name: 'watch' | 'mergeWhenReady', on: boolean): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
+    /** PRQ-10: for the stack whose top `threadId` is: merge it from below, or stop that; for a part whose part below was closed: take its change along, or go on without it. */
+    stackAction(workspaceId: string, projectIdOrSlug: string, threadId: string, action: import('@nexgile/shared/threads/stacks').StackAction): Promise<void>
     /** PRQ-8: the lines around the failure of a job that the PR card names (`ThreadPr.failing`); `folder`: the card of another repository of the thread. */
     getPrJobLog(workspaceId: string, projectIdOrSlug: string, threadId: string, job: { number: number; name: string; url?: string; folder?: string }): Promise<import('@nexgile/shared/threads/failed-jobs').ShownJobLog>
     /** PRQ-11: what the pull request on a card says, and the team's template that it follows; `folder`: the card of another repository of the thread. */

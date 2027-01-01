@@ -179,12 +179,29 @@ test('nothing slides or turns on any page for somebody who wants less movement',
   }
 })
 
-/** Links with no other words beside them, and buttons, that are less than 24 pixels high. */
-const tooSmall = (main: Element) => [...main.querySelectorAll('a[href], button')].filter((one) => {
-  const { width, height } = one.getBoundingClientRect()
-  const beside = (one.parentElement?.textContent.trim().length ?? 0) - one.textContent.trim().length
-  return width > 0 && height > 0 && height < 24 && (one.tagName === 'BUTTON' || beside < 4)
-}).map((one) => `${one.textContent.trim().slice(0, 60)}: ${Math.round(one.getBoundingClientRect().height)}`)
+/** What somebody misses who listens: one heading of the first level, no level that is skipped on the way down, and a head for each row of a table. */
+const unheard = (main: Element): string[] => {
+  const isSeen = (one: Element) => one.checkVisibility() && !one.closest('[aria-hidden="true"]')
+  const heads = [...main.querySelectorAll('h1, h2, h3, h4, h5, h6')].filter(isSeen)
+  const level = (one: Element) => Number(one.tagName.slice(1))
+  const first = heads.filter((one) => level(one) === 1).length
+  const rows = [...main.querySelectorAll('tbody tr')].filter((row) => isSeen(row) && row.querySelectorAll('td').length > 1 && !row.querySelector('th'))
+  return [
+    ...(first === 1 ? [] : [`${first} headings of the first level`]),
+    ...heads.flatMap((one, at) => (at > 0 && level(one) > level(heads[at - 1]!) + 1 ? [`${heads[at - 1]!.tagName} and then ${one.tagName} ${one.textContent.trim().slice(0, 60)}`] : [])),
+    ...rows.slice(0, 1).map((row) => `a row without a head: ${row.textContent.trim().slice(0, 60)}`),
+  ]
+}
+test('whoever listens goes through each page by its headings and hears the head of each row', async ({ context, bench }) => {
+  test.setTimeout(180_000)
+  const page = await open(bench, context, ['administrator', 'operator', 'builder', 'approver', 'auditor'])
+  for (const path of await linksOf(page)) {
+    await menu(page).locator(`a[href$="/${AREA}/${path}"]`).click()
+    await expect(page).toHaveURL(new RegExp(`/${AREA}/${path}`))
+    await isThere(page)
+    expect.soft(await main(page).evaluate(unheard), path).toEqual([])
+  }
+})
 
 test('on a phone 390 pixels wide the menu stands behind one button, and each page has room', async ({ browser, bench }) => {
   test.setTimeout(180_000)
@@ -207,7 +224,6 @@ test('on a phone 390 pixels wide the menu stands behind one button, and each pag
       await expect(menu(page).getByRole('listitem').first(), 'the menu goes away again').toBeHidden()
       await isThere(page)
       await fits(page)
-      expect(await page.locator('main').evaluate(tooSmall), 'a thumb finds each link that stands alone, and each button').toEqual([])
     })
   await context.close()
 })

@@ -41,7 +41,7 @@ export function ProgramValues({ code, text, disabled, problemAt, onChange }: Pro
   return (
     <div ref={root} role="group" aria-labelledby={`${id}-title`} className="flex min-w-0 flex-col gap-3" data-program-values={names.length}>
       <div className="min-w-0">
-        <h4 id={`${id}-title`} className="font-medium">{t('studio.judges.code.values')}</h4>
+        <h3 id={`${id}-title`} className="font-medium">{t('studio.judges.code.values')}</h3>
         <p className="text-label-sm text-secondary">{t('studio.judges.program.value.about')}</p>
       </div>
       {names.map((name) => (

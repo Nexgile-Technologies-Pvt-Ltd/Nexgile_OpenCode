@@ -116,6 +116,7 @@ const HOW: Readonly<Record<string, Lines>> = {
   unit: one(v.plain),
   day: one(v.plain),
   known: one(v.known),
+  rates: (value, say) => [(fieldsOf(value).object === undefined ? v.ratesOfObject : v.ratesOfNumber)(value, say)],
   question: one(v.plain),
   query: one(v.plain),
   expressions: (value, say) => Object.entries(fieldsOf(value)).map(([name, expr]) => say.t('studio.map.say.expression', { name, value: v.condition(expr, say) })),
@@ -157,8 +158,8 @@ const MATCH_HOW: Readonly<Record<string, Lines>> = {
 
 /** The fields of each kind in the order in which a person reads them. What is not here comes behind them. */
 const ORDER: Readonly<Record<MapKind, readonly string[]>> = {
-  object: ['description', 'questions', 'fields', 'key', 'table'],
-  number: ['description', 'object', 'thing', 'formula', 'where', 'unit', 'day', 'also', 'known'],
+  object: ['description', 'questions', 'rates', 'fields', 'key', 'table'],
+  number: ['description', 'object', 'thing', 'formula', 'where', 'unit', 'rates', 'day', 'also', 'known'],
   example: ['description', 'question', 'also', 'query'],
   link: ['description', 'from', 'to', 'many', 'when'],
   thing: ['description', 'in', 'leading', 'leads'],
@@ -190,6 +191,8 @@ export function fieldLabel(t: TFunction, kind: MapKind, field: string): string {
   if (kind === 'rule' && field === 'table') return t('studio.map.field.rows')
   if (kind === 'variant') return variantLabel(t, field)
   if (kind === 'number' && (field === 'object' || field === 'thing')) return t('studio.map.field.countedRows')
+  // the key of an action tells two orders apart, not two rows
+  if (kind === 'action' && field === 'key') return t('studio.form.label.actions_key')
   if (kind === 'example' && field === 'also') return t('studio.map.field.wordings')
   if (kind === 'match' && MATCH_HOW[field]) return t(`studio.map.match.row.${field}`)
   const key = `studio.map.field.${field}`
@@ -276,6 +279,8 @@ export const CHECK_WORDS = {
   table: 'table', key: 'key', fields: 'fields', age: 'age', partner: 'partner', 'how many': 'howMany', rule: 'rule', cases: 'cases', decisions: 'decisions', 'other rules': 'otherRules',
   read: 'read', answer: 'answer', action: 'action', check: 'check', call: 'call', records: 'records', source: 'source', formula: 'formula', 'known answer': 'knownAnswer', query: 'query',
   'common key': 'commonKey', partners: 'partners',
+  // what the company map tries of each entry (docs/cloud/company-map.md)
+  complete: 'complete', names: 'names', tables: 'tables', days: 'days',
 } as const
 const isKnownCheck = (name: string): name is keyof typeof CHECK_WORDS => Object.hasOwn(CHECK_WORDS, name)
 /** What a check has looked at. One that only a newer program knows has its name. */

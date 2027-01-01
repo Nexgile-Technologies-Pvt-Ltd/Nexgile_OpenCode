@@ -401,7 +401,7 @@ export class PhoneTool implements PhoneToolHost {
     const scheme = words[words.indexOf('--color-scheme') + 1]
     return this.act(turn, { do: 'dark', on: scheme === 'dark' ? true : scheme === 'light' ? false : null }, `The phone shows ${scheme} colours.`, 'emulate-media --color-scheme dark')
   }
-  private readonly language = (turn: Turn, [tag = '']: string[]): Promise<string> => this.act(turn, { do: 'language', language: tag }, `The phone speaks ${tag} now. Apps that were open start again.`, 'language de-DE')
+  private readonly language = (turn: Turn, [tag = '']: string[]): Promise<string> => this.act(turn, { do: 'language', language: tag }, `The phone speaks ${tag} now. Android started again for it, and the app that was in front is open again from its beginning.`, 'language de-DE')
   private readonly placeOnMap = (turn: Turn, [latitude, longitude]: string[]): Promise<string> =>
     this.act(turn, { do: 'place', latitude: needNumber(latitude, 'The latitude'), longitude: needNumber(longitude, 'The longitude') }, `The phone is at ${latitude}, ${longitude} now.`, 'place 52.52 13.405')
 

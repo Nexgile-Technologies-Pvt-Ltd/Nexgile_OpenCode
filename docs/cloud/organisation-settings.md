@@ -32,6 +32,7 @@ A group without a page that your role can see is not shown.
 | Data | export, download your own exports | as owner | not shown | not shown |
 | Members | invite, change roles, remove, pass on | invite, change roles, remove, pass on (not owners) | read only | read only |
 | Guests | who is a guest, end an access, the rules for guests | as owner | not shown | not shown |
+| Groups | groups of people, for budgets, roles, sets of rules and shared chats: make, name, fill, delete; those of the company's directory are only read ([groups.md](groups.md)); there as soon as one of these parts is on | as owner | not shown | not shown |
 | Roles | the built-in roles, and those that the organisation puts together itself: make, change, give, take away, delete; what one person may do ([roles.md](roles.md)) | as owner, for the rights that they have | not shown | not shown |
 | Single sign-on | domains, identity providers, enforcement | not shown | not shown | not shown |
 | Workspaces | the workspaces you own or were added to; Settings, Stop and Delete for any workspace | as owner | the workspaces you were added to | as editor |
@@ -50,6 +51,7 @@ A group without a page that your role can see is not shown.
 | Files nobody can read | the copies whose readers are not known, with the reason | as owner | not shown | not shown |
 | Rule sets | sets of rules that differ from the organisation, where each one holds, and what holds for a person in a workspace ([rule-sets.md](rule-sets.md)); behind the switch `cloud.rule_sets` | as owner | not shown | not shown |
 | Message rules | what is looked for in a text before a model gets it, and what the rules found ([message-rules.md](message-rules.md)); behind the switch `cloud.message_rules` | as owner | not shown | not shown |
+| Plugins | which plugins may be used in the work of the organisation, the ones that it gives out, and new versions to take over ([plugin-rules.md](plugin-rules.md)); behind the switch `cloud.plugin_rules` | as owner | not shown | not shown |
 | Sign-in and data | from which addresses the organisation is reached, who was refused ([allowed-addresses.md](allowed-addresses.md)); behind the switch `cloud.ip_list` | as owner | not shown | not shown |
 | Secrets | add, replace, delete; what people may have of their own, whose they are, and end one ([personal-secrets.md](personal-secrets.md), behind the switch `cloud.personal_secrets`) | as owner | not shown | not shown |
 | Cloud sign-in | which work gets a token for your own cloud account, the steps there, and a check ([cloud-sign-in.md](cloud-sign-in.md)); behind the switch `cloud.identity_tokens` | as owner | not shown | not shown |
@@ -322,11 +324,21 @@ their name, and what a checking service of your own refuses. For each rule the p
 **Try it** shows what a model would get of a text or a file, and the record says what was found, where and in whose work. How the rules work and what they do
 not see: [message-rules.md](message-rules.md).
 
+## Plugins
+
+Behind the switch `cloud.plugin_rules`. Which plugins may be used in the work of the organisation: all, only those of the list, or none. Each plugin of the list goes to
+everybody, is recommended, allowed or forbidden. A new version waits until somebody has read what it changes and takes it over. How a plugin gets on the list and what a
+workspace does with it: [plugin-rules.md](plugin-rules.md).
+
 ## Sign-in and data
 
 Behind the switch `cloud.ip_list`. **Only from these addresses** lets an organisation be reached only from the office or the VPN: the ranges with their names and for
 whom each is, the three states Off, Only watch and On, and who was or would have been refused. The page says from where you came, and does not save a list that
 would refuse you. How it works, what is refused and how an Owner comes back in: [allowed-addresses.md](allowed-addresses.md).
+
+Behind the switch `cloud.customer_keys`, in the same page: **Your own key** puts the organisation's data under a key in its own account at Amazon, Google or Microsoft.
+Owners name it, check it, put the data under it and change back; Admins see it. The card says for each kind of data whether it lies under the key and why not, shows
+the change-over, and what to do to take the right away and to give it back. All of it: [customer-keys.md](customer-keys.md).
 
 ## API tokens
 

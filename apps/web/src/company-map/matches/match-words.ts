@@ -26,12 +26,13 @@ const NEARLY: { readonly [C in Compared]: readonly MapMatchOutcomes[C][] } = {
 }
 
 /** What agrees in a pair and what does not, as a person would say it: "Phone and address agree. One of the two names has more words." */
-export function pairWords(t: TFunction, outcomes: MapMatchOutcomes): string {
+export function pairWords(t: TFunction, outcomes: MapMatchOutcomes, isOneOfSeveral = false): string {
   const of = (outcome: 'same' | 'other') => COMPARED.filter((one) => outcomes[one] === outcome).map((one) => t(`companyMap.match.of.${one}`))
   const [agree, differ] = [of('same'), of('other')]
   return [
     agree.length > 0 && t('companyMap.match.agree', { count: agree.length, what: formatList(agree) }),
     ...COMPARED.flatMap((one) => ((NEARLY[one] as readonly string[]).includes(outcomes[one]) ? [t(`companyMap.match.nearly.${one}.${outcomes[one]}`)] : [])),
     differ.length > 0 && t('companyMap.match.differ', { count: differ.length, what: formatList(differ) }),
+    isOneOfSeveral && t('companyMap.match.pairs.several'),
   ].filter((one): one is string => one !== false).map((one) => one.replace(/^\p{Ll}/u, (first) => first.toUpperCase())).join(' ')
 }

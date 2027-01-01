@@ -157,7 +157,7 @@ export interface JobQueue {
   /** The time by the clock of the database, which decides when a job is due. */
   now(): Promise<Date>
   /** Take up to `limit` due jobs of these kinds; marks them running with a lock of `lockSeconds`. */
-  claim(workerId: string, kinds: readonly string[], limit: number, lockSeconds: number, ran?: readonly JobsRan[]): Promise<ClaimedJob[]>
+  claim(workerId: string, kinds: readonly string[], limit: number, lockSeconds: number, ran?: readonly JobsRan[], evenLocked?: readonly string[]): Promise<ClaimedJob[]>
   /** Push the lock of a running job `lockSeconds` forward (a heartbeat); false when this worker no longer holds it. */
   extendLock(id: string, workerId: string, lockSeconds: number): Promise<boolean>
   /**
@@ -214,7 +214,7 @@ export function createJobQueue(db: Db): JobQueue {
       const [row] = await db.system('jobs.claim', (tx) => tx.sql<{ at: Date }>`select clock_timestamp() as at`, { name: 'jobs.now' })
       return new Date(row!.at)
     },
-    async claim(workerId, kinds, limit, lockSeconds, ran = []) {
+    async claim(workerId, kinds, limit, lockSeconds, ran = [], evenLocked = []) {
       if (kinds.length === 0 || limit < 1) return []
       return db.system(
         'jobs.claim',
@@ -239,6 +239,9 @@ export function createJobQueue(db: Db): JobQueue {
                 coalesce(ro.jobs, 0) as ran_of_org, coalesce(rk.jobs, 0) as ran_of_kind
               from (select id, run_at, turn, kind, coalesce(org_id, ${PLATFORM}::uuid) as org from jobs
                     where kind in ${tx.sql([...kinds])}
+                      -- CTL-9: whose own key was taken away, its work waits as it is until the key is back
+                      and (not exists (select 1 from organizations where key_locked_at is not null) or kind = any(${[...evenLocked]}::text[])
+                        or coalesce(org_id::text, payload->>'org_id', payload->>'orgId', '') not in (select id::text from organizations where key_locked_at is not null))
                       and ((status in ('queued', 'failed') and run_at <= now()) or (status = 'running' and locked_until < now()))) j
               left join held_by_org o on o.org = j.org
               left join held k on k.org = j.org and k.kind = j.kind

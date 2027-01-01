@@ -34,6 +34,7 @@ export const LEAVE_BY_THEMSELVES: Record<string, string> = {
   'connected_system_sign_ins.verifier_encrypted': 'good for 10 minutes; deleted when the person comes back, at the latest by the daily job source_sign_ins.sweep',
   'person_git_sign_ins.verifier_encrypted': 'good for 15 minutes; deleted when the person comes back, at the latest by the daily job git.person_accounts.sweep',
   'person_source_tries.verifier_encrypted': 'good for 10 minutes; deleted when the person comes back, at the latest by the daily job source_sign_ins.sweep',
+  'data_person_tries.verifier_encrypted': 'good for 10 minutes; deleted when the person comes back, at the latest by the daily job source_sign_ins.sweep',
   'browser_sign_in_offers.state_encrypted': 'good for 15 minutes; deleted when it is shared, at the latest by the hourly job browser_sign_ins.sweep',
   'browser_sign_in_offers.accounts_encrypted': 'as the state of the same offer',
   'cowork_chat_installs.credential_encrypted': 'good for 10 minutes; deleted when the person comes back from the chat program, or begins again',
@@ -54,6 +55,16 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       where org_id = ${tx.orgId} and id::text > ${after} and substring(token from 2 for 4) < ${before} order by 1 limit ${limit}`,
     write: (tx, r, next) => tx.named('keys.sealed_attack_test_token_write')`
       update attack_test_targets set token = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and token = ${r.value}`,
+  },
+  {
+    // CTL-9: the key of a file that the platform encrypted itself
+    name: 'object_seals.key_encrypted',
+    label: 'object-file',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_files_read')<SealedRow>`
+      select object_id::text as id, key_encrypted as value from object_seals
+      where org_id = ${tx.orgId} and object_id::text > ${after} and substring(key_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_files_write')`
+      update object_seals set key_encrypted = ${next} where org_id = ${tx.orgId} and object_id = ${r.id}::uuid and key_encrypted = ${r.value}`,
   },
   {
     // CTL-8: a person's own secret

@@ -97,13 +97,13 @@ export function EndedCard({ hosted }: { hosted: StudioHosted }) {
   )
 }
 
-function Ask({ props, name, title, text, button, danger, send }: { props: HostedDialogProps; name: string; title: string; text: ReactNode; button: string; danger?: boolean; send(was: number): Promise<StudioHostedLook> }) {
+function Ask({ props, name, title, text, button, danger, send }: { props: HostedDialogProps; name: string; title: string; text: ReactNode; button: string; danger?: boolean; send(was: number, idempotencyKey: string): Promise<StudioHostedLook> }) {
   const { t } = useTranslation()
   const { orThrow } = useHostedChange(props)
   return (
     <ConfirmDialog
       name={name} title={title} description={text} confirmLabel={button} busyLabel={t('studio.runtimes.busy')} danger={danger} describe={hostedProblem} onClose={props.onClose}
-      onConfirm={async () => { await orThrow(send); props.onClose() }}
+      onConfirm={async () => { await orThrow(name, send); props.onClose() }}
     />
   )
 }
@@ -111,12 +111,12 @@ function Ask({ props, name, title, text, button, danger, send }: { props: Hosted
 export function LeaveDialog(props: HostedDialogProps) {
   const { t } = useTranslation()
   const text = <><p>{t('studio.hosted.leave.text')}</p><p>{t('studio.hosted.leave.textDays', { count: STUDIO_HOSTED_LIMITS.leavingDays })}</p></>
-  return <Ask props={props} name="hosted-leave" title={t('studio.hosted.leave.title')} text={text} button={t('studio.hosted.leave.do')} danger send={(was) => props.client.call('studio.hosted.leave', { params: { orgId: props.orgId }, body: { was } })} />
+  return <Ask props={props} name="hosted-leave" title={t('studio.hosted.leave.title')} text={text} button={t('studio.hosted.leave.do')} danger send={(was, idempotencyKey) => props.client.call('studio.hosted.leave', { params: { orgId: props.orgId }, body: { was } }, { idempotencyKey })} />
 }
 
 export function StayDialog(props: HostedDialogProps) {
   const { t } = useTranslation()
-  return <Ask props={props} name="hosted-stay" title={t('studio.hosted.stay.title')} text={<p>{t('studio.hosted.stay.text')}</p>} button={t('studio.hosted.stay.button')} send={(was) => props.client.call('studio.hosted.stay', { params: { orgId: props.orgId }, body: { was } })} />
+  return <Ask props={props} name="hosted-stay" title={t('studio.hosted.stay.title')} text={<p>{t('studio.hosted.stay.text')}</p>} button={t('studio.hosted.stay.button')} send={(was, idempotencyKey) => props.client.call('studio.hosted.stay', { params: { orgId: props.orgId }, body: { was } }, { idempotencyKey })} />
 }
 
 /** One that never worked holds nothing. Of the others everything is lost that nobody took along. */

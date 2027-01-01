@@ -19,6 +19,7 @@ import { navigateShell } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useQuietRead } from '../feature-rules/useQuietRead'
+import { sendUnlessSo } from '../hooks/already-so'
 import { useOneAction } from '../hooks/useOneAction'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useUnsaved } from '../hooks/useUnsaved'
@@ -203,7 +204,7 @@ function Week({ org, project, weekId, client }: ProgrammePlace & { weekId: strin
           onSave={markdown =>
             void saving.run(async () => {
               try {
-                if (markdown !== editing.markdown) await client.call('specs.programmeWeeks.edit', { params, body: { version: editing.version, markdown } })
+                if (markdown !== editing.markdown) await sendUnlessSo({ markdown }, () => client.call('specs.programmeWeeks.edit', { params, body: { version: editing.version, markdown } }), read)
               } catch (error) {
                 if (codeOf(error) !== 'version_conflict') throw error
                 // their page above this person's text, which the next save stores in its place

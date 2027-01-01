@@ -102,6 +102,15 @@ describe('an entry of the company map', () => {
     expect(await states(ADAM)).toEqual(expect.arrayContaining(['stop', 'change', 'take_out']))
     expect(await states(ADAM)).not.toContain('approve')
     expect(await states(EDDIE)).not.toContain('stop')
+    // whoever writes and does not decide can only propose that it goes
+    expect([await states(EDDIE), await states(ADAM)].map((all) => [all.includes('take_out'), all.includes('want_out'), all.includes('keep')])).toEqual([[false, true, false], [true, false, false]])
+    rule.leaving = { by: EDDIE.id, at: NOW, note: 'Nobody <b>asks</b> this.' }
+    expect([await states(EDDIE), await states(ADAM)].map((all) => [all.includes('take_out'), all.includes('want_out'), all.includes('keep')])).toEqual([[false, false, true], [true, false, true]])
+    const said = page(server, ADAM, await entryOf(server, ADAM, 'rule', 'refund-allowed'))
+    expect(/data-entry-leaving="">([^<]+)/.exec(said)?.[1]).toMatch(/^Eddie Editor wants this entry out of the map, .+ It counts as before until somebody decides\.$/)
+    expect(said).toContain('Nobody &lt;b&gt;asks&lt;/b&gt; this.')
+    expect(page(server, VICTOR, await entryOf(server, VICTOR, 'rule', 'refund-allowed'))).not.toContain('data-entry-leaving')
+    rule.leaving = undefined
     expect(await states(VICTOR)).toEqual([])
     Object.assign(rule, { state: 'removed', approved: null })
     expect(await states(EDDIE)).toEqual(['bring_back'])
@@ -144,8 +153,16 @@ describe('what is not right yet', () => {
   const says = (kind: CompanyMapKind, content: object, path: string[], message: string) => textOf(html(problemWords(i18n.t, kind, content as Readonly<Record<string, unknown>>, { path, message }))).trim()
   test('an entry that is not there is named, in the words of the page', () => {
     expect(says('number', { object: 'parcel' }, ['object'], 'The map has no business object "parcel".')).toBe('Whose rows it counts: “parcel” is not in the map, or somebody took it out.')
-    expect(says('thing', { in: { crm: { object: 'account' } } }, ['in', 'crm', 'object'], 'The map has no object "account", or it was taken out.')).toBe('Where it lies, crm, object: “account” is not in the map, or somebody took it out.')
+    expect(says('thing', { in: { crm: { object: 'account' } } }, ['in', 'crm', 'object'], 'The map has no object "account", or it was taken out.')).toBe('Where it lies, crm, What it is there: “account” is not in the map, or somebody took it out.')
     expect(says('number', {}, ['object'], 'The map has no business object "".')).toBe('Whose rows it counts: still missing')
+    expect(says('action', { check: {} }, ['check', 'read'], 'Required.')).toBe('How the result is checked, Looked at with: still missing')
+  })
+  test('a value of a rule is found by the number of its case and by what people call the field', () => {
+    const field = (title: string) => ({ type: 'object', properties: { x: { type: 'integer', title } } })
+    const rule = { input: field('Amount of the order'), output: field('Discount'), table: { rows: [{ when: { x: 1 } }, { when: { x: 'many' }, then: { x: 'much' } }], otherwise: { x: 'much' } } }
+    expect(says('rule', rule, ['table', 'rows', '1', 'when', 'x'], 'Write a whole number.')).toBe('Case 2, Amount of the order: Write a whole number.')
+    expect(says('rule', rule, ['table', 'rows', '1', 'then', 'x'], 'Write a whole number.')).toBe('Case 2, Discount: Write a whole number.')
+    expect(says('rule', rule, ['table', 'otherwise', 'x'], 'Write a whole number.')).toBe('In all other cases, Discount: Write a whole number.')
   })
 })
 

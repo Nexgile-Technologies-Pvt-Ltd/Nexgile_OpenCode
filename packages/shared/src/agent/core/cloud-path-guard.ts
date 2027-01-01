@@ -28,6 +28,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { resolveConfigDir } from '../../config/paths.ts';
 import { engineTempRoot } from '../../sandbox/engine-output.ts';
+import { ORG_PLUGINS_DIR } from '../../plugins/paths.ts';
 import { isSandboxForced } from '../../sandbox/settings.ts';
 import { isSessionKeptApart } from '../session-scoped-tool-callback-registry.ts';
 
@@ -74,8 +75,8 @@ export function cloudDenyList(folders: CloudDenyFolders): CloudDenyEntry[] {
 }
 
 /**
- * What a session that is kept apart may not read: the config folder, but for its own folder, the skills (their scripts
- * and files) and the agent's guides. The same folders as its commands see (`SessionSandbox`).
+ * What a session that is kept apart may not read: the config folder, but for its own folder, the skills and the
+ * organisation's plugins (their scripts and files) and the agent's guides. The same folders as its commands see (`SessionSandbox`).
  */
 export function keptApartDenyEntry(configDir: string, sessionPath: string | undefined): CloudDenyEntry {
   const config = resolve(configDir);
@@ -85,6 +86,7 @@ export function keptApartDenyEntry(configDir: string, sessionPath: string | unde
     join(config, 'docs'),
     ...folders(config).filter(name => name === 'skills' || name.startsWith('skills-')).map(name => join(config, name)),
     ...folders(join(config, 'org-skills')).map(id => join(config, 'org-skills', id, 'checkouts')),
+    join(config, ORG_PLUGINS_DIR),
   ];
   return { path: config, pathClass: 'config', kind: 'tree', except: [...new Set(except.flatMap(path => [path, canonical(path)]))] };
 }

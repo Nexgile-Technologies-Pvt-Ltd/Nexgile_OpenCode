@@ -6,6 +6,7 @@ import { agentWith } from '../../../../test/helpers/ask-agent.ts'
 import { issueTestGrant } from '../../../../test/helpers/oauth.ts'
 import { type Answer, type Person, uniqueEmail } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService } from '../../../flags/flags.ts'
+import { setClosed } from '../../installation/gate.ts'
 import { AddressLists } from '../address-lists.ts'
 import { comesFrom } from '../came-from.ts'
 import { type AddressWorld, addressWorld, HOME, listOf, OFFICE, OFFICE_RANGE, setSwitch } from './world.ts'
@@ -287,6 +288,33 @@ describe('whom it refuses', () => {
     a.w.clock.now -= 61_000
   })
 
+  test('a list that is saved while the line of the listener is cut counts as soon as the platform listens again, and not ten seconds later', async () => {
+    await a.save({ mode: 'off' })
+    // the database, but what it tells arrives nowhere, and the test says when the line is there again
+    let isBack = () => {}
+    const db = new Proxy(a.w.t.db, {
+      get(target, key) {
+        if (key === 'listen') return async (_channel: string, _heard: unknown, { onListen }: { onListen?(): void } = {}) => { isBack = onListen ?? isBack; return { unlisten: async () => {} } }
+        const value = Reflect.get(target, key) as unknown
+        return typeof value === 'function' ? (value as (...of: unknown[]) => unknown).bind(target) : value
+      },
+    })
+    const lists = new AddressLists({ db, now: () => a.w.clock.now, logger: a.w.deps.logger, isOn: (orgId) => orgId === a.ctx.orgA.id })
+    const { editor } = people()
+    const fromHome = comesFrom({ kind: 'user', userId: editor.userId, sessionId: editor.sessionId, identityProviderId: null } as const, { address: readAddress(HOME)!, userAgent: null, written: new Set() } as never)
+    await lists.start()
+    try {
+      expect(lists.outside(fromHome, a.ctx.orgA.id)).toBe(false)
+      await a.save()
+      expect(lists.outside(fromHome, a.ctx.orgA.id)).toBe(false)
+      isBack()
+      for (const until = Date.now() + 3_000; !lists.outside(fromHome, a.ctx.orgA.id) && Date.now() < until; ) await Bun.sleep(10)
+      expect(lists.outside(fromHome, a.ctx.orgA.id)).toBe(true)
+    } finally {
+      await lists.stop()
+    }
+  })
+
   test('a copy that starts while the switches cannot be read keeps everybody out who is kept out, and nobody else', async () => {
     const { owner, viewer } = a.ctx.members.A
     expect((await a.save()).status).toBe(200)
@@ -345,6 +373,18 @@ describe('the way back of an owner', () => {
   const send = (who = people().owner, ip = HOME, orgId = a.ctx.orgA.id) => a.from(ip, who, 'POST', '/api/v1/me/ways-back', { orgId })
   const use = (token: string, who = people().owner, ip = HOME) => a.from(ip, who, 'POST', '/api/v1/me/ways-back/use', { token })
   const linkOf = (i = -1) => /\/way-back#token=([A-Za-z0-9_-]{43})/.exec(a.mail.at(i)!.text)![1]!
+
+  test('an installation that sends no email says so instead of promising one, and keeps nothing (CTL-10)', async () => {
+    await a.save()
+    setClosed(['mail'])
+    try {
+      expect(said(await send())).toEqual([409, 'conflict', 'no_email'])
+    } finally {
+      setClosed([])
+    }
+    expect(a.mail).toEqual([])
+    expect(await a.w.t.admin`select id from org_address_ways_back where org_id = ${a.ctx.orgA.id}`).toHaveLength(0)
+  })
 
   test('by email, once, for the browser that used it, for an hour, and in the audit log', async () => {
     await a.save()

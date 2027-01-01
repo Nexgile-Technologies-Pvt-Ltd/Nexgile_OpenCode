@@ -11,7 +11,7 @@ function scrollerOf(bar: HTMLElement): HTMLElement {
   return document.documentElement
 }
 
-/** For the `ref` of a bar that stays, at least on some screens. The bar has `data-kept-bar`, and `data-kept-bar="top"` where it stays at the top: nothing moves while somebody writes in it. `own`: the ref that the page itself keeps. */
+/** For the `ref` of a bar that stays, at least on some screens. The bar has the class `kept-bar`, by which the stylesheet sees that somebody writes in it and nothing moves, and `data-kept-bar`, which is `top` where it stays at the top. `own`: the ref that the page itself keeps. */
 export function useKeptBar<Bar extends HTMLElement>(own?: { current: Bar | null }): (bar: Bar | null) => void {
   const stop = useRef<(() => void) | null>(null)
   return useCallback((bar) => {

@@ -9,6 +9,7 @@ import { eventCounter, Follower, MetricsSender, traces } from '../../telemetry/i
 import { startReceiver } from '../../telemetry/testing/index.ts'
 import { MadeUpHarms } from '../../testing/made-up-harms.ts'
 import { CODE_MS, CODES_PER_HOUR, InboxClockwork, MailDelayed, MailRefused, MOST_CODE_TRIES, MOST_TRIES, OPEN_MS, OutsideDesk, OutsideRules, type Mail, type Mailer } from '../index.ts'
+import { sendNextOutside } from '../outside/outbox.ts'
 import { HOUR, MINUTE, peopleWorld, reasonQuestion, refundRequest, type PeopleWorld } from './world.ts'
 
 const KEYS = { current: 'one', keys: new Map([['one', new Uint8Array(32).fill(3)]]) }
@@ -31,7 +32,8 @@ const mailer: Mailer = {
   async close() {},
 }
 const clock = { now: () => w.clock.now(), waitUntil: async () => new Promise<void>(() => {}) }
-const clockwork = () => new InboxClockwork({ ...w.deps, clock: { now: clock.now, waitUntil: async () => {} } }, { mail: { mailer, address: 'https://agents.example.com/' } })
+const MAIL = { mailer, address: 'https://agents.example.com/' }
+const clockwork = () => new InboxClockwork({ ...w.deps, clock: { now: clock.now, waitUntil: async () => {} } }, { mail: MAIL })
 const round = () => clockwork().round()
 const FIRST = { packages: null, seen: null, reason: 'Customers say yes to offers.', actor: { kind: 'person', id: 'otto' } } as const
 
@@ -608,6 +610,17 @@ describe('time', () => {
     expect(await statesOf(a)).toEqual(['over'])
     expect((await w.questions.get('finance', a.id))!.state).toBe('over')
     expect(mails.filter(({ to }) => to === 'jonas@weber.test')).toHaveLength(2)
+  })
+
+  test('after a time in which nothing ran the emails may be first: nobody outside is asked for what they cannot answer any more', async () => {
+    const [late, early] = [await askQuestion(), await askQuestion(outsideFor({ ...jonas, email: 'eva@weber.test' }))]
+    await w.sql`update outside_people set ends_at = ${new Date(w.clock.at + 300 * HOUR)} where question_id = ${early.id}`
+    w.clock.forward(200 * HOUR)
+    expect([await sendNextOutside(w.deps, 'finance', MAIL), await sendNextOutside(w.deps, 'finance', MAIL)].sort()).toEqual(['dropped', 'sent'])
+    expect(mails.map(({ to }) => to)).toEqual(['eva@weber.test'])
+    await round()
+    expect(mails.filter(({ to }) => to === 'jonas@weber.test')).toEqual([])
+    expect((await invited(late)).map(({ state }) => state)).toEqual(['over'])
   })
 
   test('the last moment, on the days on which the clocks change, stands in the time of the area', async () => {

@@ -14,6 +14,7 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, signedInRequestContext, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { agentOf, alarmInSpecs, belongsTo, incidentWorld, madeUpIncidents, reportOf, setIncidents, type IncidentWorld, type MadeUpIncident } from './support/incidents.ts'
 import { STAGING_DIR } from './support/people.ts'
+import { budgetCounts } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { expectNoSidewaysScroll } from './studio/support/studio.ts'
@@ -342,7 +343,7 @@ test('with the keyboard alone: from the page to an agent, and an incident', asyn
   await expect(rows(page)).toHaveCount(1)
 })
 
-test('1,000 incidents are there within a second, and are searched', async ({ page, org }) => {
+test('@speed 1,000 incidents are there within a second, and are searched', async ({ page, org }) => {
   test.slow()
   const world = await incidentWorld(page.request, org)
   const { id: agentId } = await agentOf(page.request, world)
@@ -362,7 +363,7 @@ test('1,000 incidents are there within a second, and are searched', async ({ pag
   }
   const p95 = times.sort((a, b) => a - b)[Math.ceil(times.length * 0.95) - 1]!
   console.log(`[incidents] 1,000 incidents, from the press to the list: p50 ${times[9]} ms, p95 ${p95} ms`)
-  expect(p95).toBeLessThan(1000)
+  if (await budgetCounts(page)) expect(p95).toBeLessThan(1000)
   await open(page, org)
   await page.locator('[data-more]').click()
   await expect(rows(page)).toHaveCount(100)

@@ -134,7 +134,7 @@ export function PinChoice({ model, start, from, isTaken, disabled, left, onLeave
           <TakeOut desk={desk} pin={pin} at={pin.id} title={title} />
         </div>
         <details className="min-w-0">
-          <summary className={`${SUMMARY} text-label-sm`}>{t('studio.try.pins.answer')}</summary>
+          <summary aria-label={`${t('studio.try.pins.answer')}: ${title}`} className={`${SUMMARY} text-label-sm`}>{t('studio.try.pins.answer')}</summary>
           <div className="mt-2"><Shown label={title} value={{ value: pin.output }} fields={fields} name="pin" /></div>
         </details>
         {desk.refused?.at === pin.id && <Refused error={desk.refused.error} />}

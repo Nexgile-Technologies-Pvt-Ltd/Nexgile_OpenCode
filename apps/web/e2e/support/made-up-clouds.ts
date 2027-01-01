@@ -25,7 +25,7 @@ export const OWN = { number: digits(12), tenant: crypto.randomUUID(), client: cr
 export const OWN_ROLE = `arn:aws:iam::${OWN.number}:role/nexgile-readonly`
 
 /** One of the commands of `GET /_dev`. */
-export async function inClouds(command: 'setup' | 'clock' | 'forget', body: object): Promise<void> {
+export async function inClouds(command: 'setup' | 'clock' | 'key' | 'forget', body: object): Promise<void> {
   const answer = await fetch(`${MADE_UP_CLOUDS}/_dev/${command}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
   if (!answer.ok) throw new Error(`the made-up clouds answered ${answer.status} to ${command}: ${(await answer.text()).slice(0, 300)}`)
 }

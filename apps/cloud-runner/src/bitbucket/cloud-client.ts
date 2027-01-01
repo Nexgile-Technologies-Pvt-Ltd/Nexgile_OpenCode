@@ -81,12 +81,24 @@ export class BitbucketCloudClient implements BitbucketClient {
     return this.prOf('pr_get', r, await this.request('pr_get', r, 'GET', `/pullrequests/${numberOf(number)}`))
   }
 
-  async updateDescription(r: BitbucketRepoRef, number: number, description: string): Promise<void> {
+  updateDescription(r: BitbucketRepoRef, number: number, description: string): Promise<void> {
+    return this.change(r, number, () => ({ description: cutText(description, BITBUCKET_DESCRIPTION_MAX, BITBUCKET_DESCRIPTION_CUT) }))
+  }
+
+  setTargetBranch(r: BitbucketRepoRef, number: number, branch: string): Promise<void> {
+    return this.change(r, number, pr => ({ description: text(pr.description) ?? '', destination: { branch: { name: branch } } }))
+  }
+
+  async reopen(): Promise<void> {
+    throw new BitbucketApiError('pr_update', null, 'Bitbucket does not open a declined pull request again. Open a new one from the branch.')
+  }
+
+  private async change(r: BitbucketRepoRef, number: number, fields: (pr: Record<string, unknown>) => Record<string, unknown>): Promise<void> {
     const path = `/pullrequests/${numberOf(number)}`
     const pr = obj((await this.request('pr_get', r, 'GET', path)).json)
     // what is not sent is taken away
     const reviewers = (Array.isArray(pr.reviewers) ? pr.reviewers : []).flatMap(p => (text(obj(p).uuid) ? [{ uuid: obj(p).uuid }] : []))
-    await this.request('pr_update', r, 'PUT', path, { title: pr.title, description: cutText(description, BITBUCKET_DESCRIPTION_MAX, BITBUCKET_DESCRIPTION_CUT), reviewers })
+    await this.request('pr_update', r, 'PUT', path, { title: pr.title, reviewers, ...fields(pr) })
   }
 
   async builds(r: BitbucketRepoRef, sha: string): Promise<BitbucketBuild[]> {

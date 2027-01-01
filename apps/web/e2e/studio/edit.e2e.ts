@@ -13,7 +13,7 @@
  * - A tablet that is turned takes no words away that somebody was writing.
  * - A viewer sees the picture as before.
  */
-import type { Locator, Page } from '@playwright/test'
+import type { Locator, Page, Route } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { copyElsewhere } from '../support/clipboard.ts'
 import { expect, test } from '../support/fixtures.ts'
@@ -21,6 +21,7 @@ import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { colleagueSaves } from './support/code.ts'
+import { lineBreaks } from './support/lost-answers.ts'
 import { example, makeProject, projectPath, workflow } from './support/projects.ts'
 import { expectNoSidewaysScroll, leaveStudio, noGaps, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 
@@ -717,6 +718,59 @@ test('two people in one workflow see what the other does within seconds, and not
   }
 })
 
+test('the answer to a save gets lost: what is written further, or taken back, is saved on top of it, and nobody is asked about their own words', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/ERR_FAILED/)
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+  await page.goto(projectPath(org, project, { workflow: 'refund', step: 'invoice' }))
+  const title = field(form(page, 'invoice'), 'title').getByRole('textbox')
+  const write = async (words: string) => {
+    await title.fill(words)
+    await page.keyboard.press('Enter')
+  }
+  const isWaiting = () => expect(page.locator('[data-save-state]')).toHaveAttribute('data-save-state', 'waiting')
+  const first = await lineBreaks(page, /\/versions$/)
+  await write('Find the')
+  await isWaiting()
+  await write('Find the invoice')
+  await isWaiting()
+  await first.back()
+  await isSaved(page)
+  await expect(page.locator('[data-to-decide]')).toHaveCount(0)
+  const written = await filesOf(page, org, project)
+  expect([first.done(), written.version, written.files.get(FLOW)!.match(/title: Find the.*/g)]).toEqual([1, 3, ['title: Find the invoice']])
+
+  const second = await lineBreaks(page, /\/versions$/)
+  await write('Find the letter')
+  await isWaiting()
+  await page.locator('[data-undo]').click()
+  await expect(title).toHaveValue('Find the invoice')
+  await isWaiting()
+  await second.back()
+  await isSaved(page)
+  await expect(title).toHaveValue('Find the invoice')
+  const back = await filesOf(page, org, project)
+  expect([second.done(), back.version, back.files.get(FLOW)]).toEqual([1, 5, written.files.get(FLOW)])
+
+  // The page goes before the answer comes, and is opened again
+  const third = await lineBreaks(page, /\/versions$/)
+  await write('Find a')
+  await isWaiting()
+  await write('Find a bill')
+  await isWaiting()
+  const noSave = (route: Route) => (route.request().method() === 'POST' ? route.abort('failed') : route.fallback())
+  await page.route(/\/versions$/, noSave)
+  await third.back()
+  await page.reload()
+  const kept = page.locator('[data-kept-draft]')
+  await expect(kept).toBeVisible()
+  await page.unroute(/\/versions$/, noSave)
+  await kept.getByRole('button', { name: en('studio.code.kept.goOn') }).click()
+  await expect(title).toHaveValue('Find a bill')
+  await isSaved(page)
+  await expect(page.locator('[data-to-decide]')).toHaveCount(0)
+  await expect.poll(async () => (await filesOf(page, org, project)).files.get(FLOW)).toContain('title: Find a bill')
+})
+
 test('without a network for a minute the work goes on, and everything is saved when it is back', async ({ page, org, consoleGuard }) => {
   consoleGuard.allow(/ERR_INTERNET_DISCONNECTED|status of 409/)
   const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
@@ -747,8 +801,8 @@ test('without a network for a minute the work goes on, and everything is saved w
   await expect(page.locator('[data-waiting]')).toHaveCount(0)
   await expect(step(page, 'refused')).toContainText('Not this time')
   const { files, version } = await filesOf(page, org, project)
-  // All that was done meanwhile is one version, behind the one of the other person
-  expect(version).toBe(3)
+  // Behind the one of the other person: the save that was tried without a network, as it was, and all that was done since in one version
+  expect(version).toBe(4)
   expect(files.get(FLOW)).toContain('title: Not this time')
   expect(files.get(FLOW)!.match(/title: Find the invoice/g)).toHaveLength(2)
   await page.reload()
@@ -761,7 +815,7 @@ test('without a network for a minute the work goes on, and everything is saved w
   await field(form(page, 'refused'), 'title').getByRole('textbox').fill('No money back')
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-save-state]')).toHaveAttribute('data-save-state', 'waiting')
-  await colleagueSaves(page, org, project, 3, [{ path: FLOW, content: files.get(FLOW)!.replace('title: Not this time', 'title: Not allowed') }])
+  await colleagueSaves(page, org, project, 4, [{ path: FLOW, content: files.get(FLOW)!.replace('title: Not this time', 'title: Not allowed') }])
   await page.unroute('**/api/**', cut)
   await page.clock.fastForward('00:15')
   const choice = page.locator('[data-to-decide="1"]')
@@ -770,11 +824,11 @@ test('without a network for a minute the work goes on, and everything is saved w
   await expect(page.locator('[data-save-state]')).toHaveAttribute('data-save-state', 'decide')
   await expectAccessible(page)
   await shot(page, 'decide')
-  expect((await filesOf(page, org, project)).version).toBe(4)
+  expect((await filesOf(page, org, project)).version).toBe(5)
   await choice.locator('[data-keep-mine]').click()
   await expect(choice).toHaveCount(0)
   await isSaved(page)
   const decided = await filesOf(page, org, project)
-  expect(decided.version).toBe(5)
+  expect(decided.version).toBe(6)
   expect(decided.files.get(FLOW)).toContain('title: No money back')
 })

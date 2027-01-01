@@ -1,3 +1,8 @@
+import type { Pointer } from 'bun:ffi'
+
+/** A pointer of a program of the system: what macOS keeps in the pointer itself (a short text, a number) is above what a number holds. */
+export type Address = Pointer | bigint
+
 /** A screen with more pixels than points has a whole number of them for each, as a rule: the middle of them is taken together. */
 export function smaller(from: Uint8Array, { across, down, row }: { across: number; down: number; row: number }, width: number, height: number): Buffer {
   const to = Buffer.allocUnsafeSlow(width * height * 4)

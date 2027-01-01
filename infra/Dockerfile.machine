@@ -92,6 +92,8 @@ RUN bun /app/scripts/licenses/collect.ts --entry apps/own-machine --check --out 
 FROM deps AS build
 COPY apps/own-machine/src apps/own-machine/src
 COPY apps/own-machine/linux apps/own-machine/linux
+COPY apps/own-machine/macos apps/own-machine/macos
+COPY apps/own-machine/windows apps/own-machine/windows
 COPY apps/platform-api/src/modules/own-machines/wire apps/platform-api/src/modules/own-machines/wire
 COPY apps/platform-api/src/modules/runners apps/platform-api/src/modules/runners
 COPY apps/platform-api/src/signed-link apps/platform-api/src/signed-link

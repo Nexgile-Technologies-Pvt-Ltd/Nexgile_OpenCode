@@ -6,7 +6,7 @@
  * it names them. About a quote and a `\` in a text the kinds of SQL disagree, so behind one the check no longer knows where the text ends (`isTangled`). A value with any of them is
  * written in hexadecimal digits: everybody sees them, and nothing in them can end a text.
  */
-import { WRITING, type SystemKind } from './systems.ts'
+import { ofApps, WRITING, type SystemKind } from './systems.ts'
 
 /** What the statement check refuses in a statement. */
 export const UNSEEN_SIGN = /[\p{Cc}\p{Cf}\u2028\u2029]/u
@@ -21,6 +21,7 @@ const IN_DIGITS: Readonly<Record<SystemKind, (value: string) => string>> = {
   bigquery: (value) => `safe_convert_bytes_to_string(from_hex('${hex(value)}'))`,
   databricks: (value) => `decode(unhex('${hex(value)}'), 'UTF-8')`,
   sqlserver: (value) => `convert(nvarchar(4000), convert(varbinary(8000), '0x${Buffer.from(value, 'utf16le').toString('hex')}', 1))`,
+  ...ofApps((value: string) => `decode(from_hex('${hex(value)}'))`),
 }
 
 const PLAIN = /^[^\p{Cc}\p{Cf}\u2028\u2029'\\]*$/u
@@ -37,6 +38,7 @@ const PARTS: Readonly<Record<SystemKind, RegExp>> = {
   bigquery: new RegExp(String.raw`${WITH_BACKSLASH}|\`(?:[^\`\\]|\\[^])*\`|@p(\d+)`, 'g'),
   databricks: new RegExp(String.raw`${WITH_BACKSLASH}|\`(?:[^\`]|\`\`)*\`|:p(\d+)`, 'g'),
   sqlserver: new RegExp(String.raw`${SIMPLE}|\[(?:[^\]]|\]\])*\]|@p(\d+)`, 'g'),
+  ...ofApps(new RegExp(String.raw`${SIMPLE}|"(?:[^"]|"")*"|\$(\d+)`, 'g')),
 }
 
 export function withValues(system: SystemKind, text: string, values: readonly string[]): string {

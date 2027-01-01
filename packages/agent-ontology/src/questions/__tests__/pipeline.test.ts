@@ -51,6 +51,14 @@ const write = (text: string, { roles = ['all'], tables = {} as Partial<Record<ke
 }
 const words = ({ collection, stages }: WrittenPipeline): string => pipelineText(collection, stages)
 
+describe('rows of another collection that only choose', () => {
+  test('are asked in a question of their own, so nobody writes them here', () => {
+    const found = checkQuestion('select o.no from order o where exists (select 1 from customer c where c.no = o.customer)', { ...ASKABLE, isAcross: true }, { today: TODAY, limit: 10 })
+    if (!found.ok) throw new Error(found.problems[0]!.message)
+    expect(() => writePipeline(found.question, new Map(), { today: TODAY })).toThrow('cannot choose its rows by those of another collection')
+  })
+})
+
 describe('the pipeline of a question', () => {
   const PIECES = "select l.sku, sum(l.pieces) as pieces from order_line l join order o on l.no = o.no where o.country = 'AT' and during(o.day, 'last month') group by l.sku order by 2 desc limit 3"
 

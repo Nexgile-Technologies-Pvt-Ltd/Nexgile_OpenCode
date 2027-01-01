@@ -19,6 +19,7 @@ import {
   type OidcDiscovery,
 } from '@nexgile/server-core/account/oidc'
 import type { IdentityConfig } from '../../config.ts'
+import { fetchOut } from '../installation/gate.ts'
 
 /** The `provider` of an identity made by a code sent to its address (ADR 0013); the subject is the address, lower case. */
 export const EMAIL_PROVIDER_ID = 'email'
@@ -123,7 +124,7 @@ export class OidcIdentityProvider implements IdentityProvider {
     options: OidcIdentityProviderOptions = {},
   ) {
     // Looked up on each call, so a fetch replaced after startup (tests) is used.
-    this.fetchFn = options.fetch ?? (((input, init) => fetch(input, init)) as FetchFn)
+    this.fetchFn = options.fetch ?? (fetchOut('sign_in') as FetchFn)
     this.now = options.now ?? Date.now
   }
 

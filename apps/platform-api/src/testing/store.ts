@@ -120,6 +120,11 @@ export async function readCase(tx: OrgTx, id: string, opts: { forUpdate?: boolea
   return rows[0] ?? null
 }
 
+/** Holds several cases, in one order for everybody: two changes of the same ones come one after the other. */
+export async function lockCases(tx: OrgTx, ids: readonly string[]): Promise<void> {
+  if (ids.length > 0) await tx.named('tests.cases_lock')`select id from test_cases where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[]) order by id for no key update`
+}
+
 /** The labels of each case, by name. */
 export async function labelsOf(tx: OrgTx, caseIds: readonly string[]): Promise<Map<string, WorkItemLabel[]>> {
   const out = new Map<string, WorkItemLabel[]>()

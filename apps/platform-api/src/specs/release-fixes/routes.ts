@@ -15,6 +15,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from '../http.ts'
+import { lockProject } from '../project-docs.ts'
 import { workItemsContext } from '../work-items/routes.ts'
 import { createWorkItem } from '../work-items/service.ts'
 import { releaseBranchSwitches } from './index.ts'
@@ -58,6 +59,8 @@ export function releaseFixesHandlers(deps: AppDeps): Handlers<typeof SPECS_RELEA
       ...write,
       async handle(ctx, { params }) {
         const { tx } = orgScope(ctx)
+        // the project before the fix, as for the notice of the waiting ones: the item counts on in the project
+        await lockProject(tx, params.projectId)
         const fix = await lockFix(tx, params.projectId, params.fixId)
         if (!fix) throw new ApiError('not_found', GONE)
         // two people at once: one item. A fix that the default branch has by now needs none

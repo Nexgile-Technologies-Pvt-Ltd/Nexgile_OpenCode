@@ -225,7 +225,8 @@ test('taken in, looked at, approved by somebody else, used in two projects, and 
   expect((await skillIn(page, org, leaveProject))['SKILL.md']).toContain('Never promise a date.')
   expect((await skillIn(page, org, other))['SKILL.md']).not.toContain('Never promise a date.')
 
-  for (const width of [1280, 390, 320]) {
+  // at 1024 the list stands beside a skill, and at 700 a table still has its columns: there is the least room
+  for (const width of [1280, 1024, 700, 390, 320]) {
     await page.setViewportSize({ width, height: 900 })
     for (const rest of ['', `/${id}`, `/${id}/change`, '/new']) {
       await page.goto(skillsPath(org, rest))

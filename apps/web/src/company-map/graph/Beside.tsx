@@ -27,6 +27,10 @@ export interface BesideProps {
   /** In the list: shows it in the graph. */
   onGraph?: () => void
   headingRef?: Ref<HTMLHeadingElement>
+  /** What somebody can do with it. */
+  acts?: ReactNode
+  /** While they write in it, this stands in the place of what it says. */
+  form?: ReactNode
   /** More about the entry, from whoever shows the map. */
   children?: ReactNode
 }
@@ -34,7 +38,7 @@ const FIRST_FIELDS = 8
 const FIRST_LINES = 8
 const LINK = 'font-medium text-accent hover:text-foreground wrap-anywhere'
 
-export function Beside({ at, entries, isApart, names, hrefOf, onClose, onFollow, onShow, onGraph, headingRef, children }: BesideProps) {
+export function Beside({ at, entries, isApart, names, hrefOf, onClose, onFollow, onShow, onGraph, headingRef, acts, form, children }: BesideProps) {
   const { t } = useTranslation()
   const heading = useId()
   const title = at ? nameOf(at.entry) : ''
@@ -53,7 +57,7 @@ export function Beside({ at, entries, isApart, names, hrefOf, onClose, onFollow,
           {at && Icon && (
             <p className="mb-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-label-sm text-secondary">
               <span className="inline-flex items-center gap-1 font-medium"><Icon aria-hidden="true" className="size-4 shrink-0" />{kindWord(t, at.entry.kind)}</span>
-              <State state={at.entry.state} />
+              <State entry={at.entry} />
             </p>
           )}
           <h2 id={heading} ref={headingRef} tabIndex={-1} dir="auto" className="text-label-lg font-semibold outline-none wrap-anywhere">{at ? title : t('companyMap.graph.beside.notThere')}</h2>
@@ -62,8 +66,10 @@ export function Beside({ at, entries, isApart, names, hrefOf, onClose, onFollow,
           <X aria-hidden="true" className="size-4" />
         </button>
       </div>
-      {at && (
+      {at && form}
+      {at && !form && (
         <>
+          {acts && <div className="flex min-w-0 flex-wrap gap-2">{acts}</div>}
           {at.key === null && (
             <div className="flex min-w-0 flex-col items-start gap-2 rounded-lg bg-sunken p-3 text-label-sm" data-entry-hidden="">
               <p>{t('companyMap.graph.beside.hidden')}</p>
@@ -90,10 +96,10 @@ export function Beside({ at, entries, isApart, names, hrefOf, onClose, onFollow,
 }
 
 /** In words, with the same sign as the border of its box: nothing is said by colour alone. */
-export function State({ state }: { state: GraphEntry['state'] }) {
+export function State({ entry: { state, leaving } }: { entry: Pick<GraphEntry, 'state' | 'leaving'> }) {
   const { t } = useTranslation()
-  const look = state === 'approved' ? 'border-border' : state === 'outdated' ? 'border-dotted border-destructive text-destructive' : 'border-dashed border-info text-info'
-  return <span className={`rounded-full border bg-background px-2 py-0.5 font-medium ${look}`} data-entry-state={state}>{stateWord(t, state)}</span>
+  const look = state === 'approved' && !leaving ? 'border-border' : state === 'outdated' ? 'border-dotted border-destructive text-destructive' : 'border-dashed border-info text-info'
+  return <span className={`rounded-full border bg-background px-2 py-0.5 font-medium ${look}`} data-entry-state={state}>{stateWord(t, state, { leaving })}</span>
 }
 
 function Facts({ entry, sources, names }: { entry: GraphEntry; sources: readonly string[]; names: Names | undefined }) {
@@ -191,7 +197,7 @@ export function Sentence({ line, from, to, at, hrefOf }: { line: GraphLine; from
       {end(from)}{' '}
       {line.entry ? <ShellLink dir="auto" href={hrefOf(line.key)} className="text-secondary underline decoration-border underline-offset-2 hover:text-foreground" data-goes-to={line.key}>{word}</ShellLink> : <span className="text-secondary">{word}</span>}{' '}
       {end(to)}
-      {line.kind === 'link' && line.state !== 'approved' && <span className="text-secondary"> ({stateWord(t, line.state)})</span>}
+      {line.kind === 'link' && (line.state !== 'approved' || line.entry?.leaving) && <span className="text-secondary"> ({stateWord(t, line.state, line.entry)})</span>}
     </span>
   )
 }

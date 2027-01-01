@@ -38,7 +38,8 @@ OpenSSH has to be there. macOS, Linux and Windows 10 or later have it.
 - A workspace that is stopped stays stopped, although an editor connects again and a program looks at its database every few seconds. Start it in the app or with `nexgile cloud ssh`. The first
   connection after nobody tried for two minutes starts it too. A forwarded port stays yours meanwhile, and works again when the workspace is back.
 - `--json` writes lines for a script: `{"event":"open","port":5432,…}`, `waking`, `away`, `back`.
-- Whoever loses the right, or signs out with `nexgile logout`, loses the connection within five seconds, and what still runs there in their name ends with it.
+- Whoever loses the right, or signs out with `nexgile logout`, loses the connection within five seconds, and what still runs there in their name ends with it. What goes on without a connection
+  ends within half a minute ([Who gets in](#who-gets-in)).
 - The number at the end is 0 when everything went well, 1 when it did not work or the right was lost, and 2 for a wrong call. `ssh` has its own: 255 when there is no connection.
 
 ### In your editor
@@ -68,7 +69,7 @@ use `tmux`, which is there:
 ssh -t shop-demo.nexgile tmux new -A -s main
 ```
 
-What runs in it goes on without you for up to 12 hours, as long as the workspace is awake. Without tmux a command ends with its connection.
+What runs in it goes on without you for up to 12 hours, as long as the workspace is awake and you may still be there. Without tmux a command ends with its connection.
 
 ### In a build
 
@@ -76,7 +77,7 @@ Without a person at the keyboard an [API token](https://github.com/Nexgile-Techn
 `workspaces:write`:
 
 ```sh
-export NEXGILE_API=https://app.example.test NEXGILE_ORG=acme NEXGILE_TOKEN=…   # the organisation's name in the address, or its id; the token from the secrets of the build
+export NEXGILE_API=https://app.example.com NEXGILE_ORG=acme NEXGILE_TOKEN=…   # the organisation's name in the address, or its id; the token from the secrets of the build
 nexgile cloud ssh shop-demo -- ./deploy-preview.sh
 ```
 
@@ -99,6 +100,10 @@ Whoever may change files **and** use the terminal in this workspace. For each co
 - the organisation has it switched on.
 
 When one of these ends, the connection ends within five seconds, and what the person left running there with it.
+
+**What goes on without a connection**, in `tmux`, has nobody whom the platform could cut off. So the workspace asks the platform every 30 seconds whether its person may still be there, in every
+way but the network they come from, and ends it when they may not. Somebody who came from two computers, or with a token too, has two sign-ins: what they left running goes on as long as one of them
+holds. While the platform cannot be reached it goes on, and is asked about again.
 
 **Keys.** The program makes a key on your computer, which never leaves it, and names it each time it asks for a connection. The workspace takes it for this one connection only, within two
 minutes. So there is no list of keys to look after, and a key that somebody took from your computer opens nothing without your sign-in. With `--identity ~/.ssh/id_ed25519` the program uses a key of yours,
@@ -152,6 +157,7 @@ People can copy files to their computer this way, as they can with Git and the a
 | "Nothing listens on port …" | the program in the workspace is not started yet, or listens on another port |
 | "was stopped, and a program that connects again by itself does not start it" | start the workspace in the app or with `nexgile cloud ssh`, then let the editor connect again |
 | The port is taken here | `nexgile cloud forward 15432:5432` |
+| "fork: retry: Resource temporarily unavailable" | your shells use all the processes that you may have there ([Limits](#limits)). End all your connections to it: the shells then end within half a minute, and the next one begins anew |
 | VS Code fetches its part for minutes, or fails | its hosts are not on the network list: see [In your editor](#in-your-editor) |
 | More | `ssh -v shop-demo.nexgile` shows each step |
 
@@ -159,4 +165,6 @@ People can copy files to their computer this way, as they can with Git and the a
 
 - Ports of TCP only, and only from the workspace to your computer. `ssh -R` and a graphical screen (`ssh -X`) are off; a [browser with a screen](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/cloud/screen.md) is in the app.
 - 48 connections of one person to one workspace at the same time, and 16 people with shells in one workspace.
+- One person's shells can have all the processes that [the workspace allows](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/cloud/workspaces-and-runners.md) but 256, and never less than half of them. So a program that starts
+  itself again and again stops its own person and nobody else. When nobody is connected and nine tenths of them are used, these shells end, because nobody could come in to stop it.
 - A thread that works on [a machine of its own](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/cloud/workspaces-and-runners.md) is not reached this way; its workspace is.

@@ -173,10 +173,21 @@ export class Dynamics implements App {
     return what
   }
 
+  private async numberOf(signal: AbortSignal): Promise<string> {
+    const { UserId: id } = (await this.client.get(`${DATA}/WhoAmI`, signal, HEADERS)).body as { UserId?: unknown }
+    if (typeof id !== 'string' || !GUID.test(id)) throw refused('bad_answer', 'Dynamics 365 does not say who this account is.')
+    return id
+  }
+
+  /** https://learn.microsoft.com/power-apps/developer/data-platform/reference/entities/systemuser */
+  async whoAmI(signal: AbortSignal): Promise<string | null> {
+    const { domainname: name } = ((await this.client.get(`${DATA}/systemusers(${await this.numberOf(signal)})?$select=domainname`, signal, HEADERS)).body ?? {}) as { domainname?: unknown }
+    return typeof name === 'string' ? name : null
+  }
+
   private rights(signal: AbortSignal): Promise<Rights> {
     return this.once('dynamics rights', async () => {
-      const { UserId: id } = (await this.client.get(`${DATA}/WhoAmI`, signal, HEADERS)).body as { UserId?: unknown }
-      if (typeof id !== 'string' || !GUID.test(id)) throw refused('bad_answer', 'Dynamics 365 does not say who this account is.')
+      const id = await this.numberOf(signal)
       const ask = async (name: string): Promise<Row[] | null> => {
         try {
           const answer = Object.values((await this.client.get(`${DATA}/systemusers(${id})/Microsoft.Dynamics.CRM.${name}()`, signal, HEADERS)).body as Row).find((one) => Array.isArray(one))

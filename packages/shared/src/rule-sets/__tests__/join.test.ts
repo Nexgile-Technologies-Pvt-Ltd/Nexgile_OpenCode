@@ -37,6 +37,8 @@ function anyRules({ next, pick, some }: ReturnType<typeof random>): HeldRules {
     network: maybe(() => some(HOST_PATTERNS, 5)),
     sources: maybe(() => some(SERVER_PATTERNS, 4)),
     skills: maybe(() => some(NAME_PATTERNS, 3)),
+    plugins: maybe(() => some(NAME_PATTERNS, 3)),
+    givenPlugins: maybe(() => some(['review', 'house-style'])),
     secrets: maybe(() => some(NAME_PATTERNS, 3)),
     threadsAtOnce: maybe(() => Math.floor(next() * 6)),
     threadsADay: maybe(() => Math.floor(next() * 60)),
@@ -62,6 +64,9 @@ function allows(rules: HeldRules): Record<string, boolean> {
     ...of('network', HOSTS, (host) => letsHost(rules.network, host)),
     ...of('sources', SERVERS, (server) => isMcpServerAllowed({ allowedMcpServers: rules.sources }, server), (server) => server.slug),
     ...of('skills', NAMES, (name) => listed(rules.skills, name)),
+    ...of('plugins', NAMES, (name) => listed(rules.plugins, name)),
+    // A plugin that is always there is something more that holds
+    ...of('work without the plugin', ['review', 'house-style'], (name) => !rules.givenPlugins?.includes(name)),
     ...of('secrets', NAMES, (name) => listed(rules.secrets, name)),
     ...of('threadsAtOnce', [1, 2, 3, 4, 5, 6], (n) => n <= (rules.threadsAtOnce ?? 1_000)),
     ...of('threadsADay', [1, 10, 30, 50, 60], (n) => n <= (rules.threadsADay ?? 1_000)),

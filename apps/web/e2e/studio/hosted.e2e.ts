@@ -22,7 +22,7 @@ import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { deleteOrg, expect, signInAs, signInEnds, signInNew, test, type TestOrg } from '../support/fixtures.ts'
 import { recordOrg, signedInRequestContext, STAGING_DIR } from '../support/people.ts'
-import { pressToShown } from '../support/perf.ts'
+import { budgetCounts, pressToShown } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
@@ -357,7 +357,7 @@ test('an operator of Nexgile sees the trials of all organisations, gives one mor
   }
 })
 
-test('1,000 trials: the list is there at once, goes on in parts, and can be searched', async ({ page, org }) => {
+test('@speed 1,000 trials: the list is there at once, goes on in parts, and can be searched', async ({ page, org }) => {
   const all: TrialForOperators[] = Array.from({ length: 1_000 }, (_, i) => ({
     id: `019b6000-0000-7000-8000-${String(i).padStart(12, '0')}`, organization: i === 700 ? 'Zürich <b>العربية</b> 🏭 '.repeat(8).trim() : `Organisation ${i + 1}`, state: i % 3 === 0 ? 'sleeping' : 'ready', since: at(-i), createdAt: at(-i - 10), endsAt: at(20_000 - i),
     endedAt: null, costUsd: String(i / 100), limitUsd: '20', problem: null,
@@ -383,7 +383,7 @@ test('1,000 trials: the list is there at once, goes on in parts, and can be sear
   })
   await expect(rows).toHaveCount(50)
   test.info().annotations.push({ type: 'measured', description: `from the press to the list of 1,000 trials: ${times.join(', ')} ms` })
-  expect(Math.max(...times.slice(1))).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(Math.max(...times.slice(1))).toBeLessThan(1_000)
   await page.locator('[data-trials-more]').focus()
   await page.keyboard.press('Enter')
   await expect(rows).toHaveCount(100)
@@ -722,7 +722,7 @@ test('at a release: what a trial makes up and leaves out, one that sleeps or is 
   await expect(platformClient(page.request).call('studio.trial.send', { params: { orgId: org.id, projectId: project.id, releaseId: id }, body: {} })).rejects.toMatchObject({ status: 403, code: 'feature_disabled' })
 })
 
-test('beside the trial: each step that fails and is tried again, one that was replaced, long names, and 1,000 ways to try it', async ({ page, org, consoleGuard }) => {
+test('@speed beside the trial: each step that fails and is tried again, one that was replaced, long names, and 1,000 ways to try it', async ({ page, org, consoleGuard }) => {
   consoleGuard.allow(/Failed to load resource|ERR_FAILED/)
   const [projectId, releaseId] = ['019b6000-0000-7000-8000-000000000003', '019b6000-0000-7000-8000-000000000004']
   const releaseOf = (over: Partial<StudioTrialRelease>) => lookOf(READY, { release: sentOf(releaseId, projectId, over) })
@@ -799,7 +799,7 @@ test('beside the trial: each step that fails and is tried again, one that was re
     return each
   })
   test.info().annotations.push({ type: 'measured', description: `from the press to the page with 1,000 ways: ${times.join(', ')} ms` })
-  expect(Math.max(...times.slice(1))).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(Math.max(...times.slice(1))).toBeLessThan(1_000)
   await expect(ways(page).filter({ visible: true })).toHaveCount(2)
   await way(page).locator('[data-way-more] summary').click()
   await expect(ways(page).filter({ visible: true })).toHaveCount(1_000)

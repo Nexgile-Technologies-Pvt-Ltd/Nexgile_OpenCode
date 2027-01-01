@@ -83,7 +83,7 @@ export class Service {
   person(more: Partial<EditStoreDeps> & { keeper?: Keeper } = {}) {
     const { keeper = new Keeper(), ...deps } = more
     const waits: number[] = []
-    const code = new CodeStore({ client: this.client, orgId: IDS.acme, projectId: IDS.created, keeper, now: () => 7 }, this.newest)
+    const code = new CodeStore({ client: this.client, orgId: IDS.acme, projectId: IDS.created, keeper, now: () => 7, savesByItself: true }, this.newest)
     let told = 0
     const store = new EditStore({ code, onSaved: () => { told++ }, wait: async (ms) => { waits.push(ms) }, ...deps })
     void store.open()

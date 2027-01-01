@@ -78,6 +78,8 @@ export const FLAG_KEYS = [
   'cloud.rule_sets',
   // CTL-13: what people write, files and results are checked before they go to a model
   'cloud.message_rules',
+  // CTL-14: which plugins an organisation allows, and the ones that it gives out
+  'cloud.plugin_rules',
   // CLI-10: the settings of an organisation through the API
   'cloud.settings_api',
   // EVR-5: the app in other languages
@@ -122,8 +124,12 @@ export const FLAG_KEYS = [
   'cloud.memory_tidy',
   // WIS-6: what a chat cost, what went well, and what to do better next time
   'cloud.look_back',
+  // PRQ-10: a large change as a stack of pull requests, each on the branch of the one before
+  'cloud.stacked_prs',
   // CTL-4: the addresses from which an organisation is reached
   'cloud.ip_list',
+  // CTL-9: the data of an organisation under a key in its own cloud account
+  'cloud.customer_keys',
   'specs.enabled',
   'specs.coediting',
   'specs.mcp',
@@ -380,6 +386,12 @@ export const FLAG_KEYS = [
 ] as const
 
 export type FlagKey = (typeof FLAG_KEYS)[number]
+
+/**
+ * The parts of Cowork that name groups of people: budgets, own roles, sets of rules and chats that are shared (CTL-15). The groups came with Studio; with one of
+ * these on they are there without it too, on the page Groups under Settings.
+ */
+export const GROUP_FLAGS = ['cloud.person_budgets', 'cloud.own_roles', 'cloud.rule_sets', 'cloud.shared_chats'] as const satisfies readonly FlagKey[]
 
 /** The groups of new parts of Studio that have a switch of their own, by the letters of their epic: `cnx` for `studio.gaps.cnx`. */
 export type StudioGapsGroup = FlagKey extends infer Key ? (Key extends `studio.gaps.${infer Group}` ? Group : never) : never

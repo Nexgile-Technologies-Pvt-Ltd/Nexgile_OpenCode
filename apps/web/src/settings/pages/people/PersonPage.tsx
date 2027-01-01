@@ -1,6 +1,5 @@
 /** One person of the organisation, for Owners and Admins (SEE-5): what the list says about them, and the same numbers month by month, with their projects and agents. */
 import type { ReactNode } from 'react'
-import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import type { OrgRole, PeopleColumn, PersonMonth } from '@nexgile/platform-client'
 import { formatDate, formatDay, formatMonth, formatNumber } from '../../../format'
@@ -8,6 +7,7 @@ import { PROJECT_BACK } from '../../../pages/page-headings'
 import { Notice, SecondaryButton } from '../../../pages/page-parts'
 import { statusOf } from '../../../shell/errors'
 import { useProductFlags } from '../../../shell/flags'
+import { useOwnTranslation } from '../../../shell/own-installation'
 import { ShellLink } from '../../../shell/ShellLink'
 import { studioAgentPath, studioProjectPath } from '../../../studio/paths'
 import { ProblemNotice } from '../../components/ProblemNotice'
@@ -23,7 +23,7 @@ const COLUMNS = [
 const CARD = 'flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-raised p-4 shadow-lift-1'
 
 export function PersonPage({ orgId, orgSlug, userId, back, roleLabel }: { orgId: string; orgSlug: string; userId: string; back: string; roleLabel(role: OrgRole): string }) {
-  const { t } = useTranslation()
+  const { t } = useOwnTranslation()
   const { state, reload } = usePerson(orgId, userId)
   const { studioOn } = useProductFlags(orgId)
   const isGone = state.status === 'error' && statusOf(state.error) === 404

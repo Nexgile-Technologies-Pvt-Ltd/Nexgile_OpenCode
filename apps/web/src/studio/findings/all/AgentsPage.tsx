@@ -3,13 +3,14 @@
  * first, how judges marked its runs, and when its work is looked at. Under it stand the finding that is the worst, who is told of findings, and what became of
  * those of the last months. The filters stand in the address. Opening an agent shows its findings.
  */
-import { lazy, Suspense, useCallback, useId, useMemo, useState } from 'react'
+import { Suspense, useCallback, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Eye, FileChartColumn, ListFilter, Search, ShieldCheck } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import {
   memberAllows, ownerKey, STUDIO_FINDING_KINDS, STUDIO_FINDINGS_ONLY, STUDIO_SEVERITIES, type StudioAgentOfFindings, type StudioFindingKind, type StudioFindingsAgents, type StudioFindingsOnly, type StudioSeverity,
 } from '@nexgile/platform-client'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { browserTimeZone, formatNumber } from '../../../format'
 import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../../pages/page-headings'
 import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../../pages/page-parts'
@@ -45,7 +46,7 @@ import { useReport, useReportFile, type FindingsClient } from './use-report'
 import { keyOfAgent, ONLY_WORDS } from './words'
 import { WorstCard } from './WorstCard'
 
-const ManyDialog = lazy(() => import('./ManyDialog'))
+const ManyDialog = lazyPart(() => import('./ManyDialog'))
 
 const REFRESH_MS = 60_000
 const MONTHS = 6

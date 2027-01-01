@@ -46,10 +46,10 @@ export function readingWay(ways: readonly SourceWay[], asker: Pick<Asker, 'manag
 }
 
 /** Of a table of which each person sees only their own rows (ACR-5), only who looks after the databases hears how many there are. */
-const ofCowork = (row: TableRow, { manages }: Asker): SourceTable => ({
+export const ofCowork = (row: TableRow, { manages }: Asker): SourceTable => ({
   schema: row.schema, name: row.name, kind: row.kind, about: row.about, rows: manages || row.state !== 'own_rows' ? row.rows : null, columns: row.columns.map(({ name, type, about }) => ({ name, type, about, shown: row.hidden[name] ?? 'all' })), primaryKey: row.primaryKey, references: row.references, state: row.state,
 })
-const ofRuntime = (row: ToldTable): SourceTable => ({ ...row, columns: row.columns.map(({ name, type, about }) => ({ name, type, about, shown: 'all' })), state: 'seen' })
+export const ofRuntime = (row: ToldTable): SourceTable => ({ ...row, columns: row.columns.map(({ name, type, about }) => ({ name, type, about, shown: 'all' })), state: 'seen' })
 /** Without the ends that this person may not see. */
 const without = (table: SourceTable, isSeen: (name: TableName) => boolean): SourceTable => ({ ...table, references: table.references && table.references.filter(({ to }) => isSeen(to)) })
 

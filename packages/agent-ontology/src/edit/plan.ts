@@ -1,6 +1,5 @@
 /** What becomes of the other entries when somebody joins, splits or takes out (GRF-2). It is shown before the step is taken, and each line can be decided otherwise. */
-import type { FileKind } from '../kinds.ts'
-import { type Change, keyOf, type MapText, type MapTexts, titleOf } from './types.ts'
+import { type Change, keyOf, type MapKind, type MapText, type MapTexts, titleOf } from './types.ts'
 
 /**
  * `stays`: it says what it said. `follows`: it means the other thing from now on. `keeps`: it goes on counting what it counted, by another name. `out`: it goes out too.
@@ -13,6 +12,10 @@ export type Why =
   | 'between' | 'twice'
   /** A number: it counts all of the thing, another part says which ones there are, two parts have the field and nobody decided, another part has it, no part has it, nobody has read the fields. */
   | 'counts_all' | 'other_leader' | 'two_values' | 'other_part' | 'no_field' | 'not_known'
+  /** A number that is made of another number, which gives something else. */
+  | 'other_number'
+  /** A lookup: the part that leads lies in a source now that it does not ask. */
+  | 'not_asked'
   /** It cannot be without the entry that goes. */
   | 'needs_it'
   /** It loses what it named, and goes on without it: a word, a lookup, a thing with other parts. */
@@ -22,7 +25,7 @@ export type Why =
 
 export interface Effect {
   key: string
-  kind: FileKind
+  kind: MapKind
   title: string
   becomes: Becomes
   choice: Choice
@@ -32,6 +35,9 @@ export interface Effect {
 }
 export type Choices = Readonly<Record<string, Choice>>
 export interface Plan extends Change { effects: readonly Effect[] }
+
+/** The worst of them is said of an entry that a step meets in two ways, such as a number over a thing with another one in its formula. */
+const WORSE: readonly Becomes[] = ['same', 'follows', 'unused', 'changes', 'out']
 
 /** The steps of a plan come together here: who says what at the end, and who goes. */
 export class Draft {
@@ -52,7 +58,14 @@ export class Draft {
   }
   say(text: MapText, effect: Pick<Effect, 'becomes' | 'choice' | 'why'> & { choices?: readonly Choice[] }): void {
     const { why, choices = [effect.choice], ...rest } = effect
-    this.effects.push({ key: keyOf(text), kind: text.kind, title: titleOf(text), ...rest, choices, ...(why && { why }) })
+    const key = keyOf(text)
+    const said: Effect = { key, kind: text.kind, title: titleOf(text), ...rest, choices, ...(why && { why }) }
+    const at = this.effects.findIndex((one) => one.key === key)
+    if (at === -1) { this.effects.push(said); return }
+    const before = this.effects[at]!
+    const worst = WORSE.indexOf(said.becomes) >= WORSE.indexOf(before.becomes) ? said : before
+    this.effects[at] = { ...worst, choices: said.becomes !== 'out' && choices.length < before.choices.length ? before.choices : choices }
   }
+  effectOf(key: string): Effect | undefined { return this.effects.find((one) => one.key === key) }
   plan(): Plan { return { put: [...this.#put.values()], out: [...this.#out], effects: this.effects } }
 }

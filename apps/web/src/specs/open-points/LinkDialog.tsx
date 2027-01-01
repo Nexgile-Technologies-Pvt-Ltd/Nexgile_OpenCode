@@ -13,7 +13,9 @@ import { documentsApart } from '../by-name'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { DOCUMENT_KIND_KEYS } from '../items/context-model'
 import { placeName, shortened } from '../sources/model'
+import { isNotTheirs, notRead } from '../components/choices'
 import { SpecsProblemNotice } from '../components/parts'
+import type { SpecsProblem } from '../specs-errors'
 import { pointProblem, type PointProblem } from './model'
 import { FIELD, type Place } from './parts'
 
@@ -44,6 +46,8 @@ export function LinkDialog({ client, at, projectId, point, specs, onClose, onLin
   const { t } = useTranslation()
   const id = useId()
   const [documents, setDocuments] = useState<readonly ProjectDocumentSummary[]>([])
+  const [unread, setUnread] = useState<SpecsProblem | null>(null)
+  const [round, setRound] = useState(0)
   const [target, setTarget] = useState('')
   const [documentId, setDocumentId] = useState('')
   const [anchor, setAnchor] = useState('')
@@ -54,14 +58,17 @@ export function LinkDialog({ client, at, projectId, point, specs, onClose, onLin
 
   useEffect(() => {
     let live = true
-    // a list that cannot be read leaves out its documents; the specs are there all the same
+    setUnread(null)
+    // a list that cannot be read leaves out its documents, which is said; the specs are there all the same
     void Promise.allSettled(DOCUMENT_KINDS.map((kind) => client.call('specs.projectDocs.list', { params: { orgId: at.orgId, projectId }, query: kind ? { kind } : {} }))).then((lists) => {
-      if (live) setDocuments(lists.flatMap((l) => (l.status === 'fulfilled' ? l.value.items : [])))
+      if (!live) return
+      setDocuments(lists.flatMap((l) => (l.status === 'fulfilled' ? l.value.items : [])))
+      setUnread(lists.flatMap((l) => (l.status === 'rejected' ? [notRead('documents', l.reason)] : [])).find((one) => !isNotTheirs(one)) ?? null)
     })
     return () => {
       live = false
     }
-  }, [at.orgId, client, projectId])
+  }, [at.orgId, client, projectId, round])
 
   const spec = target.startsWith('spec:') ? specs.find((s) => s.id === target.slice(5)) : undefined
   const chosen = target.startsWith('document:') ? target.slice(9) : documentId
@@ -130,6 +137,7 @@ export function LinkDialog({ client, at, projectId, point, specs, onClose, onLin
             {documents.length > 0 && <optgroup label={t('specs.openPoints.link.documents')}>{Array.from(documentsApart(documents), ([key, title]) => <option key={key} value={`document:${key}`}>{title}</option>)}</optgroup>}
           </select>
           {fault && <p id={`${id}-fault`} role="alert" className="text-label-sm text-destructive">{fault}</p>}
+          <SpecsProblemNotice problem={unread} onRetry={() => setRound((n) => n + 1)} />
         </div>
         {spec && (
           <div className="flex min-w-0 flex-col gap-1">

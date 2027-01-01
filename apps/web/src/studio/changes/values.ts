@@ -480,6 +480,16 @@ export const known: Phrase = (value, say) => {
   const said = { is: number(is, say), from: day(from, say), to: day(to, say) }
   return has(only) ? say.t('studio.changes.value.knownWhere', { ...said, condition: rowsCondition(only, say) }) : say.t('studio.changes.value.known', said)
 }
+/** The table of rates that a number names, and by which day a rate counts. */
+export const ratesOfNumber: Phrase = (value, say) => {
+  const { object, day: by } = fieldsOf(value)
+  return has(by) ? say.t('studio.changes.value.ratesOfNumberByDay', { object: raw(object), day: raw(by) }) : say.t('studio.changes.value.ratesOfNumber', { object: raw(object) })
+}
+export const ratesOfObject: Phrase = (value, say) => {
+  const { currency, since, rate, into, where: only } = fieldsOf(value)
+  const said = { currency: raw(currency), since: raw(since), rate: raw(rate), into: raw(into) }
+  return has(only) ? say.t('studio.changes.value.ratesOfObjectWhere', { ...said, condition: rowsCondition(only, say) }) : say.t('studio.changes.value.ratesOfObject', said)
+}
 export const row: Phrase = (value, say) => {
   const { when, then } = fieldsOf(value)
   const fits = Object.entries(fieldsOf(when)).map(([name, one]) => say.t('studio.changes.value.cell', { field: name, value: cell(one, say) }))

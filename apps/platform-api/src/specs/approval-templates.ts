@@ -153,7 +153,8 @@ export async function deleteApprovalTemplate(tx: OrgTx, ctx: SpecsContext, actor
   const gone = await tx.named('specs.approval_templates.delete')`delete from approval_policy_templates where id = ${templateId} and org_id = ${tx.orgId} returning id`
   if (gone.length === 0) throw new ApiError('not_found')
   const projects = await tx.named('specs.approval_templates.forget')`
-    update spec_projects set settings = settings - 'approvalTemplateId' where org_id = ${tx.orgId} and settings ->> 'approvalTemplateId' = ${templateId} returning id`
+    with chose as (select id from spec_projects where org_id = ${tx.orgId} and settings ->> 'approvalTemplateId' = ${templateId} order by id for no key update)
+    update spec_projects p set settings = p.settings - 'approvalTemplateId' from chose where p.org_id = ${tx.orgId} and p.id = chose.id returning p.id`
   await audit(tx, ctx, actor, { action: 'specs.approval_template.deleted', templateId, projects: projects.length })
 }
 
@@ -161,7 +162,7 @@ export async function deleteApprovalTemplate(tx: OrgTx, ctx: SpecsContext, actor
 export async function forgetPersonInTemplates(tx: OrgTx, userId: string): Promise<void> {
   const rows = await tx.named('specs.approval_templates.naming')<{ id: string; policy: ApprovalPolicy; steps: unknown }>`
     select id, policy, steps from approval_policy_templates
-    where org_id = ${tx.orgId} and (strpos(policy::text, ${userId}) > 0 or strpos(steps::text, ${userId}) > 0) for no key update`
+    where org_id = ${tx.orgId} and (strpos(policy::text, ${userId}) > 0 or strpos(steps::text, ${userId}) > 0) order by id for no key update`
   for (const row of rows) {
     const policy = { ...row.policy, approvers: row.policy.approvers.filter((id) => id !== userId) }
     await tx.named('specs.approval_templates.forget_person')`
@@ -180,15 +181,14 @@ async function chosenTemplate(tx: OrgTx, projectId: string): Promise<TemplateRow
 
 export async function putApprovalDefault(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, templateId: string | null): Promise<{ templateId: string | null }> {
   requirePerson(actor)
+  // Held until this commits, so that it is not deleted in between. Before the project, as whoever deletes it has the template and then asks for the
+  // projects that chose it: else the two would wait for each other.
+  const there = templateId === null ? [] : await tx.named('specs.approval_templates.share')`select 1 from approval_policy_templates where id = ${templateId} and org_id = ${tx.orgId} for key share`
   const rows = await tx.named('specs.approval_default.lock')<{ id: string | null }>`
     select settings ->> 'approvalTemplateId' as id from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null for no key update`
   const project = rows[0]
   if (!project) throw new ApiError('not_found')
-  if (templateId !== null) {
-    // held until this commits, so that it is not deleted in between
-    const there = await tx.named('specs.approval_templates.share')`select 1 from approval_policy_templates where id = ${templateId} and org_id = ${tx.orgId} for key share`
-    if (there.length === 0) throw new ApiError('validation_failed', 'This approval template is not there any more.', { details: [{ path: 'templateId', message: 'names no approval template of this organisation' }] })
-  }
+  if (templateId !== null && there.length === 0) throw new ApiError('validation_failed', 'This approval template is not there any more.', { details: [{ path: 'templateId', message: 'names no approval template of this organisation' }] })
   if ((project.id ?? null) === templateId) return { templateId }
   await tx.named('specs.approval_default.set')`
     update spec_projects set settings = case when ${templateId}::text is null then settings - 'approvalTemplateId' else jsonb_set(settings, '{approvalTemplateId}', to_jsonb(${templateId}::text)) end,

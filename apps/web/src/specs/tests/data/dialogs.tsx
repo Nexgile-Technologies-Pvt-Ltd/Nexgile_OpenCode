@@ -13,6 +13,7 @@ import { SpecsProblemNotice } from '../../components/parts'
 import { BothChanged } from '../../components/SavedMeanwhile'
 import { SPECS_AREA, SPECS_FIELD } from '../../components/specs-styles'
 import { useLiveForm } from '../../edit-version'
+import { sendUnlessSo } from '../../hooks/already-so'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { useSendOf } from '../../hooks/use-send'
 import { useUnsaved } from '../../hooks/useUnsaved'
@@ -282,7 +283,9 @@ export function EditSetDialog({ set, params, client, mayChangeReal, onClose, onS
       ...(usedBy === set.usedBy ? {} : { usedBy }),
       ...(until === (set.keepUntil ?? '') ? {} : { keepUntil: until || null }),
     }
-    void send(async () => onSaved(await client.call('specs.testData.update', { params: { ...params, setId: set.id }, body })))
+    const { version: _seen, ...asked } = body
+    const at = { ...params, setId: set.id }
+    void send(async () => onSaved(await sendUnlessSo(asked, () => client.call('specs.testData.update', { params: at, body }), () => client.call('specs.testData.get', { params: at }))))
   }
   return (
     <SettingsDialog

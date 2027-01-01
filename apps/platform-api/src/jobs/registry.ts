@@ -78,6 +78,11 @@ export interface JobKindDefinition {
   maxAttempts?: number
   /** Absent: the kind takes any free place of the worker. */
   places?: JobPlaces
+  /**
+   * CTL-9: this work is done also for an organisation that took its own key away, because it reads nothing of it: it stops a machine, or deletes. All
+   * other work of such an organisation waits until the key is back.
+   */
+  evenLocked?: true
 }
 
 export class JobRegistry {

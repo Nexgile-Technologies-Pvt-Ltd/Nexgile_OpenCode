@@ -394,6 +394,20 @@ linux('Linux sandbox (bubblewrap)', () => {
     await sandbox.dispose()
   })
 
+  it('runs a script of a plugin that the organisation gives out, and lets nobody change it (CTL-14)', async () => {
+    const plugins = join(home, '.nexgile', 'org-plugins')
+    const script = join(plugins, 'org-1', 'abc', 'depot', 'run.sh')
+    mkdirSync(join(script, '..'), { recursive: true })
+    writeFileSync(script, 'echo ran-plugin')
+    settings = normalizeSandboxSettings({ enabled: true, network: 'open' })
+    const sandbox = sandboxFor('org-plugins')
+    const { out } = await sh(sandbox, `sh ${script}; echo x >> ${script} 2>&1 || true; rm -rf ${plugins}/org-1 2>&1 || true; mkdir ${plugins}/org-2 2>&1 || true`)
+    expect(out).toContain('ran-plugin')
+    expect(out.match(/Read-only file system/g)?.length).toBeGreaterThanOrEqual(3)
+    expect([readFileSync(script, 'utf8'), existsSync(join(plugins, 'org-2')), sandbox.pathPolicy(cwd).readable, sandbox.pathPolicy(cwd).writable.includes(plugins)]).toEqual(['echo ran-plugin', false, [plugins], false])
+    await sandbox.dispose()
+  })
+
   it('runs a command under the process cap it was given (RUN-16), and under none without one', async () => {
     settings = normalizeSandboxSettings({ enabled: true, network: 'open' })
     if (!PRLIMIT_PATHS.some(path => existsSync(path))) return

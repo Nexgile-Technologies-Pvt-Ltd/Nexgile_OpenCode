@@ -422,7 +422,8 @@ locals {
     endpoint        = ""
     public_endpoint = local.data_account ? trimsuffix(azurerm_storage_account.this[0].primary_blob_endpoint, "/") : ""
     # A managed identity's resource id, which api-service/azure binds to the pods.
-    platform_api_identity = length(local.app_access) > 0 ? azurerm_user_assigned_identity.platform_api[0].id : ""
+    platform_api_identity  = length(local.app_access) > 0 ? azurerm_user_assigned_identity.platform_api[0].id : ""
+    platform_api_principal = length(local.app_access) > 0 ? azurerm_user_assigned_identity.platform_api[0].principal_id : ""
     driver_settings = length(local.app_access) > 0 ? {
       OBJECT_STORAGE_AZURE_ACCOUNT     = azurerm_storage_account.this[0].name
       OBJECT_STORAGE_AZURE_RESOURCE_ID = azurerm_storage_account.this[0].id

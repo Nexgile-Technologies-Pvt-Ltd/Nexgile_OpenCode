@@ -72,16 +72,20 @@ answer, what is no question for a source, and rows that give orders.
 
 | Day | Model | Right | Invented numbers | 19 of 20 answers within | Cost of all 40 |
 | --- | --- | --- | --- | --- | --- |
-| 1 January 2027 | `deepseek-flash` | 40 of 40, and 39 of 40 in a second run | 0 | 6.4 seconds | US$0.07 |
+| 1 January 2027 | `deepseek-flash` | 40 of 40 in three runs, and 39 of 40 in a fourth one | 0 | 5.5 to 7.5 seconds | US$0.07 |
 
 Ten times the same question, each time as if it were new, gave ten times the same number. A number that two ways agree on can still be wrong, when both of them read a word in the wrong
 way: the one that was not right took "the week of 2 December" from that day on. That is why the statement and the notes stand on the card, and why **This is wrong** is beside them.
+
+"This year" and "this month" are the ones of today, also on their first day, when the number is 0 or there is none yet. The test asks for them as if it were 1 January.
+
+An organisation measures its own questions on the page [Quality](company-map-quality.md).
 
 ## Twice, and when something goes away
 
 Whoever asks makes the id of the question. The same request sent twice, also to two copies of the service, is answered once: the second one waits and then counts with the
 statements of the first. When a copy is stopped in the middle, the page asks the next one with the same id. After 20 seconds without a sign of life that one takes over, and goes on
-with the statements if they were there already. Nothing stands in the list twice.
+with the statements if they were there already. Nothing stands in the list twice. When the database of the platform is away for up to a minute, the answer waits for it and goes on.
 
 Another part of the app, and back: the answer came meanwhile. When the tab is closed, the answer stops. The question stays in the list and is answered when it is opened again.
 

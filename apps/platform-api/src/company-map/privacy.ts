@@ -1,5 +1,5 @@
 /**
- * The company map in exports (CMP-1). An organisation gets the whole of it: every entry as it is written, every text that counted and in which versions, which place works with it, and what was decided by whom. A
+ * The company map in exports (CMP-1). An organisation gets the whole of it: every entry as it is written, every text that counted and in which versions, which place works with it, what was decided by whom, and what changed in a source for it. A
  * person gets what they decided themselves, in `company-map-decisions.json`, by the id of the entry: its name can be one that they may not see any more.
  *
  * What is worked out of the texts for the lists (words, names, which sources somebody has to be allowed to ask) is in no export. Nothing of a source is in the map, and so nothing in here.
@@ -59,6 +59,15 @@ export const COMPANY_MAP_FILES: Record<string, TableFile> = {
     page: (tx, after, limit) => tx.named('privacy.export_t_company_map_decisions')<Row>`
       select id, org_id, kind, entry_id, decision, digest, digest_after, revision, person_id, decided_at, note, version
       from company_map_decisions where org_id = ${tx.orgId} and (${at(after, 'id')}::uuid is null or id > ${at(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  // CMP-8: of an entry that is right there is nothing to tell but when somebody looked
+  company_map_watched: {
+    columns: COLUMNS.company_map_watched,
+    page: (tx, after, limit) => tx.named('privacy.export_t_company_map_watched')<Row>`
+      select org_id, kind, entry_id, source, digest, right_at, state, until, found_at, changes, answers
+      from company_map_watched where org_id = ${tx.orgId}
+        and (${at(after, 'kind')}::text is null or (kind, entry_id, source) > (${at(after, 'kind')}::text, ${at(after, 'entry_id')}::text collate "C", ${at(after, 'source')}::text))
+      order by kind, entry_id, source limit ${limit}`,
   },
 }
 

@@ -152,6 +152,13 @@ function compareDays(a: string | null, b: string | null): number {
   return (yearA === yearB && monthA === dayB && dayA === monthB) || lettersApart(a, b, 1) === 1 ? BORN.almost : BORN.other
 }
 
+/** `c4971` and `4971` are one number: somebody left the letters in front out. */
+const isWithout = (short: string, long: string): boolean => long.length > short.length && long.endsWith(short) && /^\d+$/.test(short) && /^[a-z]+$/.test(long.slice(0, -short.length))
+function compareNumbers(a: string | null, b: string | null): number {
+  if (a === null || b === null) return NUMBER.none
+  return a === b || isWithout(a, b) || isWithout(b, a) ? NUMBER.same : NUMBER.other
+}
+
 const levels: number[] = []
 /** How two records came out, as one number (`fields.ts`). */
 export function compare(a: CleanRecord, b: CleanRecord, counts: Counts): number {
@@ -162,6 +169,6 @@ export function compare(a: CleanRecord, b: CleanRecord, counts: Counts): number 
   levels[3] = comparePhones(a.phones, b.phones, counts)
   levels[4] = compareMails(a.mails, b.mails, counts)
   levels[5] = compareDays(a.born, b.born)
-  levels[6] = a.number === null || b.number === null ? NUMBER.none : a.number === b.number ? NUMBER.same : NUMBER.other
+  levels[6] = compareNumbers(a.number, b.number)
   return patternOf(levels, Math.min(MOST_BITS, name?.bits ?? 0))
 }

@@ -10,7 +10,7 @@ import { KNOWLEDGE_SPEAKER_NAME_MAX_CHARS, KNOWLEDGE_SPEAKERS_MAX, type Knowledg
 import { ApiError } from '../../http/errors.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { speakerName, speakersIn, withSpeakerNames } from '@nexgile/file-readers/transcript-text'
-import { checkLimits, fileJson, insertVersion, nextVersion, recordAdded, requireFile, usageOf, versionObject, lockKnowledge, type FileRow, type KnowledgeActor, type KnowledgeContext } from '../files.ts'
+import { checkLimits, fileJson, insertVersion, lockKnowledgeOf, nextVersion, recordAdded, requireFile, usageOf, versionObject, type FileRow, type KnowledgeActor, type KnowledgeContext } from '../files.ts'
 import { hideInText } from '../hide-secrets.ts'
 import { readAll } from '../ingest.ts'
 import { ownerRefOf } from '../object-ref.ts'
@@ -94,7 +94,7 @@ export async function nameSpeakers(db: Pick<Db, 'withOrg'>, ctx: KnowledgeContex
   try {
     await objects.putServerPart(ref, 1, bytes, bytes.byteLength)
     await objects.finishServerUpload(
-      { ...ref, partCount: 1, sizeBytes: bytes.byteLength, sha256, fileName: `${before.file.name.replace(/\.[a-z0-9]{2,4}$/i, '')}.md`, contentType: 'text/markdown', createdBy: actor.userId, ownerRef: ownerRefOf(fileId), files, lock: lockKnowledge },
+      { ...ref, partCount: 1, sizeBytes: bytes.byteLength, sha256, fileName: `${before.file.name.replace(/\.[a-z0-9]{2,4}$/i, '')}.md`, contentType: 'text/markdown', createdBy: actor.userId, ownerRef: ownerRefOf(fileId), files, lock: lockKnowledgeOf(fileId) },
       async (tx, object) => {
         const { file, objectId } = await transcriptOf(tx, fileId, { lock: true, version: body.version })
         if (objectId !== before.objectId) throw changed()

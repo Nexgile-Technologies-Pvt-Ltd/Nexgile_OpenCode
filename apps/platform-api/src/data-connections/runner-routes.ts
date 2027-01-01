@@ -15,8 +15,9 @@
  *
  * The question ends when the runner goes away. The log has ids and numbers, never a statement, a name or a row.
  */
+import { wordsOf } from '@nexgile/agent-ontology/sayings'
 import type { OrgTx } from '@nexgile/db'
-import { DATA_LIMITS, DATA_NOTE_LIMITS, type DataNoteAbout, type DataReason, type DataTableName, type ROUTES } from '@nexgile/platform-client'
+import { DATA_LIMITS, DATA_NOTE_LIMITS, type DataNoteAbout, type DataReason, type DataState, type DataTableName, type ROUTES } from '@nexgile/platform-client'
 import { DATA_LINES_TYPE, DATA_WAIT_MS, RUNNER_DATA_LIMITS, type RunnerData, type RunnerDataLine, type RunnerDataNote, type RunnerDataProposed } from '@nexgile/platform-client/internal'
 import { standingIn } from '../authz/own-roles.ts'
 import { memberAllows } from '../authz/policy.ts'
@@ -27,8 +28,8 @@ import type { Logger } from '../observability/logger.ts'
 import { runnerPrincipal, runnerRoute } from '../modules/runners/control-handlers.ts'
 import { personAt } from '../relay/systems/store.ts'
 import { ask, estimate } from './ask.ts'
-import { type DataEnv, dataEnv } from './env.ts'
-import { countNotes, fits, insertNote, type KeptNote, keptNotes, notesFor, sameNote, wordsOf } from './notes.ts'
+import { type DataEnv, dataEnv, isThere } from './env.ts'
+import { countNotes, fits, insertNote, type KeptNote, keptNotes, notesFor, sameNote } from './notes.ts'
 import { isHeardOutside } from './rows-of-person.ts'
 import { costOf, ofTheDay } from './steps.ts'
 import * as store from './store.ts'
@@ -37,8 +38,10 @@ import { stateOf } from './views.ts'
 type Routes = typeof ROUTES
 
 const NOTHING: RunnerData = { databases: [], tables: null, named: null, notes: null }
-/** A runner of a release before ACR-5 does not know its reasons, and would take the whole answer for a broken one. The sentence says what it is. */
-const forRunner = <T extends { reason: DataReason | null }>(answer: T): T => (answer.reason?.startsWith('rows_') ? { ...answer, reason: 'no_right' } : answer)
+/** A runner of an older release does not know the reasons of ACR-5 and ACR-8, and would take the whole answer for a broken one. The sentence says what it is. */
+const forRunner = <T extends { reason: DataReason | null }>(answer: T): T => (answer.reason?.startsWith('rows_') ? { ...answer, reason: 'no_right' } : answer.reason === 'calls' ? { ...answer, reason: 'bytes' } : answer)
+/** The same for a state that it does not know: nobody can ask it, and under Settings stands why. */
+const stateForRunner = (row: store.ConnectionRow): DataState => { const state = stateOf(row); return state === 'confirm' ? 'failing' : state }
 const nameOf = ({ schema, name }: DataTableName): string => `${schema}.${name}`
 
 const noteFor = ({ id, schema, table, term, note, person, at, fits: isFit }: KeptNote & { fits: boolean }): RunnerDataNote => ({
@@ -112,11 +115,11 @@ export function dataRunnerHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)):
         return deps.db.withOrg(orgId, async (tx) => {
           const who = await askerIn(tx, workspaceId, body.personId)
           if (!who) return NOTHING
-          const rows = body.what === 'list' ? await store.connectionsFor(tx, who) : [await store.connectionNamed(tx, body.connection, who)].filter((row) => row !== null)
+          const rows = (body.what === 'list' ? await store.connectionsFor(tx, who) : [await store.connectionNamed(tx, body.connection, who)]).filter((row) => row !== null && isThere(env, orgId, row)) as store.ConnectionRow[]
           if (rows.length === 0) return NOTHING
           const today = await store.readToday(tx, rows.map(({ id }) => id), who.userId, new Date(env.now()))
           const databases = rows.map((row): RunnerData['databases'][number] => ({
-            name: row.name, about: row.about, system: row.system, state: stateOf(row), tables: row.tablesSeen, readAt: row.catalogueAt?.toISOString() ?? null,
+            name: row.name, about: row.about, system: row.system, state: stateForRunner(row), tables: row.tablesSeen, readAt: row.catalogueAt?.toISOString() ?? null,
             limits: { seconds: row.limits.seconds, rows: row.limits.rows, bytes: row.limits.bytes, dayBytes: row.limits.personDayBytes, usedToday: ofTheDay(today.get(row.id)?.bytes ?? 0, { ...row, manages: who.manages }) },
           }))
           const [row] = rows
@@ -146,7 +149,7 @@ export function dataRunnerHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)):
             return who && { who, row: await store.connectionNamed(tx, body.connection, who), isForOthers: await isHeardOutside(tx, { workspaceId, chatId, from: body.from ?? [] }) }
           }, { name: 'data.session_asks' })
           if (!found) return { line: 'no', why: 'no_right' }
-          if (!found.row) return { line: 'no', why: 'no_connection' }
+          if (!found.row || !isThere(env, orgId, found.row)) return { line: 'no', why: 'no_connection' }
           const of = { orgId, connectionId: found.row.id, ...found.who, workspaceId, sessionId: body.sessionId, chatId, isForOthers: found.isForOthers, statement: body.statement }
           try {
             if (body.isEstimate) return { line: 'estimate', estimate: forRunner(await estimate(env, of, signal)) }
@@ -175,7 +178,7 @@ export function dataRunnerHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)):
           const who = await askerIn(tx, workspaceId, body.personId)
           if (!who) return { result: 'no_right', state: null }
           const row = await store.connectionNamed(tx, body.connection, who)
-          if (!row) return { result: 'no_connection', state: null }
+          if (!row || !isThere(env, orgId, row)) return { result: 'no_connection', state: null }
           await store.lockConnection(tx, row.id)
           let about: DataNoteAbout
           if ('term' in body.about) about = body.about

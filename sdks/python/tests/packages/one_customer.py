@@ -6,6 +6,7 @@ from nexgile_adk import (
     agent_package,
     all_rows,
     approved,
+    ask_tables,
     business_object,
     connection,
     data,
@@ -14,6 +15,7 @@ from nexgile_adk import (
     number,
     person,
     questions,
+    rates,
     role,
     rows,
     source,
@@ -167,6 +169,10 @@ parcel = business_object(
             ),
             agents_may=GROUP_JOIN,
         ),
+        "cost": data.field(
+            data.decimal(currency_field="currency", title="Cost", description="What the freight company gets for it."), agents_may=ADD_UP
+        ),
+        "currency": data.field(data.choice("EUR", "CHF", title="Currency"), agents_may=GROUP),
         "sent_on": data.field(data.date(title="Sent on"), agents_may=GROUP),
     },
     questions=questions(freight, rows=EVERYBODY),
@@ -208,6 +214,30 @@ plant_of_erp = business_object(
     questions=questions(erp, rows=EVERYBODY),
     state="approved",
     source=source("database", "erp", place="dbo.T001W"),
+    owner=SALES,
+    valid_from=SINCE,
+)
+
+rate = business_object(
+    "rate",
+    title="Rates of currencies",
+    description="How much one of a currency is worth in euros, from a day on.",
+    table="dbo.TCURR",
+    key=["valid_from", "currency", "kind"],
+    fields={
+        "valid_from": data.field(data.date(title="Valid from"), column="GDATU", agents_may=SHOW),
+        "currency": data.field(data.text(title="Currency"), column="FCURR", agents_may=SHOW),
+        "rate": data.field(data.decimal(title="Rate"), column="UKURS", agents_may=SHOW),
+        "kind": data.field(
+            data.choice("M", "B", title="Kind", description="M is the rate in the middle, and B the one of the bank."),
+            column="KURST",
+            agents_may=SHOW,
+        ),
+    },
+    rates=rates(currency="currency", since="valid_from", rate="rate", into="EUR", where=lambda c: c.row.kind == "M"),
+    questions=questions(erp, rows=[all_rows(role("sales-de")), all_rows(role("finance-lead"))]),
+    state="approved",
+    source=source("database", "erp", place="dbo.TCURR"),
     owner=SALES,
     valid_from=SINCE,
 )
@@ -289,6 +319,35 @@ credit_given = number(
     where=lambda c: c.row.key_account == True,  # noqa: E712
     unit="EUR",
     known=known("3600000.00"),
+    state="approved",
+    source=source("person", "The head of finance"),
+    owner=FINANCE,
+    valid_from=SINCE,
+)
+
+freight_cost = number(
+    "freight-cost",
+    description="What the freight company gets for our parcels. An amount in francs is changed with the rate of the day on which the parcel was sent.",
+    thing=line_of_order,
+    formula=lambda c: c.sum(c.row.cost),
+    unit="EUR",
+    rates=(rate, "sent_on"),
+    day="sent_on",
+    known=known("31000.00", from_="2026-10-01", to="2026-12-31"),
+    state="approved",
+    source=WAREHOUSE,
+    owner=FINANCE,
+    valid_from=SINCE,
+)
+freight_share = number(
+    "freight-share",
+    title="Share of the freight",
+    description="Freight cost out of the turnover. Each of the two is worked out in its own system first.",
+    thing=customer,
+    formula=lambda c: c.of(freight_cost) * 100 / c.of(turnover),
+    unit="%",
+    also=["freight ratio"],
+    known=known("2.5", from_="2026-10-01", to="2026-12-31"),
     state="approved",
     source=source("person", "The head of finance"),
     owner=FINANCE,
@@ -390,6 +449,21 @@ words = [
     ),
 ]
 
+ask_company = ask_tables(
+    "ask-company",
+    title="Ask about customers and their invoices",
+    description="Answers one question out of the CRM, the ERP and the support. The freight company is not asked.",
+    connection=crm,
+    about=[invoice],
+    things=[customer],
+    across=[erp, support],
+    limit=200,
+    state="approved",
+    source=source("person", "The head of sales"),
+    owner=SALES,
+    valid_from=SINCE,
+)
+
 package = agent_package(
     "one-customer",
     version="1.0.0",
@@ -402,6 +476,8 @@ package = agent_package(
         plant,
         turnover,
         credit_given,
+        ask_company,
+        freight_share,
         customer_plant,
         invoice_customer,
         invoice_order_line,

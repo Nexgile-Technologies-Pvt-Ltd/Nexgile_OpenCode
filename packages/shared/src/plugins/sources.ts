@@ -9,7 +9,7 @@
 
 import { cpSync, existsSync, readFileSync, rmSync } from 'fs';
 import { join } from 'path';
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import type { FolderSourceConfig } from '../sources/types.ts';
 import {
   getSourcePath,
@@ -19,6 +19,7 @@ import {
   sourceExists,
   deleteSource,
 } from '../sources/storage.ts';
+import { readPluginContent } from './content.ts';
 import { listPluginSourceFolders, readPluginMcpServers } from './manifest.ts';
 import { expandPluginRoot } from './paths.ts';
 import type { PluginIssue, PluginManifest, PluginMcpServerEntry } from './types.ts';
@@ -203,6 +204,16 @@ export function syncPluginSources(
   }
 
   return { sourceSlugs, created, removed, issues };
+}
+
+/** What a plugin's files say of each of its sources, as a hash by key: another one is another source (CTL-14) */
+export function declaredPluginSources(pluginRoot: string, manifest: Pick<PluginManifest, 'mcpServers'>): Record<string, string> {
+  const declared: Record<string, string> = {};
+  // Where a source names the plugin's folder, it is another one with each version
+  const note = (key: string, text: string) => { declared[key] = createHash('sha256').update(text).update(/PLUGIN_ROOT/.test(text) ? pluginRoot : '').digest('hex'); };
+  for (const [serverName, entry] of Object.entries(readPluginMcpServers(pluginRoot, manifest).servers)) note(mcpSourceKey(serverName), JSON.stringify(entry));
+  for (const folder of listPluginSourceFolders(pluginRoot)) note(folderSourceKey(folder), [...readPluginContent(join(pluginRoot, 'sources', folder)).files].join('\n'));
+  return declared;
 }
 
 /** Turn a plugin's sources on or off (a disabled plugin's sources are not usable) */

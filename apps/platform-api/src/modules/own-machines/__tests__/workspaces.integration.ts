@@ -78,13 +78,17 @@ const heard = () =>
     return old.length === 0
   })
 
+/** Everybody may create workspaces again: there are so many an hour. */
+async function nextHour(): Promise<void> {
+  m.w.clock.now += 3_600_000
+  await heard()
+}
+
 async function create(who: Person, body: Record<string, unknown> = {}, orgId = A()): Promise<Answer> {
   const asked = { name: `there-${++n}`, repositoryIds: [await repository(orgId)], runsOn: 'own_machines', ...body }
   const res = await call(who, 'POST', path('', '', orgId), asked)
   if (res.status !== 429) return res
-  // so many an hour
-  m.w.clock.now += 3_600_000
-  await heard()
+  await nextHour()
   return call(who, 'POST', path('', '', orgId), asked)
 }
 
@@ -318,6 +322,7 @@ describe('where a new workspace runs', () => {
 
   test('two at once do not both get the last place', async () => {
     const small = await m.program({ name: 'small', runners: new FakeRunnerProvider(), self: { facts: { ...SELF.facts, memoryMiB: 4_096 } } })
+    await nextHour() // not in the middle of one of the two, for which the machine would be away
     await alone(async () => {
       const both = await Promise.all([create(members().editor), create(members().owner)])
       expect(both.map((r) => r.status).sort()).toEqual([201, 409])

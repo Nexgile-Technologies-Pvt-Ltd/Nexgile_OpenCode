@@ -544,6 +544,20 @@ Settings, AI.
 - **How to see that it works**: `look back` in the runner's log for each look back with the state of its words and what it cost, and `workspace.look_back_changed`
   in the audit log for what people decided.
 
+### cloud.stacked_prs
+
+Not a kill switch: the rollout of stacks of pull requests (PRQ-10, [the guide](../cloud/stacked-pull-requests.md)), off by default. While it is on for an
+organisation, the coordinator of a workstream can plan a large change in parts that stand on each other, and a person merges them from below.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.stacked_prs --enabled true --allow-org <slug> …`. Its workspaces need the runner image of
+  this version.
+- **Turn it off when** a pull request shows what is not its own change, a part loses a commit, a request goes into a wrong branch, or a Git host limits us
+  because of it. `bun run admin flags kill cloud.stacked_prs …`, or `--remove-allow-org <slug>` for one organisation.
+- **What stops**: no stack is planned or started, and no branch is moved or brought up to date, from the next heartbeat on (30 seconds). **Merge stack from
+  below** and the other buttons are gone, and their channel answers `FEATURE_DISABLED`. The threads, their branches and pull requests stay as they are and are
+  worked on and merged like any other; by itself no part is merged before the one below it. A move that was cut off goes on when the switch is on again.
+- **How to see that it works**: the chat of the workstream says each move in a line, and each part of the stack shows what it waits for.
+
 ### cloud.rule_sets
 
 Not a kill switch: the rollout of named sets of rules (CTL-6, [the guide](../cloud/rule-sets.md)), off by default. While it is on for an organisation,
@@ -568,6 +582,20 @@ organisation, a token with the scopes of the settings reads and writes what Owne
 - **What stops**: 403 `feature_disabled` for every route below `/config`, at once, and the pages say nothing about code any more. What was set stays as it
   is, and people change it on the pages as before.
 - **How to see that it works**: the rows of the audit log whose actor is an API token, and `settings.marked` for a setting that is kept in code.
+
+### cloud.customer_keys
+
+Not a kill switch: the rollout of an organisation's own key for its data (CTL-9, [customer-keys.md](../cloud/customer-keys.md)), off by default. While it is on for
+an organisation, its Owners name a key of their own account at Amazon, Google or Microsoft under Settings, Sign-in and data, and put the organisation's data under it.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.customer_keys --allow-org <slug> …`. The platform's identity address
+  (`PLATFORM_IDENTITY_ISSUER`) must be reached from the internet, because the customer's cloud reads our public keys there.
+- **When to take it away**: a change-over does harm, or the watch locks organisations whose key works. `bun run admin flags kill cloud.customer_keys …`, or
+  `--remove-allow-org <slug>` for one organisation. It counts at the next flag read (10 seconds).
+- **What it does not do**: it gives nobody's data back to the platform's key. Whoever has a key in use keeps it, with the lock, the watch, **Check** and **Change back to the
+  key of Nexgile**, and our public keys stay readable for their cloud. Otherwise turning the switch off would lock them out of their own data.
+- **What people see**: the card is not there for whoever has no key. Whoever has one sees it without the way to name another one.
+- **If organisations are locked that should not be**: [customer-keys.md](customer-keys.md), "Many at once".
 
 ### cloud.identity_tokens
 
@@ -625,6 +653,21 @@ happens then.
   first. The rules and their record stay stored; a sign that stands in a chat stays there.
 - **How to see that it works**: `message_rules_service_away` in the platform's log says that a checking service of an organisation did not answer (with
   the ids of the organisation and the rule, never an address or a text), `message_rules_no_model` that no model could be asked for a subject.
+
+### cloud.plugin_rules
+
+Not a kill switch: the rollout of the rules for plugins (CTL-14, [the guide](../cloud/plugin-rules.md)), off by default. While it is on for an organisation, whoever may
+manage its rules says which plugins may be used in its work, gives plugins to everybody, and takes over new versions after reading what they change.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.plugin_rules --enabled true --allow-org <slug> …`. Nothing changes for anybody until somebody there
+  says something: the rule is "all" and the list is empty.
+- **Turn it off when** plugins that are allowed do not load, or workspaces fetch the same one again and again. `bun run admin flags kill cloud.plugin_rules …`, or
+  `--remove-allow-org <slug>` for one organisation.
+- **What stops**: 403 `feature_disabled` for the routes of the page and of the desktop app, and with its next heartbeat (30 seconds) a running workspace goes back to using
+  every plugin as it lies, **also those that were forbidden**, and no longer has the ones that the organisation gave. So tell the organisation first. The list, its versions
+  and their files stay stored.
+- **How to see that it works**: `org_plugins.runner_bundle` in the platform's log says that a workspace fetched a plugin, `org_plugins.trouble` that one could not use it as
+  it was taken over (with what was wrong), `org_plugins.due` how many places were looked at.
 
 ### cloud.org_sign_ins
 
@@ -3567,7 +3610,8 @@ everywhere, until the test walk of the epic. Each counts only where `studio.enab
 - **`studio.gaps.org`** (epic ORG, #1972) gates every route whose id begins with `studio.access.`, `studio.groups.`,
   `studio.locks.` or `studio.units.` ([members of a project](../agents/project-members.md), [locks](../agents/project-locks.md),
   [units](../agents/units.md)), and making a project
-  that only some people see. Take it away when changing who sees a project goes wrong, or when locks hold up work and nobody can
+  that only some people see. The routes of groups (`studio.groups.`) stay open while one of the parts of Cowork that name groups is on ([groups](../cloud/groups.md)).
+  Take it away when changing who sees a project goes wrong, or when locks hold up work and nobody can
   end them. **Keeps working**: a project that only some people see stays shut for everybody else, with the same people and groups
   as before, and what belongs to a unit stays shut for everybody outside it. The database keeps the rule, and no switch opens a project. The
   members are a list of names and roles ([what each one uses](../agents/members.md), `orgs.people.*`), and no day on which somebody was here is written down. **Rests**: locks hold nothing while you have it off, because
@@ -3983,13 +4027,13 @@ Off by default until the owner turns it on (`set cloud.company_map --enabled tru
 `cloud.ai` is, and its questions need `cloud.data_agent` too.
 
 - **When**: the [company map](../cloud/company-map.md) or its [graph](../cloud/company-map-graph.md) shows somebody an entry of a source that they may not ask, a draft counts as an answer, its numbers
-  are wrong, a [question](../cloud/company-map-ask.md) costs more than it should, its lists make the database slow, or
-  a [match of two lists](../agents/matching.md) (the jobs `company_map.match_due` and `company_map.match`) asks a source too often or takes the memory of the machine.
+  are wrong, a [model that came in](../cloud/company-map-models.md) changed what people approved, [notes and terms](../cloud/company-map-notes.md) become wrong drafts (the jobs `company_map.notes_due` and `company_map.read_notes`), a [question](../cloud/company-map-ask.md) or a
+  [measurement](../cloud/company-map-quality.md) costs more than it should, its lists make the database slow, or a [match of two lists](../agents/matching.md) (the jobs `company_map.match_due` and `company_map.match`) asks a source too often or takes the memory of the machine.
 - **Command and back on**: `set cloud.company_map --enabled false`, or `set cloud.company_map --deny-org <slug>` for one organisation, then
   `set cloud.company_map --enabled true`. It counts at the next flag read (10 seconds).
 - **What people see**: Map is not in the top row, Home has no line to ask, and its addresses answer as if they were not there. Programs get 403 `feature_disabled`.
 - **What keeps working**: everything else: chats, Studio, Specs, the databases that a chat can ask and the answers that people kept. A question that is answered at that
-  moment ends by itself, within two and a half minutes. No further match is made, and pairs that are kept stay, encrypted. What was written and approved in the map stays, and is there again when the switch is on; what people asked is deleted after 90 days as
+  moment ends by itself, within two and a half minutes. A measurement of questions with known answers waits, and goes on when the switch is on again. No further match is made, and pairs that are kept stay, encrypted. What was written and approved in the map stays, and is there again when the switch is on; what people asked is deleted after 90 days as
   always.
 - **What stays closed**: a rule about [who sees which rows](../cloud/data-rows.md) of a database holds with the switch off too, in every chat, page and automation, and can still be changed.
   Turning the switch off gives nobody more rows.

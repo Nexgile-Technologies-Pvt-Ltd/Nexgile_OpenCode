@@ -19,6 +19,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { ruleActorOf } from '../rule-sets/handlers.ts'
+import { anyKeyInUse, CUSTOMER_KEYS_FLAG } from '../customer-keys/switch.ts'
 import { runnerPrincipal, runnerRoute } from '../runners/control-handlers.ts'
 import { checkSignIn, isPublicIssuer } from './check.ts'
 import { fixIdentityName, identityName } from './names.ts'
@@ -42,9 +43,11 @@ const noStore = (ctx: RequestContext) => ctx.responseHeaders.set('Cache-Control'
 
 export function cloudSignInHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: HandlerDef<Routes[K]> }, Ids> {
   const env: SignInsEnv = { audit: deps.auditSink, now: deps.now }
+  const ownKeys = anyKeyInUse(deps)
   /** Nobody here uses it: the address says nothing. The caller is no organisation, so no switch of one can answer. */
-  const document = (ctx: RequestContext) => {
-    if (!deps.flags.isOpenForAnybody(IDENTITY_FLAG)) throw new ApiError('not_found')
+  const document = async (ctx: RequestContext) => {
+    // CTL-9: an organisation's own key is opened with a sign-in of the same kind; one that is in use has to work whatever the switches say
+    if (!deps.flags.isOpenForAnybody(IDENTITY_FLAG) && !deps.flags.isOpenForAnybody(CUSTOMER_KEYS_FLAG) && !(await ownKeys())) throw new ApiError('not_found')
     ctx.responseHeaders.set('Cache-Control', DOCUMENT_CACHE_CONTROL)
   }
   return {
@@ -53,7 +56,7 @@ export function cloudSignInHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: 
       rateLimit: DOCUMENTS,
       audit: null,
       async handle(ctx) {
-        document(ctx)
+        await document(ctx)
         return identityConfiguration(identityIssuer(deps.config))
       },
     },
@@ -62,7 +65,7 @@ export function cloudSignInHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: 
       rateLimit: DOCUMENTS,
       audit: null,
       async handle(ctx) {
-        document(ctx)
+        await document(ctx)
         // somebody who sets their cloud up before the first token was made finds the key already
         await deps.keys.identity.ready()
         return deps.keys.identity.jwks()

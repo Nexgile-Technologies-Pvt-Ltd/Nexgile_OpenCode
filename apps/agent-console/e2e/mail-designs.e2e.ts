@@ -65,6 +65,12 @@ test('an area takes a design of the organisation into use, looks at it before, a
   await expect(page.locator('iframe')).toHaveAttribute('sandbox', '')
   await looksRight(page)
   await picture(page, 'look')
+  // whoever works with the keyboard sees when they are in the frame, where the arrows move the email
+  const line = () => page.locator('iframe').evaluate((one) => ({ isIn: document.activeElement === one, outline: getComputedStyle(one).outlineStyle }))
+  for (let i = 0; i < 12 && !(await line()).isIn; i++) await page.keyboard.press('Tab')
+  expect(await line()).toEqual({ isIn: true, outline: 'solid' })
+  await page.keyboard.press('Shift+Tab')
+  expect(await line()).toEqual({ isIn: false, outline: 'none' })
   await block(page).getByRole('button', { name: 'Close it: Suppliers' }).click()
   await expect(page.locator('iframe')).toHaveCount(0)
   await expect(look).toBeFocused()

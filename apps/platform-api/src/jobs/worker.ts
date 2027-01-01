@@ -22,6 +22,7 @@ import type { JobsConfig } from '../config.ts'
 import type { Lifecycle } from '../lifecycle.ts'
 import type { Logger } from '../observability/logger.ts'
 import { MetricsRegistry, type Counter, type Gauge } from '../observability/metrics.ts'
+import { isOwnKeyAway } from '../modules/keys/provider.ts'
 import { defaultJobRegistry, RetryJobAt, type JobPlaces, type JobRegistry } from './registry.ts'
 
 export const QUEUE_DEPTH_INTERVAL_MS = 30_000
@@ -63,9 +64,13 @@ export function createRanJobs(now: () => number = Date.now) {
 /** So long a job waits that found no room on the disk of the database. */
 export const DISK_FULL_AGAIN_MS = 60_000
 
+/** CTL-9: so long a job waits that needed an organisation's own key, and found it refused or away. Once the organisation is locked for it, its jobs are not taken at all. */
+export const OWN_KEY_AGAIN_MS = 5 * 60_000
+
 /** How a job goes on that has thrown. A full disk is not its fault, so the attempt does not count: mails and documents of that hour come when somebody has made room. */
 function retryOf(err: unknown): { retryAt: Date; isNotCounted?: boolean } | undefined {
   if (err instanceof RetryJobAt) return { retryAt: err.retryAt, ...(err.isNotCounted ? { isNotCounted: true } : {}) }
+  if (isOwnKeyAway(err)) return { retryAt: new Date(Date.now() + OWN_KEY_AGAIN_MS), isNotCounted: true }
   return isDbUnavailable(err) && err.reason === 'disk_full' ? { retryAt: new Date(Date.now() + DISK_FULL_AGAIN_MS), isNotCounted: true } : undefined
 }
 
@@ -131,6 +136,7 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
     else unshared.push(kind)
   }
 
+  const beatMs = Math.max(500, (lockSeconds * 1000) / 3)
   const running = new Map<string, Promise<void>>()
   const ran = createRanJobs()
   /** Jobs running now in each kind of shared places. */
@@ -199,22 +205,27 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
       // One claim takes at most half of the worker's places: the next one sees what those hold, so whoever queued a thousand
       // jobs first does not get every place of a worker that had nothing to do (jobs.ts of @nexgile/db: organisations take turns).
       const half = Math.ceil(concurrency / 2)
+      /** A line has more than the worker had room for. A place that gets free meanwhile is its, at the next look, and not one for work that may wait. */
+      let isFull = false
       const claim = async (kinds: string[], of: JobPlaces | null, places: number) => {
-        let free = Math.min(places, concurrency - running.size)
+        const room = concurrency - running.size
+        let free = Math.min(places, room)
         while (kinds.length > 0 && free > 0 && !stopping) {
           const ask = Math.min(free, half)
-          const jobs = await queue.claim(workerId, kinds, ask, lockSeconds, ran.all())
+          const jobs = await queue.claim(workerId, kinds, ask, lockSeconds, ran.all(), kinds.filter((kind) => registry.get(kind)?.evenLocked))
           for (const job of jobs) startJob(job)
           if (jobs.length > 0) gotLast.set(of, ++claims)
           if (jobs.length < ask) return
           free -= ask
         }
         others ||= free === 0
+        isFull ||= free === 0 && room <= places
       }
       // null: the kinds without places of their own
       const rank = (places: JobPlaces | null) => (places === null || places.isInTurn ? 1 : places.isFirst && places.most(concurrency) < concurrency ? 0 : 2)
       const inOrder = [null, ...shared.keys()].sort((a, b) => rank(a) - rank(b) || (rank(a) === 1 ? (gotLast.get(a) ?? 0) - (gotLast.get(b) ?? 0) : 0))
       for (const places of inOrder) {
+        if (isFull && rank(places) === 2) break
         if (places) await claim(shared.get(places)!, places, places.most(concurrency) - (taken.get(places) ?? 0))
         else await claim(unshared, null, concurrency)
       }
@@ -274,17 +285,18 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
     const places = def?.places
     if (places) taken.set(places, (taken.get(places) ?? 0) + 1)
     const lost = new AbortController()
-    const heartbeat = setInterval(
-      () => {
-        queue.extendLock(job.id, workerId, lockSeconds).then(
-          (held) => {
-            if (!held) lost.abort(new Error('the job lock passed to another worker'))
-          },
-          () => {},
-        )
-      },
-      Math.max(500, (lockSeconds * 1000) / 3),
-    )
+    let isOver = false
+    let heartbeat: ReturnType<typeof setTimeout> | undefined
+    const beatIn = (ms: number) => {
+      heartbeat = setTimeout(async () => {
+        const held = await queue.extendLock(job.id, workerId, lockSeconds).catch(() => null)
+        if (isOver) return
+        if (held === false) lost.abort(new Error('the job lock passed to another worker'))
+        // while the database is away it asks often: the lock is short, and another worker takes the job as soon as it has passed
+        else beatIn(held ? beatMs : Math.min(beatMs, 1_000))
+      }, ms)
+    }
+    beatIn(beatMs)
     const run = (async () => {
       const since = performance.now()
       let end: End = null
@@ -306,7 +318,8 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
         metrics.failed.inc({ kind: job.kind })
         end = { err }
       }
-      clearInterval(heartbeat)
+      isOver = true
+      clearTimeout(heartbeat)
       try {
         await tell(job, log, end)
       } catch (err) {

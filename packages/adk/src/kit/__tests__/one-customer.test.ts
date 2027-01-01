@@ -63,3 +63,18 @@ test('what is no thing, no word and no side of a link is refused with a sentence
   expect(said(number('a', { object: account, thing: customer, formula: 'count()', ...LIVE } as never))).toContain('A number goes over the rows of an object or over a thing, and not both.')
   expect(said(number('a', { thing: customer, formula: ({ row, sum }) => sum(row.label), ...LIVE }))).toContain('"label"')
 })
+
+test('a number over a thing takes a field of another table with the name of this table in front', () => {
+  const line = object('order-line', { table: 'lines', key: ['id'], fields: { id: 'text', order_no: 'text', pieces: 'integer', cost: 'decimal' }, ...LIVE })
+  const order = thing('order', { in: { erp: { object: object('sale', { table: 'sales', key: ['no'], fields: { no: 'text', sold_on: 'date' }, ...LIVE }), key: 'no' } }, leading: 'erp', ...LIVE })
+  const built = of(number('cost', {
+    thing: customer, day: 'order.sold_on', ...LIVE, where: ({ row, rowOf }) => row.name.isNot('Test').and(rowOf(() => order).no.startsWith('9').not()),
+    formula: ({ sum, rowOf }) => { const of = rowOf(line); return sum(of.pieces.times(of.cost)) },
+  }))
+  if (!built.ok) throw new Error(JSON.stringify(built.problems))
+  expect(built.package.numbers.cost).toMatchObject({ formula: 'sum(order_line.pieces * order_line.cost)', where: 'name != "Test" and not starts_with(order.no, "9")', day: 'order.sold_on' })
+  // what it names comes with it
+  expect(Object.keys(built.package.objects)).toEqual(['account', 'kna1', 'order-line', 'sale'])
+  const wrong = of(number('cost', { thing: customer, formula: ({ sum, rowOf }) => sum(rowOf(line).weight), ...LIVE }))
+  expect(wrong.ok ? null : wrong.problems[0]!.message).toContain('"weight"')
+})

@@ -137,7 +137,7 @@ async function checkFolder(env: CoverageEnv, orgId: string, repo: ProjectReposit
 /** Writes one choice; false when nothing changed. The row is locked, so two people's choices are both kept. */
 async function writeChoice(tx: OrgTx, repo: Pick<ProjectRepository, 'id' | 'projectId'>, folder: string, choice: FolderChoiceKind | null, at: Date): Promise<boolean> {
   const rows = await tx.named('specs.code_rules.lock')<{ folders: FolderChoice[] }>`
-    select code_folders as folders from spec_project_repositories where org_id = ${tx.orgId} and id = ${repo.id} and project_id = ${repo.projectId} for update`
+    select code_folders as folders from spec_project_repositories where org_id = ${tx.orgId} and id = ${repo.id} and project_id = ${repo.projectId} for no key update`
   const current = rows[0]?.folders
   if (!current) throw new ApiError('not_found', NOT_CONNECTED)
   if ((current.find((c) => c.folder === folder)?.choice ?? null) === choice) return false

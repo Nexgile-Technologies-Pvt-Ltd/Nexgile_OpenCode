@@ -6,7 +6,7 @@ import { formatNumber } from '../format'
 import { useTypedSearch } from '../shell/use-typed-search'
 import { kindWord, sourceWords } from '../studio/ontology/entry-words'
 import { Filter } from '../studio/ontology/MapList'
-import type { MapSnapshot } from '../studio/ontology/map-store'
+import { type MapSnapshot, waitingOf } from '../studio/ontology/map-store'
 import { useMapText } from '../studio/ontology/map-text'
 import { FIELD } from '../studio/ontology/parts'
 import { MAP_STATES, type MapState } from '../studio/ontology/place'
@@ -29,14 +29,16 @@ export function FiltersBar({ snapshot: { about, filters }, onFilters }: FiltersB
   const id = useId()
   const nameOf = useSourceName()
   const [search, setSearch] = useTypedSearch(filters.search, (next) => onFilters({ ...filters, search: next }))
-  const { states, facets } = about ?? {}
+  const { states, facets, may } = about ?? {}
+  // drafts are for the people who write or approve: for everybody else nothing waits for a decision
+  const seesDrafts = may === undefined || may.write || may.approve
   const isQuick = (QUICK as readonly (string | null)[]).includes(filters.kind)
   // what a chip says already is not counted again behind the button
   const chosen = filtersChosen(filters) - (isQuick ? 1 : 0) + (filters.state === 'all' || filters.state === 'open' ? 0 : 1)
   const [isOpen, setIsOpen] = useState(chosen > 0)
   const count = (words: string, value: number | undefined) => (value === undefined ? words : t('studio.map.filter.withCount', { name: words, count: value, number: formatNumber(value) }))
   const ofKind = (kind: CompanyMapKind) => facets && (facets.kinds.find(({ value }) => value === kind)?.count ?? 0)
-  const open = states && states.draft + states.tested + states.outdated
+  const open = about ? waitingOf(about) : undefined
   const countOf = (state: MapState) => states && (state === 'open' ? open : state === 'all' ? Object.values(states).reduce((sum, one) => sum + one, 0) : states[state])
   const chip = (words: string, number: number | undefined, isOn: boolean, press: () => void, name: string) => (
     <button key={name} type="button" aria-pressed={isOn} onClick={press} className={CHIP} data-quick={name}>{words}{number !== undefined && <span className={isOn ? '' : 'text-secondary'}>{formatNumber(number)}</span>}</button>
@@ -53,7 +55,7 @@ export function FiltersBar({ snapshot: { about, filters }, onFilters }: FiltersB
         </button>
       </div>
       <div role="group" aria-label={t('companyMap.find.quick')} className="flex min-w-0 flex-wrap gap-1.5">
-        {chip(t('companyMap.state.toDecide'), open, filters.state === 'open', () => onFilters({ ...filters, state: filters.state === 'open' ? 'all' : 'open' }), 'open')}
+        {seesDrafts && chip(t('companyMap.state.toDecide'), open, filters.state === 'open', () => onFilters({ ...filters, state: filters.state === 'open' ? 'all' : 'open' }), 'open')}
         {QUICK.filter((kind) => filters.kind === kind || ofKind(kind) !== 0).map((kind) => chip(t(`companyMap.kinds.${kind}`), ofKind(kind), filters.kind === kind, () => onFilters({ ...filters, kind: filters.kind === kind ? null : kind }), kind))}
       </div>
       <div id={`${id}-more`} hidden={!isOpen} className="min-w-0">

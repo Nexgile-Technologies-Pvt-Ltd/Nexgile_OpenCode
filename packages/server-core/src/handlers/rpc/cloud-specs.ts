@@ -18,6 +18,7 @@ import type { Workspace } from '@nexgile/core/types'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { nexgileCloudAccount } from '../../cloud/cloud-account'
+import type { DesktopOrgPlugins } from '../../cloud/desktop-org-plugins'
 import { startCloudLibrarySkills, type CloudLibrarySkills } from '../../cloud/cloud-library-skills'
 import { CloudThreads } from '../../cloud/cloud-threads'
 import { cloudSpecsService, type CloudSpecsService } from '../../cloud/cloud-specs-source'
@@ -29,6 +30,7 @@ import { makeAllWork, registerAllWorkHandlers } from './all-work'
 import { makeChatsToCloud, registerChatToCloudHandlers } from './chat-to-cloud'
 import { makeChatsToComputer, registerChatToComputerHandlers } from './chat-to-computer'
 import { makeLocalFolders, registerLocalFoldersHandlers } from './local-folders'
+import { startOrgPlugins } from './org-plugins'
 import { DesktopCoworkSpecs } from '../../cloud/desktop-cowork-specs'
 
 export const HANDLED_CHANNELS = [
@@ -91,6 +93,7 @@ export function wireCloudSpecs(server: RpcServer, deps: HandlerDeps): { service:
   const changed = (workspaceId: string | null) => pushTyped(server, RPC_CHANNELS.cloudSpecs.CHANGED, { to: 'all' }, workspaceId)
   let service: CloudSpecsService | null = null
   let library: CloudLibrarySkills | null = null
+  let orgPlugins: DesktopOrgPlugins | null = null
   let coworkSpecs: DesktopCoworkSpecs | null = null
   let toCloud: ChatsToCloud | null = null
   let allWork: AllWork | null = null
@@ -106,12 +109,16 @@ export function wireCloudSpecs(server: RpcServer, deps: HandlerDeps): { service:
       toCloud?.accountChanged()
       allWork?.accountChanged()
       localFolders?.accountChanged()
+      orgPlugins?.accountChanged()
       // SAG-03: the Skills Library entries follow the account (its organisations, or none once signed out)
       void library?.accountChanged().catch(error => logger.warn(`[skills-library] ${error instanceof Error ? error.message : String(error)}`))
     },
   })
-  // SAG-03: the desktop loads its organisations' Skills Library skills (a host with its own entries opts out)
-  if (deps.skillsLibrary !== 'host') library = startCloudLibrarySkills({ account, log })
+  // SAG-03, CTL-14: the desktop loads its organisations' Skills Library skills and holds their rules for plugins (a host with its own opts out)
+  if (deps.skillsLibrary !== 'host') {
+    library = startCloudLibrarySkills({ account, log })
+    orgPlugins = startOrgPlugins(deps, account)
+  }
   service = cloudSpecsService({
     account,
     log,

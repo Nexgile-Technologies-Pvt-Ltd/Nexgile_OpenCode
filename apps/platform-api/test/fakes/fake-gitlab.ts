@@ -1401,6 +1401,8 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       const b = await readBody(req)
       if (typeof b.title === 'string') mr.title = b.title
       if (typeof b.description === 'string') mr.description = b.description
+      // PRQ-10: an open one goes into another branch
+      if (typeof b.target_branch === 'string' && mr.state === 'opened') mr.targetBranch = b.target_branch
       if (b.state_event === 'close') mr.state = 'closed'
       if (b.state_event === 'reopen' && mr.state === 'closed') mr.state = 'opened'
       touch(mr)

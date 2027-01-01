@@ -74,7 +74,7 @@ it('a start has an empty folder for temporary files, and keeps the home folder',
 it('the runner leaves once when the program of the machine is gone', async () => {
   let left = 0
   const input = new PassThrough()
-  followParent(() => left++, input)
+  followParent(() => left++, input as unknown as NodeJS.ReadStream)
   input.write('something')
   await new Promise((resolve) => setImmediate(resolve))
   expect(left).toBe(0)

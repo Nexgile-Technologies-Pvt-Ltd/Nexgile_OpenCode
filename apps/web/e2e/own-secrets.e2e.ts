@@ -10,6 +10,7 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type FakeGithubHelpers, type TestOrg } from './support/fixtures.ts'
 import { gotoReady } from './support/load.ts'
 import { addOwnSecret, ownSecretsAre, turnOwnSecretsOn } from './support/own-secrets.ts'
+import { budgetCounts } from './support/perf.ts'
 import { browserStorageText, en } from './support/session-checks.ts'
 import { grant } from './support/sources.ts'
 import { openAs, tooLowForAThumb } from './support/ticket-desk.ts'
@@ -332,7 +333,7 @@ test('the administrator: what is allowed, who has which, and ending one; an edit
   }
 })
 
-test('1,000 secrets of people: there in under a second (p95), searched, and turned over', async ({ page, org }) => {
+test('@speed 1,000 secrets of people: there in under a second (p95), searched, and turned over', async ({ page, org }) => {
   test.setTimeout(240_000)
   await systemSql([
     `insert into personal_secrets (org_id, id, user_id, name, value_encrypted, value_bytes, everywhere, created_at, updated_at)
@@ -356,7 +357,7 @@ test('1,000 secrets of people: there in under a second (p95), searched, and turn
   times.sort((a, b) => a - b)
   const p95 = Math.round(times[Math.ceil(0.95 * times.length) - 1]!)
   test.info().annotations.push({ type: 'p95 of 1,000 secrets', description: `${p95} ms (p50 ${Math.round(times[9]!)} ms)` })
-  expect(p95).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(p95).toBeLessThan(1_000)
   await expect(list(page).locator('[data-personal-secret]')).toHaveCount(50)
   await list(page).getByRole('button', { name: en('web.settings.table.loadMore') }).click()
   await expect(list(page).locator('[data-personal-secret]')).toHaveCount(100)

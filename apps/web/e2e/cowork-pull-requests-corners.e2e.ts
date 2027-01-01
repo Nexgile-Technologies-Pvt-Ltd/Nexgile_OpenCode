@@ -288,7 +288,7 @@ test('a personal space: no word is about an organisation or its other people', a
   }
 })
 
-test('300 files open, are searched and scrolled, and the page does not stand still', async ({ page, org, fakeGithub }) => {
+test('@speed 300 files open, are searched and scrolled, and the page does not stand still', async ({ page, org, fakeGithub }) => {
   test.setTimeout(300_000)
   await page.setViewportSize(WIDE)
   const [shop] = await connectShops(org, fakeGithub)

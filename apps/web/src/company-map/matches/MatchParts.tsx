@@ -81,7 +81,7 @@ export function MatchNumbers({ entry, state, names }: { entry: Pick<MapEntry, 'c
   return (
     <div className="flex min-w-0 flex-col gap-3" data-match={entry.content.id as string | undefined} aria-busy={isWaiting || undefined}>
       {match.why && <Notice tone="info"><p data-match-why={match.why.reason}>{whyWords(t, match.why)}</p></Notice>}
-      {last?.why && last.state !== 'stopped' && <Notice tone={isWaiting ? 'info' : 'error'}><p data-match-run-why={last.why.reason}>{whyWords(t, last.why)}{isWaiting && last.nextAt && ` ${t('companyMap.match.triesAgain', { time: formatDateTime(last.nextAt) })}`}</p></Notice>}
+      {last?.why && last.state !== 'stopped' && <Notice tone={isWaiting ? 'info' : 'error'}><p data-match-run-why={last.why.reason}>{[whyWords(t, last.why), isWaiting && last.nextAt ? t('companyMap.match.triesAgain', { time: formatDateTime(last.nextAt) }) : last.why.reason === 'away' && t('companyMap.match.tryLater')].filter(Boolean).join(' ')}</p></Notice>}
       {isWaiting && <Reading run={last} />}
       {done && <Figures run={done} />}
       {!match.why && !done && !isWaiting && last?.state !== 'failed' && <p className="text-label-sm text-secondary" data-match-nothing="">{t('companyMap.match.nothing', { ...names })}</p>}
@@ -102,7 +102,7 @@ export function MatchNumbers({ entry, state, names }: { entry: Pick<MapEntry, 'c
           <p className="min-w-0 flex-1 basis-56 text-label-sm text-secondary">{t(match.counts ? 'companyMap.match.withYourRights' : 'companyMap.match.notApproved')}</p>
         </div>
       )}
-      {match.kept?.matchedAt && <MatchPairs key={match.kept.matchedAt} state={state} names={names} />}
+      {match.kept?.matchedAt && <MatchPairs key={match.kept.matchedAt} state={state} names={names} look={match.borders?.look ?? 0} />}
     </div>
   )
 }
@@ -153,6 +153,7 @@ export function MatchAside({ state, names }: { state: MatchState; names: ListNam
             <li>{t('companyMap.match.sure.look', { sure: two(borders.sure), look: two(borders.look) })}</li>
             <li>{t('companyMap.match.sure.other', { look: two(borders.look) })}</li>
           </ul>
+          <p className="text-secondary">{t('companyMap.match.sure.always')}</p>
         </Aside>
       )}
       <Aside title={t('companyMap.match.night.title')} name="night" quiet>

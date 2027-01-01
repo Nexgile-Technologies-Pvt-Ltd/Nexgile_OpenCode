@@ -29,7 +29,7 @@ import { isOfPlan } from '../levels/store.ts'
 import { finishMade, isBeingMade } from '../send/making.ts'
 import { sendSoon } from '../send/queue.ts'
 import { productOf } from '../products.ts'
-import { findTracker, isUuid, type TrackerRow } from '../store.ts'
+import { findTracker, holdTracker, isUuid, type TrackerRow } from '../store.ts'
 import { becomes, makeItem, type Into } from './arrivals.ts'
 import { whoLabeled } from './labeled.ts'
 import { applySoon, TRACKER_APPLY_JOB } from './queue.ts'
@@ -86,6 +86,7 @@ export async function applyTickets(deps: ApplyDeps, ctx: ApplyContext & { orgId:
   const prepared = await ctx.db.withOrg(
     orgId,
     async (tx) => {
+      await holdTracker(tx, trackerId)
       const kept = await keptInStep(tx, trackerId)
       if (!kept) return null
       const { tracker, sync } = kept

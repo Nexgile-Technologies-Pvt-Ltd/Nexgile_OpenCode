@@ -71,11 +71,14 @@ import { OWN_ROLE_ROUTES } from './schemas/own-roles.ts'
 import { CLOUD_SIGN_IN_ROUTES, IDENTITY_ROUTES } from './schemas/cloud-sign-ins.ts'
 import { RULE_SET_ROUTES } from './schemas/rule-sets.ts'
 import { MESSAGE_RULE_ROUTES } from './schemas/message-rules.ts'
+import { ORG_PLUGIN_ROUTES } from './schemas/org-plugins.ts'
 import { NETWORK_ROUTES } from './schemas/private-network.ts'
 import { BROWSER_SIGN_IN_ROUTES } from './schemas/browser-sign-ins.ts'
 import { PERSON_SOURCE_ROUTES } from './schemas/person-sources.ts'
 import { PERSONAL_SECRET_ROUTES } from './schemas/personal-secrets.ts'
 import { ADDRESS_LIST_ROUTES } from './schemas/address-list.ts'
+import { INSTALLATION_ROUTES } from './schemas/installation.ts'
+import { CUSTOMER_KEY_ROUTES } from './schemas/customer-key.ts'
 import { RELAY_ROUTES } from './schemas/relay.ts'
 import { COMPANY_SOURCE_ROUTES } from './schemas/company-map-sources.ts'
 import { COMPANY_MAP_AREA_ROUTES } from './company-map-routes.ts'
@@ -512,6 +515,9 @@ export const ROUTES = {
   ...BROWSER_SIGN_IN_ROUTES,
   // CTL-4: from which addresses the organisation is reached
   ...ADDRESS_LIST_ROUTES,
+  ...INSTALLATION_ROUTES,
+  // CTL-9: the customer's own key for its data
+  ...CUSTOMER_KEY_ROUTES,
   ...KNOWLEDGE_PRIVATE_ROUTES,
   ...KNOWLEDGE_TREE_ROUTES,
   ...KNOWLEDGE_REMOVAL_ROUTES,
@@ -558,6 +564,7 @@ export const ROUTES = {
   ...IDENTITY_ROUTES,
   ...RULE_SET_ROUTES,
   ...MESSAGE_RULE_ROUTES,
+  ...ORG_PLUGIN_ROUTES,
   ...SETTINGS_API_ROUTES,
   ...DIRECTORY_ROUTES,
   ...STUDIO_AREA_ROUTES,

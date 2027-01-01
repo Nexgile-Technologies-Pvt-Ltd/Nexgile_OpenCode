@@ -33,6 +33,8 @@ export interface QuestionSql {
   sameAddress(name: string, sort: ColumnSort, text: PlaceText): string
   /** A text by which its different values are told apart, in the way of `same`. */
   apart(text: string): string
+  /** A text whose signs count one by one, as a program outside of the database compares them. Not there: they do so already. */
+  exactly?(text: string): string
   /** Where a text begins in another one, counted from 1, or 0. */
   position(whole: string, part: string): string
   /** A column with numbers, so that nothing is lost when it is added up or multiplied. */
@@ -119,6 +121,7 @@ const mysql: QuestionSql = {
   sameColumns: (left, right) => `(${sameInMysql(left, () => right)})`,
   sameAddress: (name, sort, text) => `(${sameInMysql(mysql.text(name, sort), text)})`,
   apart: (text) => lettersOfMysql('upper', text),
+  exactly: (text) => `convert(${text} using utf8mb4) collate utf8mb4_bin`,
   position: (whole, part) => `locate(${lettersOfMysql('upper', part)}, ${lettersOfMysql('upper', whole)})`,
   number: (name, { kind, type }) => (/^(?:float|double|real)/i.test(type) ? `cast(${name} as decimal(65, 15))` : kind === 'integer' || kind === 'boolean' ? `cast(${name} as decimal(30, 0))` : name),
   count: (what) => `count(${what})`,
@@ -153,6 +156,7 @@ const sqlserver: QuestionSql = {
   sameColumns: (left, right) => `${letters(left)} = ${letters(right)}`,
   sameAddress: (name, _, text) => `${letters(name)} = ${letters(text())}`,
   apart: letters,
+  exactly: (text) => `cast(${text} as nvarchar(max)) collate Latin1_General_100_BIN2`,
   position: (whole, part) => `charindex(${part}, ${wide(whole)})`,
   number: (name, { kind, type }) => (/^(?:float|real)/i.test(type) ? `cast(${name} as decimal(38, 10))` : /money/i.test(type) ? `cast(${name} as decimal(19, 4))` : kind === 'integer' || kind === 'boolean' ? `cast(${name} as decimal(19, 0))` : name),
   count: (what) => `count_big(${what})`,
@@ -215,6 +219,7 @@ const snowflake: QuestionSql = {
   sameColumns: (left, right) => `collate(${left}, '') = collate(${right}, '')`,
   sameAddress: (name, sort, text) => `lower(${snowflake.text(name, sort)}) = lower(${text()})`,
   apart: (text) => text,
+  exactly: (text) => `collate(${text}, '')`,
   position: (whole, part) => `charindex(${part}, ${whole})`,
   number: (name, { kind, type }) => (/^float/i.test(type) ? `cast(${name} as number(38, 10))` : kind === 'boolean' ? `cast(${name} as number(1, 0))` : name),
   count: (what) => `count(${what})`,
@@ -245,6 +250,7 @@ const databricks: QuestionSql = {
   sameColumns: (left, right) => `collate(${left}, 'UTF8_BINARY') = collate(${right}, 'UTF8_BINARY')`,
   sameAddress: (name, sort, text) => `lower(${databricks.text(name, sort)}) = lower(${text()})`,
   apart: (text) => text,
+  exactly: (text) => `collate(${text}, 'UTF8_BINARY')`,
   position: (whole, part) => `locate(${part}, ${whole})`,
   // a whole number of 32 bits times another one can be too large for 32 bits
   number: (name, { kind, type }) => (/^(?:float|double)/i.test(type) ? `cast(${name} as decimal(38, 10))` : kind === 'boolean' || /int$/i.test(type) ? `cast(${name} as decimal(20, 0))` : name),
@@ -275,6 +281,7 @@ const bigquery: QuestionSql = {
   sameColumns: (left, right) => `collate(${left}, '') = collate(${right}, '')`,
   sameAddress: (name, sort, text) => `lower(${bigquery.text(name, sort)}) = lower(${text()})`,
   apart: (text) => text,
+  exactly: (text) => `collate(${text}, '')`,
   position: (whole, part) => `strpos(${whole}, ${part})`,
   // a sum of whole numbers with 64 bits would fail at the first one that is too large
   number: (name, { kind, type }) => (/^FLOAT/i.test(type) ? `round(cast(${name} as bignumeric), 10)` : kind === 'boolean' ? `cast(${name} as int64)` : `cast(${name} as bignumeric)`),
@@ -306,6 +313,7 @@ const redshift: QuestionSql = {
   // a column can be one whose capitals do not count, and two different ones cannot be compared
   sameColumns: (left, right) => `collate(${left}, 'cs') = collate(${right}, 'cs')`,
   sameAddress: (name, sort, text) => `lower(${redshift.text(name, sort)}) = lower(${text()})`,
+  exactly: (text) => `collate(${text}, 'cs')`,
   // blanks at the end say nothing when it compares two texts
   apart: (text) => `rtrim(${text})`,
   position: (whole, part) => `strpos(${whole}, ${part})`,

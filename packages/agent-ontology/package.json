@@ -19,5 +19,8 @@
   "dependencies": {
     "@nexgile/agent-spec": "workspace:*",
     "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "fflate": "0.8.2"
   }
 }

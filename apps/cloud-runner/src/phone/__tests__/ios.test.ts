@@ -12,6 +12,7 @@ import { keyOf } from '../../screen/own/keys.ts'
 import { macPhones } from '../ios/index.ts'
 import { crashOf, KEYS } from '../ios/iphone.ts'
 import { screenOfParts } from '../ios/parts.ts'
+import type { SaidPart } from '../../screen/own/parts.ts'
 import { whyNot } from '../ios/simctl.ts'
 import type { WorkspacePhones } from '../phones.ts'
 import { PhoneTool } from '../tool.ts'
@@ -29,7 +30,7 @@ const xcode = (more: object = {}) => writeFileSync(file('xcode.json'), JSON.stri
 // the phone's screen stands at 100, 50 on that of the Mac, half as large as its picture of 786 x 1704
 const FRAME = { x: 100, y: 50, width: 393, height: 852 }
 const at = (x: number, y: number, width: number, height: number) => ({ x: FRAME.x + x, y: FRAME.y + y, width, height })
-const PARTS = [
+const PARTS: SaidPart[] = [
   { role: 'AXHeading', label: 'Notes', box: at(20, 60, 100, 30) },
   { role: 'AXButton', label: 'Add', id: 'add', box: at(340, 60, 40, 30) },
   { role: 'AXTextField', label: 'Title', value: 'Milk', isFocused: true, box: at(20, 120, 300, 40) },

@@ -81,6 +81,7 @@ import {
   insertRun,
   lastRuns,
   listAutomations,
+  lockAutomationsWithRuns,
   peopleNames,
   phaseOfProject,
   firstUnwatchedFailure,
@@ -675,8 +676,8 @@ export async function createAutomation(
   return row
 }
 
-export async function lockedAutomation(tx: OrgTx, id: string): Promise<AutomationRow> {
-  const row = await readAutomation(tx, id, { forUpdate: true })
+export async function lockedAutomation(tx: OrgTx, id: string, opts: { goes?: boolean } = {}): Promise<AutomationRow> {
+  const row = await readAutomation(tx, id, { forUpdate: true, ...opts })
   if (!row) throw new ApiError('not_found')
   return row
 }
@@ -765,7 +766,7 @@ export async function updateAutomation(tx: OrgTx, env: AutomationsEnv, callerId:
 }
 
 export async function removeAutomation(tx: OrgTx, env: AutomationsEnv, callerId: string, id: string): Promise<void> {
-  const row = await lockedAutomation(tx, id)
+  const row = await lockedAutomation(tx, id, { goes: true })
   // its runs go with it; the agent jobs and cloud runs they started are stopped
   for (const run of await cancelActiveRuns(tx, new Date(env.now()), { automationId: row.id })) {
     observeRunEnd(env, row, run)
@@ -940,9 +941,9 @@ export async function startRun(tx: OrgTx, env: AutomationsEnv, row: AutomationRo
  * without access pauses the automation; a failure or a refusal counts towards `failing`, a success resets the count.
  */
 export async function endRun(tx: OrgTx, env: AutomationsEnv, run: Pick<RunRow, 'id' | 'automationId'>, end: RunEnd): Promise<{ run: RunRow; automation: AutomationRow | null } | null> {
+  let automation = await readAutomation(tx, run.automationId, { forUpdate: true })
   const ended = await endRunRow(tx, run.id, end, new Date(env.now()))
   if (!ended) return null
-  let automation = await readAutomation(tx, ended.automationId, { forUpdate: true })
   if (automation) {
     const reason = ended.skippedReason
     if (reason === 'run_as_no_access' || reason === 'run_as_left') {
@@ -1050,6 +1051,7 @@ export async function pauseAll(tx: OrgTx, env: AutomationsEnv, callerId: string)
   const now = new Date(env.now())
   const pause = { pausedAt: now, pausedBy: callerId }
   await writeOrgPause(tx, pause)
+  await lockAutomationsWithRuns(tx)
   const canceled = await cancelActiveRuns(tx, now, { errorCode: 'org_paused' })
   const types = await automationTypes(tx, [...new Set(canceled.map((r) => r.automationId))])
   for (const run of canceled) {

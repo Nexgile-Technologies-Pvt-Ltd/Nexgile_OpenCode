@@ -27,10 +27,10 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     title: 'Accounts, organisations, roles and sign-in',
     pages: [
       'cloud/sign-in', 'cloud/signing-in', 'cloud/single-sign-on', 'cloud/allowed-addresses', 'cloud/single-sign-on-entra-id', 'cloud/single-sign-on-google-workspace',
-      'cloud/single-sign-on-okta', 'cloud/directory', 'cloud/organisations-and-roles', 'cloud/roles', 'cloud/rule-sets', 'cloud/message-rules', 'cloud/cloud-sign-in', 'cloud/personal-secrets', 'cloud/organisation-settings', 'cloud/settings-api', 'cloud/settings-as-code', 'cloud/api-tokens', 'cloud/oauth', 'cloud/home', 'cloud/setup',
+      'cloud/single-sign-on-okta', 'cloud/directory', 'cloud/organisations-and-roles', 'cloud/roles', 'cloud/groups', 'cloud/rule-sets', 'cloud/message-rules', 'cloud/plugin-rules', 'cloud/cloud-sign-in', 'cloud/customer-keys', 'cloud/personal-secrets', 'cloud/organisation-settings', 'cloud/settings-api', 'cloud/settings-as-code', 'cloud/api-tokens', 'cloud/oauth', 'cloud/README', 'cloud/home', 'cloud/setup',
       'cloud/notifications', 'cloud/notifications-and-tokens', 'cloud/on-the-phone', 'specs/roles', 'specs/guests', 'specs/deputies', 'specs/handover',
     ],
-    routes: ['auth', 'me', 'orgs', 'addressList', 'roles', 'ruleSets', 'messageRules', 'cloudSignIns', 'personalSecrets', 'identity', 'settingsApi', 'invitations', 'setupHandovers', 'sso', 'scim', 'oauth', 'guests', 'guest', 'legal', 'waitlist', 'keys', 'notifications', 'push', 'handover', 'specs.guests', 'specs.members', 'specs.deputies'],
+    routes: ['auth', 'me', 'orgs', 'addressList', 'roles', 'ruleSets', 'messageRules', 'orgPlugins', 'cloudSignIns', 'customerKey', 'personalSecrets', 'identity', 'settingsApi', 'invitations', 'setupHandovers', 'installation', 'sso', 'scim', 'oauth', 'guests', 'guest', 'legal', 'waitlist', 'keys', 'notifications', 'push', 'handover', 'specs.guests', 'specs.members', 'specs.deputies'],
     channels: ['auth', 'onboarding', 'credentials', 'cloud-workspace'],
   },
   {
@@ -38,10 +38,10 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     title: 'Connecting code: Git hosts, uploads, templates, specs in a repository',
     pages: [
       'cloud/connect-a-repository', 'cloud/github-app', 'cloud/signed-commits', 'cloud/repository-rights', 'cloud/git-hosts', 'cloud/azure-devops', 'cloud/bitbucket', 'cloud/bitbucket-server', 'cloud/gitlab', 'cloud/git-server',
-      'cloud/git-relay', 'cloud/code-upload', 'cloud/repository-wiki', 'cloud/read-pull-requests', 'cloud/review-pull-requests', 'cloud/data-connections', 'cloud/data-questions', 'cloud/data-rows', 'cloud/company-map', 'cloud/company-map-ask', 'cloud/company-map-words', 'cloud/company-map-keys', 'cloud/company-map-graph', 'cloud/company-map-sources', 'cloud/company-map-versions', 'specs/repository', 'specs/repository-templates',
+      'cloud/git-relay', 'cloud/code-upload', 'cloud/repository-wiki', 'cloud/knowledge', 'cloud/read-pull-requests', 'cloud/review-pull-requests', 'cloud/data-connections', 'cloud/data-apps', 'cloud/company-map-models', 'cloud/company-map-notes', 'cloud/data-questions', 'cloud/data-rows', 'cloud/company-map', 'cloud/company-map-ask', 'cloud/company-map-words', 'cloud/company-map-keys', 'cloud/company-map-same-things', 'cloud/company-map-graph', 'cloud/company-map-sources', 'cloud/company-map-changes', 'cloud/company-map-versions', 'cloud/company-map-quality', 'specs/repository', 'specs/repository-templates',
     ],
     routes: [
-      'git', 'repositories', 'repositoryRights', 'wiki', 'pullRequests', 'pullRequestReview', 'data', 'companyMap', 'companyMapGraph', 'companyMapVersions', 'companySources', 'webhooks', 'relay', 'specs.repositories', 'specs.codeRepositories', 'specs.codeUploads', 'specs.repositoryTemplates',
+      'git', 'repositories', 'repositoryRights', 'wiki', 'pullRequests', 'pullRequestReview', 'data', 'companyMap', 'companyMapGraph', 'companyMapModels', 'companyMapNotes', 'companyMapVersions', 'companySources', 'webhooks', 'relay', 'specs.repositories', 'specs.codeRepositories', 'specs.codeUploads', 'specs.repositoryTemplates',
       'specs.repositoryCreations', 'specs.repoStatus', 'specs.imports', 'specs.exports', 'specs.archives', 'specs.downloads',
     ],
     channels: ['git', 'sourceControl'],
@@ -50,10 +50,10 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     id: 'workspace',
     title: 'Cloud workspaces: chats, terminal, browser, files, AI connections',
     pages: [
-      'cloud/workspaces-and-runners', 'cloud/working-in-a-workspace', 'cloud/browser-and-terminal', 'cloud/browser-sign-ins', 'cloud/databases-in-a-workspace', 'cloud/ssh', 'cloud/screen', 'cloud/phone-apps', 'cloud/previews', 'cloud/published-creations', 'cloud/web-editor', 'cloud/page-edits', 'cloud/code-completion', 'cloud/move-a-chat', 'cloud/all-work', 'cloud/share-a-chat', 'cloud/files-in-the-browser',
+      'cloud/workspaces-and-runners', 'cloud/working-in-a-workspace', 'cloud/browser-and-terminal', 'cloud/browser-sign-ins', 'cloud/databases-in-a-workspace', 'cloud/ssh', 'cloud/screen', 'cloud/phone-apps', 'cloud/previews', 'cloud/published-creations', 'cloud/web-editor', 'cloud/page-edits', 'cloud/code-completion', 'cloud/move-a-chat', 'cloud/all-work', 'cloud/share-a-chat', 'cloud/show-others', 'cloud/files-in-the-browser',
       'cloud/features-in-the-browser', 'cloud/inner-systems', 'cloud/scheduled-tasks', 'cloud/workstream-goals', 'cloud/workstreams-in-chat', 'cloud/tidy-memory', 'cloud/look-back', 'cloud/start-a-task', 'cloud/agents-in-tickets', 'cloud/chat-programs', 'cloud/slack', 'cloud/teams', 'cloud/task-limits', 'cloud/threads-from-outside', 'cloud/api-threads', 'cloud/threads-from-other-tools', 'cloud/sources', 'cloud/personal-sign-ins', 'cloud/ai-connections', 'cloud/organisation-ai', 'cloud/dictation', 'cloud/talk-with-the-agent', 'cloud/secrets-and-keys', 'cloud/own-machines', 'cloud/own-machines-windows-macos', 'cloud/environments', 'cloud/docker-in-a-workspace',
     ],
-    routes: ['workspaces', 'threadMachines', 'environments', 'machines', 'tasks', 'starts', 'ticketStarts', 'chatPrograms', 'threads', 'callbackHosts', 'runner', 'network', 'previews', 'publications', 'computers', 'tunnels', 'webEditor', 'fileTransfers', 'chatMoves', 'allWork', 'talk', 'sharedChats', 'ai', 'sourceSignIns', 'personSources', 'browserSignIns', 'secrets', 'objects', 'storage', 'specs.agentModels', 'specs.modelWords'],
+    routes: ['workspaces', 'threadMachines', 'environments', 'machines', 'tasks', 'starts', 'ticketStarts', 'chatPrograms', 'threads', 'callbackHosts', 'threadDoors', 'runner', 'network', 'previews', 'publications', 'computers', 'tunnels', 'webEditor', 'fileTransfers', 'chatMoves', 'allWork', 'talk', 'sharedChats', 'ai', 'sourceSignIns', 'personSources', 'browserSignIns', 'secrets', 'objects', 'storage', 'specs.agentModels', 'specs.modelWords'],
     channels: [
       'server', 'sessions', 'session', 'tasks', 'workspaces', 'window', 'file', 'fs', 'system', 'output', 'shell', 'LLM_Connection', 'chatgpt', 'copilot',
       'pi', 'drafts', 'input', 'sources', 'oauth', 'workspace', 'workspaceSettings', 'permissions', 'trust', 'sandbox', 'terminal', 'browser-pane',
@@ -142,7 +142,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     pages: [
       'specs/work-items', 'specs/work-item-views', 'specs/jira', 'specs/azure-boards', 'specs/github-gitlab-issues', 'specs/connect-jira', 'specs/connect-azure-boards',
       'specs/connect-github-issues', 'specs/connect-gitlab-issues', 'specs/linear', 'specs/connect-linear', 'specs/outside-actions', 'specs/outside-actions-decision', 'specs/run-in-cloud',
-      'specs/pull-requests', 'cloud/automatic-review', 'cloud/pull-request-commands', 'cloud/approval-rules', 'cloud/pull-request-templates', 'specs/drift-checks', 'specs/releases', 'specs/release-fixes', 'specs/urgent-fixes', 'specs/scope', 'specs/impact', 'specs/connections', 'specs/overlaps',
+      'specs/pull-requests', 'cloud/automatic-review', 'cloud/pull-request-commands', 'cloud/approval-rules', 'cloud/pull-request-templates', 'cloud/stacked-pull-requests', 'specs/drift-checks', 'specs/releases', 'specs/release-fixes', 'specs/urgent-fixes', 'specs/scope', 'specs/impact', 'specs/connections', 'specs/overlaps',
     ],
     routes: [
       'specs.workItems', 'specs.programWork', 'specs.workItemStatuses', 'specs.statusProposals', 'specs.views', 'specs.trackers', 'specs.trackerSync', 'specs.trackerSending', 'specs.outsideActions', 'specs.outsideActionKinds', 'specs.outsideActionAccounts', 'specs.cloudRuns', 'reviews', 'commentCommands', 'specs.drift', 'specs.differences', 'specs.alerts',

@@ -7,7 +7,7 @@
  * A question can have keys of customers as its values. They go to the source and not into the record, where the statement stands without them.
  */
 import { keyQuestions, type Source } from '@nexgile/agent-ontology/across'
-import { ConnectionLost, SqlFailed, tableKey, type SqlConnection, type TableDescription, type WhyOf, writtenType } from '@nexgile/agent-ontology/from-sql'
+import { ConnectionLost, type DatabaseReader, SqlFailed, storedReader, tableKey, type SqlConnection, type TableDescription, type TableName, type WhyOf, writtenType } from '@nexgile/agent-ontology/from-sql'
 import { DATA_LIMITS, type DataReason } from '@nexgile/platform-client'
 import { ask } from '../../data-connections/ask.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
@@ -24,6 +24,8 @@ export interface Reader {
 }
 export interface PersonSource extends Source {
   connectionId: string
+  /** For the drafts of its tables (DRF-1): what the catalogue says, and questions about values, which go the same way. */
+  reader: DatabaseReader
 }
 
 /** So long a question waits for a place while others of this person run. */
@@ -33,13 +35,13 @@ const WHY: Partial<Record<DataReason, ReturnType<WhyOf>>> = {
   time: 'too_slow', too_many_at_once: 'too_slow', no_table: 'gone', no_column: 'gone', no_right: 'no_right', hidden_column: 'no_right', look_at_view: 'no_right', lost_rule: 'no_right', database: 'failed',
 }
 /** Over a limit of the connection, which is no fault of the source. */
-const OVER: ReadonlySet<DataReason> = new Set(['bytes', 'day', 'no_estimate', 'too_large'])
+const OVER: ReadonlySet<DataReason> = new Set(['bytes', 'day', 'no_estimate', 'calls', 'too_large'])
 const AWAY: ReadonlySet<DataReason> = new Set(['not_reachable', 'connection_lost', 'not_ready', 'stopped'])
 /** As PostgreSQL says it, which everybody here knows. */
 const NO_LOGIN = '28000'
 
 /** Throws `not_found` for a source that is not there and for one that this person may not ask: nobody learns which of the two it is. */
-export async function sourceOfPerson(env: DataEnv, reader: Reader, connectionId: string, { title, signal }: { title: string; signal: AbortSignal }): Promise<PersonSource> {
+export async function sourceOfPerson(env: DataEnv, reader: Reader, connectionId: string, { title, signal, onAsked }: { title: string; signal: AbortSignal; onAsked?: () => void }): Promise<PersonSource> {
   if (!reader?.orgId || !reader.userId) throw new ApiError('forbidden', 'A source is asked in the name of a person. Nobody was named, so nothing was asked.')
   const found = await env.db.withOrg(reader.orgId, async (tx) => {
     const row = await store.connectionFor(tx, connectionId, reader)
@@ -51,6 +53,7 @@ export async function sourceOfPerson(env: DataEnv, reader: Reader, connectionId:
   const connection: SqlConnection = {
     query: async (text, values) => {
       const written = values.map(String)
+      onAsked?.()
       const { question, answer } = await ask(env, {
         ...reader, connectionId, questionId: Bun.randomUUIDv7(), workspaceId: null, sessionId: null, title: title.slice(0, DATA_LIMITS.titleChars), statement: withValues(row.system, text, written), recorded: recordedOf(text, written.length), waitsForPlaceMs: PLACE_MS,
       }, signal).catch((error: unknown) => {
@@ -65,9 +68,15 @@ export async function sourceOfPerson(env: DataEnv, reader: Reader, connectionId:
     },
   }
   const isHidden = new Set(tables.filter(({ hidden, others }) => Object.keys(hidden).length > 0 || others.length > 0).map(tableKey))
+  const described = tables.flatMap((table) => describeTable(table, row.system) ?? [])
+  const firstRows = (table: TableName) => isHidden.has(tableKey(table))
   return {
-    connectionId, name: row.name, tables: tables.flatMap((table) => describe(table, row.system) ?? []), firstRows: (table) => isHidden.has(tableKey(table)),
-    ask: keyQuestions(connection, row.system, { most: row.limits.rows, whyOf: ({ code }) => (OVER.has(code as DataReason) ? 'too_much' : WHY[code as DataReason] ?? null) }),
+    connectionId, name: row.name, tables: described, firstRows, ask: keyQuestions(connection, row.system, { most: row.limits.rows, whyOf: ({ code }) => (OVER.has(code as DataReason) ? 'too_much' : WHY[code as DataReason] ?? null) }),
+    reader: storedReader(connection, {
+      name: row.name, engine: row.system, tables: described, firstRows, whyOf: ({ code }) => (OVER.has(code as DataReason) ? 'too_slow' : WHY[code as DataReason] ?? null),
+      // what the database itself said stays with it: two columns that it cannot compare as they are is one of the things that it can be
+      areDifferent: (error) => error instanceof SqlFailed && error.code === ('database' satisfies DataReason),
+    }),
   }
 }
 
@@ -79,7 +88,7 @@ function failureOf(reason: DataReason | null, message: string | null): Error {
 const recordedOf = (text: string, values: number): string => (values === 0 ? text : `${text}\n-- ${values === 1 ? 'One value was' : `${values} values were`} asked with it and ${values === 1 ? 'is' : 'are'} not written down, because ${values === 1 ? 'it' : 'they'} can be a key of a record.`)
 
 /** What the catalogue knows of a table, without the columns that are hidden. Null for a part of another table, and where nothing is left. */
-function describe({ schema, name, kind, about, rows, columns, hidden, primaryKey, references, isPartOf }: store.TableRow, system: store.ConnectionRow['system']): TableDescription | null {
+export function describeTable({ schema, name, kind, about, rows, columns, hidden, primaryKey, references, isPartOf }: store.TableRow, system: store.ConnectionRow['system']): TableDescription | null {
   const shown = columns.filter((column) => !Object.hasOwn(hidden, column.name))
   if (isPartOf.length > 0 || shown.length === 0) return null
   const has = new Set(shown.map((column) => column.name))

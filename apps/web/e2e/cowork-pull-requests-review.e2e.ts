@@ -17,7 +17,7 @@ import { setFlag } from './support/admin.ts'
 import { alone } from './support/alone.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
-import { unlinkGithub } from './support/git-accounts.ts'
+import { GITHUB_ACCOUNTS, unlinkGithub } from './support/git-accounts.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { budgetCounts, percentile } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
@@ -32,6 +32,8 @@ import { expectNoSidewaysScroll } from './studio/support/studio.ts'
 const [ME, COLLEAGUE] = ['acme-owner', 'acme-editor']
 const WIDE = { width: 1440, height: 900 }
 const PATH = 'src/checkout.ts'
+
+test.use({ hasForItself: GITHUB_ACCOUNTS })
 
 test.beforeEach(async ({ page, org, consoleGuard, requestGuard }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')

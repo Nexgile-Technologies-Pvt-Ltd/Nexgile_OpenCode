@@ -154,7 +154,7 @@ export function TogetherPage({ items, calls, hrefOf, said, sayProblem, onTakeOut
         })}
       </ul>
       {items.length > 0 && (
-        <div ref={barRef} data-kept-bar="" className="sticky bottom-0 -mx-4 -mb-4 border-t border-border bg-background px-4 py-3">
+        <div ref={barRef} data-kept-bar="" className="kept-bar sticky bottom-0 -mx-4 -mb-4 border-t border-border bg-background px-4 py-3">
           <PrimaryButton onClick={() => void approve()} disabled={!isRead || busy || blocked.length > 0} data-approve-together="">{t('studio.map.together.approve', { count: items.length })}</PrimaryButton>
         </div>
       )}

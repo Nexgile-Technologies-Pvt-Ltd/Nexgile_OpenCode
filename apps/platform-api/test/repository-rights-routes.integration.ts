@@ -88,11 +88,13 @@ const NAMES_NONE: Readonly<Record<string, string>> = {
   'chatPrograms.installed': NO_ANSWER,
   'sourceSignIns.callback': NO_ANSWER,
   'skills.library.bundle': NO_ANSWER,
+  'orgPlugins.bundle': NO_ANSWER,
   'ai.dictation.modelFile': NO_ANSWER,
   'me.gitIdentities.list': 'the accounts of the person, and how many repositories wait for one',
   'git.installations.list': 'the connections, and whether all or chosen repositories come with them',
   'git.settings.get': 'the rule, and the hosts that cannot say what a person may read (repository-rights.integration.ts)',
   'workspaces.access.list': 'names one only while a place is closed, and only to who may read it (repository-rights.integration.ts)',
+  'companyMap.events': 'a stream that says which entry of the company map changed, and no repository',
   'environments.builds.list': OF_A_BUILD,
   'environments.builds.get': OF_A_BUILD,
   'environments.compare': OF_A_BUILD,
@@ -120,6 +122,7 @@ const BROKEN_HERE: Readonly<Record<string, string>> = {
   'callbackHosts.add': NO_ADDRESSES,
   'callbackHosts.renew': NO_ADDRESSES,
   'callbackHosts.remove': NO_ADDRESSES,
+  'threadDoors.set': NO_ADDRESSES,
   'previews.apps': NO_ADDRESSES,
   'webEditor.state': NO_ADDRESSES,
   'publications.ofCreation': NO_KEYS,
@@ -128,6 +131,11 @@ const BROKEN_HERE: Readonly<Record<string, string>> = {
   'publications.update': NO_KEYS,
   'incidents.agents.test': NO_KEYS,
 }
+/**
+ * One that is in the way of somebody's place, as whoever looks after the workspace hears of it without a right to read it: that there is one, by a number that says
+ * nothing. They send the numbers back when they allow others (`AllowDialog.tsx`), so that what another Owner allowed is not lost. The name is looked for all the same.
+ */
+const UNNAMED = /\{"id":"[0-9a-f-]{36}","fullname":null\}/g
 const isBrokenAnyway = async (id: string, ask: (who: Person) => Promise<{ status: number; text: string }>, who: Person) => {
   await choose('list')
   const { status, text } = await ask(who)
@@ -173,7 +181,8 @@ test('no route of Cowork names a repository that the person may not read, nor ta
     const ask = async (who: Person) => {
       count.calls++
       const said = await w.call(who, method, path, body)
-      const text = `${said.text}\n${said.headers.get('location') ?? ''}`.toLowerCase()
+      const answer = `${said.text}\n${said.headers.get('location') ?? ''}`.toLowerCase()
+      const text = id === 'workspaces.access.list' ? answer.replaceAll(UNNAMED, '') : answer
       return { status: said.status, text: said.text, names: [...names].flat().filter((n) => text.includes(n) && !asked.includes(n)) }
     }
     const ids = [...names.values()]

@@ -209,6 +209,7 @@ export function gitIdentityHandlers(deps: AppDeps): {
         }
         if (isNewRule) {
           ctx.log.info('Which repositories a person sees changed', { event: 'repository_rights.rule_changed', org_id: params.orgId, by: rule.by })
+          deps.rights.ruleChanged(params.orgId)
           // the hosts are asked for everybody who has a place in a workspace, and until they answered it stays open; back to the list, every place is there again at once
           const looked = sweepOrganisation(deps.db, deps.rights, params.orgId, () => new Date(deps.now()))
             .catch((err: unknown) => ctx.log.error('The repository rights of an organisation were not looked at', { event: 'repository_rights.sweep_failed', org_id: params.orgId, detail: err instanceof Error ? err.name : 'error' }))

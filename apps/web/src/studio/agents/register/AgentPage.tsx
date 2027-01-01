@@ -2,12 +2,13 @@
  * One agent, `/o/:orgSlug/studio/agents/:projectId/:agent` (LIB-1): what it may do, who answers for it, where it works and how it does there, what
  * uses it, its versions, its tests and what it costs. What it is stands in its file; the page leads there.
  */
-import { lazy, Suspense, useCallback, useMemo, useState } from 'react'
+import { Suspense, useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bot, Eye, FileWarning, Gavel, Workflow, Zap, type LucideIcon } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import { memberAllows, STUDIO_REGISTRY_LIMITS as L, type StudioAgentItem, type StudioAgentPage, type StudioRegistryItem } from '@nexgile/platform-client'
 import type { ChartSpec } from '@nexgile/ui/charts'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { serverNow } from '../../../server-clock'
 import { formatDate, formatDateTime, formatDay, formatNumber } from '../../../format'
 import { LoadingRows } from '../../../shell/LoadingState'
@@ -33,7 +34,7 @@ import { nameOfItem, shareWords, usedWords } from './registry-words'
 import { Header, Noted, Said, Section } from './parts'
 import { DoesMark, StateMark } from './Rows'
 
-const Chart = lazy(() => import('../../../settings/pages/UsageChart'))
+const Chart = lazyPart(() => import('../../../settings/pages/UsageChart'))
 export const REFRESH_MS = 60_000
 
 const TOOLS: Readonly<Record<StudioAgentItem['tools'][number]['kind'], { icon: LucideIcon; label: string }>> = {

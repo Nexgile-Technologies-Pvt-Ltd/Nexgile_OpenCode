@@ -135,12 +135,14 @@ export function erpViews(dialect: 'postgresql' | 'sqlserver'): string[] {
   ]
 }
 
+/** Its tables whose rows belong to a sales office. */
+export const ERP_BY_REGION: readonly string[] = ['KNA1', 'VBAK', 'VBAP', 'VBRK', 'ZRUECK']
 /** The same as in the CRM: an account of whom the ERP itself decides which rows it gets, by the sales office of the customer or of the order. */
 export function erpRowRights(dialect: 'postgresql' | 'sqlserver', everything: readonly string[], byPerson: string): string[] {
   const byOrder = { VBAP: 'VBELN', VBRK: 'AUBEL', ZRUECK: 'AUBEL' } as const
   if (dialect === 'postgresql') {
     return [
-      ...['KNA1', 'VBAK', ...Object.keys(byOrder)].flatMap((table) => [`alter table dbo."${table}" enable row level security`, `create policy everything on dbo."${table}" to ${everything.join(', ')} using (true)`]),
+      ...ERP_BY_REGION.flatMap((table) => [`alter table dbo."${table}" enable row level security`, `create policy everything on dbo."${table}" to ${everything.join(', ')} using (true)`]),
       ...['KNA1', 'VBAK'].map((table) => `create policy own_regions on dbo."${table}" for select to ${byPerson} using ("VKBUR" in (select r."VKBUR" from dbo."ZREGION" r where r."EMAIL" = current_setting('${PERSON_SETTING}', true)))`),
       ...Object.entries(byOrder).map(([table, column]) => `create policy own_regions on dbo."${table}" for select to ${byPerson} using ("${column}" in (select o."VBELN" from dbo."VBAK" o))`),
     ]

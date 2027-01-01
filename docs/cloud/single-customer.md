@@ -58,31 +58,67 @@ feature switch** — it is how the product runs for one customer, and it is on f
 The first owner is bootstrapped from a one-time link when the installation is built. That link needs a real
 installation to try end to end, so its steps are in #2294; until then it is marked "tried with a made-up service".
 
-## Nothing goes home: the outgoing connections
+## Nothing goes home
 
-An installation reaches **only** the addresses the customer allows. Every outbound connection the platform makes for
-itself is listed and checked by [the doors of Cowork](../security/doors-of-cowork.md) ("Calls that the platform makes
-for itself"), and a guard (`scripts/__tests__/doors-of-cowork.test.ts`) fails when a new one appears without an entry.
-The connections, each with the setting that turns it off or points it elsewhere:
+An installation talks to nobody whom its company did not choose. There is **one list** of everybody outside whom the product can call, and each line has a switch. The code, this page
+and the page **Settings, Sign-in and data** read the same list (`apps/platform-api/src/modules/installation/outgoing.ts`).
 
-| What it reaches | Why | Setting |
-|---|---|---|
-| The **AI model** provider | the agent's model | the organisation's AI connection; none set, no model reached |
-| The **Git host** (GitHub, GitLab, Azure DevOps, Bitbucket) | connected repositories, pull requests, webhooks | `GITHUB_API_URL` and the per-host base URLs; none connected, none reached |
-| The **identity provider** | sign-in (OIDC) | `PLATFORM_OIDC_ISSUER` |
-| **Object storage** | uploads, exports | the cloud's own endpoint, inside the account |
-| **Mail** (SMTP) | sign-in codes, invitations, notifications | `PLATFORM_SMTP_URL`; none set, no mail (see the no-mail corner case) |
-| **Telemetry** (OTLP) | metrics and traces | `NEXGILE_OTEL_ENABLED` / `OTEL_EXPORTER_OTLP_ENDPOINT`; off, nothing exported |
-| **Push notifications** | the desktop and mobile apps | off unless configured |
-| The **open database of weaknesses** | the known weaknesses of packages, as whole files once a day; no name of a package is sent | `ADVISORIES_URL`: a mirror of your own, or empty for none |
+- **Every call names its line.** platform-api refuses a call whose line is off before it leaves, with the same error as a host that cannot be reached. A test
+  (`modules/installation/__tests__/outgoing.test.ts`) fails when a file calls an address and names none.
+- **Our own two are off** until an Owner or Admin switches them on: the question which versions there are, and reports of errors.
+- **Two are always on:** the sign-in of the company and its own cloud. Without them nobody gets in, or nothing starts.
 
-A **workspace's** own outbound traffic goes through its egress gateway and the organisation's
-[allowed addresses](allowed-addresses.md); a runner reaches only its gateway, the internal listener and the collector
-([runner-hosting.md](runner-hosting.md)). The installation is meant to run in a network that lets **only the named
-addresses** through (for example the model and the Git host). The walk that proves nothing else is tried — the
-[long walk of LST-1](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2401), run in a locked-down
-network with the gateway's log read afterwards — needs the whole product running closed off on one machine; LST-1 is
-not finished yet, so that walk stands in #2294.
+<!-- outgoing:start (bun scripts/outgoing.ts) -->
+| Goes out to | What goes there | Who calls | Who it is | At first | Name for `PLATFORM_OUTGOING_OFF` |
+|---|---|---|---|---|---|
+| Your model provider | Messages, and the code that an agent reads for its answer | the platform, a workspace | Settings, AI: the connections of the organisation | on | `model` |
+| Your Git host | Code, pull requests and what is said in them | the platform, a workspace | Settings, Git: the servers that are connected, `GITHUB_API_URL`, `GITHUB_WEB_URL`, `PLATFORM_ALLOW_PRIVATE_GIT_HOSTS` | on | `git_host` |
+| Our update service | Nothing but the question which versions there are | the platform | `PLATFORM_UPDATES_URL` | **off** | `updates` |
+| Our error reports | The place in our program where it failed, without texts and names of people | the platform | `SENTRY_DSN` | **off** | `error_reports` |
+| Your sign-in | That somebody signs in, and the question who they are | the platform, a person's browser | `PLATFORM_OIDC_ISSUER` | always on |  |
+| Your own cloud | Files, keys, and the machines of the workspaces | the platform, a person's browser | `OBJECT_STORAGE_ENDPOINT`, `PLATFORM_KMS_ENDPOINT`, `RUNNER_PROVIDER` | always on |  |
+| Your mail server | Invitations, codes and messages, with their text | the platform | `PLATFORM_SMTP_URL` | on | `mail` |
+| The services of phones and browsers for messages | That something waits. Only the device of the person can read what | the platform | the maker of each device and browser | on | `push` |
+| Chat programs that you connect | Answers and questions of the agent, messages about work | the platform | Settings, Chat programs | on | `chat` |
+| Programs that your people connect | Questions for documents, tickets, designs, data and findings, with the sign-in of whoever connected them | the platform, a workspace | whoever connects one, `PLATFORM_ALLOW_PRIVATE_DATA_HOSTS` | on | `sources` |
+| Addresses that your people write down | A call when a piece of work changes, a file or a page that somebody asked for | the platform | whoever writes it down | on | `addresses` |
+| The public places for packages | The names of the packages that a workspace loads | a workspace | `registry.npmjs.org`, `registry.yarnpkg.com`, `pypi.org`, `files.pythonhosted.org`, `crates.io`, `static.crates.io`, `index.crates.io`, `proxy.golang.org`, `sum.golang.org` | on | `packages` |
+| A search page of the internet | The words that an agent of Specs looks for, and the pages that it then opens | a workspace | `SPECS_WEB_SEARCH_URL` | on | `web_search` |
+| The open list of weaknesses of packages | Nothing: the whole list is fetched once a day | the platform | `ADVISORIES_URL` | on | `weaknesses` |
+| A service that knows public code | Fingerprints of new lines, without the lines, names of files or names of people | the platform |  | on | `public_code` |
+| The publisher of the models for dictation | Nothing: each model is fetched once | the platform | `DICTATION_MODEL_DIR` | on | `speech` |
+| Your monitoring | How long requests take and how many fail, without texts | the platform, a workspace | `NEXGILE_OTEL_ENABLED`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `RUNNER_OTLP_ENDPOINT` | on | `telemetry` |
+| A payment service | What is bought. An installation of your own has none | the platform, a person's browser | `PLATFORM_BILLING_PROVIDER` | on | `payments` |
+| An authority for certificates | The names of hosted agents that have an address of their own | the platform | `STUDIO_HOSTED_PLACES` | on | `certificates` |
+<!-- outgoing:end -->
+
+**Who switches.** Owners and Admins, on the card **An installation of your own** under **Settings, Sign-in and data**, after a sign-in of the last five minutes. Each change is in the audit
+log (`installation.outgoing_switched`) and counts at once in every copy of the platform. Whoever runs the installation can close a line for good with `PLATFORM_OUTGOING_OFF`
+([platform-api.md](platform-api.md)); the page then shows it as closed and cannot open it. Until the platform has read the switches from its database, everything that can be off is off.
+
+**What a workspace reaches.** Its [egress gateway](runner-hosting.md) lets through one list, and in an installation of one organisation that list is the whole list: the places for
+packages, the Git host, the services of the organisation's AI connections, and the addresses under **Settings, Network access**. A line that is off takes its addresses along, from the next start
+of a workspace. While a workspace may have an AI connection of its own (**Settings, AI**), the addresses of all AI providers that the product knows are open too; switch that off to keep to the
+connections of the organisation.
+
+**A person's browser reports no errors** in such an installation, however the web app was built: the web app is told that it stands in one when a person signs in, and asks nobody before.
+
+### Without a mail server
+
+`PLATFORM_EMAIL_PROVIDER=none` says that there is none. The platform then starts without `PLATFORM_SMTP_URL`, and the line **Your mail server** is not set up. Switching that line off on the page does
+the same. No email waits for a server that never comes, and nothing says that one is on its way:
+
+| What would be an email | What happens without one |
+|---|---|
+| An invitation, and a step of the setup for a colleague | Whoever invites gets the link and sends it themselves |
+| Messages about work, tokens, budgets and incidents | They stand in the app, and go to phones and chat programs where people chose that. The notification settings say that no email goes out |
+| The code for signing in by email | It is not offered. People need the company's sign-in, so `none` and `PLATFORM_OUTGOING_OFF=mail` stop the start without one, and the page refuses to switch email off |
+| The way back of an Owner whose address is not on the [list of addresses](allowed-addresses.md) | Another Owner adds the address. Keep two Owners |
+| "It is live" to people outside who wrote feedback | They are not told and not counted as told |
+| A test of a [mail design](../agents/mail-designs.md) | The button says that there is none |
+
+What goes only by email to people outside, or has no place in the app, is not said at all: that an organisation will be deleted, and the message of the day about findings (it can be switched on in
+the app).
 
 ## Versions: update, check, go back
 

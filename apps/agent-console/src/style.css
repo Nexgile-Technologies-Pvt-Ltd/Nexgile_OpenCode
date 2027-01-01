@@ -38,10 +38,15 @@
     scroll-padding-top: var(--kept-bar, 0);
   }
 
-  /* A thumb needs 24 pixels. A link that stands alone in a cell or below a list is only as high as its words: on a touch screen it takes some room above and below, and no line moves */
+  /* A thumb needs 24 pixels. A link that stands alone in a cell or below a list, and a line that opens, are only as high as their words: on a touch screen they take some room above and below, and no line of a text moves */
   @media (pointer: coarse) {
-    :is(p, li, td, th, dd, dt, h2, h3, h4, span, bdi, label) > a[href] {
+    :is(p, li, td, th, dd, dt, h2, h3, h4, span, bdi, label, div, header) > a[href],
+    summary {
       padding-block: 0.3rem;
+    }
+
+    label:has(> :is(input[type="checkbox"], input[type="radio"])) {
+      min-height: 1.5rem;
     }
   }
 
@@ -72,7 +77,8 @@
     position: relative;
   }
 
-  :focus-visible {
+  :focus-visible,
+  iframe[data-focus] {
     outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
   }

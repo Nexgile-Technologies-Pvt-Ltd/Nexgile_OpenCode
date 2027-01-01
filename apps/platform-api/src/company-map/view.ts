@@ -3,6 +3,7 @@
  * approve it, and for everybody else the text that counts. What somebody may not see is not there, and only people who may write are told that there is more.
  */
 import type { OrgTx } from '@nexgile/db'
+import { checkRule, wholeRuleOf } from '@nexgile/agent-spec/tables'
 import { aloneBecause, diffContents, fieldOf, referencesIn, riskOf, withKnown, type EntryContent, type Proposal } from '@nexgile/agent-ontology/entry'
 import {
   COMPANY_MAP_LIMITS as L, type CompanyMapBlock, type CompanyMapDecision, type CompanyMapEntry, type CompanyMapKey, type CompanyMapState, type StudioMapProblem, type StudioMapSource, type StudioPerson,
@@ -16,7 +17,7 @@ import { isOpen, isOpenName, mayApprove, mayWrite, seesDrafts, type OpenSources,
 import { asNodes, isGroup, nameOf, namesIn, ownNeeds } from './needs.ts'
 import { withoutClosedParts } from './parts.ts'
 import { approverOf, isAlone, memberNamed, namesOfPeople, personIdIn, type People } from './people.ts'
-import { approvalsOf, asEntry, countsNow, decisionsOf, linksAmong, readEntries, readEntry, readText, readTexts, stateOf, titleOf, type CompanyEntry, type GivenApproval, type MapHead, type MapRow, type TextRow } from './store.ts'
+import { approvalsOf, asEntry, countsNow, decisionsOf, entriesBeside, linksAmong, readEntries, readEntry, readText, readTexts, stateOf, titleOf, type CompanyEntry, type GivenApproval, type MapHead, type MapRow, type TextRow } from './store.ts'
 import type { VersionAt } from './versions/store.ts'
 
 /** Somebody who looks at the map, and what has to be known about the map for it. */
@@ -38,9 +39,12 @@ const lookIn = (tx: OrgTx, open: OpenSources): Look => ({
   // a variant of a rule is a thing of Studio: the map of a company has none
   entries: async (keys) => (await readEntries(tx, keys.flatMap(({ kind, id }) => (kind === 'variant' ? [] : [{ kind, id }])), open)).filter(({ removed }) => !removed).map(({ entry }) => asEntry(entry)),
   linksAmong: async (objects) => (await linksAmong(tx, objects, open)).map(({ entry }) => asEntry(entry)),
+  beside: async (names) => (await entriesBeside(tx, names, open)).map(({ entry }) => asEntry(entry)),
 })
 /** A number and an example say by themselves what is not there, in the field that names it. */
 const SAY_IT_THEMSELVES: ReadonlySet<string> = new Set(['number', 'example'])
+/** What a rule says that nobody could decide with: a value that does not fit its field, or a case without an answer. */
+const mistakesInRule = (content: EntryContent): StudioMapProblem[] => asProblems(checkRule(wholeRuleOf(content, () => null) as unknown as Parameters<typeof checkRule>[0]).errors)
 /** What keeps a content from being complete. What it names has to be in the map: an end of a link that was taken out leads nowhere. */
 export async function problemsOf(tx: OrgTx, open: OpenSources, { kind, content }: Pick<CompanyEntry, 'kind' | 'content'>): Promise<StudioMapProblem[]> {
   const look = lookIn(tx, open)
@@ -48,6 +52,7 @@ export async function problemsOf(tx: OrgTx, open: OpenSources, { kind, content }
     ? asProblems(await matchProblems(content, async (id) => (await look.entries([{ kind: 'object', id }]))[0]?.content ?? null))
     : await problemsIn(look, asEntry({ kind, content } as CompanyEntry))
   if (problems.length > 0 || SAY_IT_THEMSELVES.has(kind)) return problems
+  if (kind === 'rule') return mistakesInRule(content)
   const named = referencesIn(kind, content).flatMap(([field, to]) => { const id = fieldOf(content, field); return typeof id === 'string' ? [{ field, key: { kind: to, id } }] : [] })
   const there = new Set((await look.entries(named.map(({ key }) => key))).map((other) => `${other.kind}/${other.content.id}`))
   return asProblems(named.filter(({ key }) => !there.has(`${key.kind}/${key.id}`)).map(({ field, key }) => ({ path: field.split('.'), message: `The map has no ${key.kind} "${key.id}", or it was taken out.` })))
@@ -136,7 +141,7 @@ async function writtenJson(tx: OrgTx, looking: Looking, key: CompanyMapKey, row:
   const given = entry.state !== 'approved' && !row.removed ? await approvalsOf(tx, key, row.digest, row.countsFrom) : []
   const proposals = await openProposals(tx, open, entry)
   const { decisions: history, more: olderHistory } = await historyOf(tx, open, key, isCut)
-  const nameFor = await namesOfPeople(tx, row.approvers ?? [])
+  const nameFor = await namesOfPeople(tx, [...(row.approvers ?? []), row.leaving?.by ?? null])
   const there = new Map((await readEntries(tx, namesIn(key.kind, content), open)).map((other) => [nameOf({ kind: other.entry.kind, id: other.entry.content.id }), other]))
   const names = namesIn(key.kind, content, asNodes([...there.values()].map((other) => other.entry)))
   return {
@@ -146,7 +151,8 @@ async function writtenJson(tx: OrgTx, looking: Looking, key: CompanyMapKey, row:
     names: names.map((name) => { const other = there.get(nameOf(name)); return { ...name, title: other ? titleOf(other.entry.content) : null, state: other ? stateOf(other) : null, counts: other !== undefined && countsNow(other) } }),
     open: more ? [] : pointsJson(entry.open), problems,
     checks: !more && entry.checks && entry.checks.digest === row.digest ? { at: entry.checks.at, results: entry.checks.results.map(({ name, outcome, note }) => ({ name, outcome, note: note ?? null })) } : null,
-    outdated: entry.outdated ? { at: entry.outdated.at, reason: isCut ? '' : entry.outdated.reason } : null,
+    outdated: entry.outdated ? { at: entry.outdated.at, reason: isCut ? '' : entry.outdated.reason } : null, leaving: row.leaving !== undefined,
+    leave: row.leaving ? { by: nameFor(row.leaving.by), at: row.leaving.at, note: isCut ? '' : row.leaving.note } : null,
     approved: inForce
       ? {
           by: nameFor(approverOf(inForce.approved)), others: (row.approvers ?? []).filter((id) => id !== approverOf(inForce.approved)).map(nameFor), at: inForce.approved.at, tested: inForce.approved.tested, note: isCut ? null : inForce.approved.note ?? null,
@@ -178,7 +184,7 @@ async function textJson(tx: OrgTx, looking: Looking, key: CompanyMapKey, text: T
     area: text.area, counts: text.state === 'approved', revision: text.revision, digest: more ? (await digestOf(asEntry({ ...entry, content })))! : text.digest, updatedAt: text.updatedAt.toISOString(),
     content: withoutSourceOf(content), origins: await originsJson(tx, open, content, text, closed), more: isWriter || (seesDrafts(viewer) && more),
     names: names.map((name) => { const other = there.get(nameOf(name)); return { ...name, title: other ? titleOf(other.content) : null, state: other ? other.state as CompanyMapState : null, counts: other?.state === 'approved' } }),
-    open: [], problems: [], checks: null, outdated: text.outdated ? { at: text.outdated.at, reason: more ? '' : text.outdated.reason } : null,
+    open: [], problems: [], checks: null, outdated: text.outdated ? { at: text.outdated.at, reason: more ? '' : text.outdated.reason } : null, leaving: false, leave: null,
     approved: { by: nameFor(approverOf(text.approved)), others: text.approvers.filter((id) => id !== approverOf(text.approved)).map(nameFor), at: text.approved.at, tested: text.approved.tested, note: more ? null : text.approved.note ?? null, changes: [] },
     proposals: [], approvals: { needed: 1, given: [] }, blocks: [...(mayApprove(viewer) ? [] : ['no_right' as const]), ...(isWriter ? ['more' as const] : ['nothing_to_approve' as const])], rejectMeans: 'out', decides: 'nothing',
     may: { write: false, approve: false }, history, olderHistory,

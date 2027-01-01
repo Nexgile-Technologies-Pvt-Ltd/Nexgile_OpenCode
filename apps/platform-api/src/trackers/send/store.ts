@@ -82,8 +82,8 @@ const noneStarts = (tx: OrgTx, trackerIds: readonly string[]) => tx.named('track
   update tracker_links set starts = false where org_id = ${tx.orgId} and starts and tracker_id = any(array(select value::uuid from jsonb_array_elements_text(${JSON.stringify(trackerIds)}::text::jsonb)))`
 
 export async function setSending(tx: OrgTx, trackerId: string, on: boolean): Promise<void> {
-  if (!on) await noneStarts(tx, [trackerId])
   await tx.named('trackers.sending.set')`update tracker_sync set sending = ${on ? 'on' : 'off'} where org_id = ${tx.orgId} and tracker_id = ${trackerId}`
+  if (!on) await noneStarts(tx, [trackerId])
   await letSend(tx, trackerId)
 }
 /** What held the sending up counts no more, because a person did something about it. A time that Jira named is kept. */

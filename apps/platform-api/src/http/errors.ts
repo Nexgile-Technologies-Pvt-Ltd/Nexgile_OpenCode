@@ -29,6 +29,7 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   legal_not_accepted: 'Accept the current terms of service, acceptable use policy and privacy notice first (GET /api/v1/legal/required).',
   sso_required: 'This organisation requires signing in through its single sign-on provider.',
   address_refused: 'This organisation is reached only from its own addresses, and you are at another one.',
+  own_key_refused: 'The data of this organisation lies under its own key, and that key cannot be used now.',
   single_org: 'This installation runs for one organisation only: a second organisation or a personal space cannot be made.',
   sign_in_refused: 'This sign-in was refused.',
   workspace_suspended: 'This workspace is suspended. Contact support.',

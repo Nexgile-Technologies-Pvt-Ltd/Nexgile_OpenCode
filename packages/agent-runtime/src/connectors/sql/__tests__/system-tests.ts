@@ -232,6 +232,26 @@ export function systemTests({ system, start, howToRead, readsNothing, missingIs,
       })
     })
 
+    test('what it has for a list that is kept: its tables with their keys and where these lead, and no row (CMP-3)', async () => {
+      const { q, t } = shop
+      const run = (statement: string) => shop.run(statement)
+      await run(`create table ${t('shop.key_parents')} (${q('a')} int, ${q('b')} int not null, ${q('c')} int not null, primary key (${q('c')}, ${q('b')}))`)
+      await run(`create table ${t('shop.key_children')} (${q('pb')} int, ${q('id')} int not null, ${q('pc')} int, primary key (${q('id')}), foreign key (${q('pc')}, ${q('pb')}) references ${t('shop.key_parents')} (${q('c')}, ${q('b')}))`)
+      for (const table of ['key_parents', 'key_children']) await shop.grant(`shop.${table}`)
+      const signal = AbortSignal.timeout(60_000)
+      const contents = await shop.connector.contents('sales', 'warehouse', signal)
+      const of = (name: string) => contents.tables.find((table) => table.schema === 'shop' && table.name === name)
+      expect([contents.hasKeys, contents.isCut, of('hidden')]).toEqual([true, false, undefined])
+      expect(of('key_parents')).toMatchObject({ kind: 'table', primaryKey: ['c', 'b'], references: [], columns: [{ name: 'a' }, { name: 'b' }, { name: 'c' }] })
+      expect(of('key_children')).toMatchObject({ primaryKey: ['id'], references: [{ columns: ['pc', 'pb'], to: { schema: 'shop', name: 'key_parents' }, toColumns: ['c', 'b'] }] })
+      expect(of('ticket_view')).toMatchObject({ kind: 'view', primaryKey: [], references: [] })
+      expect(JSON.stringify(contents)).not.toContain('acme.test')
+      // a warehouse in the cloud is not woken up for it
+      expect(await shop.connector.answers('sales', 'warehouse', signal)).toEqual(['snowflake', 'databricks', 'bigquery', 'redshift'].includes(system) ? null : { ok: true })
+      shop.connections.nobody = { settings: { ...shop.settings, ...(nobody ?? { user: 'nobody' }) } as JsonObject, password: shop.secret }
+      if (system !== 'snowflake') expect(await shop.connector.answers('sales', 'nobody', signal)).toMatchObject({ ok: false, code: expect.stringMatching(/^(no_login|no_access)$/) })
+    }, 90_000)
+
     describe('a table with its columns', () => {
       test('gives its rows as the output names them', async () => {
         const outcome = await read(table({ columns: { id: 'order_no', amount: 'amount', isOpen: 'open', lines: 'lines', country: 'country' } }), {}, { outputSchema: rows({ id: text, amount, isOpen: { type: 'boolean' }, lines: { type: 'integer' }, country: { type: 'string', enum: ['DE', 'AT'] } }) })

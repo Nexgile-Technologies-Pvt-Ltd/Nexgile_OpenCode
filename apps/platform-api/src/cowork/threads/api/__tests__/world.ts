@@ -34,7 +34,7 @@ export interface ApiWorld extends ThreadsWorld {
   path(rest?: string, of?: string, orgId?: string): string
   api(who: Who, method: string, path: string, body?: unknown, headers?: Record<string, string>, signal?: AbortSignal): Promise<Got>
   /** Calls a route, wants its status, and reads the answer with its schema. */
-  get<Id extends RouteId>(id: Id, who: Who, o?: { threadId?: string; tokenId?: string; hostId?: string; askId?: string; query?: string; body?: unknown; key?: string; status?: number }): Promise<any>
+  get<Id extends RouteId>(id: Id, who: Who, o?: { threadId?: string; tokenId?: string; hostId?: string; askId?: string; door?: string; query?: string; body?: unknown; key?: string; status?: number }): Promise<any>
   token(kind: 'personal' | 'service', of: Person, scopes?: ApiTokenScope[], o?: { name?: string; role?: 'admin' | 'editor' | 'viewer'; orgId?: string; expiresAt?: Date }): Promise<Token>
   /** What the engine on somebody's computer has after `nexgile cloud login`: a token for `/api` of our own program (CLI-2). */
   terminal(of: Person, scopes?: OAuthScope[], clientId?: string): Promise<Token>
@@ -85,7 +85,7 @@ export async function apiWorld(tag: string): Promise<ApiWorld> {
   }
   world.get = async (id, who, o = {}) => {
     const route = COWORK_THREAD_ROUTES[id]
-    const path = route.path.replace(':orgId', A).replace(':threadId', o.threadId ?? '').replace(':tokenId', o.tokenId ?? '').replace(':hostId', o.hostId ?? '').replace(':askId', encodeURIComponent(o.askId ?? ''))
+    const path = route.path.replace(':orgId', A).replace(':threadId', o.threadId ?? '').replace(':tokenId', o.tokenId ?? '').replace(':hostId', o.hostId ?? '').replace(':askId', encodeURIComponent(o.askId ?? '')).replace(':door', o.door ?? '')
     const got = await world.api(who, route.method, `${path}${o.query ? `?${o.query}` : ''}`, o.body, o.key ? { 'idempotency-key': o.key } : {})
     const status = o.status ?? ('status' in route ? route.status : 200)
     if (got.status !== status) throw new Error(`${id}: ${got.status} instead of ${status}: ${got.text.slice(0, 600)}`)

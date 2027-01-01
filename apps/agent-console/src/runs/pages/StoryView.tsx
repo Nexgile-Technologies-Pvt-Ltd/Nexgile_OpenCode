@@ -206,7 +206,7 @@ function Group({ group, ...shown }: Shown & { group: StoryGroup }) {
   return (
     <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)} className="group min-w-0">
       <summary className="flex cursor-pointer gap-2 rounded-md hover:bg-fill-hover">
-        <span aria-hidden className="w-3 shrink-0 self-start text-center text-secondary transition-transform group-open:rotate-90">
+        <span aria-hidden className="w-3 shrink-0 self-start text-center text-secondary motion-safe:transition-transform group-open:rotate-90">
           ›
         </span>
         {heading}

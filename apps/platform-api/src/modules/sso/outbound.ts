@@ -58,6 +58,7 @@ export function providerFetch(options: OutboundOptions): ProviderFetch {
     if (method !== 'GET' && method !== 'POST') throw new TypeError(`provider calls are GET or POST, not ${method}`)
     const body = bodyOf(init)
     const opts: SafeFetchOptions = {
+      out: 'sign_in',
       method,
       headers: headersOf(init),
       ...(body !== undefined ? { body } : {}),

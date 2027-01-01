@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, API_TOKEN_SCOPES, AUTOMATION_PAUSED_REASONS, BROWSER_SIGN_IN_STOPS, NOTIFICATION_TYPES_PUBLIC, RECOVERY_PAUSES, TASK_FULL_BY } from '@nexgile/platform-client'
+import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, API_TOKEN_SCOPES, AUTOMATION_PAUSED_REASONS, BROWSER_SIGN_IN_STOPS, COMPANY_MAP_BECAME, COMPANY_NOTE_CHOICES, NOTIFICATION_TYPES_PUBLIC, PLUGIN_TROUBLES, RECOVERY_PAUSES, TASK_FULL_BY } from '@nexgile/platform-client'
 import { splitMessages } from '../../../build/locale-split'
 import { formatDate, formatDateTime } from '../../format'
 import { FOR_OTHERS, descriptionKeyOf, detailOf, isEmailOnly, lineWords, linesOf, NEVER_IN_A_PERSONAL_SPACE, NOTIFICATION_CATEGORIES, notificationTypeInfo, referenceOf, subjectOf, titleKeyOf, typesListedFor } from '../catalogue'
@@ -72,6 +72,15 @@ describe('the catalogue and its words', () => {
     // projects that organisations give to each other (LIB-4)
     expect(ofStudio({ studio: true, studioGiven: false })).toEqual(ofStudio({ studio: true }).filter(type => !type.startsWith('studio.given.')))
     expect(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { studio: false })).toHaveLength(NOTIFICATION_TYPES_PUBLIC.length - 36)
+  })
+
+  test('CMP-8: a source that changed is told with what it means, and nobody is told in their own space that somebody else put something right', () => {
+    const ofMap = (space: Parameters<typeof typesListedFor>[1]) => typesListedFor(NOTIFICATION_TYPES_PUBLIC, space).map(({ type }) => type).filter((type) => type.startsWith('company_map.'))
+    expect(ofMap({ companyMap: true })).toEqual(['company_map.changed', 'company_map.source_changed', 'company_map.source_repaired', 'company_map.note_asked', 'company_map.note_decided'])
+    expect(ofMap({ companyMap: true, personal: true })).toEqual(['company_map.changed', 'company_map.source_changed'])
+    const said = (type: string, payload: Record<string, unknown>) => detailOf({ type, payload }, lineWords((key) => key, 'en'))
+    for (const what of ['stopped', 'asked', 'back']) expect(said('company_map.source_changed', { what, name: 'ERP' })).toEqual({ key: `web.notifications.inbox.companyMap.${what}`, values: { source: 'ERP' } })
+    for (const what of ['constructor', 'else', 3, undefined]) expect(said('company_map.source_changed', { what, name: 'ERP' })).toBeNull()
   })
 
   test('ADR 0014: a personal space is not listed the types it is never sent, and what it is listed reads right there', () => {
@@ -164,7 +173,7 @@ describe('linesOf', () => {
   }
 
   test('every type says what it is about, except the ones about the space itself, which the row names', () => {
-    const alone = ['guest.questions', 'invitation.received', 'guest.invitation_received', 'join_request.accepted', 'role_request.accepted', 'org.deletion_scheduled', 'org.suspended', 'privacy.breach_notice', 'setup.step_ending', 'setup.step_received']
+    const alone = ['customer_key.locked', 'guest.questions', 'invitation.received', 'guest.invitation_received', 'join_request.accepted', 'role_request.accepted', 'org.deletion_scheduled', 'org.suspended', 'privacy.breach_notice', 'setup.step_ending', 'setup.step_received']
     const silent = NOTIFICATION_TYPES_PUBLIC.map(info => info.type).filter(type => !FOR_OTHERS.has(type) || type === 'studio.given.waits').filter(type => {
       const { subject, detail } = linesOf({ type, payload: SAMPLE_PAYLOADS[type] }, WORDS)
       return !subject && !detail
@@ -279,6 +288,51 @@ describe('linesOf', () => {
       expect(Object.hasOwn(en, words(why).detail!.key)).toBe(true)
     }
     expect(words('moon')).toEqual({ subject: 'staging.shop.test', detail: null })
+  })
+
+  test('what changed in the company map names the entry, what became of it, and where the reader uses it (CMP-7)', () => {
+    const payload = { kind: 'number', id: 'turnover', title: 'Turnover', more: 0, places: ['Weekly turnover', 'Board numbers'], morePlaces: 0, since: null, at: '2026-12-23T14:05:00.000Z' }
+    const words = (over: Record<string, unknown>) => linesOf({ type: 'company_map.changed', payload: { ...payload, ...over } }, { somebody: 'Somebody', locale: 'en', document: () => null, andMore: (subject, more) => `${subject} +${more}` })
+    const all = COMPANY_MAP_BECAME.map((became) => words({ became }))
+    expect(new Set(all.map(({ detail }) => detail?.key)).size).toBe(COMPANY_MAP_BECAME.length)
+    for (const { subject, detail } of all) {
+      expect([subject, detail!.values]).toEqual(['Turnover', { places: 'Weekly turnover, Board numbers' }])
+      expect(en[detail!.key]).toContain('{{places}}')
+    }
+    expect(words({ became: 'changed', more: 2, morePlaces: 3 })).toEqual({ subject: 'Turnover +2', detail: { key: 'web.notifications.inbox.mapChanged.changed', values: { places: 'Weekly turnover, Board numbers, +3' } } })
+    // of a newer server, or without its places
+    for (const over of [{ became: 'moved' }, { became: 'changed', places: undefined }]) expect(words(over)).toEqual({ subject: 'Turnover', detail: null })
+  })
+
+  test('a note beside the company map: who asks, and which of the two is right (CMP-6)', () => {
+    const words = (type: string, payload: Record<string, unknown>) => linesOf({ type, payload: { word: 'active customer', ...payload } }, { somebody: 'Somebody', locale: 'en', document: () => null, andMore: (subject, more) => `${subject} +${more}` })
+    expect(words('company_map.note_asked', { actorName: 'Olivia Owner', entry: null })).toEqual({ subject: 'active customer', detail: { key: 'web.notifications.inbox.mapNoteAsked', values: { actorName: 'Olivia Owner' } } })
+    expect(words('company_map.note_asked', { actorName: null }).detail!.values).toEqual({ actorName: 'Somebody' })
+    const keys = COMPANY_NOTE_CHOICES.map((right) => words('company_map.note_decided', { right }).detail!.key)
+    expect(new Set(keys).size).toBe(3)
+    for (const key of keys) expect(en[key]).toBeString()
+    expect(words('company_map.note_decided', { right: 'neither' })).toEqual({ subject: 'active customer', detail: null })
+  })
+
+  test('the notice about the company map is listed only where there is one', () => {
+    const listed = (companyMap?: boolean) => typesListedFor(NOTIFICATION_TYPES_PUBLIC, { companyMap }).filter(({ type }) => type.startsWith('company_map.')).length
+    expect([listed(), listed(true), listed(false)]).toEqual([5, 5, 0])
+    expect(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { companyMap: false })).toHaveLength(NOTIFICATION_TYPES_PUBLIC.length - FOR_OTHERS.size - 5)
+  })
+
+  test('what is said of a plugin names it, and what is wrong', () => {
+    const words = (type: string, payload: Record<string, unknown>) => linesOf({ type, payload: { name: 'ticket-helper', ...payload } }, { somebody: 'Somebody', locale: 'en', document: () => null, andMore: (subject) => subject })
+    const all = [
+      ...[{ version: '1.2.0', more: 0 }, { version: null, more: 0 }, { version: '1.2.0', more: 1 }].map((payload) => words('plugins.version.waits', { ...payload, marketplace: null })),
+      ...(['not_read', 'gone', 'refused'] as const).map((problem) => words('plugins.place.problem', { isMarketplace: false, problem })),
+      ...PLUGIN_TROUBLES.map((what) => words('plugins.trouble', { what, workspaceId: 'x', workspace: 'shop' })),
+    ]
+    expect(new Set(all.map(({ detail }) => detail?.key)).size).toBe(9)
+    for (const { subject, detail } of all) {
+      expect(subject).toBe('ticket-helper')
+      expect(Object.hasOwn(en, detail!.key) || Object.hasOwn(en, `${detail!.key}_other`)).toBe(true)
+    }
+    expect(words('plugins.trouble', { what: 'moon', workspace: 'shop' })).toEqual({ subject: 'ticket-helper', detail: null })
   })
 
   test('a payload without its number, or from a newer server, shows the project', () => {

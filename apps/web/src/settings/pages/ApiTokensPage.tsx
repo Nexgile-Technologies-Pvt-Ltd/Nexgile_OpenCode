@@ -8,8 +8,8 @@
  *   the person's role). The token's scopes follow its role. The secret shows once in `TokenRevealDialog`, which says it
  *   will not be shown again, and leaves this page's state when that dialog closes.
  * - While `cloud.start_outside` is on (DOR-2): a service token with a right for threads gets **Workspaces**, the ones in which it may use it
- *   (`TokenWorkspacesDialog`), which opens by itself after such a token was made; and below stand the hosts that hear of changes
- *   (`CallbackHostsCard`).
+ *   (`TokenWorkspacesDialog`), which opens by itself after such a token was made; and below stand the ways in that an administrator can close
+ *   (`ThreadDoorsCard`), and the hosts that hear of changes (`CallbackHostsCard`).
  * - While `cloud.settings_api` is on (CLI-10): what a token can set, and what only a person does (`WhatATokenCanSet`).
  * - Refusals (`api-tokens-model.ts`): `role_above_creator` under the Role select, `name_taken` under Name, the
  *   service-token limit with a link to Usage; `reauth_required` sends the person to sign in again and back here.
@@ -37,6 +37,7 @@ import { usePeriodicRefresh } from '../components/use-periodic-refresh'
 import { formatDate } from '../format'
 import { settingsPath } from '../registry'
 import { CallbackHostsCard } from './CallbackHostsCard'
+import { ThreadDoorsCard } from './ThreadDoorsCard'
 import { TokenWorkspacesDialog } from './TokenWorkspacesDialog'
 import { WhatATokenCanSet } from './WhatATokenCanSet'
 import { defaultTokenRole, listOrgTokens, namelessKey, personName, revokeOrgToken, serviceTokenProblem, TOKEN_ROLE_KEYS, tokenRolesFor, type ServiceTokenRole, type TokenListKind } from './api-tokens-model'
@@ -245,6 +246,7 @@ export default function ApiTokensPage() {
         </div>
       </SettingsCard>
 
+      {threads && <ThreadDoorsCard />}
       {threads && <CallbackHostsCard />}
       {settings && <WhatATokenCanSet />}
 

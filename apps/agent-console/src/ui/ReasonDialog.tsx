@@ -2,7 +2,7 @@
  * A button that asks once more before it does something large: what will happen, a reason, and one confirmation. When it fails, the dialog
  * stays with everything that was written, and says so loudly.
  */
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { ApiError } from '../api/client.ts'
 import { useConsole } from '../state/console.tsx'
 import { isHeard } from '../state/lost.ts'
@@ -73,6 +73,11 @@ export function ReasonDialog({ label, named, of, look, offBecause = null, confir
   const [opened, setOpened] = useState(isAsked ? 1 : 0)
   /** A dialog is gone from the screen before the browser tells the page so. Whoever presses the button in between, such as with Escape and Enter at once, gets the next one. */
   const isNext = useRef(false)
+  const id = useId()
+  // nobody has pressed the button of one that a link opens, and where the focus was before, it goes when the dialog closes
+  useLayoutEffect(() => {
+    if (isAsked) document.getElementById(id)?.focus()
+  }, [])
   const show = (number: number): void => {
     onOpen?.()
     setOpened(number)
@@ -90,7 +95,7 @@ export function ReasonDialog({ label, named, of, look, offBecause = null, confir
   }
   return (
     <>
-      <Button look={look} aria-label={named} aria-describedby={of} aria-haspopup="dialog" onClick={offBecause === null ? open : undefined} {...(offBecause !== null && { 'aria-disabled': true, 'aria-describedby': offBecause, className: 'cursor-default opacity-50' })}>
+      <Button id={id} look={look} aria-label={named} aria-describedby={of} aria-haspopup="dialog" onClick={offBecause === null ? open : undefined} {...(offBecause !== null && { 'aria-disabled': true, 'aria-describedby': offBecause, className: 'cursor-default opacity-50' })}>
         {label}
       </Button>
       {opened > 0 && <Asking key={opened} look={confirmLook} close={close} {...rest} />}

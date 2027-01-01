@@ -98,6 +98,8 @@ interface Placing {
 }
 
 async function place(env: DepthCheckEnv, tx: OrgTx, p: Placing, some: readonly CheckedRequirementRow[]): Promise<void> {
+  // the page before its requirements, as for whoever takes the page back
+  await tx.named('specs.depth_check.place_page')`select 1 from spec_documents where org_id = ${tx.orgId} and id = ${p.documentId} for no key update`
   // two at the same moment: the second one finds what the first one did
   await tx.named('specs.depth_check.place_lock')`select pg_advisory_xact_lock(hashtextextended(${`depth_check:${p.documentId}`}, 0))`
   const rows = (await toPlace(tx, p.documentId)).filter((r) => some.some((s) => s.id === r.id))

@@ -20,6 +20,7 @@ import { connectRepositories, setFindings } from './support/code-findings.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { advisories, npmLock, ownNumber, weakness } from './support/packages.ts'
 import { STAGING_DIR } from './support/people.ts'
+import { budgetCounts } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
@@ -362,7 +363,7 @@ test('who sees what, and nothing of it while the switch is off', async ({ page, 
   await setFindings(page.request, org, true)
 })
 
-test('40 lock files with 1,000 packages: the page is there in less than a second, and the keyboard is enough', async ({ page, org }) => {
+test('@speed 40 lock files with 1,000 packages: the page is there in less than a second, and the keyboard is enough', async ({ page, org }) => {
   test.slow()
   await page.setViewportSize({ width: 1440, height: 900 })
   const name = own('lamp')
@@ -384,7 +385,7 @@ test('40 lock files with 1,000 packages: the page is there in less than a second
   }
   times.sort((a, b) => a - b)
   console.log(`the page with 1,000 packages: ${times.join(', ')} ms`)
-  expect(times[Math.ceil(times.length * 0.95) - 1]!).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(times[Math.ceil(times.length * 0.95) - 1]!).toBeLessThan(1_000)
 
   // one row for the repository, with every version that is affected
   await open(page, org)

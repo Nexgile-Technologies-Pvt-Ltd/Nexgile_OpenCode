@@ -39,7 +39,7 @@ export async function watchRelays(deps: RelayWatchDeps, db: Db): Promise<{ told:
         select r.org_id as "orgId", r.connection_id as "connectionId" from relays r
           join knowledge_connections c on c.org_id = r.org_id and c.id = r.connection_id join organizations o on o.id = r.org_id
         where r.public_key is not null and greatest(r.last_seen_at, r.paired_at) < ${new Date(now.getTime() - AWAY_MS)}
-          and (r.told_at is null or r.told_at <= greatest(r.last_seen_at, r.paired_at)) and c.state <> 'paused' and o.deleted_at is null and o.suspended_at is null
+          and (r.told_at is null or r.told_at <= greatest(r.last_seen_at, r.paired_at)) and c.state <> 'paused' and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null
         order by r.last_seen_at limit ${BATCH}`
       const old = await tx.named('relay.old_orders')`delete from relay_orders where expires_at < ${now} returning 1`
       await tx.named('relay.old_words')`delete from relay_nonces where until < ${now}`

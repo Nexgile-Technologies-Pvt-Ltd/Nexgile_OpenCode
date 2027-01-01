@@ -12,6 +12,7 @@
  * - The message never fetches a URL or reads a file (`disableUrlAccess`, `disableFileAccess`).
  */
 import nodemailer from 'nodemailer'
+import { isClosed } from '../../../modules/installation/gate.ts'
 import { EmailPermanentError, EmailTransientError, scrubAddresses, type EmailProvider } from '../provider.ts'
 
 const TIMEOUT_MS = 10_000
@@ -55,6 +56,7 @@ export function createSmtpProvider(o: { url: string; requireTls: boolean }): Ema
   return {
     name: 'smtp',
     async send(msg, signal) {
+      if (isClosed('mail')) throw new EmailPermanentError('rejected', 'this installation lets no email out')
       signal.throwIfAborted()
       const headers = Object.fromEntries(Object.entries(msg.headers).map(([k, v]) => [k, { prepared: true, value: v.replace(/[\r\n]+/g, ' ') }]))
       const sending = transport.sendMail({

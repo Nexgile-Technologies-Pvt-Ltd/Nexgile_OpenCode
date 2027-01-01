@@ -46,6 +46,7 @@ export interface Row {
   given: { person: string; digest: string }[]
   approved: { by: string | null; at: string; content: EntryContent; note: string | null } | null
   outdated: string | null
+  leaving?: { by: string; at: string; note: string } | undefined
   proposals: { digest: string; content: EntryContent }[]
   checks: CompanyMapEntry['checks']
   history: CompanyMapDecision[]
@@ -181,7 +182,7 @@ export class MapInMemory {
     const mayWork = who.write || who.approve
     return {
       kind, id: content.id, title: String(content.title ?? content.id), state: mayWork || row.state === 'outdated' ? row.state : 'approved', risk: kind === 'thing' || kind === 'word' ? 'low' : riskOf(asked), alone: kind === 'thing' || kind === 'word' ? null : aloneBecause(asked),
-      owner, ownerPerson: this.personOf(owner?.startsWith('person:') ? owner.slice(7) : null), sources, area, counts: countsNow(row), revision, digest: digestOf(content), updatedAt: this.options.now(),
+      owner, ownerPerson: this.personOf(owner?.startsWith('person:') ? owner.slice(7) : null), sources, area, counts: countsNow(row), leaving: mayWork && row.leaving !== undefined, revision, digest: digestOf(content), updatedAt: this.options.now(),
     }
   }
 
@@ -210,7 +211,7 @@ export class MapInMemory {
     }
     return {
       ...item, content, origins: row.origins.length > 0 ? row.origins : item.sources.map((source) => { const [kind = '', ...ref] = source.split(' '); return originOf({ kind, ref: ref.join(' ') }) }), more: false, names: this.namedIn(who, kind, content), open: mayWork ? row.open : [], problems, checks: row.checks,
-      outdated: outdated === null ? null : { at: this.options.now(), reason: outdated },
+      outdated: outdated === null ? null : { at: this.options.now(), reason: outdated }, leave: mayWork && row.leaving ? { by: this.personOf(row.leaving.by), at: row.leaving.at, note: row.leaving.note } : null,
       approved: approved && { by: this.personOf(approved.by), others: [], at: approved.at, tested: false, note: approved.note, changes: mayWork ? changesOf(approved.content, row.content) : [] },
       proposals: mayWork ? row.proposals.map((one) => ({ digest: one.digest, at: this.options.now(), changes: changesOf(row.content, one.content), open: [] })) : [],
       approvals: { needed, given: given.map((one) => ({ person: this.personOf(one.person), at: this.options.now() })) }, blocks, rejectMeans: approved ? 'back' : 'out', decides: who.approve ? 'all' : 'nothing', may: { write: who.write, approve: who.approve },
@@ -242,7 +243,7 @@ export class MapInMemory {
     const all = [...this.rows.values()].filter((row) => !row.hiddenFrom.includes(who.id) && (who.write || who.approve || row.approved !== null))
     const items = all.map((row) => ({ row, item: this.itemOf(who, row) }))
     const states = Object.fromEntries(COMPANY_MAP_STATES.map((state) => [state, items.filter(({ item }) => item.state === state).length])) as CompanyMapList['states']
-    const inState = items.filter(({ item }) => (query.state === 'all' ? item.state !== 'removed' : query.state === 'open' ? isOpen(item.state) : item.state === query.state))
+    const inState = items.filter(({ item }) => (query.state === 'all' ? item.state !== 'removed' : query.state === 'open' ? isOpen(item.state) || item.leaving : item.state === query.state))
     /** The riskiest first, and in a search what is called so before what only speaks of it. */
     const rankOf = ({ kind, id, title }: CompanyMapItem): number => { const { content, open, origins } = this.rows.get(`${kind}/${id}`)!; const name = title.toLowerCase(); return (words.length === 0 || name === words.join(' ') ? 0 : words.every((word) => name.includes(word)) ? 1000 : 2000) + reviewRank(asEntry(kind, { ...content, source: origins.map(({ foundBy }) => ({ found_by: foundBy })) as never }, open)) }
     const words = query.search.toLowerCase().split(/\s+/).filter(Boolean)
@@ -258,7 +259,7 @@ export class MapInMemory {
       return [...counts].map(([value, number]) => ({ value, count: number })).sort((a, b) => b.count - a.count)
     }
     return {
-      version: this.version, entries: left.slice(from, from + query.limit), next: from + query.limit < left.length ? String(from + query.limit) : null, total: left.length, states,
+      version: this.version, entries: left.slice(from, from + query.limit), next: from + query.limit < left.length ? String(from + query.limit) : null, total: left.length, states, leaving: items.filter(({ item }) => item.leaving && item.state === 'approved').length,
       facets: { kinds: count(({ kind }) => [kind]), risks: count(({ risk }) => [risk]), owners: count(({ owner }) => [owner]), sources: count(({ sources }) => sources), areas: count(({ area }) => [area]) },
       settings: { peopleForFinal: this.options.peopleForFinal, approvers: this.people.filter(({ approve }) => approve).length, alone: this.isAlone() },
       may: { write: who.write, approve: who.approve }, approvedByYou: { total: 0, keys: [] },
@@ -295,8 +296,8 @@ export class MapInMemory {
     const body = CompanyMapDecide.parse(asked)
     const now = this.entryOf(who, row)
     const no = (reason: CompanyMapRefusal): never => { throw new Refused(409, 'conflict', { reason, entry: now } satisfies CompanyMapConflict) }
-    const isForApprovers = body.decision === 'approve' || body.decision === 'reject' || body.decision === 'stop'
-    if (isForApprovers ? !who.approve : !who.write) throw new Refused(403, 'forbidden')
+    const isForApprovers = body.decision === 'approve' || body.decision === 'reject' || body.decision === 'stop' || (body.decision === 'take_out' && row.approved !== null)
+    if (isForApprovers ? !who.approve : !who.write && !(body.decision === 'keep' && who.approve)) throw new Refused(403, 'forbidden')
     if (body.revision !== row.revision || (body.decision === 'approve' && body.seen !== now.digest)) no('changed')
     const note = 'note' in body ? body.note : ''
     switch (body.decision) {
@@ -336,7 +337,17 @@ export class MapInMemory {
       case 'take_out':
         if (row.state === 'removed') no('taken_out')
         if (row.approved) this.counts()
-        Object.assign(row, { state: 'removed', approved: null } satisfies Partial<Row>)
+        Object.assign(row, { state: 'removed', approved: null, leaving: undefined } satisfies Partial<Row>)
+        break
+      case 'want_out':
+        if (row.state === 'removed') no('taken_out')
+        // nobody approved it, so whoever writes takes it out
+        if (row.approved) row.leaving = { by: who.id, at: this.options.now(), note }
+        else row.state = 'removed'
+        break
+      case 'keep':
+        if (!row.leaving) no('not_leaving')
+        row.leaving = undefined
         break
       case 'bring_back':
         if (row.state !== 'removed') no('not_taken_out')

@@ -23,7 +23,7 @@ import {
   DATA_DEFAULTS,
   COMPANY_SOURCE_LIMITS,
   DATA_LIMITS,
-  COMPANY_MAP_GRAPH_LIMITS, COMPANY_MAP_LIMITS, DATA_NOTE_LIMITS, DATA_PAGE_LIMITS, MAP_ASK_LIMITS, MAP_MATCH_LIMITS,
+  COMPANY_MAP_CHANGE_LIMITS, COMPANY_MAP_GRAPH_LIMITS, COMPANY_MAP_LIMITS, COMPANY_MODEL_LIMITS, COMPANY_NOTE_LIMITS, DATA_NOTE_LIMITS, DATA_PAGE_LIMITS, MAP_ASK_LIMITS, MAP_MATCH_LIMITS, MAP_QUALITY_LIMITS,
   MEMBERSHIP_DAYS_MAX,
   AGENT_CHAT_HELPER_LIMITS,
   AGENT_CHAT_LIMITS,
@@ -194,6 +194,7 @@ import {
   GUEST_LIMITS,
   OWN_ROLE_LIMITS,
   MESSAGE_RULE_LIMITS,
+  ORG_PLUGIN_LIMITS,
   CLOUD_SIGN_IN_LIMITS, PERSONAL_SECRET_LIMITS, RULE_SET_LIMITS,
   SETTINGS_LIMITS,
   PRODUCT_MERGE_LIMITS,
@@ -440,6 +441,8 @@ import { ASKED_AT_ONCE, ASKED_FILES, ASKED_MS } from '../../apps/platform-api/sr
 import { TESTS_KEPT } from '../../apps/platform-api/src/feedback/connect.ts'
 import { FORM_ITEMS_PER_DAY } from '../../apps/platform-api/src/feedback/limits.ts'
 import { TOLD_ADDRESS_DAYS } from '../../apps/platform-api/src/feedback/told.ts'
+import { ASK_AGAIN_MS } from '../../apps/platform-api/src/company-map/notes/decide.ts'
+import { NOTES_AT_ONCE } from '../../apps/platform-api/src/company-map/notes/read.ts'
 import { EMAIL_LIMITS } from '../../apps/platform-api/src/notifications/email/sender.ts'
 import { GITHUB_WAKE_WINDOW_SECONDS } from '../../apps/platform-api/src/modules/runners/watches.ts'
 import { OBJECT_CLASSES } from '../../apps/platform-api/src/modules/storage/classes.ts'
@@ -540,9 +543,11 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['pullRequests.*', 'PRQ-4'],
   ['pullRequestReview.*', 'PRQ-5'],
   ['wiki.*', 'WIS-3'],
+  ['installation.*', 'CTL-10'],
   ['companyMap.ask', 'USE-10'],
   ['companyMap.ask.*', 'USE-10'],
   ['companyMap.match.*', 'ONE-3'],
+  ['companyMap.quality.*', 'PRV-2'],
   ['data.notes', 'WIS-5'],
   ['data.addNote', 'WIS-5'],
   ['data.updateNote', 'WIS-5'],
@@ -550,10 +555,16 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['companySources.*', 'CMP-3'],
   ['data.*', 'WIS-4'],
   ['companyMap.*', 'CMP-1'],
+  ['companyMapGraph.texts', 'GRF-2'],
+  ['companyMapGraph.tryLink', 'GRF-2'],
+  ['companyMapGraph.save', 'GRF-2'],
   ['companyMapGraph.*', 'GRF-1'],
+  ['companyMapModels.*', 'DRF-4'],
+  ['companyMapNotes.*', 'CMP-6'],
   ['companyMapVersions.*', 'CMP-7'],
   ['threads.*', 'DOR-2'],
   ['callbackHosts.*', 'DOR-2'],
+  ['threadDoors.*', 'DOR'],
   ['orgs.personalData.*', 'DSI-6'],
   ['orgs.describePictures.*', 'DRD-8'],
   ['orgs.refuseSecretFiles.*', 'DRD-9'],
@@ -1069,7 +1080,9 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['roles.*', 'CTL-3'],
   ['ruleSets.*', 'CTL-6'],
   ['messageRules.*', 'CTL-13'],
+  ['orgPlugins.*', 'CTL-14'],
   ['cloudSignIns.*', 'MCH-13'],
+  ['customerKey.*', 'CTL-9'],
   ['personalSecrets.*', 'CTL-8'],
   ['me.secrets.*', 'CTL-8'],
   ['runner.personalSecrets', 'CTL-8'],
@@ -1094,6 +1107,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['runner.data', 'WIS-4'],
   ['runner.dataAsk', 'WIS-4'],
   ['runner.dataNote', 'WIS-5'],
+  ['runner.tunnels', 'CLI-4'],
   ['usage.containers', 'MCH-5'],
   ['usage.*', 'PLT-11'],
   ['plan.*', 'PLT-11'],
@@ -1376,6 +1390,11 @@ function accountArea(c: PlatformConfig, plan: Record<string, unknown> = defaultP
       { what: 'Workspaces, or repositories, of one secret of a person', key: 'secret', limit: num(PERSONAL_SECRET_LIMITS.places), window: 'at once', over: '400 `validation_failed`', owner: 'CTL-8' },
       { what: 'Rules for messages ([message-rules.md](message-rules.md))', key: 'organisation', limit: num(MESSAGE_RULE_LIMITS.rules), window: 'at once', over: '422 `limit_reached` (`details.limit`: `message_rules`)', owner: 'CTL-13' },
       { what: 'What all rules for messages look for, together', key: 'organisation', limit: bytesInWords(MESSAGE_RULE_LIMITS.allBytes), window: 'at once', over: '422 `limit_reached` (`details.limit`: `message_rules_bytes`)', owner: 'CTL-13' },
+      { what: 'Plugins on the list, with the forbidden ones ([plugin-rules.md](plugin-rules.md))', key: 'organisation', limit: num(ORG_PLUGIN_LIMITS.plugins), window: 'at once', over: '422 `limit_reached` (`details.limit`: `org_plugins`)', owner: 'CTL-14' },
+      { what: 'Marketplaces of plugins', key: 'organisation', limit: num(ORG_PLUGIN_LIMITS.marketplaces), window: 'at once', over: '422 `limit_reached` (`details.limit`: `org_plugin_marketplaces`)', owner: 'CTL-14' },
+      { what: 'Plugins that are read out of one marketplace', key: 'marketplace', limit: num(ORG_PLUGIN_LIMITS.ofMarketplace), window: 'each look', over: 'The others are left out, and the page says so', owner: 'CTL-14' },
+      { what: 'Files of one version of a plugin, and their bytes together', key: 'plugin', limit: `${num(ORG_PLUGIN_LIMITS.files)} files, ${bytesInWords(ORG_PLUGIN_LIMITS.bytes)}`, window: '—', over: '422 `bundle_invalid` (`details.rule`); one from a repository is kept with the problem', owner: 'CTL-14' },
+      { what: 'Older versions of a plugin that stay, to go back to', key: 'plugin', limit: num(ORG_PLUGIN_LIMITS.versions), window: 'at once', over: 'the oldest one that is not used is deleted', owner: 'CTL-14' },
       { what: 'Places that get a set of rules together', key: 'request', limit: num(RULE_SET_LIMITS.give), window: '—', over: '400 `validation_failed`', owner: 'CTL-6' },
       { what: 'Settings in one question what would change ([settings-api.md](settings-api.md))', key: 'request', limit: num(SETTINGS_LIMITS.check), window: '—', over: '400 `validation_failed`', owner: 'CLI-10' },
       { what: 'Steps of the setup handed over to a colleague', key: 'organisation', limit: num(HANDOVERS_PER_ORG_DAY), window: '1 day', over: '429 `rate_limited` with `Retry-After`', owner: 'PLT-04' },
@@ -2766,7 +2785,9 @@ function dataArea(): LimitArea {
 /** CMP-3's sources of the company map (docs/cloud/company-map-sources.md). */
 function sourcesArea(): LimitArea {
   const s = COMPANY_SOURCE_LIMITS
+  const c = COMPANY_MAP_CHANGE_LIMITS
   const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'CMP-3' })
+  const change = (...[what, key, limit, over]: Parameters<typeof row>): Limit => ({ ...row(what, key, limit, over), owner: 'CMP-8' })
   return {
     title: 'Sources of the company map',
     intro: 'CMP-3 ([company-map-sources.md](company-map-sources.md)): the systems of a company that can be asked, whoever reaches them.',
@@ -2776,6 +2797,10 @@ function sourcesArea(): LimitArea {
       row('Name and sentence of a source', 'source', `${num(s.nameChars)} and ${num(s.aboutChars)} characters`, '400 `validation_failed`'),
       row('People who see a source that only Runtimes reach', 'source', num(s.people), '400 `validation_failed`'),
       row('What waits for a word, in one answer', 'organisation', num(s.found), 'the first ones are given, and how many there are'),
+      change('Changes of one source, in one answer', 'source', num(c.changes), 'the first ones are given, and how many there are'),
+      change('Entries that are named at a change', 'source', num(c.hits), 'the first ones are given, and how many there are'),
+      change('New tables that are named', 'source', `${num(c.tables)}, for ${num(c.newDays)} days`, 'the first ones are given, and how many there are; after that time a table is not new any more'),
+      change('How long an entry stays in use while somebody is asked about a type', 'entry', '7 days', 'it is outdated, and gives no answer ([when a source changes](company-map-changes.md))'),
     ],
   }
 }
@@ -2798,6 +2823,40 @@ function companyMapArea(): LimitArea {
       row('Changes that an open page is told one by one', 'moment', num(COMPANY_MAP_EVENTS_AT_ONCE), 'it is told to read the map again'),
       row('The length of a reason, of the name of an area and of a search', 'request', `${num(m.note)}, ${num(m.areaChars)} and ${num(m.searchChars)} characters`, invalid),
       { ...row('Boxes of the graph that are moved at once', 'request', num(COMPANY_MAP_GRAPH_LIMITS.places), invalid), owner: 'GRF-1' },
+      { ...row('Entries that somebody changed in the graph and saves at once', 'request', num(m.saved), invalid), owner: 'GRF-2' },
+      { ...row('What hangs on an entry that somebody changes in the graph', 'request', `${num(COMPANY_MAP_GRAPH_LIMITS.texts)} entries and ${bytes(COMPANY_MAP_GRAPH_LIMITS.textBytes)}`, '422 `limit_reached` (`details.limit`: `company_map_texts`)'), owner: 'GRF-2' },
+    ],
+  }
+}
+
+/** CMP-6: notes and terms beside the company map (docs/cloud/company-map-notes.md). */
+function companyNoteArea(): LimitArea {
+  const row = (what: string, key: string, limit: string, window: string, over: string): Limit => ({ what, key, limit, window, over, owner: 'CMP-6' })
+  return {
+    title: 'Notes and terms for the company map',
+    intro: 'CMP-6 ([company-map-notes.md](company-map-notes.md)): how the notes on databases and the terms of Specs are read, and decided about.',
+    limits: [
+      row('Notes and terms that are read at once', 'organisation', num(NOTES_AT_ONCE), 'minute', 'the rest is read a minute later, the oldest first'),
+      row('Notes and terms in one page of the list', 'request', num(COMPANY_NOTE_LIMITS.mostPage), '—', '400 `validation_failed`'),
+      row('Asking whoever wrote a note or a term', 'note or term', '1', `${ASK_AGAIN_MS / 3_600_000} hours`, '409 `conflict`, `details.reason`: `asked`'),
+    ],
+  }
+}
+
+/** DRF-4: a model of another program (docs/cloud/company-map-models.md). */
+function companyModelArea(): LimitArea {
+  const m = COMPANY_MODEL_LIMITS
+  const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'DRF-4' })
+  const invalid = '400 `validation_failed`'
+  return {
+    title: 'Models of other programs for the company map',
+    intro: 'DRF-4 ([company-map-models.md](company-map-models.md)): what a model of another program may hold that comes into the map.',
+    limits: [
+      row('The files of a model', 'file or folder', `${bytes(m.folderBytes)} together, ${num(m.files)} files`, 'the page says so before it reads them; a folder of a repository answers 409 `conflict` (`details.reason`: `too_large` or `too_many_files`)'),
+      row('Tables of a model that are looked for', 'request', num(m.tables), invalid),
+      row('Entries that come in at once', 'request', `${bytes(COMPANY_MAP_LIMITS.draftBytes)}, as from every program`, '413 `payload_too_large`'),
+      row('Models that the map remembers, to bring in a newer file', 'organisation', num(m.models), 'the oldest one goes out of the list, and its entries stay'),
+      row('Numbers that are tried in their source', 'request', num(m.tries), `${invalid}; a number for which no time is left says so, and can be tried again`),
     ],
   }
 }
@@ -2816,6 +2875,25 @@ function mapMatchArea(): LimitArea {
       row('Questions to one source for one list', 'match', num(MATCH_QUESTIONS), says),
       row('Pairs on one page', 'request', num(m.pairs), 'the next page has the others'),
       row('How long the numbers of a match are kept', 'match', `${num(m.keptDays)} days`, 'they are deleted'),
+    ],
+  }
+}
+
+/** PRV-2: questions whose answer somebody knows (docs/cloud/company-map-quality.md). */
+function mapQualityArea(): LimitArea {
+  const m = MAP_QUALITY_LIMITS
+  const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'PRV-2' })
+  const invalid = '400 `validation_failed`'
+  return {
+    title: 'How right the company map is',
+    intro: 'PRV-2 ([company-map-quality.md](company-map-quality.md)): the questions whose answer somebody knows. Asking them is asked and paid for like any other question to the company map.',
+    limits: [
+      row('Questions with a known answer', 'organisation', num(m.questions), '422 `limit_reached` (`details.limit`: `company_map_questions`)'),
+      row('The length of a question', 'request', `${num(m.questionChars)} characters`, invalid),
+      row('Rows of a known answer, and the length of a name in it', 'request', `${num(m.rows)}, and ${num(m.labelChars)} characters`, invalid),
+      row('Numbers that are right too', 'question', num(m.also), invalid),
+      row('Sources that a question needs', 'question', num(m.sources), invalid),
+      row('How long it is kept what came out of a question', 'question', `${num(m.keptDays)} days`, 'it is deleted, except what came out last'),
     ],
   }
 }
@@ -3709,7 +3787,10 @@ export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), count
     dataArea(),
     sourcesArea(),
     companyMapArea(),
+    companyModelArea(),
+    companyNoteArea(),
     mapMatchArea(),
+    mapQualityArea(),
     threadsArea(config),
     studioArea(),
   ]

@@ -64,6 +64,8 @@ export interface MapAsking {
   timeZone: string
   modelId?: string | undefined
   rules?: CoworkRulesKnown | undefined
+  /** It belongs to a measurement (quality/work.ts): the model works it out anew, whatever was counted for these words before, and it is in nobody's list. */
+  isMeasured?: boolean
   /** Whether the person is still signed in and may still ask. */
   mayGoOn(): Promise<boolean>
   signal: AbortSignal
@@ -165,7 +167,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       ;[putBack, hasSigns] = [looked.putBack ?? putBack, looked.hasSigns]
       const follows = earlier.at(-1)?.id ?? null
       const text = question.message.slice(0, 2 * MAP_ASK_LIMITS.questionChars)
-      const isMine = await inOrg('begin', (tx) => asked.beginAsked(tx, { id, personId: userId, question: text, follows, heldBy: by, heldUntil: until(), at: now() }))
+      const isMine = await inOrg('begin', (tx) => asked.beginAsked(tx, { id, personId: userId, question: text, follows, heldBy: by, heldUntil: until(), at: now(), isMeasured: q.isMeasured === true }))
       row = (await inOrg('begun', (tx) => asked.askedById(tx, id)))!
       if (!row) throw new Lost()
       if (row.personId !== userId) return fail({ error: 'gone' })
@@ -188,7 +190,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       q.emit({ step: { do: 'count', source: before.source.row.name } })
       const counted = await countPlan(before.source, before.plan, { isAgain: before.isOld })
       if ('card' in counted) return finish(row, { result: 'card', card: counted.card, connection: placeOf(before.source), isAgain: true })
-      if ('no' in counted && ((counted.no.why !== 'other' && counted.no.why !== 'closed') || counted.reason?.startsWith('rows_'))) return finish(row, { result: 'no', no: counted.no, connection: placeOf(before.source), isAgain: true })
+      // what was there when it was counted before and is not any more is counted anew, with what is there now. That it has gone just now is said
+      if ('no' in counted && ((counted.hasChanged || !['other', 'closed', 'changed'].includes(counted.no.why)) || counted.reason?.startsWith('rows_'))) return finish(row, { result: 'no', no: counted.no, connection: placeOf(before.source), isAgain: true })
     }
     return byModel(row, { sources, offers, earlier, putBack, hasSigns })
   }
@@ -234,7 +237,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       return { source, plan: one.plan, isOld: age > SAID_HOLDS_MS }
     }
     const own = usable({ connectionId: row.connectionId, plan: row.plan, notes: row.planNotes, at: row.createdAt })
-    if (own) return own
+    if (own || q.isMeasured) return own
     const page = row.follows === null ? await inOrg('page', (tx) => asked.pageFor(tx, asker, row.question)) : null
     const kept = page && usable({ ...page, notes: null, at: null })
     // whoever keeps a page decides how it is counted, and not what stands beside the number of somebody else
@@ -419,9 +422,9 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       q.emit({ step: { do: 'count', source: source.row.name } })
       const counted = await countPlan(source, plan, { isAgain: false })
       if ('no' in counted) {
-        const { no, reason } = counted
+        const { no, reason, hasChanged } = counted
         // ACR-5: what this person may see of a table is not for the model to get around, and the sentence says it better
-        if (no.why === 'away' || reason === 'day' || reason?.startsWith('rows_')) return { ending: { result: 'no', no, connection: placeOf(source) } }
+        if (no.why === 'away' || hasChanged || reason === 'day' || reason?.startsWith('rows_')) return { ending: { result: 'no', no, connection: placeOf(source) } }
         isUnsure ||= reason === null
         const [told] = (await (rules ? rules.clean([no.message], signal) : [no.message])) ?? []
         return { tell: told ?? 'It could not be counted.' }

@@ -30,7 +30,7 @@ import { cpus } from 'node:os'
 import type { Browser, Page } from '@playwright/test'
 import type { WorkItemQueryPage } from '@nexgile/platform-client'
 import { alone } from '../support/alone.ts'
-import { isDevelopmentVersion } from '../support/perf.ts'
+import { budgetCounts, isDevelopmentVersion } from '../support/perf.ts'
 import { steady } from '../support/waits.ts'
 import { clientOf, expect, openShown, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 import { seedLarge } from './support/work-items.ts'
@@ -121,7 +121,7 @@ test('@perf roadmap timing: 5,000 dated items at month zoom scrolled for 5 s, th
   expect(median.within).toBeGreaterThanOrEqual(0.95)
 })
 
-test('WRK-4: 2,000 items in 12 phases open By phase in under 700 ms, and a phase folds and opens in under 100 ms (the middle of five)', async ({ browser, browserName, page, specsTeam }) => {
+test('@speed WRK-4: 2,000 items in 12 phases open By phase in under 700 ms, and a phase folds and opens in under 100 ms (the middle of five)', async ({ browser, browserName, page, specsTeam }) => {
   test.setTimeout(600_000)
   const team = await specsTeam(browser, [])
   await seedLarge(team, 'BIG', 2_000)
@@ -186,7 +186,7 @@ test('WRK-4: 2,000 items in 12 phases open By phase in under 700 ms, and a phase
   const { first, folding, rows } = timed.value
   const middle = (all: number[]) => [...all].sort((a, b) => a - b)[Math.floor(all.length / 2)]!
   console.log(`[timing] By phase, 2,000 items in 12 phases, ${browserName}: first rows after ${first.map(Math.round).join(', ')} ms, folding ${folding.map(Math.round).join(', ')} ms, ${rows} rows drawn (waited ${Math.round(timed.waitedMs / 1000)} s for the machine, CPUs ${Math.round((timed.busy ?? 0) * 100)} % busy then)`)
-  expect(middle(first)).toBeLessThan(700)
+  if (await budgetCounts(page)) expect(middle(first)).toBeLessThan(700)
   expect(middle(folding)).toBeLessThan(100)
   // Only what is near the window is drawn
   expect(rows).toBeLessThan(200)

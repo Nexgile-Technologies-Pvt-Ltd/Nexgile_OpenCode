@@ -13,7 +13,7 @@ import { readDriftSettings } from '../settings.ts'
 import { askOthers } from './asked-too.ts'
 import type { DifferencesEnv } from './env.ts'
 import { replaceWhoLeft, takeUpOlder } from './people.ts'
-import { liveProject, lockTelling, tellPeople } from './tell.ts'
+import { liveProject, lockAnswers, lockTelling, tellPeople } from './tell.ts'
 
 export const DIFFERENCES_REMIND_JOB = 'drift.differences.remind'
 export const DIFFERENCES_REMIND_EVERY_SECONDS = 3600
@@ -71,6 +71,7 @@ export const remindOfProject = (env: DifferencesEnv, orgId: string, projectId: s
       const days = project && (await readDriftSettings(tx, projectId))
       if (!project || !days) return { asked: 0, told: 0 }
       await lockTelling(tx)
+      await lockAnswers(tx, project.id)
       await replaceWhoLeft(tx, env, project, now)
       await takeUpOlder(tx, env, projectId, now)
       const asked = await askOthers(tx, env, projectId, days, now)

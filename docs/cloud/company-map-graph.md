@@ -55,25 +55,58 @@ what is left stands closer together than it does in the whole map. From a phone 
 
 What others change comes by itself: the page hears of each change in the map and reads it again, at most every three seconds, and every minute in any case.
 
-## The two routes
+## Changing the map
+
+Whoever may write changes the map in the picture. Nothing is saved while they do: each step stands under **Your changes**, can be taken back and made again, and is there again after a reload, in
+this browser and for this person in this organisation only. Nobody else sees any of it before **Save**.
+
+| Step | What it does |
+| --- | --- |
+| **Draw a link** | From the border of one box to another one. The form proposes which field holds the key of the other side and how the two keys become the same, and says what it found: *39,870 of 41,200 different keys find one order.* Somebody can choose another field or write another rule, and it is tried again. |
+| **Join** two boxes | One thing comes out of two. Before the step is taken, the page says what becomes of each link, number and word that hangs on them, and which numbers would count something else. Where there is a choice, the person makes it. |
+| **Split** a thing | Its objects go into two things, and each link, number and word goes with one of them. |
+| **Change** a name, a word or a sentence | In its place, or in the form of the entry. |
+| **New** thing, number or word | At the place of the press. |
+| **Take out** | The entry and what cannot be without it. |
+
+**Save** sends all of it at once, and all of it is saved or nothing. What somebody writes is a draft and waits for another person's yes, as everywhere in the map; nothing that counts is another
+one until then. Somebody who is alone in the organisation can let it count at once, as one version; an amount of money, an action, a guess and everything with a high risk are approved by
+themselves. What goes out goes at once when nobody had approved it, or when the person may approve and nothing that counts names it any more. Otherwise somebody
+[wants it out](company-map.md#the-life-of-an-entry) until the other entries are approved.
+
+When somebody else changed one of the entries meanwhile, nothing is saved. Both texts stand beside each other, and the person takes one of them or writes a third.
+
+### A link is tried with the rights of whoever draws it
+
+Every question goes to the two sources as one that this person types: their right to the source, closed tables, hidden columns, the limits and the record of questions (title *The map tries a new
+link*). A source that is not for them gets the same answer as one that nobody has. The keys are compared in memory and are gone with the answer, which has counts and the rule and no key. It works
+with sources that Cowork reaches; of a source that only a Runtime reaches the page says that the link cannot be tried, and it can be saved all the same.
+
+Two objects of one source are compared as they are. Between two sources one of the two has to be a thing, because only a thing has a key that all sources share; the page makes one in the same step.
+
+## The routes
 
 | Route | What it does |
 | --- | --- |
 | `GET /orgs/{orgId}/company-map/graph` | Everything that the caller may see, short: the kind, name, state, sources, fields by name and ends of each entry, the names of its sources and of who is responsible, and the places. `mayWrite` says whether they may move boxes. Needs `company_map.read`. |
+| `GET /orgs/{orgId}/company-map/graph/texts?of=` | What up to 40 entries say, what hangs on them, and what one of all these names: everything that a step has to know. Needs `company_map.write`. |
+| `POST /orgs/{orgId}/company-map/graph/try-link` | Tries a link between two lists, which the page describes by their tables and keys. Answers within a minute. Needs `company_map.write`, and the right to ask both sources. |
+| `POST /orgs/{orgId}/company-map/graph/changes` | Saves up to 300 changed entries, all or nothing. Needs `company_map.write`. With an `Idempotency-Key` a second attempt is harmless. 409 `conflict` names each entry that is in the way, and why. |
 | `PUT /orgs/{orgId}/company-map/graph/places` | Keeps places of boxes, up to 2,000 at once, for everybody. A box that the caller does not see is left out without a word. Needs `company_map.write`. |
 
-The first one takes a browser session or a token with the scope `company_map:read`; only a signed-in person moves boxes. The map may be read 240 times a minute and boxes
-moved 120 times, and both answer 403 `feature_disabled` while the switch is off. A place says nothing about an entry, so the audit log has no record of it.
+The first one takes a browser session or a token with the scope `company_map:read`; all others take a signed-in person. The map and its texts may be read 240 times a minute, boxes
+moved 120 times, links tried and changes saved 30 times each, and all of them answer 403 `feature_disabled` while the switch is off. A place says nothing about an entry, so the audit log has no record of it.
 
 ## For developers
 
 | Where | What |
 | --- | --- |
 | `packages/agent-ontology/src/graph` | From entries to boxes, lines and groups, and what the filters leave. No browser. |
+| `packages/agent-ontology/src/edit` | The steps: join, split, take out, a new link, undo and redo, and what each does to everything else. No browser and no server. `across/link-between.ts` finds the fields and the rule of a link. |
 | `packages/agent-picture/src/map` | Where each box stands, what is drawn at which distance, and the canvas and SVG made of it. |
 | `packages/agent-picture/src/stage` | Moving and zooming, shared with the whole graph of a knowledge base in the Console. |
 | `apps/web/src/company-map/graph` | The page: `address.ts` what the address keeps, `picture.ts` what is shown, `MapPicture.tsx` the canvas with a transparent button over each box, `MapList.tsx` the list, `source.ts` how it is read and how places are kept. |
-| `apps/platform-api/src/company-map/graph` | The two routes: `answer.ts` what of an entry is told, `places.ts` who gets which place, `store.ts` the table `company_map_places`. What somebody may see comes from `seenEntries` of the store and from nowhere else. |
+| `apps/platform-api/src/company-map/graph` | The routes: `answer.ts` what of an entry is told, `texts.ts` what somebody has in front of them before they change something, `try-link.ts` a link against the data, `places.ts` who gets which place, `store.ts` the table `company_map_places`. What somebody may see comes from `seenEntries` of the store and from nowhere else. |
 | `/dev/map` of a development build | The page with made-up entries. `?sample=500` is a company with 500 entries; `none`, `one`, `star`, `circle`, `twins` and `names` are the corner cases. `wait`, `fail` and `may=no` make an answer slow, broken, or for somebody who only reads. |
 
 Tests: the unit tests beside each part, `apps/platform-api/src/company-map/graph/__tests__/graph.integration.ts` for who sees what, and `apps/web/e2e/company-map-graph.e2e.ts`. The numbers of the test about speed count with one worker:

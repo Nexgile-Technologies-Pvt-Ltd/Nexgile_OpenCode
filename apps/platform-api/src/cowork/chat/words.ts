@@ -11,7 +11,7 @@ import { plain } from '@nexgile/agent-runtime/chat'
 import type { CoworkThreadPullRequest, CoworkThreadQuestion } from '@nexgile/platform-client'
 import type { OutsideAsk } from '@nexgile/shared/threads/outside-asks'
 import type { ThreadRow } from '../threads/store.ts'
-import { whyFailed } from '../threads/words.ts'
+import { whyFailed, whyStopped } from '../threads/words.ts'
 import { BUDGET_IS_USED } from '../../modules/usage/budget-gate.ts'
 import type { RoomRow } from './store.ts'
 import { isOfWorkstream, type WorkstreamContent, type WorkstreamContents, workstreamMessage, type WordTools } from './workstreams/words.ts'
@@ -257,6 +257,12 @@ function inApp({ by, text, link }: Contents['app'], shows: Shows): Message {
 
 // ── the end ──────────────────────────────────────────────────────────
 
+function stoppedWords(t: ShownThread): string {
+  if (t.stoppedBy) return `${said(t.stoppedBy, 100)} stopped it.`
+  const why = whyStopped(t.errorCode)
+  return why ? `It was stopped: ${why}.` : 'It was stopped.'
+}
+
 function endMessage({ thread: t, files, report }: Contents['end'], shows: Shows, now: Date): Message {
   const of = ofWorkstream(t.of)
   if (shows.isShared) return { text: lines(`**${WORD[t.state]}: ${said(t.title)}**${of}`, 'What came of it is in the app only, because another company reads this channel too.'), agent: SPEAKER, buttons: [openIn(t.link)] }
@@ -267,7 +273,7 @@ function endMessage({ thread: t, files, report }: Contents['end'], shows: Shows,
     t.state === 'finished' && files && files.count > 0 ? { label: 'Review changes', link: t.link.includes('&thread=') ? `${t.link}&show=changes` : t.link } : openIn(t.link),
   ]
   const numbers = [files && files.count > 0 && `${files.count}${files.more ? ' or more' : ''} ${files.count === 1 && !files.more ? 'file' : 'files'} changed`, t.endedAt && lasted(t.since, new Date(t.endedAt)), shows.cost && usd(t.spentUsd)].filter(Boolean).join(', ')
-  if (t.state === 'stopped') return { text: lines(`**Stopped: ${said(t.title)}**${of}`, t.stoppedBy ? `${said(t.stoppedBy, 100)} stopped it.` : 'It was stopped.', left), agent: SPEAKER, buttons }
+  if (t.state === 'stopped') return { text: lines(`**Stopped: ${said(t.title)}**${of}`, stoppedWords(t), left), agent: SPEAKER, buttons }
   if (t.state === 'failed') return { text: lines(`**Failed: ${said(t.title)}**${of}`, `It could not be finished: ${whyFailed(t.errorCode)}. The app says more.`, left), agent: SPEAKER, buttons }
   const checks = pr && pr.state !== 'closed' ? CHECKS[pr.checks] : ''
   const whole = (report ?? t.report ?? '').trim()

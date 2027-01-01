@@ -3,7 +3,7 @@
  * `tabs.ts`, what the whole page says of the map beside its name in `MapFacts`. Behind the switch `cloud.company_map`.
  */
 import { Plus } from 'lucide-react'
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { memberAllows } from '@nexgile/platform-client'
 import { PRIMARY_BUTTON_CLASS } from '../pages/page-parts'
@@ -47,6 +47,13 @@ export function MapFrame({ tab, rest, tabs = MAP_TABS, hrefOf, name, children }:
   const [head, setHead] = useState<HTMLElement | null>(null)
   const Page = tab.page
   const hasEntries = tabs.some(({ id }) => id === 'entries')
+  const nav = useRef<HTMLElement>(null)
+  // on a phone not all of them fit, and the one that is open can be seen
+  useLayoutEffect(() => {
+    const open = nav.current?.querySelector('[aria-current=page]')?.getBoundingClientRect()
+    const row = nav.current?.getBoundingClientRect()
+    if (open && row) nav.current!.scrollLeft += open.left < row.left ? open.left - row.left : Math.max(0, open.right - row.right)
+  }, [tab.id])
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col font-sans text-foreground" data-company-map={tab.id}>
       <header className="shrink-0 bg-accent-tint px-4 pt-3 sm:px-6">
@@ -57,11 +64,11 @@ export function MapFrame({ tab, rest, tabs = MAP_TABS, hrefOf, name, children }:
           {facts !== null && (facts.waiting ?? 0) > 0 && (hasEntries
             ? <ShellLink href={hrefOf('entries', 'state=open')} className={`${PILL} rounded-full! bg-info-tint! text-info hover:underline relative after:absolute after:inset-x-0 after:-inset-y-2.5 after:content-['']`} data-map-waiting={facts.waiting}>{t('companyMap.facts.waiting', { count: facts.waiting! })}</ShellLink>
             : <span className={`${PILL} bg-info-tint! text-info`} data-map-waiting={facts.waiting}>{t('companyMap.facts.waiting', { count: facts.waiting! })}</span>)}
-          {facts?.mayWrite && hasEntries && !tab.hasButton && <ShellLink href={hrefOf('entries', 'page=new')} className={`${PRIMARY_BUTTON_CLASS} ms-auto gap-1.5`} data-map-new=""><Plus aria-hidden="true" className="size-4" /><span className="max-sm:sr-only">{t('companyMap.facts.new')}</span></ShellLink>}
+          {facts?.mayWrite && hasEntries && !tab.hasButton && <ShellLink href={hrefOf('entries', 'page=new')} className={`${PRIMARY_BUTTON_CLASS} ms-auto min-h-8 gap-1.5 pointer-coarse:min-h-11`} data-map-new=""><Plus aria-hidden="true" className="size-4" /><span className="max-sm:sr-only">{t('companyMap.facts.new')}</span></ShellLink>}
           <div ref={setHead} className="ms-auto flex min-w-0 flex-wrap gap-2 empty:hidden" data-map-head="" />
         </div>
         {children}
-        <nav aria-label={t('companyMap.tabs.label')} className="mt-2 flex max-w-full gap-0.5 overflow-x-auto">
+        <nav ref={nav} aria-label={t('companyMap.tabs.label')} className="mt-2 flex max-w-full gap-0.5 overflow-x-auto">
           {tabs.map(({ id, label }) => <ShellLink key={id} href={hrefOf(id)} aria-current={id === tab.id ? 'page' : undefined} className={TAB} data-map-tab={id}>{t(label)}</ShellLink>)}
         </nav>
       </header>

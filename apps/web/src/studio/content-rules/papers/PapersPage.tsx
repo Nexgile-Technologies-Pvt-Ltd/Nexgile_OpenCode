@@ -14,6 +14,7 @@ import { saveBlobAs } from '../../../settings/audit-export'
 import { fileNameOf } from '../../../specs/demands/model'
 import { spreadsheetQuery } from '../../../specs/spreadsheet'
 import { Problem, SaidHere } from '../../changes/parts'
+import { useChoiceInAddress, useFindInAddress } from '../../find-in-address'
 import { CARD } from '../../layout'
 import { useStep } from '../../release/parts'
 import { useKept } from '../../tests/use-kept'
@@ -62,7 +63,8 @@ function Papers({ client, orgId, slug, set, rules, sets }: Omit<PapersPageProps,
   )
 }
 
-type Tab = 'points' | 'controls' | 'files'
+const TABS = ['points', 'controls', 'files'] as const
+type Tab = (typeof TABS)[number]
 
 export interface Steps {
   client: PapersClient
@@ -87,9 +89,9 @@ function Shown({ rules, sets, onSaid, ...of }: ShownProps) {
   const { papers, set } = of
   const [asked, setAsked] = useState<Asked | null>(null)
   const steps: Steps = { ...of, onOpen: setAsked }
-  const [tab, setTab] = useState<Tab>('points')
-  const [typed, setTyped] = useState('')
-  const [filter, setFilter] = useState<Filter>('all')
+  const [tab, setTab] = useChoiceInAddress<Tab>('tab', TABS, 'points')
+  const [typed, setTyped] = useFindInAddress('find')
+  const [filter, setFilter] = useChoiceInAddress<Filter>('filter', FILTERS, 'all')
   const { points, controls } = useMemo(() => papersLines(t, set, rules, sets, papers), [t, set, rules, sets, papers])
   const lines = tab === 'controls' ? controls : points
   const found = useMemo(() => lines.filter((line) => isShown(line, set, filter, typed)), [lines, set, filter, typed])

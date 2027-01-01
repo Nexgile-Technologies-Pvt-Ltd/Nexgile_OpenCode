@@ -17,6 +17,7 @@ import {
   projectThreadsPaths,
   readProjectChat,
   readThreadsIndex,
+  threadsToRead,
   updateThreads,
   updateThreadsIndex,
   writeProjectChat,
@@ -64,6 +65,26 @@ describe('project thread records', () => {
     expect(existsSync(dir)).toBe(false)
     expect(readThreadsIndex(root, project.slug)).toEqual({ version: 1, threads: [] })
     expect(readProjectChat(root, project.slug)).toEqual([])
+  })
+
+  it('are kept for whoever only reads, until somebody writes them', () => {
+    const project = createProject(root, { name: 'Shop' })
+    expect(threadsToRead(root, project.slug)).toEqual([])
+    updateThreads(root, project.slug, threads => { threads.push(thread({ id: 'thr_a' })) })
+    const first = threadsToRead(root, project.slug)
+    expect(first.map(th => th.id)).toEqual(['thr_a'])
+    expect(threadsToRead(root, project.slug)).toBe(first)
+    // as many threads and bytes as before, at once
+    updateThreads(root, project.slug, threads => { threads[0]!.title = 'Add a health endpoinT' })
+    expect(threadsToRead(root, project.slug)[0]!.title).toBe('Add a health endpoinT')
+    expect(first[0]!.title).toBe('Add a health endpoint')
+    // another program that writes into the same file
+    writeFileSync(projectThreadsPaths(root, project.slug).threads, JSON.stringify({ version: 1, threads: [] }))
+    expect(threadsToRead(root, project.slug)).toEqual([])
+    writeFileSync(projectThreadsPaths(root, project.slug).threads, 'broken')
+    expect(() => threadsToRead(root, project.slug)).toThrow(ThreadsRecordError)
+    deleteProject(root, project.slug)
+    expect(threadsToRead(root, project.slug)).toEqual([])
   })
 
   it('write threads.json in the reference format and drop unknown fields', () => {

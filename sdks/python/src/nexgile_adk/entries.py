@@ -11,7 +11,7 @@ from typing import ClassVar, Literal, TypeAlias
 from nexgile_adk import data
 from nexgile_adk._yaml import Json
 from nexgile_adk.approval import Approval
-from nexgile_adk.asking import Formula, Questions, Rows
+from nexgile_adk.asking import Formula, Questions, Rows, RowsAcross
 from nexgile_adk.call import ActionCall, AnyCall, ReadCall
 from nexgile_adk.data import Fields, Shape, maybe_shape, object_fields, shape_of
 from nexgile_adk.decide import Decision
@@ -123,6 +123,20 @@ def rest_of(
 # --- Objects and links --------------------------------------------------------------------------------------------------------------------
 
 
+@dataclass(frozen=True, slots=True)
+class Rates:
+    value: Mapping[str, Json]
+
+
+def rates(*, currency: str, since: str, rate: str, into: str, where: Condition[Rows] | None = None) -> Rates:
+    """An object is a table of rates: ``rates(currency="currency", since="valid_from", rate="rate", into="EUR")``.
+
+    The first three are fields of the object: the currency that is changed, the first day on which the rate holds, and how much one of this
+    currency is worth in the currency of ``into``. ``where`` says which rows are the ones that count, when the table has others too.
+    """
+    return Rates(written(currency=currency, since=since, rate=rate, into=into, where=maybe_expression(where, Rows())))
+
+
 class BusinessObject(Part):
     __slots__ = ()
     kind: ClassVar[str] = "object"
@@ -138,6 +152,7 @@ def business_object(
     table: TableFile | str | None = None,
     key: Sequence[str],
     fields: Mapping[str, Shape],
+    rates: Rates | None = None,
     questions: Questions | None = None,
     state: State = "draft",
     source: Source | Sequence[Source],
@@ -157,13 +172,14 @@ def business_object(
 
     ``key`` names the fields that make one of them different from all others, and ``table`` says where it lies in its source: its name there, or
     the ``table_file`` with its rows.
-    ``data.field`` adds the column of a field, and whether it says something about a person. With ``questions``, agents may answer questions
+    ``data.field`` adds the column of a field, and whether it says something about a person. ``rates`` says that it is a table of rates. With ``questions``, agents may answer questions
     in plain language out of the table.
     """
     used = Used()
     value = {
         **head_of(id, "an object", title, description),
-        **written(table=used.id(table), key=key, fields=object_fields(fields), questions=None if questions is None else questions.value),
+        **written(table=used.id(table), key=key, fields=object_fields(fields)),
+        **written(rates=None if rates is None else rates.value, questions=None if questions is None else questions.value),
         **rest_of(state, source, owner, valid_from, valid_until, approved),
     }
     if questions is not None and questions.connection is not None:
@@ -268,8 +284,9 @@ def number(
     object: BusinessObject | str | None = None,
     thing: Thing | None = None,
     formula: Condition[Formula],
-    where: Condition[Rows] | None = None,
+    where: Condition[RowsAcross] | None = None,
     unit: str | None = None,
+    rates: BusinessObject | tuple[BusinessObject, str] | None = None,
     day: str | None = None,
     also: Sequence[str] | None = None,
     known: KnownAnswer | None = None,
@@ -290,22 +307,35 @@ def number(
             source=source("person", "The head of finance"), owner=role("finance-head"), valid_from="2027-01-01",
         )
 
-    ``thing`` in place of ``object`` is for a number over a thing, whose rows lie in several sources.
+    ``thing`` in place of ``object`` is for a number over a thing, whose rows lie in several sources. Other numbers can stand in its formula:
+    ``lambda c: 1000 * c.of(claims) / c.of(orders)``. A column of another table that a row leads to has this table in front:
+    ``lambda c: c.sum(c.row_of(order_line).pieces)``. ``rates`` is the table of rates with which its amounts are changed into one currency, alone
+    or with the field of the day whose rate counts: ``rates=(rate, "sent_on")``. Without that field it is ``day``.
     ``where`` says which rows count, always. ``day`` is the field that says on which day a row counts, for "in 2025" or "last month".
     The checks of the map work the number out and compare it with the ``known`` answer.
     """
     if (object is None) == (thing is None):
         raise WrongPackage(f'The number "{id}" goes over the rows of one object or over one thing: give "object" or "thing", and not both.')
+    if rates is not None and thing is None:
+        raise WrongPackage(
+            f'The number "{id}" changes amounts with a table of rates, and only a number over a thing does that: give "thing".'
+        )
     used = Used()
+    words, rows_across = Formula(), RowsAcross()
+    table, day_of_rate = rates if isinstance(rates, tuple) else (rates, None)
     value = {
         **head_of(id, "a number", title, description),
         **written(
-            object=used.id(object), thing=used.id(thing), formula=expression_text(formula, Formula()), where=maybe_expression(where, Rows())
+            object=used.id(object),
+            thing=used.id(thing),
+            formula=expression_text(formula, words),
+            where=maybe_expression(where, rows_across),
         ),
-        **written(unit=unit, day=day, also=also, known=None if known is None else known.value),
+        **written(unit=unit, rates=None if table is None else written(object=used.id(table), day=day_of_rate)),
+        **written(day=day, also=also, known=None if known is None else known.value),
         **rest_of(state, source, owner, valid_from, valid_until, approved),
     }
-    return Number(id, value, place_of_caller(), tuple(used.parts))
+    return Number(id, value, place_of_caller(), (*used.parts, *words._parts, *rows_across._parts))
 
 
 # --- Examples -----------------------------------------------------------------------------------------------------------------------------
@@ -421,6 +451,8 @@ def ask_tables(
     description: str | None = None,
     connection: Connection | str,
     about: Sequence[BusinessObject | str],
+    things: Sequence[Thing | str] | None = None,
+    across: Sequence[Connection | str] | None = None,
     given_tables: Literal[True] | None = None,
     limit: int,
     person: Literal["row_rules"] | None = None,
@@ -446,10 +478,19 @@ def ask_tables(
     SQL of the database. Each object of ``about`` says in ``questions`` which rows a role sees, and at its columns what agents may do with them.
     ``limit`` is the most lines of an answer. With ``given_tables`` and a connection of the kind ``tables``, the CSV and Excel files that somebody
     adds to a conversation can be asked too, by that person alone: ``about`` may then be ``[]``.
+
+    With ``across`` one question may ask several sources: these connections beside ``connection``. ``things`` are those of
+    ``nexgile_adk.things`` that it can be about, and of each one the parts come along that lie in these connections.
     """
     used = Used()
     asked: Json = written(
-        question=[used.id(one) for one in about], given_tables=given_tables, person=person, limit=limit, behind=maybe_duration(behind)
+        question=[used.id(one) for one in about],
+        across=None if across is None else [used.id(one) for one in across],
+        things=None if things is None else [used.id(one) for one in things],
+        given_tables=given_tables,
+        person=person,
+        limit=limit,
+        behind=maybe_duration(behind),
     )
     value = {
         **head_of(id, "questions about tables", title, description),

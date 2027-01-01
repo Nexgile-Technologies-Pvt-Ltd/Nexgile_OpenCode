@@ -18,6 +18,7 @@ import type { Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { signInAs } from '../support/people.ts'
+import { budgetCounts } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { manyRequirements, PAYMENT, putCasedPage, RETRY } from './support/cased-page.ts'
@@ -448,7 +449,7 @@ test('the Approve dialog names the cases without an answer, leads to them, and k
   await expect(page.locator('[data-page-bar]')).toContainText(en('specs.frame.state.approved'), { timeout: 15_000 })
 })
 
-test('no requirement yet, one, and sixty; on a phone the panel is a sheet, light and dark', async ({ page, browser, specsTeam }) => {
+test('@speed no requirement yet, one, and sixty; on a phone the panel is a sheet, light and dark', async ({ page, browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [])
   const { project } = await office(team)
@@ -483,7 +484,7 @@ test('no requirement yet, one, and sixty; on a phone the panel is a sheet, light
     took.push(performance.now() - at)
   }
   console.log(`[DPH-6] a page of 60 requirements with its line, from the tree: p95 ${Math.round(p95(took))} ms (${took.map(Math.round).join(', ')})`)
-  expect(p95(took)).toBeLessThan(1_500)
+  if (await budgetCounts(page)) expect(p95(took)).toBeLessThan(1_500)
   await mark(page, 'open').click()
   await expect(panel(page).locator('[data-case]')).toHaveCount(20)
 

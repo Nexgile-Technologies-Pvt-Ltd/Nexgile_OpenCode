@@ -47,6 +47,8 @@ export const COMPANY_MAP_LIMITS = {
   page: 100,
   /** Entries that one click may decide together. */
   together: STUDIO_MAP_LIMITS.together,
+  /** Entries that one save of the graph changes (GRF-2). */
+  saved: 300,
   /** Bytes of one entry, and of everything that a program sends at once. */
   entryBytes: STUDIO_MAP_LIMITS.entryBytes,
   draftBytes: STUDIO_MAP_LIMITS.draftBytes,
@@ -105,6 +107,8 @@ export const CompanyMapItem = CompanyMapKey.extend({
   area: z.string().nullable(),
   /** An approved text counts now. In a state other than `approved` it is the one before the change that waits. */
   counts: z.boolean(),
+  /** Somebody wants it out of the map, and nobody has decided yet: it waits like a draft, and counts as before. Only people who write or approve are told. */
+  leaving: z.boolean(),
   revision: Revision,
   digest: Digest,
   updatedAt: Timestamp,
@@ -114,7 +118,7 @@ export type CompanyMapItem = z.infer<typeof CompanyMapItem>
 const facet = <T extends z.ZodType>(value: T) => z.array(z.strictObject({ value, count: Count }))
 
 export const CompanyMapQuery = z.strictObject({
-  /** `open`: everything that waits for a decision, which is the drafts, the tested ones and the outdated ones. */
+  /** `open`: everything that waits for a decision, which is the drafts, the tested ones, the outdated ones, and those that somebody wants out. */
   state: z.enum(['open', ...COMPANY_MAP_STATES, 'all']).default('all'),
   kind: Kind.optional(),
   risk: z.enum(STUDIO_MAP_RISKS).optional(),
@@ -151,6 +155,8 @@ export const CompanyMapList = z.strictObject({
   total: Count,
   /** How many there are of each, over the whole map. */
   states: z.record(z.enum(COMPANY_MAP_STATES), Count),
+  /** How many of the approved ones somebody wants out. They wait for a decision, beside the drafts, the tested and the outdated ones. */
+  leaving: Count,
   /** How many there are of each in the chosen state, for the other filters. The 50 most frequent owners, sources and areas. */
   facets: z.strictObject({
     kinds: facet(Kind),
@@ -174,7 +180,7 @@ export const CompanyMapList = z.strictObject({
 export type CompanyMapList = z.infer<typeof CompanyMapList>
 
 /** `outdated`: no person, but the daily look at the sources stopped it, because a source is not as the entry says any more. */
-export const COMPANY_MAP_DECISIONS = ['write', 'approve', 'reject', 'change', 'give', 'area', 'take', 'turn_down', 'stop', 'outdated', 'take_out', 'bring_back', 'back'] as const
+export const COMPANY_MAP_DECISIONS = ['write', 'approve', 'reject', 'change', 'give', 'area', 'take', 'turn_down', 'stop', 'outdated', 'again', 'take_out', 'bring_back', 'back', 'want_out', 'keep'] as const
 export type CompanyMapDecisionKind = (typeof COMPANY_MAP_DECISIONS)[number]
 
 export const CompanyMapDecision = z.strictObject({
@@ -233,6 +239,8 @@ export const CompanyMapEntry = CompanyMapItem.extend({
   checks: z.strictObject({ at: Timestamp, results: z.array(CheckResult) }).nullable(),
   /** `reason` is empty where it can be about a part that the caller may not see. */
   outdated: z.strictObject({ at: Timestamp, reason: z.string() }).nullable(),
+  /** Who wants it out, and why. Null: nobody, or the caller neither writes nor approves. */
+  leave: z.strictObject({ by: StudioPerson.nullable(), at: Timestamp, note: z.string() }).nullable(),
   /** The approval that counts: of this content, or of the one before it, with what changed since. `others`: who approved it before `by` did, where one person was not enough. */
   approved: z.strictObject({ by: StudioPerson.nullable(), others: z.array(StudioPerson.nullable()).max(L.history), at: Timestamp, tested: z.boolean(), note: z.string().nullable(), changes: z.array(StudioMapChange).max(L.changes) }).nullable(),
   /** What a program found since a person wrote or approved the entry. */
@@ -262,7 +270,7 @@ export const CompanyMapHistory = z.strictObject({
 export type CompanyMapHistory = z.infer<typeof CompanyMapHistory>
 
 const note = z.string().trim().max(L.note).refine(noBidiControls, BIDI_CONTROLS_MESSAGE)
-const Owner = z.string().trim().min(1).max(300)
+export const CompanyMapOwner = z.string().trim().min(1).max(300)
 const Area = line(L.areaChars).min(1).nullable()
 /** The whole content, as `CompanyMapEntry.content` has it. `source` may stand in it: where it comes from. */
 const Content = z.record(z.string().max(200), z.unknown()).refine(isFlatEnough, TOO_DEEP_MESSAGE)
@@ -286,7 +294,7 @@ export const CompanyMapDecide = z.discriminatedUnion('decision', [
   /** The same as `companyMap.change`. */
   z.strictObject({ decision: z.literal('change'), revision: Revision, content: Content, note: note.default('') }),
   /** Who is responsible: `role:finance-lead`, or `person:` and the id or the address of somebody of the organisation. */
-  z.strictObject({ decision: z.literal('give'), revision: Revision, owner: Owner, note: note.default('') }),
+  z.strictObject({ decision: z.literal('give'), revision: Revision, owner: CompanyMapOwner, note: note.default('') }),
   /** The part of the company that it belongs to. It changes no meaning, so nobody has to approve it. */
   z.strictObject({ decision: z.literal('area'), revision: Revision, area: Area }),
   /** Takes what a program found (`proposals`), or turns it down. */
@@ -296,6 +304,10 @@ export const CompanyMapDecide = z.discriminatedUnion('decision', [
   z.strictObject({ decision: z.literal('stop'), revision: Revision, note: note.min(1) }),
   /** The entry does not count any more, whatever its state. */
   z.strictObject({ decision: z.literal('take_out'), revision: Revision, note: note.default('') }),
+  /** For whoever may not approve: the entry waits for somebody who takes it out, or keeps it. Until then it counts as before. */
+  z.strictObject({ decision: z.literal('want_out'), revision: Revision, note: note.default('') }),
+  /** It stays in the map, although somebody wanted it out. */
+  z.strictObject({ decision: z.literal('keep'), revision: Revision, note: note.default('') }),
   /** An entry that somebody took out is a draft again. */
   z.strictObject({ decision: z.literal('bring_back'), revision: Revision }),
 ])
@@ -314,7 +326,7 @@ const several = <T extends z.ZodRawShape>(shape: T) =>
 /** Up to 50 entries that the person has seen, decided with one click: all of them or none. */
 export const CompanyMapDecideMany = z.discriminatedUnion('decision', [
   z.strictObject({ decision: z.literal('approve'), entries: several(seen), note: note.default('') }),
-  z.strictObject({ decision: z.literal('give'), entries: several({ revision: Revision }), owner: Owner, note: note.default('') }),
+  z.strictObject({ decision: z.literal('give'), entries: several({ revision: Revision }), owner: CompanyMapOwner, note: note.default('') }),
   z.strictObject({ decision: z.literal('area'), entries: several({ revision: Revision }), area: Area }),
   z.strictObject({ decision: z.literal('reject'), entries: several({ revision: Revision, means: z.enum(['back', 'out']) }), note: note.min(1) }),
   z.strictObject({ decision: z.literal('take_out'), entries: several({ revision: Revision }), note: note.default('') }),
@@ -325,10 +337,10 @@ export type CompanyMapDecidedMany = z.infer<typeof CompanyMapDecidedMany>
 
 /**
  * Why nothing was decided. `changed`: the entry says something else than the person saw, or another decision came first; `entry` is how it is now. `taken`: there
- * is an entry with this id. `alone`: an action, a number or a rule about money, and a guess are never approved together with others. `some`: `entries` says why
+ * is an entry with this id. `named`: something that somebody takes out is named by another entry, which was not there when they looked. `alone`: an action, a number or a rule about money, and a guess are never approved together with others. `some`: `entries` says why
  * for each of them. Otherwise why this decision cannot be made (`COMPANY_MAP_BLOCKS`).
  */
-export const COMPANY_MAP_REFUSALS = ['changed', 'taken', 'nothing_to_stop', 'nothing_to_reject', 'no_such_owner', 'no_such_proposal', 'same_owner', 'same_text', 'not_taken_out', 'taken_out', 'alone', 'not_there', 'full', 'some', 'more_people', ...COMPANY_MAP_BLOCKS] as const
+export const COMPANY_MAP_REFUSALS = ['changed', 'taken', 'nothing_to_stop', 'nothing_to_reject', 'no_such_owner', 'no_such_proposal', 'same_owner', 'same_text', 'not_taken_out', 'taken_out', 'not_leaving', 'named', 'alone', 'not_there', 'full', 'some', 'more_people', ...COMPANY_MAP_BLOCKS] as const
 export type CompanyMapRefusal = (typeof COMPANY_MAP_REFUSALS)[number]
 
 /** `details` of 409 `conflict`. */
@@ -338,7 +350,7 @@ export const CompanyMapConflict = z.strictObject({
   entry: CompanyMapEntry.optional(),
   problems: z.array(StudioMapProblem).max(L.problems).optional(),
   /** For several entries at once: those that cannot be decided. The others are not decided either. */
-  entries: z.array(CompanyMapKey.extend({ reason: z.enum(COMPANY_MAP_REFUSALS) })).max(L.together).optional(),
+  entries: z.array(CompanyMapKey.extend({ reason: z.enum(COMPANY_MAP_REFUSALS) })).max(L.saved).optional(),
 })
 export type CompanyMapConflict = z.infer<typeof CompanyMapConflict>
 
@@ -360,7 +372,10 @@ export type CompanyMapTried = z.infer<typeof CompanyMapTried>
 const ProgramName = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/)
 const DraftPoint = StudioMapPoint.extend({ code: z.string().max(100), field: z.string().max(300).optional(), text: z.string().max(4_000), reason: z.string().max(4_000).optional() })
 const DraftContent = z.looseObject({ id: z.string().max(200).optional(), title: z.string().max(400) }).refine(isFlatEnough, TOO_DEEP_MESSAGE)
-const DraftEntries = z.array(z.strictObject({ kind: Kind, content: DraftContent, area: Area.optional(), open: z.array(DraftPoint).max(L.points).optional() })).min(1).max(L.entries)
+export const CompanyMapDraftEntries = z.array(z.strictObject({ kind: Kind, content: DraftContent, area: Area.optional(), open: z.array(DraftPoint).max(L.points).optional() })).min(1).max(L.entries)
+
+/** The first and the last day on which something holds. Null: there is no last day. */
+export const CompanyMapValid = z.strictObject({ from: z.iso.date(), until: z.iso.date().nullable() }).refine(({ from, until }) => until === null || from <= until, { message: 'The last day is before the first day.', path: ['until'] })
 
 /**
  * What a program or an agent found. Only the words of each entry count: whoever sends a file that says "approved" gets a draft. `from`: the name of the program.
@@ -369,13 +384,9 @@ const DraftEntries = z.array(z.strictObject({ kind: Kind, content: DraftContent,
  */
 export const CompanyMapDrafts = z.strictObject({
   from: ProgramName,
-  owner: Owner.optional(),
-  /** The first and the last day on which they hold. Null: there is no last day. */
-  valid: z
-    .strictObject({ from: z.iso.date(), until: z.iso.date().nullable() })
-    .refine(({ from, until }) => until === null || from <= until, { message: 'The last day is before the first day.', path: ['until'] })
-    .optional(),
-  entries: DraftEntries,
+  owner: CompanyMapOwner.optional(),
+  valid: CompanyMapValid.optional(),
+  entries: CompanyMapDraftEntries,
   only: z.array(z.number().int().min(0)).min(1).max(L.entries).optional(),
 }).refine(({ entries, only }) => only === undefined || only.every((place) => place < entries.length), { message: '`only` names a place that `entries` does not have.', path: ['only'] })
 export type CompanyMapDrafts = z.input<typeof CompanyMapDrafts>
@@ -398,7 +409,7 @@ export const CompanyMapDrafted = z.strictObject({
 export type CompanyMapDrafted = z.infer<typeof CompanyMapDrafted>
 
 /** The drafts of a program, to see what they would change before somebody takes them over. */
-export const CompanyMapCompare = z.strictObject({ from: ProgramName, entries: DraftEntries })
+export const CompanyMapCompare = z.strictObject({ from: ProgramName, entries: CompanyMapDraftEntries })
 export type CompanyMapCompare = z.input<typeof CompanyMapCompare>
 export const CompanyMapCompared = z.strictObject({
   /** Those that `drafts` would not take are not there. */

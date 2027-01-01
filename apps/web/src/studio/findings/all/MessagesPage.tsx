@@ -25,8 +25,10 @@ import { findingsProblem, Refused } from '../problems'
 import { FIELD } from '../../judges/parts'
 import { CARD, SECTION_TITLE, STUDIO_PAGE } from '../../layout'
 import { studioFindingsPath } from '../../paths'
+import { useOnce } from '../../once'
 import { useStep } from '../../release/parts'
 import { useSeen } from '../../seen'
+import { untilGone } from '../../studio-errors'
 import { useKeptFresh } from '../../tests/use-kept'
 import { useWhileOn } from '../../while-on'
 import { ChatDialog, HourSelect } from './ChatDialog'
@@ -94,6 +96,7 @@ function ForMe({ client, orgId, told, onTold }: PartProps) {
   const { mine, fixed } = told
   const [typed, setTyped] = useState<StudioToldSet | null>(null)
   const [isSaved, setSaved] = useState(false)
+  const once = useOnce()
   const { busy, error, run } = useStep(() => onTold(null), findingsProblem)
   const now = typed ?? mine
   const [{ version }, orTold] = useSeen(mine, (one) => one.version, typed !== null)
@@ -105,7 +108,8 @@ function ForMe({ client, orgId, told, onTold }: PartProps) {
   const save = () => void run('mine', async () => {
     // whoever changes when it comes means the clock where they are
     const timeZone = now.digest.atHour !== mine.digest.atHour || mine.version === 0 ? (browserTimeZone() ?? mine.digest.timeZone) : mine.digest.timeZone
-    const next = await orTold(client.call('studio.findings.setTold', { params: { orgId }, body: { ...now, digest: { ...now.digest, timeZone }, version } }))
+    const body = { ...now, digest: { ...now.digest, timeZone }, version }
+    const next = await orTold(once({ ...now, version: 0 }, (idempotencyKey, sent) => client.call('studio.findings.setTold', { params: { orgId }, body: sent }, { idempotencyKey }), body))
     setTyped(null)
     setSaved(true)
     onTold(next)
@@ -146,11 +150,12 @@ function Fixed({ client, orgId, told, onTold }: PartProps) {
   const id = useId()
   const [typed, setTyped] = useState<StudioToldFixed | null>(null)
   const [isSaved, setSaved] = useState(false)
+  const once = useOnce()
   const { busy, error, run } = useStep(() => onTold(null), findingsProblem)
   const now = typed ?? told.fixed
   const isChanged = JSON.stringify(now) !== JSON.stringify(told.fixed)
   const save = () => void run('fixed', async () => {
-    const next = await client.call('studio.findings.fixTold', { params: { orgId }, body: now })
+    const next = await once(now, (idempotencyKey) => client.call('studio.findings.fixTold', { params: { orgId }, body: now }, { idempotencyKey }))
     setTyped(null)
     setSaved(true)
     onTold(next)
@@ -208,7 +213,7 @@ function Chats({ client, orgId, told, onTold }: PartProps) {
     again()
   })
   const drop = (chat: StudioFindingChat) => void run('delete', async () => {
-    await client.call('studio.findings.deleteChat', { params: { orgId, chatId: chat.id } })
+    await untilGone(client.call('studio.findings.deleteChat', { params: { orgId, chatId: chat.id } }))
     setOpen(null)
     again()
   })

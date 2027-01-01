@@ -7,9 +7,11 @@ import { leadingPart, type MapThing, ownField, type ThingPart } from '@nexgile/a
 import type { FileKind } from '../kinds.ts'
 
 export type Content = Readonly<Record<string, unknown>>
+/** Every kind of entry that the map of a company has. A match of two lists has no box, and goes out with one of them. */
+export type MapKind = FileKind | 'match'
 /** An entry as somebody writes it: without its state and without who approved it. */
 export interface MapText {
-  kind: FileKind
+  kind: MapKind
   id: string
   content: Content
   /** The part of the company that it belongs to. */
@@ -21,19 +23,19 @@ export interface MapText {
 export type MapTexts = ReadonlyMap<string, MapText>
 
 export const keyOf = ({ kind, id }: Pick<MapText, 'kind' | 'id'>): string => `${kind}/${id}`
-export const kindOf = (key: string): FileKind => key.slice(0, key.indexOf('/')) as FileKind
+export const kindOf = (key: string): MapKind => key.slice(0, key.indexOf('/')) as MapKind
 export const idIn = (key: string): string => key.slice(key.indexOf('/') + 1)
 
 /** What the list of somebody's changes says about a step. The page has the sentences. */
 export type StepWhat =
-  | { do: 'make'; kind: FileKind; title: string }
-  | { do: 'rename'; kind: FileKind; title: string; was: string }
-  | { do: 'change'; kind: FileKind; title: string }
+  | { do: 'make'; kind: MapKind; title: string }
+  | { do: 'rename'; kind: MapKind; title: string; was: string }
+  | { do: 'change'; kind: MapKind; title: string }
   | { do: 'link'; title: string; from: string; to: string }
   | { do: 'join'; from: string; into: string }
   | { do: 'split'; from: string; title: string }
   /** `more`: so many others that hung on it. */
-  | { do: 'take_out'; kind: FileKind; title: string; more: number }
+  | { do: 'take_out'; kind: MapKind; title: string; more: number }
 
 /** The texts that a step leaves behind, and the keys of the entries that are not there after it. */
 export interface Change { put: readonly MapText[]; out: readonly string[] }

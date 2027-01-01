@@ -102,10 +102,10 @@ const SHORT_LIVED = ['approval_signing_requests', 'idempotency_keys', 'jobs', 'n
 
 /** Tables that hold no sentence of a file, by what they hold instead. */
 const HOLDS_NONE: Record<string, string> = {
-  'who may do what, and how people sign in': `api_tokens ended_api_tokens beta_allowlist email_sign_in_codes email_suppressions guest_invitations invitations legal_acceptances memberships oauth_clients oauth_codes oauth_device_codes oauth_grants
+  'who may do what, and how people sign in': `api_tokens ended_api_tokens beta_allowlist first_owner_links email_sign_in_codes email_suppressions guest_invitations invitations legal_acceptances memberships oauth_clients oauth_codes oauth_device_codes oauth_grants
     join_requests role_requests org_directory_people org_directory_groups oauth_requests oauth_tokens org_domains org_guest_grants org_guest_settings org_guests org_identity_providers setup_handovers sign_in_attempts signing_keys source_sign_ins sso_break_glass_uses sso_saml_assertions
     user_identities user_sessions users waitlist user_git_identities user_git_link_attempts spec_project_members spec_project_area_members spec_document_shares spec_collab_tickets workspace_access workspace_access_held repository_rights repository_rights_looks restricted_finding_people spec_review_requests
-    spec_release_approvals person_deputies knowledge_principals knowledge_reader_lists org_groups org_roles org_rule_sets org_rule_set_places identity_keys identity_names cloud_sign_ins cloud_sign_in_uses personal_secrets personal_secret_rules settings_marks workspace_rules_held org_studio_parts studio_skill_addresses studio_skill_sources studio_skill_follows org_unit_people org_unit_rules studio_project_people studio_access_settings`,
+    spec_release_approvals person_deputies knowledge_principals knowledge_reader_lists org_groups org_roles org_customer_keys object_seals org_rule_sets org_rule_set_places identity_keys identity_names cloud_sign_ins cloud_sign_in_uses personal_secrets personal_secret_rules settings_marks workspace_rules_held org_studio_parts studio_skill_addresses studio_skill_sources studio_skill_follows org_unit_people org_unit_rules studio_project_people studio_access_settings`,
   'settings and names that people choose': `studio_ways studio_step_values meeting_choices user_tours knowledge_labels knowledge_label_settings spec_project_variants approval_policy_templates approval_signatures feature_flags feature_flag_changes library_settings notification_preferences notification_rules studio_finding_choices studio_finding_chats org_ai_connections org_ai_policies org_ai_settings org_git_settings org_plans
     org_slugs org_word_templates old_spec_plans code_sorts old_systems organizations plans platform_settings design_standard_settings feedback_forms feedback_senders feedback_alarm_addresses repository_templates spec_work_item_statuses work_item_labels spec_saved_views parity_records
     tracker_mappings tracker_people tracker_projects tracker_sync tracker_links plan_tickets plan_ticket_runs code_imports demand_lists workspaces spec_document_files old_system_publications old_system_publication_files
@@ -115,14 +115,16 @@ const HOLDS_NONE: Record<string, string> = {
   'what happened, by ids and codes': `activity_events work_item_label_starts spec_agent_chat_steps audit_anchors audit_chain_heads audit_day_actors audit_day_counts audit_events audit_export_locks audit_looks_seen audit_month_actors audit_person_countries audit_person_quarters audit_proofs data_exports deletion_requests spec_activity spec_github_deliveries runner_deliveries workspace_events workspace_line
     schema_migrations design_standard_checks drift_checks drift_difference_asks drift_difference_findings spec_project_copies spec_migration_rehearsals spec_workflow_runs tracker_runs feedback_counters feedback_told test_counters spec_exports knowledge_removals knowledge_removal_places
     knowledge_never_copied feature_place_changes parity_runs parity_run_sums parity_run_rows control_states spec_impact_approvals lost_program_sessions`,
-  'what a person asks for from outside of the app, with the files that they send along, and what became of it, and no knowledge file': `cowork_threads cowork_thread_messages cowork_thread_files cowork_thread_changes cowork_thread_callbacks cowork_thread_calls cowork_callback_hosts`,
+  'what a person asks for from outside of the app, with the files that they send along, and what became of it, and no knowledge file': `cowork_threads cowork_thread_messages cowork_thread_files cowork_thread_changes cowork_thread_callbacks cowork_thread_calls cowork_callback_hosts cowork_closed_doors`,
   'the machines of threads and what is kept of a workspace, by ids and states': `thread_machines workspace_copies workspace_containers`,
   'the accounts of people on a Git host, and the app with which they connect one, with their keys encrypted': `git_person_apps person_git_accounts person_git_sign_ins`,
   'which comments of pull requests were taken as commands, by the numbers that the code host gave them, without their words': `comment_commands`,
   'the keys that sign commits, with the private halves encrypted': `commit_signing_keys`,
   'the sources that people sign in to with their own account, where they are and who is signed in, with the tokens encrypted': `person_sources person_source_places person_source_sign_ins person_source_tries`,
   'the sign-ins of the browser at test environments that hold for the whole organisation, with the cookies and the test accounts encrypted, which workspace used them, and which addresses are production': `browser_sign_ins browser_sign_in_offers browser_production_places`,
+  'what an installation for one organisation lets out, and which newer versions of the product it heard of': `org_outgoing org_update_looks`,
   'the addresses from which an organisation is reached, who came from another one, and the way back of an Owner': `org_address_lists org_address_ranges org_address_refusals org_address_ways_back`,
+  'which plugins an organisation allows, the ones that it gives out with what they bring, and what is wrong with one in a workspace': `org_plugins org_plugin_marketplaces org_plugin_versions org_plugin_rules org_plugin_troubles`,
   'what is looked for in messages before a model gets them, and what was found, without the text; an excerpt has only signs where something was hidden, and is encrypted': `org_message_rules org_message_rules_for_all message_rule_hits`,
   'which actions in other systems an organisation allows, and the accounts of people there, with their tokens encrypted': `outside_action_kinds outside_action_accounts`,
   'the settings files and the extensions that a person has in the editor in the browser, encrypted': `web_editor_profiles`,
@@ -161,14 +163,18 @@ const HOLDS_NONE: Record<string, string> = {
   'the versions of the company map, whose notes are those of their decisions, which are read': `company_map_versions`,
   'which entry of the company map a place of the product works with, by its id, and no knowledge file': `company_map_uses`,
   'the databases that a chat can ask: where they are, the names of what is in them and the record of the questions, and no knowledge file':
-    `data_connections data_tables data_questions data_notes data_pages data_schedules data_schedule_runs data_people data_person_accounts`,
+    `data_connections data_tables data_questions data_notes data_pages data_schedules data_schedule_runs data_people data_person_accounts data_person_tries`,
   'what a person asked the company map and how it was counted, and no knowledge file': `company_map_asked`,
+  'questions whose answer somebody knows, the answer that they wrote down, and whether it came out, and no knowledge file': `company_map_questions company_map_measures company_map_measured`,
   'the sources of the company map: how people call the systems of the company, who reaches them, and the names of the tables that a Runtime told of, and no knowledge file':
     `company_sources company_source_keys company_source_ways company_sources_apart company_source_secrets studio_runtime_source_areas studio_runtime_sources studio_runtime_source_tables`,
   'what the lists of known weaknesses say of packages that anybody can get, and no knowledge file': `advisories advisory_ranges advisory_reads`,
   'which packages the code uses, in which files they are named, and who was told of a weakness, and no knowledge file': `security_packages security_package_files security_package_places security_package_notices`,
   'tests that attack a running copy of the product: its address, who agreed, and what got in, and no knowledge file': `attack_tests attack_test_targets attack_test_agreements attack_test_requests attack_test_findings`,
+  'which models of other programs came into the company map, and no knowledge file': `company_map_models`,
+  'what became of a note or a term in the company map, and no knowledge file': `company_map_notes`,
   'where the boxes of the graph of the company map stand, and no knowledge file': `company_map_places`,
+  'what changed in a source of the company map since an entry was right with it: the names of tables and columns, and no knowledge file': `company_map_looks company_map_watched company_map_table_prints`,
   'which lists of two databases were compared, what came out in numbers, and the keys of the pairs, encrypted, and no knowledge file': `company_match_keeps company_match_pairs company_match_runs`,
   'what is weak in the code of a repository: words of whoever read the code, lines of it, and why a person closed it, and no knowledge file':
     `security_findings security_finding_places security_finding_events security_takes security_settings security_repairs`,

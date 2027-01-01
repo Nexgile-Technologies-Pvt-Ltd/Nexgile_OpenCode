@@ -184,6 +184,8 @@ describe('the names of things', () => {
       const fields = new Map(whole(files, file).map((field) => [field.path.join('/'), field]))
       for (const { part: named, id, path } of referencesOf(part, valueOfFile(file, files.get(file)!) as Json)) {
         if (path[0] === 'start' || path[0] === 'made_from' || path[0] === 'depends_on' || (part === 'things' && path[0] === 'in' && path.length === 2) || (part === 'workflows' && (path.at(-1) === 'connection' || path.at(-2) === 'connections'))) continue
+        // a formula names other numbers and tables in its text
+        if (part === 'numbers' && path.at(-1) !== 'object' && path.at(-1) !== 'thing') continue
         const { input } = fields.get(path.join('/'))!
         if (input.kind !== 'name') throw new Error(`${file} ${path.join('.')} is no name.`)
         // "leading" and "leads" name a part of the thing. It has the name of its connection, and only the parts of this thing are offered

@@ -16,8 +16,8 @@ import { WholeEntry } from './WholeEntry'
 export interface EntryMoreProps {
   entry: GraphEntry
   calls: Pick<CompanyMapCalls, 'get'>
-  /** The address of the tab Entries with this query. */
-  hrefOf(search: string): string
+  /** The address of the tab Entries with this query. Null: it is nowhere else, because nobody has saved it. */
+  hrefOf: ((search: string) => string) | null
 }
 const textOf = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null)
 
@@ -37,7 +37,7 @@ export default function EntryMore({ entry, calls, hrefOf }: EntryMoreProps) {
   const now = read?.key === key ? read.entry : null
   if (now === null) return <LoadingStatus>{t('companyMap.loading')}</LoadingStatus>
   // the page of the entry may still be read, and says what went wrong when it is not
-  if (now === 'failed') return <div className="flex flex-col gap-2 text-label-sm" data-entry-more="failed"><p className="text-secondary">{t('companyMap.graph.beside.notRead')}</p><WholeEntry entry={entry} mayDecide={false} hrefOf={hrefOf} /></div>
+  if (now === 'failed') return <div className="flex flex-col gap-2 text-label-sm" data-entry-more="failed"><p className="text-secondary">{t('companyMap.graph.beside.notRead')}</p>{hrefOf && <WholeEntry entry={entry} mayDecide={false} hrefOf={hrefOf} />}</div>
   const { content, kind } = now
   const [description, formula] = [textOf(content.description), textOf(content.formula) ?? (kind === 'example' ? textOf(content.query) : null)]
   return (
@@ -45,7 +45,7 @@ export default function EntryMore({ entry, calls, hrefOf }: EntryMoreProps) {
       {description !== null && <p dir="auto" className="whitespace-pre-line wrap-anywhere" data-entry-description="">{written(description)}</p>}
       <PlainWords entry={now} calls={calls} />
       {formula !== null && <pre dir="ltr" className="min-w-0 rounded-md border border-border bg-sunken px-2.5 py-2 font-mono text-caption whitespace-pre-wrap wrap-anywhere" data-entry-formula="">{[written(formula), textOf(content.where) !== null && `where ${written(textOf(content.where)!)}`].filter(Boolean).join('\n')}</pre>}
-      <WholeEntry entry={entry} mayDecide={now.may.approve} hrefOf={hrefOf} />
+      {hrefOf && <WholeEntry entry={entry} mayDecide={now.may.approve} hrefOf={hrefOf} />}
     </div>
   )
 }

@@ -1,8 +1,9 @@
 /** The tables of a project that came as files (DAT-6), beside a conversation: which file, how much is in it, and the way to add one. */
-import { lazy, Suspense, useMemo, useState } from 'react'
+import { Suspense, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FileSpreadsheet, FileUp } from 'lucide-react'
 import type { ReadResult } from '@nexgile/agent-spec/files'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
@@ -13,7 +14,7 @@ import { filesOfTables } from './take-in'
 import { rowsWords } from './words'
 
 /** Read when somebody opens it: it brings the program that reads a file. */
-const AddTables = lazy(() => import('./AddTables').then((module) => ({ default: module.AddTables })))
+const AddTables = lazyPart(() => import('./AddTables').then((module) => ({ default: module.AddTables })))
 
 export interface AddTablesButtonProps {
   client: StudioClient

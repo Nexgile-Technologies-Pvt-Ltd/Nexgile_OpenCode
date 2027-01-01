@@ -322,8 +322,8 @@ export class PublishedEdits {
     if (!suggestionId) return
     const actor = await this.actor(page.row)
     await this.inTx('edit_suggested', async (tx) => {
-      await editSuggested(tx, row.id, suggestionId)
       await resolveAnsweredThread(this.env.edits.comments, tx, actor, { threadId: row.threadId!, documentId: this.documentOf(page), note: this.t('specs.publishing.edits.suggested') })
+      await editSuggested(tx, row.id, suggestionId)
     })
     this.out.suggestions++
   }

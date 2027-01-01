@@ -12,6 +12,7 @@ import type { AuditEventInput, AuditSink } from '../../audit/sink.ts'
 import { memberNow } from '../../authz/own-roles.ts'
 import { memberAllows } from '../../authz/policy.ts'
 import { isApiError } from '../../http/errors.ts'
+import { DOOR_CLOSED } from './closed-doors.ts'
 import { isUuid } from './store.ts'
 
 type Details = AuditDetailsOf<'cowork_thread.refused'>
@@ -22,6 +23,7 @@ export function whyRefused(error: unknown): WhyRefused | null {
   if (!isApiError(error)) return null
   const details = (error.details ?? {}) as { reason?: unknown; workspaceRole?: unknown }
   if (budgetEndOf(error.details)) return 'budget'
+  if (details.reason === DOOR_CLOSED) return 'door_closed'
   switch (error.code) {
     case 'forbidden': return details.workspaceRole === undefined ? 'rights' : 'workspace'
     // what somebody may not see is answered as if it were not there
@@ -33,7 +35,7 @@ export function whyRefused(error: unknown): WhyRefused | null {
 
 /** Whoever left, or whose roles lack the right, has no place in the workspace either: the first of these is what an administrator looks for. */
 export async function whatIsMissing(tx: OrgTx, userId: string, why: WhyRefused): Promise<WhyRefused> {
-  if (why === 'budget') return why
+  if (why === 'budget' || why === 'door_closed') return why
   const who = await memberNow(tx, userId)
   return !who ? 'not_member' : memberAllows(who, 'cowork.threads.start') ? why : 'rights'
 }

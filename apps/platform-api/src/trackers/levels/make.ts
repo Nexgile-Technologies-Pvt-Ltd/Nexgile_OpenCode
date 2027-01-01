@@ -32,7 +32,7 @@ import { titleThere } from '../send/rules.ts'
 import { madeNothing } from '../send/make.ts'
 import { openWriter, readAgain, type SendDeps, type SendOptions } from '../send/send.ts'
 import { writerOf } from '../send/store.ts'
-import { findTracker, heldUntil, isUuid, type TrackerRow } from '../store.ts'
+import { findTracker, heldUntil, holdTracker, isUuid, type TrackerRow } from '../store.ts'
 import { syncOf } from '../sync/store.ts'
 import type { NewTicket } from '../writer.ts'
 import { enqueueFollow, enqueueLevels, TRACKER_LEVELS_JOB } from './queue.ts'
@@ -211,10 +211,13 @@ export function createLevelsHandler(deps: LevelsDeps, options: SendOptions = {})
       })
       await inTx('levels_made', async (tx) => {
         const made = 'id' in answer ? answer : null
+        // the making first, as the next step of it and a person who asks for the tickets have it
+        await runOf(tx, tracker.id, specId as string, { lock: true })
+        const item = next.level === 'task' ? await readItem(tx, next.task.itemId, { forUpdate: true }) : null
         await noted(tx, made)
         // what no description of the project told: the next one who asks is asked for it
         if ('wants' in answer && answer.wants) await rememberWants(tx, tracker.id, ticket.type, answer.wants)
-        if (made && next.level === 'task' && (await readItem(tx, next.task.itemId))) await addLink(tx, c, actor, next.task.itemId, { kind: 'external', url: ticketAddress(tracker.address, made.key) })
+        if (made && item) await addLink(tx, c, actor, item.id, { kind: 'external', url: ticketAddress(tracker.address, made.key) })
         await countMade(tx, tracker.id, specId as string, made ? null : { ref: refOf(next), level: next.level, title: ticket.title, words: ('words' in answer ? answer.words : '').slice(0, WORDS_CHARS) })
       })
       if ('id' in answer) unread.push(answer.id)
@@ -226,6 +229,7 @@ export function createLevelsHandler(deps: LevelsDeps, options: SendOptions = {})
       await readAgain(ctx.db, orgId, tracker, reader, unread, policy, ctx.now)
       unread = []
       await inTx('levels_join', async (tx) => {
+        await holdTracker(tx, tracker.id)
         if ((await finishMade(tx, c, tracker)) > 0) await sendSoon(tx, tracker.id)
       })
     }

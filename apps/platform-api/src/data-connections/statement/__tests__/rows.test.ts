@@ -2,16 +2,16 @@ import { describe, expect, test } from 'bun:test'
 import { init, Parser } from '@guanmingchiu/sqlparser-ts'
 import { checkStatement, type Shown, type ShownTable, type Shows, StatementRefused } from '../check.ts'
 import { canSayWhose, familyOf, type OnlyRows, sameAddress } from '../rows.ts'
-import { SYSTEM_KINDS, WRITING, type SystemKind } from '../systems.ts'
+import { ofApps, SYSTEM_KINDS, WRITING, type SystemKind } from '../systems.ts'
 import { randomStatement } from './random-statements.ts'
 
 /** Together 1,200. `RANDOM_STATEMENTS=1000` makes so many for each system. */
 const MADE = Number(process.env.RANDOM_STATEMENTS ?? 200)
 
 const FRONT: Partial<Record<SystemKind, string>> = { snowflake: 'DB', bigquery: 'proj-1', databricks: 'main' }
-const TEXT: Record<SystemKind, string> = { snowflake: 'TEXT', bigquery: 'STRING', databricks: 'string', redshift: 'character varying', postgresql: 'text', sqlserver: 'varchar(40)' }
-const NUMBER: Record<SystemKind, string> = { snowflake: 'NUMBER(38,0)', bigquery: 'INT64', databricks: 'decimal(10,2)', redshift: 'numeric(10,2)', postgresql: 'numeric', sqlserver: 'int' }
-const TIME: Record<SystemKind, string> = { snowflake: 'TIMESTAMP_NTZ', bigquery: 'DATE', databricks: 'timestamp', redshift: 'timestamp without time zone', postgresql: 'timestamp with time zone', sqlserver: 'datetime2(7)' }
+const TEXT: Record<SystemKind, string> = { snowflake: 'TEXT', bigquery: 'STRING', databricks: 'string', redshift: 'character varying', postgresql: 'text', sqlserver: 'varchar(40)', salesforce: 'string(40)', sap: 'String(40)', servicenow: 'string(40)', dynamics: 'String(40)' }
+const NUMBER: Record<SystemKind, string> = { snowflake: 'NUMBER(38,0)', bigquery: 'INT64', databricks: 'decimal(10,2)', redshift: 'numeric(10,2)', postgresql: 'numeric', sqlserver: 'int', salesforce: 'currency(18,2)', sap: 'Decimal(13,3)', servicenow: 'integer', dynamics: 'Money' }
+const TIME: Record<SystemKind, string> = { snowflake: 'TIMESTAMP_NTZ', bigquery: 'DATE', databricks: 'timestamp', redshift: 'timestamp without time zone', postgresql: 'timestamp with time zone', sqlserver: 'datetime2(7)', salesforce: 'datetime', sap: 'DateTimeOffset', servicenow: 'glide_date_time', dynamics: 'DateTime' }
 
 const only = (system: SystemKind, values: string[], more: Partial<NonNullable<OnlyRows['column']>> = {}): OnlyRows => ({ column: { name: 'region', type: TEXT[system], values, anyCase: false, ...more } })
 /** `orders` and `customers` are bound to the region, `lines` is not. */
@@ -40,6 +40,7 @@ const parsed = (system: SystemKind, sql: string): Json => JSON.parse(Parser.pars
 const CONDITION: Record<SystemKind, string> = {
   postgresql: `nx_rows."region" IN ('North')`, redshift: `nx_rows."region" IN ('North')`, snowflake: `nx_rows."region" IN ('North')`, bigquery: 'nx_rows.`region` IN (\'North\')', databricks: 'nx_rows.`region` IN (\'North\')',
   sqlserver: `nx_rows.[region] IN ('North') AND nx_rows.[region] COLLATE Latin1_General_100_BIN2 IN ('North')`,
+  ...ofApps(`nx_rows."region" IN ('North')`),
 }
 const selectionOf = (system: SystemKind, condition: string): Json => ((((parsed(system, `SELECT 1 FROM t AS nx_rows WHERE (${condition})`) as Part[])[0]!.Query as Part).body as Part).Select as Part).selection!
 

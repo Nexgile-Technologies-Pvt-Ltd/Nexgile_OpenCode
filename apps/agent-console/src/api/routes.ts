@@ -13841,7 +13841,7 @@ export interface ApiRoutes {
         model: {
           name: string | null
           size: number | null
-          problem: "no_model" | "away" | "late" | "kept" | "no_vector" | null
+          problem: "no_model" | "away" | "stopped" | "late" | "kept" | "no_vector" | null
           tried: number
           found: number
           fits: boolean | null
@@ -18170,7 +18170,7 @@ export interface ApiRoutes {
         likeness: number | null
       }>
       more: boolean
-      without: "no_model" | "not_ready" | "away" | "late" | "kept" | "no_vector" | "only_codes" | "too_many" | "service_away" | null
+      without: "no_model" | "not_ready" | "away" | "stopped" | "late" | "kept" | "no_vector" | "only_codes" | "too_many" | "service_away" | null
       about: Array<{
         id: string
         package: string
@@ -18933,7 +18933,7 @@ export interface ApiRoutes {
         } | null
       }>
       all: number
-      without: "no_model" | "not_ready" | "away" | "late" | "kept" | "no_vector" | "only_codes" | "too_many" | "service_away" | null
+      without: "no_model" | "not_ready" | "away" | "stopped" | "late" | "kept" | "no_vector" | "only_codes" | "too_many" | "service_away" | null
       leftOut: Array<{
         kind: string | null
         entries: number
@@ -34500,7 +34500,7 @@ export interface OtherRoutes {
         likeness: number | null
       }>
       more: boolean
-      without: "no_model" | "not_ready" | "away" | "late" | "kept" | "no_vector" | "only_codes" | "too_many" | "service_away" | null
+      without: "no_model" | "not_ready" | "away" | "stopped" | "late" | "kept" | "no_vector" | "only_codes" | "too_many" | "service_away" | null
     }
   }
   /** One entry with what stood there before, the newest first. */

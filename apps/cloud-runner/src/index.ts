@@ -57,6 +57,7 @@ import { DATA_KEY_DEADLINE_MS, DataKeyError, fetchDataKeys, readDevDataKey, type
 import { keepOutputFilesSmall } from './output-files.ts'
 import { createDiskWatch, DISK_CHECK_MS, STATUS_CHANGED_PUSH, type DiskState } from './disk-watch.ts'
 import { lookBackHost } from './look-back.ts'
+import { stackedPullRequests } from './stacked-prs.ts'
 import { workstreamGoals } from './workstream-goals.ts'
 import { createTaskStarts, taskEventNotifier, taskLimitNotifier, taskLimitsSetNotifier, taskRunNotifier } from './task-starts.ts'
 import { outsideThreadNotifier, START_OUTSIDE_FEATURE } from './outside-thread-events.ts'
@@ -97,7 +98,7 @@ import { leaveOutOfSearches, SEARCH_IGNORE_FILE } from './search-ignore.ts'
 import { readRunnerSecrets, RunnerSecretError, scrubSecretEnv } from './secrets.ts'
 import { createShutdown, followParent, installSignalHandlers } from './shutdown.ts'
 import { MachineLoadReader } from './machine-load.ts'
-import { RunnerTunnels, TUNNELS_FEATURE, tunnelTokenVerifier } from './tunnels/index.ts'
+import { RunnerTunnels, tunnelAsker, TUNNELS_FEATURE, tunnelTokenVerifier } from './tunnels/index.ts'
 import { VolumeHold } from './volume-hold.ts'
 import { BUILD_WORKSPACE_KIND, buildHost, environmentOf, leaveForCopy, volumeFrom } from './environment/start.ts'
 import { buildToolEnv, seedUvCache, TOOL_ENV_UNSET, toolBinBase } from './tool-env.ts'
@@ -505,7 +506,7 @@ const verifierCfg: RunnerConfig = session && cfg.mode === 'platform'
 // until it is below 90% again. The status push goes out once the engine listens.
 let pushStatus: ((state: DiskState) => void) | null = null
 /** Sends a heartbeat at once, so the platform hears of a full or freed disk without waiting for the next beat. */
-let beatNow: (() => void) | null = null
+let beatNow: (() => Promise<unknown>) | null = null
 const disk = createDiskWatch({
   dataDir: cfg.dataDir,
   ...(cfg.system ? { tmpDir: tmpdir() } : {}),
@@ -514,7 +515,7 @@ const disk = createDiskWatch({
   onChange: (state) => {
     logEvent('runner.disk', { diskFull: state.full, data: state.data, tmp: state.tmp }, state.full ? 'error' : 'info')
     pushStatus?.(state)
-    beatNow?.()
+    void beatNow?.()
   },
 })
 disk.start()
@@ -616,6 +617,8 @@ const [
   { isSourceUsable, loadWorkspaceSources },
   { bringGuest, createHome },
   { WorkspaceRules },
+  { OrgPlugins },
+  { setPluginRuleSource },
   { createAsks, createMessageRules },
   { setRulesOfSessions, underRules },
   { noteRefusedWork, onRefusedWork },
@@ -692,6 +695,8 @@ const [
   import('@nexgile/shared/sources'),
   import('./thread-machine.ts'),
   import('./rules/index.ts'),
+  import('./plugins/index.ts'),
+  import('@nexgile/shared/plugins'),
   import('./message-rules/index.ts'),
   import('@nexgile/shared/rule-sets/in-force'),
   import('@nexgile/shared/rule-sets/refused-work'),
@@ -732,6 +737,8 @@ setPersonRights({
 let keyProxy: import('./key-proxy/start.ts').RunnerKeyProxy | null = null // RUN-20, started below
 // CTL-8: the commands of each person have the secrets of that person, and nobody else's. Before the rules, which say something as soon as they begin
 let ownSecrets: import('./own-secrets/index.ts').OwnSecrets | null = null
+/** The one engine workspace, once it is there. */
+let engineWorkspaceId: string | null = null
 // CTL-6: the named sets of rules of the organisation, for each chat and thread by whom and what it works for. They hold before anything goes on here
 const rules = platformApi && session ? new WorkspaceRules({
   api: platformApi,
@@ -745,9 +752,22 @@ const rules = platformApi && session ? new WorkspaceRules({
   looksAtMessages: () => keyProxy !== null,
   changed: async () => {
     ownSecrets?.rulesChanged()
-    await Promise.all([browserSessions?.rulesChanged(), threadsBackground.rulesChanged()])
+    await Promise.all([browserSessions?.rulesChanged(), threadsBackground.rulesChanged(), orgPlugins?.follow()])
   },
 }) : null
+// CTL-14: which plugins the organisation allows here, and the copies of those that it gives out
+const orgPlugins = platformApi && session && rules ? new OrgPlugins({
+  api: platformApi,
+  token: session.token,
+  configDir: cfg.configDir,
+  orgId: session.registration.workspace.orgId,
+  rules: () => rules.plugins(),
+  given: () => rules.givenPlugins(),
+  workspaceRoot: () => (engineWorkspaceId ? getWorkspaceByNameOrId(engineWorkspaceId)?.rootPath ?? null : null),
+  room: () => disk.room(),
+  changed: () => browserSessions?.pluginsChanged(),
+}) : null
+if (orgPlugins) setPluginRuleSource(orgPlugins.source)
 if (rules) {
   setRulesOfSessions(rules.ofSession, rules.ofWork)
   await rules.begin(session?.registration.rulesVersion)
@@ -1083,12 +1103,12 @@ await guestSide?.takeSignIns(getCredentialManager())
 
 // The one engine workspace: a client cannot create one in the cloud (RUN-10), so the runner does; with a
 // platform, with one project per connected repository (RUN-03).
-let engineWorkspaceId: string | null = null
 try {
   const engineWorkspace = github
     ? await github.bootstrapWorkspace().then(w => ({ id: w.workspaceId, created: w.created }))
     : await ensureEngineWorkspace(cfg.workspaceRoot)
   engineWorkspaceId = engineWorkspace.id
+  void orgPlugins?.follow()
   logEvent('runner.engine_workspace', { result: engineWorkspace.created ? 'created' : 'existing', id: engineWorkspace.id })
   github?.attachEngine(githubHostHooks)
   // SHW-8: what an upload left half done when the runner stopped
@@ -1423,6 +1443,8 @@ if (sandboxForced) {
         return only && more.length === 0 && existsSync(only.path) ? only.path : cfg.workspaceRoot
       },
       isOn: tunnelsAreOn,
+      processes: () => (wrapper.argv ? limits.nproc : undefined),
+      ...(platformApi && session && { stillMay: tunnelAsker(createPlatformApi({ baseUrl: platformApi.baseUrl, retries: 1, timeoutMs: 10_000, backoffMs: 250 * cfg.timeScale, logs: 'failures' }), session.token) }),
       ...(personGit ? { personGit } : {}),
       ...(ownSecrets ? { ownSecrets } : {}),
       ports: { attempt: (port, order) => portRouter.attempt(port, order) },
@@ -1799,6 +1821,7 @@ const previews = createRunnerPreviews({
   ports: portRouter,
   chatExists: id => browserSessions?.sessions.has(id) ?? false,
   chatTitle: id => browserSessions?.sessions.get(id)?.name,
+  chatFolder: id => browserSessions?.sessions.get(id)?.workingDirectory,
   threadOfChat: id => threadsBackground.threadAndChat({ sessionId: id }),
   chatOfThread: id => threadsBackground.threadAndChat({ threadId: id })?.sessionId,
   editorOf: person => webEditors?.wayTo(person) ?? null,
@@ -1818,6 +1841,7 @@ const tunnels = new RunnerTunnels({
     : null,
   shells: () => personShells,
   isOn: tunnelsAreOn,
+  hearWhatIsOn: async () => { await beatNow?.() },
   isReady: () => isReadyForUpgrades(),
   isLeaving: () => runnerState.draining || runnerState.stopping,
 })
@@ -2004,6 +2028,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       memoryTidy: { isOn: () => isFeatureEnabled(MEMORY_TIDY_FEATURE), may: person => stillMay(person, 'threads') === 'yes' },
       // WIS-6: the look back at chats
       lookBack: lookBackHost({ workspaceId: cfg.workspaceId, emit: emitTaskEvents, may: person => stillMay(person, 'threads') === 'yes', isAllowed: () => orgAi?.allowsLookBack() ?? true, services: () => sideServices }),
+      // PRQ-10: stacks of pull requests
+      stackedPullRequests: stackedPullRequests(),
       // AUT-1: how a run stands that something from outside started
       taskRunChanged: taskRunNotifier({ emit: emitTaskEvents }),
       // AUT-5: the limits of the tasks
@@ -2418,6 +2444,7 @@ const shutdown = createShutdown({
         publicCode?.stop()
         personSources?.stop()
         rules?.stop()
+        orgPlugins?.stop()
         messageRules?.stop()
         await innerSystems?.stop()
         repositoryWiki?.stop()
@@ -2587,7 +2614,7 @@ if (platformApi && session) {
   })
   void heartbeat.beat()
   const beats = heartbeat
-  beatNow = () => { void beats.beat() }
+  beatNow = () => beats.beat()
   beatSoon = () => beats.beatSoon()
 }
 

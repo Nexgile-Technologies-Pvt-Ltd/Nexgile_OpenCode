@@ -326,10 +326,15 @@ export async function sharedOf(tx: OrgTx, userId: string, sourceIds: readonly st
   return out
 }
 
+/** The requirement that a source is of, held before the source itself, as whoever publishes a new version has it. Null when it is gone. */
+export async function lockSharedOf(tx: OrgTx, sourceId: string): Promise<SharedRow | null> {
+  const [of] = await tx.named('specs.shared.place_of')<{ sharedId: string | null }>`select shared_id as "sharedId" from requirement_source_shared where org_id = ${tx.orgId} and source_id = ${sourceId}`
+  return of?.sharedId ? readShared(tx, of.sharedId, 'share') : null
+}
+
 /** A place with its requirement, both locked: what an answer is written to. Null when the requirement or the place is gone. */
 export async function lockPlace(tx: OrgTx, sourceId: string): Promise<{ place: Stands & { differentBy: string | null }; shared: SharedRow } | null> {
-  const [of] = await tx.named('specs.shared.place_of')<{ sharedId: string | null }>`select shared_id as "sharedId" from requirement_source_shared where org_id = ${tx.orgId} and source_id = ${sourceId}`
-  const shared = of?.sharedId ? await readShared(tx, of.sharedId, 'share') : null
+  const shared = await lockSharedOf(tx, sourceId)
   if (!shared) return null
   const [place] = await tx.named('specs.shared.place_lock')<Stands & { differentBy: string | null }>`
     select version, different_version as "differentVersion", different_by::text as "differentBy", kept_of as "keptOf" from requirement_source_shared where org_id = ${tx.orgId} and source_id = ${sourceId} for update`

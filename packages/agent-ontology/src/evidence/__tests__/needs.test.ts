@@ -1,5 +1,9 @@
 /** Which sources an entry rests on, and how changes are named. */
 import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { readPackage } from '@nexgile/agent-spec/files'
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { changesFor, nameOfChange, nameOfChanges, needsOf, sumOf, type Change, type DatabaseNeed, type Evidence, type Facts } from '../index.ts'
 import { column, lookAt, needsFor, packageOf, table, told } from './entries.ts'
 
@@ -19,6 +23,16 @@ test('leaves out what no look can see: people, code, tools, and a source that is
   }
   expect(needsOf(packageOf({ reads: { tool: read('desk', { tool: 'x', digest: 'y' }), worker: read('jobs', { function: 'f', version: '1' }), wrong: read('erp', { method: 'GET', path: '/x' }) } }))).toEqual([])
   expect(needsOf({ ...packageOf({ rules: { r: { source: { kind: 'database', ref: 'erp', place: 'a.b' } } } }), connections: undefined } as never)).toEqual([])
+})
+
+test('a number over a thing rests on each table that it adds up in, and on the rates with which it changes amounts', async () => {
+  const folder = join(import.meta.dir, '../../../../agent-spec/fixtures/v1/one-customer')
+  const { package: { model } } = readPackage(new Map([...new Bun.Glob('**/*.yaml').scanSync(folder)].map((path) => [path.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(folder, path)))])))
+  const needs = needsOf(model as AgentPackage)
+  const of = (id: string) => Object.fromEntries((needs.find((one) => one.part === 'numbers' && one.id === id)?.needs ?? []).flatMap((need) => (need.kind === 'database' ? need.tables.map(({ table: name, columns }) => [`${need.ref} ${name}`, columns.map((one) => one.name).sort()]) : [])))
+  expect(of('freight-cost')).toEqual({ 'freight parcels': ['cost', 'currency', 'sent_on'], 'erp dbo.TCURR': ['FCURR', 'GDATU', 'KURST', 'UKURS'] })
+  // with those of the numbers in its formula
+  expect(Object.keys(of('freight-share')).sort()).toEqual(['erp dbo.INVOICES', 'erp dbo.TCURR', 'freight parcels'])
 })
 
 test('an entry can rest on several sources, and the same operation is not named twice', () => {

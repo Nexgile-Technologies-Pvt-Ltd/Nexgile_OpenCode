@@ -8,7 +8,7 @@ export { writeQuestion, type QuestionTable, type WrittenQuestion } from './quest
 export { partRead } from './read.ts'
 export { duckdb } from './duckdb.ts'
 export { QUESTION_SQL, type QuestionSql, type TimeSort } from './sql.ts'
-export { NotWritten, RowsWriter, type AskedRows, type Asking } from './write.ts'
+export { NotWritten, RowsWriter, type Among, type AskedRows, type Asking, type Portion } from './write.ts'
 export { placeIn, writePipeline, type Stage, type WrittenPipeline } from './pipeline.ts'
 export { Beside, listsIn, withoutLists, WRITTEN_NUMBER, type Part } from './documents.ts'
 export { NotAllowed, onlyAsks } from './guard.ts'

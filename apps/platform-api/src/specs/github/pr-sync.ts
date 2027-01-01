@@ -153,7 +153,6 @@ export interface PrSyncEnv {
 export function prSyncEnv(deps: AppDeps): PrSyncEnv {
   const m = deps.metrics
   const isHostOn = hostOn(deps)
-  let bot: Promise<string | null> | null = null
   return {
     db: deps.db,
     work: {
@@ -170,15 +169,7 @@ export function prSyncEnv(deps: AppDeps): PrSyncEnv {
     github: {
       client: deps.git.client,
       tokens: deps.git.tokens,
-      // read once; a failure (no App, GitHub down) is not kept, so the next comment asks again
-      botLogin: () =>
-        (bot ??= deps.git
-          .botIdentity()
-          .then((b) => b.login)
-          .catch(() => {
-            bot = null
-            return null
-          })),
+      botLogin: async () => deps.git.botLogin,
     },
     publicUrl: deps.config.publicUrl,
     metrics: { deliveries: m.specsPrSyncDeliveries, latency: m.specsPrSyncLatency, graphqlCalls: m.specsPrSyncGraphqlCalls, hostReads: m.specsPrSyncHostReads, corrections: m.specsPrSyncCorrections },

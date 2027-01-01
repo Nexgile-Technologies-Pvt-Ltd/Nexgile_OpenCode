@@ -34,7 +34,7 @@ import { useNotifications } from '@/hooks/useNotifications'
 import { useSession } from '@/hooks/useSession'
 import { useUpdateChecker } from '@/hooks/useUpdateChecker'
 import { NavigationProvider } from '@/contexts/NavigationContext'
-import { navigate, routes } from './lib/navigate'
+import { navigate, navigateFromHere, routes } from './lib/navigate'
 
 // The onboarding wizard is only needed before setup, so it loads on demand.
 /** The code that draws in 3D comes with the first model that is opened. */
@@ -1996,6 +1996,7 @@ export default function App() {
       return
     }
 
+    const goFromHere = navigateFromHere()
     const session = await handleCreateSession(windowWorkspaceId)
 
     if (params.name) {
@@ -2003,7 +2004,7 @@ export default function App() {
     }
 
     // Navigate to the chat view - this sets both selectedSession and activeView
-    navigate(routes.view.allSessions(session.id))
+    goFromHere(routes.view.allSessions(session.id))
 
     // Pre-fill input if provided (after a small delay to ensure component is mounted)
     if (params.input) {
@@ -2111,9 +2112,10 @@ export default function App() {
     let sessionId = focusedSessionId
     if (!sessionId) {
       if (!windowWorkspaceId) throw new Error(t('markdownReview.noWorkspace'))
+      const goFromHere = navigateFromHere()
       const session = await handleCreateSession(windowWorkspaceId)
       sessionId = session.id
-      navigate(routes.view.allSessions(session.id))
+      goFromHere(routes.view.allSessions(session.id))
     }
     // Review comments and "Edit with agent" ask for edits: never let them read as questions (#93).
     await handleSendMessage(sessionId, message, undefined, undefined, undefined, { intent: 'action' })

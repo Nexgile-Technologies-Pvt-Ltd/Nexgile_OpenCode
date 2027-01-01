@@ -37,3 +37,7 @@ test('each link has its words, with and without a name; long names are cut', () 
   expect(senderWords('invite', { ...SENDER, inviterName: null })).toEqual({ key: 'web.invite.fromOrg', values: { org: 'Rain & Lamps' } })
   expect(senderWords('invite', { ...SENDER, inviterName: 'R'.repeat(200) }).values.name!.length).toBeLessThanOrEqual(81)
 })
+
+test('the link of the first owner was sent by nobody, whatever else the answer says (CTL-10)', () => {
+  expect(senderWords('invite', { orgName: 'Acme Works', inviterName: null, isFirstOwner: true })).toEqual({ key: 'web.invite.first.from', values: { org: 'Acme Works' } })
+})

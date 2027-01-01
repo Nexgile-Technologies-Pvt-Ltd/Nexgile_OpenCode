@@ -16,6 +16,8 @@ import { startCloudTaskWith } from '../src/handoff/start-cloud-task.ts'
 import { ownerIsThere, peopleForRunner, placeFor } from '../src/modules/runners/access.ts'
 import { dueWakes } from '../src/modules/runners/store.ts'
 import { registerPersonalSecretHooks } from '../src/modules/personal-secrets/hooks.ts'
+import { TUNNELS_FLAG } from '../src/modules/tunnels/index.ts'
+import { callWith, mintToken } from './helpers/api-tokens.ts'
 import { rightsWorld, type RightsWorld } from './helpers/rights-world.ts'
 import { addMember, uniqueEmail, type Person } from './helpers/two-orgs.ts'
 
@@ -225,6 +227,49 @@ describe('who comes into a workspace', () => {
     })
     later(2)
     expect((await x.call(p.rita, 'GET', url(`/workspaces/${ws}`))).status).toBe(200)
+  })
+
+  test('a port or a shell from somebody\'s own computer is such a door too: it is asked for when it opens, and every few seconds while it is open', async () => {
+    const ws = await x.workspace(p.rita, [main, pay])
+    const token = await mintToken(x.g.w, x.org.id, p.rita, ['workspaces:read', 'workspaces:write', 'workspaces:connect'])
+    await switchOn(TUNNELS_FLAG)
+    try {
+      const open = () => callWith(x.app, token, 'POST', url(`/workspaces/${ws}/tunnels`), { to: { kind: 'port', port: 5173 } })
+      const before = await open()
+      expect([before.status, before.body.ticket]).toEqual([200, expect.any(String)])
+      await withoutPay(async () => {
+        later(2)
+        const res = await open()
+        expect([res.status, res.body.error.details?.reason]).toEqual([403, 'repository_rights'])
+        // administrators read of each try; of a page that is left open and asks again and again, once an hour
+        const refused = async () => ((await x.g.w.t.admin`
+          select actor_id as who, target_type as type, target_id as id from audit_events where org_id = ${x.org.id} and action = 'authz.denied' and details ->> 'reason' = 'repository_rights'
+          order by occurred_at, id`) as Array<Record<string, unknown>>)
+        const before = (await refused()).length
+        expect((await open()).status).toBe(403)
+        expect((await refused()).slice(before)).toEqual([{ who: expect.any(String), type: 'workspace', id: ws }])
+        for (let i = 0; i < 3; i++) expect((await x.call(p.rita, 'GET', url(`/workspaces/${ws}`))).status).toBe(403)
+        expect((await refused()).slice(before + 1)).toEqual([{ who: p.rita.userId, type: 'workspace', id: ws }])
+        // what was open before asks for the place of its person (`may`, modules/tunnels/service.ts), which is none now
+        expect(await inOrg((tx) => placeFor(tx, ws, p.rita.userId))).toBeNull()
+
+        // the same in the second after the rule was set: that somebody came in just before, while the list held for everybody, says nothing of what they may read
+        expect((await x.choose('list')).status).toBe(200)
+        later(2)
+        expect((await open()).status).toBe(200)
+        // not with `choose`, which waits until the hosts were asked for everybody: this one takes its time
+        x.s.gitlab.set({ latencyMs: 300 })
+        try {
+          expect((await x.call(p.adam, 'PUT', url('/git/settings'), { repositories: { by: 'person' } })).status).toBe(200)
+          expect((await open()).status).toBe(403)
+        } finally {
+          x.s.gitlab.set({ latencyMs: 0 })
+        }
+      })
+    } finally {
+      await x.g.w.t.admin`delete from feature_flags where key = ${TUNNELS_FLAG}`
+      await x.app.deps.flags.refresh()
+    }
   })
 })
 

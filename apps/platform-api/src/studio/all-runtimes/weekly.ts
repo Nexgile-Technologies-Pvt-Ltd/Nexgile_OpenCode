@@ -43,7 +43,7 @@ const whoWantsIt = (env: WeeklyEnv, monday: string): Promise<Reader[]> =>
   env.db.system(
     'studio.all_runtimes',
     (tx) => tx.named('studio.all_runtimes.who_wants_it')<Reader>`
-      select m.org_id as "orgId", m.user_id as "userId" from memberships m join organizations o on o.id = m.org_id and o.deleted_at is null and o.suspended_at is null
+      select m.org_id as "orgId", m.user_id as "userId" from memberships m join organizations o on o.id = m.org_id and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null
       where coalesce((select p.enabled from notification_preferences p where p.user_id = m.user_id and p.type = ${TYPE} and p.channel = 'email' and (p.org_id = m.org_id or p.org_id is null) order by p.org_id nulls last limit 1), false)
         and exists (select 1 from studio_runtimes r where r.org_id = m.org_id and r.said <> '{}')
         and not exists (select 1 from email_outbox e where e.org_id = m.org_id and e.user_id = m.user_id and e.template = ${TYPE} and e.dedupe_key = ${keyOf(monday)})

@@ -173,7 +173,7 @@ export async function lookAfterWebhooks(deps: LookDeps, ctx: Pick<JobContext, 'd
     (tx) => tx.named('trackers.hook.due')<DueHook>`
       select s.org_id as "orgId", s.tracker_id as "trackerId", s.hook_id as "hookId", s.hook_external_id as "externalId", p.connection_id as "connectionId", p.kind, p.external_id as project
       from tracker_sync s join tracker_projects p on p.org_id = s.org_id and p.id = s.tracker_id join organizations o on o.id = s.org_id
-      where s.hook_check_at <= ${ctx.now()} and s.hook_external_id is not null and p.state in ('active', 'paused') and p.connection_id is not null and o.deleted_at is null and o.suspended_at is null
+      where s.hook_check_at <= ${ctx.now()} and s.hook_external_id is not null and p.state in ('active', 'paused') and p.connection_id is not null and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null
       order by s.hook_check_at limit ${HOOKS_AT_ONCE}`,
     { name: 'trackers.webhooks' },
   )

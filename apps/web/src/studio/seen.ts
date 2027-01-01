@@ -11,7 +11,8 @@ const NEWER: ReadonlySet<string | undefined> = new Set(['changed', 'changed_mean
  * what is read next: `orTold` goes around the call.
  *
  * `keyOf`: what the form is about. As long as that is the same, a newer one counts as seen. `isHeld`: false while nobody has typed or chosen
- * anything yet, for a form that always stands on its page. Nothing (`null`) is what a page has before its first answer: nobody has seen it.
+ * anything yet, for a form that always stands on its page. `undefined` is what a page has before its first answer: nobody has
+ * seen that. Null is something: a project that belongs to no unit.
  */
 export function useSeen<T>(now: T, keyOf: (one: T) => unknown, isHeld = true): [seen: T, orTold: <R>(answer: Promise<R>) => Promise<R>] {
   const [held, setHeld] = useState(now)
@@ -19,7 +20,7 @@ export function useSeen<T>(now: T, keyOf: (one: T) => unknown, isHeld = true): [
   const [told, setTold] = useState<{ with: T } | null>(null)
   const isOther = keyOf(now) !== keyOf(held)
   const isTold = told !== null && (isOther || now !== told.with)
-  const isKept = isHeld && !isTold && held !== null && held !== undefined
+  const isKept = isHeld && !isTold && held !== undefined
   if (isTold) setTold(null)
   if (isOther && !isKept) setHeld(now)
   const orTold = async <R>(answer: Promise<R>): Promise<R> => {

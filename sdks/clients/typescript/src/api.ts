@@ -577,7 +577,7 @@ export interface MemoryHit {
 export interface MemoryFound {
   entries: Array<MemoryHit>
   more: boolean
-  without: 'no_model' | 'not_ready' | 'away' | 'late' | 'kept' | 'no_vector' | 'only_codes' | 'too_many' | 'service_away' | (string & {}) | null
+  without: 'no_model' | 'not_ready' | 'away' | 'stopped' | 'late' | 'kept' | 'no_vector' | 'only_codes' | 'too_many' | 'service_away' | (string & {}) | null
 }
 
 /** Of `memory_entries.get`. */

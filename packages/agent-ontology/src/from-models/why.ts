@@ -42,6 +42,8 @@ export const REASONS = {
   circle: { text: 'Is made of itself: {name}', instead: 'nothing' },
   not_readable: { text: 'This formula cannot be read: {name}', instead: 'write' },
   does_not_fit: { text: 'Does not fit the table as it is here: {name}', instead: 'write' },
+  own_words: { text: 'The map has words of its own for this already', instead: 'nothing' },
+  closed_column: { text: 'Needs a column that is closed here: {name}', instead: 'nothing' },
   too_large: { text: 'Is longer than a formula of the map can be', instead: 'view' },
   parameter: { text: 'Depends on a value that is given with each question: {name}', instead: 'write' },
   switched_off: { text: 'Is switched off in the file', instead: 'nothing' },

@@ -372,6 +372,7 @@ export function* largerChanges(): Generator<OneChange> {
   yield pair('the key at the end of a link is read', link(ofThing, object), link(ofThing, { ...object, key_rule: { zeros: 'none' } }))
   const figure = (one: object) => versionOf({ numbers: { n: { id: 'n', title: 'N', formula: 'sum(a)', ...one } as unknown as PackageNumber } })
   yield pair('a number over a thing in place of an object', figure({ object: 'o' }), figure({ thing: 't' }))
+  yield pair('another day says which rate counts', figure({ thing: 't', rates: { object: 'r' } }), figure({ thing: 't', rates: { object: 'r', day: 'd' } }))
   yield pair('a word of another language', versionOf({ words: { w: word('en') } }), versionOf({ words: { w: word('de') } }))
   yield pair('no policy', policy('p', 'permit (principal, action, resource);'), versionOf({}))
 }

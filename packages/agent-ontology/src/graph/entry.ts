@@ -46,6 +46,8 @@ export interface GraphEntry {
   unit?: string
   /** How sure somebody or a machine is about it, from 0 to 1. */
   share?: number
+  /** It counts, and somebody wants it out of the map: that waits for a yes. */
+  leaving?: true
 }
 
 export const graphKey = ({ kind, id }: { kind: GraphKind; id: string }): string => `${kind}/${id}`

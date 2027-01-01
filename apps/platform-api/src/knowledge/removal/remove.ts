@@ -60,9 +60,10 @@ async function goingWith(tx: OrgTx, fileIds: readonly string[], own: boolean): P
       (select count(*)::int from knowledge_versions v where v.org_id = f.org_id and v.file_id = f.id) as versions,
       (select coalesce(sum(case when v.object_id is not null then v.size_bytes else v.text_bytes end), 0)::float8 from knowledge_versions v where v.org_id = f.org_id and v.file_id = f.id) as bytes
     from deepest d join knowledge_files f on f.id = d.id and f.org_id = ${tx.orgId} left join lateral ${said(tx)} on true
-    order by d.depth desc, f.id
+    order by f.id
     for update of f`
-  return rows.map((r) => ({ ...r, bytes: Number(r.bytes) }))
+  // held by id, as every change of several files holds them; what is attached goes before what it is attached to
+  return rows.map((r) => ({ ...r, bytes: Number(r.bytes) })).sort((a, b) => b.depth - a.depth)
 }
 
 /** Every copy of the original in the organisation: the same id in the same system, through another source or in another project. */
@@ -138,6 +139,11 @@ const noteIsDocument = () => new ApiError('conflict', 'A note written in the edi
 export interface Removed {
   /** The rows of the report, the file itself last. */
   removals: Array<{ id: string; fileId: string; projectId: string | null }>
+}
+
+/** Holds these files and what goes with them, before `removeFile` takes one after the other. */
+export async function holdFiles(tx: OrgTx, fileIds: readonly string[]): Promise<void> {
+  if (fileIds.length > 1) await goingWith(tx, fileIds, false)
 }
 
 /**

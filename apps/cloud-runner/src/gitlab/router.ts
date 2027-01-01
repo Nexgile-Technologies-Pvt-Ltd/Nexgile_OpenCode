@@ -194,6 +194,8 @@ export class RunnerThreadGitHost implements ThreadGitHost {
 
   private async kindAt(cwd: string): Promise<Kind> {
     const r = await this.o.run('git', ['remote', 'get-url', 'origin'], { cwd, timeoutMs: 10_000 })
+    // no answer in time says nothing about the host: whoever asked asks again
+    if (r.code === null) throw new HostRequestError(`Git did not say where origin is. ${r.stderr.trim()}`.trim())
     return r.code === 0 ? this.kindOf(r.stdout.trim()) : 'other'
   }
 
@@ -241,6 +243,20 @@ export class RunnerThreadGitHost implements ThreadGitHost {
   async prEditBody(cwd: string, pr: PrAddress, body: string) {
     return this.of(pr).prEditBody(cwd, pr, body)
   }
+  async prSetBase(cwd: string, pr: PrAddress, base: string) {
+    const host = this.of(pr)
+    if (!host.prSetBase) throw new HostRequestError(NOT_AVAILABLE_MESSAGE)
+    return host.prSetBase(cwd, pr, base)
+  }
+  async prReopen(cwd: string, pr: PrAddress) {
+    const host = this.of(pr)
+    if (!host.prReopen) throw new HostRequestError(NOT_AVAILABLE_MESSAGE)
+    return host.prReopen(cwd, pr)
+  }
+  /** PRQ-10: whether our bot may write there for these people (CTL-5). */
+  async mayWrite(cwd: string, people: readonly string[]) {
+    await this.o.mayWrite?.(people, (await this.o.run('git', ['remote', 'get-url', 'origin'], { cwd, timeoutMs: 10_000 })).stdout.trim())
+  }
   async prView(cwd: string, pr: PrAddress) {
     return this.of(pr).prView(cwd, pr)
   }
@@ -255,7 +271,7 @@ export class RunnerThreadGitHost implements ThreadGitHost {
   }
   async prMerge(cwd: string, pr: PrAddress, options: Parameters<ThreadGitHost['prMerge']>[2]) {
     // CTL-5: our bot merges it, for people who may do no more than they may at the Git host
-    if (this.o.mayWrite) await this.o.mayWrite(options.for ?? [], (await this.o.run('git', ['remote', 'get-url', 'origin'], { cwd, timeoutMs: 10_000 })).stdout.trim())
+    await this.mayWrite(cwd, options.for ?? [])
     return this.of(pr).prMerge(cwd, pr, options)
   }
   async prJobs(cwd: string, pr: PrAddress): Promise<RequestJobs> {

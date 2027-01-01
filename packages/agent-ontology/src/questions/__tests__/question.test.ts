@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { askableOf, checkQuestion, rowsFor } from '@nexgile/agent-spec/asked'
+import { askableOf, checkQuestion, everyTableOf, rowsFor } from '@nexgile/agent-spec/asked'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { SQL_ENGINES, type SqlEngine, type TableDescription } from '../../from-sql/index.ts'
 import { daysLeft } from '../days-left.ts'
-import { partRead, QUESTION_SQL, writeQuestion, type QuestionTable, type WrittenQuestion } from '../index.ts'
+import { type Among, partRead, QUESTION_SQL, writeQuestion, type QuestionTable, type WrittenQuestion } from '../index.ts'
 
 const FOLDER = resolve(import.meta.dir, '../../../../agent-spec/fixtures/v1/figures')
 const FIGURES = (() => {
@@ -107,5 +107,75 @@ describe('what comes back', () => {
     expect(cells("select case when net_amount > 5 then 'more' when net_amount > 2 then 'some' end as size, count(*) from order group by 1", '2', '5')).toEqual([null, '5'])
     expect(cells("select case when net_amount > 5 then 'more' when net_amount > 2 then 'some' end as size, count(*) from order group by 1", '1', '5')).toEqual(['some', '5'])
     expect(cells('select opened from complaint', String(46_172 * 1440 + 125))).toEqual(['2026-06-01 02:05'])
+  })
+})
+
+describe('a part of a question over several sources', () => {
+  const part = (text: string, { engine = 'postgresql' as SqlEngine, among = null as Omit<Among, 'engine'> | null } = {}): WrittenQuestion => {
+    const found = checkQuestion(text, ASKABLE, { today: TODAY, limit: 1000 })
+    if (!found.ok) throw new Error(found.problems[0]!.message)
+    const tables = found.question.tables.map(({ as, id }): [string, QuestionTable] => [as, { alias: as, fields: ASKABLE.tables.find((one) => one.id === id)!.fields, table: described(id), clocks: { from: 'UTC', to: 'UTC' }, seen: null }])
+    return writeQuestion(QUESTION_SQL[engine], { ...found.question, isPart: true, order: [] }, new Map(tables), { today: TODAY, person: { id: 'u-7', email: null }, ...(among && { among: { ...among, engine } }) })
+  }
+  const where = (written: WrittenQuestion): string => /\n {2}where ([\s\S]*?)\n\) r/.exec(textOf(written))![1]!
+  test('gives each text as it is, also where the database takes two of them as one, and no order that nobody asked for', () => {
+    expect(textOf(part('select region, sum(net_amount) from order group by region'))).toBe('select r."region" as "region", (coalesce(sum(r."net_amount"), 0))::text as "sum_net_amount"\nfrom (\n  select t0."ctry_cd" as "region", t0."net_amt"::numeric as "net_amount"\n  from "trade"."orders" t0\n) r\ngroup by r."region"\nlimit 1001')
+    const apart: Partial<Record<SqlEngine, string>> = {
+      mysql: 'utf8mb4_bin', sqlserver: 'Latin1_General_100_BIN2', snowflake: "collate(", databricks: 'UTF8_BINARY', bigquery: 'collate(', redshift: "'cs'",
+    }
+    for (const engine of SQL_ENGINES) {
+      const text = textOf(part('select region, count(*) from order group by region', { engine }))
+      expect([engine, text.includes(apart[engine] ?? 'region'), /order by (?!\(select null\))/i.test(text)]).toEqual([engine, true, false])
+    }
+  })
+  test('numbers keep all of their digits', () => {
+    const cell = '12345678901234567890123456.123456789012'
+    const { read } = part('select order_no, net_amount from order')
+    expect(read(['7', cell])[1]).toBe(cell)
+    expect(part('select sum(net_amount) from order').read([cell])).toEqual([cell])
+  })
+  test('is asked only for the keys that another source gave: as they are, or as the common key', () => {
+    const plain = part('select order_no from order', { among: { columns: ['t0.region'], rule: null, keys: ['DE', "A'T"] } })
+    expect([where(plain), plain.values]).toEqual(['t0."ctry_cd" in ({0}, {1})', ['DE', "A'T"]])
+    const common = part('select order_no from order', { among: { columns: ['t0.region'], rule: { strip: 'C-' }, keys: ['1'] } })
+    expect(where(common)).toContain('in ({')
+    expect(common.values).toContain('1')
+    expect(() => part('select order_no from order', { among: { columns: ['t0.region', 't0.state'], rule: null, keys: ['1'] } })).toThrow('only with a rule')
+    // none: nobody would ask, and if somebody does, no row comes
+    expect(where(part('select order_no from order', { among: { columns: ['t0.region'], rule: null, keys: [] } }))).toBe('1 = 0')
+  })
+  test('where two texts are one for a database, its index finds them and a second look keeps the right ones', () => {
+    for (const engine of ['mysql', 'sqlserver'] as const) {
+      const written = part('select order_no from order', { engine, among: { columns: ['t0.region'], rule: null, keys: ['DE'] } })
+      expect([engine, written.values.filter((value) => value.includes('DE')).length, where(written).includes(engine === 'mysql' ? 'utf8mb4_bin' : 'BIN2')]).toEqual([engine, 2, true])
+    }
+  })
+  test('rows of another table that only choose stand in EXISTS, each with what the person may see of them, in every database', () => {
+    const across = { ...ASKABLE, isAcross: true as const }
+    const made = (text: string, engine: SqlEngine = 'postgresql', seen: string | null = null): WrittenQuestion => {
+      const found = checkQuestion(text, across, { today: TODAY, limit: 1000 })
+      if (!found.ok) throw new Error(found.problems[0]!.message)
+      const roles = seen === null ? null : rowsFor({ ...FIGURES.objects.customer!, questions: { ...FIGURES.objects.customer!.questions!, rows: [{ who: 'role:one', where: seen }] } }, ['one'])
+      const tables = everyTableOf(found.question).map(({ as, id }): [string, QuestionTable] => [as, { alias: as, fields: ASKABLE.tables.find((one) => one.id === id)!.fields, table: described(id), clocks: { from: 'UTC', to: 'UTC' }, seen: id === 'customer' && roles ? roles.where : null }])
+      return writeQuestion(QUESTION_SQL[engine], found.question, new Map(tables), { today: TODAY, person: { id: 'u-7', email: null } })
+    }
+    const sql = "select o.region, count(*) from order o where o.net_amount > 5 and exists (select 1 from customer c where c.customer_no = o.customer and c.name = 'a''; --') group by 1"
+    const written = made(sql, 'postgresql', 'name != "x"')
+    expect(where(written)).toBe('t0."net_amt" > 5\n    and exists (select 1 from "trade"."customers" t1 where t1."cust_id" = t0."cust_id" and (t1."name1" is null or not (t1."name1" = {0})) and t1."name1" = {1})')
+    expect(written.values).toEqual(['x', "a'; --"])
+    for (const engine of SQL_ENGINES) expect([engine, textOf(made(sql, engine)).split('exists (select 1 from ').length]).toEqual([engine, 2])
+    expect(textOf(made(sql.replace('and exists', 'and not exists')))).toContain('and not exists (select 1 from ')
+    // some systems count the places of the values from the left, and the rights of the first table stand before all others
+    for (const engine of SQL_ENGINES) {
+      const places = made(sql.replace('o.net_amount > 5', "o.region = 'DE'"), engine).parts.filter((part) => typeof part === 'number')
+      expect([engine, places]).toEqual([engine, places.map((_, at) => at)])
+    }
+  })
+  test('a key is a number, a day or a text, and never a piece of SQL', () => {
+    const among = (column: string, ...keys: string[]) => part('select order_no from order', { among: { columns: [`t0.${column}`], rule: null, keys } })
+    expect(where(among('net_amount', '7', '-1.50'))).toBe('t0."net_amt" in (7, (-1.50))')
+    expect(where(among('region', "'); drop schema trade; --"))).toBe('t0."ctry_cd" in ({0})')
+    for (const evil of ['1); select 1 --', '1 or 1=1', '', 'NaN', '0x10']) expect(() => among('net_amount', evil)).toThrow()
+    for (const evil of ["2026-01-01' or '1'='1", 'today', '2026-13-01']) expect(() => among('order_day', evil)).toThrow()
   })
 })

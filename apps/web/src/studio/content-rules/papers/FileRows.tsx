@@ -6,6 +6,7 @@ import type { StudioRulePaper } from '@nexgile/platform-client'
 import { formatBytes, formatDate, formatNumber } from '../../../format'
 import { SecondaryButton, TextField } from '../../../pages/page-parts'
 import { LABEL } from '../../release/parts'
+import { untilGone } from '../../studio-errors'
 import { firstOf, isFound } from '../laws'
 import { ChangeDialog, Refused, SMALL_BUTTON } from '../parts'
 import { nameOr } from '../words'
@@ -109,7 +110,7 @@ export function DeleteDialog({ file: { id, name, points }, client, orgId, set, o
       name="papers-delete" title={t('studio.contentRules.papers.deleteTitle', { name })} about={<p>{t('studio.contentRules.papers.deleteAbout', { count: points.length, number: formatNumber(points.length) })}</p>} press={t('studio.contentRules.papers.delete')}
       problemOf={papersProblem} onClose={onClose} change={() => true}
       save={async () => {
-        await client.call('studio.rulePapers.delete', { params: { orgId, set, fileId: id } }).catch((error: unknown) => { onMoved(); throw error })
+        await untilGone(client.call('studio.rulePapers.delete', { params: { orgId, set, fileId: id } })).catch((error: unknown) => { onMoved(); throw error })
         onChanged(t('studio.contentRules.papers.deleted', { name }))
       }}
     >

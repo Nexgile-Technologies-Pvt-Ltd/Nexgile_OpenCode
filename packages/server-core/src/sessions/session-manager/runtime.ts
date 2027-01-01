@@ -87,6 +87,8 @@ export interface SessionRuntimeHooks {
   workstreamGoals?: Pick<NonNullable<import('../../threads/service').ThreadsServiceHost['goals']>, 'isOn' | 'may' | 'acted'>
   /** WIS-7: whether the notes of a memory are looked through here, and for whom that may still be done. The cloud runner sets it; without it they are, as in the desktop app. */
   memoryTidy?: { isOn(): boolean; may(personId: string): boolean }
+  /** PRQ-10: whether a large change can be a stack of pull requests here. The cloud runner sets it; without it there is, as in the desktop app. */
+  stackedPullRequests?: { isOn(): boolean }
   /** WIS-6: whether there is a look back at chats here, for whom one may still be paid, and what a person did with a proposal, for the audit log. The cloud runner sets it; without it there is one, as in the desktop app. */
   lookBack?: {
     isOn(): boolean

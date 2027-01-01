@@ -103,7 +103,7 @@ test('the walk of the issue on a phone: what waits, an interruption, a question,
 
   await speaks(page, 'Tell it:', 'only new ones.')
   await isAt(page, 'open')
-  await expect(deed(page)).toContainText(`I tell “${TITLE}”: No, only new ones Shall I?`)
+  await expect(deed(page)).toContainText(`I tell “${TITLE}”: No, only new ones. Shall I?`)
   await isNow(page, 'listening')
   expect(deeds).toEqual([])
   for (const scheme of ['light', 'dark'] as const) {
@@ -305,6 +305,8 @@ test('silence: by button and key, nothing is heard; a second tab takes the talk 
   await page.keyboard.press('m')
   await expect(silence).toHaveAttribute('aria-pressed', 'false')
   await speaks(page, 'What is new?')
+  // What was heard stands there before the question is asked
+  await expect(page.locator('[data-talk-answer]')).toContainText('Nothing is new.')
   await expect(you(page)).toHaveCount(1)
   await isNow(page, 'listening')
   expect(model.requests).toHaveLength(1)

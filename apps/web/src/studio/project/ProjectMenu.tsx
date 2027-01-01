@@ -2,12 +2,13 @@
  * What a person does with a project as a whole (#1684): name it, begin another one with its files, delete it. A project that is full goes on
  * as a new one, and an organisation that has all the projects it can have deletes one that nobody needs.
  */
-import { lazy, Suspense, useRef, useState, type ReactNode } from 'react'
+import { Suspense, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Copy, Ellipsis, FileDown, FileUp, Pencil, ScrollText, Store, Trash2, UsersRound } from 'lucide-react'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@radix-ui/react-dropdown-menu'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { STUDIO_PROJECT_LIMITS as L, type StudioProject } from '@nexgile/platform-client'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { formatNumber } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -28,10 +29,10 @@ import { nameOf, textOf } from './name'
 import { useOpened, writtenMeanwhile } from '../opened'
 
 /** Few people need these, so they are loaded when somebody asks for them. */
-const PutInDialog = lazy(() => import('../store/PutInDialog').then(({ PutInDialog: dialog }) => ({ default: dialog })))
-const SaveAsFileDialog = lazy(() => import('../as-file/SaveAsFileDialog').then(({ SaveAsFileDialog: dialog }) => ({ default: dialog })))
-const TakeInDialog = lazy(() => import('../as-file/TakeInDialog').then(({ TakeInDialog: dialog }) => ({ default: dialog })))
-const ProjectTextsDialog = lazy(() => import('../texts/ProjectTextsDialog').then(({ ProjectTextsDialog: dialog }) => ({ default: dialog })))
+const PutInDialog = lazyPart(() => import('../store/PutInDialog').then(({ PutInDialog: dialog }) => ({ default: dialog })))
+const SaveAsFileDialog = lazyPart(() => import('../as-file/SaveAsFileDialog').then(({ SaveAsFileDialog: dialog }) => ({ default: dialog })))
+const TakeInDialog = lazyPart(() => import('../as-file/TakeInDialog').then(({ TakeInDialog: dialog }) => ({ default: dialog })))
+const ProjectTextsDialog = lazyPart(() => import('../texts/ProjectTextsDialog').then(({ ProjectTextsDialog: dialog }) => ({ default: dialog })))
 
 export type ProjectAction = 'describe' | 'texts' | 'members' | 'copy' | 'saveAsFile' | 'takeIn' | 'putIn' | 'delete'
 

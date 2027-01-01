@@ -296,6 +296,9 @@ export function setOwnGitEnv(own: OwnGitEnv): void {
   ownGitEnv = own
 }
 
+/** PRQ-10: the same for a commit that the app makes with no worktree. */
+export const gitEnvOfApp = (): Promise<Record<string, string>> => ownGitEnv(process.env)
+
 /** What stands beside a worktree that is being made: its new branch, and the commit that this began at. */
 interface MakingNote {
   branch: string
@@ -320,7 +323,7 @@ export class ThreadWorktrees {
   }
 
   /** `git -c core.hooksPath=<empty folder>`: the repository's hooks do not run for our own commands. */
-  private noHooks(): string[] {
+  noHooks(): string[] {
     mkdirSync(this.noHooksDir, { recursive: true })
     return ['-c', `core.hooksPath=${this.noHooksDir}`]
   }
@@ -391,7 +394,7 @@ export class ThreadWorktrees {
    * folder's uncommitted files are put into the worktree afterwards. `startAt`: the branch starts at this commit
    * instead of at the tip of its base, and the worktree holds the files of `tree`, not committed (CLI-2).
    */
-  async prepare(request: { projectId: string; threadId: string; title: string; folder: string; baseBranch?: string | null; baseOfRun?: boolean; after?: readonly string[]; base?: string; changesFollow?: boolean; startAt?: StartAt }): Promise<ThreadWorkplace> {
+  async prepare(request: { projectId: string; threadId: string; title: string; folder: string; baseBranch?: string | null; baseOfRun?: boolean; after?: readonly string[]; base?: string; changesFollow?: boolean; startAt?: StartAt; on?: { commit: string } }): Promise<ThreadWorkplace> {
     const repoRoot = await this.repoRootOf(request.folder)
     if (!repoRoot) return { kind: 'folder', folder: request.folder }
     const worktree = join(this.base, threadWorktreeName(basename(repoRoot), request.threadId))
@@ -408,7 +411,7 @@ export class ThreadWorktrees {
     const branch = await this.freeBranch(repoRoot, request.projectId, request.title)
     mkdirSync(this.base, { recursive: true })
     // One thread it waited for: its branch is the start point. Several: the base, each merged in.
-    const startPoint = request.startAt?.commit ?? (after.length === 1 ? `refs/heads/${after[0]}` : base)
+    const startPoint = request.startAt?.commit ?? request.on?.commit ?? (after.length === 1 ? `refs/heads/${after[0]}` : base)
     if (!request.changesFollow) {
       const commit = await git(repoRoot, ['rev-parse', '--verify', '--quiet', `${startPoint}^{commit}`])
       writeFileSync(this.noteOf(worktree), JSON.stringify({ branch, commit: commit.stdout.trim() } satisfies MakingNote))

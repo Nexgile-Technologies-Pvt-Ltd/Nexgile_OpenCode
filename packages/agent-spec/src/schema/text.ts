@@ -111,6 +111,11 @@ export const IdSchema = z.string().superRefine(refined(idProblem)).meta({ patter
 
 /** The name of a field. */
 export const FieldNameSchema = z.string().superRefine(refined(fieldNameProblem)).meta({ pattern: FIELD_NAME_PATTERN.source, maxLength: PACKAGE_LIMITS.fieldName })
+/** A field of a number over a thing. The name of another thing or object can stand in front of it, as in a formula: `order.ordered_on`. */
+export const FieldOfNumberSchema = z
+  .string()
+  .superRefine(refined((value) => { const [first, second, ...more] = value.split('.') as [string, string?, ...string[]]; return more.length > 0 ? 'Write the name of the table and the one of the field, such as "order.ordered_on", and nothing more.' : fieldNameProblem(first) ?? (second === undefined ? null : fieldNameProblem(second)) }))
+  .meta({ pattern: `${FIELD_NAME_PATTERN.source.slice(0, -1)}(\\.${FIELD_NAME_PATTERN.source.slice(1, -1)})?$`, maxLength: 2 * PACKAGE_LIMITS.fieldName + 1 })
 
 export const TitleSchema = text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('A short name for people, in any language.')
 export const DescriptionSchema = text({ max: PACKAGE_LIMITS.description }).describe('What it is for, in a few sentences.')

@@ -8,6 +8,7 @@ import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { withRequestToasts } from '../notifications/request-toasts'
+import { codeOf } from '../shell/errors'
 import { navigateShell } from '../shell/router'
 import { matchStudioRoute } from './paths'
 import { studioProblem, type StudioProblem } from './studio-errors'
@@ -55,16 +56,20 @@ function nameOfPage(t: TFunction, address: string): string {
   return t(route.page === 'project' ? `studio.project.views.${route.view}` : PAGE_TITLES[route.page] ?? 'studio.home.title')
 }
 
-/** Says on whatever page the person is that something they did before did not work. It stays until they close it: nothing else says it. */
+/** Nobody answered. What was asked for may have been done: only its page says whether. */
+const isUnanswered = (error: unknown): boolean => ['network', 'timeout'].includes(codeOf(error) ?? '')
+
+/** Says on whatever page the person is that something they did before did not work, or that nobody knows. It stays until they close it: nothing else says it. */
 export function tellElsewhere(t: TFunction, error: unknown, { what, to, problemOf = () => studioProblem(error) }: { /** What they did it with. */ what?: string; /** Where they did it. */ to: string; problemOf?: ProblemOf }): void {
   const problem = problemOf(t, error)
   if (!('text' in problem) && problem.silent) return
+  const isOpen = isUnanswered(error)
   withRequestToasts((toast) => {
-    toast.error(t('studio.meanwhile.failed', { what: what ?? nameOfPage(t, to) }), {
+    toast.error(t(isOpen ? 'studio.meanwhile.noAnswer' : 'studio.meanwhile.failed', { what: what ?? nameOfPage(t, to) }), {
       className: 'web-request-error',
       closeButton: true,
       duration: Infinity,
-      description: 'text' in problem ? problem.text : t(problem.key, problem.values),
+      description: isOpen ? t('studio.meanwhile.noAnswerHint') : 'text' in problem ? problem.text : t(problem.key, problem.values),
       action: { label: t('studio.meanwhile.open'), onClick: () => navigateShell(to) },
     })
   })

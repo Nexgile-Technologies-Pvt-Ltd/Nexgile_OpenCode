@@ -2,7 +2,7 @@
 import { groupOf, keyOf, type MapText, type MapTexts, partsOf, textOf, withField } from './types.ts'
 import { type Choice, type Choices, Draft, type Plan } from './plan.ts'
 import { compareNumber, hasFields, withoutParts } from './parts.ts'
-import { fieldsOfNumber, fieldsOfSides, linksOf, linkTo, numberOver, sidesOf, usesOf } from './uses.ts'
+import { fieldsOfNumber, fieldsOfSides, followNumbers, followReads, linksOf, linkTo, numberOver, sidesOf, usesOf } from './uses.ts'
 
 export type NoSplit = 'no_thing' | 'one_part' | 'none_goes' | 'all_go'
 export interface SplitThing { thing: string; /** The names of the parts that go into the new one. */ parts: readonly string[] }
@@ -60,14 +60,14 @@ export function split(map: MapTexts, { thing, stays, goes, choices = {} }: Split
   }
 
   for (const { text } of usesOf(map, new Set([thing])).filter(({ text }) => text.kind === 'number')) {
-    const fields = fieldsOfNumber(text)
+    const fields = fieldsOfNumber(text, thing)
     const is = { stays: compareNumber({ map, thing: before }, { map, thing: stays.content }, fields), follows: compareNumber({ map, thing: before }, { map, thing: goes.content }, fields) }
     const some = ways(fields ?? [])
     // where it gives what it gave comes first
     const choose = (is.stays !== 'same' && is.follows === 'same' && some.includes('stays') ? ['follows', 'stays', 'out'] : some) as readonly [Choice, ...Choice[]]
     const choice = draft.choose(text, choose)
     if (choice === 'out') { draft.out(keyOf(text)); draft.say(text, { becomes: 'out', choice, choices: choose, ...(choose.length === 1 && { why: 'no_field' as const }) }); continue }
-    if (choice === 'follows') draft.put({ ...text, content: numberOver(text.content, { thing: goes.id }, same) })
+    if (choice === 'follows') draft.put({ ...text, content: numberOver(text.content, thing, { thing: goes.id }, same) })
     const now = choice === 'follows' ? is.follows : is.stays
     draft.say(text, { becomes: now !== 'same' ? 'changes' : choice === 'follows' ? 'follows' : 'same', choice, choices: choose, ...(now !== 'same' && { why: now }) })
   }
@@ -79,5 +79,7 @@ export function split(map: MapTexts, { thing, stays, goes, choices = {} }: Split
     if (choice === 'follows') draft.put({ ...text, content: { ...text.content, stands_for: { thing: goes.id } } })
     draft.say(text, { becomes: choice === 'follows' ? 'follows' : 'same', choice, choices: choose })
   }
+  followNumbers(map, draft)
+  followReads(map, draft)
   return draft.plan()
 }

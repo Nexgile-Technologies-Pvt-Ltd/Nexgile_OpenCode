@@ -15,6 +15,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import type { Browser, Page } from '@playwright/test'
+import { RPC_CHANNELS } from '../../../shared/types'
 
 const ROOT = resolve(import.meta.dir, '../../../../../..')
 const CHECK_SCRIPT = join(ROOT, 'scripts/check-app-ui-browser.ts')
@@ -246,6 +247,33 @@ describe.skipIf(launchProblem !== null)('the app shell in a browser, on the test
     expect(await page.getByRole('switch', { name: /Keep screen awake/ }).isVisible()).toBe(true)
     expect(await calledChannels(page)).not.toContain('background:getSettings')
     await expectClean(visit)
+  }, PAGE_TIMEOUT_MS * 2)
+
+  /** A steering file is made, and the answer is held back while the person does `meanwhile`. The page that they are on afterwards. */
+  async function whileMade(meanwhile: (page: Page) => Promise<void>): Promise<string | null> {
+    const { page } = await open('?route=steering')
+    type Held = Window & { __nexgileTestHost: { rpc: { answer(channel: string, value: unknown): void } }; letGo(): void }
+    await page.evaluate((channel) => {
+      const held = window as unknown as Held
+      held.__nexgileTestHost.rpc.answer(channel, () => new Promise(done => { held.letGo = () => done({ scope: 'workspace', name: 'api-style' }) }))
+    }, RPC_CHANNELS.steering.CREATE)
+    await page.getByRole('button', { name: 'New steering file' }).first().click()
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill('api-style')
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
+    await meanwhile(page)
+    await page.evaluate(() => (window as unknown as Held).letGo())
+    await page.getByText('Created api-style').waitFor({ state: 'visible', timeout: PAGE_TIMEOUT_MS })
+    await settle(page)
+    return new URL(page.url()).searchParams.get('route')
+  }
+
+  test('a new file is opened once it is made, unless the person went to another page meanwhile (#2490)', async () => {
+    expect(await whileMade(async () => {})).toContain('api-style')
+    expect(await whileMade(async (page) => {
+      await page.keyboard.press('Escape')
+      await page.getByRole('navigation', { name: 'Navigation' }).getByRole('button', { name: 'Creations' }).click()
+      await page.waitForURL(/route=artifacts/)
+    })).toBe('artifacts')
   }, PAGE_TIMEOUT_MS * 2)
 
   test('still renders when the crash reporter fails to start, and logs that once', async () => {

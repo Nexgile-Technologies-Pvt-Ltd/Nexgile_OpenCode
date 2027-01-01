@@ -154,7 +154,7 @@ async function lockContract(tx: OrgTx, documentId: string, opts: { whileApproved
   const found = await getContract(tx, documentId)
   if (!found) throw notContract()
   const spec = await lockSpecOf(tx, found.specId)
-  await tx.named('specs.contracts.lock')`select 1 from spec_documents where id = ${documentId} and org_id = ${tx.orgId} for update`
+  await tx.named('specs.contracts.lock')`select 1 from spec_documents where id = ${documentId} and org_id = ${tx.orgId} for no key update`
   const row = await getContract(tx, documentId)
   if (!row) throw notContract()
   if (!opts.whileApproved && (spec.designApproved || row.lock === 'approved')) throw locked()

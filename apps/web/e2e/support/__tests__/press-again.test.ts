@@ -1,7 +1,7 @@
 /** The switch that presses each button once more (press-again.ts). What it does in a page: the log of a run with it. */
 import { describe, expect, test } from 'bun:test'
 import type { Browser } from '@playwright/test'
-import { pressAgain, withPressAgain } from '../press-again.ts'
+import { ASKS, pressAgain, withPressAgain } from '../press-again.ts'
 
 /** A browser whose contexts only note the scripts they got, and can write to the console. */
 const made = () => {
@@ -27,11 +27,17 @@ describe('every press once more', () => {
     for (const wrong of ['1', 'Twice', 'on']) expect(() => pressAgain(wrong)).toThrow(`NEXGILE_E2E_PRESS_AGAIN is "${wrong}": "twice" or "lost"`)
   })
 
+  test('what only asks something is left alone, and nothing else', () => {
+    const asks = (path: string) => ASKS.some((one) => new RegExp(one).test(`/api/v1/orgs/a/studio${path}`))
+    expect(['/projects/b/promotions/look', '/content-rules/try'].map(asks)).toEqual([true, true])
+    expect(['/projects/b/versions', '/projects/b/promotions', '/projects/b/promotions/look/c', '/content-rules/try/sets'].map(asks)).toEqual([false, false, false, false])
+  })
+
   test('each page gets it, and only what it tells goes into the log', async () => {
     const log = `${process.env.TMPDIR ?? '/tmp'}/press-again-${process.pid}-${Date.now()}.jsonl`
     const { browser, scripts, says } = made()
     await withPressAgain(browser, 'lost', log).newContext()
-    expect(scripts).toEqual([{ how: 'lost', mark: '[press-again] ' }])
+    expect(scripts).toEqual([{ how: 'lost', mark: '[press-again] ', asks: ASKS }])
     for (const text of ['something of the page', '[press-again] {"second":"same key"}']) for (const hear of says) hear({ text: () => text })
     expect(await Bun.file(log).text()).toBe('{"second":"same key"}\n')
     await Bun.file(log).delete()

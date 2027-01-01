@@ -55,7 +55,6 @@ async function tablesWithOrgId(): Promise<string[]> {
  * row of the table it names: that one has few.
  */
 const FEW: Readonly<Record<string, string>> = {
-  org_address_lists: 'an organisation has one list, and the key of its ranges begins with the organisation',
   spec_projects: 'an organisation has some hundred projects',
   spec_project_repositories: 'a project has a few repositories',
   repositories: 'an organisation has some hundred repositories',
@@ -115,7 +114,8 @@ describe('the schema walk', () => {
     const helps = (fk: ForeignKey) => indexes.some((index) => {
       const [first, second] = index.columns
       return index.table === fk.table && (index.only === '' || fk.columns.some((column) => index.only === `(${column} IS NOT NULL)`))
-        && fk.columns.includes((first === 'org_id' ? second : first) ?? '')
+        // what hangs on the one row that an organisation has there (the company map) is found by the organisation alone
+        && (fk.columns.join() === 'org_id' ? first === 'org_id' : fk.columns.includes((first === 'org_id' ? second : first) ?? ''))
     })
     const inside = fks.filter((fk) => goes.has(fk.ref_table) && fk.ref_table !== 'organizations')
     expect(inside.length).toBeGreaterThan(300)

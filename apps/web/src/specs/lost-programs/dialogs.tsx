@@ -13,6 +13,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { BothChanged } from '../components/SavedMeanwhile'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import { useLiveForm } from '../edit-version'
+import { sendUnlessSo } from '../hooks/already-so'
 import { useRequestKey } from '../hooks/useRequestKey'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { describedBy, Field } from '../parity/parts'
@@ -137,7 +138,12 @@ export function ProgramDialog({ client, params, orgSlug, program, onClose, onSta
         const body = programBody(form)
         onSaved(
           program
-            ? await client.call('specs.lostPrograms.update', { params: { ...params, programId: program.id }, body: { version: program.version, ...body } })
+            ? await sendUnlessSo(
+                body,
+                () => client.call('specs.lostPrograms.update', { params: { ...params, programId: program.id }, body: { version: program.version, ...body } }),
+                () => client.call('specs.lostPrograms.get', { params: { ...params, programId: program.id } }),
+                (now) => ({ ...now, isTest: now.test !== null }),
+              )
             : await client.call('specs.lostPrograms.create', { params, body }, { idempotencyKey: keyOf(body) }),
         )
       },
@@ -228,7 +234,11 @@ export function ScreenDialog({ client, params, orgSlug, program, screen, name = 
     run(async () => {
       const body = screenBody(form)
       const at = { ...params, programId: program.id }
-      if (screen) return onSaved(await client.call('specs.lostPrograms.updateScreen', { params: { ...at, screenId: screen.id }, body: { version: screen.version, ...body } }), screen.id)
+      if (screen) {
+        const send = () => client.call('specs.lostPrograms.updateScreen', { params: { ...at, screenId: screen.id }, body: { version: screen.version, ...body } })
+        const answer = await sendUnlessSo(body, send, () => client.call('specs.lostPrograms.get', { params: at }), (now) => now.screens.find((s) => s.id === screen.id))
+        return onSaved(answer, screen.id)
+      }
       const answer = await client.call('specs.lostPrograms.addScreen', { params: at, body }, { idempotencyKey: keyOf(body) })
       onSaved(answer.program, answer.screenId)
     })

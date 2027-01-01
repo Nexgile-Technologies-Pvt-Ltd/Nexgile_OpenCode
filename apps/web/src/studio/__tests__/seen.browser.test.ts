@@ -87,7 +87,7 @@ describe.skipIf(fixture.isMissing)('a form goes on with what the person saw', ()
 
   test('open before its page has read anything: the first thing that it reads is what the person sees', at(async (form) => {
     await form.press('late')
-    await form.shows('nothing')
+    await form.shows('undefined')
     await form.press('read')
     await form.shows('Europe 1')
     await form.change({ name: 'EMEA' })
@@ -98,6 +98,14 @@ describe.skipIf(fixture.isMissing)('a form goes on with what the person saw', ()
     await form.press('save')
     await form.shows('EMEA 2', 'saved')
     expect(await form.sent()).toEqual([1, 2])
+  }))
+
+  test('that there was nothing is something that the person saw too, such as a project that belongs to no unit', at(async (form) => {
+    await form.press('none', 'read')
+    await form.shows('null')
+    await form.press('save')
+    await form.shows('Europe 1', 'refused')
+    expect(await form.sent()).toEqual([0])
   }))
 
   test('as long as nobody has typed, the form follows its page', at(async (form) => {

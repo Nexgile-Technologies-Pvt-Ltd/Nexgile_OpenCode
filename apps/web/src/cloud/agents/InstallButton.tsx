@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next'
 import { RequestError } from '../../notifications/RequestError'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { useStillHere } from '../../shell/use-still-here'
 import { agentsProblem, type AgentsProblem } from './agents-errors'
 import type { AgentsClient } from './workspaces-store'
 
@@ -39,13 +40,15 @@ export function InstallButton({ orgId, client, label, secondary = false, classNa
   const login = account.trim()
   const valid = GitHubTeamAccount.safeParse(login).success
   const [busy, setBusy] = useState(false)
+  const stillHere = useStillHere()
   const [problem, setProblem] = useState<AgentsProblem | null>(null)
   const Button = secondary ? SecondaryButton : PrimaryButton
   async function start(options: InstallOptions = {}) {
+    const isHere = stillHere()
     setBusy(true)
     setProblem(null)
     try {
-      await startInstall(client, orgId, undefined, { installedUrl: installedUrl?.() ?? null, ...options })
+      await startInstall(client, orgId, (url) => { if (isHere()) window.location.assign(url); else setBusy(false) }, { installedUrl: installedUrl?.() ?? null, ...options })
     } catch (error) {
       setChoosing(false)
       const found = agentsProblem(error)

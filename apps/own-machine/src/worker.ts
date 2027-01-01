@@ -66,6 +66,8 @@ export async function work(settings: Settings, proxy: CompanyProxy | null, signa
   const again = () => ((isNew = true), over.abort())
   const updates = new Updates({ way, settings, programs, images, version: VERSION, architecture: host.architecture, busy: () => works.busy, leave: again, log })
   signal.addEventListener('abort', () => over.abort(), { once: true })
+  // it was told to end while it began
+  if (signal.aborted) over.abort()
   // who watches this program was killed: its next start brings another worker, and two are one too many
   const watcher = process.ppid
   const watched = setInterval(() => process.ppid !== watcher && over.abort(), 500)

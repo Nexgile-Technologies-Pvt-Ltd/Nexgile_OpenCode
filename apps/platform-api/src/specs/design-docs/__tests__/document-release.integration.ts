@@ -22,6 +22,7 @@ import { CodeCoverage, CoverageLeftOutFiles, DesignDocumentList, DocumentCodeFil
 import type { CodeReleaseRefType } from '@nexgile/shared/protocol'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
 import { FakeGitRepository, type FileContent } from '../../../../test/fakes/git-repository.ts'
+import { answeredOrWaiting } from '../../../../test/helpers/at-once.ts'
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
 import { testFixtures } from '../../../../test/helpers/github-world.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
@@ -419,6 +420,23 @@ describe('who and what', () => {
       const made = await w.call(P.editor, 'POST', `${org()}/spec-projects/${m.projectId}/documents`, { kind, name: `about-${kind}`, title: `About ${kind}` })
       expect([kind, made.status, (await setRelease(made.body.id, mine.id)).status]).toEqual([kind, 201, 200])
     }
+  })
+
+  test('a release is set while somebody deletes it: neither waits for the other, and the document has none', async () => {
+    const m = await aProject()
+    const release = await aRelease(m, 'Release 5', { shop: ['tag', 'v5'] })
+    const id = await aDesign(m, LINKS)
+    let sent: ReturnType<typeof setRelease> | undefined
+    await w.t.admin.begin(async (theirs) => {
+      await theirs`select 1 from spec_releases where id = ${release.id} for update`
+      sent = setRelease(id, release.id)
+      expect(await answeredOrWaiting(w, sent)).toBe('waiting')
+      await theirs`set local lock_timeout = '2s'`
+      await theirs`update spec_documents set code_release_id = null where id = ${id}`
+      await theirs`update spec_releases set deleted_at = now(), deleted_by = ${P.owner.userId}, delete_reason = 'Made twice' where id = ${release.id}`
+    })
+    expect((await sent!).status).toBe(404)
+    expect((await links(id)).release).toBeNull()
   })
 
   test('the kill switch: no release is set, the host is not asked, and what was found stays', async () => {

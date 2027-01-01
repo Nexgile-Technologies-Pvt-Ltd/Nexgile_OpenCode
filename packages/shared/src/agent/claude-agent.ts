@@ -261,6 +261,8 @@ export class ClaudeAgent extends BaseAgent {
   persistentToolsKey: string | null = null;
   /** Whether the live query was started with the 1M context window on (persistentContextKey, COW-04); null before one starts. */
   persistentContextKey: string | null = null;
+  /** Which plugins of its own the live query's program may have (persistentPluginsKey, CTL-14); null before one starts. */
+  persistentPluginsKey: string | null = null;
 
   /** True while the single always-on consumer loop is running. */
   /** The iterator the running consumer drains; a consumer only ever serves its own query. */

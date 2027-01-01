@@ -239,7 +239,8 @@ export class Simulators implements PhoneSimulator {
     return true
   }
 
-  open(): Promise<null> {
-    return Promise.resolve(null)
+  /** An Android phone listens in its own network; here there is one for the whole Mac. */
+  open(): Promise<never> {
+    return Promise.reject(new Error('An iPhone has no ports of its own here.'))
   }
 }

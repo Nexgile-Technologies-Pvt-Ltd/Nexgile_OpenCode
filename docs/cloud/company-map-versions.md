@@ -4,6 +4,14 @@ Each approval makes a new version of [the company map](company-map.md). Any vers
 
 The switch is the one of the map, `cloud.company_map`.
 
+## Where to find it
+
+- **The tab Versions of the map** has the list on one side, the last version first, with what changed, who did it and when. On the other side stands what is different between the version that is open and the one before it, or any other one under "Compared with". Below it is who uses what changed.
+- **The page of an entry** says in how many places it is used and which, leads to its versions alone ("All its versions"), and shows what a change of a number does before somebody approves it.
+- A link to a version or to a pair of them opens the same two for everybody who may see them. On a phone the list and the two versions are one page each.
+
+The page reads itself again when another version counts.
+
 ## What a version is
 
 A version is made when something begins to count, counts no more, or counts with other words: by an approval, by stopping or taking out an entry, by the daily look at the sources, and by going back. It has the person, the time, and the sentence that they wrote. Nothing in it is ever changed.
@@ -17,6 +25,33 @@ For the same reason the list leaves out a version in which nothing changed for t
 For each entry: whether it is new, changed, outdated or gone, and each field before and after. Those that alter numbers come first.
 
 **A change alters numbers** unless it is only in words that people read: the name, the description, who is responsible, where the entry was found, the other words for a number, and its known answer. Everything else counts as one, also where it is not sure. So a change of words is never announced to people who use the entry.
+
+## What does this change?
+
+Before somebody approves a number they see what it was and what it will be: for the last whole month and the last whole year, by the clock that the object names (`questions.time_zone`). A number without a day has one value, over everything. Two versions of the map are compared in the same way.
+
+Both values are counted now, in the source, and with the rights of the person who looks. Each question stands in the record of questions as theirs, under "Before and after: Turnover", and counts for their limits. Nothing of a value is kept. Where the source shows somebody only some of the rows (docs/cloud/data-rows.md), the values are theirs and not those of the company, and the page says so.
+
+A side without a value says why:
+
+| Reason | What it means |
+| --- | --- |
+| `not_there` | This text did not count then |
+| `not_complete` | Something is missing in the text or in its object, or the source shows no such table or column |
+| `closed` | The person may not ask for something in it, such as a hidden column |
+| `away` | The source did not answer. It is not asked for the other values then |
+| `too_long` | A limit of the connection for time or reading, or 40 seconds for all values together |
+| `several_sources` | It is counted over a thing that lies in several sources: ask for it in a chat |
+| `no_day` | The text does not say on which day a row counts, and the other side has one |
+| `other` | The message says it, such as: questions to databases are switched off |
+
+A number for which no row counts, or in which something is divided by zero, has no value and no reason.
+
+A number over a thing that lies in one source alone is counted in the table there, by the names that the thing has for its fields. Where one thing can stand in several rows of that table, no value is shown, because the rows are not the things.
+
+**Approving stays possible without values.** When the source did not say them, or has not said them yet, the button asks for a second, clear yes, and says why. What is missing in a text is no reason to ask twice: that stands at the text itself.
+
+On the page both values of the first changed number are asked for by themselves, and those of every other one with a press, because each look asks the source.
 
 ## Who uses it
 
@@ -36,6 +71,17 @@ A place works with what counts now, or with one version, such as an answer that 
 
 The name of a place is asked for when somebody looks, so one that was renamed has its new name, and one that is gone is in no list.
 
+## Who hears of a change
+
+Who uses an entry hears of a change that alters numbers: once, in the app, and by email when they turn that on for "Something that you use changed in the company map". The message names the entry, what became of it, up to three of their places, and leads to the two versions beside each other.
+
+- **When.** The clock (`company_map.tell`, once a minute) waits until the map has rested for two minutes, or a quarter of an hour at most. So ten approvals in a row are one message, and a change that was taken back in between is none.
+- **Who.** The person of the place: whoever made a Studio project or manages who is in it, kept an answer, has a schedule, runs an automation, owns a term or a token. Nobody hears of what they have decided themselves.
+- **About what.** An entry that they use, and one that this rests on, such as the table under a number. What somebody may not see, an entry or a place, is not said, and neither is that there is something.
+- **A place that works with one version** hears of it when the entry says something else since that version.
+
+The messages are written in one transaction with the version up to which people were told (`company_maps.told_version`), so a worker that is stopped in the middle has told everybody or nobody, and the next one goes on from there.
+
 ## Go back
 
 Somebody who may approve goes back to an earlier version, with all of it or with some of its entries. This makes a new version in which the words of then count again:
@@ -44,6 +90,8 @@ Somebody who may approve goes back to an earlier version, with all of it or with
 - What is new since then is a draft again, and counts for nobody.
 - A change that waits for its approval goes on waiting.
 - What is outdated because its source changed stays outdated: whatever version counts, the source is another one.
+
+On the page, "Go back to 31" first lists what becomes of each entry. The list is the one that the person has read: when another version counts meanwhile, nothing goes back, and they look again. What they wrote stays. A single entry goes back with "Go back with this one only".
 
 It is an approval, with the same rules:
 
@@ -69,6 +117,7 @@ All routes are below `/api/v1/orgs/{orgId}/company-map`. A moment is written lik
 | `GET /versions/changes?from&to&entry&after&limit` | what is different between two; without `to` it is what counts now, without `from` the version before `to` | none | `company_map:read` |
 | `GET /versions/entry?entry&at` | an entry as it counted at a moment | none | `company_map:read` |
 | `GET /uses?entries` | who uses these entries, up to 50 of them, with commas in between | none | `company_map:read` |
+| `POST /values` | what a number is before and after, by a moment (`at`) or a change that waits (`revision`) on each side | Ask the company's data | never |
 | `POST /versions/back` | what counted at `to` counts again; `seen` is the version that the person looked at | Approve in the company map | never |
 
 The answer 409 says why nothing went back: `changed` (look again), `more` (there is more in it than you may see), or `some` with the entries and the reason of each: `you_wrote`, `more_people`, `not_complete`.

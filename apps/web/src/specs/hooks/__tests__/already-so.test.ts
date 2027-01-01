@@ -50,4 +50,28 @@ describe('a save that was stored before, its answer lost', () => {
     await expect(sendUnlessSo({ status: 'draft' }, async () => { throw conflict(CASE) }, read)).rejects.toThrow('changed')
     expect(reads).toEqual(['read'])
   })
+  test('where the refusal does not say how the record is now, the record that is read says it', async () => {
+    const PLAN = { id: 'p1', version: 2, name: 'The night of the change', contacts: null, owner: { userId: 'u1', displayName: 'Ada' }, steps: [{ id: 's1', name: 'Close the shop', minutes: 20 }] }
+    const save = (change: object, of?: (now: typeof PLAN) => unknown, read = async () => PLAN) => sendUnlessSo(change, async () => { throw conflict(undefined) }, read, of)
+    expect(await save({ name: 'The night of the change', contacts: null, owner: 'u1' })).toBe(PLAN)
+    await expect(save({ name: 'Another night' })).rejects.toThrow('changed')
+    // a part of it: one step, and a name that the record has for something else
+    const step = (id: string) => (now: typeof PLAN) => ({ ...now.steps.find((s) => s.id === id), after: null })
+    expect(await save({ minutes: 20, after: null }, step('s1'))).toBe(PLAN)
+    await expect(save({ minutes: 30 }, step('s1'))).rejects.toThrow('changed')
+    await expect(save({ minutes: 20 }, step('gone'))).rejects.toThrow('changed')
+    // a reading that fails says nothing about the change
+    await expect(save({ name: 'The night of the change' }, undefined, async () => { throw new TypeError('Failed to fetch') })).rejects.toThrow('changed')
+  })
+  test('a few routes say it as the reason of a conflict', async () => {
+    const changed = (reason: string) => async () => { throw new PlatformApiError({ status: 409, code: 'conflict', message: reason, details: { reason } }) }
+    expect(await sendUnlessSo({ name: 'x' }, changed('changed'), async () => ({ name: 'x' }))).toEqual({ name: 'x' })
+    await expect(sendUnlessSo({ name: 'x' }, changed('name_taken'), async () => ({ name: 'x' }))).rejects.toThrow('name_taken')
+  })
+  test('another refusal reads nothing', async () => {
+    const reads: string[] = []
+    const gone = new PlatformApiError({ status: 404, code: 'not_found', message: 'gone' })
+    await expect(sendUnlessSo({ name: 'x' }, async () => { throw gone }, async () => { reads.push('read'); return {} })).rejects.toThrow('gone')
+    expect(reads).toEqual([])
+  })
 })

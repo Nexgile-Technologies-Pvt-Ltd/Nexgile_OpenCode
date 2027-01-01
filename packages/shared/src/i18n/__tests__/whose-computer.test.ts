@@ -50,6 +50,7 @@ const MAY_SAY_IT: Readonly<Record<string, string>> = {
   // Only the web app shows them: a page's file field takes a file of the computer in front of the reader there
   "browser.pageCard.browseTitle_cloudWorkspace": "the browser's own file chooser",
   "browser.pageCard.pickingDialog_cloudWorkspace": "the browser's own file chooser",
+  "companyMap.model.from.files": "the files that a page of the web app reads in the reader's own browser",
   // True in both: the microphone and the model that turns speech into text are at the computer in front of the reader
   "dictation.": "the reader's own computer, which the sound does not leave",
   "settings.bringSetup.home.": "the reader's own computer, whose home folder a cloud workspace cannot read",

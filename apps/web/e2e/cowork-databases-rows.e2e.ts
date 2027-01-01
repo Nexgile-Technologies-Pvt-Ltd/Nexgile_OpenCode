@@ -9,6 +9,7 @@
 import { randomUUID } from 'node:crypto'
 import { ask, bodyOf, change, closeShop, connect, inShop, openShop, readConnection, setDatabases, type Shop } from './support/databases.ts'
 import { dialog, fact, inBothThemes, open, pathOf, shot, unsaved, WIDE, words } from './support/databases-page.ts'
+import { pathOf as sourcePathOf, sourcesOf } from './support/company-sources.ts'
 import { setCompanyMap } from './support/company-map-ask.ts'
 import { expect, signedInRequestContext, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { STAGING_DIR } from './support/people.ts'
@@ -150,6 +151,26 @@ test('by a column: every table closes first, one after the other is opened, and 
   await inBothThemes(page)
   await page.locator('#data-rows').scrollIntoViewIfNeeded()
   await shot(page, 'tried')
+
+  // the same two cards stand at the source in the company map, and what is saved at one place holds at the other
+  const source = (await sourcesOf(page.request, org)).find(({ ways }) => ways.some(({ connectionId }) => connectionId === erp.id))!
+  await page.goto(sourcePathOf(org, source.key))
+  await expect(way(page, 'column').first()).toBeChecked()
+  await table(page, 'erp.cities').locator('[data-say]').click()
+  await whose(page).locator('[data-sees="nobody"]').check()
+  await whose(page).locator('[data-take-over]').click()
+  await saveRows(page)
+  await expect(page.locator('[data-rows-closed="1"]')).toBeVisible()
+  expect((await count(asMia.request, org, erp.id, 'erp.cities')).state).toBe('refused')
+  await table(page, 'erp.cities').locator('[data-say]').click()
+  await whose(page).locator('[data-sees="all"]').check()
+  await whose(page).locator('[data-take-over]').click()
+  await saveRows(page)
+  await tryAs(page, mia)
+  await expect(page.locator('[data-try-means="saysRefused"]')).toBeVisible()
+  await inBothThemes(page)
+  await page.locator('[data-source-rows]').evaluate((cards) => cards.scrollIntoView({ block: 'start' }))
+  await shot(page, 'in-the-map')
   expect((await count(asMia.request, org, erp.id, 'erp.invoices')).rows).toEqual([['402']])
   expect((await count(asMia.request, org, erp.id, 'erp.cities')).rows).toEqual([['2']])
   expect((await count(asMia.request, org, crm.id, 'crm.customers')).rows).toEqual([['212']])

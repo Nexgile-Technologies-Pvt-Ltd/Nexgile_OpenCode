@@ -31,12 +31,14 @@ export const PICKED_MOST = 50
 const EXAMPLE = 'orders.region in person.region'
 
 interface RowsCardProps {
+  /** Where a page has several of them. */
+  id?: string
   connection: DataConnection
   onSave(body: Omit<DataConnectionPatch, 'expectedVersion'>): Promise<void>
   onOld(): void
 }
 
-export function RowsCard({ connection, onSave, onOld }: RowsCardProps) {
+export function RowsCard({ id: card = 'data-rows', connection, onSave, onOld }: RowsCardProps) {
   const { t } = useTranslation()
   const id = useId()
   const { name, rows: saved, catalogue } = connection
@@ -64,7 +66,7 @@ export function RowsCard({ connection, onSave, onOld }: RowsCardProps) {
   const wrong = error === null ? null : wrongInRules(invalidPaths(error), rules)
   const example = rules.by === 'column' ? rules.tables.map(ruleInShort).find((one) => one !== null) : undefined
   return (
-    <SettingsCard id="data-rows" title={t('web.data.rows.title', { name: shortName(name) })} subtitle={t('web.data.rows.about')} icon={Rows3}>
+    <SettingsCard id={card} title={t('web.data.rows.title', { name: shortName(name) })} subtitle={t('web.data.rows.about')} icon={Rows3}>
       <fieldset className="flex min-w-0 flex-col gap-2.5" disabled={busy} data-rows-by={rules.by}>
         <legend className="sr-only">{t('web.data.rows.title', { name: shortName(name) })}</legend>
         {DATA_ROWS_BY.map((by) => {

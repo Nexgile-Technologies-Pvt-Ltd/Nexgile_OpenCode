@@ -26,7 +26,7 @@
  * organisation, a resource of another organisation) or 403 (the role or token scope), logs `authz_denied` and
  * writes the audit event `authz.denied` (action, reason).
  */
-import { asReader, isDbUnavailable, wholeJson, wholeText, type OrgTx } from '@nexgile/db'
+import { asOneRequest, asReader, isDbUnavailable, wholeJson, wholeText, type OrgTx } from '@nexgile/db'
 import {
   type FlagKey,
   UNSAFE_METHODS,
@@ -48,7 +48,7 @@ import { timeout } from 'hono/timeout'
 import { z } from 'zod'
 import { AUDIT_ACTION_PATTERN, type AuditAction, type AuditEvent } from '../audit.ts'
 import { isAuditAction } from '../audit/catalogue.ts'
-import { routeGates, tokenRouteGates } from '../flags/registry.ts'
+import { routeGates, switchedOff, tokenRouteGates } from '../flags/registry.ts'
 import { isAction, type Action } from '../authz/actions.ts'
 import { AREA_ROUTES } from '../authz/area-routes.ts'
 import { GUEST_PROJECT_ROUTES } from '../authz/guest-project-routes.ts'
@@ -815,10 +815,10 @@ async function recordAudit(deps: AppDeps, event: AuditEvent, ctx: RequestContext
   }
 }
 
-/** 403 `feature_disabled` when one of `keys` is off for the organisation and person (OPS-16). */
-export function checkFlags(keys: readonly FlagKey[], deps: AppDeps, ctx: RequestContext, orgId: string | null): void {
+/** 403 `feature_disabled` when one of `keys` is off for the organisation and person (OPS-16), unless another part that is on opens the route too (`openedBy`). */
+export function checkFlags(keys: readonly FlagKey[], deps: AppDeps, ctx: RequestContext, orgId: string | null, routeId: string = ctx.route.id): void {
   if (keys.length === 0) return
-  const off = deps.flags.firstDisabled(keys, { orgId, userId: memberIdOf(ctx.principal) })
+  const off = switchedOff(deps.flags, routeId, keys, { orgId, userId: memberIdOf(ctx.principal) })
   if (!off) return
   ctx.log.info('Route refused: a feature flag is off', { event: 'feature_disabled', route: ctx.route.id, flag: off, org_id: orgId ?? undefined })
   throw new ApiError('feature_disabled', undefined, { details: { flag: off } })
@@ -1040,18 +1040,29 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
         // A caller outside the organisation gets a platform row (the organisation may not exist); members get theirs.
         const auditTarget: Record<string, string> =
           decision.reason === 'not_member' ? { organization_id: orgId } : resource ? { org_id: orgId, [`${resource.type}_id`]: resource.id } : { org_id: orgId }
-        await writeDenied({ action, reason: decision.reason, status: decision.status, orgId, target: auditTarget, isRepeat: decision.isRepeat === true })
-        if (decision.reason === 'scope') throw insufficientScope(scopesFor(ctx.principal, route.scopes ?? []))
-        if (decision.reason === 'sso_required') deps.sso.metrics.enforcementRefusals.inc()
         // CTL-5: their place in the workspace is closed, and they are told why
         const closed = decision.reason === 'not_member' ? null : await deps.rights.whyClosed(ctx.principal, orgId, input)
+        await writeDenied({ action, reason: closed ? 'repository_rights' : decision.reason, status: decision.status, orgId, target: auditTarget, isRepeat: decision.isRepeat === true })
+        if (decision.reason === 'scope') throw insufficientScope(scopesFor(ctx.principal, route.scopes ?? []))
+        if (decision.reason === 'sso_required') deps.sso.metrics.enforcementRefusals.inc()
         throw closed ?? deniedError(decision)
       }
       // CTL-5: what it names and takes of the organisation's repositories. PLT-18: an owner let in without the organisation's enforced provider is recorded once per session or token.
+      let atDoor: ApiError | null = null
       const letIn = async (scope: OrgScope & { tx: OrgTx }) => {
-        await door?.check(scope.tx, scope.standing)
+        atDoor = null
+        await door?.check(scope.tx, scope.standing).catch((err: unknown) => {
+          if (err instanceof ApiError) atDoor = err
+          throw err
+        })
         if (!scope.breakGlass) return
         await recordBreakGlass(deps, scope.tx, ctx.principal, scope.breakGlass, { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent'), log: ctx.log })
+      }
+
+      /** What a door refused is in the audit log as every other refusal, and not in the transaction that it ended. */
+      const refusedAtDoor = async (err: unknown): Promise<never> => {
+        if (door && atDoor && err === atDoor) await writeDenied({ action, reason: 'repository_rights', status: atDoor.status, orgId, target: { org_id: orgId, ...door.about }, isRepeat: door.isRepeat() })
+        throw err
       }
 
       if (orgRule.transaction === 'authz-only') {
@@ -1064,7 +1075,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
             return { orgId: scope.orgId, standing: scope.standing, ...(scope.studioProject && { studioProject: scope.studioProject }), ...(scope.guest ? { guest: scope.guest } : {}), ...(scope.projectGuest ? { projectGuest: scope.projectGuest } : {}), ...(scope.handover ? { handover: scope.handover } : {}) }
           },
           { name: `authz.${route.id}`, ...guests, areas, projectGuests, ...handover },
-        )
+        ).catch(refusedAtDoor)
         if (!decided.allowed) return refuse(decided.decision)
         ctx.org = decided.value
         checkFlags(gates, deps, ctx, orgId)
@@ -1113,7 +1124,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
             await release()
             await handlerFailed(err, orgId)
           }
-          throw err
+          return refusedAtDoor(err)
         }
         if (!result.allowed) return refuse(result.decision)
         if (result.value.replayed) return result.value.res
@@ -1214,7 +1225,8 @@ export function bindRoutes(app: Hono<AppEnv>, routes: RouteTable, handlers: Reco
         c.set('abort', abort)
         c.set('signal', AbortSignal.any([abort.signal, c.req.raw.signal]))
         c.set('responseHeaders', new Headers())
-        await next()
+        // half of its time at most is waiting for connections of the database: so it answers before whoever asked gives up
+        await asOneRequest(timeoutMs / 2, next)
         if (deprecation) {
           // every answer of a deprecated route, an error too
           for (const [name, value] of deprecation) c.res.headers.set(name, value)

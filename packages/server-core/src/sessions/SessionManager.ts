@@ -647,6 +647,11 @@ export class SessionManager implements ISessionManager {
     await turnLifecycle.stopTurnsNotAllowed.call(this)
   }
 
+  /** CTL-14: what an organisation lets this workspace use of plugins is another now, or a copy of one arrived: the lists, and the sources of the chats that run. */
+  async pluginsChanged(workspaceRoots?: readonly string[]): Promise<void> {
+    await configWatcher.pluginsChanged.call(this, workspaceRoots)
+  }
+
   modelNotAllowedNow(sessionId: string): turnLifecycle.ModelNotAllowed | null {
     return turnLifecycle.modelNotAllowedNow.call(this, sessionId)
   }

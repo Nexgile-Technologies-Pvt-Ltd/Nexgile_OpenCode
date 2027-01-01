@@ -196,11 +196,17 @@ describe('what keeps an entry from counting', () => {
     const tried = async (key: string, content: Record<string, unknown>) => {
       await m.add(key, content)
       const now = await m.entry(key)
+      if (now.blocks.length === 0) return [now.blocks]
       return [now.blocks, (await m.refused(m.send(key, { decision: 'approve', ...seenOf(now), note: '' }))).reason]
     }
     expect(await tried('number/half', { source: from('crm'), formula: undefined })).toEqual([['not_complete'], 'not_complete'])
     expect(await tried('number/old', { source: from('crm'), valid: { from: '2020-01-01', until: '2020-12-31' } })).toEqual([['last_day_is_over'], 'last_day_is_over'])
     expect(await tried('number/unclear', { source: from('crm'), formula: 'sum(nothing)' })).toEqual([['not_complete'], 'not_complete'])
+    // a case that no order can be: the value is not one of its field
+    const field = { type: 'object', properties: { total: { type: 'integer' } }, required: ['total'] }
+    const gives = { type: 'object', properties: { free: { type: 'boolean' } }, required: ['free'] }
+    expect(await tried('rule/postage', { source: from('crm'), input: field, output: gives, table: { rows: [{ id: 'big', when: { total: 'a lot' }, then: { free: true } }], otherwise: { free: false } } })).toEqual([['not_complete'], 'not_complete'])
+    expect(await tried('rule/postage-over-100', { source: from('crm'), input: field, output: gives, table: { rows: [{ id: 'big', when: { total: { more: 100 } }, then: { free: true } }], otherwise: { free: false } } })).toEqual([[]])
     const now = await m.entry('number/net-sales')
     expect((await m.refused(m.send('number/net-sales', { decision: 'approve', seen: `sha256:${'0'.repeat(64)}`, revision: now.revision, note: '' }))).reason).toBe('changed')
     expect(await tried('number/from-nowhere', { source: [] })).toEqual([['no_source'], 'no_source'])
@@ -285,6 +291,10 @@ describe('trying', () => {
     const attempt = async (body: unknown, who = m.editor) => CompanyMapTried.parse((await m.w.call(who, 'POST', m.url('/try'), body)).body)
     const good = await attempt({ kind: 'number', content: { ...(await m.entry('number/net-sales')).content, source: from('crm', 'sales.it') } })
     expect([good.problems, good.risk, good.alone, good.checks.map(({ name, outcome }) => [name, outcome])]).toEqual([[], 'high', 'money', [['complete', 'passed'], ['names', 'passed'], ['tables', 'not_run'], ['days', 'passed']]])
+    // a form that changes an entry does not speak of its source: the one of the entry stays, and nothing is missing
+    const { source: _source, ...form } = (await m.entry('number/net-sales')).content as Record<string, unknown>
+    expect((await attempt({ kind: 'number', id: 'net-sales', content: form })).problems).toEqual([])
+    expect((await attempt({ kind: 'number', content: form })).problems.map(({ path }) => path)).toEqual([['source']])
     const bad = await attempt({ kind: 'number', content: { title: 'x' } })
     expect([bad.problems.length > 0, bad.checks[0]]).toEqual([true, { name: 'complete', outcome: 'failed', note: expect.any(String) }])
     // signs that turn the words around are said as what they are, before anything else is looked at

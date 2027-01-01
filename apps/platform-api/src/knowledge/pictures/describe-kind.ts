@@ -125,7 +125,7 @@ export const describeDrawingsKind: AgentJobKind = {
       async (tx): Promise<{ proposed: number; again: boolean }> => {
         // the file first, as every change of its descriptions does, then the job's row: an answer handled twice proposes once
         const file = await pictureFile(tx, fileId, { lock: true })
-        const [current] = await tx.named('knowledge.describe.job_lock')<{ status: string }>`select status from agent_jobs where id = ${job.id} and org_id = ${tx.orgId} for update`
+        const [current] = await tx.named('knowledge.describe.job_lock')<{ status: string }>`select status from agent_jobs where id = ${job.id} and org_id = ${tx.orgId} for no key update`
         if (!current || isFinalAgentJobStatus(current.status)) return { proposed: 0, again: true }
         const [before] = await tx.named('knowledge.describe.proposed')<{ n: number }>`
           select count(*)::int as n from knowledge_picture_descriptions where org_id = ${tx.orgId} and job_id = ${job.id}`

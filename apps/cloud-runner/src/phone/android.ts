@@ -33,6 +33,9 @@ const KEYS: Readonly<Record<string, number>> = {
   Enter: 66, Backspace: 67, Tab: 61, Escape: 111, Delete: 112, ArrowUp: 19, ArrowDown: 20, ArrowLeft: 21, ArrowRight: 22, Home: 122, End: 123, PageUp: 92, PageDown: 93, ' ': 62, Search: 84, Menu: 82, Power: 26,
   VolumeUp: 24, VolumeDown: 25, Back: 4,
 }
+/** How long Android's services may take to start again. Without the help of the processor it is minutes. */
+const RESTART_LIMIT_MS = 15 * 60_000
+
 const BUTTON = { back: 4, home: 3, recents: 187, paste: 279 } as const
 
 /** A quarter turn of the phone, as its sensor for how it is held feels it. */
@@ -49,6 +52,12 @@ const INSTALL_AS_IT_IS = 'setprop pm.dexopt.install $([ "$(getprop ro.build.vers
 export async function makePatient(adb: Pick<Adb, 'shell'>): Promise<boolean> {
   const words = `${INSTALL_AS_IT_IS}; setprop ro.hw_timeout_multiplier ${PATIENCE} && pidof zygote64 > /dev/null && setprop ctl.restart zygote; getprop ro.hw_timeout_multiplier`
   return (await adb.shell(`su 0 sh -c ${quoted(words)}`, { limitMs: 30_000 })).out.trim() === String(PATIENCE)
+}
+
+/** Whether Android has started, and its one user is let in: until then it opens no app, which on a slow computer is half a minute later. */
+export async function hasStarted(adb: Pick<Adb, 'shell'>): Promise<boolean> {
+  const { out } = await adb.shell('getprop sys.boot_completed; cmd activity get-started-user-state 0', { limitMs: 30_000 })
+  return /^1\s+RUNNING_UNLOCKED$/.test(out.trim())
 }
 
 export class AndroidPhone implements PhoneDevice, SurfaceDriver {
@@ -279,8 +288,25 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
     }
   }
 
+  /**
+   * Another language for the whole phone. Android reads it while its services start, and only root may write it, so they start again as its documents say
+   * (https://developer.android.com/guide/topics/resources/localization#changing-the-emulator-locale-from-the-adb-shell): what was open closes, and the app in front opens
+   * again.
+   */
   private async speak(language: string): Promise<void> {
-    await this.adb.run(`settings put system system_locales ${quoted(language)}; setprop persist.sys.locale ${quoted(language)}`)
+    const { app, language: spoken } = await this.settings()
+    if (spoken === language) return
+    // Android writes that it has started once more, and does not take it back by itself when only its services end
+    const words = `settings put system system_locales ${quoted(language)}; setprop persist.sys.locale ${quoted(language)} && setprop sys.boot_completed 0 && setprop ctl.restart zygote`
+    await this.adb.run(`su 0 sh -c ${quoted(words)}`, { limitMs: 60_000 })
+    for (const until = performance.now() + RESTART_LIMIT_MS; performance.now() < until;) {
+      await pause(250)
+      if (!(await hasStarted(this.adb).catch(() => false)) || !(await this.prepare().then(() => this.settings()).then(() => true, () => false))) continue
+      // Who changes the language wants to see the app in it
+      if (app && (await this.packages()).has(app)) await this.open(app)
+      return
+    }
+    throw new Error('The phone did not come back after its language was changed. Restart it.')
   }
 
   // -- What is on the screen --------------------------------------------------------------------

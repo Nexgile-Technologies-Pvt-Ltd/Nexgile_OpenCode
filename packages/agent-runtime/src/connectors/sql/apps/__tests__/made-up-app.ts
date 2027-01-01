@@ -1,5 +1,6 @@
 /** A system that is no database, and lies in DuckDB all the same: what it finds, counts and adds up is what a real one would. So each statement has a second answer, over its whole tables. */
 import type { DuckDBConnection } from '@duckdb/node-api'
+import type { Taken } from '../../driver.ts'
 import { type App, type AppField, type AppTable, type Cell, type Sums, type Test, type Wanted, wordedBy } from '../app.ts'
 import { engineType } from '../engine.ts'
 import { asked, fill } from './duck.ts'
@@ -26,7 +27,10 @@ export class MadeUpApp implements App {
   readonly empties?: 'lowest'
   /** What it was asked. */
   readonly log: string[] = []
-  readonly client = { calls: 0, bytes: 0, most: Number.POSITIVE_INFINITY, begin(most = Number.POSITIVE_INFINITY) { this.calls = 0; this.most = most } }
+  readonly client = {
+    taken: { calls: 0, needs: null } as Taken, bytes: 0, most: Number.POSITIVE_INFINITY, get calls() { return this.taken.calls },
+    begin(most = Number.POSITIVE_INFINITY, taken: Taken = { calls: 0, needs: null }) { this.taken = taken; this.most = most },
+  }
 
   constructor(private readonly connection: DuckDBConnection, private readonly tables: readonly MadeUpTable[], private readonly ways: Ways) {
     this.ignoresCase = ways.ignoresCase
@@ -38,7 +42,7 @@ export class MadeUpApp implements App {
   }
 
   private async ask(sql: string): Promise<Cell[][]> {
-    if (++this.client.calls > this.client.most) throw new Error(`more than ${this.client.most} calls`)
+    if (++this.client.taken.calls > this.client.most) throw new Error(`more than ${this.client.most} calls`)
     this.log.push(sql)
     return (await asked(this.connection, sql)).rows
   }

@@ -205,12 +205,6 @@ export async function getWorkspace(tx: OrgTx, workspaceId: string, opts: { forUp
   return r ? workspaceOf(r) : null
 }
 
-/** Whether an operator suspended the transaction's organisation (OPS-13). */
-export async function orgSuspended(tx: OrgTx): Promise<boolean> {
-  const rows = await tx.named('runners.org_suspended')<{ suspended: boolean }>`select suspended_at is not null as suspended from organizations where id = ${tx.orgId}`
-  return rows[0]?.suspended === true
-}
-
 /** Workspaces of the organisation that are not deleted and not being deleted (the count limit). The machines of a build and of the code index are none, and that of a thread belongs to one of them. */
 export async function countWorkspaces(tx: OrgTx): Promise<number> {
   const rows = await tx.named('runners.workspaces_count')<{ n: number }>`

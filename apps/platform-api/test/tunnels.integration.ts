@@ -4,7 +4,8 @@
  * this test, one for SSH and one for each port.
  *
  * - Who: every role, a token of a person and of an organisation, a token without the scope, a browser; another organisation; a person who was never added.
- * - What ends a line that is open: each right that can be lost, within five seconds.
+ * - What ends a line that is open: each right that can be lost, within five seconds. And what the workspace's runner hears when it asks about somebody who left a
+ *   program running there and is not connected any more.
  * - What is not let in: pages, silence, other words, foreign and old tickets, a ticket used twice.
  * - The workspace: asleep, deleted, of an old version, gone in the middle. And: bytes stay whole, and a slow reader fills no memory.
  */
@@ -15,10 +16,12 @@ import { Duplex, PassThrough } from 'node:stream'
 import { createLocalJWKSet } from 'jose'
 import { useOwnRolesSwitch } from '@nexgile/db'
 import { COWORK_RIGHTS, type OpenTunnelResponse, TUNNEL_LIMITS } from '@nexgile/platform-client'
+import type { TunnelSignIn } from '@nexgile/platform-client/internal'
 import { TUNNEL_LINE, TUNNEL_LINE_PATH, type TunnelNo } from '@nexgile/platform-client/tunnel-line'
 import type { JwksCache } from '../../cloud-runner/src/jwks.ts'
 import { RunnerTunnels, tunnelTokenVerifier } from '../../cloud-runner/src/tunnels/index.ts'
 import type { Entered, PersonShells } from '../../cloud-runner/src/tunnels/shells.ts'
+import { insertCredential, newRunnerToken } from '../src/modules/runners/credentials.ts'
 import { createAuditSink } from '../src/audit/sink.ts'
 import { testConfig } from '../src/config.ts'
 import { worksHere } from '../src/cowork/access.ts'
@@ -71,6 +74,7 @@ let shop = ''
 const there = {
   ports: new Map<number, { at: number; what: 'postgres' | 'program' }>(),
   ssh: [] as Array<{ holder: string; person: string | null; host: string; key: string }>,
+  signIns: [] as Array<TunnelSignIn | undefined>,
   asked: [] as Array<{ holder: string; port: number }>,
   isReady: true,
   isLeaving: false,
@@ -201,6 +205,16 @@ async function until(holds: () => boolean | Promise<boolean>, ms = 8_000): Promi
 }
 const audits = async (action: string) => (await w.t.admin`select details, actor_type, actor_id, target_id, outcome from audit_events where org_id = ${A.id} and action = ${action} order by id`) as unknown as Array<{ details: Record<string, unknown>; actor_type: string; actor_id: string; target_id: string; outcome: string }>
 const rules = (value: unknown, by: Person = P.admin) => copies[0]!.app.call(by, 'PUT', `/api/v1/orgs/${A.id}/tunnel-rules`, value)
+/** The workspace's runner asks whether those who came so may still be there. */
+const still = async (signIns: unknown[], { at = shop, through = copies[0]! } = {}) => {
+  const token = newRunnerToken('session')
+  await w.t.db.withOrg(A.id, async (tx) => {
+    const [instance] = await tx.named('test.instance')<{ id: string }>`select id from runner_instances where workspace_id = ${at} and stopped_at is null`
+    await insertCredential(tx, { workspaceId: at, runnerInstanceId: instance!.id, kind: 'session', token, at: new Date(w.clock.now) })
+  }, { name: 'test.credential' })
+  const answer = await through.app.request('/internal/v1/runner/tunnels', { listener: 'internal', method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ signIns }) })
+  return { status: answer.status, may: ((await answer.json()) as { may?: boolean[] }).may }
+}
 const switched = async (on: boolean) => {
   source.rows.set(TUNNELS_FLAG, { enabled: on, percent: 100 })
   await flags.reread()
@@ -228,7 +242,8 @@ beforeAll(async () => {
   }
   const sshAt = await listens((socket) => { socket.write('SSH-2.0 '); socket.pipe(socket) })
   const shells = {
-    ssh: async ({ holder, person, host }, key) => {
+    ssh: async ({ holder, person, host, signIn }, key) => {
+      there.signIns.push(signIn)
       there.ssh.push({ holder, person, host, key })
       await there.onSsh?.()
       return entered(sshAt, { hostKey: HOST_KEY, user: 'nexgile' })
@@ -574,10 +589,15 @@ describe('a right that is lost ends the line that is open', () => {
       const other = await carried(await signedIn(P.helper))
       const overs = there.overs.length
       const unused = await ticketFor(who, { kind: 'port', port: 5432 })
+      const [came, otherCame] = there.signIns.slice(-2)
+      expect(came).toEqual({ user: person.userId, by: { grant: who.grantId, family: expect.any(String) }, isOwn: false })
+      expect(await still([came, otherCame])).toEqual({ status: 200, may: [true, true] })
       await take({ person, grantId: who.grantId, refreshToken: who.refreshToken })
       expect(await Promise.all(lines.map(({ ended }) => ended))).toEqual([why, why])
       // the ticket of before is worth nothing now
       expect(await line(unused.ticket)).toEqual({ no: why })
+      // what they left running ends as well when nobody is connected, but not because of where they are
+      expect(await still([came, otherCame], { through: copies[1]! })).toEqual({ status: 200, may: why === 'outside' ? [true, true] : [false, !back] })
       if (back) {
         await back()
         expect(await other.ended).toBe(why)
@@ -647,6 +667,35 @@ describe('a right that is lost ends the line that is open', () => {
       else w.clock.now += 3_700_000
       expect(await it.ended).toBe('not_allowed')
     }
+  })
+
+  test('the runner asks for its own workspace alone, and only in words that it got from us', async () => {
+    const other = await workspace('Another one')
+    await carried(await signedIn(P.helper))
+    await carried(await signedIn(P.owner))
+    const [helper, owner] = there.signIns.slice(-2)
+    expect(await still([helper, owner])).toEqual({ status: 200, may: [true, true] })
+    // the helper was never added to the other one
+    expect(await still([helper, owner], { at: other })).toEqual({ status: 200, may: [false, true] })
+    // somebody else's sign-in under the helper's name
+    expect((await still([{ ...helper, by: owner!.by }, { ...owner, user: P.outsider.userId }])).may).toEqual([false, false])
+    for (const wrong of [[], [{}], [{ ...helper, more: 1 }], Array(129).fill(helper), ['x']]) expect((await still(wrong)).status).toBe(400)
+    const stranger = await copies[0]!.app.request('/internal/v1/runner/tunnels', { listener: 'internal', method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer nrs_wrong' }, body: JSON.stringify({ signIns: [helper] }) })
+    expect(stranger.status).toBe(401)
+  })
+
+  test('with an own key and with tokens, too', async () => {
+    const own = await mintToken(w, A.id, P.helper, ['workspaces:write'])
+    const service = await mintToken(w, A.id, P.owner, ['workspaces:write'], { service: 'editor' })
+    await rules({ isOn: true, ownKeys: true })
+    for (const [who, to] of [[own, { ...SSH, isOwn: true }], [own, SSH], [service, SSH]] as const) await carried(who, to)
+    const came = there.signIns.slice(-3)
+    expect(came).toEqual([{ user: P.helper.userId, by: { token: own.id }, isOwn: true }, { user: P.helper.userId, by: { token: own.id }, isOwn: false }, { user: P.owner.userId, by: { token: service.id }, isOwn: false }])
+    expect((await still(came)).may).toEqual([true, true, true])
+    await rules({ isOn: true, ownKeys: false })
+    expect((await still(came)).may).toEqual([false, true, true])
+    await w.t.admin`update api_tokens set revoked_at = ${new Date(w.clock.now)}, revoked_reason = 'revoked' where id = ${service.id}`
+    expect((await still(came)).may).toEqual([false, true, false])
   })
 
   test('the database away for a moment ends no line', async () => {
@@ -790,6 +839,25 @@ describe('the workspace', () => {
     await settle(id)
     expect(await it.ended).toBe('workspace_gone')
     expect(await line(ticket)).toEqual({ no: 'workspace_gone' })
+  })
+
+  test('is reached, and the machine of one of its threads is not, whoever asks and whatever they have from before', async () => {
+    const machine = await workspace('machine')
+    const who = await signedIn(P.owner)
+    const { ticket } = await ticketFor(who, SSH, machine)
+    const it = await carried(who, SSH, { at: machine })
+    const came = there.signIns.at(-1)
+    await w.t.admin`delete from workspace_access where workspace_id = ${machine}`
+    await w.t.admin`update workspaces set kind = 'thread', thread_of = ${shop} where id = ${machine}`
+    expect(await it.ended).toBe('not_allowed')
+    const no = await asks(who, SSH, { at: machine })
+    expect([no.status, no.body]).toMatchObject([409, { error: { code: 'conflict', details: { reason: 'thread_machine' } } }])
+    expect((await asks(who, { kind: 'port', port: 5432 }, { at: machine })).status).toBe(409)
+    // who is not in the workspace hears no more than about the workspace itself
+    expect((await asks(await signedIn(P.stranger), SSH, { at: machine })).status).toBe(403)
+    expect((await asks(await signedIn(P.outsider), SSH, { at: machine })).status).toBe(404)
+    expect(await line(ticket)).toEqual({ no: 'not_allowed' })
+    expect((await still([came], { at: machine })).may).toEqual([false])
   })
 
   test('whose runner goes away without a word starts again by itself: it was not stopped, and nobody has to ask for it', async () => {

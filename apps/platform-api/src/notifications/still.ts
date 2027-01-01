@@ -95,6 +95,10 @@ const GONE: Partial<Record<NotificationType, Look>> = {
     const [open] = await tx.named('notifications.still_skill')`select 1 from library_skill_versions where org_id = ${tx.orgId} and skill_id = ${skillId}::uuid and version = ${version} and review = 'pending'`
     return open ? null : 'reviewed'
   }),
+  'plugins.version.waits': look('plugins.version.waits', async (tx, { pluginId }) => {
+    const [open] = await tx.named('notifications.still_plugin')`select 1 from org_plugins where org_id = ${tx.orgId} and id = ${pluginId}::uuid and newest > coalesce(used, 0) and standing is distinct from 'forbidden'`
+    return open ? null : 'reviewed'
+  }),
   'studio.release.waits': look('studio.release.waits', async (tx, { releaseId }) => {
     const [open] = await tx.named('notifications.still_release')`select 1 from studio_releases where org_id = ${tx.orgId} and id = ${releaseId}::uuid and state in ('asked', 'approved')`
     return open ? null : 'reviewed'

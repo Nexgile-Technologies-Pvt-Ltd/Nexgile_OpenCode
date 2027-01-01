@@ -20,7 +20,7 @@ const SEARCH_PAUSE_MS = 250
 const SELECT = 'h-9 min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 /** The first hundred repositories, and those with the searched name when there are more. */
-function useRepositories(client: StudioClient, orgId: string, search: string) {
+export function useRepositories(client: StudioClient, orgId: string, search: string) {
   const [query, setQuery] = useState('')
   useEffect(() => {
     const timer = setTimeout(() => setQuery(search.trim()), SEARCH_PAUSE_MS)
@@ -36,7 +36,7 @@ function useRepositories(client: StudioClient, orgId: string, search: string) {
 }
 
 /** The branches of a repository, for the list below the field. Without an answer of the host the name is typed. */
-function useBranches(client: StudioClient, orgId: string, repositoryId: string | undefined) {
+export function useBranches(client: StudioClient, orgId: string, repositoryId: string | undefined) {
   const read = useCallback((signal: AbortSignal) => client.call('repositories.branches.list', { params: { orgId, repositoryId: repositoryId! }, query: { limit: 100 } }, { signal }), [client, orgId, repositoryId])
   return useRead(repositoryId ? read : null).value?.items ?? []
 }

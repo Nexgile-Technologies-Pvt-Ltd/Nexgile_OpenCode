@@ -1317,6 +1317,43 @@ export interface PlanThreadsToolInput {
   card_id?: string;
 }
 
+/** PRQ-10: one part of a stack, as `stack_threads` is given it. */
+export interface StackPartToolInput {
+  key: string;
+  title: string;
+  task: string;
+  done_when?: string[] | null;
+  budget?: number | string | null;
+  /** Of a branch that is taken apart: what is this part's. */
+  files?: string[] | null;
+}
+
+/** PRQ-10: what `stack_threads` is asked: look at a large branch, post the card of a stack, start it on the person's words, or add one thread to a stack. */
+export interface StackThreadsToolInput {
+  operation: 'look' | 'post' | 'start' | 'add';
+  /** look, post: the large branch that is taken apart. */
+  branch?: string | null;
+  /** look, post: the branch that it goes into, when that is not the workstream's. */
+  base?: string | null;
+  /** The repository, in a workstream with several. */
+  repositories?: string[] | null;
+  /** look: files of which the single changes are shown. */
+  files?: string[] | null;
+  /** post */
+  summary?: string | null;
+  parts?: StackPartToolInput[] | null;
+  /** add, and post for a stack that goes on from there: the thread that the (first) new part stands on. */
+  on?: string | null;
+  /** add */
+  title?: string | null;
+  task?: string | null;
+  done_when?: string[] | null;
+  budget?: number | string | null;
+  /** post, add: the person's message it answers. start: the person's message that said go. */
+  message_id?: string | null;
+  card_id?: string | null;
+}
+
 /**
  * THR-17: what `start_attempts` is asked: without `card_id`, an attempts card (2 to 4 attempts at
  * one task, each on a profile and effort of its own; nothing starts); with `card_id`, start that
@@ -1432,6 +1469,8 @@ export interface ThreadsToolCallbacks {
   /** THR-08 */
   proposeThreads?(input: ProposeThreadsToolInput): Promise<CardToolResult>;
   planThreads?(input: PlanThreadsToolInput): Promise<CardToolResult>;
+  /** PRQ-10 */
+  stackThreads?(input: StackThreadsToolInput): Promise<CardToolResult>;
   askPerson?(input: AskPersonToolInput): Promise<CardToolResult>;
   /** THR-24 */
   recommendSetup?(input: RecommendSetupToolInput): Promise<CardToolResult>;

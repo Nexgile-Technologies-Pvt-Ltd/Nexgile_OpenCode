@@ -193,7 +193,7 @@ export function prSyncHandlers(deps: AppDeps): Handlers<R> {
         const rows = await tx.named('specs.pr_sync.rescan_lock')<{ rescannedAt: Date | null }>`
           select pr_rescanned_at as "rescannedAt" from spec_project_repositories
           where org_id = ${tx.orgId} and git_repository_id = ${connection.gitRepositoryId}
-          order by id for update`
+          order by id for no key update`
         const now = deps.now()
         const last = Math.max(0, ...rows.map((r) => r.rescannedAt?.getTime() ?? 0))
         if (last > 0 && now - last < RESCAN_MS) {

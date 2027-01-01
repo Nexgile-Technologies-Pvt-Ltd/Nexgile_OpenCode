@@ -1687,6 +1687,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         // THR-08: Suggested threads, the Plan for a big ask, and Decision cards.
         proposeThreads: async (input) => (await coordinatorToolsFor(managed.id)).proposeThreads!(input),
         planThreads: async (input) => (await coordinatorToolsFor(managed.id)).planThreads!(input),
+        // PRQ-10: a stack of pull requests.
+        stackThreads: async (input) => (await coordinatorToolsFor(managed.id)).stackThreads!(input),
         askPerson: async (input) => (await coordinatorToolsFor(managed.id)).askPerson!(input),
         // THR-17: several attempts at one task.
         startAttempts: async (input) => (await coordinatorToolsFor(managed.id)).startAttempts!(input),

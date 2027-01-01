@@ -23,6 +23,7 @@ import { createDb, createJobQueue, type JobQueue } from '@nexgile/db'
 import type { DriftCheck } from '@nexgile/platform-client'
 import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-model'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../infra/dev/fake-github/server.ts'
+import { answeredOrWaiting } from '../../../test/helpers/at-once.ts'
 import { FakeGitRepository } from '../../../test/fakes/git-repository.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpers/fake-runner-calls.ts'
 import { githubConfigOf } from '../../../test/helpers/github.ts'
@@ -1056,6 +1057,31 @@ describe('the agent job and its verdict (M2)', () => {
     expect(runner.calls.filter((x) => x.channel === 'specs:cancelAgentJob').length).toBeGreaterThan(stops)
     expect(runsOf(REPO.alpha, firstHead)).toMatchObject([{ status: 'completed', conclusion: 'cancelled' }])
     expect(runsOf(REPO.alpha, headOf(REPO.alpha, n))).toMatchObject([{ status: 'completed', conclusion: 'success' }])
+  })
+
+  test('a push at the moment when the agent ends with the commit before it: the two do not wait for each other (#2487)', async () => {
+    const [k1] = lockout.keys as [string]
+    script = () => null
+    const n = await open(REPO.alpha, `${k1} Ends beside a push`, { head: 'm2-ends' })
+    await deliver()
+    await run(DISPATCH_JOB)
+    await run(GITHUB_WRITE_JOB)
+    const [first] = await rowsOf(REPO.alpha, n)
+    expect(first).toMatchObject({ status: 'running' })
+    await push(REPO.alpha, n, 'src/lock.ts', 'export const attempts = 5\n')
+    let pushed: ReturnType<typeof deliver>
+    await w.t.admin.begin(async (tx) => {
+      await tx`set local lock_timeout = '500ms'`
+      // as a job that ends: itself, and then its check
+      await tx`select 1 from agent_jobs where id = ${first!.jobId} for no key update`
+      pushed = deliver()
+      expect(await answeredOrWaiting(w, pushed)).toBe('waiting')
+      await tx`select 1 from drift_checks where id = ${first!.id} for no key update`
+    })
+    await pushed!
+    expect((await rowsOf(REPO.alpha, n)).map((r) => r.status)).toEqual(['canceled', 'queued'])
+    answer({ [k1]: 'matches' })
+    await agentRuns()
   })
 
   test('A8: a job that fails completes the check run neutral, "The drift check could not run" with the reason code', async () => {

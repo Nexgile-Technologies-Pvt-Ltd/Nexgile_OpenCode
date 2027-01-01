@@ -42,7 +42,7 @@ import { ArtifactExportGateProvider, useArtifactTheme } from '@nexgile/ui/artifa
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useNavigation } from '@/contexts/NavigationContext'
-import { routes } from '@/lib/navigate'
+import { navigateFromHere, routes } from '@/lib/navigate'
 import { onPageLeaving } from '@/lib/settled-save'
 import { useTheme } from '@/hooks/useTheme'
 import { useArtifactPaperTheme } from '@/hooks/useArtifactPaperTheme'
@@ -839,14 +839,15 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
 
   const duplicate = React.useCallback(async () => {
     if (!activeWorkspaceId || !config) return
+    const goFromHere = navigateFromHere()
     try {
       const copy = await window.electronAPI.duplicateArtifact(activeWorkspaceId, config.id)
       toast.success(t('artifacts.viewer.duplicated', { name: copy.name }))
-      navigate(routes.view.artifacts(copy.id))
+      goFromHere(routes.view.artifacts(copy.id))
     } catch (err) {
       toast.error(t('artifacts.viewer.duplicateFailed'), { description: err instanceof Error ? err.message : String(err) })
     }
-  }, [activeWorkspaceId, config, navigate, t])
+  }, [activeWorkspaceId, config, t])
 
   // Restore (ART-38): a new version equal to the chosen one, written as the person's
   const [restoring, setRestoring] = React.useState<number | null>(null)

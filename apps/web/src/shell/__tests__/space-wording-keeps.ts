@@ -72,6 +72,9 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.benefit.people.shown': 'team',
   'web.benefit.people.told': 'team',
   'web.benefit.problem.peopleNotShown': 'team',
+  'web.groups.add.nobody': 'team',
+  'web.groups.delete.people_one': 'team',
+  'web.groups.delete.people_other': 'team',
   'web.notifications.email.benefit.people_shown.subject': 'team',
   'web.notifications.email.benefit.people_shown.subjectNoName': 'team',
   // A step of an organisation's setup, handed to a colleague: a personal space has nobody to hand one to
@@ -215,6 +218,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'companyMap.ask.waits.model.others': 'team',
   'companyMap.ask.waits.right.others': 'team',
   'companyMap.ask.waits.source.others': 'team',
+  'companyMap.quality.refused.notAllowed': 'team',
   'companyMap.refused.no_right': 'team',
   'studio.map.refused.no_right': 'team',
   'studio.map.start.waitingView_one': 'team',
@@ -1015,4 +1019,15 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'cloud.sharedChat.share.onlyRead': 'team',
   'cloud.sharedChat.share.problem.rule': 'team',
   'cloud.sharedChat.share.whom.nobody': 'team',
+  // CTL-10 (#2390): an installation for one organisation has no personal spaces
+  'web.company.single.line': 'organisations',
+  'web.invite.first.from': 'organisations',
+  'web.invite.first.line': 'organisations',
+  'web.notifications.email.org.suspended.ownBody': 'organisations',
+  'web.settings.installation.one': 'team',
+  'web.notifications.email.privacy.breach_notice.ownBody': 'organisations',
+  'web.oneOrg.line': 'organisations',
+  'web.oneOrg.notInvited': 'organisations',
+  'web.oneOrg.ssoUnavailable': 'organisations',
+  'web.oneOrg.suspended': 'organisations',
 }

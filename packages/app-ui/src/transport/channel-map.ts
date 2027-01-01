@@ -482,6 +482,8 @@ export const CHANNEL_MAP = {
   reviewClaudeCodeSyncItem: invoke(RPC_CHANNELS.claudeCodeSync.REVIEW),
   onClaudeCodeSyncChanged: listener(RPC_CHANNELS.claudeCodeSync.CHANGED),
   approvePluginReview: invoke(RPC_CHANNELS.plugins.APPROVE_REVIEW),
+  listOrganizationPlugins: invoke(RPC_CHANNELS.plugins.LIST_OF_ORGANIZATION),
+  installOrganizationPlugin: invoke(RPC_CHANNELS.plugins.INSTALL_FROM_ORGANIZATION),
   // Catalog (#63)
   openMcpConfigFile: invoke(RPC_CHANNELS.mcpConfig.OPEN_FILE),
   previewMcpInstall: invoke(RPC_CHANNELS.mcpConfig.PREVIEW_INSTALL),
@@ -1070,6 +1072,7 @@ export const CHANNEL_MAP = {
   'threads.rememberInsights': invoke(RPC_CHANNELS.threads.REMEMBER_INSIGHTS),
   'threads.prAction': invoke(RPC_CHANNELS.threads.PR_ACTION),
   'threads.setPrSwitch': invoke(RPC_CHANNELS.threads.SET_PR_SWITCH),
+  'threads.stackAction': invoke(RPC_CHANNELS.threads.STACK_ACTION),
   'threads.getPrJobLog': invoke(RPC_CHANNELS.threads.GET_PR_JOB_LOG),
   'threads.getPrText': invoke(RPC_CHANNELS.threads.GET_PR_TEXT),
   'threads.getWakeLink': invoke(RPC_CHANNELS.threads.GET_WAKE_LINK),

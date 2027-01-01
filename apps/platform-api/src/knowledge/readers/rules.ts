@@ -31,7 +31,7 @@ interface RuledSource {
 /** The source of a connection, or one that had one; 404 for a script's, whose files everyone of the place reads. */
 async function requireRuled(tx: OrgTx, sourceId: string, opts: { lock?: boolean } = {}): Promise<RuledSource> {
   const [row] = await tx.named('knowledge.readers.source')<RuledSource>`
-    select id, project_id as "projectId", kind, state, readers_rule as rule from knowledge_sources where id = ${sourceId} and org_id = ${tx.orgId} ${opts.lock ? tx.fragment`for update` : tx.fragment``}`
+    select id, project_id as "projectId", kind, state, readers_rule as rule from knowledge_sources where id = ${sourceId} and org_id = ${tx.orgId} ${opts.lock ? tx.fragment`for no key update` : tx.fragment``}`
   if (!row || row.kind === API_SOURCE) throw new ApiError('not_found')
   return row
 }

@@ -57,8 +57,20 @@ export interface Reader {
   everyTable?: readonly TablePath[]
 }
 
+/**
+ * What one question has taken of a system whose calls are counted, such as one that is no database (apps/). Whoever asks makes one for each question and gives it to the estimate and to
+ * the read, so the limit for the calls of a question holds over both, and over each new try of them.
+ */
+export interface Taken {
+  calls: number
+  /** What it will take in all, as its estimate says. Null: nobody has said it yet. */
+  needs: number | null
+}
+
 export interface ReadRequest {
   question: Question
+  /** What was taken for this question before, and what is added to it. Without it each read is a question of its own. */
+  taken?: Taken | undefined
   /** The most rows of the answer. */
   limit: number
   /** For a question that a model asks: what the database may read for it, by its own word before it runs. A warehouse has a limit of its own for every read. */
@@ -109,6 +121,11 @@ export interface Around {
    * address first, or goes through the relay of the company. Rejects with an error that has the code of the network (`ECONNREFUSED`), or with a `SqlFailure`.
    */
   connect?(place: { host: string; port: number }, signal: AbortSignal): Promise<Socket>
+  /**
+   * The access of a person who signed in on a page of a system that is no database: it is asked with that, and not in the name of the program. `refused`: the one that the
+   * system did not take, so another one is needed.
+   */
+  access?(refused: string | null): Promise<string>
 }
 
 /** A table by its whole name, with the database in front where the system has one. */
@@ -122,6 +139,8 @@ export interface Session {
   askDocuments?(request: PipelineRequest, signal: AbortSignal): Promise<RawAnswer>
   /** What the account may do, and what the database is. `isThorough`: for the test of a connection, which may take its time. */
   inspect(signal: AbortSignal, isThorough?: boolean): Promise<AccountReport>
+  /** The name with which the account signs in there, for the person whose account it is. Null: the system does not say it. */
+  whoAmI?(signal: AbortSignal): Promise<string | null>
   /**
    * One query of the catalogue, for the readers of `@nexgile/agent-ontology/from-sql`, whose errors it throws: the watch asks with it what
    * the tables are like now. It reads no row of a table.
@@ -131,7 +150,7 @@ export interface Session {
    * So many bytes a query would read, as the system says it before it runs. Nothing is read for it. Null: the system does not say it for this one.
    * Rejects with a `SqlFailure`, also when something is wrong with the query. `tables`: those that it reads. `person`: in whose name, because a rule about rows can ask for it already then.
    */
-  estimate?(question: Extract<Question, { kind: 'query' }>, tables: readonly TablePath[], signal: AbortSignal, person?: string): Promise<number | null>
+  estimate?(question: Extract<Question, { kind: 'query' }>, tables: readonly TablePath[], signal: AbortSignal, person?: string, taken?: Taken): Promise<number | null>
   /** For the same readers, of a system that says at addresses of its own what is in it. */
   service?: { place(): { database: string; schema: string | null }; ask(asked: Asked, signal: AbortSignal): Promise<unknown> }
   /** The columns that a question gives, as the database says it, without reading a row. Rejects with a `SqlFailure`. */

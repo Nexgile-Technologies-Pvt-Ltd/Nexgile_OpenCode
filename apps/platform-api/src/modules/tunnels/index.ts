@@ -10,7 +10,7 @@ import { type LinesDeps, TunnelLines } from './line.ts'
 import { TunnelService, type TunnelsDeps, TUNNELS_FLAG } from './service.ts'
 
 export { TUNNELS_FLAG }
-export { tunnelHandlers } from './handlers.ts'
+export { tunnelHandlers, tunnelRunnerHandlers } from './handlers.ts'
 
 export interface TunnelsOptions extends TunnelsDeps, Pick<LinesDeps, 'logger' | 'runners' | 'timing'> {
   rateLimitStore: RateLimitStore

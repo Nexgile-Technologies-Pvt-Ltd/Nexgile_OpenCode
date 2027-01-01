@@ -4,6 +4,8 @@ import { askedTests } from './asked-tests.ts'
 import { keyRuleTests } from './key-rules-tests.ts'
 import { keySqlTests } from './key-sql-tests.ts'
 import { type MeaningsServer, meaningTests } from './meanings-tests.ts'
+import { storedReaderTests } from './stored-reader-tests.ts'
+import { partsTests } from './parts-tests.ts'
 
 const place = async (): Promise<MeaningsServer> => {
   const fake = await startWarehouse.snowflake()
@@ -15,3 +17,5 @@ meaningTests('snowflake', place)
 askedTests('snowflake', place)
 keyRuleTests('snowflake', place, null)
 keySqlTests('snowflake', place, 500)
+storedReaderTests('snowflake', place)
+partsTests('snowflake', place, 50)

@@ -583,6 +583,21 @@ export const CODES = codes({
     says: 'Several parts of a thing have the same field, and nobody has said which one counts.',
     why: 'Where the sources differ, people get two values and have to decide each time.',
   },
+  LEADING_PART_NOT_ASKED: {
+    group: 'things', severity: 'error',
+    says: 'A read lets an agent ask about a thing of several sources, and does not ask the source that leads.',
+    why: 'The part that leads says which ones there are. Without it an answer would leave out some, and nobody would see that.',
+  },
+  SOURCE_NOT_NEEDED: {
+    group: 'things', severity: 'warning',
+    says: 'A read may ask a source in which nothing lies that its questions can be about.',
+    why: 'The agent gets a way to a system that it does not need, and whoever lets the package in has to allow it.',
+  },
+  SOURCE_NOT_LINKED: {
+    group: 'things', severity: 'warning',
+    says: 'A read may ask two sources in one question, and neither a thing nor a link says how they belong together.',
+    why: 'Every question that needs both would be refused.',
+  },
   LINK_NOT_JOINED: {
     group: 'questions', severity: 'warning',
     says: 'A link joins two tables that agents are asked about, and one of its columns may not be used for that.',

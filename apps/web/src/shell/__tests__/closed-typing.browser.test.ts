@@ -135,6 +135,18 @@ describe.skipIf(fixture.isMissing)('a form that closes', () => {
     })
   }, 60_000)
 
+  test('by the person, who went on to another page before it was refused: the form gives its words back itself, but no few letters and nothing that stands on the page', async () => {
+    await atForms(async (page) => {
+      const give = (text: string) => page.evaluate((text) => (window as unknown as { giveBack(page: string, fields: unknown[]): void }).giveBack('/o/acme/specs/SHOP/cart/requirements', [{ dialog: 'Reopen Requirements', label: 'Reason', text }]), text)
+      await give('Too late.')
+      await type(page, '#first-text', 'The law asks for ten days.')
+      await give('The law asks for ten days.')
+      expect(await given(page)).toEqual([])
+      await give(WORDS)
+      expect(await given(page)).toEqual([{ page: '/o/acme/specs/SHOP/cart/requirements', fields: [{ dialog: 'Reopen Requirements', label: 'Reason', text: WORDS }] }])
+    })
+  }, 60_000)
+
   test('and is drawn again with the same words: nothing was lost', async () => {
     await atForms(async (page) => {
       await type(page, '#first-text')

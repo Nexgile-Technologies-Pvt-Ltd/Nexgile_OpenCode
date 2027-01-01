@@ -3,6 +3,7 @@ import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
+import { seen } from './support/opens-in.ts'
 
 const AREA = 'logbook-room'
 const main = (page: Page) => page.getByRole('main')
@@ -168,8 +169,8 @@ test('a thousand calls come in pages, each within a second', async ({ context, b
   for (let round = 0; round < 20; round++) {
     const from = performance.now()
     await page.goto(`${bench.address}/areas/${area}/memory/activity?period=month&show=${round % 2 ? 'read' : 'kept'}`)
-    await expect(shown(page).first()).toHaveText(/Read\s*200/)
-    await expect(calls(page)).toHaveCount(20)
+    await seen(shown(page).first().filter({ hasText: /Read\s*200/ }))
+    await seen(calls(page).nth(19))
     took.push(performance.now() - from)
   }
   took.sort((one, other) => one - other)

@@ -1,6 +1,6 @@
 /** ACR-5 (#2460): what somebody chose about the rows of a database, checked before it is kept: only what can be held to later. */
 import type { OrgTx } from '@nexgile/db'
-import { DATA_ROWS_BY_DATABASE, type DataRowRules, type DataRowsTable, type DataTableName, ownAccountFields } from '@nexgile/platform-client'
+import { DATA_ROWS_BY_DATABASE, type DataRowRules, type DataRowsTable, type DataTableName, ownAccountBy } from '@nexgile/platform-client'
 import { ApiError } from '../http/errors.ts'
 import { textArray } from '../modules/directory/store.ts'
 import { keyOf } from './seen.ts'
@@ -22,7 +22,7 @@ export async function checkedRowRules(tx: OrgTx, { by, tables }: DataRowRules, {
   const says = (path: string, message: string) => wrong.push({ path: `body.rows.${path}`, message })
   if (by === 'everyone') return EVERYONE
   if (by === 'database' && !DATA_ROWS_BY_DATABASE.includes(system)) says('by', 'is not possible here, because this system has no rule that hears who asks. Choose a column, or an account for each person')
-  if (by === 'own_account' && (signsIn || ownAccountFields(system, way) === null)) says('by', 'is not possible here, because this way to sign in has one account for a program and none for a person')
+  if (by === 'own_account' && (signsIn || ownAccountBy(system, way) === null)) says('by', 'is not possible here, because this way to sign in has one account for a program and none for a person')
   const there = await columnsOf(tx, id, tables)
   const stood = new Set(before.by === by ? before.tables.map((table) => JSON.stringify(ruleOf(table))) : [])
   const known = new Set(before.tables.map(keyOf))

@@ -14,7 +14,7 @@ import { setTimeout as pause } from 'node:timers/promises'
 import type { Duplex } from 'node:stream'
 import { connectThroughInbound } from '@nexgile/server-core/dev-servers/port-router'
 import type { CommandLauncher } from '@nexgile/shared/sandbox/command-launcher'
-import { PHONE_SYSTEMS, type PhoneSystem } from '@nexgile/shared/protocol'
+import { ANDROID_SYSTEMS, isAndroid, type PhoneSystem } from '@nexgile/shared/protocol'
 
 const KEEPER = join(import.meta.dir, 'keeper.mjs')
 const READY_LIMIT_MS = 15_000
@@ -82,10 +82,11 @@ export class PhonePrograms {
 
   /** The description of a phone as the emulator reads it. What the emulator keeps beside it stays. */
   private describe(id: string, system: PhoneSystem): string {
+    if (!isAndroid(system)) throw new Error('This system is not one of the emulator.')
     const folder = this.folderOf(id, system)
     const name = `${id}-${system}`
     mkdirSync(folder, { recursive: true, mode: 0o700 })
-    writeFileSync(join(this.home, 'avd', `${name}.ini`), `avd.ini.encoding=UTF-8\npath=${folder}\ntarget=android-${PHONE_SYSTEMS[system].api}\n`)
+    writeFileSync(join(this.home, 'avd', `${name}.ini`), `avd.ini.encoding=UTF-8\npath=${folder}\ntarget=android-${ANDROID_SYSTEMS[system].api}\n`)
     const settings: Record<string, string | number> = {
       'avd.ini.encoding': 'UTF-8', AvdId: name, 'PlayStore.enabled': 'false', 'abi.type': 'x86_64', 'tag.id': 'default', 'image.sysdir.1': `system-images/${system}/`,
       'hw.cpu.arch': 'x86_64', 'hw.cpu.ncore': Math.min(CORES.most, Math.max(CORES.least, Math.floor(this.o.cores / 2))), 'hw.ramSize': PHONE_MEMORY_MB, 'vm.heapSize': 256, 'disk.dataPartition.size': DISK_BYTES,

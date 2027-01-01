@@ -64,11 +64,14 @@ describe('what came out', () => {
   })
 
   test('one that waits for its source says why and when, and can be tried now', () => {
-    const later = { runs: [waiting({ by: 'night', why: { reason: 'away', details: { list: 'Customer', said: 'The database did not answer.' } } }), run()] }
+    const later = { runs: [waiting({ by: 'night', why: { reason: 'away', details: { list: 'Customer', source: 'CRM', said: 'The database did not answer.' } } }), run()] }
     const markup = numbers(later)
-    expect(textOf(markup)).toMatch(/“Customer” could not be read now\. The database did not answer\. It tries again at /)
+    expect(textOf(markup)).toMatch(/“Customer” could not be read from CRM now\. The database did not answer\. It tries again at /)
     expect(markup).toContain('data-match-run=""')
     expect(chip(later)).toBe('Tries again later')
+    // one that a person started does not begin again by itself
+    const mine = run({ state: 'failed', numbers: null, why: later.runs[0]!.why })
+    expect(textOf(numbers({ runs: [mine] }))).toContain('“Customer” could not be read from CRM now. The database did not answer. Try it again later.')
   })
 
   test('before the first one, after one that found nothing, and after one that somebody stopped', () => {
@@ -76,7 +79,7 @@ describe('what came out', () => {
     expect(chip({ runs: [] })).toBe('Not made yet')
     const failed = { runs: [run({ state: 'failed', kind: null, numbers: null, why: { reason: 'too_many_anew', details: { list: 'Customer', rows: 120_000, most: 50_000 } } })] }
     expect(textOf(numbers(failed))).toContain('“Customer” has 120,000 records. Without kept pairs a match takes at most 50,000 of each list.')
-    expect(chip(failed)).toBe('Found nothing')
+    expect(chip(failed)).toBe('Did not finish')
     const stopped = { runs: [run({ state: 'stopped', kind: null, numbers: null, why: { reason: 'stopped', details: {} } })] }
     expect(chip(stopped)).toBe('Stopped')
     expect(textOf(numbers(stopped))).not.toContain('Somebody stopped it')
@@ -137,7 +140,7 @@ describe('beside it', () => {
 
 describe('words', () => {
   test('every reason is a sentence, with what it is about', () => {
-    const details = { list: 'Customer', object: 'customer', field: 'phone', column: 'phone_no', table: 'crm.customers', rows: 1_200_000, most: 200_000, questions: 900, bytes: 5_000_000, left: 1_000, said: 'It said no.' }
+    const details = { list: 'Customer', source: 'CRM', object: 'customer', field: 'phone', column: 'phone_no', table: 'crm.customers', rows: 1_200_000, most: 200_000, questions: 900, bytes: 5_000_000, left: 1_000, said: 'It said no.' }
     for (const reason of MAP_MATCH_REASONS) {
       const words = whyWords(t, { reason, details })
       expect([reason, RAW.exec(words)?.[0] ?? null, /[.]$/.test(words)]).toEqual([reason, null, true])
@@ -156,6 +159,7 @@ describe('words', () => {
     }
     expect(pairWords(t, { ...none, name: 'within', address: 'same', phone: 'same' })).toBe('Address and phone agree. One of the two names has more words.')
     expect(pairWords(t, { ...none, name: 'same', address: 'other', born: 'other' })).toBe('The name agrees. Address and birthday differ.')
+    expect(pairWords(t, { ...none, address: 'same' }, true)).toBe('The address agrees. Other records fit as well.')
   })
 
   test('every field that can be compared has a name', () => {

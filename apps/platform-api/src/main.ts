@@ -57,11 +57,18 @@ import { registerSourceSignInsExportPart } from './modules/person-sources/privac
 import { registerPersonalSecretHooks } from './modules/personal-secrets/hooks.ts'
 import { registerOwnSecretsExportPart } from './modules/personal-secrets/privacy.ts'
 import { registerAddressListJobs } from './modules/address-lists/jobs.ts'
+import { isClosed } from './modules/installation/gate.ts'
+import { registerInstallationJobs } from './modules/installation/jobs.ts'
+import { registerModelHosts } from './modules/installation/workspaces.ts'
 import { registerAddressListsExportPart } from './modules/address-lists/privacy.ts'
 import { registerMessageRuleHits } from './modules/message-rules/hits.ts'
 import { registerCloudSignInJobs } from './modules/cloud-sign-ins/jobs.ts'
+import { registerCustomerKeyJobs } from './modules/customer-keys/jobs.ts'
 import { registerMessageRuleJobs } from './modules/message-rules/jobs.ts'
 import { registerMessageRulesExportPart } from './modules/message-rules/privacy.ts'
+import { orgPluginsEnv } from './modules/org-plugins/handlers.ts'
+import { registerOrgPluginJobs } from './modules/org-plugins/jobs.ts'
+import { pluginRulesOn } from './modules/org-plugins/switch.ts'
 import { registerEditorSettingsExportPart } from './modules/web-editor/index.ts'
 import { registerTokenJobs } from './modules/git/token-jobs.ts'
 import { registerTokenValidateJobs } from './modules/git/token-validate.ts'
@@ -399,8 +406,17 @@ import { registerCompanySourceJobs } from './company-map/sources/jobs.ts'
 import { registerSourcesExportParts } from './company-map/sources/privacy.ts'
 import { registerDataExportParts } from './data-connections/privacy.ts'
 import { registerMapAskExportParts } from './company-map/ask/privacy.ts'
+import { qualityEnv } from './company-map/quality/env.ts'
+import { registerQualityJobs } from './company-map/quality/jobs.ts'
+import { registerQualityExportParts } from './company-map/quality/privacy.ts'
 import { registerMatchExportParts } from './company-map/matches/privacy.ts'
+import { registerCompanyModelExportParts } from './company-map/models/privacy.ts'
+import { notesEnv, registerCompanyNoteJobs } from './company-map/notes/jobs.ts'
+import { registerCompanyNoteExportParts } from './company-map/notes/privacy.ts'
 import { registerCompanyMapExportParts } from './company-map/privacy.ts'
+import { registerCompanyMapTellJob, tellEnv } from './company-map/versions/tell.ts'
+import { watchEnv as mapWatchEnv } from './company-map/watch/env.ts'
+import { lookAfterRead, registerMapWatchJobs } from './company-map/watch/jobs.ts'
 import { PULL_REQUESTS_FLAG } from './pull-requests/env.ts'
 import { registerPullRequestEvents } from './pull-requests/events.ts'
 import { registerAllPullRequestJobs } from './pull-requests/index.ts'
@@ -602,6 +618,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // the definitions' defaults (kill switches on) until it can.
   await deps.flags.start()
   deps.lifecycle.onShutdown('flags.refresh', () => deps.flags.stop())
+  // CTL-10: what may go out of this installation is known before anything does
+  await deps.installation.start()
+  deps.lifecycle.onShutdown('installation', () => deps.installation.stop())
   // CTL-4: read before the first request is answered; without a database each question reads its list itself
   await deps.addressLists.start()
   deps.lifecycle.onShutdown('address_lists', () => deps.addressLists.stop())
@@ -752,8 +771,11 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // SPC-02: a person removed from the organisation loses their open co-editing connections (idempotent)
   registerCollabRightsHooks()
   // PLT-06: a runner may reach the hosts of its workspace's GitLab and generic connections (read when it starts)
-  const removeGitTokenHosts = registerWorkspaceEgressHosts((orgId, workspaceId) => deps.db.withOrg(orgId, (tx) => workspaceTokenHosts(tx, workspaceId), { name: 'git_tokens.egress_hosts' }))
+  const removeGitTokenHosts = registerWorkspaceEgressHosts(async (orgId, workspaceId) => (isClosed('git_host') ? [] : deps.db.withOrg(orgId, (tx) => workspaceTokenHosts(tx, workspaceId), { name: 'git_tokens.egress_hosts' })))
   deps.lifecycle.onShutdown('git_tokens.egress_hosts', async () => removeGitTokenHosts())
+  // CTL-10: in an installation for one organisation a workspace reaches the AI providers of its organisation because they stand in its list
+  const removeModelHosts = registerModelHosts(deps.db, config)
+  deps.lifecycle.onShutdown('installation.model_hosts', async () => removeModelHosts())
   // SCN-2: the workspace of a search reaches its model and its Git host, and nothing else
   const removeSearchHosts = registerSearchHosts(deps.db, config)
   deps.lifecycle.onShutdown('runners.search_hosts', async () => removeSearchHosts())
@@ -1508,7 +1530,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerSourceSignInJobs(registry)
     registerBrowserSignInJobs(registry, deps.browserSignIns)
     registerAddressListJobs(registry)
+    registerInstallationJobs(registry, deps.installation, config.installation.updatesUrl !== null)
     registerCloudSignInJobs(registry)
+    registerCustomerKeyJobs(registry, () => deps.customerKeys)
     registerMessageRuleJobs(registry)
     // PLT-18: verified domains are looked up again every day; 7 days without the record and they lapse
     registerSsoJobs(registry, () => ({ sso: deps.sso, keys: deps.keys, auditSink: deps.auditSink, notifier: deps.notifier, logger }))
@@ -1555,11 +1579,19 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerStudioRegistryJobs(registry, studioRegistryOn)
     // BLD-7: is there a newer version of a skill where it came from
     // WIS-4: the databases that a chat can ask: their checks, and what is over
-    registerDataJobs(registry, () => dataEnv(deps))
+    registerDataJobs(registry, () => dataEnv(deps), (orgId, connectionId) => lookAfterRead(mapWatchEnv(deps), orgId, connectionId))
     // CMP-3: the databases of Cowork come into the list of sources of the company map
     registerCompanySourceJobs(registry, () => companySourcesEnv(deps))
     // ONE-3: lists of the company map without a common number are matched, those that somebody keeps each night
     registerMatchJobs(registry, () => matchEnv(deps))
+    // CMP-6: notes on databases and terms of Specs become entries of the company map
+    registerCompanyNoteJobs(registry, () => notesEnv(deps))
+    // CMP-7: who uses an entry of the company map hears that it gives other numbers
+    registerCompanyMapTellJob(registry, () => tellEnv(deps))
+    // CMP-8: what changed in a source stops the entries of the map that rest on it
+    registerMapWatchJobs(registry, () => mapWatchEnv(deps))
+    // PRV-2: questions with known answers
+    registerQualityJobs(registry, () => qualityEnv(deps))
     // PRQ-4, PRQ-5: the list of pull requests is read from the Git hosts when somebody looks at it, and reviews of people go there; what happens there is noted
     registerAllPullRequestJobs(registry, () => deps)
     const removePullRequestEvents = registerPullRequestEvents({ bus: deps.git.bus, db, now: deps.now, isOn: (orgId) => deps.flags.isEnabled(PULL_REQUESTS_FLAG, { orgId }) })
@@ -1570,6 +1602,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerWikiJobs(registry, () => ({ ...wikiEnv(deps), audit: deps.auditSink }))
     const removeWikiGit = registerWikiGit({ bus: deps.git.bus, db, now: deps.now, isOn: (orgId) => deps.flags.isEnabled(WIKI_FLAG, { orgId }) })
     deps.lifecycle.onShutdown('wiki.git', async () => removeWikiGit())
+    // CTL-14: marketplaces and plugins of organisations are read, and looked at once a day
+    registerOrgPluginJobs(registry, { env: () => orgPluginsEnv(deps), isOn: pluginRulesOn })
     registerStudioSkillSourceJobs(registry, { env: () => skillsEnv(deps), enabled: studioRegistryOn })
     // SCN-1: who hears of new security findings, and accepted ones whose last day is over
     registerSecurityFindingJobs(registry, deps, findingsEnv(deps))
@@ -1702,8 +1736,11 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // CMP-3: the sources of the company map
     registerSourcesExportParts()
     registerMatchExportParts()
+    registerQualityExportParts()
     // CMP-1: the company map, and what a person decided about it
     registerCompanyMapExportParts()
+    registerCompanyModelExportParts()
+    registerCompanyNoteExportParts()
     // SCP-6, QAL-4: what the person answered to questions, and what they said while a project was planned
     registerQuestionAnswersExportPart()
     registerPlanWordsExportPart()
@@ -1720,6 +1757,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       from: config.email.from,
       replyTo: config.email.replyTo,
       publicUrl: config.publicUrl,
+      isSingleOrg: config.singleOrg,
       maxPerMinute: config.email.maxPerMinute,
       limits: { perRecipientPerHour: config.email.maxPerPersonHour },
       unsubscribeKey: config.notifications.unsubscribeKey,

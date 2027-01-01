@@ -3,8 +3,9 @@ title: Turnover
 description: "The net amount of all orders in euros, without those that were cancelled. Orders of our test accounts do not count, and only the CRM knows these. An amount in dollars is changed with the rate of the month of the order."
 thing: order
 formula: sum(net_amount)
-where: state != "X"
+where: state != "X" and not customer.is_test
 unit: EUR
+rates: { object: rate }
 day: ordered_on
 also: [sales, revenue, Umsatz]
 known: { from: 2026-11-01, to: 2026-11-30, is: "42483535.19" }

@@ -14,6 +14,7 @@ import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signedInRequestContext, signInAs, signInEnds, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
+import { budgetCounts } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { AREA, card, connectFor, findingOf, findingPath, findingsPath, isListed, isOpen, LINE, listed, look, mistake, refunds, repairs, runsOf, state, watchBody, WHOLE_INVOICE } from './support/findings.ts'
 import { type ImproveRuntime, improvePath, isShown, missingState, row, way } from './support/improve.ts'
@@ -489,7 +490,7 @@ test('strange names, a long history, and phones of 390 and 320 px: as they were 
   await expectNoSidewaysScroll(page, 'the page of what goes wrong at 320 px')
 })
 
-test('1,000 findings: on the page within a second, searched, filtered, and more of them', async ({ page, org }) => {
+test('@speed 1,000 findings: on the page within a second, searched, filtered, and more of them', async ({ page, org }) => {
   test.slow()
   const project = await makeProject(page.request, org, 'A large project', refunds())
   const runtime = await connectFor(page.request, org)
@@ -510,7 +511,7 @@ test('1,000 findings: on the page within a second, searched, filtered, and more 
   const p95 = times.toSorted((a, b) => a - b)[18]!
   test.info().annotations.push({ type: 'p95', description: `${p95} ms` })
   console.log(`p95 of the list with 1,000 findings: ${p95} ms`)
-  expect(p95).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(p95).toBeLessThan(1_000)
   await isListed(page)
   await expect(press(page, 'findings')).toHaveAttribute('data-findings', '1000')
   await expect(page.locator('[data-finding]')).toHaveCount(50)

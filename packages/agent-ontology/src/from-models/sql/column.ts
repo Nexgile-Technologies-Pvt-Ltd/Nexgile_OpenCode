@@ -18,22 +18,21 @@ export function dayColumn(expr: string): string | null {
   } catch { return null }
 }
 
-/** What a type of a database holds, by its name. */
-export function kindOfType(type: string): ColumnKind | undefined {
-  const name = type.toLowerCase().trim()
-  if (/^(?:bool|bit$)/.test(name)) return 'boolean'
-  if (/^date$/.test(name)) return 'date'
-  if (/^(?:timestamp|datetime)/.test(name)) return 'moment'
-  if (/^time/.test(name)) return 'time'
-  if (/^(?:big|small|tiny|medium)?int|^(?:serial|long|short|byte)/.test(name) || /^(?:number|numeric|decimal)\(\d+(?:,\s*0)?\)$/.test(name)) return 'integer'
-  if (/^(?:num|dec|float|double|real|money)/.test(name)) return 'decimal'
-  if (/^(?:char|varchar|nvarchar|nchar|text|string|clob|enum)/.test(name)) return 'text'
-  if (/^uuid|^uniqueid/.test(name)) return 'uuid'
-  if (/^(?:json|variant|object|struct|map|super)/.test(name)) return 'json'
-  if (/^(?:array|list)/.test(name)) return 'list'
-  if (/^(?:binary|varbinary|bytea|blob|bytes)/.test(name)) return 'binary'
-  return undefined
-}
+const KINDS: ReadonlyArray<readonly [ColumnKind, RegExp]> = [
+  ['list', /^(?:array|list)\b|\[\]$/],
+  ['boolean', /^(?:bool|bit$)/],
+  ['date', /^date$/],
+  ['moment', /^(?:timestamp|datetime|smalldatetime)/],
+  ['time', /^time/],
+  ['integer', /^(?:u?(?:big|small|tiny|medium)?int(?:eger)?\d*|(?:big|small)?serial\d?|long|short|byte|byteint|year)\b|^(?:number|numeric|decimal)\(\d+(?:,\s*0)?\)$/],
+  ['decimal', /^(?:num|dec|float|double|real|(?:small)?money|bignum|bigdec|binary_(?:float|double))/],
+  ['text', /^(?:n?char|bpchar|n?varchar|(?:n|tiny|medium|long|ci)?text|string|n?clob|enum|set$|xml|sysname|name$)/],
+  ['uuid', /^uuid|^uniqueid/],
+  ['json', /^(?:json|variant|object|struct|map|super)/],
+  ['binary', /^(?:binary|varbinary|bytea|(?:tiny|medium|long)?blob|bytes)/],
+]
+/** What a type of a database holds, by its name in any system. Undefined: nobody knows this type here. */
+export const kindOfType = (type: string): ColumnKind | undefined => { const name = type.toLowerCase().trim(); return KINDS.find(([, is]) => is.test(name))?.[0] }
 
 /** The table of `select * from a.b.c`, with the quotes of any database. */
 export function wholeTable(query: string): Lies | null {

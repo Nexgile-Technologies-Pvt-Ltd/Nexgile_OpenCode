@@ -34,6 +34,7 @@ import { webGuides } from './build/guides'
 import { webServiceWorker } from './build/service-worker'
 import { webLegalDocuments } from './build/legal-documents'
 import { webSecurityTxtPlugin } from './build/security-txt'
+import { webInstallationVersions } from './build/installation-versions'
 
 const ROOT = resolve(__dirname, '../..')
 // FND-08: en.json is its own `locale-en-<hash>.js` chunk, so a code change does not invalidate it. WEB-12: the build
@@ -91,6 +92,8 @@ export default defineConfig(({ command, mode }): UserConfig => ({
     webGuides(),
     // OPS-05: /.well-known/security.txt (RFC 9116), SECURITY.md's address, renewed by every build
     webSecurityTxtPlugin(),
+    // CTL-10: /installation-versions.json, which an installation for one customer reads
+    webInstallationVersions(),
   ],
   // As modules, because a worker may load a part of itself later: the check of a package takes 4 MB of Cedar only when there is a policy (STU-6)
   worker: { format: 'es', plugins: () => [notices.workerPlugin()] },

@@ -46,7 +46,7 @@ describe('a column is gone', () => {
     expect(change).toEqual({
       effect: 'broken', code: 'gone', place: 'dbo.KNA1.LAND1', table: { schema: 'dbo', name: 'KNA1' }, column: 'LAND1', was: 'nvarchar(3)', is: null, isLikely: true,
       fits: [{ table: { schema: 'dbo', name: 'KNA1' }, column: 'COUNTRY', isAtSamePlace: true, isSameType: true }],
-      text: 'The column "LAND1" of the table "dbo.KNA1" is gone. It is probably called "COUNTRY" now.',
+      fact: 'The column "LAND1" of the table "dbo.KNA1" is gone.', text: 'The column "LAND1" of the table "dbo.KNA1" is gone. It is probably called "COUNTRY" now.',
     })
   })
   test('the new name has more room, and its sort is the same', () => {

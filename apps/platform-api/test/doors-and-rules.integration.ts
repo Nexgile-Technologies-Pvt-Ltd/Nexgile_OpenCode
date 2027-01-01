@@ -48,7 +48,7 @@ describe.each(Object.entries(PLATFORM_DOORS) as Array<[DoorId, () => Promise<Ope
       const rows = await recorded()
       const after = await knock(loosen)
       const what = `${RULES[rule].title}, ${DOORS[id].title}`
-      if (process.env.SHOW_KNOCKS) console.log('KNOCK', id, rule, way, JSON.stringify([before.through, refused.through, after.through, refused.says, before.through ? '' : before.says, after.through ? '' : after.says]))
+      if (process.env.SHOW_KNOCKS) console.log('KNOCK', id, rule, way, JSON.stringify([before.through, refused.through, after.through, refused.says, rows.filter((one) => !known.has(one.id)).map((one) => one.row), before.through ? '' : before.says, after.through ? '' : after.says]))
       expect([what, before.through, refused.through, after.through]).toEqual([what, true, false, true])
       expect(refused.says).toContain(field.says)
       // administrators read who was refused, and why; refusals from one address are written once in a while and not each time (docs/cloud/allowed-addresses.md)

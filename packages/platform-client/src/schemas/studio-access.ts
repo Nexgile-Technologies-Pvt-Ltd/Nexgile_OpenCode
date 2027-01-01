@@ -152,6 +152,13 @@ export const StudioGroup = z.strictObject({
   people: Count,
   /** Projects that name it. */
   projects: Count,
+  /** Business units of Studio that it is in. What is counted here and below goes with the group when it is deleted. */
+  units: Count,
+  /** Budgets that it has, own roles that it holds, sets of rules that hold for it, and chats that are shared with it at this moment. */
+  budgets: Count,
+  roles: Count,
+  ruleSets: Count,
+  chats: Count,
   createdAt: Timestamp,
 })
 export type StudioGroup = z.infer<typeof StudioGroup>

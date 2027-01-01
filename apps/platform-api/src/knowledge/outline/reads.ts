@@ -70,12 +70,13 @@ export async function forgetReader(tx: OrgTx, reader: KnowledgeReader): Promise<
 export async function forgetOutline(tx: OrgTx, fileId: string): Promise<void> {
   await tx.readFilesAs('platform', async () => {
     await tx.named('knowledge.outline.forget_chapters')`delete from knowledge_chapters where org_id = ${tx.orgId} and file_id = ${fileId}`
-    await tx.named('knowledge.outline.forget_reads')`delete from knowledge_reads where org_id = ${tx.orgId} and file_id = ${fileId}`
   })
   await tx.named('knowledge.outline.forget_named')`
     update spec_agent_chat_messages set knowledge_read = nullif((
       select coalesce(jsonb_agg(r), '[]'::jsonb) from jsonb_array_elements(knowledge_read) r where r ->> 'fileId' <> ${fileId}), '[]'::jsonb)
     where org_id = ${tx.orgId} and knowledge_read @> ${[{ fileId }] as unknown as Record<string, unknown>}::jsonb`
+  // after the answers: one that ends holds its own row, and then what it read goes
+  await tx.readFilesAs('platform', () => tx.named('knowledge.outline.forget_reads')`delete from knowledge_reads where org_id = ${tx.orgId} and file_id = ${fileId}`)
 }
 
 const quoted = (titles: readonly string[]) => titles.map((title) => `"${title}"`).join(', ')

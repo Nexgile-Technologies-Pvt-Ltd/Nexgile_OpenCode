@@ -6,7 +6,7 @@ import { listSessions, loadSession, sessionPersistenceQueue } from '@nexgile/sha
 import { SessionManager, createManagedSession } from '../SessionManager.ts'
 import type { ManagedSession } from './managed-session'
 import { thisProcess } from './process-mark'
-import { turnWasCutOff, UNFINISHED_TURN_NOTICE } from './unfinished-turn'
+import { turnNeverBegan, turnWasCutOff, UNFINISHED_TURN_NOTICE } from './unfinished-turn'
 
 /** No process has this id (Linux's largest is 4,194,304). */
 const GONE = 2 ** 30
@@ -100,6 +100,38 @@ describe('a turn cut off by a stop of the app or workspace', () => {
     await next.ensureMessagesLoaded(next.sessions.get('chat')!)
     expect(next.sessions.get('chat')!.messages.map(m => m.role)).toEqual(['user', 'tool', 'info', 'user'])
     expect(next.sessions.get('chat')!.messageQueue).toHaveLength(1)
+  })
+
+  it('says it too of a message whose turn did not begin any more, once, and the next turn still gives it to the agent', async () => {
+    const sm = new SessionManager()
+    const managed = open(sm, 'chat', { unheard: { ids: ['m3'], pid: GONE }, lastMessageRole: 'user' })
+    managed.messages.push({ id: 'm3', role: 'user', content: 'And the linter', timestamp: 3 } as never)
+    sm.persistSession(managed)
+    await sm.flushSession('chat')
+
+    const unread = new SessionManager()
+    unread.ingestWorkspaceSessions(workspace, listSessions(root))
+    expect(unread.chatsNow('ws').map(c => c.endedWith)).toEqual(['stop'])
+
+    const next = await restart('chat')
+    expect(next.managed.messages.slice(2).map(m => [m.role, m.content])).toEqual([['user', 'And the linter'], ['info', UNFINISHED_TURN_NOTICE]])
+    expect(next.managed.unheard?.ids).toEqual(['m3'])
+    expect(next.sm.chatsNow('ws').map(c => c.endedWith)).toEqual(['stop'])
+    await next.sm.flushSession('chat')
+    expect((await restart('chat')).managed.messages.filter(m => m.role === 'info')).toHaveLength(1)
+  })
+
+  it('a message that the agent has, or that this process gives it just now, or that waits, is none of those', () => {
+    const user = (id: string, isQueued = false) => ({ id, role: 'user', content: id, timestamp: 1, isQueued })
+    const chat = (extra: object) => ({ isProcessing: false, messages: [user('m1')], unheard: { ids: ['m1'], pid: GONE }, ...extra }) as never
+    expect(turnNeverBegan(chat({}))).toBe(true)
+    expect(turnNeverBegan(chat({ messages: [user('m1'), user('m2', true)] }))).toBe(true)
+    expect(turnNeverBegan(chat({ unheard: undefined }))).toBe(false)
+    expect(turnNeverBegan(chat({ unheard: { ids: ['m0'], pid: GONE } }))).toBe(false)
+    expect(turnNeverBegan(chat({ unheard: { ids: ['m1'], ...thisProcess() } }))).toBe(false)
+    expect(turnNeverBegan(chat({ isProcessing: true }))).toBe(false)
+    expect(turnNeverBegan(chat({ turnInFlight: { startedAt: 1, pid: GONE } }))).toBe(false)
+    expect(turnNeverBegan(chat({ messages: [user('m1'), { id: 'a1', role: 'assistant', content: 'Done', timestamp: 2 }] }))).toBe(false)
   })
 
   it('threads, which go on by themselves, and hidden sessions get no note', async () => {

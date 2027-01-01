@@ -6,10 +6,10 @@ import { useCallback, useId, useRef, useState } from 'react'
 import { written } from '@nexgile/agent-spec/signs'
 import type { ObjectOfTable } from '@nexgile/agent-ontology/from-table'
 import { Notice } from '../../pages/page-parts'
-import { formatList } from '../../format'
+import { browserTimeZone, formatList, timeZones, zoneName } from '../../format'
 import { useMapText } from '../../studio/ontology/map-text'
 import { LABEL } from '../../studio/ontology/parts'
-import { fieldsOf, INPUT, itemsOf, Labelled, textOf, withField, type Fields } from '../../studio/ontology/questions/form-parts'
+import { fieldsOf, INPUT, itemsOf, Labelled, TEXT_BUTTON, textOf, withField, WordsField, type Fields } from '../../studio/ontology/questions/form-parts'
 import { ColumnsForm, TableFields } from '../../studio/ontology/questions/TableFields'
 import { sourceOf, useSources, type SourceCalls, type TableName } from '../sources'
 import { Combo } from './Combo'
@@ -25,15 +25,25 @@ export const saidAbout = (content: Fields, proposed: Fields | null): ReadonlyMap
 
 /** The entry with this table. `said`: what somebody has said about columns stays where the table has such a column. */
 export function withTable(content: Fields, table: ObjectOfTable, proposed: Fields | null, said = saidAbout(content, proposed)): Record<string, unknown> {
-  const { fields, key, title, description, ...rest } = table.content
+  const { fields, key, title, description, questions, ...rest } = table.content
   const isOwn = (name: 'title' | 'description') => textOf(content[name]).trim() !== '' && content[name] !== proposed?.[name]
   const next = {
     ...content, ...rest,
     title: isOwn('title') ? content.title : (title ?? ''),
     fields: Object.fromEntries(Object.entries(fieldsOf(fields)).map(([name, field]) => [name, said.get(columnOf(name, field)) ?? field])),
+    questions: { ...fieldsOf(questions), ...fieldsOf(content.questions), connection: fieldsOf(questions).connection },
   }
   return withField(withField(next, 'description', isOwn('description') ? content.description : description), 'key', key)
 }
+
+/** A table of this source that can be asked. Who sees which of its rows is said at the source, so the entry says nothing about roles. */
+export const asked = (content: Fields, source: string): Record<string, unknown> => ({ ...content, questions: { rows: [], ...fieldsOf(content.questions), connection: source } })
+
+/** Its times need a clock: which day, and with it which month, something belongs to. */
+const hasTimes = (content: Fields): boolean => Object.values(fieldsOf(content.fields)).some((field) => fieldsOf(field).format === 'date-time')
+/** The clock of the person who writes is suggested. They see it, and can choose another one. */
+export const withClock = (content: Fields, clock: string | null): Fields =>
+  clock !== null && hasTimes(content) && content.questions !== undefined && textOf(fieldsOf(content.questions).time_zone) === '' ? { ...content, questions: { ...fieldsOf(content.questions), time_zone: clock } } : content
 
 /** Without a column, also where it was a part of the key. */
 export function withoutColumn(content: Fields, name: string): Record<string, unknown> {
@@ -106,7 +116,7 @@ export function ObjectFields({ content, source, onSource, keys, disabled, aboutC
   }
   const choose = (name: TableName) => void read(name, (table) => {
     said.current = new Map([...said.current, ...saidAbout(now.current, proposed.current)])
-    const next = withTable(now.current, table, proposed.current, said.current)
+    const next = { ...withClock(withTable(now.current, table, proposed.current, said.current), browserTimeZone()) }
     proposed.current = table.content
     setOut({})
     onChange(next)
@@ -125,7 +135,11 @@ export function ObjectFields({ content, source, onSource, keys, disabled, aboutC
     const one = offered.get(column)
     if (one) onChange({ ...content, fields: withColumn(fields, one.name, one.field) })
   }
-  const Columns = content.questions === undefined ? ColumnsForm : TableFields
+  const questions = fieldsOf(content.questions)
+  const clock = textOf(questions.time_zone)
+  // an entry that says which rows a role sees keeps that, and it can be changed here
+  const saysRoles = itemsOf(questions.rows).length > 0
+  const Columns = saysRoles ? TableFields : ColumnsForm
   return (
     <div className="flex min-w-0 flex-col gap-4" data-object-fields={Object.keys(fields).length}>
       <div className="grid min-w-0 gap-4 sm:grid-cols-2">
@@ -137,7 +151,7 @@ export function ObjectFields({ content, source, onSource, keys, disabled, aboutC
         <div className="flex min-w-0 flex-col gap-1" data-change-group="table">
           <label htmlFor={`${id}-table`} className={LABEL}>{t('studio.form.label.table')}</label>
           {known === null
-            ? <input id={`${id}-table`} type="text" dir="ltr" autoComplete="off" spellCheck={false} value={place} disabled={disabled} aria-describedby={`${id}-hint`} onChange={({ target }) => onChange(withField(content, 'table', target.value || undefined))} className={`${INPUT} font-mono text-label-sm`} data-write="table" />
+            ? <input id={`${id}-table`} type="text" dir="ltr" autoComplete="off" spellCheck={false} value={place} disabled={disabled} aria-describedby={`${id}-hint`} onChange={({ target }) => onChange(withField(source === '' ? content : asked(content, source), 'table', target.value || undefined))} className={`${INPUT} font-mono text-label-sm`} data-write="table" />
             : (
               <Combo
                 id={`${id}-table`} label={t('studio.form.label.table')} describedBy={`${id}-hint`} placeholder={t('companyMap.write.object.find', { source: known.name })} none={t('companyMap.write.object.none', { source: known.name })} value={written(place)} picked={place} disabled={disabled} find={find} keyOf={({ schema, name }) => `${schema}.${name}`}
@@ -172,6 +186,26 @@ export function ObjectFields({ content, source, onSource, keys, disabled, aboutC
             )}
             {table !== null && offered.size === 0 && <p className="text-label-sm text-secondary" data-all-columns="">{t('companyMap.write.object.allHere')}</p>}
           </Columns>
+          {content.questions === undefined ? source !== '' && (
+            <Notice tone="info">
+              <p data-not-asked="">{t('companyMap.write.object.notAsked')}</p>
+              <button type="button" disabled={disabled} onClick={() => onChange({ ...withClock(asked(content, source), browserTimeZone()) })} className={TEXT_BUTTON} data-let-ask="">{t('companyMap.write.object.letAsk')}</button>
+            </Notice>
+          ) : !saysRoles && (
+            <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+              <WordsField name="questions-also" label={t('studio.form.label.questions_also')} hint={t('companyMap.write.object.alsoHint')} value={itemsOf(questions.also)} disabled={disabled} onChange={(words) => onChange({ ...content, questions: withField(questions, 'also', words.length > 0 ? words : undefined) })} />
+              {(hasTimes(content) || clock !== '') && (
+                <Labelled label={t('studio.map.drafts.standing.clock')} hint={t('companyMap.write.object.clockHint')}>
+                  {(ids) => (
+                    <select {...ids} value={clock} disabled={disabled} onChange={({ target }) => onChange({ ...content, questions: withField(questions, 'time_zone', target.value || undefined) })} className={INPUT} data-object-clock="">
+                      <option value="">{t('studio.map.questions.form.choose')}</option>
+                      {timeZones(clock || 'UTC').map((zone) => <option key={zone} value={zone}>{zoneName(zone)}</option>)}
+                    </select>
+                  )}
+                </Labelled>
+              )}
+            </div>
+          )}
         </>
       )}
     </div>

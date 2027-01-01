@@ -2,13 +2,14 @@
  * One decision table (STU-9, docs/agents/decision-tables.md): the grid, what is said about it, "Try it", and the bar that saves it as a new
  * version of the project.
  */
-import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
+import { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, BetweenHorizontalStart, BetweenVerticalStart, ClipboardCheck, ClipboardPaste, Columns3Cog, Copy, FileDown, FileUp, FlaskConical, Plus, Redo2, Rows3, Tag, Trash2, Undo2, type LucideIcon } from 'lucide-react'
 import { STUDIO_PROJECT_LIMITS, type StudioProject } from '@nexgile/platform-client'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { hasOrder, type Fits } from '@nexgile/agent-spec/schema'
 import { addColumn, besideBasis, changeColumn, choiceOf, changeFits, changeWhole, clarified, goesByPlace, isOfNumbers, looked, partId, paste, readDraft, readSheet, removeColumn, renameRow, sheetOf, sidesOf, wholeIn, writeCondition, writeSheet, writeSheetHtml, type BothChanged, type KeptRow, type TableDraft, type Cases, type ColumnSaid, type Whole, type Writing } from '@nexgile/agent-spec/tables'
+import { fetchCode, isLoadFailure, lazyPart } from '@nexgile/ui/lazy-part'
 import { formatDateTime, formatList } from '../../format'
 import { copyTable } from '../../specs/components/copy-text'
 import { useScrollStop } from '../../specs/components/scroll-stop'
@@ -62,7 +63,7 @@ import { WaysPanel } from './WaysPanel'
 import { WholeDialog } from './WholeDialog'
 
 /** It comes when somebody asks for it: most people never do. */
-const TakeInDialog = lazy(() => import('./variants/TakeInDialog').then((all) => ({ default: all.TakeInDialog })))
+const TakeInDialog = lazyPart(() => import('./variants/TakeInDialog').then((all) => ({ default: all.TakeInDialog })))
 
 const LINE = 'flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-3 py-2 text-label-sm sm:px-4'
 const NONE_DECIDED: ReadonlySet<string> = new Set()
@@ -283,10 +284,15 @@ export function TableEditor({ project, version, file, files, rules = NO_RULES, b
     const { base, draft: shown } = store.getSnapshot()
     const { table: whole } = readDraft(base.rule, shown, { work: 0 })
     if (!whole) return setTold(t('studio.tables.dmn.told.mistakes'))
-    const { writeDmn } = await import('@nexgile/agent-spec/dmn')
-    const { text, formulas } = writeDmn({ ...base.rule, ...sidesOf(base.rule, shown), table: whole })
-    saveAs(new Blob([text], { type: 'application/xml' }), `${base.rule.id}.dmn`)
-    setTold(formulas.length === 0 ? t('studio.tables.dmn.told.saved') : t('studio.tables.dmn.told.formulas', { count: formulas.length }))
+    try {
+      const { writeDmn } = await fetchCode(() => import('@nexgile/agent-spec/dmn'))
+      const { text, formulas } = writeDmn({ ...base.rule, ...sidesOf(base.rule, shown), table: whole })
+      saveAs(new Blob([text], { type: 'application/xml' }), `${base.rule.id}.dmn`)
+      setTold(formulas.length === 0 ? t('studio.tables.dmn.told.saved') : t('studio.tables.dmn.told.formulas', { count: formulas.length }))
+    } catch (error) {
+      if (!isLoadFailure(error)) throw error
+      setTold(t('studio.tables.dmn.told.notSaved'))
+    }
   }
   /** Without Ctrl+V. The browser may ask the person first. */
   const pasteHere = async () => {
@@ -564,10 +570,10 @@ export function TableEditor({ project, version, file, files, rules = NO_RULES, b
         {!mayEdit && <p className={LINE} data-only-read="">{t('studio.tables.onlyRead')}</p>}
       </div>
       {stillKept.length > 0 && mayEdit && <KeptRows kept={stillKept} draft={entire} onSeen={() => { setKept([]); grid.current?.focus() }} onOut={() => { store.change(withoutKept(store.getSnapshot().draft, stillKept)); setKept([]); grid.current?.focus() }} />}
-      {!isChanged && table.kept.map((draftOfBefore) => (
+      {!isChanged && table.kept.map((draftOfBefore, nth) => (
         <div key={draftOfBefore.id} className={`${LINE} bg-fill-selected`} data-kept-draft={draftOfBefore.id}>
-          <p className="min-w-0 flex-1 basis-72 wrap-anywhere">{t('studio.tables.kept', { time: formatDateTime(new Date(draftOfBefore.at).toISOString()), version: draftOfBefore.base })}</p>
-          <div className="flex flex-wrap gap-2">
+          <p id={`${id}-kept-${nth}`} className="min-w-0 flex-1 basis-72 wrap-anywhere">{t('studio.tables.kept', { time: formatDateTime(new Date(draftOfBefore.at).toISOString()), version: draftOfBefore.base })}</p>
+          <div role="group" aria-labelledby={`${id}-kept-${nth}`} className="flex flex-wrap gap-2">
             <PrimaryButton onClick={() => { store.goOnWith(draftOfBefore); grid.current?.focus() }}>{t('studio.code.kept.goOn')}</PrimaryButton>
             <SecondaryButton onClick={() => { void store.throwAway(draftOfBefore); grid.current?.focus() }}>{t('studio.code.kept.throwAway')}</SecondaryButton>
           </div>
@@ -713,7 +719,7 @@ export function TableEditor({ project, version, file, files, rules = NO_RULES, b
         </aside>
       </div>
       {isChanged && mayEdit && (
-        <form ref={barRef} data-kept-bar="" onSubmit={(event: FormEvent) => { event.preventDefault(); void save() }} aria-label={t('studio.code.saveBar')} className="sticky bottom-0 z-[var(--z-sticky)] flex min-w-0 flex-wrap items-end gap-x-3 gap-y-2 border-t border-border bg-background px-3 py-2 sm:px-4" data-save-bar="">
+        <form ref={barRef} data-kept-bar="" onSubmit={(event: FormEvent) => { event.preventDefault(); void save() }} aria-label={t('studio.code.saveBar')} className="kept-bar sticky bottom-0 z-[var(--z-sticky)] flex min-w-0 flex-wrap items-end gap-x-3 gap-y-2 border-t border-border bg-background px-3 py-2 sm:px-4" data-save-bar="">
           <p role="status" className={`self-center font-medium ${isRefused && errors > 0 ? 'text-destructive' : ''}`} data-save-words="">{errors > 0 ? t('studio.tables.save.notRight', { count: errors }) : table.both.length > 0 ? t('studio.tables.save.decide', { count: table.both.length }) : variants ? t('studio.tables.variants.saveAgain') : state === 'approved' ? t('studio.tables.save.again') : t('studio.tables.save.changed')}</p>
           <div className="flex min-w-0 flex-1 basis-56 flex-col gap-1 min-[50rem]:flex-row min-[50rem]:items-center min-[50rem]:gap-2">
             <label htmlFor={`${id}-message`} className="shrink-0 text-secondary">{t('studio.code.message')}</label>

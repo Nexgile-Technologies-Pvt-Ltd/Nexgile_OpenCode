@@ -42,7 +42,7 @@ import { compareAgain, forgetCopies } from './copies/compare-job.ts'
 import { forgetOwnWords, readOwnWords } from './own-words.ts'
 import { STATE_COLUMNS, stateJson, type StateRow } from './states/read.ts'
 import { LABEL_COLUMNS, labelsJson, type LabelRow } from './labels/read.ts'
-import { lockKnowledge } from './lock.ts'
+import { lockKnowledge, lockKnowledgeOf } from './lock.ts'
 import { TRUST_COLUMNS, trustJson, type TrustRow } from './trust/read.ts'
 import { OWNER_COLUMNS, ownerJson, UNOWNED, type OwnerRow } from './owners/store.ts'
 import { VALIDITY_COLUMNS, validityJson, type ValidityRow } from './validity/store.ts'
@@ -371,7 +371,7 @@ export async function liveByName(tx: OrgTx, projectId: string | null, name: stri
     select id, kind, current_version as "currentVersion", document_id as "documentId", source_id as "sourceId" from knowledge_files
     where org_id = ${tx.orgId} and ${placeIs(tx, projectId)} and name in (${kept}, ${fromMac}) and status <> 'deleted'
     order by name = ${kept} desc
-    ${lock ? tx.fragment`for update` : tx.fragment``}`)
+    ${lock ? tx.fragment`for no key update` : tx.fragment``}`)
   return row ? { ...row, hidden: !(await mayRead(tx, row.id)) } : null
 }
 
@@ -559,7 +559,7 @@ export async function createNote(
   try {
     await objects.putServerPart(ref, 1, bytes, bytes.byteLength)
     await objects.finishServerUpload(
-      { ...ref, partCount: 1, sizeBytes: bytes.byteLength, sha256, fileName: input.name, contentType: 'text/markdown', createdBy: actor.userId, ownerRef: ownerRefOf(planned?.id ?? ref.objectId), ...readsAs(actor), lock: lockKnowledge },
+      { ...ref, partCount: 1, sizeBytes: bytes.byteLength, sha256, fileName: input.name, contentType: 'text/markdown', createdBy: actor.userId, ownerRef: ownerRefOf(planned?.id ?? ref.objectId), ...readsAs(actor), lock: lockKnowledgeOf(planned?.id) },
       async (tx, object) => {
         const room = await opts.inTree?.room(tx)
         const { name, folderId } = room ?? { name: input.name, folderId: input.folderId ?? null }
@@ -933,6 +933,8 @@ export async function keepNames(tx: OrgTx, files: ReadonlyArray<{ id: string; na
  * `knowledge.removal`, which looks where its words still stand and then removes the rows and the stored versions.
  */
 export async function deleteFile(tx: OrgTx, fileId: string, how: { required?: boolean } = {}): Promise<{ projectId: string | null; versions: number }> {
+  // who changes the tree holds it too, and goes from a folder to its files; whoever holds the file already took it before
+  await lockKnowledge(tx)
   const file = await requireFile(tx, fileId, { lock: true })
   // JSY-5: what a person took over from this file as a document's history rests on it
   const entries = how.required ? 0 : await provenBy(tx, [fileId])
@@ -950,11 +952,12 @@ export async function deleteFile(tx: OrgTx, fileId: string, how: { required?: bo
     await forgetPassages(tx, fileId)
     await replacedDue(tx, [fileId])
   } else {
+    // the sources before what is kept of their passages, as somebody takes them who accepts a suggestion that names one
+    await keepNames(tx, [{ id: fileId, name: file.name }])
     await forgetCopies(tx, fileId)
     await forgetTexts(tx, fileId)
   }
   await tx.named('knowledge.links.delete')`delete from knowledge_links where file_id = ${fileId} and org_id = ${tx.orgId}`
-  if (!how.required) await keepNames(tx, [{ id: fileId, name: file.name }])
   // KB-3: the note's document goes with it (soft: SPC-01's purge removes it, its comments and versions later)
   if (file.documentId) await tx.named('knowledge.documents.delete')`update spec_documents set deleted_at = now() where id = ${file.documentId} and org_id = ${tx.orgId} and deleted_at is null`
   const versions = await tx.named('knowledge.versions.count')<{ n: number }>`select count(*)::int as n from knowledge_versions where file_id = ${fileId} and org_id = ${tx.orgId}`
@@ -983,4 +986,4 @@ export async function retryFile(tx: OrgTx, fileId: string, now: number): Promise
   return fileJson(await requireFile(tx, fileId))
 }
 
-export { isKnowledgeContentType, lockKnowledge }
+export { isKnowledgeContentType, lockKnowledge, lockKnowledgeOf }

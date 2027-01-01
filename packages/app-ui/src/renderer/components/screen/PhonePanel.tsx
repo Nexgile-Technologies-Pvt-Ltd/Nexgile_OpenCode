@@ -143,7 +143,9 @@ function PhoneButtons({ phone, busy, act }: { phone: PhoneState; busy: boolean; 
   const button = (label: string, Icon: typeof Moon, action: PhoneAction, pressed?: boolean, missing?: string) => (
     <Button
       variant="secondary" size="sm" aria-disabled={busy || missing !== undefined || undefined} aria-pressed={pressed} title={missing} aria-description={missing}
-      onClick={() => { if (!busy && missing === undefined) act(action) }} className="aria-pressed:bg-accent-tint aria-pressed:text-accent"
+      onClick={() => { if (!busy && missing === undefined) act(action) }}
+      // grey is only what it does not have: while the phone does something, nothing flickers
+      className={cn('aria-pressed:bg-accent-tint aria-pressed:text-accent', missing !== undefined && 'cursor-not-allowed opacity-50')}
     >
       <Icon aria-hidden="true" />{label}
     </Button>

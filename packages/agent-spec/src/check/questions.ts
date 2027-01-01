@@ -1,7 +1,7 @@
 /** What the tables that agents are asked about say together: numbers without a table, words with two meanings, links by which nothing can be joined, examples that nobody can ask any more. */
 import { askableOf, checkQuestion, type Askable } from '../asked/index.ts'
 import { rightsOf } from '../meanings/index.ts'
-import { PACKAGE_PARTS, filePath, isObjectLink, sameWord, type BusinessObject, type ObjectField, type PackageNumber, type ProblemPath } from '../schema/index.ts'
+import { connectionsOfRead, PACKAGE_PARTS, filePath, isObjectLink, leadingPart, sameWord, sourceOfPart, type BusinessObject, type ObjectField, type PackageNumber, type ProblemPath, type Read } from '../schema/index.ts'
 import { HERE, type Add } from './finding.ts'
 import type { Known } from './known.ts'
 
@@ -69,6 +69,7 @@ export function checkQuestions(known: Known, add: Add): void {
   for (const read of Object.values(pkg.reads)) {
     if (!('question' in read.call)) continue
     const file = filePath('reads', read.id)
+    const sources = connectionsOfRead(read)
     const kind = pkg.connections?.connections[read.connection]?.kind
     if (read.call.given_tables && kind !== undefined && kind !== 'tables') {
       add({
@@ -87,14 +88,23 @@ export function checkQuestions(known: Known, add: Add): void {
           message: `Questions of the read "${read.id}" can be about "${id}", and agents are not asked about this object.`,
           fix: `Add "questions" to ${filePath('objects', id)}: the connection in which its table lies, and which rows each role sees. Or take "${id}" out ${HERE}.`,
         })
+      } else if (read.call.across !== undefined) {
+        if (!sources.includes(questions.connection)) {
+          add({
+            code: 'WRONG_CONNECTION', file, path: ['call', 'question', index],
+            message: `The read "${read.id}" asks ${sources.map((name) => `"${name}"`).join(', ')}, and the table of "${id}" lies in "${questions.connection}".`,
+            fix: `Add "${questions.connection}" to "across" ${HERE}, or take "${id}" out.`,
+          })
+        }
       } else if (questions.connection !== read.connection) {
         add({
           code: 'WRONG_CONNECTION', file, path: ['call', 'question', index],
           message: `The read "${read.id}" asks the connection "${read.connection}", and the table of "${id}" lies in "${questions.connection}". One question goes to one database.`,
-          fix: `Take "${id}" out ${HERE}, and write a read of its own for the tables in "${questions.connection}".`,
+          fix: `Take "${id}" out ${HERE}, and write a read of its own for the tables in "${questions.connection}". For one question over both, add "${questions.connection}" to "across".`,
         })
       }
     }
+    if (read.call.across !== undefined) checkSources(known, read, sources, add)
   }
 
   for (const link of Object.values(pkg.links).filter(isObjectLink)) {
@@ -111,6 +121,73 @@ export function checkQuestions(known: Known, add: Add): void {
         fix: `Add "join" to "agents_may" of "${fields[at]}" in ${filePath('objects', object)}, or write agents_may: never there when nobody may ask about both at once.`,
       })
       break
+    }
+  }
+}
+
+/** Whether the map has something in each source that a question over several of them may ask, and something that puts them together. */
+function checkSources(known: Known, { id, call, connection }: Read, sources: readonly string[], add: Add): void {
+  if (!('question' in call)) return
+  const { pkg } = known
+  const file = filePath('reads', id)
+  const own = <T>(all: Readonly<Record<string, T>>, name: string): T[] => (Object.hasOwn(all, name) ? [all[name]!] : [])
+  // what is not there, or cannot be read, is said elsewhere
+  if (call.question.some((object) => known.is('objects', object) !== 'there') || call.things?.some((thing) => known.is('things', thing) !== 'there')) return
+  /** What of the map lies in each source. Sources with the same number can be put together. */
+  const has = new Map(sources.map((name, at) => [name, { things: 0, group: at }]))
+  const together = (names: readonly string[]): void => {
+    const [first, ...others] = names.flatMap((name) => has.get(name) ?? [])
+    for (const other of others) for (const one of [...has.values()].filter(({ group }) => group === other.group)) one.group = first!.group
+  }
+  const sourceOf = (object: string): string[] => own(pkg.objects, object).flatMap(({ questions }) => questions?.connection ?? [])
+  for (const source of call.question.flatMap(sourceOf)) { const one = has.get(source); if (one) one.things++ }
+  const named = (call.things ?? []).flatMap((thing) => own(pkg.things, thing))
+  /** The sources of this read in which a thing lies. */
+  const lies = new Map(named.map((thing) => [thing.id, Object.entries(thing.in).map(([part, one]) => sourceOfPart(part, one)).filter((source) => has.has(source))]))
+  for (const [index, thing] of named.entries()) {
+    const leading = leadingPart(thing)
+    const source = Object.hasOwn(thing.in, leading) ? sourceOfPart(leading, thing.in[leading]!) : null
+    if (source !== null && !has.has(source)) {
+      add({
+        code: 'LEADING_PART_NOT_ASKED', file, path: ['call', 'things', index],
+        message: `Questions of the read "${id}" can be about "${thing.id}", and its leading part lies in "${source}", which this read does not ask.`,
+        fix: `Add "${source}" to "across" ${HERE}, or take "${thing.id}" out.`,
+      })
+    }
+    for (const one of lies.get(thing.id)!) has.get(one)!.things++
+    together(lies.get(thing.id)!)
+    for (const [part, one] of Object.entries(thing.in)) {
+      if (!has.has(sourceOfPart(part, one)) || known.is('objects', one.object) !== 'there' || pkg.objects[one.object]!.questions !== undefined) continue
+      add({
+        code: 'TABLE_NOT_ASKED', file, path: ['call', 'things', index],
+        message: `Questions of the read "${id}" can be about "${thing.id}", and agents are not asked about "${one.object}", which is its part in "${sourceOfPart(part, one)}".`,
+        fix: `Add "questions" to ${filePath('objects', one.object)}: the connection in which its table lies, and which rows each role sees. Or take "${thing.id}" out ${HERE}.`,
+      })
+    }
+  }
+  const objects = new Set([...call.question, ...named.flatMap((thing) => Object.values(thing.in).map(({ object }) => object))])
+  for (const link of Object.values(pkg.links)) {
+    const ends = [link.from, link.to].map(({ object, thing }) => (thing !== undefined ? lies.get(thing) ?? [] : objects.has(object!) ? sourceOf(object!) : []))
+    if (ends.every((end) => end.length > 0)) together(ends.flat())
+  }
+  const first = has.get(connection)!
+  for (const [at, name] of sources.entries()) {
+    const path = at === 0 ? ['connection'] : ['call', 'across', at - 1]
+    // a name that is not in connections.yaml is said elsewhere
+    if (known.connection(name) === undefined) continue
+    const { things, group } = has.get(name)!
+    if (things === 0) {
+      add({
+        code: 'SOURCE_NOT_NEEDED', file, path,
+        message: `The read "${id}" may ask "${name}", and nothing that its questions can be about lies there.`,
+        fix: at === 0 ? `Name another connection ${HERE}, or add an object of "${name}" to "question".` : `Take "${name}" out of "across" ${HERE}, or add an object that lies there to "question".`,
+      })
+    } else if (first.things > 0 && group !== first.group) {
+      add({
+        code: 'SOURCE_NOT_LINKED', file, path,
+        message: `The read "${id}" may ask "${connection}" and "${name}" in one question, and nothing in the map says how what lies in the one belongs to what lies in the other.`,
+        fix: `Add the thing that lies in both to "things" ${HERE}, such as the customer, or a link between them to the map. Or write a read of its own for "${name}".`,
+      })
     }
   }
 }

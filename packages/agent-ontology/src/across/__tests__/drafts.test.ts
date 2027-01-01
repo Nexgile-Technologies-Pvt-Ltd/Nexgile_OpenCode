@@ -4,7 +4,7 @@ import { type MapThing } from '@nexgile/agent-spec/schema'
 import { stringify } from 'yaml'
 import { addEntry, changeContent, EMPTY_MAP, mergeDrafts, removeEntry, type Actor, type BusinessMap, type EntryContent, type MapEntry } from '../../entry/index.ts'
 import type { EntryKind } from '../../kinds.ts'
-import { draftsAcross, sayNotDrafted, type AcrossDrafts, type DraftedSource } from '../drafts.ts'
+import { draftsAcross, sayNotDrafted, withoutSources, type AcrossDrafts, type DraftedSource } from '../drafts.ts'
 import { proposeThings, type Proposals } from '../propose.ts'
 import { crm, erp, inCrm, inErp, table } from './tables.ts'
 import { memorySource, type MemoryTable } from './worlds.ts'
@@ -222,3 +222,21 @@ function changedBy(entry: MapEntry, content: EntryContent): MapEntry {
   if (!next.ok) throw new Error(next.message)
   return next.entry
 }
+
+describe('a source that a person may not ask any more', () => {
+  const left = (...gone: string[]) => withoutSources(proposals, new Set(gone))
+  const partsOf = ({ things }: Pick<Proposals, 'things'>) => things.map(({ parts }) => parts.map(({ source }) => source))
+
+  test('goes with all that is known of it: a part, a column of a field, a link', () => {
+    expect([partsOf(proposals), proposals.links.length]).toEqual([[['CRM', 'Support', 'ERP']], 1])
+    expect(partsOf(left('Support'))).toEqual([['CRM', 'ERP']])
+    expect(left('Support').links).toEqual([])
+    expect(JSON.stringify(left('Support').things.map(({ parts, ...rest }) => rest))).not.toContain('Support')
+    expect(left()).toEqual({ ...proposals })
+  })
+
+  test('takes the thing along when it led it, or when only one part is left', () => {
+    expect(partsOf(left('CRM'))).toEqual([])
+    expect(partsOf(left('ERP', 'Support'))).toEqual([])
+  })
+})

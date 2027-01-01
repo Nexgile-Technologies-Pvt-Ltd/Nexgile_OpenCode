@@ -44,7 +44,10 @@ export const TWO_THINGS: MapTexts = new Map([...COMPANY, ['thing/customer', { ..
 /** The files of a package that has this map and nothing that uses it. */
 export function packageOf(map: MapTexts): PackageFiles {
   const files = new Map([...FILES].filter(([path]) => path === filePath('manifest') || path === filePath('connections')))
-  for (const { kind, id, content } of map.values()) { const path = filePath(PARTS[kind], id); files.set(path, bytesOfDraft(path, { ...AROUND, ...content })) }
+  for (const { kind, id, content } of map.values()) {
+    // no package has a match of two lists
+    if (kind === 'match') continue
+    const path = filePath(PARTS[kind], id); files.set(path, bytesOfDraft(path, { ...AROUND, ...content })) }
   return files
 }
 

@@ -13,7 +13,7 @@ const FILE: TableFile = {
   columns: MAP_ASK_ORG_COLUMNS.company_map_asked,
   page: (tx, after, limit) => tx.named('privacy.export_t_company_map_asked')<Record<string, unknown>>`
     select org_id, id, person_id, state, reasons, connection_id, model, rounds, usd::float8 as usd, created_at, ended_at from company_map_asked
-    where org_id = ${tx.orgId} and (${(after?.id as string | undefined) ?? null}::uuid is null or id > ${(after?.id as string | undefined) ?? null}::uuid) order by id limit ${limit}`,
+    where org_id = ${tx.orgId} and not measured and (${(after?.id as string | undefined) ?? null}::uuid is null or id > ${(after?.id as string | undefined) ?? null}::uuid) order by id limit ${limit}`,
 }
 
 async function orgPart(ctx: ExportPartContext): Promise<void> {
@@ -32,7 +32,7 @@ async function minePart(ctx: ExportPartContext): Promise<void> {
     for (let after: string | null = null; ; ) {
       const rows: Array<{ id: string }> = await ctx.db.withOrg(orgId, (tx) => tx.named('map_ask.export_mine')<{ id: string }>`
         select org_id, id, question, follows, state, reasons, plan, created_at from company_map_asked
-        where org_id = ${tx.orgId} and person_id = ${ctx.userId} and (${after}::uuid is null or id > ${after}::uuid) order by id limit ${PAGE}`, { name: 'map_ask.export_mine', userId: ctx.userId })
+        where org_id = ${tx.orgId} and person_id = ${ctx.userId} and not measured and (${after}::uuid is null or id > ${after}::uuid) order by id limit ${PAGE}`, { name: 'map_ask.export_mine', userId: ctx.userId })
       mine.push(...rows.map((row) => ({ ...row })))
       if (rows.length < PAGE) break
       after = rows.at(-1)!.id

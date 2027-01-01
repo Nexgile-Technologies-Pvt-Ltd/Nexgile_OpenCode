@@ -6,13 +6,16 @@
  * A part of a condition is true or not true. A column that is empty fits no comparison, except for "!=" and "not", also where a database would say
  * that it does not know.
  */
-import { FIRST_MONDAY, type DayPart } from '@nexgile/agent-spec/asked'
+import { FIRST_MONDAY, type CheckedKey, type DayPart } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
+import type { KeyReading } from '@nexgile/agent-spec/schema'
 import { columnOf, type Columns } from '@nexgile/agent-spec/meanings'
 import { columnOf as columnIn, type TableDescription } from '../from-sql/describe.ts'
 import { UNKNOWN_SORT, type ColumnSort } from '../from-sql/plain.ts'
 import { beginOf, dayAfter, shiftsOf, shiftsWithin, type Clocks } from './clock.ts'
 import { EVERY, type DaysLeft } from './days-left.ts'
+import { commonKeySql, type KeyEngine, keyIsOneOf } from './key-sql.ts'
+import { exactOf, written } from './exact.ts'
 import type { QuestionSql } from './sql.ts'
 
 /** Why nothing can be written, in a sentence for the owner of the entry. */
@@ -37,8 +40,34 @@ export interface Asking {
   person?: { id: string; email: string | null }
   /** So many lines an answer has at the most when the question names no number of them. */
   most?: number
+  /** Only rows that belong to one of these keys, which another source has given. More rows than that change nothing: whoever asks puts the two together again. */
+  among?: Among
+  /** Only some of the lines, for a source that gives no more of them at once. */
+  portion?: Portion
   /** The days of a column that the whole query lets through. A row of another day is never in the answer, so nobody works out its time by another clock. */
   daysOf?(path: string): DaysLeft
+}
+
+export interface Among {
+  /** What the texts are written for. */
+  engine: KeyEngine
+  /** The columns in which the keys are looked for, such as `t1.kunnr`. Several only with a rule. */
+  columns: readonly string[]
+  /** How they become the common key. Null: the column is compared as it is. */
+  rule: KeyReading | null
+  /** Each once. */
+  keys: readonly string[]
+}
+
+/**
+ * A portion of the lines of a part. They come in the order of everything that tells them apart, and the next portion begins behind a line and not behind a number of lines: what is added to the
+ * source in between moves nobody into another portion.
+ */
+export interface Portion {
+  /** So many. One more is asked for, so that somebody notices that there are others. */
+  lines: number
+  /** What `mark` of the query before gave for its last line. */
+  behind?: ReadonlyArray<string | null>
 }
 
 /** The parts of a day as the trees of a question name them. */
@@ -105,6 +134,28 @@ export class RowsWriter {
   between(name: string, first: string, last: string): string {
     const column = this.column(name)
     return `${this.withDay(column, '>=', first)} and ${this.withDay(column, '<=', last)}`
+  }
+
+  /**
+   * The rows whose key is one of these, and no other one: somebody who asks for the rest of the keys later gets no row a second time. Where the database takes "ac100" and "AC100" as one, a first
+   * condition helps its index, and a second one looks at the letters.
+   */
+  among({ engine, columns, rule, keys }: Among): string {
+    if (keys.length === 0) return NEVER
+    const own = columns.map((path) => this.column(path))
+    const put = (value: string): string => this.place(value)
+    if (rule !== null) return keyIsOneOf(engine, commonKeySql(engine, own.map(({ id, name, sort }) => ({ field: id.slice(id.indexOf('.') + 1), name, sort })), rule, put), keys, put)
+    const [column, ...others] = own
+    if (column === undefined || others.length > 0) throw new Error('Several columns are one key only with a rule.')
+    const { field, name, sort } = column
+    if (field.type === 'integer' || (field.type === 'string' && field.format === 'decimal')) return `${name} in (${keys.map((value) => this.worked({ kind: 'literal', type: 'decimal', value, from: 0, to: 0 }).sql).join(', ')})`
+    if (field.type === 'string' && (field.format === 'date' || field.format === 'date-time')) return `(${keys.map((value) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(Date.parse(value))) throw new Error('A key of a column of days is a day.')
+      return this.withDay(column, '==', this.realDay(value))
+    }).join(' or ')})`
+    const text = this.sql.text(name, sort)
+    const first = keyIsOneOf(engine, text, keys, put)
+    return this.sql.exactly ? `${first} and ${keyIsOneOf(engine, this.sql.exactly(text), keys, put)}` : first
   }
 
   /** `wanted`: whether it has to be true, or not true. "not (a and b)" becomes "not a or not b", so that each part says for itself what an empty column means. */
@@ -297,6 +348,24 @@ export class RowsWriter {
     return field.type === 'string' && field.format !== 'date' && field.format !== 'date-time' && field.format !== 'decimal'
   }
 
+  /** What stands in a column, for a program that goes on with it: each text as it is, and each sign of it counts. */
+  asItIs(name: string): string {
+    if (!this.isText(name)) return this.shown(name)
+    const { name: own, sort } = this.column(name)
+    const text = this.sql.text(own, sort)
+    return this.sql.exactly?.(text) ?? text
+  }
+
+  /** A value of a key as the database gave it, to be compared with the same key. */
+  valueOf(key: CheckedKey, cell: string): string {
+    if (key.kind === 'field' && this.isText(key.field)) return this.place(cell)
+    // some write a half as ".5"
+    const number = exactOf(cell)
+    if (!number) throw new NotWritten('The database gave no number where one was asked for.')
+    const digits = written(number, 38)
+    return digits.startsWith('-') ? `(${digits})` : digits
+  }
+
   /** What stands in a column, for a line of an answer. An empty text is nothing. */
   shown(name: string): string {
     const column = this.column(name)
@@ -354,6 +423,8 @@ export class RowsWriter {
         return { is: 'number', sql: this.sql.number(name, sort), isFixed: false }
       }
       case 'call': {
+        // of a question over several sources: how many rows stand behind a line in which this source has none
+        if (expr.name === 'value_or') return { is: 'number', sql: `coalesce(${this.worked(expr.args[0]!).sql}, ${this.worked(expr.args[1]!).sql})`, isFixed: false }
         if (Object.hasOwn(PARTS, expr.name)) return { is: 'number', sql: this.part(this.nameOf(expr.args[0]!), PARTS[expr.name]!), isFixed: false }
         if (expr.name !== 'days_between') throw new NotWritten(`"${expr.name}" gives no number in a database.`)
         const [from, to] = expr.args.map((arg) => this.side(arg))
@@ -398,7 +469,7 @@ export class RowsWriter {
       throw new NotWritten(`${this.saidOf(column.name)} holds several values in one row.`)
     }
     if (expr.kind === 'call' && expr.name === 'today') return { is: 'day', day: this.realDay(this.asking.today) }
-    if (expr.kind === 'minus' || expr.kind === 'math' || (expr.kind === 'call' && (expr.name === 'days_between' || Object.hasOwn(PARTS, expr.name)))) return this.worked(expr)
+    if (expr.kind === 'minus' || expr.kind === 'math' || (expr.kind === 'call' && (expr.name === 'days_between' || expr.name === 'value_or' || Object.hasOwn(PARTS, expr.name)))) return this.worked(expr)
     return { is: 'flag', expr }
   }
 

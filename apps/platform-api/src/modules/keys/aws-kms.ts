@@ -125,11 +125,16 @@ export class AwsKmsKey implements KeyProvider {
 }
 
 /** A KMS client of `region` with the time limits and retry above. */
-export function awsKmsClient(region: string, options: Pick<AwsKmsOptions, 'endpoint' | 'timeoutMs'>): KMSClient {
+export function awsKmsClient(
+  region: string,
+  // CTL-9: a sign-in to a customer's account instead of the service's own
+  options: Pick<AwsKmsOptions, 'endpoint' | 'timeoutMs'> & { credentials?: { accessKeyId: string; secretAccessKey: string; sessionToken: string } },
+): KMSClient {
   const timeout = options.timeoutMs ?? KMS_CALL_TIMEOUT_MS
   return new KMSClient({
     region,
     ...(options.endpoint ? { endpoint: options.endpoint } : {}),
+    ...(options.credentials && { credentials: options.credentials }),
     maxAttempts: KMS_ATTEMPTS,
     retryMode: 'standard',
     requestHandler: { requestTimeout: timeout, connectionTimeout: Math.min(timeout, 3_000) },

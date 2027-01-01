@@ -32,6 +32,7 @@ import { ACCESS_FLAG, accessProblem, nameOfWho, ROLE } from './access-words'
 import { Find, forgetGroupWords, GroupDialog, useParts } from './AccessPage'
 import { afterSent, Avatar, because, NextWhy, Refused } from './parts'
 import { WhoPicker } from './WhoPicker'
+import { useWordsInAddress } from '../find-in-address'
 
 const REFRESH_MS = 15_000
 const peopleOf = ({ people }: StudioGroupDetail): StudioGroupPerson[] => people
@@ -64,7 +65,7 @@ function OpenGroup({ groupId, client }: { groupId: string; client: StudioClient 
   const heading = usePageHeadingFocus()
   useShellTitle('studio.access.groups.title')
   const params = { orgId: org.orgId, groupId }
-  const [q, setQ] = useState('')
+  const [q, setQ] = useWordsInAddress('person')
   const ask = useCallback((query: { q: string; offset: number }) => client.call('studio.groups.get', { params: { orgId: org.orgId, groupId }, query }), [client, org.orgId, groupId])
   const { value, error, reading, again, more } = useParts(ask, peopleOf, q)
   const [dialog, setDialog] = useState<'change' | 'delete' | null>(null)

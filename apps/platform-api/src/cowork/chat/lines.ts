@@ -23,7 +23,7 @@ async function programsWithLine(env: ChatEnv): Promise<Array<{ orgId: string; pr
     'cowork_chat.due',
     (tx) => tx.named('cowork_chat.lines')<{ orgId: string; programId: string }>`
       select p.org_id as "orgId", p.id as "programId" from cowork_chat_programs p join organizations o on o.id = p.org_id
-      where p.settings->>'way' = 'line' and o.deleted_at is null and o.suspended_at is null and p.credential_encrypted is not null order by p.created_at limit ${MOST}`,
+      where p.settings->>'way' = 'line' and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null and p.credential_encrypted is not null order by p.created_at limit ${MOST}`,
     { name: 'cowork_chat.lines' },
   )
   return all.filter(({ orgId }) => env.enabled(orgId))

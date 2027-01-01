@@ -13,6 +13,7 @@ import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { type Connection, type Draft, keyOf, LEVELS_AS_USUAL, type LevelsOfRole, moved, type OneLevel, REASONS, type Role, withModel, withValue } from '../draft.ts'
 import { type LevelName, levelsAskForTests, together, withLevel, withLevels } from '../levels.ts'
 import { namesIn, numberIn, problemText, secondsIn } from '../words.ts'
+import { useFound } from '../../work/useFound.tsx'
 import { NewModel } from './ModelDialog.tsx'
 import { NumberField } from './Values.tsx'
 
@@ -242,6 +243,7 @@ function More({ role, draft, known, change, choose, main }: { role: Role; draft:
   const { hard, decides, mayFall = LEVELS_AS_USUAL.mayFall, notFor = [] } = draft.values.levels!
   const [first] = draft.models
   const agents = [...new Set([...notFor, ...role.agentIds])].toSorted()
+  const { found, field } = useFound(agents, { textsOf: (agent) => [agent] })
   return (
     <details className="text-label">
       <summary className="cursor-pointer font-medium pointer-coarse:py-2">{t('models.levels.more')}</summary>
@@ -263,8 +265,10 @@ function More({ role, draft, known, change, choose, main }: { role: Role; draft:
         {agents.length > 0 && (
           <fieldset>
             <legend className="font-medium">{t('models.levels.notFor.label', { model: main })}</legend>
+            {field && <div className="my-1">{field}</div>}
+            {found.length === 0 && <p>{t('shell.list.found', { count: 0 })}</p>}
             <div className="max-h-60 overflow-y-auto">
-              {agents.map((agent) => (
+              {found.map((agent) => (
                 <label key={agent} className="flex min-h-8 items-center gap-2 pointer-coarse:min-h-11">
                   <input
                     type="checkbox"

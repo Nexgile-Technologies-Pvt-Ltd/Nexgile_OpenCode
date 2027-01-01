@@ -27,6 +27,7 @@ import { generateWorkItems } from './generate.ts'
 import { lockCircles } from '../project-requests/links.ts'
 import { liveTasks, planItemsOf, specTasksOf, syncDependencies, underSpecLock, writeTasksDocument, type WorkItemsEnv } from './live.ts'
 import { RECONCILE_JOB } from './queue.ts'
+import { lockItems } from './records.ts'
 import { applyFromTasks, claimLines, setTaskRef } from './service.ts'
 import { planSync, wantsLine } from './tasks-doc.ts'
 
@@ -89,6 +90,7 @@ async function syncOf(env: WorkItemsEnv, orgId: string, specId: string, begins: 
     if (plan.changes.size || plan.refs.size || pending.size || plan.dependencies.size) {
       await env.db.withOrg(orgId, async (tx) => {
         if (plan.dependencies.size) await lockCircles(tx, spec.projectId)
+        await lockItems(tx, [...plan.changes.keys(), ...plan.refs.keys(), ...pending])
         for (const [id, change] of plan.changes) await applyFromTasks(tx, env.work, id, change)
         for (const [id, ref] of plan.refs) await setTaskRef(tx, id, ref, { clearPending: pending.has(id) })
         for (const id of pending) {
@@ -107,6 +109,7 @@ async function syncOf(env: WorkItemsEnv, orgId: string, specId: string, begins: 
     const result = await writeTasksDocument(env, orgId, spec.documentId, plan.docOps)
     const byKey = new Map(items.map((i) => [i.key, i]))
     await env.db.withOrg(orgId, async (tx) => {
+      await lockItems(tx, plan.docOps.flatMap((op) => (op.kind === 'insert' ? [op.itemId] : op.kind === 'mark' ? (byKey.get(op.key)?.id ?? []) : [])))
       for (const op of plan.docOps) {
         if (op.kind === 'insert') {
           const taskId = result.inserted.get(op.itemId)

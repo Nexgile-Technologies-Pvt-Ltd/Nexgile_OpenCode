@@ -94,6 +94,7 @@ export const MAP_BOUNDARIES: readonly string[] = [
   '/apps/web/src/company-map/MapPage.tsx',
   '/apps/web/src/dev/MapPage.tsx',
   '/apps/web/src/company-map/ask/AskedInChat.tsx',
+  '/apps/web/src/company-map/versions/WorkedOutWith.tsx',
 ]
 /**
  * The settings of an organisation and the account, which the route table loads with their strings (`withSettingsStrings`). The pages of
@@ -110,6 +111,7 @@ export const SETTINGS_BOUNDARIES: readonly string[] = [
   '/apps/web/src/privacy/OrgDataPage.tsx',
   '/apps/web/src/settings/pages/MembersPage.tsx',
   '/apps/web/src/settings/pages/GuestsPage.tsx',
+  '/apps/web/src/groups/GroupsPage.tsx',
   '/apps/web/src/roles/RolesPage.tsx',
   '/apps/web/src/settings/pages/WorkspacesPage.tsx',
   '/apps/web/src/settings/pages/MachinesPage.tsx',
@@ -136,6 +138,7 @@ export const SETTINGS_BOUNDARIES: readonly string[] = [
   '/apps/web/src/rule-sets/RuleSetsPage.tsx',
   '/apps/web/src/rule-sets/WorkspaceRules.tsx',
   '/apps/web/src/settings/pages/MessageRulesPage.tsx',
+  '/apps/web/src/settings/pages/PluginsPage.tsx',
 ]
 /** The keys of the web app: where an area names one, the app's chunk leaves it out unless a module of the app names it too. */
 const AREA_PREFIXES = ['companyMap.', 'specs.', 'studio.', 'web.']

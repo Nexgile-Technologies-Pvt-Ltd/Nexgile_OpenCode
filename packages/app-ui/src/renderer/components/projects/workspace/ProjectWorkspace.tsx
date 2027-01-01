@@ -69,7 +69,7 @@ import { useAppShellContext } from '@/context/AppShellContext'
 import { useHostCapabilities } from '@/host'
 import { opensInBrowserPanel } from '@/lib/link-destination'
 import { showChatNotStarted } from '@/lib/chat-not-started'
-import { navigate, routes } from '@/lib/navigate'
+import { navigate, navigateFromHere, routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
 import { CHAT_LAYOUT } from '@/config/layout'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
@@ -177,7 +177,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
   const closeBrowser = useCallback(() => {
     toggleBrowserDock({ sessionId: browserDockId, open: false })
   }, [toggleBrowserDock, browserDockId])
-  const projectActions = useProjectActions(workspaceId, { onDeleted: () => navigate(routes.view.projects()) })
+  const projectActions = useProjectActions(workspaceId, { onDeleted: (_, goFromHere) => goFromHere(routes.view.projects()) })
   const pane = panes[slug]
   const panel = panels[slug]
   const archived = isProjectArchived(project)
@@ -369,9 +369,10 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
   const waiting = state ? state.threads.filter(th => isWaiting(th, state.threads) && !isSnoozed(th)).length : 0
 
   const newChat = useCallback(async () => {
+    const goFromHere = navigateFromHere()
     try {
       const session = await onCreateSession(workspaceId, { projectId: project.config.id })
-      if (session?.id) navigate(routes.view.allSessions(session.id))
+      if (session?.id) goFromHere(routes.view.allSessions(session.id))
     } catch (err) {
       showChatNotStarted(t, err)
     }

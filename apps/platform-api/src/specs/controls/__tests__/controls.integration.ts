@@ -22,9 +22,10 @@ import {
   ReleaseContents,
   type ControlState,
 } from '@nexgile/platform-client'
+import { answeredOrWaiting } from '../../../../test/helpers/at-once.ts'
 import { auditRows } from '../../../../test/helpers/audit-rows.ts'
 import { addKnowledgeFile } from '../../../../test/helpers/knowledge-file.ts'
-import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
+import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../../flags/store.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import { WebSocketRouteRegistry } from '../../../server.ts'
@@ -688,6 +689,24 @@ describe('a list of the organisation', () => {
 
     expect((await w.call(P.orgAdmin, 'DELETE', `${org()}/control-lists/${at.listId}`)).status).toBe(204)
     expect([await left(stays), (await w.call(P.editor, 'GET', usedBy(at, stays).path)).status]).toEqual([{ answers: 0, links: 0, proofs: 0, states: 0, follows: 0 }, 404])
+  })
+
+  test('goes from a project while somebody writes in a page with a requirement of it: neither waits for the other', async () => {
+    const projectId = await aProject()
+    const { at, ids } = await orgList([projectId])
+    const used = usedBy(at, projectId)
+    const linkId = await link(used, ids[0]!, await aSpec(projectId), '1.1')
+    expect((await answer(used, ids[2]!, { revision: 0, state: 'not_a_demand', reason: 'We hold no cards.' })).status).toBe(200)
+    let gone: Promise<Answer> | undefined
+    await w.t.admin.begin(async (theirs) => {
+      await theirs`update demand_requirements set anchor = anchor where id = ${linkId}`
+      gone = w.call(P.admin, 'DELETE', `${base(projectId)}/control-lists/${at.listId}`)
+      expect(await answeredOrWaiting(w, gone)).toBe('waiting')
+      await theirs`set local lock_timeout = '2s'`
+      await theirs`update demand_answers set reason = reason where project_id = ${projectId}`
+    })
+    expect((await gone!).status).toBe(204)
+    expect(await w.t.admin`select 1 from demand_requirements where project_id = ${projectId} union all select 1 from demand_answers where project_id = ${projectId}`).toHaveLength(0)
   })
 
   test('at most 50 lists for a project and 100 projects for a list', async () => {

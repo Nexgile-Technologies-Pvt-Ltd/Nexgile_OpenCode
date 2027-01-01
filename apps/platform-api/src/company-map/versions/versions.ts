@@ -20,14 +20,15 @@ import { changedIn, differences, versionAt, versionRows, type ChangedIn, type Di
 
 const madeBy = (decision: string): CompanyMapVersion['made'] => (COMPANY_MAP_VERSION_MADE as readonly string[]).includes(decision) ? decision as CompanyMapVersion['made'] : 'approve'
 
-const textsOf = async (tx: OrgTx, open: OpenSources, version: number, keys: readonly CompanyMapKey[]): Promise<Map<string, TextRow & { shown: EntryContent }>> => {
+/** The texts of a version with these names, as this person may see them, by their names. */
+export const textsOf = async (tx: OrgTx, open: OpenSources, version: number, keys: readonly CompanyMapKey[]): Promise<Map<string, TextRow & { shown: EntryContent }>> => {
   const rows = version === 0 ? [] : await readTexts(tx, open, { keys, version })
   const cut = await withoutClosedParts(tx, open, 'texts', rows)
   return new Map(rows.map((row, index) => [nameOf({ kind: row.kind, id: row.content.id }), { ...row, shown: cut[index]!.content }]))
 }
 
 /** The things of which this person sees no difference between two versions: it is in a part that is not for them. Everything else is seen whole, or not at all. */
-async function sameForThem(tx: OrgTx, open: OpenSources, from: number, to: number, ids: readonly string[]): Promise<string[]> {
+export async function sameForThem(tx: OrgTx, open: OpenSources, from: number, to: number, ids: readonly string[]): Promise<string[]> {
   if (open.all || ids.length === 0) return []
   const keys = ids.map((id) => ({ kind: 'thing' as const, id }))
   const [before, after] = [await textsOf(tx, open, from, keys), await textsOf(tx, open, to, keys)]

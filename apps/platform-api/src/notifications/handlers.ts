@@ -9,6 +9,7 @@ import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
+import { isClosed } from '../modules/installation/gate.ts'
 import { unsuppressIn } from './email/suppressions.ts'
 import { checkPreferenceItems, decodeListCursor, encodeListCursor, Inbox, itemJson } from './inbox.ts'
 import type { PreferenceRow } from './preferences.ts'
@@ -52,7 +53,7 @@ export function notificationHandlers(deps: AppDeps): {
   'me.notifications.stream': HandlerDef<Routes['me.notifications.stream']>
 } {
   const inbox = new Inbox(deps.db, deps.push.queue)
-  const preferencesJson = async (userId: string) => ({ items: (await inbox.preferences(userId)).map(prefJson), fixed: await inbox.fixed(userId) })
+  const preferencesJson = async (userId: string) => ({ items: (await inbox.preferences(userId)).map(prefJson), fixed: await inbox.fixed(userId), ...(isClosed('mail') && { emailIsOff: true as const }) })
   const now = () => new Date(deps.now())
   /** CTL-4: the inbox is the person's, and shows nothing of an organisation that they cannot reach from where they are. */
   const hidden = (ctx: Pick<RequestContext, 'principal'>) => deps.addressLists.outsideOf(ctx.principal)

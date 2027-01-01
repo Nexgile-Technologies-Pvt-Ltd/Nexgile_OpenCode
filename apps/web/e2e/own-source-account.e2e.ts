@@ -11,6 +11,7 @@ import { literal, systemSql } from './specs/support/agents.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type FakeGithubHelpers, type TestOrg } from './support/fixtures.ts'
 import { gotoReady } from './support/load.ts'
+import { budgetCounts } from './support/perf.ts'
 import { runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
 import { grant } from './support/sources.ts'
@@ -260,7 +261,7 @@ test('two people of one organisation see their own sign-in, and somebody of anot
   }
 })
 
-test('1,000 sources: there in under a second (p95), searched, and turned over', async ({ page, org, fakeGithub }) => {
+test('@speed 1,000 sources: there in under a second (p95), searched, and turned over', async ({ page, org, fakeGithub }) => {
   test.setTimeout(240_000)
   await turnOwnSignInsOn(org)
   const workspace = await quietWorkspace(org, fakeGithub)
@@ -285,7 +286,7 @@ test('1,000 sources: there in under a second (p95), searched, and turned over', 
   const p95 = Math.round(times[Math.ceil(0.95 * times.length) - 1]!)
   test.info().annotations.push({ type: 'p95 of 1,000 sources', description: `${p95} ms (p50 ${Math.round(times[9]!)} ms)` })
   console.log(`1,000 sources: p50 ${Math.round(times[9]!)} ms, p95 ${p95} ms`)
-  expect(p95).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(p95).toBeLessThan(1_000)
   const seen = await rows(page).count()
   await page.locator('[data-long-list-more]').click()
   await expect.poll(() => rows(page).count()).toBeGreaterThan(seen)

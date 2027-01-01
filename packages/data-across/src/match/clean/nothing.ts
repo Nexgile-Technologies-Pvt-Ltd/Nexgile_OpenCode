@@ -28,8 +28,8 @@ export function cleanDay(text: string): string | null {
   return found
 }
 
-/** The number of a company for its taxes, or another one that somebody gave it: letters and digits, without the letters of its country in front. */
+/** The number of a company for its taxes, or another one that somebody gave it: letters and digits, without the letters of its country and without zeros in front. `C-004971` and `c4971` are one. */
 export function cleanNumber(text: string): string | null {
-  const said = even(text).replace(/[^\p{L}\p{N}]+/gu, '').replace(/^[a-z]{2}(?=\d{5})/u, '')
+  const said = even(text).replace(/[^\p{L}\p{N}]+/gu, '').replace(/^[a-z]{2}(?=\d{5})/u, '').replace(/^([a-z]*)0+(?=\d)/u, '$1')
   return said.length < 4 || !/\d/.test(said) || /^(.)\1+$/u.test(said) || '1234567890'.startsWith(said) ? null : said
 }

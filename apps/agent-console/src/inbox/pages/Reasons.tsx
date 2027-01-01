@@ -1,4 +1,5 @@
 /** Why a person is asked for a yes, what was read before, and whether it can be undone: on the page of the approval and in a conversation. */
+import { useId } from 'react'
 import { checkIn } from '@nexgile/agent-spec/content'
 import { replacedText } from '../../runs/replaced.ts'
 import type { Times } from '../../runs/times.ts'
@@ -102,16 +103,17 @@ function OnBench({ view: { seenOnBench } }: { view: Approval }) {
 
 function Seen({ seen, before, view, times, now }: { seen: SeenData; before: Before[]; view: Approval; times: Times; now: Now | undefined }) {
   const { t } = useTexts()
+  const captionId = useId()
   const { source, at, forPerson, values, question } = seen
   const isCode = source.kind === 'code'
   const name = isCode ? t('inbox.data.code') : source.kind === 'unknown' ? t('inbox.data.unknown') : toolName(view.names, source.kind, source.id)
   const note = [at && !isCode && t('inbox.data.at', { at: times.moment(at) }), forPerson && t('inbox.data.for', { person: visible(forPerson) }), values === 'shown' && t('inbox.fromOutside')].filter(Boolean).join(' · ')
   return (
-    <OutsideBox source={name} note={note}>
+    <OutsideBox source={name} note={note} captionId={captionId}>
       <NowOfOne now={now} receipt={seen.receipt} fields={seen.fields} times={times} />
       {values === 'shown' && !isCode && question !== null && question !== undefined && (
         <details className="mb-2">
-          <summary className="min-h-6 cursor-pointer text-secondary pointer-coarse:min-h-11">{t('inbox.data.question')}</summary>
+          <summary aria-describedby={captionId} className="min-h-6 cursor-pointer text-secondary pointer-coarse:min-h-11">{t('inbox.data.question')}</summary>
           <Values value={question} fields={seen.questionFields} times={times} />
         </details>
       )}

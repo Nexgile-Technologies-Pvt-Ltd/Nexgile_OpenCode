@@ -64,7 +64,7 @@ import {
 import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, SELECT, TEXTAREA, ThemeStatusBadge } from './parts'
 import { ALARMS_REFRESH_MS } from './alarm-model'
 import { CaseStateBadge } from './theme-case'
-import { featureOptions, ThemeFieldsLine, useThemeChoices, type ThemeChoices } from './theme-fields'
+import { featureOptions, ThemeChoicesNotRead, ThemeFieldsLine, useThemeChoices, type ThemeChoices } from './theme-fields'
 
 type T = (key: string, values?: Record<string, unknown>) => string
 
@@ -133,7 +133,7 @@ export function ThemesView({ orgSlug, projectKey, themes, status, sort = 'number
         <option value="">{t('specs.feedback.filters.any')}</option>
         <option value="me">{t('specs.feedback.themes.filter.me')}</option>
         {(choices?.people ?? []).map((p) => <option key={p.userId} value={p.userId}>{p.displayName || t('specs.feedback.themes.field.unnamedMember')}</option>)}
-        {!assigneeKnown && f.assignee && <option value={f.assignee}>{t('specs.feedback.themes.field.formerMember')}</option>}
+        {!assigneeKnown && f.assignee && <option value={f.assignee}>{t(choices?.unread?.people ? 'specs.views.filters.unread' : 'specs.feedback.themes.field.formerMember')}</option>}
         <option value="none">{t('specs.feedback.themes.field.unassigned')}</option>
       </LabelledSelect>
       <LabelledSelect id={`${id}-label`} label={t('specs.feedback.themes.field.label')} value={f.label ?? ''} onChange={(event) => set({ label: event.target.value || null })} data-filter="theme-label">
@@ -161,6 +161,7 @@ export function ThemesView({ orgSlug, projectKey, themes, status, sort = 'number
       >
         <FeedbackNav orgSlug={orgSlug} projectKey={projectKey} current="themes" />
       </FilterFold>
+      <ThemeChoicesNotRead choices={choices} />
       {themes === null ? (
         problem ? <FeedbackProblemNotice problem={problem} onRetry={onRetry} /> : <SkeletonRows rows={3} label={t('specs.feedback.themes.loading')} />
       ) : themes.length === 0 ? (

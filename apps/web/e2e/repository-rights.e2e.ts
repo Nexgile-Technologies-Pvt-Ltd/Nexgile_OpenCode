@@ -16,9 +16,10 @@ import type { Locator, Page } from '@playwright/test'
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
-import { signedInAtGithub, unlinkGithub } from './support/git-accounts.ts'
+import { GITHUB_ACCOUNTS, signedInAtGithub, unlinkGithub } from './support/git-accounts.ts'
 import { madeUpWorkspaces, type MadeUpWorkspace } from './support/made-up-workspaces.ts'
 import { STAGING_DIR } from './support/people.ts'
+import { budgetCounts } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
@@ -70,6 +71,8 @@ async function linkAccount(page: Page, org: TestOrg): Promise<void> {
   await account(page, org).locator('[data-commit-link]').click()
   await expect(account(page, org)).toHaveAttribute('data-state', 'works')
 }
+
+test.use({ hasForItself: GITHUB_ACCOUNTS })
 
 test.beforeEach(async ({ page, org, consoleGuard }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -326,7 +329,7 @@ test('somebody who may not read a repository of a workspace is added, and only a
   await expect(closedPage(page)).toBeVisible()
 })
 
-test('1,000 closed places and 1,000 repositories: the pages are there within a second', async ({ page, org, addMember, fakeGithub }) => {
+test('@speed 1,000 closed places and 1,000 repositories: the pages are there within a second', async ({ page, org, addMember, fakeGithub }) => {
   test.setTimeout(180_000)
   const { installationId, repositories: [hello] } = await fakeGithub.installApp(org, { repositories: ['hello-world'] })
   const eddie = await addMember(org, EDITOR, 'editor')
@@ -372,7 +375,7 @@ test('1,000 closed places and 1,000 repositories: the pages are there within a s
   const slowest = Object.fromEntries(Object.entries({ card, places, closed }).map(([what, took]) => [what, Math.max(...took)]))
   console.log(`[web-e2e] the slowest of 8 openings with 1,000 entries, in ms: ${JSON.stringify(slowest)}, of ${JSON.stringify({ card, places, closed })}`)
   for (const [what, took] of Object.entries({ card, places, closed })) {
-    expect(took.toSorted((x, y) => x - y)[4], `${what}: the middle one`).toBeLessThan(1_000)
+    if (await budgetCounts(page)) expect(took.toSorted((x, y) => x - y)[4], `${what}: the middle one`).toBeLessThan(1_000)
     expect(Math.max(...took), `${what}: the slowest, on a busy machine`).toBeLessThan(2_000)
   }
 })

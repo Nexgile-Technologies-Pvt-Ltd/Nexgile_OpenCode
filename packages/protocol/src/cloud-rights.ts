@@ -164,6 +164,7 @@ const OTHER_BY_ARGUMENTS: Readonly<Record<string, (args: readonly unknown[], usu
   'threads:prAction': ([, , , action], usual) => (action === 'merge_it' ? [MERGE] : usual),
   // to turn it off again merges nothing
   'threads:setPrSwitch': ([, , , name, on], usual) => (name !== 'mergeWhenReady' ? usual : on === false ? [[START, MERGE]] : [MERGE]),
+  'threads:stackAction': ([, , , action], usual) => (action === 'merge' ? [MERGE] : action === 'stop_merging' ? [[START, MERGE]] : usual),
   'prWatch:setAutoMerge': ([, , on], usual) => (on === false ? [[START, MERGE]] : usual),
 }
 /** The channels whose arguments decide; a test names each. */

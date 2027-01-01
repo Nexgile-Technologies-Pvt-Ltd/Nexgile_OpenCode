@@ -2,9 +2,10 @@ id: margin
 title: Margin
 description: Turnover less the standard cost of all pieces. The cost stands with the product and the pieces with the line of the order.
 thing: order
-formula: sum(net_amount) - sum(pieces * standard_cost)
-where: state != "X"
+formula: sum(net_amount) - sum(order_line.pieces * product.standard_cost)
+where: state != "X" and not customer.is_test
 unit: EUR
+rates: { object: rate }
 day: ordered_on
 also: [Deckungsbeitrag]
 known: { from: 2026-07-01, to: 2026-09-30, is: "54907844.53" }

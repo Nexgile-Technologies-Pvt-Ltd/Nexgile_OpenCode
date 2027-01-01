@@ -71,6 +71,7 @@ import { useWayBack } from '../components/WayBack'
 import { wayBackWords } from '../../shell/way-back'
 import { wholeList } from '../../shell/whole-list'
 import { formatDollars, formatNumber } from '../../format'
+import { guidePath } from '../../guides/guides'
 import { formatDate } from '../format'
 import { settingsPath } from '../registry'
 import type { SettingsProblem } from '../settings-errors'
@@ -676,6 +677,8 @@ function InstallationSection({ inst, name, canManage, relaysOn, reviews, command
               <p>
                 {t(canManage ? 'web.settings.git.commands.help' : 'web.settings.git.commands.helpReader', { host: t(hostNameKey(inst.provider)) })}
                 {canManage && commands.settings && <> {t('web.settings.git.commands.helpCost', { amount: formatDollars(commands.bounds.usualBudgetUsd, { locale, short: true }) })}</>}
+                {' '}
+                <a href={guidePath('comment-commands')} target="_blank" rel="noreferrer noopener" className="font-medium text-accent underline underline-offset-4" data-commands-guide="">{t('web.settings.git.commands.guide')}</a>
               </p>
               {commands.problem && <ProblemNotice problem={commands.problem} inline />}
               {commands.problem && !commands.settings && <SecondaryButton onClick={commands.retry}>{t('cloud.common.retry')}</SecondaryButton>}

@@ -15,6 +15,7 @@ export const chatFetch = (rules: FetchRules | undefined, madeUp?: string): Fetch
   // the type of a form comes with its body
   if (body && init.body instanceof FormData) headers.set('Content-Type', new Response(init.body).headers.get('Content-Type')!)
   const answer = await safeFetch(String(url), {
+    out: 'chat',
     ...rules,
     method: (init.method ?? 'GET') as 'GET',
     headers: Object.fromEntries(headers),

@@ -31,8 +31,18 @@ const inOneLine = (text: string | null): string => (text ?? '').replace(/\s+/g, 
 const standsSomewhere = (text: string): boolean =>
   [...document.querySelectorAll<Field>('textarea, input')].some((field) => field.value === text) || inOneLine(document.body.textContent).includes(inOneLine(text))
 
+type Gone = (page: string, fields: KeptField[]) => void
+/** Who shows the words now. */
+let show: Gone | null = null
+
+/** A form that was sent and refused after its person had gone on to another page: nothing else shows its words any more. */
+export function giveBack(page: string, fields: KeptField[]): void {
+  const worth = fields.filter(({ text }) => text.trim().length >= KEPT_FROM_CHARS && !standsSomewhere(text))
+  if (worth.length > 0) show?.(page, worth)
+}
+
 /** `onGone`: the words, and the page that they were typed on. Returns the way out. */
-export function watchClosed(onGone: (page: string, fields: KeptField[]) => void, where: Document = document): () => void {
+export function watchClosed(onGone: Gone, where: Document = document): () => void {
   const view = where.defaultView!
   /** The name of a field, read while it stands on the page. */
   const names = new WeakMap<Field, Pick<KeptField, 'dialog' | 'label'> & { path: string }>()
@@ -92,7 +102,9 @@ export function watchClosed(onGone: (page: string, fields: KeptField[]) => void,
   view.addEventListener('popstate', onBack, true)
   answerListeners.add(onAnswer)
   look.observe(where.body, { childList: true, subtree: true })
+  show = onGone
   return () => {
+    if (show === onGone) show = null
     answerListeners.delete(onAnswer)
     look.disconnect()
     for (const timer of timers) clearTimeout(timer)

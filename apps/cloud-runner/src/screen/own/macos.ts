@@ -5,11 +5,11 @@
  *
  * A point of the screen goes in as two numbers: on both kinds of processor a structure of two doubles travels in the registers that two doubles would take.
  */
-import { dlopen, toArrayBuffer, type Pointer } from 'bun:ffi'
+import { dlopen, toArrayBuffer } from 'bun:ffi'
 import { userInfo } from 'node:os'
 import { createInterface } from 'node:readline'
 import { LIST_WINDOWS_JXA } from '@nexgile/shared/computer-use/darwin-windows'
-import { smaller } from './smaller.ts'
+import { smaller, type Address } from './smaller.ts'
 
 const FRAMEWORKS = '/System/Library/Frameworks'
 const graphics = dlopen(`${FRAMEWORKS}/CoreGraphics.framework/CoreGraphics`, {
@@ -65,13 +65,13 @@ function why(): string {
   return access.AXIsProcessTrusted() ? '' : 'consent-control'
 }
 
-let before = Buffer.alloc(0)
+let before: Buffer = Buffer.alloc(0)
 /** The screen in the points that the mouse moves in, blue, green, red and one more byte for each; null: as before. */
 function picture(onlyChanged: boolean): Buffer | null {
   const { width, height } = sizeNow()
   const image = graphics.CGDisplayCreateImage(display)
   if (!image) throw new Error('macOS gives no picture of the screen')
-  let data: Pointer | null = null
+  let data: Address | null = null
   try {
     const [across, down, row] = [Number(graphics.CGImageGetWidth(image)), Number(graphics.CGImageGetHeight(image)), Number(graphics.CGImageGetBytesPerRow(image))]
     data = graphics.CGDataProviderCopyData(graphics.CGImageGetDataProvider(image))
@@ -101,7 +101,7 @@ const held = new Set<Button>()
 let flags = 0n
 let last = { button: '', x: 0, y: 0, time: 0, count: 0 }
 
-function post(event: Pointer | null, more = 0n): void {
+function post(event: Address | null, more = 0n): void {
   if (!event) throw new Error('macOS made no event')
   graphics.CGEventSetFlags(event, flags | more)
   graphics.CGEventPost(HID, event)

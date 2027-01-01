@@ -21,6 +21,7 @@ import { LATE_STATISTICS, lateStatistics } from '@nexgile/db/src/testing.ts'
 import { SHARED_REQUIREMENT_LIMITS, SPECS_SHARED_REQUIREMENT_ROUTES, SourcesToCheck, type AvailableSharedRequirements, type InsertedSharedRequirement, type RequirementSource, type SharedRequirement, type SharedRequirementDetail, type SharedRequirements } from '@nexgile/platform-client'
 import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { issueTestGrant } from '../../../../test/helpers/oauth.ts'
+import { oneAfterTheOther } from '../../../../test/helpers/at-once.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { WebSocketRouteRegistry } from '../../../server.ts'
@@ -323,6 +324,24 @@ describe('twelve projects use one requirement', () => {
     expect(row!.status).toBe('withdrawn')
     good(await decide((await waiting(two.documentId))[0]!.id, 'accept'))
     expect((await theSource(two.documentId)).shared).toMatchObject({ state: 'same', version: 3, different: null })
+  })
+
+  test('"still right" is said while the next version comes out: it waits for the requirement, and has nothing that the version asks for next', async () => {
+    const s = await aShared()
+    const one = await aUse(s)
+    await nextVersion(s, 14)
+    await work()
+    const source = await theSource(one.documentId)
+    const said = await oneAfterTheOther(
+      w,
+      (tx) => tx`select 1 from shared_requirements where id = ${s.id} for update`,
+      () => confirm(one.documentId, source),
+      async (tx) => {
+        await tx`select 1 from requirement_sources where id = ${source.id} for no key update`
+        await tx`select 1 from requirement_source_shared where source_id = ${source.id} for update`
+      },
+    )
+    expect([said.status, (await theSource(one.documentId)).shared!.state]).toEqual([200, 'same'])
   })
 
   test('a reason that somebody gave is not replaced by one of a person who had the question open meanwhile', async () => {

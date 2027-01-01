@@ -67,11 +67,13 @@ export function ChatDialog({ client, orgId, chat, onClose, onSaved }: ChatDialog
     void run('chat', async () => {
       const set = { name: name.trim(), unitId, tells: STUDIO_CHAT_NEWS.filter((news) => tells.includes(news)), atHour, timeZone, isOn }
       if (chat) {
-        await client.call('studio.findings.changeChat', { params: { orgId, chatId: chat.id }, body: { ...set, ...(address.trim() !== '' && { address: address.trim() }), version: chat.version } })
+        const body = { ...set, ...(address.trim() !== '' && { address: address.trim() }) }
+        await once(body, (idempotencyKey, version) => client.call('studio.findings.changeChat', { params: { orgId, chatId: chat.id }, body: { ...body, version } }, { idempotencyKey }), chat.version)
         onSaved(null)
       } else {
         const body = { kind, address: address.trim(), ...set }
-        const { secret } = await once(body, (idempotencyKey) => client.call('studio.findings.addChat', { params: { orgId }, body }, { idempotencyKey }))
+        // without a key, because the answer holds a secret: the service knows the same chat again
+        const { secret } = await client.call('studio.findings.addChat', { params: { orgId }, body })
         onSaved(secret)
       }
     })

@@ -53,6 +53,8 @@ const keysOf = (table: TableDescription): string[][] => table.list?.keys ?? [...
 
 export function writePipeline(question: CheckedQuestion, tables: ReadonlyMap<string, QuestionTable>, asking: Asking): WrittenPipeline {
   const rows = new DocumentRows(tables, asking)
+  // the planner asks such rows in a question of their own, and gives their keys to this one
+  if (question.chosen !== undefined) throw new NotWritten('A database of documents cannot choose its rows by those of another collection in the same question.')
   const first = question.tables[0]!
   const { collection } = placeIn(tables.get(first.as)!.table)
   const seen = ({ as }: { as: string }): Array<{ expr: Expr; own: string }> => { const { seen: expr } = tables.get(as)!; return expr === null ? [] : [{ expr, own: as }] }

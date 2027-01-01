@@ -6,16 +6,19 @@
  * `require`, itself: the pages of a person that show something of several ones, and the doors of previews and hosted applications. What stays open
  * looks again with each `onLook`: sockets and streams.
  *
- * Each copy of the platform has all lists that are not off in memory, reads them again every 10 seconds, and at once when one changed. While the
+ * Each copy of the platform has all lists that are not off in memory, reads them again every 10 seconds, and at once when one changed or its listener was away. While the
  * database does not answer, the last ones count; when they are older than a minute, `refuses` reads the list of its organisation with the question.
  * Who was refused, or would have been, is counted in memory and written every 10 seconds.
+ *
+ * CTL-9: an organisation whose own key does not open its data any more (modules/customer-keys/lock.ts) keeps everybody out at the same places, whatever
+ * their address and whether it has a list.
  *
  * Exempt, because they are nobody of an organisation at an address: our own runners and the machines of a company, which prove themselves with
  * their own keys; calls that carry a signature, of Git hosts, chat programs and payment; what the platform does by itself for a person, with
  * principals that it makes (a notification, a job, an agent's turn); and operators.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { AddressSet, type AddressListMode, type CallerGroup, CALLER_GROUPS, type Range, readRange, writeAddress } from '@nexgile/platform-client'
+import { AddressSet, type AddressListMode, type CallerGroup, CALLER_GROUPS, type OwnKeyRefusedDetails, type Range, readRange, writeAddress } from '@nexgile/platform-client'
 import type { Principal } from '../../http/context.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -120,6 +123,8 @@ export interface AddressListsOptions {
 
 export class AddressLists {
   private lists = new Map<string, Loaded>()
+  /** CTL-9: the organisations whose own key does not open their data. */
+  private shut: ReadonlyMap<string, OwnKeyRefusedDetails> = new Map()
   /** Owners who came in with a way back: until when, by organisation and session. */
   private ways = new Map<string, number>()
   private counted = new Map<string, Counted>()
@@ -155,25 +160,26 @@ export class AddressLists {
    * refused at the organisation too. Before the lists were read for the first time, everybody is outside.
    */
   outside(principal: Principal, orgId: string): boolean {
+    if (this.shut.has(orgId)) return true
     const group = groupOf(principal)
     return group !== null && this.isOn(orgId) && this.keepsOut(orgId, group, whereFrom(principal)) && !(principal.kind === 'user' && this.isLetIn(orgId, principal.sessionId))
   }
 
   /** The same for somebody without an account, such as the guest of a preview: a person in a browser. */
   strangerOutside(from: CameFrom, orgId: string): boolean {
-    return this.isOn(orgId) && this.keepsOut(orgId, 'people', from)
+    return this.shut.has(orgId) || (this.isOn(orgId) && this.keepsOut(orgId, 'people', from))
   }
 
   /** The organisations that refuse this caller from where they are, for a page of a person that shows something of several ones. */
   outsideOf(principal: Principal): string[] {
     // nobody knows which ones: such a page has to wait for the first look at the lists, which `start` waits for
     if (this.loadedAt === null && this.timer !== null && groupOf(principal) !== null) throw new ApiError('unavailable')
-    return [...this.lists.keys()].filter((orgId) => this.outside(principal, orgId))
+    return [...new Set([...this.lists.keys(), ...this.shut.keys()])].filter((orgId) => this.outside(principal, orgId))
   }
 
   /** Whether an organisation refuses people from somewhere: what is sent to them elsewhere, such as to a phone, then says nothing of it. */
   holdsPeople(orgId: string): boolean {
-    return this.isOn(orgId) && (this.loadedAt === null || (this.lists.get(orgId)?.mode === 'on' && this.lists.get(orgId)!.sets.people !== null))
+    return this.shut.has(orgId) || this.isOn(orgId) && (this.loadedAt === null || (this.lists.get(orgId)?.mode === 'on' && this.lists.get(orgId)!.sets.people !== null))
   }
 
   /** How long a link to a file may work, from wherever it is opened; null: as long as its kind says. */
@@ -186,6 +192,12 @@ export class AddressLists {
     if (this.outside(principal, orgId)) throw this.refusal(orgId, whereFrom(principal))
   }
 
+  /** CTL-9: what reads something of the organisation for whoever has the address of it. */
+  requireKey(orgId: string): void {
+    const shut = this.shut.get(orgId)
+    if (shut) throw new ApiError('own_key_refused', undefined, { details: { ...shut } })
+  }
+
   /** The same for somebody without an account, who showed that they were let in, such as with a password. */
   requireStranger(from: CameFrom, orgId: string): void {
     if (this.strangerOutside(from, orgId)) throw this.refusal(orgId, from)
@@ -196,6 +208,7 @@ export class AddressLists {
   }
 
   private refusal(orgId: string, from: CameFrom | undefined): ApiError {
+    this.requireKey(orgId)
     const list = this.lists.get(orgId)
     // before the first look at the lists nobody knows whether there is one
     return list ? new ApiError('address_refused', undefined, { details: { ...refusalOf(list, from), wayBack: false } }) : new ApiError('unavailable')
@@ -321,6 +334,9 @@ export class AddressLists {
       await db.system('address_lists', async (tx) => {
         const heads = await tx.named('address_lists.heads')<{ org_id: string; version: number; organisation: string }>`
           select l.org_id, l.version, o.name as organisation from org_address_lists l join organizations o on o.id = l.org_id where l.mode <> 'off'`
+        const shut = await tx.named('address_lists.shut')<{ org_id: string; organisation: string; reason: 'refused' | 'no_answer'; since: Date }>`
+          select o.id as org_id, o.name as organisation, coalesce(k.trouble, 'refused') as reason, coalesce(k.trouble_since, o.key_locked_at) as since
+          from organizations o left join org_customer_keys k on k.org_id = o.id where o.key_locked_at is not null`
         const ways = await tx.named('address_lists.ways')<{ org_id: string; session_id: string; until: Date }>`
           select org_id, session_id, let_in_until as until from org_address_ways_back where let_in_until > ${new Date(began)}`
         const news = heads.filter((head) => this.lists.get(head.org_id)?.version !== head.version).map((head) => head.org_id)
@@ -328,6 +344,7 @@ export class AddressLists {
         const next = new Map(heads.flatMap(({ org_id, organisation }) => { const known = this.lists.get(org_id); return known ? [[org_id, { ...known, organisation }] as const] : [] }))
         for (const row of rows) next.set(row.org_id, loadedOf(row))
         this.lists = next
+        this.shut = new Map(shut.map(({ org_id, organisation, reason, since }) => [org_id, { organisation, reason, since: new Date(since).toISOString(), maySee: false }]))
         this.ways = new Map(ways.map((way) => [`${way.org_id}:${way.session_id}`, new Date(way.until).getTime()]))
       }, { name: 'address_lists.read' })
       this.loadedAt = began
@@ -345,7 +362,8 @@ export class AddressLists {
     this.timer ??= setInterval(() => { void this.refresh(); void this.write() }, REFRESH_MS)
     this.timer.unref?.()
     try {
-      this.unlisten ??= (await this.o.db?.listen(ADDRESS_LISTS_CHANNEL, () => void this.reread())) ?? null
+      // what was changed while the connection of the listener was gone nobody told us: it is read as soon as it is back
+      this.unlisten ??= (await this.o.db?.listen(ADDRESS_LISTS_CHANNEL, () => void this.reread(), { onListen: () => void this.reread() })) ?? null
     } catch (err) {
       this.o.logger.warn('Changes of the lists of addresses cannot be listened for; they count from the next read on', { event: 'address_lists_listen_failed', err })
     }

@@ -21,16 +21,19 @@ export function unsentOf<T>(place: string, isOne: (kept: unknown) => kept is T):
   }
 }
 
-/** Null: there is nothing to keep any more. */
-export function keepUnsent(place: string, what: unknown): void {
+/** Null: there is nothing to keep any more. False: this browser keeps nothing, or has no room for so much. */
+export function isKeptUnsent(place: string, what: unknown): boolean {
   try {
     // What stood there goes first: when the new words find no room, the old ones must not come back in their place
     window.sessionStorage.removeItem(nameOf(place))
     if (what !== null) window.sessionStorage.setItem(nameOf(place), JSON.stringify(what))
+    return true
   } catch {
-    // A browser that keeps nothing: the words are in the page only
+    // the words are in the page only
+    return false
   }
 }
+export const keepUnsent = (place: string, what: unknown): void => void isKeptUnsent(place, what)
 
 export const isText = (kept: unknown): kept is string => typeof kept === 'string'
 export const isGroup = (kept: unknown): kept is Record<string, unknown> => typeof kept === 'object' && kept !== null && !Array.isArray(kept)

@@ -4,8 +4,10 @@ import { keyRuleTests } from './key-rules-tests.ts'
 import { keySqlTests } from './key-sql-tests.ts'
 import { placeOn } from './meanings-servers.ts'
 import { meaningTests } from './meanings-tests.ts'
+import { partsTests } from './parts-tests.ts'
 
 meaningTests('mariadb', () => placeOn('mariadb'))
 askedTests('mariadb', () => placeOn('mariadb'))
 keyRuleTests('mariadb', () => placeOn('mariadb'), null)
 keySqlTests('mariadb', () => placeOn('mariadb'))
+partsTests('mariadb', () => placeOn('mariadb'))

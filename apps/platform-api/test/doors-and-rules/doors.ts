@@ -41,6 +41,7 @@ export interface OpenDoor {
   /** Who works through this door, or for whom it works. */
   who: Person
   workspaceId: string
+  mayMake?: boolean
   knock(): Promise<Knock>
   /** After the person came back into the organisation: their workspace, and what the door knows of them. */
   back?(): Promise<void>
@@ -71,7 +72,7 @@ export async function officeOf(door: OpenDoor): Promise<Office> {
     },
   }
 }
-const FLAGS = [OWN_ROLES_FLAG, 'cloud.ip_list', 'cloud.person_budgets', 'cloud.rule_sets', 'cloud.settings_api'] as const
+const FLAGS = [OWN_ROLES_FLAG, 'cloud.ip_list', 'cloud.person_budgets', 'cloud.rule_sets', 'cloud.settings_api', 'cloud.repository_rights'] as const
 
 /** Every copy of the service that this door uses hears of a change at once, instead of within some seconds. */
 export async function hears(door: OpenDoor): Promise<void> {
@@ -96,12 +97,15 @@ export async function ground(door: OpenDoor): Promise<Ground> {
   await admin`
     insert into org_identity_providers (id, org_id, kind, display_name, state, oidc_issuer, oidc_client_id, oidc_client_secret_enc, tested_at)
     values (${Bun.randomUUIDv7()}, ${orgId}, 'oidc', 'The sign-in of the company', 'active', 'https://idp.shop.example', 'nexgile', ${Buffer.alloc(32)}, now())`
+  // what is public is open to everybody, and nobody is asked
+  await admin`update repositories set private = true where org_id = ${orgId}`
   await hears(door)
   return {
     office: await officeOf(door),
     who: { userId: who.userId, workspaceId },
     places: [{ kind: 'workspace', id: workspaceId }],
     officeRange: '198.51.100.0/24',
+    ...(door.mayMake ? { mayMake: true } : {}),
     spend: (userId, usd) =>
       w.t.db.withOrg(orgId, async (tx) => {
         await recordSpend(tx, { key: `walk:${Bun.randomUUIDv7()}`, at: new Date(w.clock.now), userId, workspaceId: null, sessionId: null, threadId: null, work: 'chat', model: 'made-up-model', connectionKind: 'byok', microusd: Math.round(usd * 1e6), priced: true })
@@ -120,6 +124,18 @@ export async function ground(door: OpenDoor): Promise<Ground> {
 async function workspaceFor(T: ThreadsWorld, who: Person, owner: Person, repository = T.repos.app.id): Promise<string> {
   await T.w.t.admin`delete from workspaces where org_id = ${T.A}`
   return T.workspace(owner, [repository], { editors: [who] })
+}
+
+/** One more repository in the workspace, at a host where the person's account says nothing of it: who may read the others is asked for this one too. */
+async function alsoWith(w: OrgsWorld, orgId: string, workspaceId: string): Promise<void> {
+  const [installation, id, now] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), new Date(w.clock.now)]
+  await w.t.admin`
+    insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, created_at, updated_at)
+    values (${installation}, ${orgId}, 'github', ${id}, 'shop-vault', 'organization', 'selected', ${now}, ${now})`
+  await w.t.admin`
+    insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
+    values (${id}, ${orgId}, ${installation}, 'github', ${id}, 'shop-vault/prices', 'main', true, 'https://github.com/shop-vault/prices', 'https://github.com/shop-vault/prices.git', ${now})`
+  await w.t.admin`insert into workspace_repositories (workspace_id, org_id, repository_id, position) values (${workspaceId}, ${orgId}, ${id}, 9)`
 }
 
 async function api(): Promise<OpenDoor> {
@@ -202,6 +218,7 @@ async function voice(): Promise<OpenDoor> {
       const { status, body } = await T.w.call(who, 'POST', `/api/v1/orgs/${T.A}/talk/calls/${Bun.randomUUIDv7()}/deeds`, yes, { 'x-test-ip': HOME })
       return { through: status < 300, says: told(status, body) }
     },
+    mayMake: true,
     async later() {
       // the deeds of a minute
       T.w.clock.now += 61_000
@@ -243,6 +260,8 @@ async function comment(): Promise<OpenDoor> {
   const workspaceId = await workspaceFor(W.threads, who, W.c.members.A.owner, h.repositoryId)
   await W.link(h, who)
   await h.mayPush(OTTO, true)
+  // whoever writes a comment at the host reads that repository there, so the workspace holds one more
+  await alsoWith(W.w, W.A, workspaceId)
   return {
     w: W.w, app: W.w, orgId: W.A, owner: W.c.members.A.owner, who, workspaceId,
     async knock() {
@@ -293,9 +312,9 @@ async function finding(): Promise<OpenDoor> {
     w: f.w, app: f.w, orgId: f.org, owner, who, workspaceId,
     async knock() {
       await f.take([{ cwe: [89], title: `The search ${++n} puts text into the SQL`, path: `src/search-${n}.ts`, startLine: 31, severity: 'high' }], {})
-      const { items } = (await f.w.call(owner, 'GET', `${at}/findings?repositoryId=${repository}&state=all`, undefined, { 'x-test-ip': OFFICE })).body
-      const { id, version } = items.find((one: { path: string }) => one.path === `src/search-${n}.ts`)
-      const { status, body } = await f.w.call(who, 'POST', `${at}/repairs`, { findings: [{ id, version }] }, { 'x-test-ip': HOME })
+      // not from the page: with the rights of each person it shows the findings of a repository to nobody whose account may not read it, owners too
+      const [found] = (await f.w.t.admin`select id, version from security_findings where org_id = ${f.org} and repository_id = ${repository} and path = ${`src/search-${n}.ts`}`) as Array<{ id: string; version: number }>
+      const { status, body } = await f.w.call(who, 'POST', `${at}/repairs`, { findings: [{ ...found! }] }, { 'x-test-ip': HOME })
       return { through: status < 300, says: told(status, body) }
     },
     async later() {
@@ -341,6 +360,7 @@ async function address(): Promise<OpenDoor> {
   if (nextMonth - T.w.clock.now < 12 * 3_600_000) T.w.clock.now = nextMonth + 60_000
   const who = T.P.editor
   const workspaceId = await T.workspace()
+  await alsoWith(T.w, T.A, workspaceId)
   await T.tell(workspaceId, [task('nightly')])
   // the person made the address while the workspace was theirs, and it belongs to somebody else today
   const belongsTo = async (one: Person, other: Person) => {

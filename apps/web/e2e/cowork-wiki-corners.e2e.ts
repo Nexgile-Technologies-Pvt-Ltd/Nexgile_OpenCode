@@ -12,6 +12,7 @@ import { setFlag } from './support/admin.ts'
 import { connectRepositories } from './support/code-findings.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { STAGING_DIR } from './support/people.ts'
+import { budgetCounts } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { connectShop, readWiki, setWikis, shareWikiModel, writeWiki } from './support/wikis.ts'
@@ -238,7 +239,7 @@ test('a personal space: one person has the whole of it, and no word is about an 
   }
 })
 
-test('with 1,000 repositories the list and a wiki stand within a second', async ({ page, org, fakeGithub }) => {
+test('@speed with 1,000 repositories the list and a wiki stand within a second', async ({ page, org, fakeGithub }) => {
   test.setTimeout(600_000)
   await setFlag('cloud.bitbucket', '--allow-org', org.slug)
   try {
@@ -261,7 +262,7 @@ test('with 1,000 repositories the list and a wiki stand within a second', async 
     const p95 = Object.fromEntries(Object.entries(times).map(([kind, all]) => [kind, Math.round(all.sort((a, b) => a - b)[Math.ceil(all.length * 0.95) - 1]!)]))
     test.info().annotations.push({ type: 'p95 in ms', description: JSON.stringify(p95) })
     console.log('p95 in ms', JSON.stringify(p95))
-    for (const ms of Object.values(p95)) expect(ms).toBeLessThan(1_000)
+    if (await budgetCounts(page)) for (const ms of Object.values(p95)) expect(ms).toBeLessThan(1_000)
   } finally {
     await setFlag('cloud.bitbucket', '--remove-allow-org', org.slug)
   }

@@ -172,7 +172,7 @@ import { resolveEntityColor } from "@nexgile/shared/colors"
 import { NEXGILE_SPECS_SOURCE_SLUG } from "@nexgile/shared/cloud/config"
 import * as storage from "@/lib/local-storage"
 import { toast } from "sonner"
-import { navigate, routes, type Route } from "@/lib/navigate"
+import { navigate, navigateFromHere, routes, type Route } from "@/lib/navigate"
 import { OPEN_WHATS_NEW_EVENT } from "./update-status/task-update-status"
 import {
   useNavigation,
@@ -2808,8 +2808,8 @@ function AppShellContent({
 
   const { archive: archiveProject, requestDelete: requestDeleteProject, deleteDialog: projectDeleteDialog } = useProjectActions(activeWorkspaceId, {
     // Deleted from the sidebar while its page is open: back to the Projects page
-    onDeleted: (project) => {
-      if (isProjectsNavigation(navState) && navState.details?.projectSlug === project.config.slug) navigate(routes.view.projects())
+    onDeleted: (project, goFromHere) => {
+      if (isProjectsNavigation(navState) && navState.details?.projectSlug === project.config.slug) goFromHere(routes.view.projects())
     },
   })
   const handleArchiveProject = useCallback((projectSlug: string) => {
@@ -3226,9 +3226,10 @@ function AppShellContent({
                 onSpecClick={(spec) => navigate(routes.view.specs(spec.name))}
                 onNewSpec={() => setNewSpecOpen(true)}
                 onDeleteSpec={(spec) => {
+                  const goFromHere = navigateFromHere()
                   void specActions.deleteSpec(spec.name).then((deleted) => {
                     if (deleted && navState.details?.type === 'spec' && navState.details.specName === spec.name) {
-                      navigate(routes.view.specs())
+                      goFromHere(routes.view.specs())
                     }
                   })
                 }}

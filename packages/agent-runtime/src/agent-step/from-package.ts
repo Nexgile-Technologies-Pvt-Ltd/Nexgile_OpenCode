@@ -23,6 +23,7 @@ import {
   type Memory,
   nameOfHelper,
   type ObjectField,
+  connectionsOfRead,
   type GitAction,
   isGitCall,
   PACKAGE_LIMITS,
@@ -243,7 +244,7 @@ export function memoryProblem(pkg: AgentPackage, agentId: string, about: JsonObj
 /** The reads that use the own access of a person: what they give is for this person. */
 export function personalReadsOf(pkg: Pick<AgentPackage, 'reads' | 'connections'>): string[] {
   const connections = pkg.connections?.connections ?? {}
-  return Object.values(pkg.reads).filter(({ connection }) => Object.hasOwn(connections, connection) && connections[connection]!.access === 'person').map(({ id }) => id)
+  return Object.values(pkg.reads).filter((read) => connectionsOfRead(read).some((name) => Object.hasOwn(connections, name) && connections[name]!.access === 'person')).map(({ id }) => id)
 }
 
 function memoryOf(pkg: AgentPackage, { id: agentId, model }: Pick<Agent, 'id' | 'model'>, { about: field, what, keep, propose }: Memory, about: JsonObject): StepMemory {

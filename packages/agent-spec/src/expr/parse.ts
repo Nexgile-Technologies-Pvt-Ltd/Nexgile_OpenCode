@@ -276,7 +276,7 @@ class Parser {
     }
     if (this.inRows && !isKeptWord(name)) {
       this.at++
-      return { kind: 'reference', reference: { root: 'row', path: [name] }, from, to }
+      return { kind: 'reference', reference: { root: 'row', path: name.split('.') }, from, to }
     }
     throw this.unexpected(token)
   }
@@ -309,18 +309,20 @@ const isValue = (token: Token) => token.kind !== 'sign' && token.kind !== 'end' 
 export interface ParseOptions {
   /** For a condition over the rows of a table, and for the formula of a number: a name without quotes is one of its columns. */
   inRows?: boolean
+  /** Beside `inRows`: the columns are those of several tables, and the name of a table can stand in front: `order_line.pieces`. */
+  ofTables?: boolean
 }
 
 export type Parsed = { ok: true; expr: Expr } | { ok: false; problem: ExprProblem }
 
 /** The tree of an expression, or the first mistake in how it is written. It never throws. */
-export function parseExpression(text: string, { inRows = false }: ParseOptions = {}): Parsed {
+export function parseExpression(text: string, { inRows = false, ofTables = false }: ParseOptions = {}): Parsed {
   try {
     if (text.length > MAX_EXPRESSION_LENGTH) {
       throw new ExprError('too_long', `An expression has at most ${MAX_EXPRESSION_LENGTH} characters, this one has ${text.length}. Make two rules of it.`, MAX_EXPRESSION_LENGTH, text.length)
     }
     if (text.trim() === '') throw new ExprError('empty', 'The expression is empty.', 0, text.length)
-    return { ok: true, expr: new Parser(text, tokensOf(text, inRows), inRows).parse() }
+    return { ok: true, expr: new Parser(text, tokensOf(text, inRows, ofTables), inRows).parse() }
   } catch (error) {
     if (error instanceof ExprError) return { ok: false, problem: error.problem }
     throw error

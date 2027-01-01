@@ -85,10 +85,52 @@ export function PartNotLoaded({ onClose, isOpen, onReload = () => window.locatio
   )
 }
 
-export function lazyPart<T extends React.ComponentType<any>>(load: () => Promise<{ default: T }>): React.LazyExoticComponent<T> {
+/**
+ * Stands in the place of a part that did not arrive. React keeps the answer of a `lazy` for as long as the tab is open, so the part is asked for
+ * here once more: when the network is back, and when somebody opens it the next time.
+ */
+function partAfterAll<T extends React.ComponentType<any>>(load: () => Promise<{ default: T }>, isQuiet: boolean): React.ForwardRefExoticComponent<any> {
+  let Arrived: T | null = null
+  let isNew = true
+  return React.forwardRef<unknown, React.ComponentProps<T> & { onClose?: () => void; isOpen?: boolean }>(function PartAfterAll(props, ref) {
+    const [Part, setPart] = React.useState<T | null>(() => Arrived)
+    /** The first time it has just been asked for. */
+    const [isAsking, setAsking] = React.useState(!isNew)
+    const isOpen = props.isOpen !== false
+    React.useEffect(() => {
+      if (Part || !isOpen) return
+      let isHere = true
+      const ask = async () => {
+        try {
+          const { default: part } = await fetchCode(load)
+          Arrived = part
+          if (isHere) setPart(() => part)
+        } catch (error) {
+          // an error of the part's own code is the app's to report
+          if (isHere) setAsking(() => { if (isLoadFailure(error)) return false; throw error })
+        }
+      }
+      if (!isNew) {
+        setAsking(true)
+        void ask()
+      }
+      isNew = false
+      window.addEventListener('online', ask)
+      return () => {
+        isHere = false
+        window.removeEventListener('online', ask)
+      }
+    }, [Part, isOpen])
+    if (Part) return <Part {...props as any} ref={ref} />
+    return isAsking || isQuiet ? null : <PartNotLoaded {...props} />
+  })
+}
+
+/** `isQuiet`: a note that has nothing to say most of the time. Nobody misses it, so nothing stands in its place until it comes. */
+export function lazyPart<T extends React.ComponentType<any>>(load: () => Promise<{ default: T }>, { isQuiet = false }: { isQuiet?: boolean } = {}): React.LazyExoticComponent<T> {
   return React.lazy(() => fetchCode(load).catch((error: unknown): { default: T } => {
     // An error of the part's own code is the app's to report
     if (!isLoadFailure(error)) throw error
-    return { default: PartNotLoaded as unknown as T }
+    return { default: partAfterAll(load, isQuiet) as unknown as T }
   }))
 }

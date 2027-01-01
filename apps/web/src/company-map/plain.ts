@@ -14,6 +14,7 @@ import type { MapEntry, MapKey, MapKind } from '../studio/ontology/map-entry'
 import { keyText } from '../studio/ontology/place'
 import { USUAL } from './matches/match-fields'
 import { fieldsIn, type ReadEntries } from './read'
+import { casesInWords } from './rule-words'
 
 type Fields = Readonly<Record<string, Json | undefined>>
 type Content = Readonly<Record<string, unknown>>
@@ -77,9 +78,11 @@ const number: Sentences = (about) => {
   const columns = ofThing === null ? named.columnsOf(object) : named.columnsOf(ofThing, 'thing')
   const say = inRows(about, columns)
   const day = textOf(content.day)
+  const rates = textOf(fieldsOf(content.rates).object)
   return [
     t('companyMap.plain.number', { name, value: v.formula(content.formula as Json, say), object: named.titleOf(ofThing === null ? { kind: 'object', id: object } : { kind: 'thing', id: ofThing }) }),
     textOf(content.where) !== null && t('companyMap.plain.numberWhere', { condition: v.rowsCondition(content.where as Json, say) }),
+    rates !== null && t('companyMap.plain.numberRates', { table: named.titleOf({ kind: 'object', id: rates }) }),
     day !== null && t('companyMap.plain.numberDay', { day: columns.get(day) ?? day }),
   ]
 }
@@ -110,6 +113,7 @@ const object: Sentences = ({ t, content, name }) => {
   const key = textsOf(Array.isArray(content.key) ? content.key : [content.key]).map((one) => titles.get(one) ?? one)
   return [
     textOf(content.table) !== null && t('companyMap.plain.object', { name, table: textOf(content.table) }),
+    textOf(fieldsOf(content.rates).into) !== null && t('companyMap.plain.objectRates', { into: textOf(fieldsOf(content.rates).into) }),
     count > 0 && t('companyMap.plain.objectFields', { count, number: formatNumber(count) }),
     key.length > 0 && t('companyMap.plain.objectKey', { fields: formatList(key) }),
   ]
@@ -123,25 +127,24 @@ const rule: Sentences = ({ t, content }) => {
   return [
     needs.length > 0 && gives.length > 0 && t('companyMap.plain.rule', { needs: formatList(needs), gives: formatList(gives) }),
     content.decided_by !== undefined && t('companyMap.plain.ruleBy', { who: v.who(content.decided_by as Json, say) }),
-    rows > 0 && t('companyMap.plain.ruleTable', { count: rows, number: formatNumber(rows) }),
+    ...(rows > 0 ? casesInWords(t, content) ?? [t('companyMap.plain.ruleTable', { count: rows, number: formatNumber(rows) })] : []),
     ...expressions.map(([name, value]) => t('companyMap.plain.ruleSays', { name, value: v.condition(value, say) })),
   ]
 }
 
-const read: Sentences = ({ t, content }) => {
-  const say = speakerOf(t, 'action')
+const read: Sentences = ({ t, content, named }) => {
   const [needs, gives] = [fieldNames(content.input), fieldNames(content.output)]
   return [
-    textOf(content.connection) !== null ? t('companyMap.plain.read', { connection: v.plain(content.connection as Json, say) }) : t('companyMap.plain.readOnly'),
+    textOf(content.connection) !== null ? t('companyMap.plain.read', { connection: named.sourceOf(textOf(content.connection)!) }) : t('companyMap.plain.readOnly'),
     needs.length > 0 && t('companyMap.plain.needs', { fields: formatList(needs) }),
     gives.length > 0 && t(fieldsOf(content.output).type === 'array' ? 'companyMap.plain.givesList' : 'companyMap.plain.gives', { fields: formatList(gives) }),
   ]
 }
 
-const action: Sentences = ({ t, content }) => {
+const action: Sentences = ({ t, content, named }) => {
   const say = speakerOf(t, 'action')
   return [
-    t('companyMap.plain.action', { connection: v.plain(content.connection as Json | undefined, say) }),
+    textOf(content.connection) !== null && t('companyMap.plain.action', { connection: named.sourceOf(textOf(content.connection)!) }),
     textOf(content.effect) !== null && v.word('effect')(content.effect as Json, say),
     content.approval !== undefined && v.approvalShort(content.approval as Json, say),
     content.limit !== undefined && v.limit(content.limit as Json, say),

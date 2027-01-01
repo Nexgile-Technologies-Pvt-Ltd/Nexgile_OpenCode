@@ -161,6 +161,12 @@ describe('the holes of a run', () => {
     expect(runCard({}, true, [hole({ title: '<b>x</b>' })])).toContain('&lt;b&gt;x&lt;/b&gt;')
     expect(runCard()).not.toContain('data-holes')
   })
+  test('a finished run with a listed hole offers a re-check; none while it works or when nothing is listed', () => {
+    // mayManage is on in this helper; a hole with a findingId is one that went into the repository's list
+    expect(runCard({ status: 'completed' }, true, [hole()])).toContain('data-recheck')
+    expect(runCard({ status: 'completed' }, true, [hole({ findingId: null })])).not.toContain('data-recheck')
+    expect(runCard({ status: 'running' }, true, [hole()])).not.toContain('data-recheck')
+  })
 })
 
 describe('the repository of a target', () => {

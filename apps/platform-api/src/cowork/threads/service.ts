@@ -29,6 +29,7 @@ import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import { BranchName, COWORK_THREAD_API_LIMITS as APIS, COWORK_THREAD_DOORS, COWORK_THREAD_LIMITS as L, COWORK_THREAD_PERMISSION_MODES, type CoworkThread, type CoworkThreadDoor, type CoworkThreadError, type CoworkThreadPermissionMode, type CoworkThreadState, mayThere } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
 import { outsideThreadTitle } from '@nexgile/shared/threads/outside'
+import { mustNotBeHalted } from '../../authz/halted.ts'
 import { handoffConfigOf } from '../../agent-limits/limits.ts'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -45,11 +46,11 @@ import type { NewWorkspace, WorkspaceAsker } from '../../modules/runners/create.
 import type { Line } from '../../modules/runners/line/line.ts'
 import { leaveLine } from '../../modules/runners/line/store.ts'
 import { outsideSubject } from '../../modules/runners/line/work.ts'
-import { orgSuspended } from '../../modules/runners/store.ts'
 import { requireBudget } from '../../modules/usage/budget-gate.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter, Histogram } from '../../observability/metrics.ts'
 import { chooseWorkspace, type Chosen } from './choose.ts'
+import { requireOpenDoor } from './closed-doors.ts'
 import { recordRefused, type RefusedAtDoor, whatIsMissing, whyRefused } from './refused.ts'
 import { type AlarmRules, type SentChanges, followedOf, forgetTask, hasEnded, insertFiles, insertMessage, insertThread, leaveEnded, listThreadRows, lockKey, messageOfKey, type MessageRow, openThreadsIn, openThreadsOf, readThreadRow, ROOM_JOB, saveThread, settleMessage, startsOfToken, statesOf, type ThreadFile, type ThreadFilter, threadJson, threadOfKey, type ThreadPatch, type ThreadRow, type ThreadStateChange, waitingMessages } from './store.ts'
 
@@ -593,7 +594,8 @@ async function start(env: CoworkThreadsEnv, caller: DoorCaller, input: StartThre
       await lockKey(tx, caller.door, key)
       const before = await threadOfKey(tx, caller.door, key)
       if (before) return { row: await sameCaller(tx, caller, before), created: false as const, others: [] }
-      if (await orgSuspended(tx)) throw new ApiError('org_suspended')
+      await mustNotBeHalted(tx)
+      await requireOpenDoor(tx, caller.door)
       await lockOrgHandoff(tx)
       await requireBudget(tx, { userId: caller.userId, work: 'thread' })
       const config = await handoffConfigOf(tx, env.config)
@@ -708,7 +710,8 @@ async function send(env: CoworkThreadsEnv, caller: DoorCaller, threadId: string,
       const row = await threadFor(tx, caller, threadId, 'change')
       const again = await messageOfKey(tx, row.id, caller.door, key)
       if (again) return sent(env, row, again, false)
-      if (await orgSuspended(tx)) throw new ApiError('org_suspended')
+      await mustNotBeHalted(tx)
+      await requireOpenDoor(tx, caller.door)
       if (!row.isFollowed) throw refusal('access_lost', 'The person whom this thread worked for may no longer work in its workspace. Start a new thread.')
       if (hasEnded(row) && !row.runnerThreadId) throw refusal('never_started', 'This thread never started. Start a new one.')
       if (input.isAnswer && !asksInWords(row)) throw refusal('no_question', noQuestion(row), { state: row.state, ...(row.question ? { needs: row.question.needs } : {}) })

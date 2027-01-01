@@ -192,11 +192,21 @@ export interface Followed {
 }
 
 /**
+ * The file of a frame, locked before the frame. Who names a frame changes the file as well, and who reads the frames of a file ends with the file: the other way
+ * round, two sources that are named in one step and a reading wait for each other.
+ */
+async function holdFileOf(tx: OrgTx, frameId: string): Promise<void> {
+  await tx.named('specs.figma.file_of_frame')`
+    select 1 from figma_files where org_id = ${tx.orgId} and id = (select file_id from figma_frames where org_id = ${tx.orgId} and id = ${frameId}) for no key update`
+}
+
+/**
  * Stores what a frame shows, and what became of each source that names it. `now`: when Figma was asked; what was asked
  * before the last reading that is stored says nothing new.
  */
 export async function storeFrame(tx: OrgTx, frameId: string, read: { content: FrameContent; ready: boolean } | 'gone', now: Date): Promise<Followed> {
   const out: Followed = { isNew: false, changed: 0, gone: 0, same: 0 }
+  await holdFileOf(tx, frameId)
   const [frame] = await tx.named('specs.figma.frame_to_store')<{ state: FrameRow['state']; version: number; readAt: Date | null }>`select state, version, read_at as "readAt" from figma_frames where org_id = ${tx.orgId} and id = ${frameId} for update`
   if (!frame || (frame.readAt && frame.readAt > now)) return out
   const sources = await tx.named('specs.figma.frame_sources')<SourceState>`
@@ -302,6 +312,7 @@ export async function pictureOf(tx: OrgTx, projectId: string, frameId: string, v
 
 /** What the row of a new source of the kind `frame` stores beside its place: what the frame shows now is what it rests on. */
 export async function insertSourceFrame(tx: OrgTx, sourceId: string, projectId: string, frameId: string, now: Date): Promise<void> {
+  await holdFileOf(tx, frameId)
   const [frame] = await tx.named('specs.figma.frame_to_rest_on')<{ state: FrameRow['state']; version: number; fileId: string; drawn: boolean }>`
     select f.state, f.version, f.file_id as "fileId", coalesce((select v.picture <> 'waiting' from figma_frame_versions v where v.org_id = f.org_id and v.frame_id = f.id and v.version = f.version), false) as drawn
     from figma_frames f where f.org_id = ${tx.orgId} and f.id = ${frameId} for share`
@@ -422,20 +433,26 @@ export async function framesOf(tx: OrgTx, sourceIds: readonly string[], shown: b
 /** `Checkout / Pay`: how a source calls its frame. */
 export const frameLabel = (fileName: string, frameName: string | null): string => cutChars(frameName ? `${fileName} / ${frameName}` : fileName, REQUIREMENT_SOURCE_LIMITS.labelChars)
 
+/** The frame of a source, before the source itself: whoever stores what a frame shows now has the frame and then asks for the sources that name it. */
+export async function lockFrameOf(tx: OrgTx, sourceId: string): Promise<string | null> {
+  const [of] = await tx.named('specs.figma.source_frame')<{ frameId: string }>`select frame_id as "frameId" from requirement_source_frames where org_id = ${tx.orgId} and source_id = ${sourceId}`
+  if (of) await tx.named('specs.figma.confirm_lock')`select 1 from figma_frames where org_id = ${tx.orgId} and id = ${of.frameId} for no key update`
+  return of?.frameId ?? null
+}
+
 /**
  * "Still right": what the frame shows now takes the place of what the source rested on. `again`: it changed since the
  * person looked; `as_it_was`: there is nothing to say, or somebody said it already; `gone`: it shows nothing any more.
  */
 export async function takeFrameOfNow(tx: OrgTx, sourceId: string, changedAt: Date): Promise<'taken' | 'again' | 'as_it_was' | 'gone'> {
-  const [of] = await tx.named('specs.figma.source_frame')<{ frameId: string }>`select frame_id as "frameId" from requirement_source_frames where org_id = ${tx.orgId} and source_id = ${sourceId}`
-  if (!of) return 'as_it_was'
-  await tx.named('specs.figma.confirm_lock')`select 1 from figma_frames where org_id = ${tx.orgId} and id = ${of.frameId} for update`
+  const frameId = await lockFrameOf(tx, sourceId)
+  if (!frameId) return 'as_it_was'
   const [row] = await tx.named('specs.figma.confirm')<{ state: 'same' | 'changed' | 'gone'; now: number | null; changedAt: Date | null }>`
     select state, now_version as now, changed_at as "changedAt" from requirement_source_frames where org_id = ${tx.orgId} and source_id = ${sourceId} for update`
   if (!row || row.state === 'same') return 'as_it_was'
   if (row.changedAt!.getTime() !== changedAt.getTime()) return 'again'
   if (row.now === null) return 'gone'
   await settle(tx, [sourceId], row.now)
-  await dropOldVersions(tx, of.frameId)
+  await dropOldVersions(tx, frameId)
   return 'taken'
 }

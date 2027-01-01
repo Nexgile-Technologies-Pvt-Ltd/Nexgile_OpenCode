@@ -3,10 +3,11 @@
  * person is read here, so that nothing of another source can come into a question, an answer or an example.
  */
 import { createHash } from 'node:crypto'
+import { wordsOf } from '@nexgile/agent-ontology/sayings'
 import type { OrgTx } from '@nexgile/db'
 import { MAP_ASK_LIMITS, type MapAskExample } from '@nexgile/platform-client'
 import type { AgentDatabase, AgentDatabaseColumns, AgentDatabaseNote } from '@nexgile/shared/databases'
-import { fits, type KeptNote, keptNotes, wordsOf } from '../../data-connections/notes.ts'
+import { fits, type KeptNote, keptNotes } from '../../data-connections/notes.ts'
 import { pageOfPages } from '../../data-connections/pages.ts'
 import { isAskedState } from '../../data-connections/seen.ts'
 import { ofTheDay } from '../../data-connections/steps.ts'
