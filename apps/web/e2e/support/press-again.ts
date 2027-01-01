@@ -86,7 +86,7 @@ function pressEachAgain({ how, mark, asks }: { how: PressAgain; mark: string; as
     const before = how === 'lost' ? says() : []
     const words = press.saves ? 'Ctrl+S' : (on.getAttribute('aria-label') ?? on.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)
     // the canvas: what a person does there stands on the page already, and the page sends it again. A switch that is pressed once more is as it was before
-    const isByItself = how === 'lost' && ((press.first!.route.endsWith('/versions') && document.querySelector('[data-save-state]') !== null) || on.matches('[role=switch], input[type=checkbox], label:has(input[type=checkbox])'))
+    const isByItself = how === 'lost' && ((press.first!.route.endsWith('/versions') && document.querySelector('[data-save-state]') !== null) || on.matches('[role=switch], [aria-pressed], input[type=checkbox], label:has(input[type=checkbox])'))
     const stands = isByItself ? 'itself' : standsNow(on)
     press.isAgain = true
     if (stands === 'pressed') {
@@ -111,11 +111,12 @@ function pressEachAgain({ how, mark, asks }: { how: PressAgain; mark: string; as
   }
 
   const sends = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-    const { pathname } = new URL(input instanceof Request ? input.url : String(input), location.href)
+    // one file after the other goes to the same address, and only its name stands behind it
+    const { pathname, search } = new URL(input instanceof Request ? input.url : String(input), location.href)
     const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase()
     const press = last
     if (method === 'GET' || !/^\/api\/.*\/studio(\/|$)/.test(pathname) || press === null || (method === 'POST' && asks.some((one) => new RegExp(one).test(pathname)))) return real(input, init)
-    const sent: Sent = { route: `${method} ${pathname}`, key: new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)).get('idempotency-key'), status: null }
+    const sent: Sent = { route: `${method} ${pathname}${search}`, key: new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)).get('idempotency-key'), status: null }
     if (press.first === null) {
       if (now() - press.at > MOMENT_MS) return real(input, init)
       press.first = sent

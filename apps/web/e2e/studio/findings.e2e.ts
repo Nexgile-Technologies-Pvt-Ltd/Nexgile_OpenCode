@@ -18,7 +18,7 @@ import { budgetCounts } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { AREA, card, connectFor, findingOf, findingPath, findingsPath, isListed, isOpen, LINE, listed, look, mistake, refunds, repairs, runsOf, state, watchBody, WHOLE_INVOICE } from './support/findings.ts'
 import { type ImproveRuntime, improvePath, isShown, missingState, row, way } from './support/improve.ts'
-import { serverAway } from './support/lost-answers.ts'
+import { loseAnswers, serverAway } from './support/lost-answers.ts'
 import { makeProject } from './support/projects.ts'
 import { ADMIN, as, filesOf } from './support/releases.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, pressTab, setGaps, type StudioOrg, studioPaths } from './support/studio.ts'
@@ -165,6 +165,35 @@ test('a finding from new to repaired and back: read it, let a change be tried, t
     await inBothThemes(page)
     await shot(page, 'back')
   })
+})
+
+test('answers get lost: the switch and what is chosen say by themselves that they are saved, and nobody else has changed it then', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/net::ERR_FAILED/)
+  const project = await makeProject(page.request, org, 'Refund desk', refunds())
+  await connectFor(page.request, org)
+  await page.goto(improvePath(org, project))
+  await isShown(page)
+  const one = page.locator('[data-improve-part="by-itself"] details', { has: page.locator('[data-watch-agent="refunds"]') }).first()
+  await one.locator('summary').click()
+  const mine = one.locator('[data-watch-agent="refunds"]')
+  const says = async (words: string) => {
+    await expect(mine.locator('[data-watch-said]')).toHaveText(words)
+    await expect(mine.getByRole('alert')).toHaveCount(0)
+  }
+  const answers = await loseAnswers(page, /\/improve\/watches$/)
+  await mine.getByRole('switch').click()
+  await says('It is on. The first look begins within a minute.')
+  await mine.locator('[data-watch-usd]').selectOption('50')
+  await mine.locator('[data-watch-save]').click()
+  await says('Saved.')
+  expect(answers.lost()).toBeGreaterThanOrEqual(2)
+  await answers.arrive()
+  await mine.locator('[data-watch-often]').selectOption('hour -')
+  await expect(mine.getByRole('alert'), 'the line of before is not said again').toHaveCount(0)
+  await mine.locator('[data-watch-save]').click()
+  await says('Saved.')
+  const { watches } = await platformClient(page.request).call('studio.watches.list', { params: { orgId: org.id, projectId: project.id } })
+  expect(watches.filter(({ agent }) => agent === 'refunds')).toMatchObject([{ isOn: true, every: 'hour', monthUsd: '50', version: 3 }])
 })
 
 test('a look that is turned on begins by itself, and so does the change for what it finds', async ({ page, org }) => {

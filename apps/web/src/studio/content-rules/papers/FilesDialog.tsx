@@ -1,5 +1,5 @@
 /** Files for one point: new ones from the computer, or those that are here already (GRD-3). One file can show many points. */
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { STUDIO_RULE_PAPERS_LIMITS as L, type StudioRulePaper } from '@nexgile/platform-client'
 import { formatBytes } from '../../../format'
@@ -25,6 +25,8 @@ export function FilesDialog({ line: { id, key, title }, client, orgId, set, pape
   const shows = (file: string) => papers.files.some((one) => one.id === file && one.points.includes(key))
   const taken = useTicks(shows)
   const [send] = useState(() => sendsFiles({ client, orgId, set }, key))
+  /** With each press on Save, until all have arrived. */
+  const arrived = useRef<string[]>([])
   const [typed, setTyped] = useState('')
   const [wrong, setWrong] = useState<string | null>(null)
   const found = papers.files.filter((file) => isFound(typed, [file.name]))
@@ -47,13 +49,15 @@ export function FilesDialog({ line: { id, key, title }, client, orgId, set, pape
           // one after the other: what has arrived stays when a later one is refused
           for (const file of added) {
             await send(file, startOf(file.name.trim(), L.name).toWellFormed())
+            arrived.current.push(file.name)
             setFiles((was) => was.filter((one) => one !== file))
           }
         } catch (error) {
           onMoved()
           throw error
         }
-        onChanged(added.length === 0 ? null : t('studio.contentRules.papers.addedAll', { count: added.length, name: added[0]!.name, point: id }))
+        const { length: count, 0: first } = arrived.current
+        onChanged(first === undefined ? null : t('studio.contentRules.papers.addedAll', { count, name: first, point: id }))
       }}
     >
       <div className="flex min-w-0 flex-col gap-1">

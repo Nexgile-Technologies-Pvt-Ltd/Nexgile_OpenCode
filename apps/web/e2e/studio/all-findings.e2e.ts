@@ -18,7 +18,7 @@ import { STAGING_DIR } from '../support/people.ts'
 import { budgetCounts, percentile } from '../support/perf.ts'
 import { allPath, box, cell, daysOf, filesOf, filterBy, found, inDatabase, isThere, line, lines, type Placed, type Team, tells, working } from './support/all-findings.ts'
 import { AREA, card, DAY_MS, findingOf, isListed, isOpen, mistake, repairs, state, watchBody } from './support/findings.ts'
-import { serverAway } from './support/lost-answers.ts'
+import { loseAnswers, serverAway } from './support/lost-answers.ts'
 import type { TextFile } from './support/projects.ts'
 import { ADMIN, as } from './support/releases.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, othersAreDeleted, setGaps, type StudioOrg, studioPaths } from './support/studio.ts'
@@ -317,6 +317,28 @@ test('an area that does not let its work be used is named with the reason, and t
   await press(page, 'many-send').click()
   await expect(press(page, 'many-done')).toContainText('The work of 1 agent is looked at now')
   await expect(cell(line(page, 'Refunds'), 'next')).not.toContainText('Not by itself')
+})
+
+test('answers get lost: who is told says by itself that it is saved, for one person and for everybody, and the next change is taken', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/net::ERR_FAILED/)
+  await page.goto(allPath(org, {}, '/messages'))
+  const answers = await loseAnswers(page, /\/findings\/told(\/fixed)?$/)
+  const save = async (part: 'mine' | 'fixed', way: string) => {
+    const card = page.locator(`[data-messages="${part}"]`)
+    await card.locator(`[data-way="${way}"]`).click()
+    await expect(card.getByRole('alert'), 'the line of before is not said again').toHaveCount(0)
+    await card.locator(`[data-save="${part}"]`).click()
+    await expect(card.locator('[data-saved]')).toHaveText('Saved.')
+    await expect(card.getByRole('alert')).toHaveCount(0)
+  }
+  await save('mine', 'back:email')
+  await save('fixed', 'given:inApp')
+  expect(answers.lost()).toBeGreaterThanOrEqual(2)
+  await answers.arrive()
+  await save('mine', 'digest:inApp')
+  await save('fixed', 'given:email')
+  const { mine, fixed } = await platformClient(page.request).call('studio.findings.told', { params: { orgId: org.id } })
+  expect([mine.back.email, mine.digest.inApp, mine.version, fixed.given]).toEqual([false, true, 2, { inApp: true, email: true }])
 })
 
 test('who is told, and how: what a person chooses, what is set for everybody, and a chat with its address, a test and its key', async ({ page, org, addMember, consoleGuard }) => {
