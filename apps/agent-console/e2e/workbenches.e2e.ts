@@ -182,7 +182,9 @@ test('with the keyboard alone, in two tabs, with slow answers, a fault and a sig
   await expect(limits(page)).toContainText('2 of 200 commands')
   const byKeys = async (name: string): Promise<void> => {
     const button = main(page).getByRole('button', { name, exact: true })
-    for (let nth = 0; nth < 60 && !(await button.evaluate((one) => one === document.activeElement)); nth++) await page.keyboard.press('Tab')
+    // forward or back, because Firefox goes on into its own window after the last button of a page
+    const wayTo = () => button.evaluate((one) => (one === document.activeElement ? null : one.compareDocumentPosition(document.activeElement!) & Node.DOCUMENT_POSITION_FOLLOWING ? 'Shift+Tab' : 'Tab'))
+    for (let nth = 0, way = await wayTo(); nth < 60 && way; nth++, way = await wayTo()) await page.keyboard.press(way)
     await expect(button).toBeFocused()
     // somebody sees where they are
     expect(await button.evaluate((one) => { const { outlineStyle, boxShadow } = getComputedStyle(one); return outlineStyle !== 'none' || boxShadow !== 'none' })).toBe(true)
