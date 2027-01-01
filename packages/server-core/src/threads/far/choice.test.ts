@@ -1,11 +1,12 @@
 /**
  * Where a thread works, as a person chooses it (MCH-2): for a thread before it starts, for one that waits for its machine, and what a
- * person says to the notes that a thread on a machine of its own wrote for the memory.
+ * person says to the notes that a thread on a machine of its own wrote for the memory. And what the machine of a thread may ask of the
+ * workspace: nothing but what is its thread's.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { createProject, getProjectMemoryPath, readProjectUsageRecords } from '@nexgile/shared/projects'
 import { setRulesOfSessions } from '@nexgile/shared/rule-sets/in-force'
 import { newThreadsId, readProjectChat, readThreadsIndex, threadMachineState, updateThreads, type ThreadMachinesOffer, type ThreadRecord } from '@nexgile/shared/threads'
@@ -13,6 +14,7 @@ import { ThreadsService, type ThreadsServiceHost } from '../service'
 import type { FarTiming } from './home'
 import type { HomeThreadRunner } from './home-runner'
 import { LineError, type SeenMachine, type WorkspaceLine } from './line'
+import { partOf, writePack } from './pack'
 
 const SMALL = { size: 'small', cpus: 1, memoryMiB: 2048 } as const
 const MEDIUM = { size: 'medium', cpus: 2, memoryMiB: 4096 } as const
@@ -341,5 +343,68 @@ describe('a note for the memory', () => {
     expect(memory().split('port 3000')).toHaveLength(2)
     expect(service.answerMemoryNote('ws', slug, id, 'n2', false).wantsToRemember).toBeUndefined()
     expect(memory()).not.toContain('Never mind')
+  })
+})
+
+describe('what the machine of a thread may ask of the workspace', () => {
+  /** A thread with a chat and a machine, another one beside it, and what the machine of the first one says. */
+  const two = () => {
+    const service = make()
+    const { far } = service.runner as HomeThreadRunner
+    far.projects = () => [{ workspaceId: 'ws', project: service.project('ws', slug) }]
+    const at = new Date().toISOString()
+    const [id, other] = ['m1', 'm2'].map(machine => add({ sessionId: `260101-chat-${machine}`, machine: { at, id: machine, since: at } })) as [string, string]
+    const chatOf: Record<string, string> = { '260101-chat-m1': id, '260101-chat-m2': other }
+    Object.assign((far as unknown as { host: { chats: object } }).host.chats, {
+      waitForSessionsLoaded: async () => {}, sessionIdsOf: () => Object.keys(chatOf), farThreadOf: (chat: string) => chatOf[chat],
+    })
+    const pushed: unknown[] = []
+    Object.assign((far as unknown as { host: object }).host, { push: (_workspace: string, { args }: { args: unknown[] }) => { pushed.push(args[0]) } })
+    return { id, pushed, say: (message: object, machine = 'm1') => far.take(machine, id, message as never) }
+  }
+  const attachment = (path: string) => ({ kind: 'attachment', path, part: 0 })
+  const file = (path: string, text: string) => {
+    mkdirSync(dirname(join(root, path)), { recursive: true })
+    writeFileSync(join(root, path), text)
+    return path
+  }
+
+  it('a file that was sent to it, or pasted into the workstream; not one of another chat, a setting, or outside of the workspace', async () => {
+    const { say } = two()
+    const text = async (path: string) => Buffer.from((await say(attachment(path)) as { data: string }).data, 'base64').toString()
+    expect(await text(file('sessions/260101-chat-m1/attachments/a.txt', 'mine'))).toBe('mine')
+    expect(await text(file(`projects/${slug}/threads/pasted/b.txt`, 'pasted'))).toBe('pasted')
+    for (const path of [
+      file('sessions/260101-chat-m2/attachments/a.txt', 'of another thread'), file('sessions/260101-chat-m1/session.jsonl', 'its own chat'), file('config.json', '{}'),
+      file(`projects/${slug}/threads/pasted-too/b.txt`, 'a folder beside it'), 'sessions/260101-chat-m1/attachments/../../260101-chat-m2/attachments/a.txt', '../outside.txt', '/etc/hostname',
+    ]) await expect(say(attachment(path)), path).rejects.toThrow(/does not belong to the thread|not in its folder/)
+  })
+
+  it('to take the work of a repository of the thread, and no other', async () => {
+    const { say } = two()
+    const head = { place: 'work', folder: join(dir, 'another-repository'), branch: 'main', commit: 'a'.repeat(40) }
+    const pack = await writePack(join(dir, 'pack'), [{ head, text: 'a bundle' }])
+    await expect(say({ kind: 'files', id: 'p1', part: 0, parts: pack.parts, digest: pack.digest, data: partOf(pack.file, 0) })).rejects.toThrow('not one of the thread')
+  })
+
+  it('nothing as another machine than the one it has, and nothing of a run that is over', async () => {
+    const { id, say } = two()
+    const told = (run: string, branch: string) => ({ kind: 'told', run, done: 0, record: { ...thread(id), branch } })
+    await say(told('first', 'nexgile/a'))
+    expect(await say(told('second', 'nexgile/b'))).toEqual({ kind: 'not_known' })
+    expect(await say(told('first', 'nexgile/c'), 'm2')).toEqual({ kind: 'not_known' })
+    expect(await say(attachment(file('sessions/260101-chat-m1/attachments/a.txt', 'mine')), 'm2')).toEqual({ kind: 'not_known' })
+    expect(thread(id).branch).toBe('nexgile/a')
+  })
+
+  it('that the pages read its chat again: once it is back, and after steps that it could not keep for them', async () => {
+    const { pushed, say } = two()
+    const again = { type: 'messages_restored', sessionId: '260101-chat-m1' }
+    await say({ kind: 'told', run: 'first', done: 0 })
+    expect(pushed).toEqual([again])
+    await say({ kind: 'told', run: 'first', done: 0 })
+    expect(pushed).toEqual([again])
+    await say({ kind: 'told', run: 'first', done: 0, hasGap: true })
+    expect(pushed).toEqual([again, again])
   })
 })
