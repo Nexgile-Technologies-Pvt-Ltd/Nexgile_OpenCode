@@ -202,6 +202,8 @@ describe('versions', () => {
   }
 
   test('the update service is asked only when its switch is on, and hears nothing of this installation', async () => {
+    // a day on which 2026.8.0 still has support, whenever this runs
+    w.clock.now = Math.min(w.clock.now, Date.parse('2027-02-15T12:00:00Z'))
     const app = await own({}, { version: sha(2) })
     expect(said(await look(app))).toEqual([409, 'conflict', 'off'])
     expect(asked).toEqual([])
