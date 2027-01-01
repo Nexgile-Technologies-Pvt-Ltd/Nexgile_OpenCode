@@ -214,7 +214,7 @@ export function getGuardedModeCall(
 
   // A dev server start runs its command in a shell as Bash does; list / output / stop only look or stop it
   if (isDevServerToolName(toolName)) {
-    const command = devServerStartCommand(input);
+    const command = devServerStartCommand(input, workingDirectory);
     if (!command?.trim()) return null;
     const call = getGuardedModeCall('Bash', { command }, ctx);
     return call ? { ...call, toolName, description: `Start a dev server: ${command}` } : null;

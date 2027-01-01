@@ -5,6 +5,7 @@
  * `this: ClaudeAgent` are the bodies of ClaudeAgent methods; the class delegates to them.
  */
 
+import { stat } from 'node:fs/promises'
 import { query } from '@anthropic-ai/claude-agent-sdk'
 import { estimateTokensDensityAware, guardLargeResult, resultTokenLimit } from '../../utils/large-response.ts'
 import type { RedirectMetadata } from '../backend/types.ts'
@@ -12,12 +13,14 @@ import type { SdkAutomationCallback, SdkAutomationInput } from '../../automation
 import { blockWithReason } from '../mode-manager.ts'
 import { getSessionPath } from '../../sessions/storage.ts'
 import { AbortReason } from '../core/index.ts'
-import { HANDOFF_RESULT_WAIT_MS, STOPPED_TURN_RESULT_WAIT_MS } from './constants.ts'
+import { HANDOFF_RESULT_WAIT_MS, IMAGE_READ_EXTENSIONS, STOPPED_TURN_RESULT_WAIT_MS } from './constants.ts'
 import { filterClaudeSearchToolResponse } from '../core/ignore-guard.ts'
 import { searchedOwnFiles } from '../core/read-scope.ts'
 import { getSessionReadScope } from '../session-scoped-tool-callback-registry.ts'
 import { getAgentIgnoreChecker } from '../../ignore/loader.ts'
 import { expandPath } from '../../utils/paths.ts'
+import { openedPath } from '../../utils/file-place.ts'
+import { IMAGE_LIMITS } from '../../utils/files.ts'
 import type { ClaudeAgent } from '../claude-agent.ts'
 import { getTerminalCommandTimeoutSeconds } from '../../config/storage.ts'
 import { commandTimeoutNote, isCommandTimeoutMessage } from '../core/command-timeout.ts'
@@ -183,6 +186,34 @@ export function withOwnValues(chat: string | undefined, cwd: string, inner: SdkA
     if (!own) return result;
     if ('refusal' in own) return blockWithReason(own.refusal);
     return { ...result, hookSpecificOutput: { ...specific, hookEventName: 'PreToolUse' as const, updatedInput: own.input } } as Awaited<ReturnType<SdkAutomationCallback>>;
+  };
+}
+
+/**
+ * PreToolUse, after every check: an allowed `Read` of a picture that is too large for the model reads a smaller copy. A large picture in the history would
+ * end the chat: each later request is refused.
+ */
+export function withPictureThatFits(this: ClaudeAgent, cwd: string, inner: SdkAutomationCallback): SdkAutomationCallback {
+  return async (input, toolUseId, options) => {
+    const result = await inner(input, toolUseId, options);
+    if (input.hook_event_name !== 'PreToolUse' || input.tool_name !== 'Read' || !doesRun(result)) return result;
+    const specific = (result as { hookSpecificOutput?: { updatedInput?: Record<string, unknown> } }).hookSpecificOutput;
+    const toolInput = specific?.updatedInput ?? (input.tool_input as Record<string, unknown> | undefined) ?? {};
+    const path = typeof toolInput.file_path === 'string' ? openedPath(toolInput.file_path, cwd) : '';
+    if (!IMAGE_READ_EXTENSIONS.has(path.toLowerCase().split('.').pop() ?? '')) return result;
+    try {
+      const { size } = await stat(path);
+      if (size <= IMAGE_LIMITS.MAX_RAW_SIZE) return result;
+      const sizeMB = (size / (1024 * 1024)).toFixed(1);
+      this.onDebug?.(`Image ${path} is ${sizeMB}MB, attempting resize...`);
+      const smaller = await this.config.onImageResize?.(path, IMAGE_LIMITS.MAX_RAW_SIZE);
+      if (!smaller) return blockWithReason(`Image too large (${sizeMB}MB). The API limit is 5MB base64 (~3.5MB raw). Use a smaller or compressed version.`);
+      this.onDebug?.(`Image resized, redirecting Read to: ${smaller}`);
+      return { ...result, hookSpecificOutput: { ...specific, hookEventName: 'PreToolUse' as const, updatedInput: { ...toolInput, file_path: smaller } } } as Awaited<ReturnType<SdkAutomationCallback>>;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') this.onDebug?.(`Image size check failed for ${path}: ${error}`);
+      return result;
+    }
   };
 }
 

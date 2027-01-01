@@ -1161,7 +1161,7 @@ function wrapSingleTool(tool: ToolDefinition<any, any>, isOwn: boolean): ToolDef
     // Extract intent before main process strips metadata (used for summarization)
     const intent = typeof inputObj._intent === 'string' ? inputObj._intent : undefined;
 
-    if (isOwn) inputObj = toJudge(sdkToolName, inputObj, tool.parameters);
+    if (isOwn) inputObj = toJudge(sdkToolName, inputObj, tool.parameters, resolvedCwd());
 
     // Send to main process for permission checking + transforms
     let ignoreFilter: PiIgnoreResultFilter | undefined;
