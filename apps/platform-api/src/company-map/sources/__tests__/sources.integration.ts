@@ -1,6 +1,7 @@
 /** CMP-3 (#2435): the list of sources, its rights, and two ways to one source. Against a real PostgreSQL. */
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { API_TOKEN_SCOPE_NAMES, type CompanySourceSide, type OrgRole } from '@nexgile/platform-client'
+import { addMember } from '../../../../test/helpers/two-orgs.ts'
 import { openShop } from '../../../data-connections/__tests__/data-world.ts'
 import { openKeys } from '../store.ts'
 import { waysTo } from '../ways.ts'
@@ -262,6 +263,28 @@ describe('who sees what', () => {
       expect((await m.as(right, 'GET', m.sourcesAt('crm'))).body.source.may).toEqual({ manage: false })
     }
     expect((await m.as(await m.token(['data:read'], m.P.viewer), 'GET', m.sourcesAt())).status).toBe(403)
+  })
+
+  test('who loses the right, leaves, or is signed out in the middle: from the next step on nothing is shown and nothing is done', async () => {
+    const { admin } = m.w.t
+    await m.connect('CRM', CRM)
+    for (const [what, change, status] of [
+      ['a role that only asks', (id: string) => admin`update memberships set role = 'editor' where org_id = ${m.A} and user_id = ${id}`, 403],
+      ['gone from the organisation', (id: string) => admin`delete from memberships where org_id = ${m.A} and user_id = ${id}`, 404],
+      ['signed out', (id: string) => admin`update user_sessions set revoked_at = now(), revoked_reason = 'sign_out' where user_id = ${id}`, 401],
+    ] as const) {
+      const who = await m.w.signIn(`${what.replaceAll(' ', '-')}@sources.test`)
+      await addMember(m.w, m.A, who, 'admin')
+      const { version } = await m.source('crm', who)
+      const body = { expectedVersion: version, about: what }
+      expect((await m.api.call(who, 'PATCH', m.sourcesAt('crm'), body)).status).toBe(200)
+      await change(who.userId)
+      expect([what, (await m.api.call(who, 'PATCH', m.sourcesAt('crm'), { ...body, expectedVersion: version + 1, about: 'too late' })).status]).toEqual([what, status])
+      const look = await m.api.call(who, 'GET', m.sourcesAt('crm'))
+      expect([what, look.status]).toEqual([what, status === 403 ? 200 : status])
+      if (status === 403) expect(look.body.source).toMatchObject({ may: { manage: false }, ways: [{ kind: 'cowork' }] })
+      expect((await m.source('crm')).about).toBe(what)
+    }
   })
 
   test('with the switch off every route says so, nothing is written, and Cowork is as before', async () => {
