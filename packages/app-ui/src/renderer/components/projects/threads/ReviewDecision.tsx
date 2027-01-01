@@ -5,7 +5,7 @@ import { threadPrButtonKeys, threadPrButtons, threadPrStatusKeys } from '@nexgil
 import { threadState } from '@nexgile/shared/threads/state'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import { Button } from '@/components/ui/button'
-import { useRightsCheck } from '@/host'
+import { useRoleCheck } from '@/host'
 
 /**
  * What follows from the changes, on a phone only, where the thumb is (EVR-2): how the pull request stands, **Create PR** or
@@ -15,7 +15,7 @@ import { useRightsCheck } from '@/host'
 export function ReviewDecision({ thread, onAction, onAskForChange }: { thread: ThreadRecord; onAction: (action: 'create_pr' | 'merge_it') => Promise<void>; onAskForChange: () => void }) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
-  const allows = useRightsCheck()
+  const allows = useRoleCheck()
   const { pr } = thread
   const may = threadPrButtons({ state: threadState(thread), pr, branch: thread.branch, pushed: thread.pushed })
   const action = (['create_pr', 'merge_it'] as const).find(one => may.includes(one) && allows('threads:prAction', [undefined, undefined, thread.id, one]))

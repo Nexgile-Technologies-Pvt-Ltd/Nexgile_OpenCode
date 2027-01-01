@@ -15,11 +15,13 @@ import { setFlag } from './support/admin.ts'
 import { onlyOf } from './support/all-work.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { bash, ownersDoor, plays, report, turnDoors } from './support/door.ts'
-import { expect, test } from './support/fixtures.ts'
+import { expect, test, type FakeGithubHelpers, type StartScriptedModel, type TestOrg } from './support/fixtures.ts'
+import { keyboardOf, thumb, type Hand } from './support/hands.ts'
 import { englishLeft, said, setLanguages } from './support/languages.ts'
 import { hasLoaded } from './support/layout.ts'
 import { madeUpMicrophone } from './support/microphone.ts'
 import { freshOwner, waitForMail } from './support/notifications.ts'
+import type { PlatformClient } from '@nexgile/platform-client'
 import { onPhone } from './support/phone.ts'
 import { signInAs } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
@@ -51,6 +53,107 @@ async function looksRight(page: Page, what: string, { except = '', language = 'd
   await expectNoSeriousViolations(page).catch((error: Error) => expect.soft(error.message, `${what}: for everybody`).toBe(''))
 }
 
+interface Needs { page: Page; org: TestOrg; fakeGithub: FakeGithubHelpers; scriptedModel: StartScriptedModel }
+type Shop = Awaited<ReturnType<typeof shop>>
+
+/** A workspace whose agent asks, changes a file and changes it again when asked, with the parts of the epic on: what a morning needs. */
+async function shop({ page, org, fakeGithub, scriptedModel }: Needs) {
+  let repository = ''
+  const askedAt: Record<string, number> = {}
+  const asks = (body: unknown, title: string, text: string, suggestions: string[]): FakeTurn => {
+    askedAt[title] = Date.now()
+    return { toolCalls: [{ name: offeredToolName(body, /report_to_project$/)!, arguments: { outcome: 'blocked', summary: 'Ich brauche eine Antwort.', did: 'Alles gelesen.', waits_on: text, question: { text, suggestions } } }] }
+  }
+  const thread = plays((body, done, text) => {
+    if (text.includes(TESTS)) return report(body, 'Der Export hat seine Tests.')
+    if (text.includes(PAY)) return text.includes('PayPal') && lastUserText(body).includes('PayPal') ? report(body, 'Der Warenkorb nimmt PayPal.') : asks(body, PAY, PAY_ASKS, ['Stripe', 'PayPal'])
+    if (text.includes(OLD)) return lastUserText(body).includes('Nur die aus diesem Jahr') ? report(body, 'Die aus diesem Jahr sind neu.') : asks(body, OLD, OLD_ASKS, ['Nein, nur neue', 'Ja', 'Nur die aus diesem Jahr'])
+    // "Merge it" of the person is the instruction to merge: no agent does it by itself
+    const merges = /Merge pull request #(\d+)/.exec(lastUserText(body))?.[1]
+    if (merges) return lastMessageRole(body) === 'user' ? bash(body, `gh pr merge ${merges} --merge`) : undefined
+    // the change, and then what is asked for about it
+    const isSecond = lastUserText(body).includes('Runde erst am Ende'), since = (body as { messages: { role?: string }[] }).messages
+    const steps = since.slice(since.findLastIndex(({ role }) => role === 'user')).filter(({ role }) => role === 'tool').length
+    if (steps === 0) return bash(body, `mkdir -p src && printf '%s\\n' "export const total = (items: number[]) => ${isSecond ? 'Math.round(items.reduce((a, b) => a + b, 0))' : 'items.map(Math.round).reduce((a, b) => a + b, 0)'}" > src/total.ts && git add -A && git commit -qm "${isSecond ? 'Erst am Ende runden' : 'Die Summe runden'}" && ${SHOW_BRANCH}`)
+    if (steps === 1) return bash(body, landingPush(body))
+    return done > 0 ? report(body, isSecond ? 'Jetzt wird erst am Ende gerundet.' : 'Die Summe ist gerundet.') : undefined
+  })
+  const talk = answersBy({
+    'schreib die Tests.': { says: body => (toolResultTexts(body).length === 0 ? { content: 'Das kann ich starten.', toolCalls: [{ name: 'propose_task', arguments: { repository, task: TESTS } }] } : { content: 'Soll ich?' }) },
+  })
+  const model = await scriptedModel((body) => {
+    if (offeredToolName(body, /^what_waits$/)) return talk(body)
+    if (askedBy(body) !== 'chat' || !hasTools(body)) return thread(body) ?? { content: 'Gut.' }
+    return { content: lastMessageRole(body) === 'user' ? 'Ja.' : 'Gut.' }
+  }, { reply: 'Ein Titel' })
+
+  await madeUpMicrophone(page)
+  await onlyOf(page, org)
+  await talkIs(true, org)
+  for (const flag of MORE_SWITCHES) await setFlag(flag, '--enabled', 'true', '--allow-org', org.slug)
+  const { workspace, installed } = await createReadyWorkspace(page, org, { fakeGithub, model }, { name: 'Laden', files: { 'package.json': '{"name":"laden"}' } })
+  repository = installed.repositories[0]!.fullName
+  await shareTalk(org, model)
+  await turnDoors(org, true)
+  await setLanguages(page.request, org, true)
+
+  const door = ownersDoor(org)
+  const start = (key: string, title: string) => door.start({ key, repository, workspaceId: workspace.id, title, task: `${title}.` })
+  return { askedAt, repository, workspace, door, start }
+}
+
+const rowOf = (app: Page, title: string) => app.getByTestId('all-work-row').filter({ hasText: title })
+const cardOf = (app: Page) => app.getByTestId('all-work-card').filter({ visible: true })
+
+/** From the list of all work: a thread changes something, something else is asked for, and it is merged. */
+async function readsAndMerges(app: Page, hand: Hand, { door, start, repository, fakeGithub }: Pick<Shop, 'door' | 'start' | 'repository'> & Pick<Needs, 'fakeGithub'>): Promise<void> {
+  const row = rowOf(app, ROUND), card = cardOf(app), isPhone = app.viewportSize()!.width < 500
+  await start('round', ROUND)
+  await expect(row).toHaveAttribute('data-state', 'finished', { timeout: LONG })
+  await hand.look(row)
+  await looksRight(app, '06-finished')
+  await hand.press(card.getByTestId('all-work-open'))
+  const pane = app.getByTestId('thread-pane')
+  await expect(pane).toBeVisible({ timeout: LONG })
+  await looksRight(app, '07-thread')
+  // on a phone it stands under the changes; on a wide screen it is the card of the thread, beside them
+  const decides = isPhone ? pane.getByTestId('review-decision') : app.locator('[data-chat-kind="thread-card"]').filter({ hasText: ROUND }), pullRequests = () => fakeGithub.pullRequests(repository)
+  await hand.press(pane.getByTestId('thread-pane-review'))
+  await expect(pane.locator('[data-line-kind="added"]').filter({ hasText: 'items.map(Math.round)' }).first()).toBeVisible({ timeout: LONG })
+  await looksRight(app, '08-review')
+  // something else is asked for: back to the thread, and it changes the same change
+  await hand.press(pane.getByTestId(isPhone ? 'review-ask-for-change' : 'thread-pane-review'))
+  await hand.write(pane.locator('[contenteditable="true"], textarea').filter({ visible: true }).last(), 'Runde erst am Ende.')
+  await looksRight(app, '09-ask-for-change')
+  await hand.press(pane.locator('[data-tutorial="send-button"]').filter({ visible: true }))
+  await expect.poll(async () => JSON.stringify((await door.list()).threads.find(({ title }) => title === ROUND)), { timeout: LONG }).toContain('Jetzt wird erst am Ende gerundet.')
+  await hand.press(pane.getByTestId('thread-pane-review'))
+  await expect(pane.locator('[data-line-kind="added"]').filter({ hasText: 'Math.round(items.reduce' }).first()).toBeVisible({ timeout: LONG })
+  await looksRight(app, '10-review-again')
+  await hand.press(decides.locator('[data-pr-action="create_pr"]'))
+  await expect.poll(async () => (await pullRequests()).map(({ state }) => state), { timeout: LONG }).toEqual(['open'])
+  await hand.press(decides.locator('[data-pr-action="merge_it"]'))
+  await expect.poll(async () => (await pullRequests()).map(({ state }) => state), { timeout: LONG }).toEqual(['closed'])
+  await expect(decides).toContainText(de('threads.pr.state.merged'), { timeout: LONG })
+  await looksRight(app, '11-merged')
+}
+
+/** From the list of all work: a task is spoken, and said yes to. */
+async function startsByVoice(app: Page, org: TestOrg, hand: Hand): Promise<void> {
+  await app.goto(`/o/${org.slug}/agents/work`)
+  await hand.press(app.locator('[data-talk-link]'))
+  const listens = () => expect(app.locator('[data-talk-phase]')).toHaveAttribute('data-talk-phase', 'listening', { timeout: 30_000 })
+  await listens()
+  await looksRight(app, '12-talk')
+  await speaks(app, 'Starte eine Aufgabe:', 'schreib die Tests.')
+  await expect(app.locator('[data-talk-deed]').last()).toHaveAttribute('data-talk-deed', 'open', { timeout: LONG })
+  await listens()
+  await looksRight(app, '13-talk-asks')
+  await speaks(app, 'Ja, bitte.')
+  await expect(app.locator('[data-talk-deed]').last()).toHaveAttribute('data-talk-deed', 'done', { timeout: LONG })
+  await looksRight(app, '14-talk-done')
+}
+
 test.use({ orgOwner: freshOwner('everyday'), channel: WHOLE_CHROMIUM })
 
 test.describe('everyday, as one way (#2304)', () => {
@@ -70,45 +173,8 @@ test.describe('everyday, as one way (#2304)', () => {
     test('a morning without a laptop, in German: answered on the locked phone and in the app, a change read, changed and merged, and a task started by voice @slow', async ({ page, org, fakeGithub, scriptedModel }) => {
       test.setTimeout(600_000)
       const context = page.context()
-      let repository = ''
-      const askedAt: Record<string, number> = {}
-      const asks = (body: unknown, title: string, text: string, suggestions: string[]): FakeTurn => {
-        askedAt[title] = Date.now()
-        return { toolCalls: [{ name: offeredToolName(body, /report_to_project$/)!, arguments: { outcome: 'blocked', summary: 'Ich brauche eine Antwort.', did: 'Alles gelesen.', waits_on: text, question: { text, suggestions } } }] }
-      }
-      const thread = plays((body, done, text) => {
-        if (text.includes(TESTS)) return report(body, 'Der Export hat seine Tests.')
-        if (text.includes(PAY)) return text.includes('PayPal') && lastUserText(body).includes('PayPal') ? report(body, 'Der Warenkorb nimmt PayPal.') : asks(body, PAY, PAY_ASKS, ['Stripe', 'PayPal'])
-        if (text.includes(OLD)) return lastUserText(body).includes('Nur die aus diesem Jahr') ? report(body, 'Die aus diesem Jahr sind neu.') : asks(body, OLD, OLD_ASKS, ['Nein, nur neue', 'Ja', 'Nur die aus diesem Jahr'])
-        // "Merge it" of the person is the instruction to merge: no agent does it by itself
-        const merges = /Merge pull request #(\d+)/.exec(lastUserText(body))?.[1]
-        if (merges) return lastMessageRole(body) === 'user' ? bash(body, `gh pr merge ${merges} --merge`) : undefined
-        // the change, and then what is asked for about it
-        const isSecond = lastUserText(body).includes('Runde erst am Ende'), since = (body as { messages: { role?: string }[] }).messages
-        const steps = since.slice(since.findLastIndex(({ role }) => role === 'user')).filter(({ role }) => role === 'tool').length
-        if (steps === 0) return bash(body, `mkdir -p src && printf '%s\\n' "export const total = (items: number[]) => ${isSecond ? 'Math.round(items.reduce((a, b) => a + b, 0))' : 'items.map(Math.round).reduce((a, b) => a + b, 0)'}" > src/total.ts && git add -A && git commit -qm "${isSecond ? 'Erst am Ende runden' : 'Die Summe runden'}" && ${SHOW_BRANCH}`)
-        if (steps === 1) return bash(body, landingPush(body))
-        return done > 0 ? report(body, isSecond ? 'Jetzt wird erst am Ende gerundet.' : 'Die Summe ist gerundet.') : undefined
-      })
-      const talk = answersBy({
-        'schreib die Tests.': { says: body => (toolResultTexts(body).length === 0 ? { content: 'Das kann ich starten.', toolCalls: [{ name: 'propose_task', arguments: { repository, task: TESTS } }] } : { content: 'Soll ich?' }) },
-      })
-      const model = await scriptedModel((body) => {
-        if (offeredToolName(body, /^what_waits$/)) return talk(body)
-        if (askedBy(body) !== 'chat' || !hasTools(body)) return thread(body) ?? { content: 'Gut.' }
-        return { content: lastMessageRole(body) === 'user' ? 'Ja.' : 'Gut.' }
-      }, { reply: 'Ein Titel' })
-
+      const { askedAt, repository, door, start } = await shop({ page, org, fakeGithub, scriptedModel })
       const phone = await pushBrowser(context)
-      await madeUpMicrophone(page)
-      await onlyOf(page, org)
-      await talkIs(true, org)
-      for (const flag of MORE_SWITCHES) await setFlag(flag, '--enabled', 'true', '--allow-org', org.slug)
-      const { workspace, installed } = await createReadyWorkspace(page, org, { fakeGithub, model }, { name: 'Laden', files: { 'package.json': '{"name":"laden"}' } })
-      repository = installed.repositories[0]!.fullName
-      await shareTalk(org, model)
-      await turnDoors(org, true)
-      await setLanguages(page.request, org, true)
 
       await test.step('the language, and messages on this phone', async () => {
         await page.goto('/account')
@@ -124,8 +190,6 @@ test.describe('everyday, as one way (#2304)', () => {
         await expect(page.locator('[data-push-shows]')).toHaveAttribute('data-push-shows', 'line')
         await looksRight(page, '02-messages')
       })
-      const door = ownersDoor(org)
-      const start = (key: string, title: string) => door.start({ key, repository, workspaceId: workspace.id, title, task: `${title}.` })
       const arrives = async (title: string) => {
         await expect.poll(async () => { await phone.bring(); return (await phone.shown()).map(one => one.title) }, { timeout: LONG, intervals: [200] }).toContain(title)
       }
@@ -145,8 +209,7 @@ test.describe('everyday, as one way (#2304)', () => {
       const app = await context.newPage()
       await madeUpMicrophone(app)
       await onlyOf(app, org)
-      const row = (title: string) => app.getByTestId('all-work-row').filter({ hasText: title })
-      const card = app.getByTestId('all-work-card').filter({ visible: true })
+      const row = (title: string) => rowOf(app, title), card = cardOf(app)
       const pressedLink = async (title: string) => { const [to] = await phone.press(title); await app.goto(to!) }
 
       await test.step('the next question is opened from its message and answered in the app', async () => {
@@ -179,50 +242,11 @@ test.describe('everyday, as one way (#2304)', () => {
 
       await test.step('a change is read, something else is asked for, and it is merged', async () => {
         await card.getByTestId('all-work-back').tap()
-        await start('round', ROUND)
-        await expect(row(ROUND)).toHaveAttribute('data-state', 'finished', { timeout: LONG })
-        await row(ROUND).tap()
-        await looksRight(app, '06-finished')
-        await card.getByTestId('all-work-open').tap()
-        const pane = app.getByTestId('thread-pane')
-        await expect(pane).toBeVisible({ timeout: LONG })
-        await looksRight(app, '07-thread')
-        const review = pane.getByTestId('review-decision'), pullRequests = () => fakeGithub.pullRequests(repository)
-        await pane.getByTestId('thread-pane-review').tap()
-        await expect(pane.locator('[data-line-kind="added"]').filter({ hasText: 'items.map(Math.round)' }).first()).toBeVisible({ timeout: LONG })
-        await looksRight(app, '08-review')
-        // something else is asked for: back to the thread, and it changes the same change
-        await pane.getByTestId('review-ask-for-change').tap()
-        const words = pane.locator('[contenteditable="true"], textarea').filter({ visible: true }).last()
-        await words.tap()
-        await words.fill('Runde erst am Ende.')
-        await looksRight(app, '09-ask-for-change')
-        await pane.locator('[data-tutorial="send-button"]').filter({ visible: true }).tap()
-        await expect.poll(async () => JSON.stringify((await door.list()).threads.find(({ title }) => title === ROUND)), { timeout: LONG }).toContain('Jetzt wird erst am Ende gerundet.')
-        await pane.getByTestId('thread-pane-review').tap()
-        await expect(pane.locator('[data-line-kind="added"]').filter({ hasText: 'Math.round(items.reduce' }).first()).toBeVisible({ timeout: LONG })
-        await looksRight(app, '10-review-again')
-        await review.locator('[data-pr-action="create_pr"]').tap()
-        await expect.poll(async () => (await pullRequests()).map(({ state }) => state), { timeout: LONG }).toEqual(['open'])
-        await review.locator('[data-pr-action="merge_it"]').tap()
-        await expect.poll(async () => (await pullRequests()).map(({ state }) => state), { timeout: LONG }).toEqual(['closed'])
-        await expect(review).toContainText(de('threads.pr.state.merged'), { timeout: LONG })
-        await looksRight(app, '11-merged')
+        await readsAndMerges(app, thumb, { door, start, repository, fakeGithub })
       })
 
       await test.step('a task is started by voice, and a message says that it is done', async () => {
-        await app.goto(`/o/${org.slug}/agents/work`)
-        await app.locator('[data-talk-link]').tap()
-        const listens = () => expect(app.locator('[data-talk-phase]')).toHaveAttribute('data-talk-phase', 'listening', { timeout: 30_000 })
-        await listens()
-        await looksRight(app, '12-talk')
-        await speaks(app, 'Starte eine Aufgabe:', 'schreib die Tests.')
-        await expect(app.locator('[data-talk-deed]').last()).toHaveAttribute('data-talk-deed', 'open', { timeout: LONG })
-        await listens()
-        await looksRight(app, '13-talk-asks')
-        await speaks(app, 'Ja, bitte.')
-        await expect(app.locator('[data-talk-deed]').last()).toHaveAttribute('data-talk-deed', 'done', { timeout: LONG })
-        await looksRight(app, '14-talk-done')
+        await startsByVoice(app, org, thumb)
         await closeTheApp(context)
         await expect.poll(async () => { await phone.bring(); return (await phone.shown()).map(({ title, body }) => `${title} ${body}`).filter(one => one.includes(TESTS)) }, { timeout: LONG, intervals: [200] }).toHaveLength(1)
         console.log(JSON.stringify(await phone.shown()))
@@ -316,6 +340,110 @@ test.describe('everyday, as one way (#2304)', () => {
       await context.close()
     }
   })
+
+  test('the same without a mouse, in German: a question, a change and a spoken task with nothing but the keyboard @slow', async ({ page, org, fakeGithub, scriptedModel }) => {
+    test.setTimeout(600_000)
+    const made = await shop({ page, org, fakeGithub, scriptedModel })
+    await platformClient(page.request).call('me.update', { body: { language: 'de' } })
+    const hand = keyboardOf(page), row = rowOf(page, PAY)
+    await made.start('pay', PAY)
+    await page.goto(`/o/${org.slug}/agents/work`)
+    await expect(row).toHaveAttribute('data-state', /^(?!working)/, { timeout: LONG })
+    await hand.look(row)
+    await looksRight(page, '40-question')
+    await hand.press(cardOf(page).getByTestId('all-work-choice').filter({ hasText: 'PayPal' }))
+    await expect(row).toHaveAttribute('data-state', 'finished', { timeout: LONG })
+    await readsAndMerges(page, hand, { ...made, fakeGithub })
+    await startsByVoice(page, org, hand)
+  })
+
+  test('for somebody without a right nothing is offered and nothing can be reached: a Viewer on a phone, somebody of another organisation, and nobody @slow', async ({ page, browser, org, addMember, fakeGithub, scriptedModel, consoleGuard }) => {
+    test.setTimeout(600_000)
+    consoleGuard.allow(/status of (401|403|404)/)
+    const { start, door, workspace } = await shop({ page, org, fakeGithub, scriptedModel })
+    await start('pay', PAY)
+    await expect.poll(async () => (await door.list()).threads.find(({ title }) => title === PAY)?.state, { timeout: LONG }).not.toMatch(/working|queued|starting/)
+    const viewerId = await addMember(org, 'viewer@acme.test', 'viewer')
+    await asOwner(org, client => client.call('workspaces.access.set', { params: { orgId: org.id, workspaceId: workspace.id, userId: viewerId }, body: { role: 'viewer' } }))
+    const { entries } = await platformClient(page.request).call('allWork.list', { params: { orgId: org.id }, query: {} })
+    const { kind, id, ask } = entries.find(({ title }) => title === PAY)!
+    const params = { orgId: org.id }
+    /** What each way in says to somebody: the answer to a question, a talk, and what an organisation decides about the parts of the epic. */
+    const refused = async (client: PlatformClient) => {
+      const says = (call: Promise<unknown>) => call.then(() => 'done', (error: { status?: number }) => error.status ?? String(error))
+      return {
+        answer: await says(client.call('allWork.answer', { params: { ...params, workspaceId: workspace.id }, body: { kind, id, askId: ask!.id, answer: { text: 'PayPal' } } })),
+        talk: await says(client.call('talk.begin', { params, body: { id: crypto.randomUUID() } })),
+        talkOfAll: await says(client.call('talk.put', { params, body: { expectedVersion: 0, place: { kind: 'browser' }, minutesPerDay: 1 } })),
+        dictationOfAll: await says(client.call('ai.dictation.put', { params, body: { expectedVersion: 0, place: { kind: 'browser' } } })),
+        languageOfAll: await says(client.call('orgs.language.set', { params, body: { language: 'fr' } })),
+        messagesOfAll: await says(client.call('orgs.push.set', { params, body: { shows: 'waits' } })),
+      }
+    }
+    const all = (status: number) => ({ answer: status, talk: status, talkOfAll: status, dictationOfAll: status, languageOfAll: status, messagesOfAll: status })
+
+    const { userAgent, isMobile, hasTouch } = devices['Pixel 7']
+    const onThePhone = { viewport: { width: 390, height: 844 }, userAgent, isMobile, hasTouch, locale: 'de-DE' }
+    await test.step('a Viewer reads, and is offered nothing that they may not do', async () => {
+      const context = await browser.newContext(onThePhone)
+      try {
+        const viewer = await context.newPage()
+        await madeUpMicrophone(viewer)
+        await signInAs(viewer, 'viewer@acme.test')
+        await onlyOf(viewer, org)
+        await viewer.goto(`/o/${org.slug}/agents/work`)
+        await rowOf(viewer, PAY).tap({ timeout: LONG })
+        await expect(cardOf(viewer)).toContainText(PAY_ASKS)
+        await expect(viewer.getByTestId('all-work-choice')).toHaveCount(0)
+        await expect(cardOf(viewer).locator('textarea, input, [contenteditable="true"]')).toHaveCount(0)
+        await expect(viewer.locator('[data-talk-link], [data-dictation-mic]')).toHaveCount(0)
+        await looksRight(viewer, '50-viewer-question')
+        await cardOf(viewer).getByTestId('all-work-open').tap()
+        const pane = viewer.getByTestId('thread-pane')
+        await expect(pane).toBeVisible({ timeout: LONG })
+        await looksRight(viewer, '51-viewer-thread')
+        await expect(pane.locator('textarea, [contenteditable="true"], [data-dictation-mic], [data-pr-action], [data-testid="review-ask-for-change"]').filter({ visible: true })).toHaveCount(0)
+        await viewer.goto(`/o/${org.slug}/agents/talk`)
+        await hasLoaded(viewer)
+        await expect(viewer.locator('[data-talk-begin], [data-talk-phase]')).toHaveCount(0)
+        await looksRight(viewer, '52-viewer-talk')
+        for (const [name, part] of [['languages', '[data-languages-standard]'], ['general', '[data-org-push]'], ['ai', '#settings-ai-talk']] as const) {
+          await viewer.goto(`/o/${org.slug}/settings/${name}`)
+          await hasLoaded(viewer)
+          await expect(viewer.locator(part).locator('select, input:enabled, button:enabled')).toHaveCount(0)
+          await looksRight(viewer, `53-viewer-${name}`)
+        }
+        expect(await refused(platformClient(viewer.request))).toEqual(all(403))
+      } finally {
+        await context.close()
+      }
+    })
+
+    await test.step('somebody of another organisation does not learn that it exists, and nobody is asked to sign in', async () => {
+      const context = await browser.newContext(onThePhone)
+      try {
+        const stranger = await context.newPage()
+        expect(await refused(platformClient(stranger.request))).toEqual(all(401))
+        await stranger.goto(`/o/${org.slug}/agents/work`)
+        await expect(stranger).toHaveURL(/sign-in/)
+        await expect(stranger.getByText(PAY)).toHaveCount(0)
+        await signInAs(stranger, 'owner@globex.test')
+        for (const path of ['agents/work', 'agents/talk', 'settings/languages']) {
+          await stranger.goto(`/o/${org.slug}/${path}`)
+          await hasLoaded(stranger)
+          await expect(stranger.locator('[data-testid="all-work"], [data-talk-page], [data-languages-table]')).toHaveCount(0)
+          await expect(stranger.getByText(PAY)).toHaveCount(0)
+        }
+        await shot(stranger, '54-stranger')
+        expect(await refused(platformClient(stranger.request))).toEqual(all(404))
+      } finally {
+        await context.close()
+      }
+    })
+
+    // nobody of them answered it
+    expect((await platformClient(page.request).call('allWork.list', { params, query: {} })).entries.find(({ title }) => title === PAY)).toMatchObject({ isWaiting: true, ask: { id: ask!.id } })
+  })
 })
 
 // without a container: what is looked at are the pages
@@ -374,5 +502,47 @@ test('every page of the account and of the settings is in German, fits a phone a
     await talkIs(false, org)
     await setLanguages(page.request, org, false)
     for (const flag of MORE_SWITCHES) await setFlag(flag, '--remove-allow-org', org.slug)
+  }
+})
+
+test('with the switches off everything is as it was before, also for somebody whose browser speaks German', async ({ browser, org, consoleGuard }) => {
+  consoleGuard.allow(/status of 403/)
+  await setFlag('cloud.handoff', '--allow-org', org.slug) // the list of all work is another part's: here it shows that nothing of these stands in it
+  const context = await browser.newContext({ locale: 'de-DE' })
+  try {
+    const page = await context.newPage()
+    await signInAs(page, org.owner.email)
+    await onlyOf(page, org)
+    const has = async (path: string, seen: string, nothingOf: string) => {
+      await page.goto(path)
+      await expect(page.locator(seen).first(), path).toBeVisible()
+      await hasLoaded(page)
+      await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+      await expect(page.locator(nothingOf), path).toHaveCount(0)
+    }
+    await has('/account', 'h1', '[data-language-form]')
+    await has('/account/notifications', '[data-preferences]', '[data-push-device], [data-push-shows], [data-preference-switch$=":push"]')
+    await has(`/o/${org.slug}/agents/work`, '[data-testid="all-work"]', '[data-talk-link]')
+    await has(`/o/${org.slug}/agents/talk`, 'h1, h2, main', '[data-talk-page]')
+    await has(`/o/${org.slug}/settings/general`, 'h1', `[data-org-push], a[href$="/settings/languages"]`)
+    await has(`/o/${org.slug}/settings/ai`, 'h1', '#settings-ai-talk, #settings-ai-dictation')
+    await has(`/o/${org.slug}/agents/open`, '[data-direct-chat]', '[data-talk-link]')
+    const words = page.locator('[contenteditable="true"], textarea').filter({ visible: true }).last()
+    await words.click()
+    await page.keyboard.type('fix the login')
+    await page.waitForTimeout(1_500) // a hint comes 700 ms after the last key
+    await expect(page.locator('[data-prompt-hint]')).toHaveCount(0)
+    expect(await page.evaluate(async () => ({ workers: (await navigator.serviceWorker.getRegistrations()).length, kept: Object.keys(localStorage).filter(key => /language|push|talk/i.test(key)) }))).toEqual({ workers: 0, kept: [] })
+
+    const client = platformClient(page.request), params = { orgId: org.id }
+    const says = (call: Promise<unknown>) => call.then(() => 'done', (error: { status?: number; code?: string }) => `${error.status} ${error.code}`)
+    expect(await Promise.all([
+      client.call('talk.begin', { params, body: { id: crypto.randomUUID() } }),
+      client.call('orgs.language.set', { params, body: { language: 'de' } }),
+      client.call('orgs.push.set', { params, body: { shows: 'waits' } }),
+    ].map(says))).toEqual(['403 feature_disabled', '403 feature_disabled', '403 feature_disabled'])
+  } finally {
+    await context.close()
+    await setFlag('cloud.handoff', '--remove-allow-org', org.slug)
   }
 })

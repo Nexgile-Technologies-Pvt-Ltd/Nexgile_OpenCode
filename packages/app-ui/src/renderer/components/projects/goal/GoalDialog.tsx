@@ -20,7 +20,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { useRightsAllow } from '@/host'
+import { useRoleAllows } from '@/host'
 import { ipcErrorMessage } from '@/lib/ipc-error'
 import { cn } from '@/lib/utils'
 import {
@@ -169,7 +169,7 @@ function GoalForm({ onOpenChange, workspaceId, projectId, projectSlug, state, go
   const isChangedMeanwhile = seen !== version
   const view = state.view
   const place = view && 'name' in view.place ? view.place : null
-  const mayCommand = useRightsAllow(RPC_CHANNELS.threads.SET_GOAL, [undefined, undefined, { measure: { kind: 'command' } }])
+  const mayCommand = useRoleAllows(RPC_CHANNELS.threads.SET_GOAL, [undefined, undefined, { measure: { kind: 'command' } }])
 
   return (
     <form ref={form} className="contents" noValidate onSubmit={event => { event.preventDefault(); void save() }}>

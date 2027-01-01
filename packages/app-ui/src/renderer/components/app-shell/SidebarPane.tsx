@@ -27,7 +27,7 @@ import { ContextMenuProvider, DropdownMenuProvider } from "@/components/ui/menu-
 import { HotkeyKeycaps } from "@/components/ui/hotkey-keycaps"
 import { SidebarMenu } from "./SidebarMenu"
 import { PANEL_GAP } from "./panel-constants"
-import { useRightsAllow } from "@/host"
+import { useRoleAllows } from "@/host"
 
 /** One row of the primary navigation */
 export interface SidebarNavRow {
@@ -105,7 +105,7 @@ export function SidebarPane({
   getItemProps,
 }: SidebarPaneProps) {
   const { t } = useTranslation()
-  const mayStart = useRightsAllow("sessions:create")
+  const mayStart = useRoleAllows("sessions:create")
   // The list is scrolled: the title row gets its hairline (none while New is at the top)
   const [scrolled, setScrolled] = React.useState(false)
 

@@ -47,7 +47,7 @@ import { useThreadsEnabled } from "@/hooks/useThreadsSettings"
 import { listedInWorkstream } from "@nexgile/shared/threads/session-placement"
 import type { HistorySessionActions } from "./SidebarHistory"
 import { pagesWithoutCreation } from "./search-palette-model"
-import { useRightsAllow } from "@/host"
+import { useRoleAllows } from "@/host"
 
 type PaletteTab = "all" | "pages" | "artifacts" | "sessions" | "code" | "projects" | "scheduled"
 const TABS: PaletteTab[] = ["all", "pages", "artifacts", "sessions", "code", "projects", "scheduled"]
@@ -130,7 +130,7 @@ function SearchPaletteBody({
   sessionActions,
 }: SearchPaletteProps) {
   const { t } = useTranslation()
-  const mayStart = useRightsAllow("sessions:create")
+  const mayStart = useRoleAllows("sessions:create")
   const threadsEnabled = useThreadsEnabled()
   const [query, setQuery] = React.useState("")
   const [tab, setTab] = React.useState<PaletteTab>("all")

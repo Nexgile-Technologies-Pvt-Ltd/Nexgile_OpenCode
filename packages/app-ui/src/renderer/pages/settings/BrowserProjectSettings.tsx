@@ -19,7 +19,7 @@ import { cloudSecretKeyFor, isCloudSecretKey } from '@nexgile/shared/config/brow
 import { Button } from '@/components/ui/button'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
-import { useHostCapabilities, useRoleAllows, useRightsAllow } from '@/host'
+import { useHostCapabilities, useRoleAllows } from '@/host'
 import { openSettingsFile } from '@/lib/settings-file'
 import { cn } from '@/lib/utils'
 import type { BrowserProjectFileInfo, BrowserSavedSignIn, ElectronAPI } from '../../../shared/types'
@@ -232,7 +232,7 @@ export function BrowserProjectFileCard({ project }: { project: ProjectFile }) {
 
 function SecretControls({ secretKey, saved, onChanged }: { secretKey: string; saved: boolean; onChanged: () => void }) {
   const { t } = useTranslation()
-  const mayChange = useRightsAllow(RPC_CHANNELS.browserSettings.SET_SECRET)
+  const mayChange = useRoleAllows(RPC_CHANNELS.browserSettings.SET_SECRET)
   const [editing, setEditing] = useState(false)
   const [value, setValue] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -388,7 +388,7 @@ export function BrowserSavedSignInsSection({ project }: { project: ProjectFile }
     return () => { live = false }
   }, [workspaceId, place])
 
-  const mayForget = useRightsAllow(RPC_CHANNELS.browserSettings.FORGET_SIGN_IN)
+  const mayForget = useRoleAllows(RPC_CHANNELS.browserSettings.FORGET_SIGN_IN)
   const date = (ms: number) => new Date(ms).toLocaleDateString(i18n.resolvedLanguage)
 
   return (

@@ -32,7 +32,7 @@ import { Button, IconButton } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { WaitsForOthers } from '@/components/WaitsForOthers'
-import { useRightsCheck } from '@/host'
+import { useRoleCheck } from '@/host'
 import { cn } from '@/lib/utils'
 import {
   cardOutcome,
@@ -81,7 +81,7 @@ function useWhen(): (at: string) => string {
 /** Runs a card action, at most one at a time per card, with the error it ended with (shown on the card); and whether the person's own roles allow it. */
 function useCardAction(cardId: string, onAction: CardProps<unknown>['onAction']) {
   const [busy, setBusy] = useState(false)
-  const allows = useRightsCheck()
+  const allows = useRoleCheck()
   const may = (action: CardAction['action']): boolean => allows('threads:cardAction', [undefined, undefined, cardId, { action }])
   const run = async (action: CardAction): Promise<boolean> => {
     if (busy) return false

@@ -41,7 +41,7 @@ import { appendRestoredInput } from '@/lib/input-text'
 import type { ChatDisplayHandle } from '@/components/app-shell/ChatDisplay'
 import { AppShellProvider, useAppShellContext, useOptionalAppShellContext, type AppShellContextType } from '@/context/AppShellContext'
 import { useEscapeInterrupt } from '@/context/EscapeInterruptContext'
-import { chatSharesOfHost, ownUseOfHost, threadMachinesOfHost, useChatShareOffered, useFeatureOn, useRightsAllow, useTalkOfHost } from '@/host'
+import { chatSharesOfHost, ownUseOfHost, threadMachinesOfHost, useChatShareOffered, useFeatureOn, useRoleAllows, useTalkOfHost, useLooksOnly } from '@/host'
 import { useShowStep } from '@/hooks/useLookBackPane'
 import { useMessageBox } from '@/hooks/useMessageBox'
 import { useReconnectCount } from '@/hooks/useReconnectCount'
@@ -68,7 +68,6 @@ import { ThreadChanges } from './ThreadChanges'
 import { threadPrAction } from './thread-pr-action'
 import { ThreadHelperChats } from './ThreadHelperChats'
 import { ThreadMemoryNotes, ThreadRunsApp, ThreadWorksOn } from './ThreadOwnMachine'
-import { useLooksOnly } from './use-looks-only'
 import { ThreadResumeLine } from './ThreadLifecycle'
 import { ThreadSetupLine, threadAction } from './ThreadSetup'
 import { setProjectPaused } from './ThreadLimitLines'
@@ -165,7 +164,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
   const state = threadState(thread)
   const stoppable = STOPPABLE.has(state)
   const started = !!thread.sessionId
-  const looksOnly = useLooksOnly(thread)
+  const looksOnly = useLooksOnly()
   // Sharing its chat (SHW-4): a cloud workspace only
   const canShare = useChatShareOffered(thread.sessionId)
   const talk = useTalkOfHost()
@@ -559,7 +558,7 @@ function ThreadChat({ workspaceId, projectSlug, thread, readOnly, top }: { works
   // Its own ref and no list search: the session view's are not this chat's.
   const chatRef = useRef<ChatDisplayHandle>(null)
   const threadId = thread.id
-  const looksOnly = useLooksOnly(thread)
+  const looksOnly = useLooksOnly()
   const value = useMemo<AppShellContextType>(() => ({
     ...parent,
     chatDisplayRef: chatRef as React.RefObject<ChatDisplayHandle>,
@@ -648,8 +647,8 @@ function ThreadMessageBox({ workspaceId, projectSlug, thread, threadsConnection,
   const [sending, setSending] = useState(false)
   const [sent, setSent] = useState<'steered' | 'resumed' | 'added' | 'budget' | null>(null)
   const ref = useRef<HTMLTextAreaElement>(null)
-  const mayWrite = useRightsAllow('threads:sendToThread')
-  const looksOnly = useLooksOnly(thread)
+  const mayWrite = useRoleAllows('threads:sendToThread')
+  const looksOnly = useLooksOnly()
   // A resolved thread takes words too: they reopen it (its placeholder says so)
   const resolved = !!thread.resolvedAt
   const locked = !!readOnly

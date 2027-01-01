@@ -11,7 +11,7 @@ import { Clock, Hourglass, MessageSquareText, Wallet } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { WaitsForOthers } from '@/components/WaitsForOthers'
-import { useRightsAllow, useRoleAllows } from '@/host'
+import { useRoleAllows } from '@/host'
 import type { ProjectChatEntry, ThreadRecord } from '@nexgile/shared/threads/types'
 import { threadWaitLine, usd } from '@nexgile/shared/threads/waits'
 
@@ -43,7 +43,7 @@ export function ThreadBudgetLine({ thread, workspaceId, projectSlug }: { thread:
   const [busy, setBusy] = useState(false)
   // AUT-5: a run of a task has the limit of the task, which only an owner raises
   const isForOwners = !useRoleAllows('automations:raiseLimits') && thread.scheduled !== undefined
-  const mayAnswer = useRightsAllow('threads:answerBudget')
+  const mayAnswer = useRoleAllows('threads:answerBudget')
   const budget = thread.budget
   if (!budget) return null
   const answer = async (approve: boolean) => {

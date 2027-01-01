@@ -183,12 +183,13 @@ describe('a viewer', () => {
     return ['thread-app-run', 'thread-app-stop', 'done-when-edit'].filter(id => markup.includes(`"${id}"`))
   }
 
-  test('finds nothing to press at a thread on a machine of its own; one in the workspace is as it always was', () => {
+  test('finds nothing to press at a thread, on a machine of its own or in the workspace', () => {
     expect(controls({}, 'viewer')).toEqual([])
     expect(controls({}, 'viewer', false)).toEqual([])
     expect(controls({}, 'editor')).toEqual(['thread-app-stop', 'done-when-edit'])
     expect(controls({}, 'editor', false)).toEqual(['thread-app-run', 'done-when-edit'])
-    for (const access of ['viewer', 'editor'] as const) expect(controls({ machine: undefined }, access)).toEqual(['thread-app-stop', 'done-when-edit'])
+    expect(controls({ machine: undefined }, 'viewer')).toEqual([])
+    expect(controls({ machine: undefined }, 'editor')).toEqual(['thread-app-stop', 'done-when-edit'])
   })
 
   test('reads why there is no message box', () => {

@@ -15,7 +15,7 @@ import type { DecisionCard, FolderRemovalCard, InstructionsCard, PlanCard, Setup
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import { TooltipProvider } from '@nexgile/ui'
 import { ModalProvider } from '@/context/ModalContext'
-import { hostRightsAllow, hostRoleAllows, installAppHost, resetAppHostForTests } from '../index'
+import { hostRoleAllows, installAppHost, resetAppHostForTests } from '../index'
 import { createTestHost } from '../test'
 import { answerOf } from '../test/hook-answer'
 
@@ -95,8 +95,9 @@ const CONTROLS: Array<{ name: string; needs: CloudRight[]; node: React.ReactNode
 
 describe('controls that follow the rights of an own role', () => {
   test.each(CONTROLS.map((control) => [control.name, control] as const))('%s', (_name, { needs, node, mark }) => {
-    // the built-in roles see what they saw, whatever their place in the workspace
-    for (const access of ['owner', 'editor', 'viewer'] as const) expect(seen(node, { access })).toContain(mark)
+    // whoever may work in the workspace sees it, and a viewer, whose call would be refused, does not
+    for (const access of ['owner', 'editor'] as const) expect(seen(node, { access })).toContain(mark)
+    for (const who of [{ access: 'viewer' }, { access: 'viewer', rights: CLOUD_RIGHTS }] as const) expect(seen(node, who)).not.toContain(mark)
     expect(seen(node, { rights: CLOUD_RIGHTS })).toContain(mark)
     // with only the rights it needs, and without each of them
     expect(seen(node, { rights: needs })).toContain(mark)
@@ -105,7 +106,8 @@ describe('controls that follow the rights of an own role', () => {
   })
 
   test('a comment and a reaction need the right to comment, or to start work', () => {
-    expect(seen(<Reactions />, { access: 'viewer' })).toContain('react-button')
+    expect(seen(<Reactions />, {})).toContain('react-button')
+    expect(seen(<Reactions />, { access: 'viewer' })).not.toContain('react-button')
     for (const right of ['cowork.comment', 'cowork.threads.start'] as const) expect(seen(<Reactions />, { rights: [right] })).toContain('react-button')
     const html = seen(<Reactions />, { rights: allBut('cowork.comment', 'cowork.threads.start') })
     expect(html).not.toContain('react-button')
@@ -119,6 +121,7 @@ describe('controls that follow the rights of an own role', () => {
     for (const name of ['The approval of a command', 'More budget for a thread', 'Another folder for a thread', 'A permission in a chat', 'The question of a hook', 'Taking a folder out']) {
       const { node } = CONTROLS.find((control) => control.name === name)!
       expect(seen(node, { rights: allBut('cowork.approve') })).toContain(waits)
+      expect(seen(node, { access: 'viewer' })).toContain(waits)
       expect(seen(node, {})).not.toContain(waits)
     }
     // the options of a decision are read, not chosen
@@ -156,16 +159,15 @@ describe('controls that follow the rights of an own role', () => {
   })
 })
 
-describe('hostRoleAllows and hostRightsAllow', () => {
+describe('hostRoleAllows', () => {
   const minRoleOf = (channel: string) => CLOUD_CHANNELS[channel]?.minRole
-  test('both the place and the right are needed; the right alone counts for what a built-in viewer still sees', () => {
+  test('both the place and the right are needed', () => {
     const editor = { workspaceAccess: 'editor' as const, minRoleOf }
     for (const [channel, right] of [['terminal:open', 'cowork.terminal'], ['browser-pane:create', 'cowork.browser.use'], ['workbench:writeTextFile', 'cowork.files.change'], ['oauth:start', 'cowork.sources.use']] as const) {
       expect([channel, hostRoleAllows(editor, channel)]).toEqual([channel, true])
       expect([channel, hostRoleAllows({ ...editor, workspaceRights: [right] }, channel)]).toEqual([channel, true])
       expect([channel, hostRoleAllows({ ...editor, workspaceRights: allBut(right) }, channel)]).toEqual([channel, false])
       expect([channel, hostRoleAllows({ workspaceAccess: 'viewer', minRoleOf, workspaceRights: [right] }, channel)]).toEqual([channel, false])
-      expect([channel, hostRightsAllow({ minRoleOf }, channel)]).toEqual([channel, true])
     }
     // an owner's settings
     const owner = { workspaceAccess: 'owner' as const, minRoleOf }
@@ -182,7 +184,6 @@ describe('hostRoleAllows and hostRightsAllow', () => {
 
   test('a workspace of this computer, and a channel that nobody needs anything for, is allowed whatever the rights say', () => {
     expect(hostRoleAllows(null, 'terminal:open')).toBe(true)
-    expect(hostRightsAllow(null, 'terminal:open')).toBe(true)
     expect(hostRoleAllows({ workspaceRights: [], minRoleOf: () => undefined }, 'window:close')).toBe(true)
   })
 })

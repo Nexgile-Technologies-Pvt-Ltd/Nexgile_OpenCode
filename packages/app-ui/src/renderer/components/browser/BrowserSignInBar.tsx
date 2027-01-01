@@ -18,7 +18,7 @@ import { useTranslation } from 'react-i18next'
 import { KeyRound } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { BrowserSignInInfo } from '@nexgile/shared/protocol'
-import { useHostCapabilities, useMayShareSignIns, useRightsAllow } from '@/host'
+import { useHostCapabilities, useMayShareSignIns, useRoleAllows } from '@/host'
 
 interface BrowserSignInBarProps {
   signIn: BrowserSignInInfo
@@ -35,7 +35,7 @@ export function BrowserSignInBar({ signIn, onAction }: BrowserSignInBarProps) {
   const date = (ms: number) => new Date(ms).toLocaleDateString(i18n.resolvedLanguage)
   const ofSession = signIn.session !== 'main'
   const inWorkspace = useHostCapabilities().kind === 'web'
-  const mayKeep = useRightsAllow('browser-pane:sign-in')
+  const mayKeep = useRoleAllows('browser-pane:sign-in')
   const mayShare = useMayShareSignIns() && mayKeep && signIn.mayShare === true
   const run = (action: BrowserSignInBarAction) => {
     setBusy(true)

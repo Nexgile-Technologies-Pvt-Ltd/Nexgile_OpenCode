@@ -16,7 +16,7 @@ import { useTranslation } from 'react-i18next'
 import { Play, Square } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { previewsOfHost } from '@/host'
+import { previewsOfHost, useLooksOnly } from '@/host'
 import { useFileThumbnail } from '@/lib/file-thumbnail'
 import { useMarkdownLinks, usePlatform } from '@nexgile/ui'
 import { wasStopped } from '@nexgile/shared/dev-servers/exit-code'
@@ -25,7 +25,6 @@ import { isPreviewUrl } from '@nexgile/shared/threads/previews'
 import { threadState } from '@nexgile/shared/threads/state'
 import type { ThreadRecord, ThreadReport } from '@nexgile/shared/threads/types'
 import { useThreadDesktopActions } from './desktop-only'
-import { useLooksOnly } from './use-looks-only'
 
 /** How often the apps are read again while one runs (its output, and whether it stopped). */
 const POLL_MS = 3_000
@@ -92,7 +91,7 @@ export function ThreadAppLine({ thread }: { thread: ThreadRecord }) {
   const [busy, setBusy] = useState(false)
   const [showOutput, setShowOutput] = useState(false)
   const Share = previewsOfHost()?.Share
-  const looksOnly = useLooksOnly(thread)
+  const looksOnly = useLooksOnly()
   if (!context?.available || thread.resolvedAt) return null
   const { apps, reload, workspaceId, projectSlug } = context
   const app = apps.get(thread.id)

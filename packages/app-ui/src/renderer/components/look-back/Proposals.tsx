@@ -8,7 +8,7 @@ import type { OpenProposal, Place, TakenProposal } from '@nexgile/shared/look-ba
 import { useDay } from '@/components/memory/note-words'
 import { TextWithCode } from '@/components/projects/threads/TextWithCode'
 import { Button } from '@/components/ui/button'
-import { useRightsCheck, useRoleAllows } from '@/host'
+import { useRoleCheck, useRoleAllows } from '@/host'
 import { proposalName, proposalWords, targetWords } from './look-back-words'
 import type { LookBackAnswers } from './use-look-back'
 
@@ -20,7 +20,7 @@ export const StepLink = ({ place, onStep }: { place: Place; onStep: (place: Plac
 /** Whether the person may write there: the right that writing it by hand needs. */
 export function useMayTake(workspaceId: string): (sessionId: string, target: OpenProposal['target']) => boolean {
   const mayAnswer = useRoleAllows(RPC_CHANNELS.lookBack.ANSWER)
-  const allows = useRightsCheck()
+  const allows = useRoleCheck()
   return (sessionId, target) => mayAnswer && allows(RPC_CHANNELS.lookBack.ANSWER, [workspaceId, sessionId, target])
 }
 
@@ -77,7 +77,7 @@ export function TakenRows({ taken, workspaceId, answers }: { taken: readonly Tak
   const { t } = useTranslation()
   const day = useDay()
   const mayUndo = useRoleAllows(RPC_CHANNELS.lookBack.UNDO)
-  const allows = useRightsCheck()
+  const allows = useRoleCheck()
   if (taken.length === 0) return null
   return (
     <section aria-label={t('lookBack.taken')} className="space-y-1" data-testid="look-back-taken">

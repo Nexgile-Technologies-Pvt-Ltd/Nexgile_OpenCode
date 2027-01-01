@@ -12,7 +12,7 @@ import { toast } from 'sonner'
 import { Info_Badge } from '@/components/info'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
-import { usePullRequestReview, useRightsAllow, useRightsCheck } from '@/host'
+import { usePullRequestReview, useRoleAllows, useRoleCheck } from '@/host'
 import type { ProjectChatEntry, ThreadPr, ThreadRecord } from '@nexgile/shared/threads/types'
 import { threadState } from '@nexgile/shared/threads/state'
 import { requestHostName, threadPrButtonKeys, threadPrButtons, threadPrLabelKeys, threadPrStatusKeys, type ThreadPrButton } from '@nexgile/shared/threads/pull-requests'
@@ -55,7 +55,7 @@ export function ThreadPrBadgeView({ pr }: { pr: Pick<ThreadPr, 'number' | 'state
 export function ThreadPrButtons({ thread, hold, onAction }: { thread: ThreadRecord; hold?: StackHold; onAction: (action: ThreadPrButton) => void | Promise<void> }) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState<ThreadPrButton | null>(null)
-  const allows = useRightsCheck()
+  const allows = useRoleCheck()
   const buttons = threadPrButtons({ state: threadState(thread), pr: thread.pr, branch: thread.branch, pushed: thread.pushed })
     // CTL-3: "Merge it" is there for whoever may merge
     .filter(action => !(hold && action === 'merge_it') && allows('threads:prAction', [undefined, undefined, thread.id, action]))
@@ -92,9 +92,9 @@ export function ThreadPrButtons({ thread, hold, onAction }: { thread: ThreadReco
 export function PrCardSwitches({ workspaceId, projectSlug, thread }: { workspaceId: string; projectSlug: string; thread: ThreadRecord }) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
-  const mayWatch = useRightsAllow('threads:setPrSwitch', [undefined, undefined, thread.id, 'watch', true])
-  const mayMerge = useRightsAllow('threads:setPrSwitch', [undefined, undefined, thread.id, 'mergeWhenReady', true])
-  const mayStopMerge = useRightsAllow('threads:setPrSwitch', [undefined, undefined, thread.id, 'mergeWhenReady', false])
+  const mayWatch = useRoleAllows('threads:setPrSwitch', [undefined, undefined, thread.id, 'watch', true])
+  const mayMerge = useRoleAllows('threads:setPrSwitch', [undefined, undefined, thread.id, 'mergeWhenReady', true])
+  const mayStopMerge = useRoleAllows('threads:setPrSwitch', [undefined, undefined, thread.id, 'mergeWhenReady', false])
   if (!isPrWatched(thread)) return null
   const pr = thread.pr
   const set = async (name: 'watch' | 'mergeWhenReady', on: boolean) => {

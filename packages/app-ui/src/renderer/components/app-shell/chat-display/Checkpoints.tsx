@@ -17,7 +17,7 @@ import {
 import { useRegisterModal } from "@/context/ModalContext"
 import { storedSessionId } from "@/lib/pending-session"
 import { cn } from "@/lib/utils"
-import { useRightsAllow } from "@/host"
+import { useRoleAllows } from "@/host"
 
 /**
  * Per-prompt checkpoints in the transcript (KR-107 Restore, KR-108 Revert).
@@ -184,7 +184,7 @@ function CheckpointRestoreDialog({ open, onOpenChange, sessionId, messageId, tit
 export function RestoreCheckpointAction({ sessionId, messageId, disabled }: RestoreCheckpointActionProps) {
   const { t } = useTranslation()
   const [open, setOpen] = React.useState(false)
-  const mayRestore = useRightsAllow("sessions:command", [sessionId, { type: "restoreCheckpoint" }])
+  const mayRestore = useRoleAllows("sessions:command", [sessionId, { type: "restoreCheckpoint" }])
 
   const handleRestore = async (preview: CheckpointRestorePreview) => {
     try {
@@ -242,7 +242,7 @@ export function useCheckpointEdit(target: { sessionId: string; messageId: string
 } {
   const { t } = useTranslation()
   const [pending, setPending] = React.useState<{ text: string; settle: (error?: Error) => void } | null>(null)
-  const mayEdit = useRightsAllow("sessions:command", [target?.sessionId, { type: "editCheckpointMessage" }])
+  const mayEdit = useRoleAllows("sessions:command", [target?.sessionId, { type: "editCheckpointMessage" }])
 
   const send = React.useCallback(async (text: string, preview: CheckpointRestorePreview) => {
     if (!target) return
@@ -325,7 +325,7 @@ interface RevertTurnActionProps {
 export function RevertTurnAction({ sessionId, checkpoint, disabled, variant = 'line' }: RevertTurnActionProps) {
   const { t } = useTranslation()
   const [reverting, setReverting] = React.useState(false)
-  const mayRevert = useRightsAllow("sessions:command", [sessionId, { type: "revertLatestTurn" }])
+  const mayRevert = useRoleAllows("sessions:command", [sessionId, { type: "revertLatestTurn" }])
   /** Files somebody changed after the turn: Undo asks before it takes those changes too */
   const [later, setLater] = React.useState<CheckpointRestoreChange[] | null>(null)
   const count = checkpoint.files.length

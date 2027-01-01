@@ -89,6 +89,9 @@ export function useWorkspaceAccess(): WorkspaceAccess {
   return useOfMember(() => getAppHost().workspaceAccess ?? 'owner')
 }
 
+/** Whether the person only looks at this workspace: nothing here does anything there. Read without throwing, as `useRoleAllows`. */
+export const useLooksOnly = (): boolean => useOfMember(() => peekAppHost()?.workspaceAccess === 'viewer')
+
 const ACCESS_RANK: Readonly<Record<WorkspaceAccess, number>> = { viewer: 0, editor: 1, owner: 2 }
 
 /**
@@ -109,31 +112,19 @@ export function hostRoleAllows(host: Pick<AppHost, 'workspaceAccess' | 'workspac
   // a channel that this computer answers, or one that nobody needs anything for
   if (min === undefined) return true
   if (ACCESS_RANK[access] < ACCESS_RANK[min]) return false
-  return hostRightsAllow(host, channel, args)
-}
-
-/**
- * Only what the organisation's own roles say about the call (CTL-3), for a control that is there for everybody else whatever their role in the
- * workspace: false only for somebody whose own roles lack a right that the call needs. `args` as in `useRoleAllows`.
- */
-export function useRightsAllow(channel: string, args?: readonly unknown[]): boolean {
-  return useOfMember(() => hostRightsAllow(peekAppHost(), channel, args))
-}
-
-/** `useRightsAllow` as a question, for a list of controls that each make another call. */
-export function useRightsCheck(): (channel: string, args?: readonly unknown[]) => boolean {
-  // the page reads its host again when the person's place or rights change (see useOfMember), and this component with it
-  useOfMember(() => peekAppHost()?.workspaceRights?.join())
-  return rightsCheck
-}
-const rightsCheck = (channel: string, args?: readonly unknown[]): boolean => hostRightsAllow(peekAppHost(), channel, args)
-
-/** `useRightsAllow` for a given host. */
-export function hostRightsAllow(host: Pick<AppHost, 'workspaceRights' | 'minRoleOf'> | null, channel: string, args?: readonly unknown[]): boolean {
+  // what the organisation's own roles say about the call (CTL-3)
   const rights = host?.workspaceRights
-  if (rights === undefined || host?.minRoleOf?.(channel) === undefined) return true
+  if (rights === undefined) return true
   return args ? missingRights(callNeeds(channel, args), rights).length === 0 : mayUseChannel(channel, rights)
 }
+
+/** `useRoleAllows` as a question, for a list of controls that each make another call. */
+export function useRoleCheck(): (channel: string, args?: readonly unknown[]) => boolean {
+  // the page reads its host again when the person's place or rights change (see useOfMember), and this component with it
+  useOfMember(() => `${peekAppHost()?.workspaceAccess} ${peekAppHost()?.workspaceRights?.join()}`)
+  return roleCheck
+}
+const roleCheck = (channel: string, args?: readonly unknown[]): boolean => hostRoleAllows(peekAppHost(), channel, args)
 
 /**
  * Where the agent that uses an AI connection runs (WEB-06): the host's `providerHost`, `'desktop'` before a host is

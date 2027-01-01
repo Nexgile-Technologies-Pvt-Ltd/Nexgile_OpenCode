@@ -21,6 +21,7 @@ import { slideThere } from '@nexgile/ui/reduced-motion'
 import { CHAT_LAYOUT } from '@/config/layout'
 import type { ProjectChatEntry, ProjectThreadsState, ThreadAppCheck, ThreadRecord, ThreadReport } from '@nexgile/shared/threads/types'
 import { THREAD_STATE_LABEL_KEYS, orderProjectChat, threadState, type ThreadState } from '@nexgile/shared/threads/state'
+import { appCheckWords } from './app-words'
 import { clickOpensThread } from './card-click'
 import { ThreadColorStripe, ThreadStateIcon } from './ProjectOverview'
 import { ThreadSetupLine, threadAction, type ThreadAction } from './ThreadSetup'
@@ -842,7 +843,7 @@ function ThreadReportItem({ entry, thread, workspaceId, projectSlug }: {
               {report.reportedOutcome && check.kind === 'not_verified' && (
                 <span className="text-secondary"> · {t('threads.report.reportedOutcome', { outcome: t(THREAD_STATE_LABEL_KEYS[report.reportedOutcome]) })}</span>
               )}
-              <div className="text-secondary">{check.note}</div>
+              <div className="text-secondary">{appCheckWords(t, check)}</div>
             </div>
           </div>
         ))}

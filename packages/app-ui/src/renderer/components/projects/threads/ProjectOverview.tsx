@@ -93,7 +93,7 @@ import { TextWithCode } from './TextWithCode'
 import { applyOffered, moveBackDisabledKey, moveBackState } from '@nexgile/shared/threads/review'
 import { navigate, routes } from '@/lib/navigate'
 import { showFileLabel } from '@/lib/file-place'
-import { hostShowsSavedFiles, useRightsAllow } from '@/host'
+import { hostShowsSavedFiles, useRoleAllows } from '@/host'
 import { cn } from '@/lib/utils'
 import { fromLocalInputValue, toLocalInputValue } from '@/components/projects/schedule-view'
 import type { ProjectLibraryEntry } from '@nexgile/shared/projects'
@@ -240,7 +240,7 @@ interface ThreadsPanelProps {
 /** The threads panel: header (search, sort and show, expand, close), then its groups. */
 export function ProjectThreadsPanel({ workspaceId, projectSlug, projectName, state, chats, onOpenThread, onOpenChat, onNewChat, expanded, onToggleExpand, onClose }: ThreadsPanelProps) {
   const { t } = useTranslation()
-  const mayStart = useRightsAllow('sessions:create')
+  const mayStart = useRoleAllows('sessions:create')
   const [filter, setFilter] = useState<ThreadFilter>('all')
   const [sort, setSort] = useState<ThreadSort>('activity')
   const [searching, setSearching] = useState(false)
