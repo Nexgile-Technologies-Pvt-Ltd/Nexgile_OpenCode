@@ -126,6 +126,11 @@ export class FlagsStore {
     return this.answered.has(scope)
   }
 
+  /** Whether the whole answer for `scope` is still on its way: what stands behind a flag may come yet. One that could not be asked is not waited for. */
+  isWaiting(scope: FlagScope): boolean {
+    return !this.answered.has(scope) && !this.unanswered.has(scope)
+  }
+
   /**
    * What a page behind a flag that is off by default does (`FlagGate`): `wait` until the platform was asked once, then
    * `on` or `off` as it said (a key it does not name is off), and `on` when it could not be asked: the page then says
@@ -256,6 +261,13 @@ export function useSetFlags(orgId: string | null, store: FlagsStore = flagsStore
   useEffect(() => store.watch(scope), [store, scope])
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the store's version says when its answers changed
   return useCallback((key: FlagKey) => store.isSetOn(scope, key), [store, scope, version])
+}
+
+/** `isWaiting` of the organisation, loaded and kept fresh while the component shows: a list of what is on may still get longer. */
+export function useFlagsWait(orgId: string, store: FlagsStore = flagsStore): boolean {
+  useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
+  useEffect(() => store.watch(orgId), [store, orgId])
+  return store.isWaiting(orgId)
 }
 
 /** `isPlaceOn` and `isPlaceOff` for the kind of any connection, kept fresh as `useSetFlag` keeps it. What is not opened by itself is on. */
