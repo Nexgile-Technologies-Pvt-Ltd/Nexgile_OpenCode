@@ -15,6 +15,7 @@ import { setHostClock } from '@nexgile/ui/host-clock'
 import { isInEnglish } from './languages/AppLanguage'
 import { startLanguage } from './languages/app-language'
 import { installInputMethodKeys } from '@nexgile/ui/input-method'
+import { setMediumWeight } from '@nexgile/ui/medium-weight'
 import { silenceBehind } from '@nexgile/ui/silence-behind'
 import { installUsualDigits } from '@nexgile/ui/usual-digits'
 import { initReactI18next } from 'react-i18next'
@@ -53,6 +54,8 @@ import { installDialogDismissal } from './dialog-dismissal'
 import '@nexgile/ui/styles/fonts.css'
 import './index.css'
 
+// END-5: the letters of Windows have no weight 500
+setMediumWeight()
 // Before any rendering, as the desktop entry does. The build loads the shared app's strings later (app-strings.ts)
 // EVR-5: it starts in English, and `languages/` changes it for whoever reads another language
 // END-5: a name in Arabic or Hebrew keeps its place in the sentences of Studio

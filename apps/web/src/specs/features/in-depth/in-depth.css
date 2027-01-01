@@ -41,7 +41,7 @@
   &[aria-expanded] > .in-depth-name { font-weight: 600; }
   &[data-feature-above] > .in-depth-name { font-weight: 400; }
 }
-.in-depth-letters { min-width: 3ch; flex: none; color: var(--text-secondary); font: 500 var(--fs-caption) / 1 var(--font-mono, monospace); }
+.in-depth-letters { min-width: 3ch; flex: none; color: var(--text-secondary); font: var(--font-weight-medium, 500) var(--fs-caption) / 1 var(--font-mono, monospace); }
 .in-depth-sentence { min-width: 0; flex: 1 1 0; overflow: hidden; color: var(--text-secondary); text-overflow: ellipsis; white-space: nowrap; }
 
 .in-depth-cells {

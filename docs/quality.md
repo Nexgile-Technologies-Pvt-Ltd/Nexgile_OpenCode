@@ -426,6 +426,15 @@ Conventions for web pages, on top of the desktop's above:
   `useMoreLines(20)` of the same file, or with `useKeptMost` in the web app
   (`scripts/__tests__/page-search.test.ts`). The element of a
   row stays the same while the page scrolls to it, or the mark of the browser goes away.
+- **The pages take the letters of the computer, and its scroll bars.** Most of our
+  machines have Inter; a customer has Segoe UI, Roboto or DejaVu Sans, which is a
+  sixth wider where it is bold. And Playwright starts Chromium without scroll bars,
+  which take 10 to 15 pixels of each box that scrolls on Windows. A test can have both
+  ([scroll bars](../apps/web/e2e/README.md#scroll-bars-that-take-room),
+  [letters](../apps/web/e2e/README.md#the-letters-of-another-computer)). Segoe UI has no
+  weight 500, so on Windows `font-medium` means its semibold
+  (`packages/ui/src/lib/medium-weight.ts`), and a style sheet writes
+  `var(--font-weight-medium, 500)`.
 - **What has no words can be seen** (WCAG 1.4.11, 3 to 1): the edge of a field, a
   box to tick, a switch, the sign on a button, a bar, a dot and the line of the
   focus. axe looks only at words, so the same two tests ask each page, and

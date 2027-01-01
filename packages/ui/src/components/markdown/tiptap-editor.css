@@ -216,7 +216,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 0.6875rem;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
 }
 
 /* Horizontal rule */
@@ -368,7 +368,7 @@
 
 .tiptap-bubble-label {
   font-size: 0.75rem;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
   color: color-mix(in oklch, var(--foreground) 55%, transparent);
   padding: 0 6px;
   user-select: none;
@@ -384,7 +384,7 @@
 /* Match Session Details info panel title style */
 .tiptap-bubble-panel-title {
   font-size: 0.6875rem;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: color-mix(in oklch, var(--muted-foreground) 60%, transparent);
@@ -392,7 +392,7 @@
 
 .tiptap-bubble-done-btn {
   font-size: 0.75rem;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
   color: color-mix(in oklch, var(--foreground) 70%, transparent);
   background: var(--background);
   border: none;
@@ -560,7 +560,7 @@
 .tiptap-slash-group-label {
   padding: 2px 8px;
   font-size: 0.6875rem;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
   color: color-mix(in oklch, var(--foreground) 55%, transparent);
   user-select: none;
 }

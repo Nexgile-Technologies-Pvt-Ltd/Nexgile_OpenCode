@@ -218,7 +218,7 @@ function Talk({ area, filter, choices, isBeside, known, pathOf }: AskRunsProps &
           )}
         </div>
       ) : (
-        <div ref={list} role="region" aria-label={t('runs.ask.today')} tabIndex={isBeside ? 0 : undefined} className={`-mx-1 mb-3 min-h-0 px-1 ${isBeside ? 'overflow-y-auto overscroll-contain' : ''}`}>
+        <div ref={list} role="region" aria-label={t('runs.ask.today')} tabIndex={isBeside ? 0 : undefined} className={`-mx-1 mb-2 min-h-0 px-1 pb-1 ${isBeside ? 'overflow-y-auto overscroll-contain' : ''}`}>
           <ol className="space-y-5">
             {questions.map((question) => (
               <li key={question.id} className="space-y-2">

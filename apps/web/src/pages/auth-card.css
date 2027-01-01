@@ -321,7 +321,7 @@
   border-radius: .875rem .875rem .25rem .875rem;
   background: var(--area-tint);
   color: var(--area);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
 }
 .auth-reply { display: flex; align-items: flex-start; gap: .5rem; }
 .auth-example table { width: 100%; border-collapse: separate; border-spacing: 0; }

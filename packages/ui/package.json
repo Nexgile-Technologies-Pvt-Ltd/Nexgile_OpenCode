@@ -119,6 +119,8 @@
     "./budget-ended": "./src/lib/budget-ended.ts",
     "./wide-text": "./src/lib/wide-text.ts",
     "./low-window": "./src/lib/low-window.ts",
+    "./medium-weight": "./src/lib/medium-weight.ts",
+    "./scroll-bars": "./src/lib/scroll-bars.ts",
     "./use-list-room": "./src/lib/use-list-room.ts",
     "./page-search": "./src/lib/page-search.ts",
     "./strict-browser": "./src/lib/strict-browser.ts",

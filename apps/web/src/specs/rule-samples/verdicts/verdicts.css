@@ -38,7 +38,7 @@
 /* The widths are said here: a long name or a word without a space must not press the verdict into one letter a line */
 .verdicts-table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: start; font-size: var(--fs-label-sm); }
 .verdicts-table :is(th, td) { padding: .5rem; text-align: start; vertical-align: top; overflow-wrap: anywhere; }
-.verdicts-table thead th { color: var(--text-secondary); font-weight: 500; }
+.verdicts-table thead th { color: var(--text-secondary); font-weight: var(--font-weight-medium, 500); }
 .verdicts-table tbody th { font-weight: 400; color: var(--text-secondary); }
 .verdicts-table tr { border-block-end: 1px solid var(--border); }
 .verdicts-table .verdicts-rule { width: 7.25rem; }

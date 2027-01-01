@@ -70,7 +70,7 @@
   color: var(--text-secondary);
   font-family: var(--font-sans);
   font-size: var(--fs-label-sm);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
   white-space: nowrap;
 
   &[data-tone=accent] { background: var(--accent-tint); color: var(--accent-text); }
@@ -138,7 +138,7 @@ select.item-state {
   background: transparent;
   color: var(--foreground);
   font: inherit;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
   text-align: start;
   overflow-wrap: anywhere;
 }
@@ -193,7 +193,7 @@ select.item-value:not(:hover, :focus-visible, :open)::picker-icon, select.item-s
 .item-there { display: inline-flex; flex: none; color: var(--text-secondary); }
 .item-there > a { display: inline-grid; min-width: 1.5rem; min-height: 1.5rem; place-items: center; }
 
-.item-dependency { display: flex; min-width: 0; align-items: flex-start; justify-content: space-between; gap: .125rem; padding: .25rem .375rem; font-weight: 500; }
+.item-dependency { display: flex; min-width: 0; align-items: flex-start; justify-content: space-between; gap: .125rem; padding: .25rem .375rem; font-weight: var(--font-weight-medium, 500); }
 .item-dependency > .item-small { margin-block: -.125rem; }
 
 .item-add, .item-say {
@@ -296,7 +296,7 @@ button.item-tick {
   background: var(--fill-pressed);
   color: var(--text-secondary);
   font-size: var(--fs-label-sm);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
   line-height: 1.125rem;
   text-align: start;
 

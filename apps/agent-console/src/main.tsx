@@ -1,3 +1,4 @@
+import { setMediumWeight } from '@nexgile/ui/medium-weight'
 import { createRoot } from 'react-dom/client'
 import { ConsoleApp } from './ConsoleApp.tsx'
 import { loadTexts, textsOf } from './i18n/index.ts'
@@ -11,6 +12,9 @@ dark.addEventListener('change', follow)
 // Paper is white
 addEventListener('beforeprint', () => document.documentElement.classList.remove('dark'))
 addEventListener('afterprint', follow)
+
+// The letters of Windows have no weight 500
+setMediumWeight()
 
 function start(): void {
   const build = document.querySelector<HTMLMetaElement>('meta[name="runtime-build"]')?.content ?? ''

@@ -5,7 +5,7 @@
   background: color-mix(in srgb, var(--foreground) 6%, transparent);
   color: var(--text-secondary);
   font-size: .8125em;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
   text-decoration: none;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
@@ -14,7 +14,7 @@
   &:hover, &:hover a, & a:focus-visible { color: var(--accent-text); text-decoration: underline; }
   @media (forced-colors: active) { outline: 1px solid; outline-offset: -1px; }
 }
-.spec-editor .spec-editor-content a:has(.one-page-source) { cursor: pointer; font-weight: 500; text-decoration: none; }
+.spec-editor .spec-editor-content a:has(.one-page-source) { cursor: pointer; font-weight: var(--font-weight-medium, 500); text-decoration: none; }
 /*
  * The link says which page and which heading: what the editor writes behind a mention (DOC-4) is only an arrow at the end of the chip, for
  * the keyboard too. The word joiner keeps it on the line of the last word.

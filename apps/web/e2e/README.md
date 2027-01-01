@@ -251,6 +251,28 @@ it finds twice in a row is a line of the file: `out` (something to press or to f
 (of a part that scrolls less than 90 pixels are left), `bars` (what stays in its place takes more than half of the window) and `held` (a part beside the
 page that stays is higher than the window, so its end comes only with the end of the page). Behind a window that is open nothing is looked at. It works for the tests of the Console too.
 
+### Scroll bars that take room
+
+```bash
+NEXGILE_E2E_SCROLL_BARS=/tmp/bars.jsonl bun run test:e2e:web -- studio/releases.e2e.ts --project=chromium
+```
+
+On Windows, on Linux and on a Mac with a mouse a scroll bar takes 10 to 15 pixels of each box that scrolls. Playwright starts Chromium without them, so
+no test and no picture has one by itself. With this switch Chromium has them (`@nexgile/ui/scroll-bars`), and each page looks at itself once a second. What it
+finds twice in a row is a line of the file: `little` (a box has a bar that moves it by a few pixels, so there is nothing to scroll to), `strip` (a bar lies
+across a box of a line or two, such as a row of tabs) and `sideways` (the whole page scrolls sideways). It works for the tests of the Console too.
+
+### The letters of another computer
+
+```bash
+FONTCONFIG_FILE=$PWD/apps/web/e2e/support/other-letters.conf bun run test:e2e:web -- studio/releases.e2e.ts --project=chromium
+```
+
+The pages take the letters of the computer, and a machine for development often has Inter installed, which hardly any customer has. With this file the
+browsers of a test on Linux see DejaVu Sans, the widest letters that a computer comes with: a word that breaks in its middle or is cut in them is wrong on
+the machines of GitHub too. Windows and Android write narrower than Inter. What Windows does not have is the weight 500, and the
+pages take the next one there (`@nexgile/ui/medium-weight`).
+
 ### An older Runtime
 
 ```bash

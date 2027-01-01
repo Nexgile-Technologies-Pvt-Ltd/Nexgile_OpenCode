@@ -143,7 +143,7 @@
 .spec-editor .spec-start-note p { margin: 0; }
 .spec-editor .spec-start-note-none { font-weight: 600; }
 .spec-editor .spec-start-note-how { color: var(--text-secondary); font-size: 0.875rem; }
-.spec-editor .spec-start-note button { min-height: 2.25rem; margin-top: 0.75rem; padding: 0.25rem 0.75rem; border: 1px solid var(--border-strong); border-radius: 0.5rem; background: var(--surface-raised); color: var(--foreground); font-size: 0.875rem; font-weight: 500; }
+.spec-editor .spec-start-note button { min-height: 2.25rem; margin-top: 0.75rem; padding: 0.25rem 0.75rem; border: 1px solid var(--border-strong); border-radius: 0.5rem; background: var(--surface-raised); color: var(--foreground); font-size: 0.875rem; font-weight: var(--font-weight-medium, 500); }
 .spec-editor .spec-start-note button:hover { background: var(--surface-sunken); }
 .spec-editor .spec-start-note button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 @media (pointer: coarse) { .spec-editor .spec-start-note button { min-height: 2.75rem; } }
@@ -312,7 +312,7 @@
   border-radius: 0.25rem;
   padding: 0 0.25rem;
   font-size: 0.75rem;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
 }
 .spec-check-badge-error { background: var(--destructive-tint); color: var(--destructive-text); }
 .spec-check-badge-warning { background: var(--info-tint); color: var(--info-text); }
@@ -437,7 +437,7 @@
   border-radius: 0.375rem;
   background: var(--finding-tint);
   color: var(--finding);
-  font: 500 0.75rem/1.25 var(--font-sans, sans-serif);
+  font: var(--font-weight-medium, 500) 0.75rem/1.25 var(--font-sans, sans-serif);
   letter-spacing: normal;
   white-space: nowrap;
   cursor: pointer;
@@ -490,7 +490,7 @@
   background: var(--accent-solid);
   color: var(--on-accent);
   forced-color-adjust: none;
-  font: 500 0.75rem/1.25 var(--font-sans, sans-serif);
+  font: var(--font-weight-medium, 500) 0.75rem/1.25 var(--font-sans, sans-serif);
   cursor: pointer;
 }
 .spec-editor .spec-flag-show { border-color: var(--border-control); background: var(--background); color: var(--foreground); }
@@ -966,31 +966,31 @@
   padding: 0 0.375rem;
   background: var(--foreground-5, transparent);
   font-size: 0.75rem;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
 }
 .spec-editor .spec-design-block-name { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
 /* a button's size: the text alone is less than the 24 px a finger needs */
 .spec-editor .spec-design-block-name a { display: inline-flex; align-items: center; min-height: 24px; text-decoration: underline; text-underline-offset: 2px; }
 .spec-editor .spec-design-block-name a:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
-.spec-editor .spec-design-block-warning { margin: 0.375rem 0 0; font-size: 0.8125rem; font-weight: 500; color: var(--destructive-text); }
+.spec-editor .spec-design-block-warning { margin: 0.375rem 0 0; font-size: 0.8125rem; font-weight: var(--font-weight-medium, 500); color: var(--destructive-text); }
 .spec-editor .spec-design-block-body:empty, .spec-editor .spec-design-block-errors:empty, .spec-editor .spec-design-block-room:empty { display: none; }
 .spec-editor .spec-design-block-room { margin-top: 0.5rem; }
 /* MAP-5: what stands there is not of the text, so the distances and the marks of the text's lists are not for it */
 .spec-editor .spec-editor-content .spec-design-block-room :is(h4, p:not(.marks-block-ways), ul:not([data-type]), li) { margin-block: 0; padding-inline-start: 0; list-style: none; }
 .spec-editor .spec-design-block-body { margin-top: 0.375rem; font-size: 0.875rem; overflow-x: auto; }
 .spec-editor .spec-design-block-body dl { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 0.25rem 0.75rem; margin: 0; }
-.spec-editor .spec-design-block-body dt { font-weight: 500; }
+.spec-editor .spec-design-block-body dt { font-weight: var(--font-weight-medium, 500); }
 .spec-editor .spec-design-block-body dd { margin: 0; min-width: 0; }
 .spec-editor .spec-design-block-body dd ul { margin: 0; padding-left: 1rem; list-style: disc; }
 .spec-editor .spec-design-block-body table { border-collapse: collapse; width: 100%; margin: 0; }
 .spec-editor .spec-design-block-body th, .spec-editor .spec-design-block-body td { border: 0; padding: 0.125rem 0.75rem 0.125rem 0; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
-.spec-editor .spec-design-block-body th { font-weight: 500; }
+.spec-editor .spec-design-block-body th { font-weight: var(--font-weight-medium, 500); }
 .spec-editor .spec-design-block-errors { margin: 0.375rem 0 0; padding-left: 1rem; list-style: disc; font-size: 0.8125rem; color: var(--destructive-text); }
 .spec-editor .spec-design-block-body dd a, .spec-editor .spec-design-block-used-by a { text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
 .spec-editor .spec-design-block-body dd a { display: inline-block; min-height: 24px; }
 .spec-editor .spec-design-block-body dd a:focus-visible, .spec-editor .spec-design-block-used-by a:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 .spec-editor .spec-design-block-used-by { margin: 0.375rem 0 0; font-size: 0.875rem; overflow-wrap: anywhere; }
-.spec-editor .spec-design-block-open { margin: 0.5rem 0 0; font-weight: 500; }
+.spec-editor .spec-design-block-open { margin: 0.5rem 0 0; font-weight: var(--font-weight-medium, 500); }
 .spec-editor .spec-design-block-questions { margin: 0.125rem 0 0; padding-left: 1rem; list-style: disc; overflow-wrap: anywhere; }
 .spec-editor .spec-design-block .spec-design-block-source { margin: 0; }
 @media (max-width: 30rem) {
@@ -1007,7 +1007,7 @@
   margin-left: 0.25rem;
   vertical-align: baseline;
   font-size: 0.75rem;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
   user-select: none;
 }
 .spec-editor .spec-link-badge-ok {
@@ -1075,7 +1075,7 @@
   padding: 0 0.125rem 0 0.25rem;
   background: var(--foreground-5, transparent);
   text-decoration: none;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
 }
 .spec-editor .spec-mention-chip {
   display: inline-block;
@@ -1097,14 +1097,14 @@
   text-decoration: none;
 }
 /* the weight of its words is the link's own too: with no line under it, that and the chip tell it from the text around it, not its colour alone */
-.spec-editor .spec-editor-content a:has(.spec-mention-found) { font-weight: 500; }
+.spec-editor .spec-editor-content a:has(.spec-mention-found) { font-weight: var(--font-weight-medium, 500); }
 .spec-editor .spec-editor-content a.spec-mention-jump {
   display: inline;
   padding-inline: .375rem;
   vertical-align: baseline;
   font-size: inherit;
   /* as the words of such a link: its colour alone does not tell it from the sentence */
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
 }
 .spec-editor .spec-editor-content a.spec-mention-chip:is(:hover, :focus-visible) {
   background: var(--accent-tint);
@@ -1197,7 +1197,7 @@
   padding: 0 0.375rem;
   background: var(--foreground-5, transparent);
   font-size: 0.75rem;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
   color: inherit;
   text-decoration: none;
   white-space: nowrap;
@@ -1239,7 +1239,7 @@
   background: transparent;
   color: var(--foreground-70, inherit);
   font-size: 0.8125rem;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
   font-variant-numeric: tabular-nums;
   line-height: 1.25rem;
   white-space: nowrap;
@@ -1277,7 +1277,7 @@
   background: color-mix(in srgb, var(--accent-solid) 14%, transparent);
   font: inherit;
   font-size: 0.75rem;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
   color: inherit;
   text-align: left;
   overflow-wrap: anywhere;
@@ -1307,7 +1307,7 @@
   background: transparent;
   font: inherit;
   font-size: 0.75rem;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
   line-height: 1.125rem;
   color: inherit;
   white-space: nowrap;
@@ -1337,7 +1337,7 @@
   color: inherit;
   font: inherit;
   font-size: 0.75rem;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
   line-height: 1;
   vertical-align: middle;
   user-select: none;
