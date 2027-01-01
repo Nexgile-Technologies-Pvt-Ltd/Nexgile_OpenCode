@@ -17,6 +17,7 @@ export function registerDraftJobs(registry: JobRegistry, envOf: () => DraftEnv):
       const { orgId } = ctx
       if (!orgId || typeof runId !== 'string' || !env.isOn(orgId) || !env.mapIsOn(orgId)) return
       const state = await workOnDraft(env, orgId, runId, ctx.signal)
+      if (state !== 'nothing' && state !== 'waiting' && state !== 'asking') env.metrics.draftsEnded.inc({ state })
       ctx.log.info('A draft of the company map', { event: DRAFT_JOB, run_id: runId, state })
     },
   })

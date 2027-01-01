@@ -399,6 +399,7 @@ import { improveEnv } from './studio/improve/routes.ts'
 import { registerStudioRegistryJobs } from './studio/registry/jobs.ts'
 import { registerStudioSkillSourceJobs } from './studio/skills/from/jobs.ts'
 import { dataEnv } from './data-connections/env.ts'
+import { startDataHealth } from './data-connections/health.ts'
 import { registerDataJobs } from './data-connections/jobs.ts'
 import { matchEnv } from './company-map/matches/env.ts'
 import { draftEnv } from './company-map/drafting/env.ts'
@@ -1596,6 +1597,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // BLD-7: is there a newer version of a skill where it came from
     // WIS-4: the databases that a chat can ask: their checks, and what is over
     registerDataJobs(registry, () => dataEnv(deps), (orgId, connectionId) => lookAfterRead(mapWatchEnv(deps), orgId, connectionId))
+    // PRV-4: how the databases are, and whether answers by the clock and drafts come in time, every minute
+    startDataHealth(deps)
     // CMP-3: the databases of Cowork come into the list of sources of the company map
     registerCompanySourceJobs(registry, () => companySourcesEnv(deps))
     // ONE-3: lists of the company map without a common number are matched, those that somebody keeps each night

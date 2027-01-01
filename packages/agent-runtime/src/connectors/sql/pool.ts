@@ -24,6 +24,11 @@ export class SessionPool {
     private readonly open: (signal: AbortSignal) => Promise<Session>,
   ) {}
 
+  /** At this moment: connections that are open, and questions that wait because all of them have one. */
+  now(): { open: number; waiting: number } {
+    return { open: this.inUse + this.idle.length, waiting: this.waiting.length }
+  }
+
   /** Runs `work` with a connection. Rejects when none became free within `mayWaitMs`, and with the reason of `signal`. */
   async use<T>(signal: AbortSignal, work: (session: Session) => Promise<T>, mayWaitMs = Infinity): Promise<T> {
     await this.slot(signal, mayWaitMs)

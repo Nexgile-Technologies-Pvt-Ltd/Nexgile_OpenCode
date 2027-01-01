@@ -28,6 +28,7 @@ import { memberNow } from '../../authz/own-roles.ts'
 import { memberAllows } from '../../authz/policy.ts'
 import { ask, type Asked, givenNow, kept, type LookedAhead, lookAhead } from '../../data-connections/ask.ts'
 import { type DataEnv, isThere } from '../../data-connections/env.ts'
+import { countAcross } from '../../data-connections/metrics.ts'
 import { type ConnectionRow, connectionFor, mayStillAsk } from '../../data-connections/store.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { Viewer } from '../access.ts'
@@ -610,7 +611,9 @@ async function lookAtAll(env: DataEnv, { orgId, userId, workspaceId, sessionId, 
 }
 
 /** One entry for each question, in the transaction that ends it, without a word of it. */
-export const tell = (env: Pick<DataEnv, 'audit' | 'log'>, tx: OrgTx, { id, person, state, reason, parts, workspace, rows, ms }: AcrossRow) => {
+export const tell = (env: Pick<DataEnv, 'audit' | 'log' | 'metrics'>, tx: OrgTx, row: AcrossRow) => {
+  const { id, person, state, reason, parts, workspace, rows, ms } = row
+  countAcross(env.metrics, row)
   env.log.info('A question over several sources has ended', { event: 'data.asked_across', org_id: tx.orgId, question_id: id, state, reason, parts: parts.length, rows, ms })
   return env.audit.record({
     action: 'data.asked_across', orgId: tx.orgId, actor: person.id === null ? { type: 'system', id: null } : { type: 'user', id: person.id }, target: { type: 'data_question_across', id },

@@ -85,6 +85,8 @@ export interface ClosedProcess {
   warm(): void
   /** Ends those that wait. */
   rest(): void
+  /** Questions that have a process, questions that wait for one, and processes that wait for a question. For the one who runs this. */
+  now(): { atWork: number; waiting: number; ready: number }
   /** Why it cannot work on this machine, in a sentence for the one who runs it, or null. */
   problem(): Promise<string | null>
 }
@@ -144,6 +146,7 @@ export function closedProcess(options: ClosedOptions = {}): ClosedProcess {
     },
     warm: () => workers.warm(),
     rest: () => workers.rest(),
+    now: () => workers.now(),
     async problem() {
       const { ok } = await workers.talk(async () => {})
       return ok ? null : `The program that puts the parts of several sources together does not start on this machine (${process.platform}, ${process.arch}). It needs the library of DuckDB for this processor, and a system that lets a program give up its files and connections.`
@@ -154,6 +157,7 @@ export function closedProcess(options: ClosedOptions = {}): ClosedProcess {
 /** The one of this program. */
 const shared = closedProcess()
 export const askClosed: ClosedProcess['ask'] = (question, options) => shared.ask(question, options)
+export const closedNow: ClosedProcess['now'] = () => shared.now()
 
 const encoder = new TextEncoder()
 

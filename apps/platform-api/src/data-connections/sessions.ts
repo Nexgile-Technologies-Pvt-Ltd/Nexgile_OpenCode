@@ -3,7 +3,7 @@
  * the place or the secret of a connection changes, its open ones end; when nobody asks for a while, too.
  */
 import { ASKED_SYSTEMS, type Around, askOver, GoneBefore, type RawAnswer, type Reader, refusalWith, type Session, SessionPool, SqlFailure, type SqlSettings, secretOf, secretsIn, type TablePath, type Taken, testWith, trusting, withoutSecrets } from '@nexgile/agent-runtime/connectors/sql/alone'
-import { isDataApp } from '@nexgile/platform-client'
+import { type DataSystem, isDataApp } from '@nexgile/platform-client'
 import { type LineRules, lineOf } from './line.ts'
 import { type Place, type QuestionLimits, settingsOf, withLimits } from './place.ts'
 import { type Dial, RELAY_ACCOUNT, type Relayed, relayedLine } from './relayed.ts'
@@ -38,6 +38,7 @@ const UNUSED_MS = 10 * 60_000
 const TRIES = 3
 
 interface Kept {
+  system: DataSystem
   version: string
   pool: SessionPool
   secrets: string[]
@@ -99,7 +100,7 @@ export class DataSessions {
     before?.pool.close()
     let around: Around | null = null
     const kept: Kept = {
-      version, usedAt: at, secrets: [],
+      system: open.place.system, version, usedAt: at, secrets: [],
       pool: new SessionPool(open.personId === null ? AT_ONCE : AT_ONCE_OF_PERSON, async (signal) => {
         const { settings: found, text } = await this.signIn(open)
         const settings = withLimits(found, limits)
@@ -129,6 +130,16 @@ export class DataSessions {
     }
     this.kept.set(key, kept)
     return kept
+  }
+
+  /** At this moment, by the kind of database: open connections, and questions that wait because all connections of a source have one. */
+  nowBySystem(): Map<DataSystem, { open: number; waiting: number }> {
+    const found = new Map<DataSystem, { open: number; waiting: number }>()
+    for (const { system, pool } of this.kept.values()) {
+      const [before, { open, waiting }] = [found.get(system) ?? { open: 0, waiting: 0 }, pool.now()]
+      found.set(system, { open: before.open + open, waiting: before.waiting + waiting })
+    }
+    return found
   }
 
   /** Ends what is open of a connection that is gone or paused, with every account. */

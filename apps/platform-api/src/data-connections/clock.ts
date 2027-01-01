@@ -134,7 +134,9 @@ export async function askByTheClock(env: DataEnv, orgId: string, runId: string, 
     }
   }
   if (signal.aborted) return 'waiting'
-  return env.db.withOrg(orgId, (tx) => end(env, tx, taken, outcome), { name: 'data.clock_end' })
+  const state = await env.db.withOrg(orgId, (tx) => end(env, tx, taken, outcome), { name: 'data.clock_end' })
+  if (state !== 'nothing') env.metrics.clockRuns.inc({ state })
+  return state
 }
 
 /** What became of it, and what is said, in one transaction. */

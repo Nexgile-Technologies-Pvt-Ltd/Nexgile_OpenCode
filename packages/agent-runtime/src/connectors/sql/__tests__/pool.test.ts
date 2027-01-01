@@ -52,10 +52,13 @@ describe('the pool of connections', () => {
     const long = pool.use(never, () => over.promise)
     const late = pool.use(never, async () => 'read', 30).catch((error: unknown) => error)
     const patient = pool.use(never, async () => 'read', 5_000)
+    expect(pool.now()).toEqual({ open: 1, waiting: 2 })
     expect(await late).toMatchObject({ kind: 'not_sent', code: 'too_many_calls', message: 'The database was not asked: 1 read was open, and the connection takes no more at a time. Its turn did not come within 30 milliseconds.' })
     over.resolve()
     await long
     expect(await patient).toBe('read')
+    // one that nobody uses is open still
+    expect(pool.now()).toEqual({ open: 1, waiting: 0 })
     // a free connection needs no wait
     expect(await pool.use(never, async () => 'read', 0)).toBe('read')
     expect(opened).toHaveLength(1)

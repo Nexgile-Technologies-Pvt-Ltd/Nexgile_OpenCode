@@ -19,13 +19,14 @@ import { ConnectionLost } from '@nexgile/agent-ontology/from-sql'
 import { isDbUnavailable, type OrgTx } from '@nexgile/db'
 import { bytesInWords } from '@nexgile/shared/databases'
 import { OWN_ROWS } from '@nexgile/shared/databases/answer'
-import { type DataEstimate, type DataPrice, type DataProof, type DataReason, type DataRows, isDataApp, ownAccountBy } from '@nexgile/platform-client'
+import { type DataEstimate, type DataPrice, type DataProof, type DataReason, type DataRows, type DataSystem, isDataApp, ownAccountBy } from '@nexgile/platform-client'
 import { peopleWho, standingIn } from '../authz/own-roles.ts'
 import { memberAllows } from '../authz/policy.ts'
 import { ApiError } from '../http/errors.ts'
 import { beginCheck, isUnsaid } from './check.ts'
 import { type DataEnv, isThere, openPlace } from './env.ts'
 import { wasThere, whatChanged } from './gone.ts'
+import { countAsked } from './metrics.ts'
 import { type OwnAccount, ownAccountOf } from './own-accounts.ts'
 import { openWithOwn } from './own-sign-in.ts'
 import { type Access, accessTo, factsOf, NOTHING_KNOWN, othersWhoRead, type RowsFor, seesAsMuch } from './rows-of-person.ts'
@@ -482,12 +483,16 @@ export async function lookAhead(env: DataEnv, asking: ToEstimate, signal: AbortS
   }
 }
 
-/** One entry for each question, in the transaction that ends it, without its statement. */
-export const tellAsked = ({ audit }: Pick<DataEnv, 'audit'>, tx: OrgTx, { id, connectionId, connectionName, person, state, reason, workspace, rows, readBytes, statedBytes }: store.QuestionRow) => audit.record({
-  action: 'data.asked', orgId: tx.orgId, actor: person.id === null ? { type: 'system', id: null } : { type: 'user', id: person.id }, target: { type: 'data_connection', id: connectionId },
-  outcome: state === 'ok' ? 'success' : state === 'refused' || state === 'over_limit' ? 'denied' : 'failure',
-  details: { connection: connectionName, question: id, state, reason, workspace: workspace?.id ?? null, rows, bytes: readBytes ?? statedBytes },
-}, tx)
+/** One entry for each question, in the transaction that ends it, without its statement, and one in the numbers of whoever runs the platform. */
+export function tellAsked({ audit, metrics }: Pick<DataEnv, 'audit' | 'metrics'>, tx: OrgTx, question: store.QuestionRow, system: DataSystem | null) {
+  const { id, connectionId, connectionName, person, state, reason, workspace, rows, readBytes, statedBytes } = question
+  countAsked(metrics, system, question)
+  return audit.record({
+    action: 'data.asked', orgId: tx.orgId, actor: person.id === null ? { type: 'system', id: null } : { type: 'user', id: person.id }, target: { type: 'data_connection', id: connectionId },
+    outcome: state === 'ok' ? 'success' : state === 'refused' || state === 'over_limit' ? 'denied' : 'failure',
+    details: { connection: connectionName, question: id, state, reason, workspace: workspace?.id ?? null, rows, bytes: readBytes ?? statedBytes },
+  }, tx)
+}
 
 /** As our database can keep it: a model can write a zero sign, or half of a letter. */
 export const kept = (text: string): string => text.toWellFormed().replaceAll('\0', '\ufffd')
@@ -520,7 +525,7 @@ export async function ask(env: DataEnv, given: Asking, signal: AbortSignal): Pro
     const isNew = await store.insertQuestion(tx, entry({ state: no.state, reason: no.reason, message: no.message, tables: names, statedBytes: no.statedBytes }))
     const question = (await store.questionById(tx, questionId))!
     if (taken) await store.countCalls(tx, row.id, { at, calls: taken.calls })
-    if (isNew) await tellAsked(env, tx, question)
+    if (isNew) await tellAsked(env, tx, question, row.system)
     return { question, answer: null }
   }
   const notAsked = (no: NoAnswer, names: readonly string[] = []): Promise<Asked> => env.db.withOrg(orgId, (tx) => entered(tx, no, names), { name: 'data.not_asked' })
@@ -618,7 +623,7 @@ export async function ask(env: DataEnv, given: Asking, signal: AbortSignal): Pro
       const question = await store.questionById(tx, questionId)
       if (!question) throw new ApiError('not_found')
       if (isWritten && taken) await store.countCalls(tx, row.id, { at, calls: taken.calls - reserved })
-      if (isWritten) await tellAsked(env, tx, question)
+      if (isWritten) await tellAsked(env, tx, question, row.system)
       // written by the try before this one, whose line broke before it was heard: only an answer that is here ends as `ok`
       return no || question.state !== 'ok' ? { question, answer: null } : { question, answer: rowsIn(given!, notes), part: partOf(read!) }
     }, { name: 'data.ended' }))

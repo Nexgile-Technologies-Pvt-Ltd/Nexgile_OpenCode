@@ -14,7 +14,8 @@ const USES: Readonly<Record<string, readonly string[]>> = {
   'data-connections/ask.ts': ['estimate', 'forget', 'read'],
   // what there is in a database, and whether its account can only read: no row
   'data-connections/check.ts': ['forget', 'readContents', 'test'],
-  'data-connections/env.ts': ['close'],
+  // how many are open now, for whoever runs the platform: two numbers for each kind of system
+  'data-connections/env.ts': ['close', 'nowBySystem'],
   'data-connections/handlers.ts': ['forget'],
   'data-connections/own-sign-in.ts': ['forgetPerson', 'tryOut', 'wayTo'],
   'data-connections/rows-handlers.ts': ['forgetPerson', 'tryOut'],

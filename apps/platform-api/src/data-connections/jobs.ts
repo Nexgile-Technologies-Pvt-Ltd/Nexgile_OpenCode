@@ -48,7 +48,8 @@ export async function lookWhatIsDue(env: DataEnv, signal?: AbortSignal): Promise
     await env.db.withOrg(orgId, async (tx) => {
       for (const { id } of questions) {
         if (!(await endForgotten(tx, id, before, 'The question was lost, because the platform was started anew while it ran.'))) continue
-        await tellAsked(env, tx, (await questionById(tx, id))!)
+        const question = (await questionById(tx, id))!
+        await tellAsked(env, tx, question, (await connectionById(tx, question.connectionId))?.system ?? null)
         stopped += 1
       }
     }, { name: 'data.forgotten' })

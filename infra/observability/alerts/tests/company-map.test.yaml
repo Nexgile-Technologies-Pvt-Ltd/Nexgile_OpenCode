@@ -1,0 +1,163 @@
+# promtool unit tests of ../company-map.yaml (`promtool test rules`), run by scripts/__tests__/runbook-links.test.ts
+# when Docker and the otel profile's pinned image are present.
+rule_files:
+  - ../company-map.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # An ordinary morning on two instances: people ask, a few questions are refused or end at a source, one in a hundred is a mistake of ours, one
+  # source of ten is away, and a deploy has ended a question. Nothing fires.
+  - interval: 1m
+    input_series:
+      - { series: 'data_across_questions_total{job="nexgile-platform-api",instance="a",state="ok",reason="none"}', values: '0+10x120' }
+      - { series: 'data_across_questions_total{job="nexgile-platform-api",instance="b",state="ok",reason="none"}', values: '0+10x120' }
+      - { series: 'data_across_questions_total{job="nexgile-platform-api",instance="a",state="refused",reason="not_understood"}', values: '0+5x120' }
+      - { series: 'data_across_questions_total{job="nexgile-platform-api",instance="a",state="failed",reason="part"}', values: '0+5x120' }
+      - { series: 'data_across_questions_total{job="nexgile-platform-api",instance="b",state="failed",reason="failed"}', values: '0+0.2x120' }
+      - { series: 'data_across_questions_total{job="nexgile-platform-api",instance="b",state="stopped",reason="lost"}', values: '0x60 1x60' }
+      - { series: 'data_questions_total{job="nexgile-platform-api",instance="b",system="postgresql",state="stopped",reason="connection_lost"}', values: '0x60 2x60' }
+      - { series: 'data_sources{job="nexgile-platform-api",instance="a",system="postgresql",state="ready"}', values: '9x120' }
+      - { series: 'data_sources{job="nexgile-platform-api",instance="a",system="postgresql",state="away"}', values: '1x120' }
+      - { series: 'data_together_waiting{job="nexgile-platform-api",instance="a"}', values: '3x120' }
+      - { series: 'data_across_together_seconds_bucket{job="nexgile-platform-api",instance="a",le="0.5"}', values: '0+10x120' }
+      - { series: 'data_across_together_seconds_bucket{job="nexgile-platform-api",instance="a",le="+Inf"}', values: '0+10x120' }
+      - { series: 'data_across_together_seconds_count{job="nexgile-platform-api",instance="a"}', values: '0+10x120' }
+      - { series: 'data_clock_late_seconds{job="nexgile-platform-api",instance="a"}', values: '120x120' }
+      - { series: 'company_map_draft_late_seconds{job="nexgile-platform-api",instance="a"}', values: '60x120' }
+    alert_rule_test:
+      - { eval_time: 90m, alertname: CompanyMapAnswersFail, exp_alerts: [] }
+      - { eval_time: 90m, alertname: DataSourcesMostAway, exp_alerts: [] }
+      - { eval_time: 90m, alertname: DataSourcesAway, exp_alerts: [] }
+      - { eval_time: 90m, alertname: DataTogetherWaiting, exp_alerts: [] }
+      - { eval_time: 90m, alertname: CompanyMapTogetherSlow, exp_alerts: [] }
+      - { eval_time: 90m, alertname: DataQuestionsLost, exp_alerts: [] }
+      - { eval_time: 90m, alertname: DataClockLate, exp_alerts: [] }
+      - { eval_time: 90m, alertname: CompanyMapDraftLate, exp_alerts: [] }
+
+  # One in four questions has no memory or is lost, on both instances together: somebody is called.
+  - interval: 1m
+    input_series:
+      - { series: 'data_across_questions_total{job="nexgile-platform-api",instance="a",state="ok",reason="none"}', values: '0+6x60' }
+      - { series: 'data_across_questions_total{job="nexgile-platform-api",instance="a",state="failed",reason="no_room"}', values: '0+1x60' }
+      - { series: 'data_across_questions_total{job="nexgile-platform-api",instance="b",state="stopped",reason="lost"}', values: '0+1x60' }
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: CompanyMapAnswersFail
+        exp_alerts:
+          - exp_labels: { severity: page, owner: PRV-4, service: nexgile-platform-api }
+            exp_annotations:
+              title: Questions to the company map fail because of us
+              summary: More than one in ten questions to the company map ended without an answer in 15 minutes, for a reason of ours and not of a source.
+              description: '25% of them had no memory, were lost with their program, or met a mistake of ours. People read that they can ask again in a moment.'
+              runbook_url: docs/runbooks/company-map.md
+      # 60 lost ones in the hour are a ticket too
+      - eval_time: 60m
+        alertname: DataQuestionsLost
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: PRV-4, service: nexgile-platform-api }
+            exp_annotations:
+              title: Questions were lost with their program
+              summary: More than 10 questions to databases were lost within an hour, because the program that asked them was stopped while they ran.
+              description: '60 in an hour. A deploy ends a question or two. More is a program that is killed, mostly because it has no memory left.'
+              runbook_url: docs/runbooks/company-map.md#dataquestionslost
+
+  # Three questions in a quiet night, all of them failed: too few to call somebody.
+  - interval: 1m
+    input_series:
+      - { series: 'data_across_questions_total{job="nexgile-platform-api",instance="a",state="failed",reason="failed"}', values: '0x10 3x60' }
+    alert_rule_test:
+      - { eval_time: 20m, alertname: CompanyMapAnswersFail, exp_alerts: [] }
+
+  # Six of ten sources are away, of two kinds. Both workers say the same number, and it is counted once.
+  - interval: 1m
+    input_series:
+      - { series: 'data_sources{job="nexgile-platform-api",instance="a",system="postgresql",state="ready"}', values: '4x60' }
+      - { series: 'data_sources{job="nexgile-platform-api",instance="b",system="postgresql",state="ready"}', values: '4x60' }
+      - { series: 'data_sources{job="nexgile-platform-api",instance="a",system="postgresql",state="away"}', values: '4x60' }
+      - { series: 'data_sources{job="nexgile-platform-api",instance="b",system="postgresql",state="away"}', values: '4x60' }
+      - { series: 'data_sources{job="nexgile-platform-api",instance="a",system="sqlserver",state="away"}', values: '2x60' }
+      - { series: 'data_sources{job="nexgile-platform-api",instance="a",system="sqlserver",state="paused"}', values: '9x60' }
+    alert_rule_test:
+      - { eval_time: 9m, alertname: DataSourcesMostAway, exp_alerts: [] }
+      - eval_time: 15m
+        alertname: DataSourcesMostAway
+        exp_alerts:
+          - exp_labels: { severity: page, owner: PRV-4, service: nexgile-platform-api }
+            exp_annotations:
+              title: Most databases of customers are away at once
+              summary: More than half of all databases that organisations have connected did not answer their last check. That many do not break at once, so it is probably our way there.
+              description: '60% of them are away. Every question to one of them ends with the sentence that it is not reachable.'
+              runbook_url: docs/runbooks/company-map.md
+      - eval_time: 40m
+        alertname: DataSourcesAway
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: PRV-4, service: nexgile-platform-api }
+            exp_annotations:
+              title: Several databases of customers are away
+              summary: More than one in five of the databases that organisations have connected have not answered for half an hour.
+              description: '60% of them are away. One of them is the matter of its organisation. Several at once can be a network, a region or a provider.'
+              runbook_url: docs/runbooks/company-map.md#datasourcesaway
+
+  # A small installation: its two sources are both away. That is a matter of their organisation.
+  - interval: 1m
+    input_series:
+      - { series: 'data_sources{job="nexgile-platform-api",instance="a",system="postgresql",state="away"}', values: '2x60' }
+    alert_rule_test:
+      - { eval_time: 50m, alertname: DataSourcesMostAway, exp_alerts: [] }
+      - { eval_time: 50m, alertname: DataSourcesAway, exp_alerts: [] }
+
+  # Everybody asks at once and the closed processes do not get through, and each needs long.
+  - interval: 1m
+    input_series:
+      - { series: 'data_together_waiting{job="nexgile-platform-api",instance="a"}', values: '20x60' }
+      - { series: 'data_together_waiting{job="nexgile-platform-api",instance="b"}', values: '2x60' }
+      - { series: 'data_across_together_seconds_bucket{job="nexgile-platform-api",instance="a",le="2"}', values: '0+5x60' }
+      - { series: 'data_across_together_seconds_bucket{job="nexgile-platform-api",instance="a",le="5"}', values: '0+10x60' }
+      - { series: 'data_across_together_seconds_bucket{job="nexgile-platform-api",instance="a",le="+Inf"}', values: '0+10x60' }
+      - { series: 'data_across_together_seconds_count{job="nexgile-platform-api",instance="a"}', values: '0+10x60' }
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: DataTogetherWaiting
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: PRV-4, service: nexgile-platform-api, instance: a }
+            exp_annotations:
+              title: Questions wait for a closed process
+              summary: 'On a at least 8 questions over several sources have waited for 10 minutes until a closed process is free.'
+              description: '20 wait now. They get their answer, later than people are used to.'
+              runbook_url: docs/runbooks/company-map.md#datatogetherwaiting
+      - eval_time: 50m
+        alertname: CompanyMapTogetherSlow
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: PRV-4, service: nexgile-platform-api }
+            exp_annotations:
+              title: Putting rows of several sources together is slow
+              summary: One in twenty questions over several sources needed more than 3 seconds of our own work.
+              description: 'The 95th percentile is 4.7s, without the time of the sources.'
+              runbook_url: docs/runbooks/company-map.md#companymaptogetherslow
+
+  # The worker is behind: the answers of 8 o'clock and a draft lie still.
+  - interval: 1m
+    input_series:
+      - { series: 'data_clock_late_seconds{job="nexgile-platform-api",instance="a"}', values: '1200x60' }
+      - { series: 'data_clock_late_seconds{job="nexgile-platform-api",instance="b"}', values: '0x60' }
+      - { series: 'company_map_draft_late_seconds{job="nexgile-platform-api",instance="a"}', values: '3600x60' }
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: DataClockLate
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: PRV-4, service: nexgile-platform-api }
+            exp_annotations:
+              title: Answers that are asked by the clock come late
+              summary: An answer that somebody ordered for a time is more than 15 minutes late, and its database is not the reason.
+              description: 'It is 20m 0s late. Nobody has an error on the screen: people wait for the message of 8 o''clock.'
+              runbook_url: docs/runbooks/company-map.md#dataclocklate
+      - eval_time: 10m
+        alertname: CompanyMapDraftLate
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: PRV-4, service: nexgile-platform-api }
+            exp_annotations:
+              title: A draft of the company map lies still
+              summary: A draft of the company map should have gone on half an hour ago, and no worker has taken it.
+              description: 'It has waited for 1h 0m 0s. Whoever began it sees that it waits, and no error.'
+              runbook_url: docs/runbooks/company-map.md#companymapdraftlate
