@@ -41,7 +41,7 @@ import { BESIDE_MS, besideHere, type BesideHere, filled, hasRoom, lookedAlso, na
 import { acrossById, acrossGoesOn, type AcrossRow, endAcross, insertAcross, type NewAcross, type PartRecord, type UseRecord } from './asked.ts'
 import { type OpenMap, objectsOf, openMap, type Rests, restsOn, sayTheSame, stillSay, stoppedIn, whyStopped } from './map.ts'
 import { matchesAmong, type PairsEnv, pairsOnce, withPartners } from './pairs.ts'
-import { type AskOfPart, NoPart, type PartsSource, type PersonAsks, type Place, partsSource, recordOf, statementOf } from './parts.ts'
+import { type AskOfPart, linesAtOnce, linesOfPart, NoPart, type PartsSource, type PersonAsks, type Place, partsSource, recordOf, statementOf } from './parts.ts'
 import { fromOf, type Missing, missingOf, noNumber, sayMissing } from './partners.ts'
 import { describeTable } from './source.ts'
 
@@ -291,16 +291,16 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
       own.set(part.id, Object.assign(record, { id: idOf(part.id), waitsFor: record.waitsFor && idOf(record.waitsFor) }))
     }
     records.push(...own.values())
-    return { plan, records: own, isBegun: false, source: partsSource({ places, records: own, person, onChange: () => goesOn(), ask: (asks, until) => askPart({ ...asks, part: own.get(asks.part)!.id }, until) }) }
+    return { plan, records: own, isBegun: false, source: partsSource({ env, places, records: own, person, onChange: () => goesOn(), ask: (asks, until) => askPart({ ...asks, part: own.get(asks.part)!.id }, until) }) }
   }
-  async function askPart({ part, connectionId, statement, recorded: written }: AskOfPart, until: AbortSignal): Promise<Asked> {
+  async function askPart({ part, connectionId, statement, recorded: written, lines }: AskOfPart, until: AbortSignal): Promise<Asked> {
     const now = await env.db.withOrg(orgId, (tx) => askerNow(tx, asking), { name: 'data_across.still_may' })
     if (!now) throw new No('stopped', 'rights', NO_RIGHT)
     const many = (atSource.get(connectionId) ?? 0) + 1
     atSource.set(connectionId, many)
     return ask(env, {
       orgId, connectionId, questionId: Bun.randomUUIDv7(), userId, manages: now.manages, workspaceId: asking.workspaceId, sessionId: asking.sessionId, chatId: asking.chatId ?? null, isForOthers: asking.isForOthers,
-      ...(asking.readers && { readers: asking.readers }), ...(asking.isHere && { isHere: asking.isHere }), title: asking.title, statement, ...(written !== undefined && { recorded: written }), waitsForPlaceMs: PLACE_MS, across: { id, part }, isProgram: asking.isProgram,
+      ...(asking.readers && { readers: asking.readers }), ...(asking.isHere && { isHere: asking.isHere }), title: asking.title, statement, ...(written !== undefined && { recorded: written }), ...(lines !== undefined && { lines }), waitsForPlaceMs: PLACE_MS, across: { id, part }, isProgram: asking.isProgram,
     }, until).then((asked) => {
       // what the person had of the source: as many of the places as this question wanted at once, and as anybody gets
       const record = records.find((one) => one.id === part)
@@ -629,7 +629,7 @@ async function lookAtAll(env: DataEnv, { orgId, id, userId, workspaceId, session
         const among = isFew ? { ...part.keys!.pairs[0]!, keys: [NO_KEY] } : null
         const statement = written(() => statementOf(place, part, part.asks, person, { among }).text)
         if (statement instanceof NotWritten) return { no: { state: 'refused', reason: 'not_read', message: statement.message }, bytes: null }
-        const times = part.keys === null && !part.isFirstLines && part.expected !== null ? Math.min(DATA_ACROSS_LIMITS.questionsOfPart, Math.max(1, Math.ceil(part.expected / place.row.limits.rows))) : 1
+        const times = part.keys === null && !part.isFirstLines && part.expected !== null ? Math.max(1, Math.ceil(Math.min(part.expected, linesOfPart(place.row)) / linesAtOnce(place.row, env))) : 1
         return lookAhead(env, { orgId, connectionId, userId, manages, statement, workspaceId, sessionId, chatId: chatId ?? null, isForOthers, isProgram, across: { id, part: of.records.get(part.id)!.id }, ...(readers && { readers }) }, signal, { bytes, times })
       }
       let looked = await look(false)

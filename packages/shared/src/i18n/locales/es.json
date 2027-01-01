@@ -8841,6 +8841,7 @@
   "companyMap.values.tooOften": "Preguntaste muchas veces en poco tiempo. Espera un minuto y vuelve a mirar.",
   "companyMap.values.why.away": "sin valor, porque la fuente no respondió",
   "companyMap.values.why.closed": "sin valor, porque no puedes pedirlo todo",
+  "companyMap.values.why.limit": "sin valor, porque se alcanzó un límite",
   "companyMap.values.why.no_day": "sin valor para estos días",
   "companyMap.values.why.none": "sin valor, porque no cuenta ninguna fila",
   "companyMap.values.why.not_complete": "sin valor, porque falta algo",

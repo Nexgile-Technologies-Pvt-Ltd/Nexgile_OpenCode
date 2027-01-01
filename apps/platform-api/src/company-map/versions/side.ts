@@ -174,7 +174,7 @@ export async function askSide(env: NumberEnv, { orgId, userId }: Reader, { title
   throw no
 }
 
-const WHY: Readonly<Partial<Record<DataAcrossReason, CompanyMapNoValue>>> = { not_understood: 'not_complete', too_much: 'too_long', rights: 'closed' }
+const WHY: Readonly<Partial<Record<DataAcrossReason, CompanyMapNoValue>>> = { not_understood: 'not_complete', too_much: 'limit', rights: 'closed' }
 function whyNone({ question: { reason, message, parts } }: AskedAcross): { no: NoNumber; connectionId?: string } {
   const text = message ?? 'The sources were asked, and the answer was lost on the way. Ask once more.'
   const part = reason === 'part' ? partWithout(parts) : undefined

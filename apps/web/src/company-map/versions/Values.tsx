@@ -17,7 +17,7 @@ import type { VersionsClient } from './use-versions'
 /** What is known of both values, for whoever decides with them. `unknown`: the source did not say them. */
 export type ValuesSeen = 'asking' | 'known' | 'unknown'
 
-const NOT_SAID: ReadonlySet<CompanyMapValue['why']> = new Set(['away', 'too_long', 'other'])
+const NOT_SAID: ReadonlySet<CompanyMapValue['why']> = new Set(['away', 'too_long', 'limit', 'other'])
 /** The source did not say what this changes. Something that is missing in a text is said where the text is, and a number without a row has no value. */
 export const isUnknown = ({ periods }: Pick<CompanyMapValues, 'periods'>): boolean => periods.some(({ before, after }) => NOT_SAID.has(before.why) || NOT_SAID.has(after.why))
 
@@ -109,7 +109,7 @@ function Said({ of }: { of: CompanyMapValue }) {
 }
 
 /** Here the platform knows more than the reason: what is missing, what the source said, and which one of several it was. Every other reason has words of its own. */
-const SAYS_MORE: ReadonlySet<CompanyMapValue['why']> = new Set(['not_complete', 'closed', 'away', 'no_day', 'other'])
+const SAYS_MORE: ReadonlySet<CompanyMapValue['why']> = new Set(['not_complete', 'closed', 'away', 'limit', 'no_day', 'other'])
 function Why({ of: { why, message } }: { of: CompanyMapValue }) {
   const t = useMapText()
   return (

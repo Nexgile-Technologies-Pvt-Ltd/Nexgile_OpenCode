@@ -70,15 +70,22 @@ describe('an answer', () => {
   test('comes in portions when a source gives few rows at once, and is the same', async () => {
     await a.limits(a.crm, { rows: 90 })
     await a.limits(a.erp, { rows: 70 })
-    const asked = await a.ask(BY_REGION)
+    const few = { env: { linesAtOnce: 90 } }
+    const asked = await a.ask(BY_REGION, few)
     expect(ended(asked)).toEqual({ state: 'ok', reason: null, answer: both() })
-    expect(asked.question.parts.reduce((sum, { questions }) => sum + questions, 0)).toBeGreaterThan(8)
+    const questions = ({ question: { parts } }: typeof asked): number => parts.reduce((sum, one) => sum + one.questions, 0)
+    expect(questions(asked)).toBeGreaterThan(8)
+    // nobody sees the lines of a part: in fact it gets many more of them at once than an answer may have, so that a source reads its table once
+    const atOnce = await a.ask(BY_REGION)
+    expect(ended(atOnce)).toEqual(ended(asked))
+    expect(questions(atOnce)).toBe(atOnce.question.parts.length)
+    expect(Math.max(...(await a.sent(atOnce.question.id)).map(({ rows }) => rows ?? 0))).toBeGreaterThan(90)
     expect(JSON.stringify(await a.sent(asked.question.id))).not.toMatch(A_KEY)
-    // one that gives five at once would be asked 80 times
+    // and in all of its portions it has at most as many as 60 answers
     await a.limits(a.erp, { rows: 5 })
     const no = await a.ask(BY_REGION)
     expect(ended(no)).toEqual({ state: 'over_limit', reason: 'too_much', answer: null })
-    expect(no.question.message).toContain('needs more than 60 questions, because this source gives 5 rows at once')
+    expect(no.question.message).toContain('has more than 300 lines for this question, which is 60 times the rows that this connection gives in one answer')
     await a.limits(a.crm, a.crm.limits)
     await a.limits(a.erp, a.erp.limits)
   }, 30_000)

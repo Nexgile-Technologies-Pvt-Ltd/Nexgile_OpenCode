@@ -146,8 +146,11 @@ test('a change of a number is seen before it counts, stands in the versions, and
   await page.keyboard.press('Tab')
   await page.keyboard.press('Tab')
   await expect(dialog.locator('[data-back-now]')).toBeFocused()
+  // a place that was behind is not any more, though the same entries stand there: who uses them is asked once more
+  const whoUses = page.waitForResponse((one) => one.url().includes('/company-map/uses?') && one.ok())
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-went-back]')).toHaveText(words('goBack.done', { version: words('versions.name', { version: 3 }) }))
+  await whoUses
   await expect(page.locator('[data-version="5"]')).toContainText('The month end still counts them all')
   await expect(comparison(page)).toHaveAttribute('data-comparison', '4-5')
   expect(sameAs(await values(page))).toEqual(Object.fromEntries(Object.entries(wanted).map(([period, two]) => [period, [...two].reverse()])))

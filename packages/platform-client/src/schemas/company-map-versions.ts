@@ -137,10 +137,11 @@ export const CompanyMapValuesAsk = z.strictObject({ id: z.string().min(1).max(64
 export type CompanyMapValuesAsk = z.input<typeof CompanyMapValuesAsk>
 /**
  * Why there is no value. `not_there`: this text did not count then. `not_complete`: something is missing in it, or in what it is counted over. `closed`: the caller may not ask the source.
- * `away`: the source did not answer. `too_long`: it took too long, or reads too much. `no_day`: the number has no day, so that
+ * `away`: the source did not answer. `too_long`: it took too long, or its answer is too large. `limit`: a limit of
+ * the source, of this person or of one question leaves no room for it, and `message` says which one. `no_day`: the number has no day, so that
  * there is no month and no year of it. `other`: something else.
  */
-export const COMPANY_MAP_NO_VALUE = ['not_there', 'not_complete', 'closed', 'away', 'too_long', 'no_day', 'other'] as const
+export const COMPANY_MAP_NO_VALUE = ['not_there', 'not_complete', 'closed', 'away', 'too_long', 'limit', 'no_day', 'other'] as const
 export type CompanyMapNoValue = (typeof COMPANY_MAP_NO_VALUE)[number]
 export const CompanyMapValue = z.strictObject({
   /** As the source writes it, such as `683736.19`. Null: there is none, and `why` says why, or no row fits. */

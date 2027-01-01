@@ -168,7 +168,7 @@ describe('an answer', () => {
     expect(before).toEqual(all)
     await a.limits(a.crm, { rows: 90 })
     await a.limits(a.erp, { rows: 70 })
-    const asked = await a.ask(MONTHS)
+    const asked = await a.ask(MONTHS, { env: { linesAtOnce: 70 } })
     expect([asked.question.message, asked.answer?.rows]).toEqual([null, before])
     expect(asked.question.parts.reduce((sum, { questions }) => sum + questions, 0)).toBeGreaterThan(asked.question.parts.length)
   }, 30_000)

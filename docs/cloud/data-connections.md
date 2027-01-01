@@ -105,6 +105,8 @@ Everybody gets the same rows at first. [Who sees which rows](data-rows.md) says 
 | How long the database works on one question | 60 seconds | 5 to 60 seconds |
 | Rows of an answer | 1,000 | 1 to 10,000 |
 
+Of [a question over several sources](questions-over-several-sources.md#limits) nobody sees what each source gave, so more lines than that may come at once for it. All of them together are still limited by this number.
+
 Before a question is asked, the database says how much it would read, and nothing is read for that. A question that would read more than the limit is not
 asked, and the chat says how much it would have been. BigQuery and Snowflake hold the limit themselves too. PostgreSQL, Redshift and SQL Server say it by the size of the
 tables that the plan reads, so an index can make the true number smaller. A question whose size the database does not say is not asked, unless you allow it for the

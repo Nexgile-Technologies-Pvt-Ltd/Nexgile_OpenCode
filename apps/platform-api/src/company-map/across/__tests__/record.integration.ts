@@ -68,8 +68,7 @@ describe('the plan of an answer', () => {
     for (const part of ['p9', 'p19']) expect((await get(a.editor, at(id, `/parts/${part}/questions`))).status).toBe(404)
   })
   test('in portions stand in the order in which they were asked', async () => {
-    await a.limits(a.crm, { rows: 150 })
-    const { question: { id } } = await inChat('select name, region from customer')
+    const { question: { id } } = await inChat('select name, region from customer', { env: { linesAtOnce: 150 } })
     const { parts } = await ofOne(a.editor, id)
     const many = parts.find(({ questions }) => questions > 1)!
     const all = await sent(a.editor, id, many.id)

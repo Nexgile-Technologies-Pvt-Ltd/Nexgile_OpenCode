@@ -199,6 +199,17 @@ describe('where there is no value, it says why, and the other side still has its
     expect((await inRecord()).map(({ state }) => state)).toEqual(['failed', 'stopped'])
   }, 60_000)
 
+  // #2504: "it took too long" sent people to ask once more, and nothing that they can do makes it faster
+  test('somebody who has read all that one person may read in a day hears that, and not that it took too long', async () => {
+    await values('north', LATER, LATER)
+    const [{ id }] = await a.sql`select id from data_questions where connection_id = ${a.erp.id} and state = 'ok' order by asked_at desc limit 1` as unknown as [{ id: string }]
+    await a.sql`update data_questions set read_bytes = ${a.erp.limits.personDayBytes} where id = ${id}`
+    const { periods } = await values('north', LATER, LATER)
+    await a.sql`update data_questions set read_bytes = null where id = ${id}`
+    for (const { after } of periods) expect([after.value, after.why, after.message]).toEqual([null, 'limit', expect.stringContaining('does not fit into what one person may read here in a day: 20 GB, of which 20 GB are used')])
+    expect((await values('north', LATER, LATER)).periods[1]!.after.why).toBeNull()
+  })
+
   test('a text that somebody writes anew while it is asked gives no value of another text', async () => {
     const waiting = await waits('number/north', { where: 'customer.region != "North"' })
     const open = await a.hold(a.erpShop)

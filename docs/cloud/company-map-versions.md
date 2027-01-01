@@ -43,7 +43,8 @@ A side without a value says why:
 | `not_complete` | Something is missing in the text or in its object, or the source shows no such table or column |
 | `closed` | The person may not ask for something in it, such as a hidden column |
 | `away` | The source did not answer. It is not asked for the other values then |
-| `too_long` | A limit of the connection for time or reading, or 40 seconds for all values together |
+| `too_long` | The time of a question is over, its answer is too large, or 40 seconds for all values together are over |
+| `limit` | A limit leaves no room for it, such as what one person may read at this source in a day. The sentence beside it says which one. |
 | `no_day` | The text does not say on which day a row counts, or the days of its sources begin by different clocks, and the other side has a month |
 | `other` | The message says it, such as: questions to databases are switched off |
 

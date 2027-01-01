@@ -148,13 +148,15 @@ function Comparison({ org, client, place, read, versions, now, turn, isLast, isO
   const { orgId, slug } = org
   // what counts now can be another version by now
   const { again } = read
-  const before = useRef(turn)
-  useEffect(() => { if (before.current !== turn) { before.current = turn; again() } }, [turn, again])
   const calls = useMemo(() => companyMap(client, orgId), [client, orgId])
   const shown = read.value
   const entries = shown?.entries ?? []
   const names = entries.slice(0, ASKED).map(({ kind, id }) => `${kind}/${id}`)
   const uses = useUses(client, orgId, names)
+  // who uses these entries, and whether they are behind, can be something else with the same names
+  const usesAgain = uses.again
+  const before = useRef(turn)
+  useEffect(() => { if (before.current !== turn) { before.current = turn; again(); usesAgain() } }, [turn, again, usesAgain])
   const [back, setBack] = useState<{ to: CompanyMapVersionMark; only: CompanyMapVersionChange | null } | null>(null)
 
   if (read.error !== null) return <section className={CARD}><Problem error={read.error} onRetry={read.again} reading={read.reading} /></section>

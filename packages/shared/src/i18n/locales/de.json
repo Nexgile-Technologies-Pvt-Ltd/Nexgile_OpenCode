@@ -8410,6 +8410,7 @@
   "companyMap.values.tooOften": "Du hast in kurzer Zeit oft gefragt. Warte eine Minute und sieh dann noch einmal nach.",
   "companyMap.values.why.away": "kein Wert, weil die Quelle nicht geantwortet hat",
   "companyMap.values.why.closed": "kein Wert, weil du nicht nach allem fragen darfst",
+  "companyMap.values.why.limit": "kein Wert, weil eine Grenze erreicht ist",
   "companyMap.values.why.no_day": "kein Wert für diese Tage",
   "companyMap.values.why.none": "kein Wert, weil keine Zeile zählt",
   "companyMap.values.why.not_complete": "kein Wert, weil etwas fehlt",

@@ -154,14 +154,26 @@ describe('an entry of the company map', () => {
 })
 
 describe('whose words they are', () => {
-  /** The newest first, each as `decision:person`. */
-  const last = (...history: string[]) => { const found = wroteLast(history.map((one) => { const [decision = '', person] = one.split(':'); return { decision, person } })); return found && `${found.decision}:${found.person}` }
+  /** The newest first, each as `decision:person:text`. What stands there now is the text "a". */
+  const last = (...history: string[]) => { const found = wroteLast(history.map((one) => { const [decision = '', person, digest = null] = one.split(':'); return { decision, person, digest } }), 'a'); return found && `${found.decision}:${found.person}` }
   test('of whoever wrote last, and not of whoever wrote a change that was rejected', () => {
     expect(last('approve:adam', 'change:eddie', 'write:mia')).toBe('change:eddie')
     expect(last('reject:adam', 'change:eddie', 'approve:adam', 'write:mia')).toBe('write:mia')
     expect(last('reject:adam', 'change:eddie', 'change:mia', 'reject:adam', 'change:eddie', 'approve:adam', 'write:mia')).toBe('write:mia')
     expect(last('give:adam', 'take:eddie', 'write:mia')).toBe('take:eddie')
     expect(last('reject:adam', 'change:eddie', 'approve:adam')).toBeUndefined()
+  })
+  test('after going back they are from whoever wrote them then, and not from whoever wrote what was taken back', () => {
+    const first = ['approve:adam:a', 'change:olivia', 'write:mia']
+    expect(last('back:adam:b', 'approve:adam:b', 'change:eddie:a', ...first)).toBe('change:olivia')
+    // over two versions, and back once more
+    expect(last('back:adam:c', 'approve:adam:c', 'change:mia:b', 'approve:adam:b', 'change:eddie:a', ...first)).toBe('change:olivia')
+    expect(last('back:adam:b', 'back:adam:a', 'back:adam:b', 'approve:adam:b', 'change:eddie:a', ...first)).toBe('change:olivia')
+    // somebody wrote a change after it, which waits, or was rejected
+    expect(last('change:eddie:a', 'back:adam:b', 'approve:adam:b', 'change:eddie:a', ...first)).toBe('change:eddie')
+    expect(last('reject:adam:c', 'change:eddie:a', 'back:adam:b', 'approve:adam:b', 'change:eddie:a', ...first)).toBe('change:olivia')
+    // too long ago to be on the page, or kept from this person
+    expect(last('back:adam:b', 'approve:adam:b', 'change:eddie:a')).toBeUndefined()
   })
   test('a draft that was rejected and brought back is still from whoever wrote it', () => {
     expect(last('bring_back:adam', 'reject:adam', 'write:eddie')).toBe('write:eddie')

@@ -32,19 +32,26 @@ const textsOf = (value: unknown): string[] => (Array.isArray(value) ? value.flat
 
 const WRITES: ReadonlySet<string> = new Set(['write', 'change', 'take'])
 const ENDS: ReadonlySet<string> = new Set(['take_out', 'stop', 'outdated'])
-/** The decision that put these words into the map. After a change that somebody rejected the approved text stands again, and it is not from whoever wrote the change. */
-export function wroteLast<D extends { decision: string }>(history: readonly D[]): D | undefined {
-  const at = history.findIndex(({ decision }) => decision === 'reject' || WRITES.has(decision))
-  if (at < 0 || history[at]!.decision !== 'reject') return history[at]
+/**
+ * The decision that put these words into the map, `digest`. After a change that somebody rejected the approved text stands again, and after going back an older one: it is not from whoever wrote
+ * the change.
+ */
+export function wroteLast<D extends { decision: string; digest: string | null }>(history: readonly D[], digest: string | null): D | undefined {
+  const at = history.findIndex(({ decision }) => decision === 'reject' || decision === 'back' || WRITES.has(decision))
+  if (at < 0 || WRITES.has(history[at]!.decision)) return history[at]
   const older = history.slice(at + 1)
-  const approved = older.findIndex(({ decision }) => decision === 'approve')
-  return wroteLast(approved < 0 || older.slice(0, approved).some(({ decision }) => ENDS.has(decision)) ? older : older.slice(approved + 1))
+  if (history[at]!.decision === 'back') {
+    const then = digest === null ? -1 : older.findIndex((one) => one.decision === 'approve' && one.digest === digest)
+    return then < 0 ? undefined : wroteLast(older.slice(then + 1), digest)
+  }
+  const counted = older.findIndex(({ decision }) => decision === 'approve' || decision === 'back')
+  return wroteLast(counted < 0 || older.slice(0, counted).some(({ decision }) => ENDS.has(decision)) ? older : older.slice(older[counted]!.decision === 'back' ? counted : counted + 1), digest)
 }
 
 /** Who put these words into the map, and when. */
 function useWrittenBy(entry: MapEntry): string {
   const t = useMapText()
-  const wrote = wroteLast(entry.history)
+  const wrote = wroteLast(entry.history, entry.digest)
   if (wrote?.person) return t('companyMap.card.writtenBy', { name: wrote.person.name, day: formatDate(wrote.at) })
   const isFound = entry.origins.some(({ foundBy }) => foundBy !== null && foundBy.method !== 'person')
   return t(isFound && !wrote ? 'companyMap.card.foundBy' : 'companyMap.card.written', { day: formatDate(wrote?.at ?? entry.updatedAt) })

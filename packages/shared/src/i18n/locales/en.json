@@ -8487,6 +8487,7 @@
   "companyMap.values.tooOften": "You asked often in a short time. Wait a minute, then look again.",
   "companyMap.values.why.away": "no value, because the source did not answer",
   "companyMap.values.why.closed": "no value, because you may not ask for all of it",
+  "companyMap.values.why.limit": "no value, because a limit was reached",
   "companyMap.values.why.no_day": "no value for these days",
   "companyMap.values.why.none": "no value, because no row counts",
   "companyMap.values.why.not_complete": "no value, because something is missing",

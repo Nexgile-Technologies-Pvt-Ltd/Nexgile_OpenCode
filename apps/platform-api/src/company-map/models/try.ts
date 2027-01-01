@@ -129,7 +129,7 @@ async function workOut(env: DataEnv, orgId: string, act: Decider, ready: Ready, 
   return { why: null, note, value: used.some((name) => personal.has(name)) ? null : numbers.value, ownRows, results: kept }
 }
 
-const NO_VALUE: Readonly<Record<CompanyMapNoValue, CompanyModelNotTried>> = { not_there: 'cannot', not_complete: 'cannot', no_day: 'cannot', closed: 'closed', too_long: 'limit', away: 'failed', other: 'failed' }
+const NO_VALUE: Readonly<Record<CompanyMapNoValue, CompanyModelNotTried>> = { not_there: 'cannot', not_complete: 'cannot', no_day: 'cannot', closed: 'closed', too_long: 'limit', limit: 'limit', away: 'failed', other: 'failed' }
 /** One over a thing can lie in several sources: it is asked as every question over several sources, with its map as it is written now. */
 async function workOutOverThing(env: DataEnv, orgId: string, act: Decider, { entry: { content }, revision }: MapRow, signal: AbortSignal): Promise<Outcome> {
   const { known } = content as Partial<Pick<PackageNumber, 'known'>>

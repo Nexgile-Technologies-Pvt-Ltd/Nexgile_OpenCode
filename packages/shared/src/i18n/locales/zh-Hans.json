@@ -7979,6 +7979,7 @@
   "companyMap.values.tooOften": "你在短时间内询问得太频繁。请等一分钟后再查看。",
   "companyMap.values.why.away": "没有值，因为来源没有回答",
   "companyMap.values.why.closed": "没有值，因为你无权询问全部内容",
+  "companyMap.values.why.limit": "没有值，因为已达到上限",
   "companyMap.values.why.no_day": "这些日期没有值",
   "companyMap.values.why.none": "没有值，因为没有行计入",
   "companyMap.values.why.not_complete": "没有值，因为缺少某些内容",

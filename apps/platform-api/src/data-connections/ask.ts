@@ -60,6 +60,8 @@ export interface Asking {
   statement: string
   /** What the record of questions has of it, where the statement holds values that do not belong there (company-map/across/source.ts). Without it, the statement itself. */
   recorded?: string
+  /** So many rows it may have at most, in place of the rows of an answer. Only for what nobody sees: the lines of a part of a question over several sources (`linesAtOnce` in company-map/across/parts.ts). */
+  lines?: number
   /** ACR-5: the answer goes to others than this person, such as a channel. Nothing is given that depends on a person. */
   isForOthers?: boolean
   /**
@@ -714,7 +716,7 @@ export async function ask(env: DataEnv, given: Asking, signal: AbortSignal): Pro
     let gone: Awaited<ReturnType<typeof whyGone>> = null
     let ms = 0
     try {
-      answer = await env.sessions.read(placeFor(env, orgId, own, turn), { sql, rows: row.limits.rows, isInLists, questionId, taken, person: person && { id: person.id, hasRowRules: true, everyTable: person.tables } }, AbortSignal.any([signal, stop.signal]))
+      answer = await env.sessions.read(placeFor(env, orgId, own, turn), { sql, rows: asking.lines ?? row.limits.rows, isInLists, questionId, taken, person: person && { id: person.id, hasRowRules: true, everyTable: person.tables } }, AbortSignal.any([signal, stop.signal]))
       turn.give('there')
     } catch (error) {
       if (signal.aborted) no = new NoAnswer('stopped', 'stopped', 'The question was stopped.', bytes)
