@@ -170,12 +170,15 @@ async function resultOf(env: QualityEnv, { measure, asker, holder, before }: Tak
     return { ...judge(came, known), why: whyOf(came, known), plan: one.before }
   }
 
+  const goesOn = (tx: OrgTx): Promise<boolean> => store.goesOn(tx, measure.id, holder, new Date(env.now() + (env.heldMs ?? HELD_MS)))
   let last = null as MapAskLine | null
   // the third look at a question, with what counted before (gate.ts)
   const was = one.again === 2 ? before : null
   await env.ask(env.deps, env, {
     orgId: asker.orgId, userId: asker.userId, manages: asker.manages, id: one.askId, question: one.question, follows: null, timeZone: measure.timeZone, modelId: was?.model ?? measure.model, mapAt: was?.at ?? measure.versionAt?.toISOString(), isMeasured: true, signal,
-    mayGoOn: () => env.db.withOrg(asker.orgId, async (tx) => mayMeasure(await memberNow(tx, asker.userId)) && (await store.goesOn(tx, measure.id, holder, new Date(env.now() + (env.heldMs ?? HELD_MS)))), { name: 'map_quality.may_go_on' }),
+    mayGoOn: () => env.db.withOrg(asker.orgId, async (tx) => mayMeasure(await memberNow(tx, asker.userId)) && (await goesOn(tx)), { name: 'map_quality.may_go_on' }),
+    // whoever stops it takes away what is being asked (endMeasure), so nothing may be written down after that
+    isStillWanted: goesOn,
     emit: (line) => { if ('answer' in line || 'error' in line) last = line },
   })
   signal.throwIfAborted()

@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { MAP_QUALITY_LIMITS, type MapKnownNew, RIGHT_IDS } from '@nexgile/platform-client'
 import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
+import { askTheMap } from '../../ask/answer.ts'
 import { workOnMeasure } from '../work.ts'
 import { count, type QualityWorld, qualityWorld } from './quality-world.ts'
 
@@ -288,6 +289,23 @@ describe('measuring', () => {
     // stopped twice is stopped once
     expect(await q.ok(q.send(P.editor, 'POST', `/measures/${id}/stop`, {}))).toMatchObject({ state: 'stopped' })
     expect((await q.send(P.editor, 'POST', `/measures/${Bun.randomUUIDv7()}/stop`, {})).status).toBe(404)
+  })
+
+  test('stopped right before a question is written down: it is not written down, and no model is asked', async () => {
+    await q.add('Question 1?', number('200'))
+    const { id } = await q.order()
+    const before = q.w.model.asked.length
+    let stopped = 0
+    await q.work({
+      ask: async (...one) => {
+        if (++stopped === 1) await q.ok(q.send(P.admin, 'POST', `/measures/${id}/stop`, {}))
+        await askTheMap(...one)
+      },
+    })
+    expect(stopped).toBe(1)
+    expect((await q.quality()).last).toMatchObject({ state: 'stopped', done: 0, questions: 1 })
+    expect(await q.table('company_map_asked')).toEqual([])
+    expect(q.w.model.asked).toHaveLength(before)
   })
 
   test('ends as soon as its person may not ask any more, and asks nothing in their name', async () => {

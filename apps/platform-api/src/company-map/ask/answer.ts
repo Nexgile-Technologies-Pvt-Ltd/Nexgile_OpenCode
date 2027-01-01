@@ -90,6 +90,8 @@ export interface MapAsking {
   mapAt?: MapAt | undefined
   /** Whether the person is still signed in and may still ask. */
   mayGoOn(): Promise<boolean>
+  /** Asked in the transaction that writes the question down. False: nobody wants it any more, and nothing is written. */
+  isStillWanted?(tx: OrgTx): Promise<boolean>
   signal: AbortSignal
   emit(line: MapAskLine): void
   /** With a card, before it: of which tables only a part was counted. */
@@ -205,7 +207,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       ;[putBack, hasSigns] = [looked.putBack ?? putBack, looked.hasSigns]
       const follows = earlier.at(-1)?.id ?? null
       const text = question.message.slice(0, 2 * MAP_ASK_LIMITS.questionChars)
-      const isMine = await inOrg('begin', (tx) => asked.beginAsked(tx, { id, personId: userId, question: text, follows, heldBy: by, heldUntil: until(), at: now(), isMeasured: q.isMeasured === true }))
+      const isMine = await inOrg('begin', async (tx) => (await q.isStillWanted?.(tx)) !== false && asked.beginAsked(tx, { id, personId: userId, question: text, follows, heldBy: by, heldUntil: until(), at: now(), isMeasured: q.isMeasured === true }))
       row = (await inOrg('begun', (tx) => asked.askedById(tx, id)))!
       if (!row) throw new Lost()
       if (row.personId !== userId) return fail({ error: 'gone' })

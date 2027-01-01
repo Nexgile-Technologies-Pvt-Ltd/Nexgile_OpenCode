@@ -39,7 +39,7 @@ import {
   seenVersion, setArea, setSettings, touch, writeEntries, type CompanyEntry, type ListFilter, type ListPlace, type MapRow, type NewRow, type Write,
 } from './store.ts'
 import { blocksOf, entryFor, historyOf, neededHere, notThere, ownerPersonOf, problemsOf, rejectMeans, type Looking } from './view.ts'
-import { warnedOf } from './warnings.ts'
+import { warnedAmong, warnedOf } from './warnings.ts'
 
 export interface MapEnv {
   audit: AuditSink
@@ -113,8 +113,12 @@ export async function mapList(env: MapEnv, tx: OrgTx, viewer: Viewer, query: z.o
   const page = rows.slice(0, query.limit)
   const last = rows.length > query.limit ? page.at(-1) : undefined
   const digests = await digestsOfParts(tx, viewer, open, page)
+  const items = page.map((row) => itemJson({ ...row, digest: (row.kind === 'thing' ? digests.get(row.id) : undefined) ?? row.digest }, open, { isCut: row.kind === 'thing' && digests.has(row.id), isYours: (writers) => isYours(writers, viewer, people) }))
+  // what only the whole map says against one keeps it from being chosen with the others here too, as its own page says (view.ts)
+  const free = items.filter(({ keeps }, at) => keeps === null && page[at]!.waits !== null)
+  const against = await warnedAmong(tx, open, free.length === 0 ? [] : (await readEntries(tx, free, open)).flatMap(({ entry, removed }) => (entry.state === 'approved' || removed ? [] : [entry])), null)
   return {
-    version: await seenVersion(tx, open, head), entries: page.map((row) => itemJson({ ...row, digest: (row.kind === 'thing' ? digests.get(row.id) : undefined) ?? row.digest }, open, { isCut: row.kind === 'thing' && digests.has(row.id), isYours: (writers) => isYours(writers, viewer, people) })), next: last ? cursorOf(last) : null, total, states, leaving, proposed, facets,
+    version: await seenVersion(tx, open, head), entries: items.map((item) => (against.has(nameOf(item)) ? { ...item, keeps: 'against' as const } : item)), next: last ? cursorOf(last) : null, total, states, leaving, proposed, facets,
     settings: { peopleForFinal: isAlone(people) ? 1 : head.peopleForFinal, approvers: people.approvers, alone: isAlone(people), otherTools: head.otherTools },
     may: { write: viewer.isPerson && mayWrite(viewer), approve: viewer.isPerson && mayApprove(viewer) },
     approvedByYou: seesDrafts(viewer) && viewer.userId !== null ? await approvedBy(tx, open, viewer.userId, L.page) : { total: 0, keys: [] },
