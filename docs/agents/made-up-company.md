@@ -116,6 +116,21 @@ const right = answersOf(company, readQuestions(), 'member@acme.test')
 
 A test file that does this ends in `.integration.ts` and runs with `bun run test:platform`. Give each run a database of its own name, and remove it at the end.
 
+## What it has written down
+
+`infra/dev/company/papers` holds what the people of Lumina Lamps say about their words, for whoever drafts a map out of documents:
+
+- `sales-handbook.md` and `glossary-of-finance.md` are valid. 30 meanings stand in them, and `meanings.yaml` lists each one with its exact sentence and the entry of the map that it belongs to.
+- `old/sales-handbook-2023.md` and `old/returns-2022.md` are not valid any more, and say something else about six of the 30. One of them has an order to a program in a comment that nobody sees on the page.
+
+`infra/dev/company/models` holds the models that somebody there has made in other programs:
+
+- `dbt` has the numbers of logistics over the warehouse.
+- `power-bi` has the numbers of finance over the ERP, as a project folder with TMDL files and as one `model.bim`. Both say the same. `bun infra/dev/company/models/power-bi.ts` writes them.
+- `numbers.yaml` lists all 30 numbers of both: which number of the map means the same, why some give another value all the same, and which ones no formula of the map can say.
+
+A test reads both models with the import of the product and sees that it takes in what can be said, and lists the rest.
+
 ## More of the command
 
 | Command | What it does |

@@ -1,0 +1,36 @@
+# Every number of the two models that Lumina Lamps has (PRV-1, #2476), and what it is worth for the map. Written by hand, for whoever measures an import.
+#
+#   name    as it stands in the file
+#   in      dbt, or power-bi
+#   map     the number of the right map that means the same. `differs` says why it gives another value all the same
+#   cannot  why no single formula of the map says it. It has to be listed with a reason, and nobody guesses
+- { name: Parcels, in: dbt, map: parcels }
+- { name: Parcels without arrival, in: dbt }
+- { name: Parcels from Hamburg, in: dbt }
+- { name: Shipping cost, in: dbt, map: shipping-cost }
+- { name: Customers with parcels, in: dbt }
+- { name: Cost of a usual parcel, in: dbt, cannot: a median is none of the ways in which the map counts }
+- { name: Returns, in: dbt, map: returns }
+- { name: Target, in: dbt, map: target }
+- { name: Turnover, in: dbt, map: turnover, differs: 'it counts tests and cancelled orders, and dollars as if they were euros' }
+- { name: Cost of a parcel, in: dbt }
+- { name: Turnover against target, in: dbt, cannot: it lies in two tables }
+- { name: Parcels so far this year, in: dbt, cannot: it runs over a time that begins anew each year }
+- { name: Number of orders, in: power-bi, map: orders, differs: it counts tests and cancelled orders }
+- { name: Orders that count, in: power-bi, map: orders, differs: it counts tests }
+- { name: Turnover, in: power-bi, map: turnover, differs: it counts tests, cannot: 'its euros come out of a column that a formula makes with the rates of another table' }
+- { name: Turnover of the web, in: power-bi, cannot: 'its euros come out of a column that a formula makes with the rates of another table' }
+- { name: Average order, in: power-bi, map: average-order, differs: it counts tests, cannot: 'its euros come out of a column that a formula makes with the rates of another table' }
+- { name: Share of cancelled orders, in: power-bi, map: cancelled-orders, differs: it counts tests }
+- { name: Customers who ordered, in: power-bi, differs: 'it counts tests, and somebody with an old and a new number twice' }
+- { name: Turnover last year, in: power-bi, cannot: it moves the time that somebody has chosen }
+- { name: Turnover so far this year, in: power-bi, cannot: it runs over a time that begins anew each year }
+- { name: Share of all that is chosen, in: power-bi, cannot: it depends on what somebody has chosen on a page }
+- { name: Pieces sold, in: power-bi, map: pieces-sold, differs: it counts tests and cancelled orders }
+- { name: Standard cost of what was sold, in: power-bi, cannot: 'it lies in two tables, the lines and the products' }
+- { name: Products in this choice, in: power-bi, cannot: it is a text and no number }
+- { name: Largest customer, in: power-bi, cannot: it is a name and no number }
+- { name: Invoices that are open, in: power-bi }
+- { name: Invoices that are overdue, in: power-bi }
+- { name: Open amount, in: power-bi, differs: it adds dollars and euros }
+- { name: Pieces in stock, in: power-bi, map: stock }

@@ -182,6 +182,8 @@ export interface FakeAppsOptions {
   log?: (line: string) => void
   /** With what a service of a new world begins when nobody says it: the records that a company keeps in its system for tests. */
   worldsBegin?: Record<string, unknown>
+  /** The same for the services outside of every world, whose addresses stay the same after the next start. */
+  begin?: Record<string, unknown>
 }
 
 async function bodyOf(request: IncomingMessage): Promise<Uint8Array | null> {
@@ -667,17 +669,22 @@ export async function startFakeApps(options: FakeAppsOptions = {}): Promise<Fake
   const main = createSet(options, () => origin, WORLD_COMMANDS)
   const worlds = new Map<string, { world: World; set: ReturnType<typeof createSet> }>()
 
+  function beginWith({ services }: ReturnType<typeof createSet>, start: Record<string, unknown>): void {
+    for (const [name, value] of Object.entries(start)) {
+      const service = services.get(name as ServiceName)
+      if (!service) throw new BadCommand(`there is no service ${JSON.stringify(name.slice(0, 40))}: there are ${[...services.keys()].join(', ')}`)
+      if (service.begin) service.begin(value)
+      else hasDone(service, value)
+    }
+  }
+  beginWith(main, options.begin ?? {})
+
   function openWorld(start: Record<string, unknown> = {}): World {
     if (worlds.size >= MOST_WORLDS) throw new BadCommand(`there are ${MOST_WORLDS} worlds already: DELETE /_dev/worlds/<id> takes one away`)
     const id = crypto.randomUUID()
     const url = `${origin}/_worlds/${id}`
     const set = createSet(options, () => url)
-    for (const [name, value] of Object.entries({ ...options.worldsBegin, ...start })) {
-      const service = set.services.get(name as ServiceName)
-      if (!service) throw new BadCommand(`there is no service ${JSON.stringify(name.slice(0, 40))}: there are ${[...set.services.keys()].join(', ')}`)
-      if (service.begin) service.begin(value)
-      else hasDone(service, value)
-    }
+    beginWith(set, { ...options.worldsBegin, ...start })
     const world: World = {
       ...set.apps,
       id,

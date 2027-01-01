@@ -946,22 +946,6 @@ export function createSalesforce(around: Around): AppService {
           for (const kind of KINDS) for (const { name, usual = null } of moneyOf(kind)) for (const row of rowsOf(kind).values()) if (!row.has(name)) row.set(name, usual)
         },
       },
-      records: {
-        takes: '{ "kind": "Account", "records": [{ "Id": "001…", "Name": "Nordwerk" }] }: these records in the place of all that are there of this kind',
-        run(input) {
-          onlyFields(input, 'kind', 'records')
-          const kind = kindOf(textIn(input, 'kind'))
-          const given = input.records
-          if (!kind || kind.isFixed || !Array.isArray(given) || given.some((one) => !isRecord(one))) throw new BadCommand('kind is one that somebody can write, such as Account, and records a list of objects')
-          const made = (given as Input[]).map(({ Id, ...fields }) => {
-            if (Id !== undefined && (typeof Id !== 'string' || !new RegExp(`^${kind.prefix}[0-9A-Za-z]{15}$`).test(Id))) throw new BadCommand(`An Id of this kind has 18 signs and begins with ${kind.prefix}`)
-            return [Id as string | undefined, valuesIn(kind, fields, true)] as const
-          })
-          rowsOf(kind).clear()
-          for (const [id, values] of made) put(kind, values, null, id)
-          return { records: rowsOf(kind).size }
-        },
-      },
       certificate: {
         takes: 'nothing: an administrator enters a certificate for the app, and the answer has its private key',
         run() {

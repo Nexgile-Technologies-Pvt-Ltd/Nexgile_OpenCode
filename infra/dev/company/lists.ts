@@ -5,7 +5,7 @@ import { isMap, isScalar, isSeq, LineCounter, parseDocument } from 'yaml'
 
 export class WrongList extends Error {}
 /** What a field holds, said as it stands in the sentence: `a text`. */
-type Is = readonly [says: string, is: (value: unknown) => boolean]
+export type Is = readonly [says: string, is: (value: unknown) => boolean]
 const isText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== ''
 export const A_TEXT: Is = ['a text', isText]
 export const TRUE: Is = ['true, or not there', (value) => value === true]
@@ -15,8 +15,8 @@ export const TEXTS_BY_NAME: Is = ['a text by the name of each trap', (value) => 
 export const A_TEXT_OR_NULL: Is = ['a statement, or null where nothing can be counted', (value) => value === null || isText(value)]
 
 const MOST_BYTES = 1_000_000
-/** `name?` may be missing. The value of the first field is a name: it stands once in the list. */
-export function readList<T>(file: string, fields: Readonly<Record<string, Is>>, folder = import.meta.dir): T[] {
+/** `name?` may be missing. The value of the first field is a name: it stands once in the list, or once for each value of `within`. */
+export function readList<T>(file: string, fields: Readonly<Record<string, Is>>, folder = import.meta.dir, within?: string): T[] {
   const path = join(folder, file)
   if (statSync(path).size > MOST_BYTES) throw new WrongList(`${file} is longer than one million bytes. A list for people is shorter`)
   const lines = new LineCounter()
@@ -26,7 +26,7 @@ export function readList<T>(file: string, fields: Readonly<Record<string, Is>>, 
   if (broken) no(broken.pos[0], `this is no YAML. ${broken.message.split('\n')[0]!.replace(/ at line \d+.*$/, '')}`)
   if (!isSeq(document.contents)) return no(0, 'the file is a list, and each entry begins with “- ”')
   const known = Object.keys(fields).map((name) => name.replace('?', ''))
-  const seen = new Set<unknown>()
+  const seen = new Set<string>()
   return document.contents.items.map((item) => {
     const at = (item as { range?: [number, number, number] }).range?.[0]
     if (!isMap(item)) return no(at, `an entry has fields: ${known.join(', ')}`)
@@ -37,9 +37,10 @@ export function readList<T>(file: string, fields: Readonly<Record<string, Is>>, 
       const field = name.replace('?', '')
       if (!(field in entry)) { if (!name.endsWith('?')) no(at, `the field “${field}” is missing. It is ${says}`) } else if (!is(entry[field])) no((item.get(field, true) as { range?: [number] } | undefined)?.range?.[0] ?? at, `“${field}” has to be ${says}`)
     }
-    const name = entry[known[0]!]
-    if (seen.has(name)) no(at, `“${String(name)}” stands here a second time`)
-    seen.add(name)
+    const name = String(entry[known[0]!])
+    const place = JSON.stringify([within === undefined ? null : entry[within], name])
+    if (seen.has(place)) no(at, `“${name}” stands here a second time`)
+    seen.add(place)
     return entry as T
   })
 }

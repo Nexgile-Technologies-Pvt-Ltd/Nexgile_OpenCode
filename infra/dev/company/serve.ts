@@ -84,8 +84,7 @@ async function main(): Promise<void> {
       settings: { system: 'snowflake', host: '127.0.0.1', port: snowflake.port, tls: 'off', account: SNOWFLAKE.account, warehouse: SNOWFLAKE.warehouse, database: SNOWFLAKE.database, schema: SNOWFLAKE.schema, user: LOGINS.reader.name.toUpperCase(), role: LOGINS.reader.name.toUpperCase() },
     }
   } else if (which === 'salesforce') {
-    const apps = await startFakeApps({ port, hostname: '127.0.0.1' })
-    for (const [kind, records] of Object.entries(salesforceRecords(company))) await apps.do('salesforce', 'records', { kind, records })
+    const apps = await startFakeApps({ port, hostname: '127.0.0.1', begin: { salesforce: { records: salesforceRecords(company) } } })
     const { private_key: key } = (await apps.do('salesforce', 'certificate')) as { private_key: string }
     const pem = join(folder, 'company-salesforce.pem')
     write(pem, key)

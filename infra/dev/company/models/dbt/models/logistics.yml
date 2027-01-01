@@ -1,0 +1,101 @@
+# The numbers of logistics, as somebody at Lumina Lamps wrote them for dbt. The tables lie in the warehouse, LUMINA.LOGISTICS.
+version: 2
+
+models:
+  - name: shipments
+    description: One row for each parcel that left one of our three sites.
+    config: { database: LUMINA, schema: LOGISTICS, alias: SHIPMENTS }
+    semantic_model:
+      enabled: true
+    agg_time_dimension: sent_at
+    columns:
+      - name: SHIPMENT_ID
+        description: The number of the parcel.
+        entity: { type: primary, name: shipment }
+      - name: ORDER_NO
+        description: The order that is in it.
+        entity: { type: foreign, name: order }
+      - name: CUSTOMER_KEY
+        description: DE and the number of the customer, with zeros in front.
+        entity: { type: foreign, name: customer }
+      - name: CARRIER
+        dimension: { type: categorical, name: carrier }
+      - name: SITE
+        description: HAM is Hamburg, LYS is Lyon, POZ is Poznan.
+        dimension: { type: categorical, name: site }
+      - name: SENT_AT
+        description: When it left the site, in UTC.
+        granularity: day
+        dimension: { type: time, name: sent_at }
+      - name: ARRIVED_AT
+        description: When the customer had it. Empty while nobody knows.
+        granularity: day
+        dimension: { type: time, name: arrived_at }
+      - name: COST_EUR
+        description: What the carrier gets, in euros.
+    metrics:
+      - { name: parcels, type: simple, label: Parcels, description: Parcels that left one of our sites., agg: count, expr: SHIPMENT_ID }
+      - { name: parcels_without_arrival, type: simple, label: Parcels without arrival, description: Parcels that are on their way or lost., agg: count, expr: SHIPMENT_ID, filter: "{{ TimeDimension('shipment__arrived_at', 'day') }} is null" }
+      - { name: parcels_from_hamburg, type: simple, label: Parcels from Hamburg, agg: count, expr: SHIPMENT_ID, filter: "{{ Dimension('shipment__site') }} = 'HAM'" }
+      - { name: shipping_cost, type: simple, label: Shipping cost, description: 'What the carriers get, in euros.', agg: sum, expr: COST_EUR }
+      - { name: customers_with_parcels, type: simple, label: Customers with parcels, agg: count_distinct, expr: CUSTOMER_KEY }
+      - { name: median_cost, type: simple, label: Cost of a usual parcel, agg: median, expr: COST_EUR }
+
+  - name: returns
+    description: What came back to one of our sites. The money that was paid back stands in the ERP.
+    config: { database: LUMINA, schema: LOGISTICS, alias: RETURNS }
+    semantic_model:
+      enabled: true
+    agg_time_dimension: arrived_at
+    columns:
+      - name: RETURN_NO
+        entity: { type: primary, name: return }
+      - name: ORDER_NO
+        entity: { type: foreign, name: order }
+      - name: CUSTOMER_KEY
+        entity: { type: foreign, name: customer }
+      - name: ARRIVED_AT
+        granularity: day
+        dimension: { type: time, name: arrived_at }
+    metrics:
+      - { name: returns, type: simple, label: Returns, description: Returns that arrived at one of our sites., agg: count, expr: RETURN_NO }
+
+  - name: targets
+    description: Turnover that was planned, by region and month.
+    config: { database: LUMINA, schema: LOGISTICS, alias: TARGETS }
+    semantic_model:
+      enabled: true
+    agg_time_dimension: month
+    primary_entity: target
+    columns:
+      - name: MONTH
+        granularity: month
+        dimension: { type: time, name: month }
+      - name: REGION
+        dimension: { type: categorical, name: region }
+      - name: TARGET_EUR
+        description: In euros.
+    metrics:
+      - { name: target, type: simple, label: Target, description: 'The turnover that was planned, in euros.', agg: sum, expr: TARGET_EUR }
+
+  - name: sales_monthly
+    description: Turnover by region and month.
+    config: { database: LUMINA, schema: LOGISTICS, alias: SALES_MONTHLY }
+    semantic_model:
+      enabled: true
+    agg_time_dimension: month
+    primary_entity: sale
+    columns:
+      - name: MONTH
+        granularity: month
+        dimension: { type: time, name: month }
+      - name: REGION
+        dimension: { type: categorical, name: region }
+      - name: SALES
+    metrics:
+      - { name: turnover, type: simple, label: Turnover, description: Turnover of all regions., agg: sum, expr: SALES, config: { meta: { synonyms: [revenue, Umsatz] } } }
+
+metrics:
+  - { name: cost_of_a_parcel, type: ratio, label: Cost of a parcel, description: 'What a parcel costs us on average, in euros.', numerator: shipping_cost, denominator: parcels }
+  - { name: turnover_against_target, type: derived, label: Turnover against target, description: How much of the target we reached., expr: turnover / target, input_metrics: [{ name: turnover }, { name: target }] }
+  - { name: parcels_so_far_this_year, type: cumulative, label: Parcels so far this year, input_metric: parcels, grain_to_date: year }

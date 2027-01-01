@@ -25,7 +25,7 @@ export const LOGINS = {
 /** Stands as the comment of a database, with what is in it behind it. */
 export const MARK = 'Lumina Lamps, a made-up company (infra/dev/company)'
 /** Another shape of the tables or the rows needs another number here: then a database of before is made again. */
-export const SHAPE = 2
+export const SHAPE = 3
 export const markOf = ({ size, seed }: Pick<Company, 'size' | 'seed'>): string => `${MARK}: ${size}, number ${seed}, shape ${SHAPE}`
 const UNFINISHED = `${MARK}: not finished`
 

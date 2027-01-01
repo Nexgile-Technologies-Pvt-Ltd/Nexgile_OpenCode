@@ -8,8 +8,10 @@ import { money, textOfDay } from './numbers.ts'
 import { columns, type Table } from './tables.ts'
 import { type Company, ONLY_IN } from './truth.ts'
 
-export const accountId = (at: number): string => wholeId('001', 10_001 + at)
-export const opportunityId = (no: number): string => wholeId('006', 10_000 + no)
+/** As the made-up Salesforce numbers what it begins with. */
+const FIRST = 100_000
+export const accountId = (at: number): string => wholeId('001', FIRST + at)
+export const opportunityId = (no: number): string => wholeId('006', FIRST + no - 1)
 
 export function salesforceTables({ customers, salesforce, opportunities }: Company): Table[] {
   const schema = 'salesforce'
@@ -25,9 +27,13 @@ export function salesforceTables({ customers, salesforce, opportunities }: Compa
     },
   ]
 }
-/** The same rows as the interface of Salesforce writes them: a number is a number, and what is empty is not there. */
+/** The same rows as what the made-up Salesforce begins with: a number is a number, what is empty is not there, and a record names another one by its key. */
 export const salesforceRecords = (company: Company): Record<string, Array<Record<string, string | number>>> => Object.fromEntries(salesforceTables(company).map((table) => {
   const records: Array<Record<string, string | number>> = []
-  table.rows((...values) => void records.push(Object.fromEntries(table.columns.flatMap(({ name, kind }, at) => { const value = values[at]; return value === null || value === undefined ? [] : [[name, kind === 'money' ? Number(value) : value]] }))), 0, 1)
+  const isReference = (name: string): boolean => (table.links ?? []).some(({ columns }) => columns.includes(name))
+  table.rows((...values) => void records.push(Object.fromEntries(table.columns.flatMap(({ name, kind }, at) => {
+    const value = values[at]
+    return value === null || value === undefined ? [] : [[name === 'Id' ? 'key' : name, kind === 'money' ? Number(value) : isReference(name) ? `@${value}` : value]]
+  }))), 0, 1)
   return [table.name, records]
 }))

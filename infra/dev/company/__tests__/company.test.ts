@@ -29,7 +29,7 @@ describe('the rows', () => {
       {
         "crm": "27d6f593df0346a8",
         "erp": "ec67c17379a4107d",
-        "salesforce": "7a8ce5b9af13d015",
+        "salesforce": "17b1af17c45920fb",
         "support": "6693c635f6ff8361",
         "warehouse": "662dbfe02faa8cea",
       }
@@ -134,7 +134,7 @@ describe('the databases', () => {
   test('are only written on this machine', async () => {
     for (const host of ['nexgile-staging-db.fly.dev', '10.0.0.5', 'db.example.test']) await expect(installInPostgres({ ...given, adminUrl: `postgres://postgres@${host}:5432/postgres` })).rejects.toThrow(/this machine/)
   })
-  test('carry a mark that names their size, number and shape', () => { expect(markOf({ size: 'full', seed: FIXED_NUMBER })).toBe('Lumina Lamps, a made-up company (infra/dev/company): full, number 20270101, shape 2') })
+  test('carry a mark that names their size, number and shape', () => { expect(markOf({ size: 'full', seed: FIXED_NUMBER })).toBe('Lumina Lamps, a made-up company (infra/dev/company): full, number 20270101, shape 3') })
 })
 
 describe('no product holds it', () => {
