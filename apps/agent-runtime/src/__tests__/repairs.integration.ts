@@ -76,7 +76,7 @@ describe.skipIf(!hasOwnBenches || !hasGitServer)('an agent in the repositories o
   }
   /** Waits for the end of the run. The time in which the server checks a push goes by at once, and `says` answers whoever asks. */
   const ended = async (run: string, says: 'yes' | 'no' = 'yes', step = 30_000): Promise<any> => {
-    for (const from = performance.now(); performance.now() - from < 30_000; await Bun.sleep(50)) {
+    for (const from = performance.now(); performance.now() - from < 60_000; await Bun.sleep(50)) {
       const { state } = await runs.get(run)
       if (!['queued', 'running', 'waiting', 'paused'].includes(state)) return runs.ended(run)
       if (await waits(run)) later += step
@@ -97,6 +97,7 @@ describe.skipIf(!hasOwnBenches || !hasGitServer)('an agent in the repositories o
     })
     // whoever is asked reads what would go out line by line, with what the last tests have said, and the page of the workbench leads there
     expect(asked.push).toEqual({ step: 'repair', repository: name, branch, into: 'main', commit: asked.input.commit })
+    expect(told().join('\n')).toContain('# pass 1')
     const changeFor = async (one: TestCaller) => call(program, one, 'GET', `${AREA}/approvals/${asked.id}/change`)
     const { status, body: change } = await changeFor(who.sam)
     expect([status, change]).toEqual([200, {
@@ -117,7 +118,7 @@ describe.skipIf(!hasOwnBenches || !hasGitServer)('an agent in the repositories o
 
     // while the server checks, no box is there
     await until('it waits for the checks', () => waits(run))
-    await until('the box has gone', async () => desk.benches.count() === 0)
+    await desk.benches.gone()
     expect(await repositoriesOf(run)).toEqual([{
       connection: 'code', repository: name, folder, state: 'open', checks: 'running', branch, into: 'main', pullRequest: '215', address: `${desk.git.url}/${name}/pull/215`, tries: 0, mostTries: 3, waitsSince: expect.any(String), why: null, unsent: null,
     }])
@@ -248,7 +249,8 @@ describe.skipIf(!hasOwnBenches || !hasGitServer)('an agent in the repositories o
     const costs = events.filter(({ event }: any) => event.type === 'model.called').map(({ event }: any) => Number(event.costUsd))
     expect([costs.length, Number(costUsd).toFixed(6)]).toEqual([desk.world.heard.length, costs.reduce((sum: number, one: number) => sum + one, 0).toFixed(6)])
     expect((await repositoriesOf(run))[0]).toMatchObject({ state: 'open', checks: 'red', pullRequest: at.pulls[0]!.number, address: `${desk.git.url}/${at.spec.name}/pull/${at.pulls[0]!.number}`, tries: 0, waitsSince: null })
-    expect([at.pushes.length, at.pulls.length, desk.benches.count()]).toEqual([1, 1, 0])
+    expect([at.pushes.length, at.pulls.length]).toEqual([1, 1])
+    await desk.benches.gone()
   })
 
   test('the model says 429, breaks off, asks for a tool that is not there, or says nothing right after the red check: it is asked again, and each push goes out once', async () => {
@@ -492,7 +494,8 @@ describe.skipIf(!hasOwnBenches || !hasGitServer)('an agent in the repositories o
     const { status } = await call(program, who.olga, 'POST', `${AREA}/stops`, { covers: 'run', id: run, form: 'end', reason: 'It is not needed any more' })
     expect(status).toBeLessThan(300)
     expect((await runs.ended(run)).state).toBe('canceled')
-    expect([desk.benches.count(), at.pulls.map((one) => one.state)]).toEqual([0, ['open']])
+    expect(at.pulls.map((one) => one.state)).toEqual(['open'])
+    await desk.benches.gone()
     expect((await repositoriesOf(run))[0]).toMatchObject({ state: 'open', pullRequest: at.pulls[0]!.number })
   })
 

@@ -138,7 +138,7 @@ describe.skipIf(!hasOwnBenches)('the rules of a workbench', () => {
       if (events.length > 0) expect(events[0]).toMatchObject({ on: 'sleep 100', end: 'failed', code: null })
       expect([state, problem.code]).toEqual(['failed', 'too_slow'])
       expect(await runs.bench(run)).toMatchObject({ state: 'over', running: [] })
-      expect(desk.benches.count()).toBe(0)
+      await desk.benches.gone()
     })
 
     test('the money of the step ends it before the next request', async () => {
@@ -306,7 +306,7 @@ describe.skipIf(!hasOwnBenches)('the rules of a workbench', () => {
       expect([Number(costUsd), commands, isNow]).toEqual([0.00375, 1, 'works'])
       expect((await call(program, who.olga, 'POST', '/api/v1/areas/finance/stops', { covers: 'run', id: run, form: 'end', reason: 'Nobody needs it any more' })).status).toBeLessThan(300)
       expect((await runs.ended(run)).state).toBe('canceled')
-      await until('no box is left', () => desk.benches.count() === 0)
+      await desk.benches.gone()
       expect(await runs.bench(run)).toMatchObject({ state: 'over', commands: 1 })
     }, 60_000)
 

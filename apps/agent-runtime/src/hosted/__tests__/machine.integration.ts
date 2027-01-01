@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { parse } from 'yaml'
 import type { Log } from '../../log.ts'
 import { dropDatabase } from '../../trial/database.ts'
+import { REAL } from '../copies/__tests__/own-postgres.ts'
 import { type Machine, readMachine, runMachine, startMachine, type State } from '../machine.ts'
 import type { Spec } from '../settings.ts'
 import { ADDRESS, CLIENT, DOOR, go, KEY, OWN_PART, SEED, signIn, signInService, specOf } from './world.ts'
@@ -252,7 +253,7 @@ test('everything that the customer takes along is in one file: the database, the
   expect(await readFile(join(out, 'README.txt'), 'utf8')).toContain('SIGN_IN_SECRET')
   await writeFile(join(out, 'join.sh'), 'cat database/agents.dump.* > agents.dump')
   run('sh', 'join.sh')
-  expect(run('/usr/lib/postgresql/16/bin/pg_restore', '--list', 'agents.dump')).toContain('TABLE DATA public sign_ins')
+  expect(run(join(REAL!, 'pg_restore'), '--list', 'agents.dump')).toContain('TABLE DATA public sign_ins')
 }, 90_000)
 
 test('it ends when its database cannot begin, and when it is told to', async () => {

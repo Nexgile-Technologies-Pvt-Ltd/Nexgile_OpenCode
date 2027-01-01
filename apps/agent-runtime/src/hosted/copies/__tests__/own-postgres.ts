@@ -4,7 +4,8 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const REAL = ['/usr/lib/postgresql/18/bin', '/usr/lib/postgresql/17/bin', '/usr/lib/postgresql/16/bin'].find((one) => existsSync(join(one, 'initdb')))
+/** Where this machine has the programs of a PostgreSQL. Which version it is differs from machine to machine. */
+export const REAL = ['/usr/lib/postgresql/18/bin', '/usr/lib/postgresql/17/bin', '/usr/lib/postgresql/16/bin'].find((one) => existsSync(join(one, 'initdb')))
 export const HAS_POSTGRES = REAL !== undefined
 
 /** A folder for a volume, and the folder with the programs. */

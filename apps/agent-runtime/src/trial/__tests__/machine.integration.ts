@@ -4,11 +4,11 @@
  */
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
-import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Log } from '../../log.ts'
+import { REAL } from '../../hosted/copies/__tests__/own-postgres.ts'
 import { dropDatabase, startServer } from '../database.ts'
 import { DOOR_KEY_HEADER, PERSON_HEADER } from '../gate.ts'
 import { type Machine, readMachine, runMachine, startMachine, type SystemsBeside } from '../machine.ts'
@@ -106,12 +106,11 @@ test('it ends when it is told to, also in the middle of its start', async () => 
   expect(await over).toBe(0)
 }, 60_000)
 
-const BIN = '/usr/lib/postgresql/16/bin'
 /** PostgreSQL refuses to run as root. */
-test.skipIf(!existsSync(BIN) || process.getuid?.() === 0)('its own PostgreSQL keeps what it has from one machine to the next, also after it was cut off', async () => {
+test.skipIf(REAL === undefined || process.getuid?.() === 0)('its own PostgreSQL keeps what it has from one machine to the next, also after it was cut off', async () => {
   const own = join(folder, 'own')
   await mkdir(own, { recursive: true })
-  const of = { folder: own, bin: BIN, password: 'p'.repeat(40), port: 15_000 + Math.floor(Math.random() * 10_000) }
+  const of = { folder: own, bin: REAL!, password: 'p'.repeat(40), port: 15_000 + Math.floor(Math.random() * 10_000) }
   const { SQL } = await import('bun')
   const ask = async (url: string, text: string) => {
     const sql = new SQL(url, { max: 1 })
