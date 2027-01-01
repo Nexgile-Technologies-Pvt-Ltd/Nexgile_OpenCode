@@ -185,7 +185,7 @@ test(`PostgreSQL is away for ${AWAY} seconds while it is looked at, and then one
     await minutesLater()
     await until(id, ['better'])
     expect(await w.sql`select 1 from company_wrong_said`).toHaveLength(1)
-    expect((await w.sql`select count(*)::int as n from notifications where type like 'company_map.wrong%' group by type, user_id`).map(({ n }) => n).filter((n) => n !== 1)).toEqual([])
+    expect(((await w.sql`select count(*)::int as n from notifications where type like 'company_map.wrong%' group by type, user_id`) as unknown as Array<{ n: number }>).filter(({ n }) => n !== 1)).toEqual([])
     expect(await w.sql`select 1 from company_map_asked where measured`).toHaveLength(0)
   } finally {
     for (const { process } of both) process.kill('SIGKILL')
