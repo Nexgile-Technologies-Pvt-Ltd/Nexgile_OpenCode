@@ -1,0 +1,168 @@
+/** What a walk measured: how long each page and each route took, what failed, and what the programs and the database used. */
+import type { SQL } from 'bun'
+import { metric, percentile, Tally } from '../driver/stats.ts'
+import { growth } from '../driver/growth.ts'
+import type { Usage } from '../agents/measure.ts'
+
+export interface Times {
+  count: number
+  p50: number
+  p95: number
+  p99: number
+  max: number
+}
+export function timesOf(values: readonly number[]): Times {
+  const sorted = [...values].sort((a, b) => a - b)
+  const at = (p: number) => Math.round(percentile(sorted, p))
+  return { count: sorted.length, p50: at(50), p95: at(95), p99: at(99), max: Math.round(sorted.at(-1) ?? Number.NaN) }
+}
+
+/** Who asked: the people of the large product, those of the other organisation, or the one who may not. */
+export type Side = 'product' | 'neighbour' | 'stranger'
+
+/** The times and answers of all requests, without those while a part was killed on purpose. */
+export class Book {
+  readonly pages = new Map<string, number[]>()
+  readonly routes = new Map<string, number[]>()
+  readonly failures = new Tally()
+  /** Requests that failed while a part was away; nobody counts them as a mistake. */
+  readonly whileAway = new Tally()
+  requests = 0
+  /** Answers that a person got who had no right to them. */
+  readonly leaks: string[] = []
+  private away: Array<{ from: number; to: number }> = []
+
+  constructor(private readonly now: () => number = () => performance.now()) {}
+
+  /** A part is away from now on, until the answer of `until` and `graceMs` more: the connections come back one after the other. */
+  async during(until: () => Promise<unknown>, graceMs = 10_000): Promise<void> {
+    const one = { from: this.now(), to: Number.POSITIVE_INFINITY }
+    this.away.push(one)
+    try {
+      await until()
+    } finally {
+      one.to = this.now() + graceMs
+    }
+  }
+
+  /** Whether a request of this time ran, for a part of it, while something was away. */
+  wasAway(from: number, to: number): boolean {
+    return this.away.some((one) => from < one.to && to > one.from)
+  }
+
+  asked(side: Side, route: string, from: number, problem: string | null): void {
+    const to = this.now()
+    if (this.wasAway(from, to)) {
+      if (problem) this.whileAway.add(route, problem)
+      return
+    }
+    this.requests++
+    if (problem) this.failures.add(route, problem)
+    else keep(this.routes, side === 'product' ? route : `${side}: ${route}`, to - from)
+  }
+
+  opened(side: Side, page: string, from: number, isWhole: boolean): void {
+    const to = this.now()
+    if (isWhole && !this.wasAway(from, to)) keep(this.pages, side === 'product' ? page : `${side}: ${page}`, to - from)
+  }
+
+  /** Forgets what was measured until now: that was the coming in. */
+  startAgain(): void {
+    this.pages.clear()
+    this.routes.clear()
+    this.failures.counts.clear()
+    this.failures.examples.clear()
+    this.requests = 0
+  }
+
+  failed(): number {
+    return [...this.failures.counts.values()].reduce((sum, n) => sum + n, 0)
+  }
+}
+
+const keep = (into: Map<string, number[]>, name: string, ms: number): void => {
+  const all = into.get(name)
+  if (all) all.push(ms)
+  else into.set(name, [ms])
+}
+
+export interface Row extends Times {
+  name: string
+  isOver: boolean
+}
+/** The slowest first. `budget`: the milliseconds that 95 of 100 have to stay under. */
+export const rowsOf = (all: ReadonlyMap<string, readonly number[]>, budget: (name: string) => number): Row[] =>
+  [...all].map(([name, values]) => ({ name, ...timesOf(values) })).map((row) => ({ ...row, isOver: row.p95 > budget(row.name) })).sort((a, b) => b.p95 - a.p95)
+
+export interface Sample {
+  at: number
+  programs: Record<string, Usage | null>
+  connections: number | null
+}
+
+/** Looks at the programs and the database every few seconds. */
+export class Watch {
+  readonly samples: Sample[] = []
+  private timer: ReturnType<typeof setInterval> | null = null
+  private isLooking = false
+
+  constructor(
+    private readonly programs: () => Record<string, Usage | null>,
+    private readonly sql: SQL,
+    private readonly database: string,
+    private readonly everyMs = 5_000,
+  ) {}
+
+  start(): this {
+    this.timer = setInterval(() => void this.look(), this.everyMs)
+    return this
+  }
+
+  async look(): Promise<void> {
+    if (this.isLooking) return
+    this.isLooking = true
+    try {
+      const rows = await this.sql<Array<{ n: number }>>`select count(*)::int as n from pg_stat_activity where datname = ${this.database} and pid <> pg_backend_pid()`.catch(() => [])
+      this.samples.push({ at: performance.now(), programs: this.programs(), connections: rows[0]?.n ?? null })
+    } finally {
+      this.isLooking = false
+    }
+  }
+
+  stop(): void {
+    if (this.timer) clearInterval(this.timer)
+  }
+
+  /** How much more memory a program had at the end than at `from`, as a share; null: not measured. */
+  grew(program: string, from: number, end: number, windowMs: number): number | null {
+    return growth(this.samples.flatMap((s) => (s.programs[program] ? [{ at: s.at, value: s.programs[program].memoryBytes }] : [])), from, end, windowMs)
+  }
+
+  most(program: string): number | null {
+    return metric(Math.max(...this.samples.flatMap((s) => s.programs[program]?.memoryBytes ?? [])))
+  }
+
+  /** The processors that a program used on average, 1 for a whole one. */
+  processors(program: string): number | null {
+    const [first, last] = [this.samples.find((s) => s.programs[program]), this.samples.findLast((s) => s.programs[program])]
+    if (!first || !last || last.at <= first.at) return null
+    return (last.programs[program]!.processorSeconds - first.programs[program]!.processorSeconds) / ((last.at - first.at) / 1000)
+  }
+
+  connections(from: number, to: number): number | null {
+    return metric(Math.max(...this.samples.filter((s) => s.at >= from && s.at <= to).flatMap((s) => s.connections ?? [])))
+  }
+}
+
+export interface Query {
+  name: string
+  count: number
+  seconds: number
+  meanMs: number
+}
+/** The queries that took the most time of all, from a program's own numbers (`db_query_duration_seconds`). */
+export function slowQueries(metrics: string, most = 15): Query[] {
+  const read = (part: 'sum' | 'count') => new Map([...metrics.matchAll(new RegExp(`^db_query_duration_seconds_${part}\\{[^}]*?name="([^"]+)"[^}]*\\} ([\\d.e+-]+)$`, 'gm'))].map(([, name, value]) => [name!, Number(value)] as const))
+  const counts = read('count')
+  return [...read('sum')].map(([name, seconds]) => ({ name, seconds, count: counts.get(name) ?? 0, meanMs: (seconds * 1000) / Math.max(1, counts.get(name) ?? 0) })).sort((a, b) => b.seconds - a.seconds).slice(0, most)
+}
