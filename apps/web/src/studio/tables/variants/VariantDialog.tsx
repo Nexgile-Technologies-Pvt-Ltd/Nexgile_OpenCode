@@ -6,7 +6,7 @@ import { choiceOf, fieldsOfChoice, sameChoice, type TableDraft } from '@nexgile/
 import { formatNumber } from '../../../format'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../../pages/page-parts'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
-import { ownerWords } from '../../ontology/entry-words'
+import { ownerWords } from '../../ontology/entry-name'
 import { FIELD, LABEL } from '../../tests/parts'
 import { ownerFrom, valuesOf, variantIn, wrongIn, type Part, type VariantSaid } from './edits'
 import { choicesOf, choiceWords, countWords } from './words'

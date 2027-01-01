@@ -11,7 +11,8 @@ import { lengthInWords } from '@nexgile/shared/databases/answer-words'
 import { activeLanguage, formatList, formatNumber, formatPercent } from '../../format'
 import * as v from '../changes/values'
 import type { Phrase, Speaker } from '../changes/values'
-import { limitLines, objectLines, shapeLines, speakerOf } from '../data-words'
+import { speakerOf } from '../changes/phrase'
+import { limitLines, objectLines, shapeLines } from '../data-words'
 import { mailWords } from '../words'
 import { kindWord } from './entry-name'
 import type { MapEntry, MapKind } from './map-entry'
@@ -280,13 +281,6 @@ function tableEnd(value: Json, say: Speaker): string[] {
   return [...(otherwise === undefined ? [] : [say.t('studio.map.say.otherwise', { value: v.any(otherwise, say).replace(/\.$/, '') })]), v.word('fits')(fits ?? 'one', say), ...(order === undefined ? [] : [say.t('studio.map.say.importance', { value: v.importance(order, say) })])]
 }
 
-/** `role:finance-lead` as "the role finance-lead", and a person by their address. Null is nobody. */
-export const ownerWords = (t: TFunction, owner: string | null): string => (owner === null ? t('studio.map.noOwner') : written(v.who(owner, speaker(t))))
-/** `database orders` as "the database orders". */
-export function sourceWords(t: TFunction, source: string): string {
-  const [, kind, ref] = /^(\S+) (.*)$/s.exec(source) ?? []
-  return written(kind && ref ? v.sources({ kind, ref }, speaker(t)) : source)
-}
 export const valueWords = (t: TFunction, value: unknown): string => written(v.any(value as Json | undefined, speaker(t)))
 
 /** The button of an approval, with its number where one person is not enough. */

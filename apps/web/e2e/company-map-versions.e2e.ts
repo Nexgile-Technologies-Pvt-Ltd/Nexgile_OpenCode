@@ -316,7 +316,8 @@ test('pressed twice, two tabs, a reload, answers that take long, and a sign-in t
   // the other tab hears of it by itself, and both say the same
   await expect(second.locator('[data-version="4"]')).toBeVisible({ timeout: 20_000 })
   await expect(comparison(second)).toHaveAttribute('data-comparison', '3-4')
-  expect(await comparison(second).innerText()).toBe(await comparison(page).innerText())
+  // what the entry says of itself is read after the list of what changed
+  await expect.poll(() => comparison(second).innerText()).toBe(await comparison(page).innerText())
   expect((await listOf(page, org)).versions).toHaveLength(4)
   await second.close()
 

@@ -15,7 +15,7 @@ import type { TableFindings } from './checking'
 import { otherwiseRowOf, textAt } from './edits'
 import type { Place } from './keys'
 import { casesWords, exampleWords, neverWords, numbersOf, rowWords, spellingWords } from './table-words'
-import { ownerWords } from '../ontology/entry-words'
+import { ownerWords } from '../ontology/entry-name'
 import { acrossVariants, variantIn } from './variants/edits'
 import { partWords } from './variants/words'
 

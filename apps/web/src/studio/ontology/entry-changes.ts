@@ -13,7 +13,8 @@ import type { StudioChange, StudioMapChange } from '@nexgile/platform-client'
 import { placesOf } from '../changes/places'
 import { sentenceOf, type Sentence } from '../changes/sentences'
 import type { StepTitles } from '../words'
-import { fieldLabel, ownerWords, rowsOf, valueWords } from './entry-words'
+import { ownerWords } from './entry-name'
+import { fieldLabel, rowsOf, valueWords } from './entry-words'
 import type { MapKind } from './map-entry'
 
 type Content = Readonly<Record<string, unknown>>

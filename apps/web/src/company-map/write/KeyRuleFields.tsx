@@ -8,7 +8,7 @@ import { keyMaker } from '@nexgile/agent-spec/key-rules'
 import { KEY_ONLY, type KeyRule } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
 import { keyRule } from '../../studio/changes/values'
-import { speakerOf } from '../../studio/data-words'
+import { speakerOf } from '../../studio/changes/phrase'
 import { useMapText } from '../../studio/ontology/map-text'
 import { INPUT, Labelled, textOf, withField, type Fields } from '../../studio/ontology/questions/form-parts'
 

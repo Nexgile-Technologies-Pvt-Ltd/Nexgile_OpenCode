@@ -11,7 +11,8 @@ import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { everyChange, versionOf } from '@nexgile/agent-spec/changes/__tests__/every-change'
 import { pictureOf, textOf, type PictureLane } from '@nexgile/agent-picture'
 import { contextOf, factsInWords, laneWords, rowsOf as rowsOfStep, startWords } from '../canvas/facts'
-import { formLine, limitLines, shapeLines, speakerOf } from '../data-words'
+import { speakerOf } from '../changes/phrase'
+import { formLine, limitLines, shapeLines } from '../data-words'
 import { rowsOf as rowsOfEntry } from '../ontology/entry-words'
 
 setupI18n()

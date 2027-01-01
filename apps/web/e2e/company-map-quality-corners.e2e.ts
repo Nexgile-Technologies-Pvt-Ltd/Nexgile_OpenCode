@@ -15,6 +15,7 @@ import { ask, bodyOf, change, closeShop, connect, setDatabases, type Shop } from
 import { inBothThemes, shot, WIDE } from './support/databases-page.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
 import { setLanguages } from './support/languages.ts'
+import { closeMessages } from './support/notices.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { budgetCounts, percentile } from './support/perf.ts'
 import { onPhone } from './support/phone.ts'
@@ -183,6 +184,8 @@ test('answers that take five seconds, a server that falls, a line that is gone a
 /** With letters of several scripts and signs that a browser could take for its own. */
 const ODD = `<b>Größe</b> 😀 כמה לקוחות & كم عدد العملاء "x" ${'w'.repeat(150)}`
 test('the longest words, other scripts and markup; 1280 pixels, 200 %, 390 and 360 pixels; in German', async ({ page, org }) => {
+  // one that comes while a screen is measured is not of this page
+  await closeMessages(page)
   await change(page.request, org, connectionId, { name: ODD.slice(0, 60) })
   const source = await sourceOf(page, org)
   await add(page, org, ODD, { kind: 'rows', rows: Array.from({ length: 100 }, (_, at) => ({ label: `${ODD.slice(0, 190)} ${at}`, is: `${'9'.repeat(30)}.${at + 10}` })), ranked: true }, [source])
