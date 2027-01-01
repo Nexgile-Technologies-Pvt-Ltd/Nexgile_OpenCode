@@ -7,7 +7,7 @@
  * What counts is in `company_map_texts`, and only `countFrom` puts a text there. Whoever gives an answer, or something to an agent, reads it with `counting.ts`.
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
-import { aloneBecause, canonicalText, meaningText, reviewRank, riskOf, textDigest, type Approved, type EntryContent, type MapEntry, type RemovedEntry } from '@nexgile/agent-ontology/entry'
+import { aloneBecause, canonicalText, keepsOf, meaningText, reviewRank, riskOf, textDigest, type Approved, type EntryContent, type MapEntry, type RemovedEntry } from '@nexgile/agent-ontology/entry'
 import {
   COMPANY_MAP_STATES, type CompanyMapDecision, type CompanyMapDecisionKind, type CompanyMapItem, type CompanyMapKey, type CompanyMapKind, type CompanyMapState, type CompanyMapVersionMark, type StudioMapAlone, type StudioMapRisk,
 } from '@nexgile/platform-client'
@@ -682,6 +682,8 @@ interface ItemRow {
   risk: StudioMapRisk
   rank: number
   alone: StudioMapAlone | null
+  /** Of an entry as it is written now, while it waits: what is open about it, where it was found, and whether a check failed. */
+  waits: { open: MapEntry['open'] | null; source: unknown; hasFailed: boolean } | null
   owner: string | null
   ownerName: string | null
   ownerIsHere: boolean
@@ -738,8 +740,8 @@ const filtered = (tx: OrgTx, open: OpenSources, f: ListFilter): SqlFragment => t
   and ${f.draft === null ? tx.fragment`true` : tx.fragment`(e.kind, e.entry_id) in (select d.kind, d.entry_id from company_draft_entries d where d.org_id = ${tx.orgId} and d.run_id = ${f.draft.id} and (${f.draft.group}::text is null or d.part = ${f.draft.group}))`}
   and ${searched(tx, open, f.search)}`
 
-export const itemJson = ({ rank: _rank, updatedAt, ownerName, ownerIsHere, sources, ...row }: ItemRow, open: OpenSources): CompanyMapItem => ({
-  ...row, sources: sources.filter((name) => isOpenName(open, name)), ownerPerson: ownerIsHere && row.owner ? person(row.owner.slice('person:'.length), ownerName) : null, updatedAt: updatedAt.toISOString(),
+export const itemJson = ({ rank: _rank, updatedAt, ownerName, ownerIsHere, sources, waits, ...row }: ItemRow, open: OpenSources, isCut = false): CompanyMapItem => ({
+  ...row, keeps: !waits || row.state === 'removed' ? null : isCut ? 'more' : keepsOf({ ...waits, open: waits.open ?? undefined, state: row.state, risk: row.risk, alone: row.alone }), sources: sources.filter((name) => isOpenName(open, name)), ownerPerson: ownerIsHere && row.owner ? person(row.owner.slice('person:'.length), ownerName) : null, updatedAt: updatedAt.toISOString(),
 })
 
 export interface Facets {
@@ -785,8 +787,10 @@ export async function listEntries(tx: OrgTx, viewer: Viewer, open: OpenSources, 
     union all (select 'source', source, count(*)::int, null from chosen, unnest(sources) source where ${isVisibleName(tx, open, tx.fragment`source`)} group by source order by 3 desc, 2 limit 50)
     union all select 'item', null, e.place::int, json_build_object(
       'kind', e.kind, 'id', e.entry_id, 'title', e.title, 'state', e.state, 'risk', e.risk, 'rank', e.list_rank, 'alone', e.alone, 'owner', e.owner, 'ownerName', u.display_name, 'ownerIsHere', m.user_id is not null,
-      'sources', e.sources, 'area', e.area, 'counts', e.counts, 'leaving', e.leaving, 'revision', e.revision, 'digest', e.digest, 'updatedAt', e.updated_at)
-    from page e left join memberships m on m.org_id = ${tx.orgId} and 'person:' || m.user_id::text = e.owner left join users u on u.id = m.user_id`
+      'sources', e.sources, 'area', e.area, 'counts', e.counts, 'leaving', e.leaving, 'revision', e.revision, 'digest', e.digest, 'updatedAt', e.updated_at,
+      'waits', case when e.state in ('draft', 'tested', 'outdated') and w.digest = e.digest and w.revision = e.revision then json_build_object(
+        'open', w.about->'open', 'source', w.content->'source', 'hasFailed', exists (select 1 from json_array_elements(w.about->'checks'->'results') r where r->>'outcome' = 'failed')) end)
+    from page e left join company_map_entries w on w.org_id = ${tx.orgId} and w.kind = e.kind and w.entry_id = e.entry_id left join memberships m on m.org_id = ${tx.orgId} and 'person:' || m.user_id::text = e.owner left join users u on u.id = m.user_id`
   const of = <T extends string | null>(facet: string) => rows.filter((row) => row.facet === facet).map(({ value, count }) => ({ value: value as T, count }))
   const counted = new Map(of<CompanyMapState>('state').map(({ value, count }) => [value, count]))
   return {

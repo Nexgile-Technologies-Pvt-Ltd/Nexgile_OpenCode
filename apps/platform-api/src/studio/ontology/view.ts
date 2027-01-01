@@ -197,7 +197,7 @@ export function withoutQuotes(content: EntryContent, closed: ReadonlySet<string>
 }
 
 export const changesJson = (changes: readonly FieldChange[]): StudioMapChange[] => changes.slice(0, L.changes).map(({ path, ...sides }) => ({ path: path.slice(), ...sides }))
-export const pointsJson = (points: readonly OpenPoint[] | undefined): StudioMapPoint[] => (points ?? []).map(({ kind, code, field, risk, text, value, reason }) => ({ kind, code, risk, text, ...(field !== undefined && { field }), ...(value !== undefined && { value }), ...(reason !== undefined && { reason }) }))
+export const pointsJson = (points: readonly OpenPoint[] | undefined): StudioMapPoint[] => (points ?? []).map(({ kind, code, field, risk, text, value, reason, evidence }) => ({ kind, code, risk, text, ...(field !== undefined && { field }), ...(value !== undefined && { value }), ...(reason !== undefined && { reason }), ...(evidence !== undefined && { evidence }) }))
 
 /**
  * `source` comes without the words that the reader may not see (`withoutQuotes`). It is a draft, so any part of it can be anything: what is

@@ -9,15 +9,15 @@
  * Both go by the rights of whoever asks (`Viewer`), at the moment of the call, and cut a thing down to the parts that they may see.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { EntryContent } from '@nexgile/agent-ontology/entry'
-import type { CompanyMapKey, CompanyMapKind, CompanyMapState, CompanyMapVersionMark } from '@nexgile/platform-client'
+import { keepsAlone, sureOf, type EntryContent } from '@nexgile/agent-ontology/entry'
+import type { CompanyMapKeeps, CompanyMapKey, CompanyMapKind, CompanyMapState, CompanyMapVersionMark } from '@nexgile/platform-client'
 import { textList } from '../studio/lists.ts'
 import { DATABASE, EVERYTHING, isOpenName, isVisible, openSources, seesDrafts, tableOf, type OpenSources, type Viewer } from './access.ts'
 import { asNodes, keyOfName, nameOf, namesIn, partsBehind } from './needs.ts'
 import { withoutClosedParts } from './parts.ts'
 import { type MapAt, momentOf, withTried } from './tried.ts'
 import { marksAt, momentsOf, versionAt } from './versions/store.ts'
-import { countsNow, headThatCounts, readEntries, readTexts, seenVersion, stateOf, textsFrom, titleOf, type MapRow, type TextRow } from './store.ts'
+import { asEntry, countsNow, headThatCounts, readEntries, readTexts, seenVersion, stateOf, textsFrom, titleOf, type MapRow, type TextRow } from './store.ts'
 
 /** A text that counts. */
 export interface CountingEntry extends CompanyMapKey {
@@ -204,10 +204,23 @@ export interface SeenEntry extends CompanyMapKey {
   more: boolean
   /** It counts, and somebody wants it out. */
   leaving: boolean
+  /** Of what waits for a decision: how sure a machine is of it, what it counted, and why it is decided by itself (`keepsAlone`). */
+  proposal?: Proposal
+}
+export interface Proposal {
+  sure: number | null
+  keys: { found: number; of: number } | null
+  keeps: CompanyMapKeeps | null
+}
+/** Of several guesses, what was counted for the one that is the least sure. */
+function proposalOf({ entry, removed }: MapRow): Proposal | undefined {
+  if (entry.state === 'approved' || removed) return undefined
+  const counted = (entry.open ?? []).flatMap(({ evidence }) => (evidence?.keys ? [evidence] : [])).sort((a, b) => (a.sure ?? 0) - (b.sure ?? 0))
+  return { sure: sureOf(asEntry(entry)), keys: counted[0]?.keys ?? null, keeps: keepsAlone(asEntry(entry)) }
 }
 
-const ofRow = (row: MapRow) => ({ kind: row.entry.kind, content: row.entry.content, state: stateOf(row), counts: countsNow(row), area: row.area, sources: row.sources, revision: row.revision, leaving: row.leaving !== undefined && countsNow(row) })
-const ofText = ({ kind, content, state, area, sources, revision }: TextRow) => ({ kind, content, state, counts: state === 'approved', area, sources, revision, leaving: false })
+const ofRow = (row: MapRow) => ({ kind: row.entry.kind, content: row.entry.content, state: stateOf(row), counts: countsNow(row), area: row.area, sources: row.sources, revision: row.revision, leaving: row.leaving !== undefined && countsNow(row), proposal: proposalOf(row) })
+const ofText = ({ kind, content, state, area, sources, revision }: TextRow) => ({ kind, content, state, counts: state === 'approved', area, sources, revision, leaving: false, proposal: undefined })
 
 /** The rows that somebody sees: as they are written now, or the texts that count. Entries that somebody took out only when they are asked for. */
 export async function seenRows(tx: OrgTx, viewer: Viewer, open: OpenSources, keys: readonly CompanyMapKey[] | null): Promise<{ written: MapRow[]; texts: TextRow[] }> {
@@ -223,7 +236,9 @@ export async function seenEntries(tx: OrgTx, viewer: Viewer, keys: readonly Comp
   const { written, texts } = await seenRows(tx, viewer, open, keys)
   const here = written.filter(({ removed }) => !removed).map(ofRow)
   const cut = [...(await withoutClosedParts(tx, open, 'entries', here)), ...(await withoutClosedParts(tx, open, 'texts', texts))]
-  return [...here, ...texts.map(ofText)].map((row, index) => ({ ...row, ...cut[index]!, id: row.content.id, title: titleOf(row.content), sources: row.sources.filter((name) => isOpenName(open, name)) })).sort((a, b) => (nameOf(a) < nameOf(b) ? -1 : 1))
+  // of a thing that somebody sees in part they are not told how sure the rest of it is
+  const of = ({ proposal }: { proposal?: Proposal | undefined }, { more }: { more: boolean }) => (proposal ? { proposal: more ? { sure: null, keys: null, keeps: 'more' as const } : proposal } : {})
+  return [...here, ...texts.map(ofText)].map(({ proposal, ...row }, index) => ({ ...row, ...cut[index]!, ...of({ proposal }, cut[index]!), id: row.content.id, title: titleOf(row.content), sources: row.sources.filter((name) => isOpenName(open, name)) })).sort((a, b) => (nameOf(a) < nameOf(b) ? -1 : 1))
 }
 
 /** One of them, or null: it is not there, or not for this person, which is the same for them. */

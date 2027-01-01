@@ -43,7 +43,7 @@ What is approved stays in use while somebody writes a change: the change waits b
 
 **Whoever wrote something does not approve it**, not even a part of it, and not when it came in through a file, a token of theirs or a token of a service that they made. The one exception is an organisation with one person. An action that cannot be taken back needs two people, or as many as the setting says (one to three). An approval names exactly the text that was on the screen: when somebody changed it in the same second, nothing is approved, and the page shows what is there now.
 
-Up to 50 entries can be decided together: all of them or none, in one version. Actions, numbers and rules about money, guesses, and everything with a high risk are decided one by one.
+Up to 50 entries can be decided together: all of them or none, in one version. These are decided one by one: actions, numbers and rules about money, everything with a high risk, what something speaks against, what has a question, and a guess that is not sure (less than 0.9 of 1, or nobody says how sure). Of a thing that is approved with what belongs to it, a question or a guess in the thing itself is answered by whoever has it open.
 
 ## What programs and agents may do
 
@@ -121,3 +121,11 @@ A `Viewer` is a person with their rights of this moment. `isPerson` is false for
 - **A new kind** needs its shape in `packages/agent-ontology`, a place in `COMPANY_MAP_KINDS`, and, when it names other entries, a line in `namesIn` (`needs.ts`). No migration.
 
 What is tried: `apps/platform-api/src/company-map/__tests__/` holds the life of an entry, 47 attempts to see something that is not for somebody, 500 changes by 20 writers at once, 30 writes that were cut off in the middle, and a map with 10,000 entries. The [threats](../security/company-map.md) name the test that holds each of them.
+
+### For programs: files and numbers
+
+The guide is [the company map for programs](company-map-as-code.md). Its examples are run as they stand there by `guide.integration.ts` in `numbers/__tests__/` and in `files/__tests__/` of `apps/platform-api/src/company-map/`.
+
+`apps/platform-api/src/company-map/files/`: `format.ts` says how each entry is written and reads the files, `archive.ts` opens what somebody sends, both on a thread (`worker.ts`, `thread.ts`), `bring-in.ts` compares and writes drafts (`putFinds` with `named`, so that a file is the entry of its own name), `kept.ts` keeps one entry in code (`InCode` beside the entry is what the code said last), and `routes.ts` has the routes. The kind `company-map-entries` of the settings API (`modules/settings-api/kinds/company-map.ts`) calls these. Reading, comparing and checking happen without holding the map; the write holds it, and only happens when nobody has written since. `format.test.ts` tries thousands of made-up entries: whatever one of them says, its file says it, and the file of that is the same byte for byte.
+
+`apps/platform-api/src/company-map/numbers/`: `offers.ts` makes out of the map which numbers there are and the one statement for each, `chosen.ts` keeps what was chosen (`api_token_numbers`), `give.ts` asks and words the answer, `routes.ts` has the routes. The statement goes the same way as a question of an agent over several sources (`company-map/across/ask.ts`), with the same checks, rights, limits and the same record. `more-than-its-numbers.integration.ts` holds 25 ways to get more than was chosen; whoever finds another one adds it there.

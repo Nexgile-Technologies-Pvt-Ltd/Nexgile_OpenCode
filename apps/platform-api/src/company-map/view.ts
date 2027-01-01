@@ -4,7 +4,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { checkRule, wholeRuleOf } from '@nexgile/agent-spec/tables'
-import { aloneBecause, diffContents, fieldOf, referencesIn, riskOf, proposedContent, type EntryContent, type Proposal } from '@nexgile/agent-ontology/entry'
+import { aloneBecause, diffContents, fieldOf, keepsAlone, referencesIn, riskOf, proposedContent, type EntryContent, type Proposal } from '@nexgile/agent-ontology/entry'
 import {
   COMPANY_MAP_LIMITS as L, type CompanyMapBlock, type CompanyMapDecision, type CompanyMapEntry, type CompanyMapKey, type CompanyMapKind, type CompanyMapState, type StudioMapProblem, type StudioMapSource, type StudioPerson,
 } from '@nexgile/platform-client'
@@ -181,7 +181,7 @@ async function writtenJson(tx: OrgTx, looking: Looking, key: CompanyMapKey, row:
   const there = new Map(rows.map((other) => [nameOf({ kind: other.entry.kind, id: other.entry.content.id }), other]))
   const names = namesIn(key.kind, content, known)
   return {
-    ...key, title: titleOf(entry.content), state: stateOf(row), risk: riskOf(asEntry(entry)), alone: aloneBecause(asEntry(entry)), owner: ownerIn(entry.content), ownerPerson, sources: row.sources.filter((name) => isOpenName(open, name)), area: row.area, counts: countsNow(row),
+    ...key, title: titleOf(entry.content), state: stateOf(row), risk: riskOf(asEntry(entry)), alone: aloneBecause(asEntry(entry)), keeps: entry.state === 'approved' || row.removed ? null : more ? 'more' : keepsAlone(asEntry(entry)), owner: ownerIn(entry.content), ownerPerson, sources: row.sources.filter((name) => isOpenName(open, name)), area: row.area, counts: countsNow(row),
     revision: row.revision, digest: more ? (await digestOf(asEntry({ ...entry, content })))! : row.digest, updatedAt: row.updatedAt.toISOString(),
     content: withoutSourceOf(content), origins: await originsJson(tx, open, content, row, closed), more: more || proposals.length < (entry.proposals ?? []).length,
     names: names.map((name) => { const other = there.get(nameOf(name)); return { ...name, title: other ? titleOf(other.entry.content) : null, state: other ? stateOf(other) : null, counts: other !== undefined && countsNow(other) } }),
@@ -217,7 +217,7 @@ async function textJson(tx: OrgTx, looking: Looking, key: CompanyMapKey, text: T
   const there = new Map((await readTexts(tx, open, { keys: namesIn(key.kind, content), ...(before && { version: before.version }) })).map((other) => [nameOf({ kind: other.kind, id: other.content.id }), other]))
   const names = namesIn(key.kind, content, asNodes([...there.values()]))
   return {
-    ...key, title: titleOf(text.content), state: text.state, risk: riskOf(asEntry(entry)), alone: aloneBecause(asEntry(entry)), owner: ownerIn(text.content), ownerPerson: await ownerPersonOf(tx, text.content), sources: text.sources.filter((name) => isOpenName(open, name)),
+    ...key, title: titleOf(text.content), state: text.state, risk: riskOf(asEntry(entry)), alone: aloneBecause(asEntry(entry)), keeps: null, owner: ownerIn(text.content), ownerPerson: await ownerPersonOf(tx, text.content), sources: text.sources.filter((name) => isOpenName(open, name)),
     area: text.area, counts: text.state === 'approved', revision: text.revision, digest: more ? (await digestOf(asEntry({ ...entry, content })))! : text.digest, updatedAt: text.updatedAt.toISOString(),
     content: withoutSourceOf(content), origins: await originsJson(tx, open, content, text, closed), more: isWriter || (seesDrafts(viewer) && more),
     names: names.map((name) => { const other = there.get(nameOf(name)); return { ...name, title: other ? titleOf(other.content) : null, state: other ? other.state as CompanyMapState : null, counts: other?.state === 'approved' } }),

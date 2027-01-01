@@ -27,7 +27,8 @@ of a group is shortened or left out.
 - **Move and come closer**: hold the ground and move it, use the wheel, two fingers, **+** and **−**. **Fit** shows everything again.
 - **Find an entry**: type a part of its name, of another name for it, of a field, or of its table. Enter goes to the first one.
 - **Open an entry**: press it. What it is in plain words, who is responsible and what it goes with stands beside the graph. Each line leads to the entry at its other end, so the map
-  can be walked without the picture. Under it is the way to all of the entry, in the tab Entries, where it is also decided. An entry that was read in a document says so (*Said in*).
+  can be walked without the picture. Under it is the way to all of the entry, in the tab Entries. An entry that was read in a document says so (*Said in*).
+- **Decide on proposals**, with what each of them rests on: [below](#deciding-on-proposals).
 - **Show less or more**: by kind, state, source, area and who is responsible. What is left closes up, and stands again where it was when everything is shown.
 - **Find the way between two entries**: open one, press **Find the way from here**, and press the other one, or find it by its name. The shortest way is drawn strongly, all of it is on the
   screen, and its steps stand beside it as sentences: *Invoice goes to Customer, Complaint comes from Customer*. Each step leads to what it names. Of two ways that are as long the one over approved links
@@ -77,6 +78,7 @@ Everything in the graph can be done with the keyboard. The picture is one stop o
 | L | Draws a link from here. The next box that is pressed with Enter is the other end. |
 | J | Joins it with another thing or object, in the same way. |
 | M | Everything else that can be done with the box: another name, all its fields, splitting it, putting it somewhere else, taking it out. |
+| A and R | Approve and reject a proposal. Where it is not open yet, the first press opens it with what it rests on, and the next one decides. R asks for the reason. Each does what the button on the page does. |
 | Ctrl or Cmd and Z | Takes the last change back. With Shift it is made again. |
 | T | The same as a list, at the same entry, and back. In the list the arrow keys, Home and End go from row to row. |
 | Alt and an arrow key | Moves the box, for whoever may write. With Shift it goes farther. |
@@ -85,7 +87,7 @@ Everything in the graph can be done with the keyboard. The picture is one stop o
 | ? | Shows these keys, or puts them away. |
 
 The card **Without a mouse** says the same. It comes by itself when somebody uses the keyboard in the picture for the first time; who closes it does not see it again, and `?` or the button below the
-picture brings it back. The letters count only while the keyboard is in the picture, in a row of the list or in the open entry: in a field they are letters. On a keyboard with other letters
+picture brings it back. The letters count only while the keyboard is in the picture, in a row of the list, at a line of the proposals or in the open entry: in a field they are letters. On a keyboard with other letters
 (Cyrillic, Greek, Arabic) it is the key at the same place. When a box is taken out the focus goes to the box that stood nearest to it.
 
 **With a screen reader** a box is said in one sentence: *Customer, Thing in CRM, ERP and Support, 4 links, Approved*. With an arrow key the link is said too, and each step of a change as soon as it is
@@ -141,6 +143,41 @@ Two objects of one source are compared as they are. Between two sources one of t
 How the key is written is looked for on both sides then: when the shop says `42` and the help desk `C-00042`, the rule belongs to the help desk's part of the new thing, and the link of the shop needs none.
 When made-up keys of the same form would find a partner nearly as often, the page says that the share proves little.
 
+## Deciding on proposals
+
+Beside the graph stands how many proposals it shows, and about how many minutes they take. It counts what the picture shows: with a filter on *Sales* only the proposals of Sales. What
+waits outside of it is said below, with a button that shows it. Who may not approve sees what a proposal rests on, and no buttons.
+
+Press a proposal, in the graph or in the list. Beside it stands:
+
+| | |
+| --- | --- |
+| How sure it is | From 0 to 1, as the one who found it says. From 0.9 on it counts as sure. |
+| What speaks against it | First of all, when there is something. |
+| Where the keys lie, and three keys | Of a thing in several sources, or of a link: the table and the column in each source, and a key as it looks there. **The keys are made up.** They have the form of the real ones, and no row of a source is kept. |
+| How many keys agree | Such as *11,870 of 12,004 keys agree*, with the rule after which they do. |
+| The sentence of a document | When somebody read it there. |
+| What only you know | A question that nothing could answer. |
+| What it does to a number | For a number that counts already: its value today and then. Only for whoever may ask its sources. |
+
+Then decide, in the same words as in [the tab Entries](company-map-entries.md):
+
+- **Approve**. The next proposal opens by itself.
+- **Change it first** opens the form, and the change stands in the graph. Save it first. Then somebody can decide about it.
+- **Reject**, with a reason. It does not come back, whatever the next draft says about it. Somebody can bring it back under *Entries*, with the filter *Taken out*.
+- **Later** puts it behind all others.
+
+**What belongs together goes together.** A thing with the tables in which it lies, and with its links to what counts already, can be approved with one press. You see the list first. What needs a
+look of its own stays behind, and is named.
+
+**Approve the sure ones** does the same for up to 50. You see each of them in plain words with how sure it is, and can leave some out. What you left out keeps its line, and the next list does
+not bring it again while the page is open. Nobody can put these into the list, also not with a request that they write by hand: actions, amounts and rules about money, everything with a high risk, what something speaks against, what has a question, and a guess that is less sure than 0.9.
+
+Of two people who decide on the same proposal one is faster. The other one is told who it was, and nothing of their press counts. When a proposal changed since it was on the screen, it is not
+approved, and the page shows what it says now.
+
+The order is the one in which it is easiest: first a thing, then the tables in which it lies and its links, then the next thing. Numbers, words and rules come last, because they name all of these.
+
 ## The routes
 
 | Route | What it does |
@@ -168,6 +205,7 @@ minute, parts of it 600 times, looked through 120 times, boxes moved 120 times, 
 | `packages/agent-picture/src/map` | Where each box stands, what is drawn at which distance, and the canvas and SVG made of it. `far.ts`: what a large map shows from which distance. |
 | `packages/agent-picture/src/stage` | Moving and zooming, shared with the whole graph of a knowledge base in the Console. |
 | `apps/web/src/company-map/graph/edit` | Changing the map: `desk.ts` keeps the steps of one person in their browser, saves them with one key and compares them with what others did; `use-editing.tsx` brings them into the picture; `link.ts` what the dialog of a link asks and makes; one file for each dialog. |
+| `apps/web/src/company-map/graph/decide` | Deciding on proposals: `proposals.ts` the order, what belongs together and how long it takes; `Evidence.tsx` what a proposal rests on; `Proposal.tsx` the open one; `ProposalsCard.tsx` the list; `TogetherDialog.tsx` several with one press; `use-deciding.tsx` brings them into the page. Which ones go together is said by the server with each entry (`keeps`, from `packages/agent-ontology/src/entry/sure.ts`), and it looks again when somebody decides. |
 | `apps/web/src/company-map/graph` | The page: `address.ts` what the address keeps, `picture.ts` what is shown, `MapPicture.tsx` the canvas with a transparent button over each box, `MapList.tsx` the list, `source.ts` and `reader.ts` how it is read, kept up to date and how places are kept, `lookers.ts` and `WhoLooks.tsx` who else looks, `areas.ts` the colours of the areas. |
 | `apps/platform-api/src/company-map/graph` | The routes: `answer.ts` what of an entry is told, `parts.ts` some entries alone, `looking.ts` who looks right now (in memory, told between the instances by `company_map_looking`), `texts.ts` what somebody has in front of them before they change something, `try-link.ts` a link against the data, `places.ts` who gets which place, `store.ts` the table `company_map_places`. What somebody may see comes from `seenEntries` of the store and from nowhere else. |
 | `/dev/map` of a development build | The page with made-up entries. `?sample=500` is a company with 500 entries, `?sample=20000` a large one; `none`, `one`, `star`, `circle`, `twins` and `names` are the corner cases. `wait`, `fail` and `may=no` make an answer slow, broken, or for somebody who only reads. |
@@ -177,5 +215,6 @@ Tests: the unit tests beside each part, `apps/platform-api/src/company-map/graph
 chance), `parts.integration.ts`, `apps/web/e2e/company-map-large.e2e.ts` and, with the real service, `company-map-large-real.e2e.ts` (`LARGE=10000` for 20,000 entries); several people have `looking.integration.ts`,
 `together-killed.integration.ts` (one of two copies of the service is killed while both save; `KILLS=30`) and `apps/web/e2e/company-map-together.e2e.ts`. Changing the map has
 `packages/agent-ontology/src/edit/__tests__/chains.test.ts` (1,000 chains of steps made by chance; `CHAINS=10000` for more), `save-killed.integration.ts` (the service is killed while it saves; `KILLS=30`),
-`save.integration.ts`, `try-link.integration.ts` and `apps/web/e2e/company-map-graph-change.e2e.ts`, which works against the real service. The numbers of the tests about speed count with one worker:
+`save.integration.ts`, `try-link.integration.ts` and `apps/web/e2e/company-map-graph-change.e2e.ts`, which works against the real service. Deciding has `proposals.integration.ts` and
+`apps/web/e2e/company-map-proposals.e2e.ts`, and `company-map-seventy.e2e.ts` has 70 proposals of which 10 are wrong. The numbers of the tests about speed count with one worker:
 `bun run test:e2e:web company-map-graph --workers=1 --project=chromium`.

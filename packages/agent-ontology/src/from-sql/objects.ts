@@ -254,6 +254,10 @@ export function linkFind(reader: Pick<DatabaseReader, 'name'>, link: TableLink, 
   }
 }
 
+/** Where only the values or only a model speaks for a link, it is no surer than this, however many values are there: numbers of a small range meet whatever they mean. */
+const ONE_WITNESS = 0.5
+/** Fewer values than these can all be there by accident. */
+const FEW_VALUES = 20
 /** What was guessed about a link that the database does not declare, and why, for the person who decides. */
 function guessOf(link: TableLink, to: string): OpenPoint {
   const column = link.from.columns.at(-1)!
@@ -275,15 +279,17 @@ function guessOf(link: TableLink, to: string): OpenPoint {
     none: '',
   }
   const share = link.matches ? shareOf(link.matches) : null
+  const isOneWitness = link.how === 'model' || link.reason === 'values' || link.many === 'both'
   const missing = link.matches ? link.matches.values - link.matches.found : 0
   const values = share === null ? 'There were no values to compare.' : missing === 0 ? `All ${link.matches!.values} different values that were looked at are there.` : `${link.matches!.found} of ${link.matches!.values} different values are there, and ${missing} are not.`
   return {
     kind: 'guess',
     code: 'guessed_link',
     // Without a name or without values only one of two witnesses speaks for it
-    risk: share === null || share < 80 || link.how === 'model' || link.reason === 'values' || link.many === 'both' ? 'high' : 'middle',
+    risk: share === null || share < 80 || isOneWitness ? 'high' : 'middle',
     text: `The database does not declare this link. ${link.from.columns.length > 1 ? `Do ${link.from.columns.map((name) => `"${name}"`).join(' and ')} together name one "${to}"` : `Does "${column}" hold the number of "${to}"`}${link.when ? ` when "${link.when.column}" is ${link.when.equals}` : ''}?`,
     reason: `${link.how === 'model' ? 'A model proposed it.' : link.when ? `"${link.when.column}" says what "${column}" is the number of.` : why[link.reason ?? 'none']} ${values}`.trim(),
+    evidence: { sure: share === null ? 0 : Math.min(share / 100, isOneWitness ? ONE_WITNESS : link.matches!.values >= FEW_VALUES ? 0.99 : link.reason === 'same' ? 0.9 : 0.85), ...(share !== null && { keys: { found: link.matches!.found, of: link.matches!.values } }) },
   }
 }
 

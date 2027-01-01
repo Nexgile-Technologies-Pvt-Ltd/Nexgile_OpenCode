@@ -46,7 +46,7 @@ In a personal space nobody else is there, so **Give to somebody else** is called
 
 You cannot approve what you wrote yourself, unless you are alone in the organisation. The page says so, and who can. It also says when an action needs two people.
 
-**Several at once.** Choose up to 50 of the list, or press the line above the list that chooses all that can be approved together. You see each of them in plain words, and take out the ones that you are not sure of, before you approve the rest with one press. Actions, numbers and rules about money, guesses and whatever has a high risk have no box: they are read one by one. When somebody else decided one of them meanwhile, nothing is approved, and the page says which one it was.
+**Several at once.** Choose up to 50 of the list, or press the line above the list that chooses all that can be approved together. You see each of them in plain words, and take out the ones that you are not sure of, before you approve the rest with one press. Some have no box, because they are read one by one: actions, numbers and rules about money, whatever has a high risk, what something speaks against, what has a question, and guesses that are not sure. When somebody else decided one of them meanwhile, nothing is approved, and the page says which one it was.
 
 ## Write an entry
 

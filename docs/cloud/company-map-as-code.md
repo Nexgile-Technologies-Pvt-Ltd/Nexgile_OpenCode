@@ -1,6 +1,6 @@
 # The company map for programs
 
-What a program can do with the [company map](company-map.md): ask the value of a number, such as the turnover of December, and get the whole map as files, which go into a Git repository and come back as drafts. This page is for whoever writes such a program, and for whoever looks after its token. Every example on it is run by a test (`guide.integration.ts` in `numbers/__tests__/` and in `files/__tests__/` of `apps/platform-api/src/company-map/`) against made-up data.
+What a program can do with the [company map](company-map.md): ask the value of a number, such as the turnover of December, and get the whole map as files, which go into a Git repository and come back as drafts. This page is for whoever writes such a program, and for whoever looks after its token. Every example on it is run by a test against made-up data.
 
 Everything here is part of the switch `cloud.company_map`. While it is off for an organisation, each of these addresses answers 403 `feature_disabled`, and no token can be made for them.
 
@@ -405,9 +405,3 @@ The last one answers `{ "waits": true }` when the entry counts, and a person sti
 - On the page of a number, **Who uses it** names the token, so that whoever changes the number knows who is waiting for it.
 
 Limits: 60 values and 120 lists a minute for each token, besides the limits of each [database](data-connections.md).
-
-## For developers
-
-`apps/platform-api/src/company-map/files/`: `format.ts` says how each entry is written and reads the files, `archive.ts` opens what somebody sends, both on a thread (`worker.ts`, `thread.ts`), `bring-in.ts` compares and writes drafts (`putFinds` with `named`, so that a file is the entry of its own name), `kept.ts` keeps one entry in code (`InCode` beside the entry is what the code said last), and `routes.ts` has the routes. The kind `company-map-entries` of the settings API (`modules/settings-api/kinds/company-map.ts`) calls these. Reading, comparing and checking happen without holding the map; the write holds it, and only happens when nobody has written since. `format.test.ts` tries thousands of made-up entries: whatever one of them says, its file says it, and the file of that is the same byte for byte.
-
-`apps/platform-api/src/company-map/numbers/`: `offers.ts` makes out of the map which numbers there are and the one statement for each, `chosen.ts` keeps what was chosen (`api_token_numbers`), `give.ts` asks and words the answer, `routes.ts` has the routes. The statement goes the same way as a question of an agent over several sources (`company-map/across/ask.ts`), with the same checks, rights, limits and the same record. `more-than-its-numbers.integration.ts` holds 25 ways to get more than was chosen; whoever finds another one adds it there.
