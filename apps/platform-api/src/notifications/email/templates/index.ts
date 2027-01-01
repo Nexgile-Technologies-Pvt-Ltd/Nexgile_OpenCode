@@ -659,6 +659,13 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  'security.packages.hit': (data, ctx) => {
+    const base = `${P}.security.packages.hit`
+    const subject: Msg = { key: `${base}.subject`, params: { count: data.repositories, orgName: ctx.orgName } }
+    return {
+      subject, heading: subject, paragraphs: [{ key: `${base}.body`, params: { count: data.weaknesses } }, { key: `${base}.where` }], action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}/agents/security/packages` }, reason: reason(ctx),
+    }
+  },
   'security.finding.assigned': (data, ctx) => {
     const base = `${P}.security.finding.assigned`
     const isFull = ctx.detail === 'full'

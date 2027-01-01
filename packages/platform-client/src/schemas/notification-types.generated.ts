@@ -70,6 +70,7 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   entry('ai.connection_failing', 'agents', true, true, false),
   entry('browser.sign_in_stopped', 'agents', true, true, false),
   entry('security.findings.new', 'agents', true, true, false),
+  entry('security.packages.hit', 'agents', true, true, false),
   entry('security.finding.assigned', 'agents', true, true, false),
   entry('sso.domain_lapsed', 'security', true, true, false),
   entry('sso.certificate_expiring', 'security', true, true, false),

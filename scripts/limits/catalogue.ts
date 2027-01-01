@@ -382,6 +382,9 @@ import { MAX_LIVE_GRANTS } from '../../apps/platform-api/src/modules/oauth/store
 import { FILES_KEPT, FOLDERS_KEPT } from '../../apps/platform-api/src/specs/new-code/folders.ts'
 import { FILES_READ } from '../../apps/platform-api/src/specs/release-fixes/answers.ts'
 import { COMMITS } from '../../apps/platform-api/src/specs/release-fixes/look.ts'
+import { FINDING_SOURCE_LIMITS } from '../../packages/platform-client/src/schemas/finding-sources.ts'
+import { ADVISORY_LIMITS } from '../../apps/platform-api/src/security/packages/advisories.ts'
+import { PACKAGE_LIMITS } from '../../apps/platform-api/src/security/packages/env.ts'
 import { SERVICE_MS } from '../../apps/platform-api/src/security/public-code/outside.ts'
 import { MAX_SET_BYTES } from '../../apps/platform-api/src/security/public-code/set.ts'
 import { CHECKS_KEPT_DAYS } from '../../apps/platform-api/src/security/public-code/store.ts'
@@ -637,6 +640,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['incidents.*', 'AUT-6'],
   ['security.sources.*', 'SCN-3'],
   ['security.batches.*', 'SCN-3'],
+  ['security.packages.*', 'SCN-4'],
   ['security.*', 'SCN-1'],
   ['codeIndex.*', 'WIS-1'],
   ['codeSearches.*', 'SCN-2'],
@@ -3591,6 +3595,13 @@ function agentRows(c: PlatformConfig): Limit[] {
     { what: 'Checks of public code kept', key: 'organisation', limit: `${num(CHECKS_KEPT_DAYS)} days`, window: '—', over: 'the daily sweep deletes them', owner: 'SCN-7' },
     { what: 'Time for the outside service that compares with public code', key: 'check', limit: `${num(SERVICE_MS / 1000)} s`, window: '—', over: 'the check goes on with our own set and says that the service gave no answer', owner: 'SCN-7' },
     { what: 'The set of fingerprints of public code', key: 'installation', limit: `${num(MAX_SET_BYTES / 1024 / 1024)} MB, in the memory of each instance`, window: '—', over: '`public-code-set.ts put` refuses it', owner: 'SCN-7' },
+    // SCN-4: the packages of the repositories
+    { what: 'Files that name packages', key: 'version of a repository', limit: `${num(PACKAGE_LIMITS.files)} files of ${num(PACKAGE_LIMITS.fileBytes / 1_000_000)} MB, ${num(PACKAGE_LIMITS.packages)} packages in each`, window: '—', over: 'the page names the file with the reason, and says that not every file was read', owner: 'SCN-4' },
+    { what: 'Versions that are marked', key: 'repository', limit: num(PACKAGE_LIMITS.marked), window: '—', over: '422 `limit_reached` with `marked_versions`', owner: 'SCN-4' },
+    { what: 'Repositories whose packages are read by themselves', key: 'organisation', limit: `${num(PACKAGE_LIMITS.dueOfOne)} at once`, window: '1 minute', over: 'the others come in the next minutes; a push is read at once', owner: 'SCN-4' },
+    { what: 'A repository is looked at without a push', key: 'repository', limit: 'once', window: `${num(PACKAGE_LIMITS.everyMs / 3_600_000)} hours`, over: '—', owner: 'SCN-4' },
+    { what: 'The open database of weaknesses is read', key: 'installation', limit: 'once for each system of packages', window: `${num(ADVISORY_LIMITS.everyMs / 3_600_000)} hours`, over: 'a file that is broken, or that holds less than four fifths of what was known, changes nothing; it is asked again after an hour', owner: 'SCN-4' },
+    { what: 'Repositories in one start of a repair of a package', key: 'request', limit: num(FINDING_SOURCE_LIMITS.repositoriesAtOnce), window: '—', over: '400 that names `repositoryIds`; without the list the first ones are taken', owner: 'SCN-4' },
     // PRQ-9: approving by a rule
     { what: 'Days that a rule watches before it may approve', key: 'rule', limit: num(APPROVAL_WATCH_DAYS), window: '—', over: '409 `still_watching`; a change of its conditions begins them again', owner: 'PRQ-9' },
     { what: 'Rules that approve small pull requests', key: 'organisation', limit: num(APPROVAL_RULES_MAX), window: '—', over: '409 `too_many_rules`', owner: 'PRQ-9' },

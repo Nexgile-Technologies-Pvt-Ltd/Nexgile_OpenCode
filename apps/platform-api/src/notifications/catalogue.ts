@@ -831,6 +831,13 @@ export const NOTIFICATION_TYPES = {
     payload: z.strictObject({ repositoryId: Id, repository: Display, why: z.enum(['taken', 'accepted_over']), count: Counted, worst: z.enum(CODE_FINDING_SEVERITIES), findingId: Id.nullable() }),
     defaults: { inApp: true, email: true },
   },
+  // SCN-4: a weakness of a package became known, and repositories that they may open have it. Which one it is stands on the page alone.
+  'security.packages.hit': {
+    category: 'agents',
+    owner: 'SCN-4',
+    payload: z.strictObject({ weaknesses: Counted, repositories: Counted, worst: z.enum(CODE_FINDING_SEVERITIES) }),
+    defaults: { inApp: true, email: true },
+  },
   'security.finding.assigned': {
     category: 'agents',
     owner: 'SCN-1',

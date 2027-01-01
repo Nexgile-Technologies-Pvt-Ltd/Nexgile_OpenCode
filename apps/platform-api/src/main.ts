@@ -303,6 +303,8 @@ import { handOnSearches, registerCodeSearchJobs, searchEnv, subscribeSearchPushe
 import { registerSecurityFindingJobs } from './security/findings/tell.ts'
 import { batchesEnv } from './security/batches/env.ts'
 import { runPullRequests } from './handoff/pull-requests.ts'
+import { followPackagePushes, registerPackageJobs } from './security/packages/jobs.ts'
+import { packagesEnv } from './security/packages/env.ts'
 import { registerSourceJobs } from './security/sources/jobs.ts'
 import { sourcesEnv } from './security/sources/readers.ts'
 import { automationsEnvOf } from './automations/routes.ts'
@@ -1564,6 +1566,11 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerSecurityFindingJobs(registry, deps, findingsEnv(deps))
     // SCN-3: other scanners are read every hour and hear what people say here; the pull requests of a group begin one after the other
     registerSourceJobs(registry, sourcesEnv(deps), batchesEnv(deps), { db, pullRequests: runPullRequests(deps) })
+    // SCN-4: the packages of every repository, read from its lock files after each push, and the open database of weaknesses, once a day
+    const packages = packagesEnv(deps)
+    registerPackageJobs(registry, packages, deps)
+    const removePackagePushes = followPackagePushes(packages, deps.git.bus)
+    deps.lifecycle.onShutdown('security.packages', async () => removePackagePushes())
     // AUT-6: alarms become incidents, an agent looks into each, and the channel of the team hears what it found
     registerIncidentJobs(registry, incidentsEnvOf(deps))
     // SCN-6: an attack-test run is carried out — the model probes the target through the run's gateway and writes the findings and the report

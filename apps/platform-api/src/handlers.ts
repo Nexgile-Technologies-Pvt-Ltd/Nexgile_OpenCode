@@ -184,6 +184,7 @@ import { attackTestHandlers } from './security/attack-tests/index.ts'
 import { incidentHandlers } from './incidents/index.ts'
 import { publicCodeHandlers, publicCodeRunnerHandlers } from './security/public-code/index.ts'
 import { findingSourceHandlers } from './security/sources/routes.ts'
+import { packageAnswerHandlers } from './security/packages/routes.ts'
 import { studioTextHandlers } from './studio/texts/routes.ts'
 import { studioSkillHandlers } from './studio/skills/routes.ts'
 import { studioDocumentHandlers } from './studio/documents/routes.ts'
@@ -421,6 +422,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...attackTestHandlers(deps),
     ...publicCodeHandlers(deps),
     ...findingSourceHandlers(deps),
+    ...packageAnswerHandlers(deps),
     ...incidentHandlers(deps),
     ...opsHandlers(deps),
   }

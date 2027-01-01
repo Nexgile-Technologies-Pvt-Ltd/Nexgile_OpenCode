@@ -250,6 +250,7 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const detail of ['full', 'minimal'] as const) {
     for (const why of ['taken', 'accepted_over'] as const) for (const count of [1, 3]) one('security.findings.new', { ...SAMPLE_PAYLOADS['security.findings.new'], why, count }, { ...ctx, detail })
     one('security.finding.assigned', SAMPLE_PAYLOADS['security.finding.assigned'], { ...ctx, detail })
+    for (const count of [1, 3]) one('security.packages.hit', { weaknesses: count, repositories: count, worst: 'critical' }, { ...ctx, detail })
   }
   for (const why of BROWSER_SIGN_IN_STOPS) one('browser.sign_in_stopped', { ...SAMPLE_PAYLOADS['browser.sign_in_stopped'], why }, ctx)
   for (const stop of AI_CONNECTION_STOP_REASONS) one('ai.connection_failing', { ...SAMPLE_PAYLOADS['ai.connection_failing'], stop }, ctx)

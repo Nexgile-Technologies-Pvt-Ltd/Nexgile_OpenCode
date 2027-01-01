@@ -141,6 +141,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { connectionId: crypto.randomUUID(), name: 'Anthropic', stop: 'key' }
     case 'security.findings.new':
       return { repositoryId: crypto.randomUUID(), repository: 'acme/shop', why: 'taken', count: 3, worst: 'high', findingId: null }
+    case 'security.packages.hit':
+      return { weaknesses: 1, repositories: 3, worst: 'critical' }
     case 'security.finding.assigned':
       return { findingId: crypto.randomUUID(), repository: 'acme/shop' }
     case 'sso.domain_lapsed':

@@ -5635,6 +5635,29 @@ function findingSourceFixture(request: (ids: { sourceId: string; projectId: stri
   }
 }
 
+/** SCN-4: a fixture of a route of the packages: a repository of A with a marked version, both read, whose package, file and owner have words that name it. */
+function packageFixture(request: (ids: { placeId: string; markedId: string; repositoryId: string; name: string }) => { params?: Record<string, string>; query?: Record<string, string>; body?: unknown; /** So there is no id of A that B could send in its own organisation. */ namesNothing?: boolean } = () => ({ namesNothing: true })): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const r = await aInstallation(ctx)
+      const [placeId, markedId, fileId, otherId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const [name, path, team, version] = [`a-secret-package-${++n}`, `a-secret-folder-${n}/package-lock.json`, `@a-secret-team-${n}`, `a-secret-version-${n}`]
+      const at = new Date(ctx.world.clock.now)
+      const sql = ctx.world.t.admin
+      await sql`
+        insert into security_package_places (org_id, id, repository_id, kind, ref_type, ref_name, commit_sha, read_at, first_read_at, next_read_at, marked_by, created_at)
+        values (${A(ctx)}, ${placeId}, ${r.repoId}, 'main', 'branch', 'main', ${'a'.repeat(40)}, ${at}, ${at}, ${at}, null, ${at}), (${A(ctx)}, ${markedId}, ${r.repoId}, 'marked', 'tag', ${version}, ${'b'.repeat(40)}, ${at}, ${at}, ${at}, ${ctx.members.A.editor.userId}, ${at})`
+      for (const [id, place] of [[fileId, placeId], [otherId, markedId]] as const) {
+        await sql`insert into security_package_files (org_id, id, place_id, path, ecosystem, signature, is_whole, packages, owners, read_at) values (${A(ctx)}, ${id}, ${place}, ${path}, 'npm', 's', true, 1, array[${team}], ${at})`
+        await sql`insert into security_packages (org_id, file_id, ecosystem, name_key, name, version, is_direct, is_dev, since_at, is_since_least) values (${A(ctx)}, ${id}, 'npm', ${name}, ${name}, '1.0.0', true, false, ${at}, true)`
+      }
+      const { namesNothing, params, ...rest } = request({ placeId, markedId, repositoryId: r.repoId, name })
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId, ...params }, ...rest })
+      return { input: make(A(ctx)), ids: [r.id, r.repoId, r.login, r.fullName, placeId, markedId, fileId, otherId, ...(rest.query?.q || rest.body ? [] : [name]), path, team, version], ...(!namesNothing && { mixed: make(B(ctx)) }) }
+    },
+  }
+}
+
 /** AUT-6: a fixture of a route of the incidents: one of A with its alarm, a report, a message and a draft, and the agent that looked into it, with words that name them. */
 function incidentFixture(request: (ids: { agentId: string; incidentId: string; projectId: string; repositoryId: string; itemId: string }) => { params?: Record<string, string>; query?: Record<string, string>; body?: unknown; /** So there is no id of A that B could send in its own organisation. */ namesNothing?: boolean } = () => ({ namesNothing: true })): IsolationFixture {
   return {
@@ -8722,6 +8745,16 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'security.batches.list': findingSourceFixture(),
   'security.batches.start': findingSourceFixture(() => ({ namesNothing: true, body: { key: 'packages' } })),
   'security.batches.stop': findingSourceFixture(({ batchId }) => ({ params: { batchId } })),
+  // SCN-4: which packages the repositories use
+  'security.packages.get': packageFixture(),
+  'security.packages.ask': packageFixture(({ name }) => ({ namesNothing: true, query: { q: name } })),
+  'security.packages.repositories': packageFixture(),
+  'security.packages.repair': packageFixture(({ name }) => ({ namesNothing: true, body: { q: `${name} before 2` } })),
+  'security.packages.mark': packageFixture(({ repositoryId }) => ({ body: { repositoryId, type: 'tag', name: 'v9' } })),
+  'security.packages.unmark': packageFixture(({ markedId }) => ({ params: { placeId: markedId } })),
+  'security.packages.read': packageFixture(({ placeId }) => ({ params: { placeId } })),
+  'security.packages.file': packageFixture(({ placeId }) => ({ params: { placeId } })),
+  'security.packages.files': packageFixture(),
 
   // DSI-2: the company's standards for designs, and the exceptions from them (a session only)
   'specs.standards.get': standardsFixture((_, ctx) => ({ params: { orgId: A(ctx) } })),

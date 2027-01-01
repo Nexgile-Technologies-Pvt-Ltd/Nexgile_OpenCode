@@ -48,6 +48,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { FakeAdvisories } from './fake-advisories.ts'
 import { FakeEditorStore } from './fake-editor-store.ts'
 import { FakeIncidents } from './fake-incidents.ts'
 import { FakeTestShops } from './fake-test-shop.ts'
@@ -370,6 +371,7 @@ export async function startFakeOAuthMcp(options: FakeOAuthMcpOptions = {}): Prom
 
   const servers = new MadeUpServers(options.now)
   const editorStore = new FakeEditorStore()
+  const advisories = new FakeAdvisories()
   const desk = new TicketDesk(options.now, () => browserUrl || null)
   const incidents = new FakeIncidents(options.now)
   const testShops = new FakeTestShops(options.now)
@@ -384,6 +386,7 @@ export async function startFakeOAuthMcp(options: FakeOAuthMcpOptions = {}): Prom
       if (await incidents.handle(req, res)) return
       if (await testShops.answer(req, res, url, () => readBody(req))) return
       if (await editorStore.answer(req, res, url, () => readBody(req))) return
+      if (await advisories.handle(req, res)) return
       if (url.pathname === '/mcp') return await mcp(req, res)
       if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return api(req, res, url)
       if (url.pathname.startsWith('/_dev/')) return await dev(req, res, url)

@@ -1413,6 +1413,8 @@ describe('the registry', () => {
       'security.findings.state',
       'security.groups.list',
       'security.numbers.get',
+      // SCN-4: the packages of the repositories
+      'security.packages.ask', 'security.packages.file', 'security.packages.files', 'security.packages.get', 'security.packages.mark', 'security.packages.read', 'security.packages.repair', 'security.packages.repositories', 'security.packages.unmark',
       'security.repairs.start',
       'security.settings.get',
       'security.settings.set',

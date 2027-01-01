@@ -41,7 +41,7 @@ const WORK: Record<string, readonly string[]> = {
 const DOING: Record<string, readonly RouteId[]> = {
   'tries whether it works': ['git.signing.check', 'messageRules.try', 'cloudSignIns.check', 'ai.connections.check', 'chatPrograms.check', 'data.check', 'specs.knowledgeConnections.check', 'specs.knowledgeConnections.findPlace', 'specs.publishTargets.check', 'incidents.agents.test', 'audit.seal.prove'],
   'starts, stops or repeats work': [
-    'environments.build', 'environments.builds.stop', 'environments.pin', 'environments.unpin', 'repositories.sync', 'reviews.missed.run', 'reviews.again', 'reviews.findings.fix', 'security.repairs.start', 'security.sources.read', 'security.batches.start',
+    'environments.build', 'environments.builds.stop', 'environments.pin', 'environments.unpin', 'repositories.sync', 'reviews.missed.run', 'reviews.again', 'reviews.findings.fix', 'security.repairs.start', 'security.sources.read', 'security.batches.start', 'security.packages.read', 'security.packages.repair',
     'security.batches.stop', 'attackTests.start', 'attackTests.stop', 'benefit.count', 'wiki.write', 'wiki.stop', 'wiki.delete', 'wiki.pullRequest', 'specs.automations.runNow', 'specs.automations.test', 'data.ask', 'data.estimate', 'ai.cowork',
   ],
   'asks something of the code and changes nothing': ['codeIndex.search'],
@@ -55,6 +55,7 @@ const DOING: Record<string, readonly RouteId[]> = {
     'reviews.findings.update', 'reviews.rules.add', 'reviews.kinds.update', 'reviews.approvals.takeBack', 'security.findings.state', 'security.findings.assign', 'security.findings.severity', 'security.file.take', 'pullRequests.readFiles',
     'pullRequests.explain', 'pullRequestReview.save', 'pullRequestReview.saveDraft', 'pullRequestReview.deleteDraft', 'pullRequestReview.send', 'pullRequestReview.merge', 'pullRequestReview.ask', 'pullRequestReview.repair', 'wiki.page.put', 'wiki.page.decide',
   ],
+  'a version of one repository that is looked at as well': ['security.packages.mark', 'security.packages.unmark'],
   'what people and agents note about a database': ['data.addNote', 'data.updateNote', 'data.deleteNote'],
   'this API itself': ['settingsApi.create', 'settingsApi.change', 'settingsApi.delete', 'settingsApi.check', 'settingsApi.unmark'],
 }

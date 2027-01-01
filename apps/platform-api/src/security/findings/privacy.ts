@@ -1,6 +1,6 @@
 /**
  * The findings in exports (SCN-1). `tables/security_*.jsonl` of an organisation holds the whole list with its places, its history, each
- * take-in, what an agent repairs and, without its key, each other scanner (SCN-3), for the repositories that whoever asked may open (access.ts); `security-findings.json` of a person holds what they said about
+ * take-in, what an agent repairs, the packages of the repositories (SCN-4) and, without its key, each other scanner (SCN-3), for the repositories that whoever asked may open (access.ts); `security-findings.json` of a person holds what they said about
  * findings. A finding holds no secret: clean.ts cut each one down before it was kept.
  *
  * The columns are in `EXPORTED_COLUMNS` (privacy/export-tables.ts), held equal to docs/privacy/data-inventory.md by privacy/__tests__/export.test.ts.
@@ -22,6 +22,10 @@ const at = (after: Row | null, key = 'id') => (after ? (after[key] as string) : 
 
 const ofOpenFinding = (tx: OrgTx, open: OpenRepositories) =>
   open.ids === null ? tx.fragment`true` : tx.fragment`exists (select 1 from security_findings f where f.org_id = t.org_id and f.id = t.finding_id and ${inOpenRepository(tx, tx.fragment`f.repository_id`, open)})`
+
+/** SCN-4: a package stands in a file, the file in a place, and the place is of a repository. */
+const inOpenPlace = (tx: OrgTx, open: OpenRepositories, placeId: ReturnType<OrgTx['fragment']>) =>
+  open.ids === null ? tx.fragment`true` : tx.fragment`exists (select 1 from security_package_places p where p.org_id = ${tx.orgId} and p.id = ${placeId} and ${inOpenRepository(tx, tx.fragment`p.repository_id`, open)})`
 
 const files = (open: OpenRepositories): Record<string, TableFile> => ({
   security_findings: {
@@ -112,6 +116,34 @@ const files = (open: OpenRepositories): Record<string, TableFile> => ({
       select t.org_id, t.batch_id, t.n, t.repository_id, t.packages, to_jsonb(t.findings) as findings, t.state, t.outcome, t.why, t.repair_id, t.changed_at
       from security_batch_pieces t where t.org_id = ${tx.orgId} and ${inOpenRepository(tx, tx.fragment`t.repository_id`, open)} and (${at(after, 'batch_id')}::uuid is null
         or (t.batch_id, t.n) > (${at(after, 'batch_id')}::uuid, ${after ? (after.n as number) : 0})) order by t.batch_id, t.n limit ${limit}`,
+  },
+  security_package_places: {
+    columns: SECURITY_ORG_COLUMNS.security_package_places,
+    exact: ['commit_sha'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_security_package_places')<Row>`
+      select t.org_id, t.id, t.repository_id, t.kind, t.ref_type, t.ref_name, t.commit_sha, t.read_at, t.first_read_at, t.problem, t.problem_at, t.is_cut, t.marked_by, t.created_at
+      from security_package_places t where t.org_id = ${tx.orgId} and ${inOpenRepository(tx, tx.fragment`t.repository_id`, open)} and (${at(after)}::uuid is null or t.id > ${at(after)}::uuid) order by t.id limit ${limit}`,
+  },
+  security_package_files: {
+    columns: SECURITY_ORG_COLUMNS.security_package_files,
+    pageRows: 50,
+    page: (tx, after, limit) => tx.named('privacy.export_t_security_package_files')<Row>`
+      select t.org_id, t.id, t.place_id, t.path, t.ecosystem, t.problem, t.is_whole, t.packages, to_jsonb(t.owners) as owners, t.needs, t.read_at
+      from security_package_files t where t.org_id = ${tx.orgId} and ${inOpenPlace(tx, open, tx.fragment`t.place_id`)} and (${at(after)}::uuid is null or t.id > ${at(after)}::uuid) order by t.id limit ${limit}`,
+  },
+  security_packages: {
+    columns: SECURITY_ORG_COLUMNS.security_packages,
+    // names, versions and the numbers of commits are read by programs
+    exact: ['name', 'version', 'git_commit'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_security_packages')<Row>`
+      select t.org_id, t.file_id, t.ecosystem, t.name, t.version, t.asks, t.is_direct, t.is_dev, to_jsonb(t.through) as through, t.git_commit, t.is_git, t.since_at, t.is_since_least
+      from security_packages t where t.org_id = ${tx.orgId} and ${open.ids === null ? tx.fragment`true` : tx.fragment`exists (select 1 from security_package_files f where f.org_id = t.org_id and f.id = t.file_id and ${inOpenPlace(tx, open, tx.fragment`f.place_id`)})`}
+        and (${at(after, 'file_id')}::uuid is null or (t.file_id, t.name, t.version) > (${at(after, 'file_id')}::uuid, ${at(after, 'name')}, ${at(after, 'version')})) order by t.file_id, t.name, t.version limit ${limit}`,
+  },
+  security_package_notices: {
+    columns: SECURITY_ORG_COLUMNS.security_package_notices,
+    page: (tx, after, limit) => tx.named('privacy.export_t_security_package_notices')<Row>`
+      select t.org_id, t.advisory_id, t.severity, t.found_at, t.told_at from security_package_notices t where t.org_id = ${tx.orgId} and (${at(after, 'advisory_id')}::text is null or t.advisory_id > ${at(after, 'advisory_id')}) order by t.advisory_id limit ${limit}`,
   },
 })
 

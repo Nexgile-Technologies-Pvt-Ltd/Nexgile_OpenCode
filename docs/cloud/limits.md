@@ -770,6 +770,16 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `security.findings.state` (POST /api/v1/orgs/:orgId/security/findings/state) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-1 |
 | `security.groups.list` (GET /api/v1/orgs/:orgId/security/groups) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-1 |
 | `security.numbers.get` (GET /api/v1/orgs/:orgId/security/numbers) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-1 |
+| `security.packages.ask` (GET /api/v1/orgs/:orgId/security/packages/answer) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-4 |
+| `security.packages.file` (GET /api/v1/orgs/:orgId/security/packages/versions/:placeId/file) | person | 30 | 10 min | 429 `rate_limited` with `Retry-After` | SCN-4 |
+| `security.packages.files` (GET /api/v1/orgs/:orgId/security/packages/file) | person | 30 | 10 min | 429 `rate_limited` with `Retry-After` | SCN-4 |
+| `security.packages.get` (GET /api/v1/orgs/:orgId/security/packages) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-4 |
+| `security.packages.mark` (POST /api/v1/orgs/:orgId/security/packages/versions) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-4 |
+| `security.packages.read` (POST /api/v1/orgs/:orgId/security/packages/versions/:placeId/reading) | person | 30 | 10 min | 429 `rate_limited` with `Retry-After` | SCN-4 |
+| `security.packages.read` (POST /api/v1/orgs/:orgId/security/packages/versions/:placeId/reading) | organisation | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SCN-4 |
+| `security.packages.repair` (POST /api/v1/orgs/:orgId/security/packages/repair) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SCN-4 |
+| `security.packages.repositories` (GET /api/v1/orgs/:orgId/security/packages/repositories) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-4 |
+| `security.packages.unmark` (DELETE /api/v1/orgs/:orgId/security/packages/versions/:placeId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-4 |
 | `security.repairs.start` (POST /api/v1/orgs/:orgId/security/repairs) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SCN-1 |
 | `security.settings.get` (GET /api/v1/orgs/:orgId/security/settings) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-1 |
 | `security.settings.set` (PUT /api/v1/orgs/:orgId/security/settings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-1 |
@@ -4060,6 +4070,12 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Checks of public code kept | organisation | 1,095 days | — | the daily sweep deletes them | SCN-7 |
 | Time for the outside service that compares with public code | check | 12 s | — | the check goes on with our own set and says that the service gave no answer | SCN-7 |
 | The set of fingerprints of public code | installation | 512 MB, in the memory of each instance | — | `public-code-set.ts put` refuses it | SCN-7 |
+| Files that name packages | version of a repository | 300 files of 32 MB, 50,000 packages in each | — | the page names the file with the reason, and says that not every file was read | SCN-4 |
+| Versions that are marked | repository | 20 | — | 422 `limit_reached` with `marked_versions` | SCN-4 |
+| Repositories whose packages are read by themselves | organisation | 20 at once | 1 minute | the others come in the next minutes; a push is read at once | SCN-4 |
+| A repository is looked at without a push | repository | once | 24 hours | — | SCN-4 |
+| The open database of weaknesses is read | installation | once for each system of packages | 24 hours | a file that is broken, or that holds less than four fifths of what was known, changes nothing; it is asked again after an hour | SCN-4 |
+| Repositories in one start of a repair of a package | request | 500 | — | 400 that names `repositoryIds`; without the list the first ones are taken | SCN-4 |
 | Days that a rule watches before it may approve | rule | 14 | — | 409 `still_watching`; a change of its conditions begins them again | PRQ-9 |
 | Rules that approve small pull requests | organisation | 100 | — | 409 `too_many_rules` | PRQ-9 |
 | Changed lines and changed files of a pull request that a rule approves | pull request | 500 lines, 50 unless the rule says otherwise; 50 files | — | the rule leaves it to a person, and its record says why | PRQ-9 |

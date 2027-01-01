@@ -614,6 +614,8 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
     const key = FINDING_KEYS.get(worst)
     return key && typeof count === 'number' ? { key, values: { count } } : null
   },
+  // SCN-4: which package it is stands on the page alone
+  'security.packages.hit': ({ repositories }) => (typeof repositories === 'number' ? { key: 'web.notifications.inbox.packagesHit', values: { count: repositories } } : null),
   // QAL-1: the automation is the item's subject
   'automations.paused': ({ reason }) => {
     const key = AUTOMATION_PAUSED_KEYS.get(reason)

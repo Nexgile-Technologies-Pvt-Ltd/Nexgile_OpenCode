@@ -2657,6 +2657,27 @@
   "security_takes": {
     "optional": true
   },
+  "advisories": {
+    "optional": true
+  },
+  "advisory_ranges": {
+    "optional": true
+  },
+  "advisory_reads": {
+    "optional": true
+  },
+  "security_package_files": {
+    "optional": true
+  },
+  "security_package_notices": {
+    "optional": true
+  },
+  "security_package_places": {
+    "optional": true
+  },
+  "security_packages": {
+    "optional": true
+  },
   "security_batch_pieces": {
     "optional": true
   },

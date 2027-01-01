@@ -3,7 +3,7 @@ import { generateKeyPairSync } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { checkDatabaseTls, ConfigError, DEFAULT_RUNNER_DOCKER_SECURITY_DIR, loadConfig as loadRaw, redactedConfig, TEST_DUMMY_DATABASE_URL, TEST_MASTER_KEY } from './config.ts'
+import { ADVISORIES_URL_DEFAULT, checkDatabaseTls, ConfigError, DEFAULT_RUNNER_DOCKER_SECURITY_DIR, loadConfig as loadRaw, redactedConfig, TEST_DUMMY_DATABASE_URL, TEST_MASTER_KEY } from './config.ts'
 import { createRunnerCa, issueLeaf, loadRunnerCa } from './modules/runners/providers/runner-ca.ts'
 
 /** RUN-09's folder in this checkout. */
@@ -1725,6 +1725,23 @@ describe('private Git hosts (PLT-06)', () => {
       expect([loadConfig({}), loadConfig({ [name]: ' ' })].map((one) => one[field])).toEqual([null, null])
       for (const env of ['staging', 'production']) expect(problems({ NEXGILE_ENV: env, [name]: address }).join('\n')).toContain(`${name}: refused in ${env}`)
       for (const bad of ['https://127.0.0.1:4145', 'http://a:b@127.0.0.1:4145', `${address}/path`, 'nonsense']) expect(problems({ [name]: bad }).join('\n')).toContain(`${name}: must be an http address without a path, such as ${address}`)
+    }
+  })
+})
+
+describe('ADVISORIES_URL (SCN-4)', () => {
+  const of = (env: string) => ({ NEXGILE_ENV: env, PLATFORM_PUBLIC_URL: 'https://app.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32) })
+  test('is the open database unless somebody names a mirror or none; tests read none', () => {
+    for (const env of ['development', 'staging', 'production']) expect(loadConfig(of(env)).advisoriesUrl).toBe(ADVISORIES_URL_DEFAULT)
+    expect(loadConfig(of('test')).advisoriesUrl).toBeNull()
+    for (const env of ['development', 'test', 'staging', 'production']) {
+      expect(loadConfig({ ...of(env), ADVISORIES_URL: ' ' }).advisoriesUrl).toBeNull()
+      expect(loadConfig({ ...of(env), ADVISORIES_URL: ' https://mirror.example.com/osv/ ' }).advisoriesUrl).toBe('https://mirror.example.com/osv')
+    }
+    for (const env of ['development', 'test']) expect(loadConfig({ ...of(env), ADVISORIES_URL: 'http://127.0.0.1:4130/advisories' }).advisoriesUrl).toBe('http://127.0.0.1:4130/advisories')
+    for (const env of ['staging', 'production']) {
+      for (const bad of ['http://mirror.example.com', 'ftp://mirror.example.com', 'https://mirror.example.com?key=1', 'https://mirror.example.com/#a', 'nonsense']) expect(problems({ ...of(env), ADVISORIES_URL: bad }).join('\n')).toContain('ADVISORIES_URL: must be an https address without a query')
+      expect(problems({ ...of(env), ADVISORIES_URL: 'https://a:b@mirror.example.com' }).join('\n')).toContain('ADVISORIES_URL: must not contain a user name or password')
     }
   })
 })

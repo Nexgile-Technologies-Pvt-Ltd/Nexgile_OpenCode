@@ -333,7 +333,7 @@ export function stagingApiEnv(stack: Readonly<Record<string, string>>, staging: 
     env.PLATFORM_SMTP_URL_FILE = resolve(paths.repoRoot, smtpUrlFile)
     env.PLATFORM_EMAIL_FROM = 'notifications@nxgyle.ai'
   }
-  // The made-up document systems, Azure DevOps, Bitbucket, open Git hosts, chat programs and clouds run with a database of the machine only: what is entered here goes to
+  // The made-up document systems, Azure DevOps, Bitbucket, open Git hosts, chat programs, clouds and the made-up database of weaknesses run with a database of the machine only: what is entered here goes to
   // the real ones
   delete env.KNOWLEDGE_CONNECTIONS_FAKE_URL
   delete env.AZURE_DEVOPS_FAKE_URL
@@ -342,6 +342,7 @@ export function stagingApiEnv(stack: Readonly<Record<string, string>>, staging: 
   delete env.CHAT_PROGRAMS_FAKE_URL
   delete env.CLOUDS_FAKE_URL
   delete env.SOURCES_FAKE_URL
+  delete env.ADVISORIES_URL
   delete env.PLATFORM_DIRECT_MODEL_FAKE_URL
   // A trial or a hosted Runtime asked for on staging's rows is made where staging makes them, never on this machine
   for (const key of Object.keys(env)) if (key.startsWith('STUDIO_TRIALS_') || key.startsWith('STUDIO_HOSTED_')) delete env[key]

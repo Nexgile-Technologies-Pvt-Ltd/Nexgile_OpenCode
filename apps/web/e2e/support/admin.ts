@@ -38,6 +38,9 @@ const ask = (...args: string[]): Promise<string> => {
 
 export const setFlag = (key: string, ...options: string[]): Promise<string> => ask('flag', key, ...options, '--reason', 'e2e', '--operator', 'e2e@example.test')
 
+/** The file of weaknesses of one system of packages is read now, and not tomorrow (SCN-4). */
+export const readWeaknesses = (system = 'npm'): Promise<string> => ask('weaknesses', system)
+
 /** `seed`, `seed-all` and `lock` of platform-api's `scripts/spec-document.ts`. */
 export const documentTexts = (command: 'seed' | 'seed-all' | 'lock', ...options: string[]): Promise<string> => ask(command, ...options)
 

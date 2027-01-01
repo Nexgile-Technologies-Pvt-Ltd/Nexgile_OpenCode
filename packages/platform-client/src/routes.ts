@@ -224,6 +224,7 @@ import { SPECS_SEARCH_EVERYWHERE_ROUTES } from './schemas/specs-search-everywher
 import { SPECS_FINDING_ROUTES } from './schemas/specs-findings.ts'
 import { CODE_FINDING_ROUTES } from './schemas/code-findings.ts'
 import { FINDING_SOURCE_ROUTES } from './schemas/finding-sources.ts'
+import { PACKAGE_ANSWER_ROUTES } from './schemas/package-answers.ts'
 import { INCIDENT_ROUTES } from './schemas/incidents.ts'
 import { CODE_SEARCH_ROUTES } from './schemas/code-searches.ts'
 import { ATTACK_TEST_ROUTES } from './schemas/attack-tests.ts'
@@ -527,6 +528,7 @@ export const ROUTES = {
   ...SPECS_FINDING_ROUTES,
   ...CODE_FINDING_ROUTES,
   ...FINDING_SOURCE_ROUTES,
+  ...PACKAGE_ANSWER_ROUTES,
   ...INCIDENT_ROUTES,
   ...CODE_SEARCH_ROUTES,
   ...ATTACK_TEST_ROUTES,

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { PackageEcosystem } from '../../lock-packages/types.ts'
-import { compareVersionsIn, firstGood, isInRange, isWeak, readPackageQuestion, type VersionSpan } from '../index.ts'
+import { canMeet, compareVersionsIn, firstGood, isInRange, isWeak, readPackageQuestion, readVersionRange, type VersionSpan, type WeakVersions, weakSpans } from '../index.ts'
 import orders from './orders.json' with { type: 'json' }
 
 describe('the order of versions', () => {
@@ -142,5 +142,20 @@ describe('inside of a weakness', () => {
     const a = events({ introduced: '0' }, { fixed: '1.2.0' })
     const b = events({ introduced: '1.1.0' }, { fixed: '1.3.1' })
     expect([firstGood('npm', '1.0.0', [a]), firstGood('npm', '1.0.0', [a, b]), firstGood('npm', '1.3.0', [a, b]), firstGood('npm', '1.0.0', [events({ introduced: '0' })]), firstGood('npm', '2.0.0', [a, b])]).toEqual(['1.2.0', '1.3.1', '1.3.1', null, null])
+  })
+})
+
+describe('what is asked for, where nothing says which version is there', () => {
+  const weak: WeakVersions = { versions: ['3.1.0'], ranges: [[{ introduced: '0' }, { fixed: '1.2.0' }, { introduced: '2.0.0' }, { last_affected: '2.4.0' }]] }
+  const can = (ecosystem: PackageEcosystem, asks: string) => canMeet(ecosystem, readVersionRange(asks)?.any ?? [], weakSpans(ecosystem, weak))
+  test('only what cannot be is left out', () => {
+    expect(['^1.0.0', '^1.2.0', '~1.2.0', '^2.3.0', '>=2.4.1 <3', '2.4.0', '2.4.1', '^3.0.0', '^4.0.0', '>=0.1', '*', '1.1.9', '<1.3', '3.1.0', '3.1.1', 'latest'].map((asks) => `${asks} ${can('npm', asks)}`)).toEqual([
+      '^1.0.0 true', '^1.2.0 false', '~1.2.0 false', '^2.3.0 true', '>=2.4.1 <3 false', '2.4.0 true', '2.4.1 false', '^3.0.0 true', '^4.0.0 false', '>=0.1 true', '* true', '1.1.9 true', '<1.3 true', '3.1.0 true', '3.1.1 false', 'latest true',
+    ])
+    expect([can('PyPI', '>=1.2,<2'), can('PyPI', '~=2.1'), can('RubyGems', '~> 2.3'), can('RubyGems', '~> 2.4.1')]).toEqual([false, true, true, false])
+  })
+  test('the stretches of a weakness', () => {
+    expect(weakSpans('npm', weak)).toEqual([{ to: { version: '1.2.0', isIn: false } }, { from: { version: '2.0.0', isIn: true }, to: { version: '2.4.0', isIn: true } }, { from: { version: '3.1.0', isIn: true }, to: { version: '3.1.0', isIn: true } }])
+    expect(weakSpans('npm', { versions: [], ranges: [[{ introduced: '0' }]] })).toEqual([{}])
   })
 })

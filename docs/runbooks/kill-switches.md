@@ -3644,7 +3644,8 @@ sent: their addresses stand in `STUDIO_GIVEN_CHECKERS` of platform-api. What the
 Off by default until the owner turns it on (`set cloud.findings --enabled true`, or `--allow-org <slug>` for some organisations).
 
 - **When**: the list of [security findings](../cloud/security-findings.md) shows somebody a finding that they must not see, takes in wrong ones in
-  great number, or its jobs make the database slow; or an [other scanner](../cloud/other-scanners.md) is asked too often or gets wrong states.
+  great number, or its jobs make the database slow; an [other scanner](../cloud/other-scanners.md) is asked too often or gets wrong states; or [Are we affected?](../cloud/are-we-affected.md)
+  gives wrong answers or reads the repositories too often.
 - **Command and back on**: `set cloud.findings --enabled false`, or `set cloud.findings --deny-org <slug>` for one organisation, then
   `set cloud.findings --enabled true`. It counts at the next flag read (10 seconds).
 - **What people see**: the page Security is not in Cowork, and its addresses answer as if they were not there. Programs get 403 `feature_disabled`.
@@ -3652,6 +3653,8 @@ Off by default until the owner turns it on (`set cloud.findings --enabled true`,
   with its states. A search of the whole repository after it is on again brings the list up to date.
 - **Other scanners and repair in groups**: no scanner is read or written to, and no further pull request of a group begins; those that are open stay. When it
   is on again, each scanner is read within the hour, states that waited are written, and the groups go on.
+- **Are we affected?**: no repository is read and no message goes out. What was read stays, and the repositories are read again within a day after it is on, those with a push sooner. To keep the page and stop only the weaknesses of the
+  open database, start the platform with an empty `ADVISORIES_URL`.
 
 ### cloud.public_code_check
 

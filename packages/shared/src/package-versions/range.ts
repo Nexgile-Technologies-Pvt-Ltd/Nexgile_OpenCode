@@ -111,3 +111,51 @@ export function firstGood(ecosystem: PackageEcosystem, version: string, weakness
   const fixes = [...new Set(weaknesses.flatMap((weak) => fixesOf(ecosystem, weak)))].sort((a, b) => compareVersionsIn(ecosystem, a, b)!)
   return fixes.find((fix) => (compareVersionsIn(ecosystem, fix, version) ?? 0) > 0 && weaknesses.every((weak) => isWeak(ecosystem, fix, weak) === false)) ?? null
 }
+
+/** The stretches of versions that a weakness names, without the single versions of its list. */
+export function weakSpans(ecosystem: PackageEcosystem, weak: WeakVersions): VersionSpan[] {
+  const one = (version: string): VersionSpan => {
+    const bound = { version, isIn: true }
+    return { from: bound, to: bound }
+  }
+  return [
+    ...weak.ranges.flatMap((events) => {
+      const spans: VersionSpan[] = []
+      const at = (events as ReadonlyArray<Record<string, string | undefined>>).flatMap((event) => Object.entries(event).flatMap(([kind, version]) => (version === undefined ? [] : [{ kind, version }])))
+      at.sort((a, b) => (a.version === START ? -1 : b.version === START ? 1 : (compareVersionsIn(ecosystem, a.version, b.version) ?? 0)))
+      for (const { kind, version } of at) {
+        const last = spans.at(-1)
+        if (kind === 'introduced') {
+          if (!last || last.to) spans.push(version === START ? {} : { from: { version, isIn: true } })
+        } else if (last && !last.to && version !== '*') last.to = { version, isIn: kind === 'last_affected' }
+      }
+      return spans
+    }),
+    ...weak.versions.map(one),
+  ]
+}
+
+/** Every version of `a` stands before every one of `b`. False also where that is not known. */
+function isBelow(ecosystem: PackageEcosystem, a: VersionSpan, b: VersionSpan): boolean {
+  const before = (x: readonly string[], y: readonly string[], most: number): boolean => {
+    for (let i = 0; i < most; i++) {
+      const order = Number(x[i] ?? 0) - Number(y[i] ?? 0)
+      if (order !== 0) return order < 0
+    }
+    return false
+  }
+  if (a.to && b.from) {
+    const order = compareVersionsIn(ecosystem, a.to.version, b.from.version)
+    if (order !== null && (order < 0 || (order === 0 && !(a.to.isIn && b.from.isIn)))) return true
+  }
+  if (a.line && b.from && isVersionIn(ecosystem, b.from.version) && before(a.line, numbersOf(b.from.version), a.line.length)) return true
+  if (a.to && b.line && isVersionIn(ecosystem, a.to.version) && before(numbersOf(a.to.version), b.line, b.line.length)) return true
+  return a.line !== undefined && b.line !== undefined && before(a.line, b.line, Math.min(a.line.length, b.line.length))
+}
+
+/**
+ * Whether a version that satisfies what a project asks for (`^2.0.0`) can be one of these. No stretch of `asked`: it asks for any. False only when it is sure:
+ * which version is installed stands nowhere.
+ */
+export const canMeet = (ecosystem: PackageEcosystem, asked: readonly VersionSpan[], spans: readonly VersionSpan[]): boolean =>
+  asked.length === 0 || asked.some((a) => spans.some((b) => !isBelow(ecosystem, a, b) && !isBelow(ecosystem, b, a)))

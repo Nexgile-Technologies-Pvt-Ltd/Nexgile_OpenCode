@@ -266,7 +266,7 @@ import {
   PLACE_CHANGES,
   TRANSITION_CHANGES,
   CLOSING_CHANGES,
-  FINDING_SOURCE_KINDS,
+  FINDING_SOURCE_KINDS, PACKAGE_PLACE_TYPES,
   RETIREMENT_CHANGES,
   PRODUCT_MERGE_CHANGES,
   PARITY_LEVELS,
@@ -5703,6 +5703,25 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ batchId: Uuid, leftOut: Count }),
     description: 'Someone stopped the repair of a group: how many of its pull requests will not begin any more.',
     sample: { batchId: '01a2273d-97a2-7000-9e62-918f72541d24', leftOut: 2 },
+  },
+  // SCN-4: no row holds the name of a package or of a version
+  'security.packages_exported': {
+    targetType: 'organization',
+    details: z.strictObject({ repositories: Count }),
+    description: 'Someone downloaded the lists of packages of repositories as a file in the CycloneDX format, or as a ZIP of them: of how many repositories and versions.',
+    sample: { repositories: 312 },
+  },
+  'security.version_marked': {
+    targetType: 'repository',
+    details: z.strictObject({ placeId: Uuid, type: z.enum(PACKAGE_PLACE_TYPES) }),
+    description: 'Someone marked a version of a repository, whose packages are read from now on like those of the default branch: whether it is a branch, a tag or a commit.',
+    sample: { placeId: '01a2273d-97a2-7000-9e62-918f72541d25', type: 'tag' },
+  },
+  'security.version_unmarked': {
+    targetType: 'repository',
+    details: z.strictObject({ placeId: Uuid, type: z.enum(PACKAGE_PLACE_TYPES) }),
+    description: 'Someone took the mark from a version of a repository: its packages are not read any more, and what was known of them is deleted.',
+    sample: { placeId: '01a2273d-97a2-7000-9e62-918f72541d25', type: 'tag' },
   },
   // AUT-6: no row holds what an alarm or a report says, or the address of a webhook
   'incident.agent_added': {
