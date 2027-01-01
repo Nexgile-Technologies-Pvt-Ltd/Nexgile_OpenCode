@@ -4,7 +4,8 @@ import { PREVIEW_NAME } from '@nexgile/platform-client'
 import { loadConfig, redactedConfig } from '../../../config.ts'
 import { newPreviewName, PREVIEW_NAME_WORDS } from '../names.ts'
 import { doorPage, isPage, PAGES } from '../pages.ts'
-import { parsePreviews, previewNameOf, previewOrigin, siteOf } from '../settings.ts'
+import { parsePreviews, previewNameOf, previewOrigin } from '../settings.ts'
+import { siteOf } from '../site.ts'
 import { visitorId } from '../visitor-token.ts'
 
 const read = (env: Record<string, string>, more: { nexgileEnv?: 'production' | 'development'; publicOrigin?: string } = {}) => {
