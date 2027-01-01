@@ -6,6 +6,7 @@ from nexgile_adk import (
     agent_package,
     all_rows,
     approved,
+    ask_tables,
     business_object,
     connection,
     data,
@@ -390,6 +391,21 @@ words = [
     ),
 ]
 
+ask_company = ask_tables(
+    "ask-company",
+    title="Ask about customers and their invoices",
+    description="Answers one question out of the CRM, the ERP and the support. The freight company is not asked.",
+    connection=crm,
+    about=[invoice],
+    things=[customer],
+    across=[erp, support],
+    limit=200,
+    state="approved",
+    source=source("person", "The head of sales"),
+    owner=SALES,
+    valid_from=SINCE,
+)
+
 package = agent_package(
     "one-customer",
     version="1.0.0",
@@ -402,6 +418,7 @@ package = agent_package(
         plant,
         turnover,
         credit_given,
+        ask_company,
         customer_plant,
         invoice_customer,
         invoice_order_line,

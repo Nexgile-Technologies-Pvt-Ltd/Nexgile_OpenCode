@@ -301,8 +301,13 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
     case 'models': return path.length === 3 && last === 'reserve' ? models(here).filter(({ name }) => name !== path[1]) : null
     case 'reads':
       if (where === 'call.question.*') {
-        const [connection, taken] = [textAt(file, ['connection']), listAt(file, path.slice(0, -1))]
-        return askedAbout(here).filter(({ name }) => !taken.includes(name) && (connection === '' || textAt(here.value('objects', name), ['questions', 'connection']) === connection))
+        const [asked, taken] = [[textAt(file, ['connection']), ...listAt(file, ['call', 'across'])], listAt(file, path.slice(0, -1))]
+        return askedAbout(here).filter(({ name }) => !taken.includes(name) && (asked[0] === '' || asked.includes(textAt(here.value('objects', name), ['questions', 'connection']))))
+      }
+      if (where === 'call.things.*') return things(here, 'things').filter(({ name }) => !listAt(file, path.slice(0, -1)).includes(name))
+      if (where === 'call.across.*') {
+        const taken = [textAt(file, ['connection']), ...listAt(file, path.slice(0, -1))]
+        return [...connections(here, 'sql'), ...connections(here, 'tables')].filter(({ name }) => !taken.includes(name))
       }
       return where === 'object' ? things(here, 'objects') : where === 'connection' ? connections(here) : callName(here, where)
     case 'actions':

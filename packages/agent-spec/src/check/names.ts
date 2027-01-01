@@ -180,7 +180,20 @@ export function checkNames(known: Known, add: Add): void {
   for (const [id, read] of Object.entries(pkg.reads)) {
     const from = filePath('reads', id)
     if (read.object !== undefined) file(from, ['object'], 'objects', read.object)
-    if ('question' in read.call) read.call.question.forEach((object, index) => file(from, ['call', 'question', index], 'objects', object))
+    if ('question' in read.call) {
+      read.call.question.forEach((object, index) => file(from, ['call', 'question', index], 'objects', object))
+      read.call.things?.forEach((thing, index) => file(from, ['call', 'things', index], 'things', thing))
+      read.call.across?.forEach((name, index) => {
+        const kind = inside(from, ['call', 'across', index], 'connections', name)
+        const kinds = kindsFor(read.call)
+        if (kind === null || kinds.includes(kind)) return
+        add({
+          code: 'WRONG_CONNECTION', file: from, path: ['call', 'across', index],
+          message: `A question goes to connections of the kind ${listed(kinds).replace(' and ', ' or ')}, and "${name}" is of the kind "${kind}".`,
+          fix: `Take "${name}" out ${HERE}, or name a connection of such a kind.`,
+        })
+      })
+    }
     call(from, read.connection, read.call)
   }
 

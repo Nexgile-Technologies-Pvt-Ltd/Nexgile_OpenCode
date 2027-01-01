@@ -54,6 +54,20 @@ expect: { state: done }
   })
 })
 
+test('a question over several sources asks all of them, so each one begins with rows or with nothing', () => {
+  const rows = (start: string) => {
+    const files = new Map(example('v1/one-customer'))
+    files.set('tests/of-all.yaml', new TextEncoder().encode(`id: of-all\ntitle: Of all\nagent: nobody\nstart: ${start}\ninput: {}\nexpect: { state: done }\n`))
+    return checkPackage(files).findings.filter(({ code }) => code === 'TEST_ROWS').map(({ path, message, fix }) => `${path.join('.')}: ${message} ${fix}`)
+  }
+  const one = '{ crm: { account: [{ account_no: C-004711 }] }'
+  expect(rows(`${one} }`)).toEqual(['erp', 'support'].map((name) => `start: "start" holds rows for "crm" and none for "${name}", and the read "ask-company" asks both in one question. Write rows for "${name}" in line 4 of tests/of-all.yaml, or "${name}: {}" when nothing is in its tables.`))
+  expect(rows(`${one}, erp: {}, support: { client: [] } }`)).toEqual([])
+  // another source of the package has nothing to do with it
+  expect(rows('{ freight: { depot: [] } }')).toEqual([])
+  expect(rows('{}')).toEqual([])
+})
+
 describe('the rows that have to come back', () => {
   const problems = (answer: unknown): string[] => {
     const read = readPart(SaidInTestSchema, { says: 'How many?', answer })

@@ -2,7 +2,7 @@
 import { type Content, groupOf, idIn, keyOf, type MapText, type MapTexts, partsOf, textOf, withField } from './types.ts'
 import { Draft, type Plan, type Why } from './plan.ts'
 import { compareNumber, hasFields, withoutParts } from './parts.ts'
-import { examplesWith, fieldsOfNumber, fieldsOfSides, sidesOf, type Use, usesOf } from './uses.ts'
+import { examplesWith, fieldsOfNumber, fieldsOfSides, namesInCall, sidesOf, type Use, usesOf } from './uses.ts'
 
 /** The entry without the name of one that goes, or null when it cannot be without it. */
 function withoutName({ text: { kind, content }, field, to }: Use, goes: ReadonlySet<string>): Content | null {
@@ -11,8 +11,10 @@ function withoutName({ text: { kind, content }, field, to }: Use, goes: Readonly
   if (kind === 'read' && field === 'object') return withField(content, 'object', undefined)
   if (kind === 'read') {
     const call = groupOf(content.call)
-    const left = (Array.isArray(call.question) ? call.question : []).filter((id) => !goes.has(`object/${textOf(id)}`))
-    return left.length > 0 ? { ...content, call: { ...call, question: left } } : null
+    const question = namesInCall(content, 'question').filter((id) => !goes.has(`object/${id}`))
+    const things = namesInCall(content, 'things').filter((id) => !goes.has(`thing/${id}`))
+    if (question.length + things.length === 0) return null
+    return { ...content, call: { ...withField(call, 'things', things.length > 0 ? things : undefined), question } }
   }
   if (kind !== 'thing') return null
   const names = partsOf(content).filter(([, part]) => `object/${textOf(part.object)}` === to).map(([name]) => name)

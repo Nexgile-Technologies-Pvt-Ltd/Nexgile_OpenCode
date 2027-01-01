@@ -70,7 +70,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // numbers, times and money
   ...all('agent.budget.money agent.chat.budget.money step.budget.money step.worker.budget.money workflow.budget.money', { as: v.money }),
   ...all('agent.budget.tokens agent.chat.budget.tokens agent.max_answer_tokens step.budget.tokens step.worker.budget.tokens workflow.budget.tokens', { as: v.count('tokens') }),
-  ...all('call.question agent.chat.examples agent.chat.history.model agent.chat.time_zone agent.memory.about agent.memory.propose.kinds agent.memory.propose.model agent.sources.model step.sources.model step.worker.model', PLAIN),
+  ...all('call.across call.question call.things agent.chat.examples agent.chat.history.model agent.chat.time_zone agent.memory.about agent.memory.propose.kinds agent.memory.propose.model agent.sources.model step.sources.model step.worker.model', PLAIN),
   ...all('agent.max_model_calls agent.max_tool_calls step.retry.attempts step.rounds step.votes step.worker.max_model_calls', { as: v.count('times') }),
   ...all('data.maxItems data.minItems', { as: v.count('items') }),
   ...all('data.maxLength data.minLength form_field.max_length', { as: v.count('characters') }),

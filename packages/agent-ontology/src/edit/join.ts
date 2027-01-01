@@ -7,7 +7,7 @@ import type { Content, MapText, MapTexts } from './types.ts'
 import { groupOf, hasField, keyOf, kindOf, leaderOf, nameInThing, partsOf, textOf, withField } from './types.ts'
 import { type Choice, type Choices, Draft, type Plan } from './plan.ts'
 import { compareNumber, hasFields, keyNamesOf, nameForPart, type NumberIs, ruleOf, withoutEmptyLeads, withPart } from './parts.ts'
-import { endOf, fieldsOfNumber, fieldsOfSides, isSameLink, linksOf, linkTo, numberOver, sidesOf, usesOf } from './uses.ts'
+import { endOf, fieldsOfNumber, fieldsOfSides, isSameLink, linksOf, linkTo, namesInCall, numberOver, sidesOf, usesOf } from './uses.ts'
 
 export type NoJoin = 'same_box' | 'not_these' | 'is_part'
 export interface Joined {
@@ -178,6 +178,12 @@ export function join(map: MapTexts, { into, from, thing: wanted, choices = {} }:
 
   for (const { text } of usesOf(map, new Set(gone)).filter(({ text }) => text.kind === 'word')) {
     draft.put({ ...text, content: { ...text.content, stands_for: { thing: thing.id } } })
+    draft.say(text, { becomes: 'follows', choice: 'follows' })
+  }
+  // a lookup that asks for one of them asks for both of them now
+  for (const text of new Set(usesOf(map, new Set(gone)).flatMap(({ text }) => (text.kind === 'read' ? [text] : [])))) {
+    const things = namesInCall(text.content, 'things').map((id) => (gone.includes(`thing/${id}`) ? thing.id : id))
+    draft.put({ ...text, content: { ...text.content, call: { ...groupOf(text.content.call), things: [...new Set(things)] } } })
     draft.say(text, { becomes: 'follows', choice: 'follows' })
   }
   return draft.plan()

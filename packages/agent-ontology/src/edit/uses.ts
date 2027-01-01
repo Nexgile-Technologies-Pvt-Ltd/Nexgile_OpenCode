@@ -8,12 +8,16 @@ import { type Content, groupOf, isGroup, type MapText, type MapTexts, textOf, wi
 
 export interface Use { text: MapText; /** The way to the name, such as `in.erp.object`. */ field: string; to: string }
 
-/** The objects that a question of a lookup goes over. */
-const askedIn = ({ kind, content }: MapText): string[] => { const names = kind === 'read' ? groupOf(content.call).question : undefined; return Array.isArray(names) ? names.map(textOf).filter((id) => id !== '') : [] }
+/** The names in a list of a lookup's call. */
+export const namesInCall = (content: Content, field: 'question' | 'things'): string[] => { const names = groupOf(content.call)[field]; return Array.isArray(names) ? names.map(textOf).filter((id) => id !== '') : [] }
+/** The objects and the things that a question of a lookup goes over. */
+const askedIn = ({ kind, content }: MapText): { field: string; to: string }[] => (kind !== 'read' ? [] : [
+  ...namesInCall(content, 'question').map((id) => ({ field: 'call.question', to: `object/${id}` })), ...namesInCall(content, 'things').map((id) => ({ field: 'call.things', to: `thing/${id}` })),
+])
 
 export function usesIn(text: MapText): Use[] {
   const named = referencesIn(text.kind, text.content).flatMap(([field, to]): Use[] => { const id = fieldOf(text.content as EntryContent, field); return typeof id === 'string' && id !== '' ? [{ text, field, to: `${to}/${id}` }] : [] })
-  return [...named, ...askedIn(text).map((id): Use => ({ text, field: 'call.question', to: `object/${id}` }))]
+  return [...named, ...askedIn(text).map((one): Use => ({ text, ...one }))]
 }
 
 /** Everything that names one of these entries, in the order of the map. */

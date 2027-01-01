@@ -9,7 +9,7 @@ import { change, joinStep, make, newId, rename, takeOutStep } from '../steps.ts'
 import { takeOut } from '../take-out.ts'
 import type { MapText, MapTexts, Step } from '../types.ts'
 import { apply, done, isWork, mapAfter, netOf, NO_WORK, redo, undo, type Work, without } from '../work.ts'
-import { COMPANY, inputsOf, mapOf, packageOf, text } from './made-up.ts'
+import { COMPANY, inputsOf, mapOf, packageOf, text, TWO_THINGS } from './made-up.ts'
 
 const ONLY_OBJECTS: MapTexts = new Map([...COMPANY].filter(([key]) => !key.startsWith('thing/') && !key.startsWith('link/') && !key.startsWith('word/') && key !== 'number/credit-given'))
 const into = (map: MapTexts, one: string, other: string): Joined => { const both = joined(map, { into: one, from: other }); if (typeof both === 'string') throw new Error(both); return both }
@@ -161,6 +161,19 @@ describe('taking out', () => {
     expect(Object.keys(contentIn(after, 'thing/customer')!.in as object)).toEqual(['crm', 'support'])
     expect(lines(plan)).toMatchObject({ 'thing/customer': 'changes, without_it, stays', 'number/credit-given': 'out, no_field, out', 'link/customer-plant': 'out, no_field, out' })
     expect(errors(after)).toEqual([])
+  })
+  test('a lookup over several sources goes on without a thing, goes with the last one, and asks for the one that two things have become', () => {
+    const ask = (id: string, call: object) => text('read', id, { title: id, connection: 'crm', call: { ...call, across: ['erp', 'support'], limit: 10 } })
+    const map = new Map([...TWO_THINGS, ...mapOf(ask('one', { question: [], things: ['client', 'customer'] }), ask('two', { question: ['invoice'], things: ['client'] }), ask('three', { question: [], things: ['client'] }))])
+    const without = takeOut(map, ['thing/client'])
+    expect(lines(without)).toMatchObject({ 'read/one': 'changes, without_it, stays', 'read/two': 'changes, without_it, stays', 'read/three': 'out, needs_it, out' })
+    const after = apply(map, [without])
+    expect([contentIn(after, 'read/one')!.call, contentIn(after, 'read/two')!.call]).toEqual([{ question: [], things: ['customer'], across: ['erp', 'support'], limit: 10 }, { question: ['invoice'], across: ['erp', 'support'], limit: 10 }])
+    const both = into(map, 'thing/customer', 'thing/client')
+    const plan = join(map, { into: 'thing/customer', from: 'thing/client', thing: thing('customer', both.content) })
+    expect(lines(plan)).toMatchObject({ 'read/one': 'follows, follows', 'read/two': 'follows, follows', 'read/three': 'follows, follows' })
+    const joined = apply(map, [plan])
+    for (const id of ['one', 'two', 'three']) expect(contentIn(joined, `read/${id}`)!.call).toMatchObject({ things: ['customer'] })
   })
   test('lookups go on without an object that they only name, and go with the last one that they ask', () => {
     const read = (id: string, call: object, more: object = {}) => text('read', id, { title: id, connection: 'erp', call, ...more })

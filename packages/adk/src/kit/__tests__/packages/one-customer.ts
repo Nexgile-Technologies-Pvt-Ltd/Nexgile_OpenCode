@@ -1,5 +1,5 @@
 /** packages/agent-spec/fixtures/v1/one-customer in TypeScript: a customer that lies in three systems, with the rule for each key, and the words of the company. */
-import { agentPackage, boolean, date, decimal, integer, link, number, object, person, role, text, thing, word } from '@nexgile/adk'
+import { agentPackage, askTables, boolean, date, decimal, integer, link, number, object, person, role, text, thing, word } from '@nexgile/adk'
 
 const SALES = role('sales-head')
 const LIVE = { state: 'approved', owner: SALES, valid: { from: '2027-01-01', until: null } } as const
@@ -139,6 +139,10 @@ export default agentPackage({
     number('credit-given', {
       description: 'The credit limits of all customers that the sales people talk with.', thing: customer, formula: ({ row, sum }) => sum(row.credit_limit), where: ({ row }) => row.key_account.is(true), unit: 'EUR',
       known: { is: '3600000.00' }, ...said('The head of finance'), owner: role('finance-head'),
+    }),
+    askTables('ask-company', {
+      title: 'Ask about customers and their invoices', description: 'Answers one question out of the CRM, the ERP and the support. The freight company is not asked.',
+      connection: 'crm', about: [invoice], things: [customer], across: ['erp', 'support'], limit: 200, ...said('The head of sales'),
     }),
     link('customer-plant', { title: 'gets its goods from', from: { thing: customer, fields: ['delivering_plant'], keyRule: { zeros: 4 } }, to: { thing: plant }, many: 'from', ...WAREHOUSE }),
     link('invoice-customer', {

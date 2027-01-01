@@ -1,6 +1,6 @@
 /** What each entry of a package needs of its sources: which columns, which operation with which fields, which sentence. */
 import { checkNumber } from '@nexgile/agent-spec/meanings'
-import { answerOf, isObjectLink, isObjectNumber, pathFields, sourcesOf, type AgentPackage, type DataSchema, type Source } from '@nexgile/agent-spec/schema'
+import { answerOf, isObjectLink, isObjectNumber, objectsAsked, pathFields, sourcesOf, type AgentPackage, type DataSchema, type Source } from '@nexgile/agent-spec/schema'
 import { partId } from '@nexgile/agent-spec/tables'
 import { elementsIn, fieldOfName, readTemplate, referenceOf, type TemplateElement } from '@nexgile/agent-spec/xml'
 import { routeOf } from '../from-openapi/operations.ts'
@@ -107,7 +107,7 @@ export function needsOf(pkg: AgentPackage): EntryNeeds[] {
   return found
 }
 
-type Pkg = Pick<AgentPackage, 'objects' | 'reads' | 'connections'>
+type Pkg = Pick<AgentPackage, 'objects' | 'reads' | 'connections' | 'things'>
 
 class Needs {
   readonly all: Need[] = []
@@ -171,7 +171,7 @@ class Needs {
         })
         this.table(connection, { table: call.table, isRead: true, columns: [...taken, ...others.map((name) => ({ name }))] })
       } else if ('query' in call && !('method' in call)) this.database(connection).query = { output }
-      else if ('question' in call) for (const id of call.question) this.ofAsked(connection, this.pkg.objects[id])
+      else if ('question' in call) for (const { id, connection: source } of objectsAsked({ connection, call }, this.pkg)) this.ofAsked(source, this.pkg.objects[id])
       return
     }
     if ('method' in call && this.isKind(connection, 'http')) {

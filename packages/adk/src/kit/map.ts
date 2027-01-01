@@ -23,7 +23,7 @@ export const MAP_FIELDS = {
   known: ['from', 'to', 'where', 'is'],
   example: ['question', 'also', 'query', ...ENTRY_FIELDS],
   read: ['object', 'connection', 'call', 'use', 'needsAll', 'input', 'output', ...ENTRY_FIELDS],
-  askTables: ['connection', 'about', 'givenTables', 'limit', 'person', 'behind', ...ENTRY_FIELDS],
+  askTables: ['connection', 'about', 'things', 'across', 'givenTables', 'limit', 'person', 'behind', ...ENTRY_FIELDS],
   rule: ['input', 'output', 'expressions', 'table', 'decidedBy', 'version', ...ENTRY_FIELDS],
   table: ['fits', 'order', 'rows', 'otherwise', 'variants'],
   row: ['id', 'when', 'then', 'note'],
@@ -55,7 +55,7 @@ export const MAP_FIELDS = {
   tableCall: ['table', 'columns', 'where', 'person', 'order', 'limit', 'wholeTable', 'behind'],
   condition: ['column', 'is', 'value'],
   queryCall: ['query', 'person', 'limit', 'behind'],
-  questionCall: ['question', 'givenTables', 'person', 'limit', 'behind'],
+  questionCall: ['question', 'things', 'across', 'givenTables', 'person', 'limit', 'behind'],
   searchCall: ['search', 'by', 'where', 'age', 'limit', 'finds', 'since', 'until', 'country', 'language'],
   documentCondition: ['field', 'is', 'value', 'case', 'today', 'orEmpty'],
   searchAge: ['counts', 'halfAfterDays', 'neverBelow', 'day', 'field'],
@@ -548,6 +548,10 @@ interface QueryCall {
 interface QuestionCall {
   /** The business objects that a question can be about. Each of them says in "questions" which rows a role sees. `[]` beside `givenTables`. */
   question: readonly Ref<ObjectEntry>[]
+  /** Beside `across`: the things of several sources that a question can be about. Of each one the parts come along that lie in the connections of this read. */
+  things?: readonly Ref<ThingEntry>[]
+  /** The other connections that one question may ask, by their names. Without it a question goes to one database. */
+  across?: readonly string[]
   /** The CSV, Excel and JSON files that somebody adds to a conversation can be asked too, by that person alone. Only with a connection of the kind "tables". */
   givenTables?: true
   /** The database has rules about rows of its own, and they hold beside those of the business map. */
@@ -864,7 +868,12 @@ function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'actio
 function questionOf(call: QuestionCall, compiler: Compiler, place = 'call.question'): Record<string, unknown> {
   only(call, 'A call with "question"', MAP_FIELDS.questionCall)
   if (!Array.isArray(call.question)) throw new DescriptionError(`"${place}" is a list of business objects, such as [order, customer].`)
-  return said({ question: (call.question as Ref<ObjectEntry>[]).map((object, index) => compiler.use(object, `${place}[${index}]`, 'objects').id), given_tables: call.givenTables, person: call.person, limit: call.limit, behind: call.behind })
+  if (call.things !== undefined && !Array.isArray(call.things)) throw new DescriptionError('"things" is a list of things that lie in several sources, such as [customer].')
+  return said({
+    question: (call.question as Ref<ObjectEntry>[]).map((object, index) => compiler.use(object, `${place}[${index}]`, 'objects').id),
+    things: call.things?.map((thing, index) => compiler.use(thing, `${place === 'about' ? '' : 'call.'}things[${index}]`, 'things').id), across: call.across && [...call.across],
+    given_tables: call.givenTables, person: call.person, limit: call.limit, behind: call.behind,
+  })
 }
 
 // --- Reads --------------------------------------------------------------------------------------------------------------------------------
@@ -924,7 +933,7 @@ const QUERY = { query: text({ minLength: 1, maxLength: 10_000 }) }
 const ANSWER = { columns: list({ title: 'text', kind: 'text', unit: optional('text'), number: optional('text'), how: optional('text') }), rows: list(list(text({ nullable: true }))), more: optional('boolean'), facts: optional(list('text')) } as const
 
 export interface AskTablesSpec extends EntryFields, Omit<QuestionCall, 'question'> {
-  /** A name of the connections of the package. All the tables are in this one database. */
+  /** A name of the connections of the package. All the tables are in this one database, unless `across` names others. */
   connection: string
   /** The business objects that a question can be about. Each of them says in "questions" which columns agents may use, and which rows a role sees. */
   about: readonly Ref<ObjectEntry>[]
@@ -945,8 +954,8 @@ export function askTables(id: string, spec: AskTablesSpec): ReadEntry<typeof QUE
   return makeEntry('reads', id, { input: QUERY, output: ANSWER }, (compiler) => {
     needs(spec, 'connection', 'about', 'limit')
     only(spec, 'A question about tables', MAP_FIELDS.askTables)
-    const { connection, about, givenTables, limit, person, behind, ...entry } = spec
-    return { ...headOf(id, entry), connection, call: questionOf({ question: about, givenTables, person, limit, behind } as QuestionCall, compiler, 'about'), input: objectOf(QUERY), output: dataOf(ANSWER), ...fieldsOf(entry) }
+    const { connection, about, things, across, givenTables, limit, person, behind, ...entry } = spec
+    return { ...headOf(id, entry), connection, call: questionOf({ question: about, things, across, givenTables, person, limit, behind } as QuestionCall, compiler, 'about'), input: objectOf(QUERY), output: dataOf(ANSWER), ...fieldsOf(entry) }
   })
 }
 

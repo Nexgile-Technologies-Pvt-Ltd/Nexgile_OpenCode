@@ -28,7 +28,8 @@ export interface Asks {
 
 export function asksOf({ call }: Pick<Read, 'call'>, pkg: Pick<AgentPackage, 'objects' | 'links' | 'numbers' | 'examples'>, entryOf: (kind: 'object' | 'link' | 'number', id: string) => Entry): Asks | null {
   if (!('question' in call)) return null
-  const { question: ids, limit, person, behind, given_tables: isGiven = false, ...others } = call
+  // `things` and `across` belong to a question over several sources, and no source hears of them
+  const { question: ids, limit, person, behind, given_tables: isGiven = false, things: _things, across: _across, ...others } = call
   const only = <T>(all: Readonly<Record<string, T>>, fits: (one: T) => boolean): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([, one]) => fits(one)))
   const map: MapEntries = {
     objects: Object.fromEntries(ids.flatMap((id) => (Object.hasOwn(pkg.objects, id) ? [[id, pkg.objects[id]!] as const] : []))),

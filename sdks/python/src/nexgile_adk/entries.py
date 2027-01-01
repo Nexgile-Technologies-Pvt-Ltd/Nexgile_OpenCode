@@ -421,6 +421,8 @@ def ask_tables(
     description: str | None = None,
     connection: Connection | str,
     about: Sequence[BusinessObject | str],
+    things: Sequence[Thing | str] | None = None,
+    across: Sequence[Connection | str] | None = None,
     given_tables: Literal[True] | None = None,
     limit: int,
     person: Literal["row_rules"] | None = None,
@@ -446,10 +448,19 @@ def ask_tables(
     SQL of the database. Each object of ``about`` says in ``questions`` which rows a role sees, and at its columns what agents may do with them.
     ``limit`` is the most lines of an answer. With ``given_tables`` and a connection of the kind ``tables``, the CSV and Excel files that somebody
     adds to a conversation can be asked too, by that person alone: ``about`` may then be ``[]``.
+
+    With ``across`` one question may ask several sources: these connections beside ``connection``. ``things`` are those of
+    ``nexgile_adk.things`` that it can be about, and of each one the parts come along that lie in these connections.
     """
     used = Used()
     asked: Json = written(
-        question=[used.id(one) for one in about], given_tables=given_tables, person=person, limit=limit, behind=maybe_duration(behind)
+        question=[used.id(one) for one in about],
+        across=None if across is None else [used.id(one) for one in across],
+        things=None if things is None else [used.id(one) for one in things],
+        given_tables=given_tables,
+        person=person,
+        limit=limit,
+        behind=maybe_duration(behind),
     )
     value = {
         **head_of(id, "questions about tables", title, description),

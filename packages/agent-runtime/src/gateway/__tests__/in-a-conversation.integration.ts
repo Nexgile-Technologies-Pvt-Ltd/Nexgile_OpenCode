@@ -29,6 +29,7 @@ const FILES: Record<string, () => Promise<unknown>> = {
   'person-access': () => import('./person-access.integration.ts'),
   pinned: () => import('./pinned.integration.ts'),
   'rows-read': () => import('./rows-read.integration.ts'),
+  'several-sources': () => import('./several-sources.integration.ts'),
   shared: () => import('./shared.integration.ts'),
   'sign-ins': () => import('./sign-ins.integration.ts'),
   steps: () => import('./steps.integration.ts'),

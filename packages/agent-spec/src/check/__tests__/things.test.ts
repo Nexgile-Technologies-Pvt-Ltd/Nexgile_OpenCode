@@ -3,6 +3,8 @@ import { describe, expect, test } from 'bun:test'
 import { MAP_EXAMPLES, filesWith, swap, type Change } from '../examples/index.ts'
 import { checkPackage, CODES, type CheckCode } from '../index.ts'
 import { good } from './helpers.ts'
+import { readPackage } from '../../files/index.ts'
+import { connectionsOfRead, objectsAsked } from '../../schema/index.ts'
 
 const CUSTOMER = 'ontology/things/customer.yaml'
 const ERP = 'kunnr, zeros: none'
@@ -132,3 +134,50 @@ test('no broken file makes the checks fail', () => {
   }
   expect(tries).toBeGreaterThan(150)
 }, 60_000)
+
+describe('a question over several sources', () => {
+  const ASK = 'ontology/reads/ask-company.yaml'
+  const asks = (connection: string, { question = ['invoice'], things, across }: { question?: string[]; things?: string[]; across?: string[] }): [Change, ...Change[]] => [
+    swap(ASK, 'connection: crm', `connection: ${connection}`),
+    swap(ASK, '  question: [invoice]\n  things: [customer]\n  across: [erp, support]\n', `  question: [${question.join(', ')}]\n${things ? `  things: [${things.join(', ')}]\n` : ''}${across ? `  across: [${across.join(', ')}]\n` : ''}`),
+  ]
+  const says = (...of: Parameters<typeof asks>) => found(...asks(...of)).map(({ code, path, severity }) => `${severity} ${code} ${path.join('.')}`)
+
+  test('reaches the objects that it names, and the parts of its things that lie in its sources', () => {
+    const files = readPackage(good('one-customer'))
+    if (!files.ok) throw new Error('the example is broken')
+    const pkg = files.package.model
+    const call = { question: ['invoice'], things: ['customer'], across: ['erp', 'support'], limit: 10 }
+    const all = [{ id: 'invoice', connection: 'erp' }, { id: 'account', connection: 'crm' }, { id: 'kna1', connection: 'erp' }, { id: 'client', connection: 'support' }]
+    expect(objectsAsked({ connection: 'crm', call }, pkg)).toEqual(all)
+    expect(objectsAsked({ connection: 'crm', call: { ...call, across: ['erp'] } }, pkg)).toEqual(all.slice(0, 3))
+    // each of them once, also when somebody names a part beside its thing. What is not there, and a table in a source that is not asked, is said by the check
+    expect(objectsAsked({ connection: 'crm', call: { ...call, question: ['account', 'invoice', 'parcel', 'nothing'], things: ['customer', 'plant', 'nobody'] } }, pkg).map(({ id }) => id)).toEqual(['account', 'invoice', 'kna1', 'client', 'plant'])
+    expect(objectsAsked({ connection: 'erp', call: { question: ['invoice', 'kna1'], limit: 10 } }, pkg)).toEqual([{ id: 'invoice', connection: 'erp' }, { id: 'kna1', connection: 'erp' }])
+    expect(connectionsOfRead({ connection: 'crm', call })).toEqual(['crm', 'erp', 'support'])
+  })
+  test('may leave a source of a thing out, as long as the one that leads is asked', () => {
+    expect(says('crm', { things: ['customer'], across: ['erp'] })).toEqual([])
+    expect(says('erp', { things: ['customer'], across: ['crm'] })).toEqual([])
+    expect(says('erp', { question: [], things: ['customer'], across: ['crm'] })).toEqual([])
+    expect(says('erp', { things: ['customer'], across: ['support'] })).toEqual(['error LEADING_PART_NOT_ASKED call.things.0'])
+  })
+  test('goes from one thing to the next by the links of the map, and a source without a way there is named', () => {
+    expect(says('crm', { question: ['invoice', 'parcel'], things: ['customer', 'plant'], across: ['erp', 'freight'] })).toEqual([])
+    expect(says('crm', { question: ['invoice', 'parcel'], things: ['customer'], across: ['erp', 'freight'] })).toEqual(['warning SOURCE_NOT_LINKED call.across.1'])
+    // the map has no thing of the CRM in it at all
+    expect(says('crm', { question: ['parcel'], things: ['plant'], across: ['erp', 'freight'] })).toEqual(['warning SOURCE_NOT_NEEDED connection'])
+  })
+  test('needs a source of a kind that can be asked, and each one once', () => {
+    const kind = swap('connections.yaml', '  support:\n    kind: sql', '  support:\n    kind: http')
+    expect(found(kind).filter(({ file }) => file === ASK).map(({ code, path }) => [code, path.join('.')])).toEqual([['WRONG_CONNECTION', 'call.across.1']])
+    expect(says('crm', { things: ['customer'], across: ['erp', 'erp'] })).toEqual(['error wrong_value call.across.1'])
+    expect(says('crm', { things: ['customer'], across: ['erp', 'crm'] })).toEqual(['error wrong_value call.across.1'])
+    expect(says('crm', { things: ['customer'] })).toEqual(['error wrong_value call.things'])
+  })
+  test('works with the rights of the person where one of the sources does', () => {
+    const rules = swap(ASK, '  limit: 200', '  person: row_rules\n  limit: 200')
+    expect(found(rules).map(({ code, path }) => [code, path.join('.')])).toEqual([['wrong_value', 'call.person']])
+    expect(found(rules, swap('connections.yaml', 'title: The ERP\n    access: itself', 'title: The ERP\n    access: person'))).toEqual([])
+  })
+})
