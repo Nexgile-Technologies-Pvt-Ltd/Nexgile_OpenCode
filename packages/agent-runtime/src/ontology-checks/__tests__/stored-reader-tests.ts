@@ -3,19 +3,21 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
-import { storedReader, type DatabaseReader, type StoredEngine } from '@nexgile/agent-ontology/from-sql'
+import { type AppEngine, storedReader, type DatabaseReader, type StoredEngine } from '@nexgile/agent-ontology/from-sql'
 import { QUESTION_SQL } from '@nexgile/agent-ontology/questions'
 import { openDatabase } from '../../connectors/sql/index.ts'
 import type { OpenedDatabase } from '../../sql-reader/index.ts'
 import type { MeaningsServer } from './meanings-tests.ts'
 
-const TYPES: Record<StoredEngine, { text: string; long: string; whole: string }> = {
+/** The systems that are no database are in stored-reader-apps.test.ts. */
+type Engine = Exclude<StoredEngine, AppEngine>
+const TYPES: Record<Engine, { text: string; long: string; whole: string }> = {
   postgresql: { text: 'varchar(40)', long: 'text', whole: 'bigint' }, sqlserver: { text: 'nvarchar(40)', long: 'nvarchar(max)', whole: 'bigint' }, snowflake: { text: 'varchar(40)', long: 'varchar', whole: 'number(18, 0)' },
   databricks: { text: 'varchar(40)', long: 'string', whole: 'bigint' }, bigquery: { text: 'string(40)', long: 'string', whole: 'int64' }, redshift: { text: 'varchar(160)', long: 'varchar(65535)', whole: 'bigint' },
 }
 const CUSTOMERS = 300
 
-export function storedReaderTests(engine: StoredEngine, start: () => Promise<MeaningsServer>): void {
+export function storedReaderTests(engine: Engine, start: () => Promise<MeaningsServer>): void {
   const q = QUESTION_SQL[engine].quoted
   const types = TYPES[engine]
   describe(`a reader that knows the tables of ${engine} already`, () => {

@@ -5,10 +5,12 @@
  * none of that. So what there is comes from the description, and each question about values is one statement that only reads.
  */
 import { PART_SQL } from '../across/sql.ts'
+import { duckdb } from '../questions/duckdb.ts'
+import { appsWhyOf } from './apps.ts'
 import { bigquerySql } from './bigquery.ts'
 import type { SqlConnection, WhyOf } from './connection.ts'
 import { databricksSql } from './databricks.ts'
-import { type DatabaseReader, type NotRead, tableIndex, tableKey, type TableDescription, type TableName } from './describe.ts'
+import { type AppEngine, type DatabaseEngine, type DatabaseReader, type NotRead, tableIndex, tableKey, type TableDescription, type TableName } from './describe.ts'
 import { plainReader, type PlainSql } from './plain.ts'
 import { differentTexts, quoted as quotedInPostgres, whyOf as whyOfPostgres } from './postgres.ts'
 import { redshiftSql } from './redshift.ts'
@@ -63,8 +65,31 @@ const sqlserver: PlainSql = {
   whyOf: whyOfSqlServer,
 }
 
+/** DuckDB works it out for the systems that are no database. A question that would need too many calls is refused before it is asked, and is one without an answer. */
+const ofApp = (engine: AppEngine): PlainSql => ({
+  quoted: duckdb.quoted,
+  place: duckdb.place,
+  part: PART_SQL[engine],
+  limited: duckdb.limited,
+  value: (name, { kind, maxLength }) => (kind === 'text' && maxLength === undefined ? `left(${name}, ${LONG})` : name),
+  asText: (value) => `cast(${value} as varchar)`,
+  exact: (value) => `cast(${value} as varchar)`,
+  hasValue: duckdb.hasValue,
+  equal: (target, _sort, value) => `${target} = ${value}`,
+  telling: (text) => `(length(${text}) > 3 and regexp_matches(${text}, '[0-9]') and regexp_matches(${text}, '[A-Za-z]') or ${text} like '%_@_%')`,
+  length: (text) => `length(${text})`,
+  dayOf: (value) => `cast(cast(${value} as date) as varchar)`,
+  dayAfterTomorrow: (place) => `(cast(${place} as date) + 2)`,
+  fromNothing: '',
+  joins: true,
+  areDifferentOrders: () => false,
+  whyOf: (error) => { const why = appsWhyOf(error); return why === 'too_much' ? 'too_slow' : why },
+})
+
 /** The systems that are asked through a connection of Cowork. */
-const STORED_SQL = { postgresql: postgres, sqlserver, snowflake: snowflakeSql, bigquery: bigquerySql, databricks: databricksSql, redshift: redshiftSql } as const
+const STORED_SQL = {
+  postgresql: postgres, sqlserver, snowflake: snowflakeSql, bigquery: bigquerySql, databricks: databricksSql, redshift: redshiftSql, salesforce: ofApp('salesforce'), sap: ofApp('sap'), servicenow: ofApp('servicenow'), dynamics: ofApp('dynamics'),
+} as const satisfies Partial<Record<DatabaseEngine, PlainSql>>
 export type StoredEngine = keyof typeof STORED_SQL
 
 export interface StoredDatabase {
