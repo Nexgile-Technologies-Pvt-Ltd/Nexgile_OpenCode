@@ -26,7 +26,7 @@ const FILES: Record<string, TableFile> = {
     columns: DATA_ORG_COLUMNS.data_connections,
     page: (tx, after, limit) => tx.named('privacy.export_t_data_connections')<Row>`
       select t.id, t.org_id, t.name, t.about, t.system, t.way, t.settings, t.account, t.secret_set_at, t.relay_system_id, t.seen, t.hidden, t.trusted_views, t.row_rules, t.max_seconds, t.max_rows, t.max_bytes::float8 as max_bytes,
-        t.person_day_bytes::float8 as person_day_bytes, t.asks_without_estimate, t.usd_per_terabyte::float8 as usd_per_terabyte, t.usd_per_hour::float8 as usd_per_hour, t.audience, t.is_paused, t.proof, t.proven_at, t.catalogue_at,
+        t.person_day_bytes::float8 as person_day_bytes, t.asks_without_estimate, t.max_calls, t.day_calls, t.reading_confirmed_by, t.reading_confirmed_at, t.usd_per_terabyte::float8 as usd_per_terabyte, t.usd_per_hour::float8 as usd_per_hour, t.audience, t.is_paused, t.proof, t.proven_at, t.catalogue_at,
         t.catalogue_is_cut, t.version, t.created_by, t.created_at, t.updated_at
       from data_connections t where t.org_id = ${tx.orgId} and (${at(after)}::uuid is null or t.id > ${at(after)}::uuid) order by t.id limit ${limit}`,
   },

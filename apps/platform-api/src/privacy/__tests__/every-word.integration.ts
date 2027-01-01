@@ -166,6 +166,9 @@ afterAll(async () => {
   if (tmp) rmSync(tmp, { recursive: true, force: true })
 })
 
+/** What the queries of the table files gave: the columns by the table. */
+const columnsRead = new Map<string, Set<string>>()
+
 /** The zip that `userId` gets of the organisation, made by the job itself: each file by its name. `before` runs before each read, by its name. */
 async function zipOf(userId: string, stored = new Map<string, Stored>(), before?: (read: string) => Promise<void>, kind: 'org' | 'personal' = 'org'): Promise<Record<string, string>> {
   const id = Bun.randomUUIDv7()
@@ -175,7 +178,10 @@ async function zipOf(userId: string, stored = new Map<string, Stored>(), before?
   let zip: Uint8Array | null = null
   const withOrg: typeof t.db.withOrg = async (orgId, fn, opts) => {
     await before?.(opts?.name ?? '')
-    return t.db.withOrg(orgId, fn, opts)
+    const given = await t.db.withOrg(orgId, fn, opts)
+    const table = /^privacy\.export_t_(\w+)$/.exec(opts?.name ?? '')?.[1]
+    if (table && Array.isArray(given) && given.length > 0) columnsRead.set(table, new Set(Object.keys(given[0] as Row)))
+    return given
   }
   const deps = {
     db: Object.assign(Object.create(t.db) as typeof t.db, { withOrg }),
@@ -319,16 +325,13 @@ function storedIn(stored: Map<string, Stored>, files: Record<string, string>): R
   return Object.fromEntries(Object.entries(by).map(([table, [found, all]]) => [table, `${found}/${all}`]))
 }
 
-/** What a Runtime keeps back is not told, and the one that is made here keeps everything back. */
-const KEPT_BACK = ['studio_limit_shares.used', 'studio_limit_shares.wants']
-
-/** The columns of the table files that are empty in each row although the database requires a value: `<table>.<column>`. */
-function emptyInFiles(files: Record<string, string>): string[] {
+/** The columns of the table files that their queries do not read, so that the file says of each row that it has none: `<table>.<column>`. */
+function notRead(files: Record<string, string>): string[] {
   return Object.entries(files).flatMap(([name, text]) => {
-    const table = tables.get(/^tables\/(\w+)\.jsonl$/.exec(name)?.[1] ?? '')
-    const rows = table ? text.split('\n').filter(Boolean).map((line) => JSON.parse(line) as Row) : []
-    const required = new Set(table?.columns.filter((c) => c.required).map((c) => c.name))
-    return rows.length === 0 ? [] : Object.keys(rows[0]!).filter((c) => required.has(c) && rows.every((row) => row[c] === null)).map((c) => `${table!.name}.${c}`)
+    const table = /^tables\/(\w+)\.jsonl$/.exec(name)?.[1]
+    if (!table || text === '') return []
+    const read = columnsRead.get(table)
+    return Object.keys(JSON.parse(text.slice(0, text.indexOf('\n'))) as Row).filter((c) => !read?.has(c)).map((c) => `${table}.${c}`)
   })
 }
 
@@ -375,8 +378,9 @@ describe('an organisation with something in every table', () => {
     const by = count(filler, wordsIn(files))
     const missing = [...by].filter(([name, n]) => { const [table, column] = name.split('.') as [string, string]; return n.found === 0 && TABLE_FILES[table]?.columns.includes(column) })
     expect(missing.map(([name]) => name)).toEqual([])
-    // a switch or a number is no word: where the database always has one, an empty one in the file means that its query does not read it
-    expect(emptyInFiles(files)).toEqual(KEPT_BACK)
+    // a switch, a number and a time are no words
+    expect(columnsRead.size).toBeGreaterThan(200)
+    expect(notRead(files)).toEqual([])
     // the stored files too, but for what people gave to their own chats, and versions that wait for a decision about personal data or were refused for it
     const states = tables.get('knowledge_versions')!.columns.find((c) => c.name === 'personal_data')!.values!
     const closed = [...stored.values()].filter((one) => one.table === 'spec_agent_chat_attachments' || (one.table === 'knowledge_versions' && ['held', 'hide', 'refused'].includes(states[Math.floor(one.variant / 2) % states.length]!)))
