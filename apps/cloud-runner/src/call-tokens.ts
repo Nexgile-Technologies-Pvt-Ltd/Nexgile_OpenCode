@@ -18,6 +18,8 @@ export interface CallTokenOptions<Claims> {
   runnerId: string
   typ: string
   claims: z.ZodType<Claims>
+  /** What the token's header says besides: it is signed like the claims, and a runner of an older image does not refuse the token for it. */
+  header?: (header: Readonly<Record<string, unknown>>) => Partial<Claims>
   maxLifetimeSeconds: number
   now?: () => number
 }
@@ -36,15 +38,13 @@ export function callTokenVerifier<Claims extends { ws: string; rid: string; iat:
       known.delete(digest)
       return null
     }
-    let kind: string | undefined
+    let header: ReturnType<typeof decodeProtectedHeader>
     try {
-      const header = decodeProtectedHeader(token)
-      if (header.alg !== 'EdDSA') return null
-      kind = header.typ
+      header = decodeProtectedHeader(token)
     } catch {
       return null
     }
-    if (kind !== options.typ) return null
+    if (header.alg !== 'EdDSA' || header.typ !== options.typ) return null
     const check = async (keys: Awaited<ReturnType<JwksCache['keySet']>>): Promise<JWTPayload | 'no_key' | null> => {
       if (!keys) return null
       try {
@@ -68,7 +68,7 @@ export function callTokenVerifier<Claims extends { ws: string; rid: string; iat:
     if (!payload || payload === 'no_key') return null
     const parsed = options.claims.safeParse(payload)
     if (!parsed.success) return null
-    const claims = parsed.data
+    const claims = { ...parsed.data, ...options.header?.(header) }
     if (claims.ws.toLowerCase() !== options.workspaceId || claims.rid.toLowerCase() !== options.runnerId) return null
     if (claims.exp - claims.iat > options.maxLifetimeSeconds || claims.iat > seconds + CLOCK_TOLERANCE_SECONDS) return null
     known.set(digest, claims)

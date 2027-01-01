@@ -95,7 +95,7 @@ import { leaveOutOfSearches, SEARCH_IGNORE_FILE } from './search-ignore.ts'
 import { readRunnerSecrets, RunnerSecretError, scrubSecretEnv } from './secrets.ts'
 import { createShutdown, installSignalHandlers } from './shutdown.ts'
 import { MachineLoadReader } from './machine-load.ts'
-import { RunnerTunnels, TUNNELS_FEATURE, tunnelTokenVerifier } from './tunnels/index.ts'
+import { RunnerTunnels, tunnelAsker, TUNNELS_FEATURE, tunnelTokenVerifier } from './tunnels/index.ts'
 import { VolumeHold } from './volume-hold.ts'
 import { BUILD_WORKSPACE_KIND, buildHost, environmentOf, leaveForCopy, volumeFrom } from './environment/start.ts'
 import { buildToolEnv, seedUvCache, TOOL_ENV_UNSET, toolBinBase } from './tool-env.ts'
@@ -1412,6 +1412,8 @@ if (sandboxForced) {
         return only && more.length === 0 && existsSync(only.path) ? only.path : cfg.workspaceRoot
       },
       isOn: tunnelsAreOn,
+      processes: () => (wrapper.argv ? limits.nproc : undefined),
+      ...(platformApi && session && { stillMay: tunnelAsker(createPlatformApi({ baseUrl: platformApi.baseUrl, retries: 1, timeoutMs: 10_000, backoffMs: 250 * cfg.timeScale, logs: 'failures' }), session.token) }),
       ...(personGit ? { personGit } : {}),
       ...(ownSecrets ? { ownSecrets } : {}),
       ports: { attempt: (port, order) => portRouter.attempt(port, order) },

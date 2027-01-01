@@ -93,7 +93,7 @@ describe.skipIf(!isThere)('a person with SSH', () => {
     launcher = createSandboxLauncher({ paths, env: { dropped: new Set(), workspaceSecrets: () => ({ SHOP_KEY: 'it\'s "one" $HOME\nand two' }) }, limitRun: () => [] })
     shells = new PersonShells({
       launch: launcher.launch, ...paths, node: '/usr/local/bin/node', env: () => ({ PATH: process.env.PATH, LANG: 'C.UTF-8' }), startFolder: () => project, isOn: () => true,
-      ports: { attempt: async () => ({ result: 'no_listener' }) }, timeScale: 1 / 60,
+      ports: { attempt: async () => ({ result: 'no_listener' }) }, timeScale: 1 / 60, processes: () => 1_000,
     })
     const path = await server(EDDIE, () => publicKey('own'))
     writeFileSync(join(computer, 'relay.mjs'), `import net from 'node:net'
@@ -125,6 +125,11 @@ s.on('error', () => process.exit(1)); s.on('end', () => setTimeout(() => process
     const { user } = (await import('../shells.ts')).usersFile(readFileSync('/etc/passwd', 'utf8'), paths.homeDir)
     expect(ran).toEqual({ code: 7, err: 'wrong\n', out: `${project}\n${user}\nit's "one" $HOME\nand two\nthe shop\n` })
     expect(await ssh('cat', [], { input: 'a\0b\nc' })).toEqual({ code: 0, out: 'a\0b\nc', err: '' })
+  }, 60_000)
+
+  it('has a part of the processes that the workspace\'s commands may have', async () => {
+    // the hard limit, too: only root, as whom the image's tests run, could give itself more
+    expect(await ssh('ulimit -Su; ulimit -Hu')).toEqual({ code: 0, out: '744\n744\n', err: '' })
   }, 60_000)
 
   it('has a terminal with a prompt that names the workspace, and a history of its own', async () => {

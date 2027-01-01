@@ -3,7 +3,8 @@
  * comes with one.
  *
  * - **A ticket** says who asked, with which sign-in, and for what. It is signed and kept nowhere. By itself it opens nothing: `may` asks everything again when a line
- *   is opened with it, and every few seconds as long as the line is open.
+ *   is opened with it, and every few seconds as long as the line is open. What somebody left running there goes on without a line: `still` asks the same of them,
+ *   each time the workspace's runner wants to know.
  * - **What is asked:** the operator's switch, the rule of the organisation, that the sign-in still holds and its person is there, the organisation's own sign-in, the
  *   networks that it lets people in from, and the same two rights that a terminal needs: to change files and to use the terminal of this workspace.
  * - **One entry of the audit log** for each SSH connection and for each port that somebody forwards, written when the ticket is given.
@@ -12,6 +13,7 @@ import { createLocalJWKSet, jwtVerify } from 'jose'
 import { z } from 'zod'
 import type { Db, OrgTx } from '@nexgile/db'
 import { mayUseEditor, type OpenTunnelResponse, publicKeyOf, TUNNEL_LIMITS, TunnelKey, TunnelPort, type TunnelRules, type TunnelRulesResponse, type TunnelTarget, tunnelHost } from '@nexgile/platform-client'
+import { type TunnelSignIn, TunnelSignInBy } from '@nexgile/platform-client/internal'
 import type { TunnelNo } from '@nexgile/platform-client/tunnel-line'
 import { AuthzRefusal, hasToSignInThere } from '../../authz/authorize.ts'
 import { memberAllows } from '../../authz/policy.ts'
@@ -34,7 +36,7 @@ const Ticket = z.object({
   sub: z.uuid(),
   org: z.uuid(),
   ws: z.uuid(),
-  by: z.union([z.strictObject({ grant: z.uuid(), family: z.uuid() }), z.strictObject({ token: z.uuid() })]),
+  by: TunnelSignInBy,
   to: z.discriminatedUnion('kind', [z.strictObject({ kind: z.literal('ssh'), key: TunnelKey, isOwn: z.boolean() }), z.strictObject({ kind: z.literal('port'), port: TunnelPort })]),
   jti: z.uuid(),
 })
@@ -69,6 +71,8 @@ export interface Allowed {
   host: string
   name: string
 }
+
+export type MayNot = Extract<TunnelNo, 'off' | 'not_allowed' | 'outside' | 'workspace_gone'>
 
 /** A service token never does more than its own role, whatever the person who made it may do. */
 export const looksOnly = (principal: Principal): boolean => {
@@ -116,7 +120,11 @@ export class TunnelService {
     const ws = await getWorkspace(tx, workspaceId)
     if (!ws || ws.state === 'deleted') throw new ApiError('not_found')
     const place = await placeFor(tx, workspaceId, userId)
-    if (mayUseEditor(place) && !looksOnly(principal)) return ws
+    if (mayUseEditor(place) && !looksOnly(principal)) {
+      // It comes and goes with the work of its thread, and is counted there. What people want is in the workspace, too
+      if (ws.threadOf) throw new ApiError('conflict', 'This is the machine of a thread. It is not reached with SSH, and its ports are not: its workspace is.', { details: { reason: 'thread_machine' } })
+      return ws
+    }
     const target = { workspace_id: workspaceId }
     if (place === null) throw new AuthzRefusal('workspace.connect', 'resource', 'forbidden', { target, message: 'You were not added to this workspace.' })
     throw new AuthzRefusal('workspace.connect', 'workspace_viewer', 'forbidden', { target, message: 'Only somebody who may change files and use the terminal in this workspace can reach it from their own computer.' })
@@ -141,15 +149,26 @@ export class TunnelService {
   }
 
   /** Whether whoever comes with this ticket may be there now. */
-  async may({ sub: userId, org: orgId, ws: workspaceId, by, to }: Pick<Ticket, 'sub' | 'org' | 'ws' | 'by' | 'to'>, from: CameFrom): Promise<Allowed | { no: Extract<TunnelNo, 'off' | 'not_allowed' | 'outside' | 'workspace_gone'> }> {
+  may({ sub: user, org, ws, by, to }: Pick<Ticket, 'sub' | 'org' | 'ws' | 'by' | 'to'>, from: CameFrom): Promise<Allowed | { no: MayNot }> {
+    return this.holds(org, ws, { user, by, isOwn: to.kind === 'ssh' && to.isOwn }, (principal) => this.deps.isOutside(comesFrom(principal, from), org))
+  }
+
+  /** Whether those who came with these may still be there, while only what they left running is. From where they came is not asked: nobody is connected. */
+  async still(orgId: string, workspaceId: string, signIns: TunnelSignIn[]): Promise<boolean[]> {
+    const may: boolean[] = []
+    for (const signIn of signIns) may.push(!('no' in await this.holds(orgId, workspaceId, signIn)))
+    return may
+  }
+
+  private async holds(orgId: string, workspaceId: string, { user: userId, by, isOwn }: TunnelSignIn, isOutside?: (principal: Principal) => boolean): Promise<Allowed | { no: MayNot }> {
     const { config, db, now } = this.deps
     if (!this.isOn(orgId)) return { no: 'off' }
     const principal = await whoIsIt(db, orgId, userId, by, new Date(now()))
     if (!principal) return { no: 'not_allowed' }
-    if (this.deps.isOutside(comesFrom(principal, from), orgId)) return { no: 'outside' }
+    if (isOutside?.(principal)) return { no: 'outside' }
     return db.withOrg(orgId, async (tx) => {
       const rules = await readRules(tx)
-      if (!rules.isOn || (to.kind === 'ssh' && to.isOwn && !rules.ownKeys)) return { no: 'off' as const }
+      if (!rules.isOn || (isOwn && !rules.ownKeys)) return { no: 'off' as const }
       const [org] = await tx.named('tunnels.org')<{ isSuspended: boolean }>`select suspended_at is not null as "isSuspended" from organizations where id = ${tx.orgId}`
       if (!org || org.isSuspended || (await hasToSignInThere(tx, principal, { ssoEnforcementOff: config.sso.enforcementOff }))) return { no: 'not_allowed' as const }
       const place = await placeFor(tx, workspaceId, userId)
@@ -158,6 +177,7 @@ export class TunnelService {
         return { no: !ws || ws.state === 'deleted' || ws.state === 'deleting' ? 'workspace_gone' as const : 'not_allowed' as const }
       }
       const ws = (await getWorkspace(tx, workspaceId))!
+      if (ws.threadOf) return { no: 'not_allowed' as const }
       const isService = principal.kind === 'api_token' && principal.tokenKind === 'service'
       return { holder: isService ? principal.tokenId : userId, person: isService ? null : userId, host: tunnelHost(ws.name), name: ws.name }
     }, { name: 'tunnels.may' })

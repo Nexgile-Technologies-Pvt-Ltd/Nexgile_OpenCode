@@ -5,17 +5,22 @@
  * - **Who may ask:** only platform-api, with a token (`tunnel-calls.ts`) that names this workspace, this runner, who comes, and either one port or the one public key that
  *   may sign in. It is good for one connection, and so is a person's ticket for SSH behind it. Whether they may is decided there, again every few seconds.
  * - **What is reached:** the person's own sandbox and, for a port, the sandboxes of the workspace's other programs (`shells.ts`). Never an address.
- * - **When the platform closes a line because the person may not be there any more** (`TUNNEL_CALL_NOT_ALLOWED`), what they left running ends with their last line.
+ * - **When the platform closes a line because the person may not be there any more** (`TUNNEL_CALL_NOT_ALLOWED`), what they left running ends with their last line. While
+ *   they have none, the runner asks the platform about them (`shells.ts`).
  */
 import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { TUNNEL_LIMITS } from '@nexgile/platform-client'
-import { TUNNEL_CALL_MAX_LIFETIME_SECONDS, TUNNEL_CALL_NOT_ALLOWED, TUNNEL_CALL_PATH, TUNNEL_CALL_TOKEN_HEADER, TUNNEL_CALL_TOKEN_TYP, TunnelCallClaims } from '@nexgile/platform-client/internal'
+import {
+  readTunnelSignIn, RUNNER_TUNNELS_ROUTE, RunnerTunnelsResponse, TUNNEL_CALL_MAX_LIFETIME_SECONDS, TUNNEL_CALL_NOT_ALLOWED, TUNNEL_CALL_PATH, TUNNEL_CALL_TOKEN_HEADER, TUNNEL_CALL_TOKEN_TYP, TunnelCallClaims,
+  type RunnerTunnelsRequest, type TunnelSignIn,
+} from '@nexgile/platform-client/internal'
 import { type ToProgram, TUNNEL_CLOSED_WITH_NO, TUNNEL_LINE, type TunnelNo } from '@nexgile/platform-client/tunnel-line'
 import { TunnelPipe } from '@nexgile/server-core/tunnels/pipe'
 import { callTokenVerifier, type CallTokenOptions } from '../call-tokens.ts'
 import { logEvent } from '../log.ts'
+import type { PlatformApi } from '../platform-api.ts'
 import type { PersonShells } from './shells.ts'
 
 /** OPS-16's switch. */
@@ -27,10 +32,22 @@ const SAY_WAKING_MS = 2_000
 /** A token or a ticket that was used is remembered for longer than it is good. */
 const USED_MS = (TUNNEL_LIMITS.sshSeconds + TUNNEL_CALL_MAX_LIFETIME_SECONDS + 120) * 1_000
 
-export type TunnelTokenVerifier = (token: string) => Promise<TunnelCallClaims | null>
+/** Without `signIn` the platform is older than the question about it. */
+export type TunnelCall = TunnelCallClaims & { signIn?: TunnelSignIn }
+export type TunnelTokenVerifier = (token: string) => Promise<TunnelCall | null>
 
-export const tunnelTokenVerifier = (options: Omit<CallTokenOptions<TunnelCallClaims>, 'typ' | 'claims' | 'maxLifetimeSeconds'>): TunnelTokenVerifier =>
-  callTokenVerifier({ ...options, typ: TUNNEL_CALL_TOKEN_TYP, claims: TunnelCallClaims, maxLifetimeSeconds: TUNNEL_CALL_MAX_LIFETIME_SECONDS })
+export const tunnelTokenVerifier = (options: Omit<CallTokenOptions<TunnelCall>, 'typ' | 'claims' | 'header' | 'maxLifetimeSeconds'>): TunnelTokenVerifier =>
+  callTokenVerifier<TunnelCall>({
+    ...options, typ: TUNNEL_CALL_TOKEN_TYP, claims: TunnelCallClaims, maxLifetimeSeconds: TUNNEL_CALL_MAX_LIFETIME_SECONDS,
+    header: (header) => {
+      const signIn = readTunnelSignIn(header)
+      return signIn ? { signIn } : {}
+    },
+  })
+
+/** Asks the platform whether those who came with these sign-ins may still be there. */
+export const tunnelAsker = (api: PlatformApi, token: () => string) => async (signIns: TunnelSignIn[]): Promise<boolean[]> =>
+  (await api.call({ method: 'POST', route: RUNNER_TUNNELS_ROUTE, token: token(), body: { signIns } satisfies RunnerTunnelsRequest, schema: RunnerTunnelsResponse })).may
 
 export interface RunnerTunnelsOptions {
   /** Null (a runner without a platform): every line is refused. */
@@ -102,7 +119,7 @@ export class RunnerTunnels {
     ws.on('message', (data, isBinary) => hear(isBinary ? data as Buffer : String(data)))
     const claims = await this.o.verify?.(token) ?? null
     if (!claims || !this.tokens.take(claims.jti)) return refuse(ws, 'failed')
-    const { to, sub: holder, person, host } = claims
+    const { to, sub: holder, person, host, signIn } = claims
     const about = { person: holder, kind: to.kind, ...(to.kind === 'port' && { port: to.port }), connection: claims.ticket }
     const no = (why: TunnelNo) => {
       logEvent('ssh.connection', { ...about, result: why, ms: Math.round(performance.now() - began) }, 'warn')
@@ -126,7 +143,7 @@ export class RunnerTunnels {
     if (!isOpen()) return
     const shells = this.o.shells()
     if (!shells) return no('failed')
-    const visitor = { holder, person: person ?? null, host }
+    const visitor = { holder, person: person ?? null, host, ...(signIn && { signIn }) }
     const entered = await (to.kind === 'ssh' ? shells.ssh(visitor, to.key) : shells.port(visitor, to.port))
     if ('no' in entered) return no(entered.no)
     const { stream, line, hostKey, user, what } = entered

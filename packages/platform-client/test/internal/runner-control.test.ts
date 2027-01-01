@@ -236,6 +236,7 @@ describe('the routes', () => {
       'runner.data': 'POST /internal/v1/runner/data',
       'runner.dataAsk': 'POST /internal/v1/runner/data/ask',
       'runner.dataNote': 'POST /internal/v1/runner/data/note',
+      'runner.tunnels': 'POST /internal/v1/runner/tunnels',
       'runner.runFilms.begin': 'POST /internal/v1/runner/run-films',
       'runner.runFilms.picture': 'PUT /internal/v1/runner/run-films/:filmId/pictures/:place',
       'runner.runFilms.part': 'PUT /internal/v1/runner/run-films/:filmId/parts/:partNumber',

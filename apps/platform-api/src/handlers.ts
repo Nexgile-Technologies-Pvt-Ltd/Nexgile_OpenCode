@@ -51,7 +51,7 @@ import { talkHandlers } from './cowork/talk/handlers.ts'
 import { sharedChatHandlers } from './cowork/shares/handlers.ts'
 import { chatMoveHandlers } from './modules/chat-moves/index.ts'
 import { computerHandlers } from './modules/computers/index.ts'
-import { tunnelHandlers } from './modules/tunnels/index.ts'
+import { tunnelHandlers, tunnelRunnerHandlers } from './modules/tunnels/index.ts'
 import { publicationHandlers } from './modules/publications/index.ts'
 import { fileTransferHandlers } from './modules/file-transfers/handlers.ts'
 import { sourceSignInHandlers } from './modules/source-sign-ins/handlers.ts'
@@ -368,6 +368,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...hostedCodeHandlers(deps),
     ...computerHandlers(deps),
     ...tunnelHandlers(deps),
+    ...tunnelRunnerHandlers(deps),
     ...dataHandlers(deps),
     ...sourceHandlers(deps),
     ...companyMapHandlers(deps),

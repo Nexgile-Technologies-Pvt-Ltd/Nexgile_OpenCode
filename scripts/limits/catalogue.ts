@@ -1100,6 +1100,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['runner.data', 'WIS-4'],
   ['runner.dataAsk', 'WIS-4'],
   ['runner.dataNote', 'WIS-5'],
+  ['runner.tunnels', 'CLI-4'],
   ['usage.containers', 'MCH-5'],
   ['usage.*', 'PLT-11'],
   ['plan.*', 'PLT-11'],

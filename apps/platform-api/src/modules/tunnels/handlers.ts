@@ -1,11 +1,12 @@
 /** The routes of SSH into a workspace (CLI-4, docs/cloud/ssh.md). What happens is in `service.ts`, and the lines themselves are in `line.ts`. */
-import type { TUNNEL_ROUTES } from '@nexgile/platform-client'
+import type { ROUTES, TUNNEL_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
+import { runnerPrincipal, runnerRoute } from '../runners/control-handlers.ts'
 import type { Asker } from './service.ts'
 
 type Routes = typeof TUNNEL_ROUTES
@@ -46,3 +47,15 @@ export function tunnelHandlers({ tunnels: { service } }: Pick<AppDeps, 'tunnels'
     'tunnels.saveRules': { authz: admin, rateLimit: WRITES, audit: { none: OWN_AUDIT }, handle: (ctx, { body }) => service.saveRules(orgScope(ctx).tx, whoAsks(ctx), body) },
   }
 }
+
+/** The workspace's runner asks whether those who left a program running there may still be there. */
+export const tunnelRunnerHandlers = ({ tunnels: { service } }: Pick<AppDeps, 'tunnels'>): { 'runner.tunnels': HandlerDef<(typeof ROUTES)['runner.tunnels']> } => ({
+  'runner.tunnels': {
+    authz: runnerRoute, rateLimit: { key: 'runner', limit: 60, windowSeconds: 60 }, audit: { none: 'reads only: whether somebody may still be there' },
+    async handle(ctx, { body: { signIns } }) {
+      ctx.responseHeaders.set('Cache-Control', 'no-store')
+      const { orgId, workspaceId } = runnerPrincipal(ctx)
+      return { may: await service.still(orgId, workspaceId, signIns) }
+    },
+  },
+})

@@ -9,7 +9,9 @@
  * Every three seconds (`LOOK_MS`) it is asked whether whoever is there may still be there: a right that is taken away ends the line within five.
  */
 import type { ServerWebSocket } from 'bun'
-import { TUNNEL_CALL_MAX_LIFETIME_SECONDS, TUNNEL_CALL_NOT_ALLOWED, TUNNEL_CALL_PATH, TUNNEL_CALL_TOKEN_HEADER, TUNNEL_CALL_TOKEN_TYP, type TunnelCallClaims } from '@nexgile/platform-client/internal'
+import {
+  TUNNEL_CALL_MAX_LIFETIME_SECONDS, TUNNEL_CALL_NOT_ALLOWED, TUNNEL_CALL_PATH, TUNNEL_CALL_SIGN_IN_HEADER, TUNNEL_CALL_TOKEN_HEADER, TUNNEL_CALL_TOKEN_TYP, type TunnelCallClaims, type TunnelSignIn,
+} from '@nexgile/platform-client/internal'
 import { writeAddress } from '@nexgile/platform-client'
 import {
   LineSays, readTunnelText, ToProgram, TUNNEL_CLOSED_WITH_NO, TUNNEL_LINE, TUNNEL_LINE_PATH, TUNNEL_LINE_VERSION, TunnelHello, type TunnelNo,
@@ -246,7 +248,8 @@ export class TunnelLines {
       iss: this.o.config.publicOrigin, aud: `nexgile-runner:${ticket.ws}`, sub: holder, org: ticket.org, ws: ticket.ws, rid: running.runnerInstanceId, scope: 'tunnel', ...(person !== null && { person }), host,
       to: ticket.to.kind === 'ssh' ? { kind: 'ssh', key: ticket.to.key } : { kind: 'port', port: ticket.to.port, ...(look && { look }) }, ticket: ticket.jti, jti: Bun.randomUUIDv7(), iat, exp: iat + TUNNEL_CALL_MAX_LIFETIME_SECONDS,
     }
-    const token = await this.o.keys.signing.sign(claims, { typ: TUNNEL_CALL_TOKEN_TYP, maxLifetimeSeconds: TUNNEL_CALL_MAX_LIFETIME_SECONDS })
+    const signIn: TunnelSignIn = { user: ticket.sub, by: ticket.by, isOwn: ticket.to.kind === 'ssh' && ticket.to.isOwn }
+    const token = await this.o.keys.signing.sign(claims, { typ: TUNNEL_CALL_TOKEN_TYP, maxLifetimeSeconds: TUNNEL_CALL_MAX_LIFETIME_SECONDS, header: { [TUNNEL_CALL_SIGN_IN_HEADER]: signIn } })
     if (door.stage !== 'comes_in') return 'lost'
     const runner = new WebSocket(`${base.replace(/^http/, 'ws')}${TUNNEL_CALL_PATH}`, { headers: { [TUNNEL_CALL_TOKEN_HEADER]: token }, ...this.connectOptions(base) } as never)
     runner.binaryType = 'nodebuffer'

@@ -9,7 +9,10 @@
  * - **Ports:** first what listens in the person's own sandbox, where the workspace's databases and containers are too, then the port router (`dev-server-ports.ts`),
  *   which knows the sandboxes of all the others. Neither of them ever connects to an address, so the runner's own ports are out of reach.
  * - **When it ends:** when nobody was connected for `IDLE_MS` and nothing runs any more, or for `LONGEST_MS` in any case; at once when the platform says that the
- *   person may not be there any more, when it is switched off, and with the runner.
+ *   person may not be there any more, when it is switched off, and with the runner. What goes on without a connection has nobody whom the platform could cut off: so
+ *   the platform is asked at each look whether one of the sign-ins that the person came with still holds (`stillMay`), and without one it ends.
+ * - **Too many processes:** the workspace's commands share one limit. A person's shells get a part of it, so that the others can work whatever runs in there. When it is
+ *   used up and nobody is connected, the sandbox ends: not even its person would get a shell there to stop what uses it.
  *
  * Logs carry the person's id, results, counts and times; never a command, a path or a key.
  */
@@ -20,7 +23,7 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import type { Duplex } from 'node:stream'
 import { TUNNEL_LIMITS } from '@nexgile/platform-client'
-import { SSH_DOOR_PORT } from '@nexgile/platform-client/internal'
+import { SSH_DOOR_PORT, TUNNEL_PEOPLE, TUNNEL_SIGN_INS, type TunnelSignIn } from '@nexgile/platform-client/internal'
 import type { TunnelNo, TunnelWhat } from '@nexgile/platform-client/tunnel-line'
 import { connectThroughInbound, type InboundSocket, type PortRouterWithOutcome } from '@nexgile/server-core/dev-servers/port-router'
 import type { CommandLauncher } from '@nexgile/shared/sandbox/command-launcher'
@@ -36,8 +39,12 @@ export const DOOR_SCRIPT = join(import.meta.dir, 'door.mjs')
 export const IDLE_MS = 30 * 60_000
 /** A job that somebody left in tmux goes on for so long without them. */
 export const LONGEST_MS = 12 * 60 * 60_000
-/** People of one workspace who have shells at once. */
-export const MOST_PEOPLE = 16
+/** Of the processes that the workspace's commands may have together, so many stay for the others. */
+const PROCESSES_OF_OTHERS = 256
+/** What a person's shells may have of `all`. */
+export const processesOf = (all: number): number => Math.max(Math.ceil(all / 2), all - PROCESSES_OF_OTHERS)
+/** From here on a person's shells count as full: a new one would not get far. */
+const isFull = (processes: number, most: number): boolean => processes >= most * 0.9
 const START_LIMIT_MS = 20_000
 const STOP_LIMIT_MS = 5_000
 const ANSWER_MS = 10_000
@@ -56,6 +63,8 @@ export interface Visitor {
   person: string | null
   /** The workspace's name in a form for a host. */
   host: string
+  /** With what they signed in. Left out by an older platform: then nobody can be asked about it. */
+  signIn?: TunnelSignIn
 }
 
 export interface PersonShellsOptions {
@@ -73,6 +82,10 @@ export interface PersonShellsOptions {
   /** Where a shell starts. */
   startFolder?: () => string
   isOn: () => boolean
+  /** Whether those who came with these may still be there, in this order. It throws when the platform cannot be asked. */
+  stillMay?: (signIns: TunnelSignIn[]) => Promise<boolean[]>
+  /** How many processes the workspace's commands may have together; none: there is no limit. */
+  processes?: () => number | undefined
   personGit?: { shellOpened(sessionId: string, personId: string | null): Promise<void> }
   /** The secrets that are one person's own (CTL-8): their shells find them, and those of a service token nobody's. */
   ownSecrets?: Pick<OwnSecrets, 'isOn' | 'shellOpens' | 'shellClosed'>
@@ -99,6 +112,8 @@ class Shells {
   run: Run | null = null
   hostKey: string | null = null
   readonly lines = new Map<ShellLine, (why: GoneWhy) => void>()
+  /** With what its person came since this start. */
+  readonly signIns = new Map<string, TunnelSignIn>()
   /** Programs that run without a connection. */
   others = 0
   typedAt = 0
@@ -268,11 +283,12 @@ export class PersonShells {
     let shells = this.people.get(visitor.holder)
     if (!shells) this.people.set(visitor.holder, shells = new Shells(visitor.holder, visitor))
     if (shells.lines.size >= TUNNEL_LIMITS.perPerson) return { no: 'too_many' }
-    const line = this.lineOf(shells)
+    const line = this.lineOf(shells, visitor)
     try {
       const problem = await this.running(shells, visitor)
       if (problem === 'too_many') return line.over(), { no: 'too_many' }
       if (problem || !shells.run) throw problem ?? new Error('It ended at once.')
+      this.remember(shells, visitor)
       const entered = await connect(shells, line)
       if ('no' in entered) line.over()
       else this.used(shells)
@@ -290,7 +306,7 @@ export class PersonShells {
     const isEmpty = shells.lines.size <= 1 && shells.others === 0
     if (shells.run && isEmpty && (shells.run.variables !== this.variables() || shells.visitor.host !== visitor.host)) await this.stop(shells, 'changed')
     if (!shells.run) {
-      if ([...this.people.values()].filter(({ run }) => run !== null).length >= MOST_PEOPLE) return 'too_many'
+      if ([...this.people.values()].filter(({ run }) => run !== null).length >= TUNNEL_PEOPLE) return 'too_many'
       shells.visitor = visitor
       const run: Run = { child: null, key: randomBytes(24).toString('base64url'), socket: null, startedAt: this.now(), variables: this.variables(), settled: Promise.resolve(null) }
       shells.run = run
@@ -311,7 +327,16 @@ export class PersonShells {
 
   private variables = (): string => createHash('sha256').update(JSON.stringify(Object.entries(this.o.variables?.() ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)))).digest('base64')
 
-  private lineOf(shells: Shells): ShellLine {
+  /** The newest last; of more than `TUNNEL_SIGN_INS` the oldest is forgotten. */
+  private remember({ signIns }: Shells, { signIn }: Visitor): void {
+    if (!signIn) return
+    const key = JSON.stringify(signIn)
+    signIns.delete(key)
+    signIns.set(key, signIn)
+    if (signIns.size > TUNNEL_SIGN_INS) signIns.delete(signIns.keys().next().value!)
+  }
+
+  private lineOf(shells: Shells, { signIn }: Visitor): ShellLine {
     let gone: GoneWhy | null = null
     let listener: (why: GoneWhy) => void = () => undefined
     const line: ShellLine = {
@@ -322,8 +347,12 @@ export class PersonShells {
       over: (mayNot = false) => {
         if (!shells.lines.delete(line)) return
         shells.seenAt = this.now()
-        // What they left running does not go on in their name
-        if (mayNot && shells.lines.size === 0) void this.stop(shells, 'not_allowed')
+        if (!mayNot) return
+        // What they left running does not go on in their name, unless they came in another way, too, which still holds
+        if (signIn) shells.signIns.delete(JSON.stringify(signIn))
+        if (shells.lines.size > 0) return
+        if (shells.signIns.size === 0) void this.stop(shells, 'not_allowed')
+        else void this.askStill([shells])
       },
       onGone: (then) => {
         listener = then
@@ -363,8 +392,12 @@ export class PersonShells {
     const sandbox = sandboxOf(shells.holder)
     await this.o.personGit?.shellOpened(sandbox, person)
     if (person !== null) await this.o.ownSecrets?.shellOpens(sandbox, sandbox, person)
+    const door = [this.o.node, this.o.door ?? DOOR_SCRIPT]
+    const most = this.most()
+    // In the sandbox, whose user namespace counts its own processes alone: outside of it the limit is the one of all commands
+    const [command, ...args] = most === undefined ? door : ['/bin/bash', '-c', 'ulimit -u "$0" && exec "$@"', String(most), ...door]
     const plan = await this.o.launch({
-      command: this.o.node, args: [this.o.door ?? DOOR_SCRIPT], cwd: workspaceRoot, purpose: 'terminal', interactive: true, sessionId: sandbox,
+      command: command!, args, cwd: workspaceRoot, purpose: 'terminal', interactive: true, sessionId: sandbox,
       env: { ...terminalEnv(this.o.env(), { homeDir, sessionId: sandbox, hasOwnSecrets: person !== null && this.o.ownSecrets?.isOn === true }), HISTFILE: join(own, 'bash_history'), NEXGILE_SSH_HOST: host },
       writable: [join(configDir, 'worktrees'), own],
       mounts: [...mounts, ...Object.keys(files).flatMap((name) => (existsSync(join('/etc', name)) ? [{ source: join(system, name), target: join('/etc', name), isReadOnly: true }] : []))],
@@ -433,6 +466,7 @@ export class PersonShells {
       for (const gone of lines) gone(why)
     }
     shells.run = null
+    shells.signIns.clear()
     shells.others = 0
     shells.ending = this.endOf(run).then(() => {
       run.socket = null
@@ -452,14 +486,42 @@ export class PersonShells {
     clearTimeout(timer)
   }
 
+  private most(): number | undefined {
+    const all = this.o.processes?.()
+    return all === undefined ? undefined : processesOf(all)
+  }
+
+  /** Nobody is connected there. Without one sign-in that still holds, what runs there ends. */
+  private async askStill(people: Shells[]): Promise<void> {
+    const asked = people.flatMap((shells) => [...shells.signIns].map(([key, signIn]) => ({ shells, key, signIn })))
+    if (!this.o.stillMay || asked.length === 0) return
+    let may: boolean[]
+    try {
+      may = await this.o.stillMay(asked.map(({ signIn }) => signIn))
+    } catch {
+      // The platform is away, or older than this question: at the next look
+      return
+    }
+    for (const [i, { shells, key }] of asked.entries()) if (may[i] === false) shells.signIns.delete(key)
+    for (const shells of people) if (shells.run && shells.lines.size === 0 && shells.signIns.size === 0) void this.stop(shells, 'not_allowed')
+  }
+
   private lookAround(): void {
     const now = this.now()
+    const most = this.most()
+    const left: Shells[] = []
     for (const shells of this.people.values()) {
       if (shells.up >= PERSON_UP_BYTES || shells.down >= PERSON_DOWN_BYTES) this.used(shells)
       Object.assign(shells, { up: 0, down: 0 })
       if (!shells.run?.socket || shells.lines.size > 0) continue
+      if (most !== undefined && isFull(shells.others, most)) {
+        void this.stop(shells, 'too_many_processes')
+        continue
+      }
+      if (shells.signIns.size > 0) left.push(shells)
       const isSilentFor = now - Math.max(shells.seenAt, shells.run.startedAt)
       if (isSilentFor > (shells.others > 0 ? LONGEST_MS : IDLE_MS) * this.scale) void this.stop(shells, 'idle')
     }
+    void this.askStill(left)
   }
 }

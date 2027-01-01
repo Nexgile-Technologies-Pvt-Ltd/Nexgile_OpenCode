@@ -12,6 +12,7 @@ import { expectNoSidewaysScroll } from './studio/support/studio.ts'
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
+import { inContainer } from './support/door.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
 import { grant } from './support/sources.ts'
@@ -121,20 +122,36 @@ test.describe('with a workspace', () => {
       expect([config.code, config.out]).toEqual([0, expect.stringContaining('.nexgile')])
       const ssh = (...words: string[]) => computer.other('ssh', ['-F', join(computer.home, '.ssh', 'nexgile', 'config'), ...words])
 
+      // A workspace that was there before Nexgile Cloud switched the feature on hears of it with its next heartbeat
+      let waits = 0
+      await expect.poll(async () => { waits++; return await ssh(host, 'true').code }, { timeout: 90_000 }).toBe(0)
+
       // By the name that the page gave, and the file that the link opens is there
       const file = decodeURIComponent(link.slice(link.indexOf(host) + host.length).replace(/:\d+:\d+$/, ''))
       const first = ssh(host, `grep -c voucher '${file}' && whoami && git -C "$(dirname '${file}')" rev-parse --is-inside-work-tree`)
       expect([await first.code, first.out.trim().split('\n').slice(1)], first.said).toEqual([0, ['nexgile', 'true']])
 
+      // What is left running goes on without a connection, and ends within half a minute once its person may not be there any more
+      const rule = (isOn: boolean) => asOwner(org, (client) => client.call('tunnels.saveRules', { params: { orgId: org.id }, body: { isOn, ownKeys: false } }))
+      const beats = () => Number(inContainer(workspace.id, 'cat /data/workspace/left.txt 2>/dev/null | wc -l'))
+      expect(await ssh(host, `tmux new -d 'while sleep 0.5; do echo beat >> /data/workspace/left.txt; done'`).code).toBe(0)
+      const begun = beats()
+      await expect.poll(beats, { timeout: 15_000 }).toBeGreaterThan(begun + 4)
+      await rule(false)
+      let last = -1
+      await expect.poll(() => { const now = beats(), isOver = now === last; last = now; return isOver }, { timeout: 50_000, intervals: [3_000] }).toBe(true)
+      await rule(true)
+
       // A program in the workspace, on this computer
       const serves = ssh(host, `node -e "require('http').createServer((q,s)=>s.end('from the workspace')).listen(8123,'127.0.0.1',()=>console.log('ready'))"`)
       await expect.poll(() => serves.out, { timeout: 60_000 }).toContain('ready')
-      const forward = computer.start(['cloud', 'forward', '18123:8123', '--json'])
-      await expect.poll(() => forward.out, { timeout: 60_000 }).toContain('"open"')
+      // By its id: the person may have workspaces in other organisations of this database
+      const forward = computer.start(['cloud', 'forward', workspace.id, '18123:8123', '--json'])
+      await expect.poll(() => forward.out + forward.said, { timeout: 60_000 }).toContain('"open"')
       await expect.poll(async () => await (await fetch('http://127.0.0.1:18123/')).text(), { timeout: 20_000 }).toBe('from the workspace')
 
       // An administrator switches it off: both end, and the workspace goes on
-      await asOwner(org, (client) => client.call('tunnels.saveRules', { params: { orgId: org.id }, body: { isOn: false, ownKeys: false } }))
+      await rule(false)
       const since = Date.now()
       expect(await serves.code).not.toBe(0)
       expect(await forward.code).toBe(1)
@@ -145,7 +162,11 @@ test.describe('with a workspace', () => {
 
       // Who it was, and what, is in the audit log
       const opened = await asOwner(org, (client) => client.call('audit.list', { params: { orgId: org.id }, query: { action: 'workspace.tunnel_opened' } }))
-      expect(opened.items.map(({ details }) => `${String(details.kind)} ${String(details.port)}`).sort()).toEqual(['port 8123', 'ssh null', 'ssh null'])
+      const entries = opened.items.map(({ details }) => `${String(details.kind)} ${String(details.port)}`).sort()
+      expect([entries[0], new Set(entries.slice(1))]).toEqual(['port 8123', new Set(['ssh null'])])
+      // the three that worked and the first that did, and of the tries before it those that came as far as the workspace
+      expect(entries.length - 1).toBeGreaterThanOrEqual(4)
+      expect(entries.length - 1).toBeLessThanOrEqual(3 + waits)
     } finally {
       await session.close()
       await computer.close()

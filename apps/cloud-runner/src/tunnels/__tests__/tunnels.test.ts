@@ -7,12 +7,13 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import net from 'node:net'
 import type { Duplex } from 'node:stream'
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose'
-import { PREVIEW_CALL_TOKEN_TYP, TUNNEL_CALL_NOT_ALLOWED, TUNNEL_CALL_PATH, TUNNEL_CALL_TOKEN_HEADER, TUNNEL_CALL_TOKEN_TYP } from '@nexgile/platform-client/internal'
+import { PREVIEW_CALL_TOKEN_TYP, TUNNEL_CALL_NOT_ALLOWED, TUNNEL_CALL_PATH, TUNNEL_CALL_SIGN_IN_HEADER, TUNNEL_CALL_TOKEN_HEADER, TUNNEL_CALL_TOKEN_TYP } from '@nexgile/platform-client/internal'
 import { TUNNEL_CLOSED_WITH_NO, TUNNEL_LINE } from '@nexgile/platform-client/tunnel-line'
 import { WsRpcServer } from '@nexgile/server-core/transport'
 import type { JwksCache } from '../../jwks.ts'
 import { clearSecretValues, setLogWriters } from '../../log.ts'
-import { RunnerTunnels, tunnelTokenVerifier, type RunnerTunnelsOptions } from '../index.ts'
+import { createPlatformApi } from '../../platform-api.ts'
+import { RunnerTunnels, tunnelAsker, tunnelTokenVerifier, type RunnerTunnelsOptions } from '../index.ts'
 import type { Entered, GoneWhy, PersonShells, ShellLine, Visitor } from '../shells.ts'
 
 const [ORG, WS, RUNNER, EDDIE] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()]
@@ -39,11 +40,11 @@ beforeAll(async () => {
 afterAll(() => { restoreLog(); clearSecretValues(); echo.close() })
 afterEach(() => { for (const end of close.splice(0)) end(); lines = [] })
 
-interface Change { claims?: Record<string, unknown>; typ?: string; key?: CryptoKey; seconds?: number; issued?: number }
-function token({ claims, typ, key, seconds = 60, issued = 0 }: Change = {}): Promise<string> {
+interface Change { claims?: Record<string, unknown>; typ?: string; key?: CryptoKey; seconds?: number; issued?: number; signIn?: unknown }
+function token({ claims, typ, key, seconds = 60, issued = 0, signIn }: Change = {}): Promise<string> {
   const at = Math.floor(Date.now() / 1000) + issued
   const all = { iss: ISSUER, aud: `nexgile-runner:${WS}`, sub: EDDIE, person: EDDIE, org: ORG, ws: WS, rid: RUNNER, scope: 'tunnel', host: 'shop-demo', to: { kind: 'port', port: 5432 }, ticket: randomUUID(), jti: randomUUID(), iat: at, exp: at + seconds, ...claims }
-  return new SignJWT(all).setProtectedHeader({ alg: 'EdDSA', typ: typ ?? TUNNEL_CALL_TOKEN_TYP, kid: 'one' }).sign(key ?? keys.privateKey)
+  return new SignJWT(all).setProtectedHeader({ alg: 'EdDSA', typ: typ ?? TUNNEL_CALL_TOKEN_TYP, kid: 'one', ...(signIn !== undefined && { [TUNNEL_CALL_SIGN_IN_HEADER]: signIn }) }).sign(key ?? keys.privateKey)
 }
 
 const connect = async (): Promise<net.Socket> => {
@@ -120,6 +121,29 @@ describe('a line to this workspace', () => {
     expect(said).toEqual([{ t: 'open', hostKey: KEY, user: 'nexgile' }])
     // a service token: nobody's name
     expect(seen.visitors).toEqual([[{ holder: EDDIE, person: null, host: 'shop-demo' }, KEY]])
+  })
+
+  it('knows from the token with which sign-in somebody came, and opens also without one that it can read', async () => {
+    const { url, seen } = await start()
+    const signIn = { user: EDDIE, by: { grant: randomUUID(), family: randomUUID() }, isOwn: true }
+    for (const said of [signIn, { ...signIn, by: { token: randomUUID() } }, 'somebody', { user: EDDIE }]) expect((await opened(url, { signIn: said })).said[0]).toMatchObject({ t: 'open' })
+    expect(seen.visitors.map(([visitor]) => visitor.signIn)).toEqual([signIn, { ...signIn, by: { token: expect.any(String) } }, undefined, undefined])
+  })
+
+  it('can be asked about again at the platform, which may be away or older', async () => {
+    let status = 200
+    const heard: unknown[] = []
+    const platform = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: async (request) => {
+      heard.push([request.method, new URL(request.url).pathname, request.headers.get('authorization'), await request.json()])
+      return Response.json(status === 200 ? { may: [true, false] } : { error: { code: 'not_found', message: 'no' } }, { status })
+    } })
+    close.push(() => void platform.stop(true))
+    const ask = tunnelAsker(createPlatformApi({ baseUrl: `http://127.0.0.1:${platform.port}`, retries: 0, timeoutMs: 1_000 }), () => 'nrs_test')
+    const signIns = [{ user: EDDIE, by: { token: randomUUID() }, isOwn: false }, { user: EDDIE, by: { grant: randomUUID(), family: randomUUID() }, isOwn: true }]
+    expect(await ask(signIns)).toEqual([true, false])
+    expect(heard).toEqual([['POST', '/internal/v1/runner/tunnels', 'Bearer nrs_test', { signIns }]])
+    status = 404
+    expect(ask(signIns)).rejects.toThrow()
   })
 
   it('only looks, when that was asked', async () => {

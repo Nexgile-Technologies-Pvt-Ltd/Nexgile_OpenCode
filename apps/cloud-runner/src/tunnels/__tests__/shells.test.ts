@@ -6,9 +6,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Duplex } from 'node:stream'
 import { TUNNEL_LIMITS } from '@nexgile/platform-client'
-import { SSH_DOOR_PORT } from '@nexgile/platform-client/internal'
+import { SSH_DOOR_PORT, TUNNEL_PEOPLE, TUNNEL_SIGN_INS, type TunnelSignIn } from '@nexgile/platform-client/internal'
 import type { CommandLauncher, LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
-import { groupsFile, IDLE_MS, LONGEST_MS, MOST_PEOPLE, PersonShells, type PersonShellsOptions, sandboxOf, usersFile, type Entered } from '../shells.ts'
+import { groupsFile, IDLE_MS, LONGEST_MS, PersonShells, type PersonShellsOptions, processesOf, sandboxOf, usersFile, type Entered, type Visitor } from '../shells.ts'
 
 const EDDIE = { holder: '0b8f3f1e-1111-4111-8111-111111111111', person: '0b8f3f1e-1111-4111-8111-111111111111', host: 'shop-demo' }
 const MIA = { ...EDDIE, holder: '0b8f3f1e-2222-4222-8222-222222222222', person: '0b8f3f1e-2222-4222-8222-222222222222' }
@@ -132,11 +132,11 @@ describe('a person\'s shells', () => {
     there(await shells.ssh(MIA, KEY))
     lines[0]!.line.over()
     there(await shells.ssh(EDDIE, KEY))
-    const others = Array.from({ length: MOST_PEOPLE - 2 }, (_, i) => ({ holder: `0b8f3f1e-4444-4444-8444-${String(i).padStart(12, '0')}`, person: null, host: 'w' }))
+    const others = Array.from({ length: TUNNEL_PEOPLE - 2 }, (_, i) => ({ holder: `0b8f3f1e-4444-4444-8444-${String(i).padStart(12, '0')}`, person: null, host: 'w' }))
     await Promise.all(others.map(async (one) => there(await shells.ssh(one, KEY))))
     expect(await shells.ssh(TOKEN, KEY)).toEqual({ no: 'too_many' })
     isOn = false
-    expect(await shells.applySwitch()).toBe(MOST_PEOPLE)
+    expect(await shells.applySwitch()).toBe(TUNNEL_PEOPLE)
     expect(shells.count()).toEqual({ people: 0, lines: 0 })
   }, 30_000)
 
@@ -181,6 +181,133 @@ describe('a person\'s shells', () => {
     desktop.line.over(true)
     await ended
     expect(shells.count()).toEqual({ people: 1, lines: 1 })
+  })
+
+  describe('without a connection', () => {
+    const signIn = (n: number): TunnelSignIn => ({ user: EDDIE.holder, by: { token: `0b8f3f1e-5555-4555-8555-${String(n).padStart(12, '0')}` }, isOwn: false })
+    /** A platform that knows which sign-ins hold, or is away. */
+    const platform = (...holds: TunnelSignIn[]) => {
+      const it = { holds, isAway: false, asked: [] as TunnelSignIn[][] }
+      const stillMay = async (signIns: TunnelSignIn[]) => {
+        it.asked.push(signIns)
+        if (it.isAway) throw new Error('away')
+        return signIns.map((one) => it.holds.some((other) => JSON.stringify(other) === JSON.stringify(one)))
+      }
+      return { it, stillMay }
+    }
+    const visits = async (shells: PersonShells, visitor: Visitor, mayNot = false) => {
+      const { stream, line } = there(await shells.ssh(visitor, KEY))
+      stream.destroy()
+      line.over(mayNot)
+    }
+
+    it('go on only while the sign-in with which their person came holds, and the platform is asked again and again', async () => {
+      const { it: known, stillMay } = platform(signIn(1), signIn(2))
+      const { shells, state } = place({ stillMay })
+      writeFileSync(state, '{"others":1,"typedAt":0}')
+      await visits(shells, { ...EDDIE, signIn: signIn(1) })
+      await visits(shells, { ...MIA, signIn: signIn(2) })
+      await until(() => known.asked.length > 2, 'the third question')
+      expect([known.asked[0], shells.count().people]).toEqual([[signIn(1), signIn(2)], 2])
+      known.holds = [signIn(2)]
+      await until(() => shells.count().people === 1, 'the end of what one of them left running')
+      expect(shells.personOf(sandboxOf(EDDIE.holder))).toBe(EDDIE.person)
+      await Bun.sleep(250)
+      expect([known.asked.at(-1), shells.count().people]).toEqual([[signIn(2)], 1])
+    })
+
+    it('are not asked about while somebody is connected, and no longer once they have ended', async () => {
+      const { it: known, stillMay } = platform()
+      const { shells } = place({ stillMay })
+      const { line } = there(await shells.ssh({ ...EDDIE, signIn: signIn(1) }, KEY))
+      await Bun.sleep(350)
+      expect([known.asked, shells.count().people]).toEqual([[], 1])
+      line.over()
+      await until(() => shells.count().people === 0, 'the end')
+      const { length } = known.asked
+      await Bun.sleep(350)
+      expect(known.asked.length).toBe(length)
+    })
+
+    it('know nothing of the sign-ins from before they started', async () => {
+      const { it: known, stillMay } = platform(signIn(1), signIn(2))
+      let isOn = true
+      const { shells } = place({ stillMay, isOn: () => isOn })
+      await visits(shells, { ...EDDIE, signIn: signIn(1) })
+      isOn = false
+      await shells.applySwitch()
+      isOn = true
+      await visits(shells, { ...EDDIE, signIn: signIn(2) })
+      const { length } = known.asked
+      await until(() => known.asked.length > length, 'a question')
+      expect(known.asked.at(-1)).toEqual([signIn(2)])
+    })
+
+    it('go on while the platform is away, and where it is older than the question', async () => {
+      const { it: known, stillMay } = platform(signIn(1))
+      const { shells } = place({ stillMay })
+      known.isAway = true
+      await visits(shells, { ...EDDIE, signIn: signIn(1) })
+      await visits(shells, MIA)
+      await until(() => known.asked.length > 2, 'the third question')
+      expect(shells.count().people).toBe(2)
+      Object.assign(known, { isAway: false, holds: [] })
+      await until(() => shells.count().people === 1, 'the end of the one who can be asked about')
+      expect(known.asked.every((signIns) => signIns.length === 1)).toBe(true)
+    })
+
+    it('end at once when the only sign-in was lost, and go on when their person came with another one, which still holds', async () => {
+      const { it: known, stillMay } = platform(signIn(2))
+      const { shells, state } = place({ stillMay, timeScale: 1 })
+      writeFileSync(state, '{"others":1,"typedAt":0}')
+      await visits(shells, { ...EDDIE, signIn: signIn(2) })
+      await visits(shells, { ...EDDIE, signIn: signIn(1) }, true)
+      await until(() => known.asked.length === 1, 'the question without waiting for the next look')
+      await Bun.sleep(50)
+      expect([known.asked, shells.count().people]).toEqual([[[signIn(2)]], 1])
+      known.holds = []
+      await visits(shells, { ...EDDIE, signIn: signIn(1) }, true)
+      await until(() => shells.count().people === 0, 'the end')
+      await visits(shells, { ...EDDIE, signIn: signIn(1) }, true)
+      expect([known.asked.length, shells.count().people]).toEqual([2, 0])
+    })
+
+    it('are asked about for the newest sign-ins of each person, however many there were', async () => {
+      const { it: known, stillMay } = platform(...Array.from({ length: 20 }, (_, n) => signIn(n)))
+      const { shells } = place({ stillMay })
+      for (let n = 0; n < TUNNEL_SIGN_INS + 2; n++) await visits(shells, { ...EDDIE, signIn: signIn(n) })
+      await visits(shells, { ...EDDIE, signIn: signIn(3) })
+      const { length } = known.asked
+      await until(() => known.asked.length > length + 1, 'a question')
+      expect(known.asked.at(-1)).toEqual([2, 4, 5, 6, 7, 8, 9, 3].map(signIn))
+    })
+  })
+
+  it('have a part of the processes of the workspace, and the rest stays for the others', async () => {
+    expect([64, 300, 512, 768, 1_792].map(processesOf)).toEqual([32, 150, 256, 512, 1_536])
+    // (many: the limit counts every process of the user who runs the tests)
+    const { shells, launched } = place({ processes: () => 4_000 })
+    there(await shells.ssh(EDDIE, KEY))
+    const { command, args } = launched[0]!
+    expect([command, args!.slice(-2)]).toEqual(['/bin/bash', [Bun.which('node')!, FAKE_DOOR]])
+    const limit = Bun.spawnSync([command, ...args!.slice(0, -2), '/bin/bash', '-c', 'ulimit -Su; ulimit -Hu; echo "$1"', 'x', 'a  b'])
+    expect(limit.stdout.toString()).toBe('3744\n3744\na  b\n')
+  })
+
+  it('end when their processes are used up and nobody is connected, because not even their person would get a shell there', async () => {
+    const { shells, state } = place({ processes: () => 4_000 })
+    const { line } = there(await shells.ssh(EDDIE, KEY))
+    writeFileSync(state, '{"others":3400,"typedAt":0}')
+    await Bun.sleep(350)
+    // whoever is connected sees what happens
+    expect(shells.count().people).toBe(1)
+    writeFileSync(state, '{"others":3300,"typedAt":0}')
+    await Bun.sleep(150)
+    line.over()
+    await Bun.sleep(350)
+    expect(shells.count().people).toBe(1)
+    writeFileSync(state, '{"others":3400,"typedAt":0}')
+    await until(() => shells.count().people === 0, 'the end')
   })
 
   it('tell every connection why they end', async () => {

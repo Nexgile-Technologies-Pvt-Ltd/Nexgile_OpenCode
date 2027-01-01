@@ -49,6 +49,7 @@
  * …    /internal/v1/runner/shared-chats…    runner.sharedChats.…         the session token (SHW-4; `shared-chats.ts` lists the six)
  * POST /internal/v1/runner/computers        runner.computers             the session token (CLI-7)
  * POST /internal/v1/runner/computers/call   runner.computerCall          the session token (CLI-7)
+ * POST /internal/v1/runner/tunnels          runner.tunnels               the session token (CLI-4)
  * GET  /internal/v1/runner/chat-moves/:moveId/content   runner.chatMoves.content   the session token (CLI-5)
  * POST /internal/v1/runner/chat-moves/:moveId/begin      runner.chatMoves.begin     the session token (CLI-6)
  * PUT  /internal/v1/runner/chat-moves/:moveId/parts/:part runner.chatMoves.part     the session token (CLI-6)
@@ -139,6 +140,7 @@ import { ORG_PLUGIN_BUNDLE_TYPE, ORG_PLUGIN_TROUBLES_ROUTE, RULES_ROUTE, RunnerP
 import { RunnerSystems, SYSTEMS_ROUTE } from './systems.ts'
 import { REPOSITORY_WIKI_ROUTE, RunnerWiki, RunnerWikiRequest } from './repository-wiki.ts'
 import { COMPUTER_CALL_BYTES, COMPUTER_CALL_ROUTE, COMPUTER_LINES_TYPE, COMPUTERS_ROUTE, RunnerComputerCall, RunnerComputers, RunnerComputersRequest } from './computers.ts'
+import { RUNNER_TUNNELS_ROUTE, RunnerTunnelsRequest, RunnerTunnelsResponse } from './tunnel-calls.ts'
 import { DATA_ASK_ROUTE, DATA_LINES_TYPE, DATA_NOTE_ROUTE, DATA_ROUTE, RunnerData, RunnerDataAsk, RunnerDataPropose, RunnerDataProposed, RunnerDataRequest } from './data.ts'
 
 /** Why a runner credential was refused (`details.reason` of the 401, and the audit and metrics reason). */
@@ -561,6 +563,17 @@ export const RUNNER_ROUTES = {
     path: `/internal/v1/runner/${DATA_NOTE_ROUTE}`,
     body: RunnerDataPropose,
     response: RunnerDataProposed,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  // CLI-4: what people left running in the shells of their own computer (internal/tunnel-calls.ts).
+  'runner.tunnels': defineRoute({
+    id: 'runner.tunnels',
+    method: 'POST',
+    path: `/internal/v1/runner/${RUNNER_TUNNELS_ROUTE}`,
+    body: RunnerTunnelsRequest,
+    response: RunnerTunnelsResponse,
     auth: 'runner',
     scope: 'none',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,
