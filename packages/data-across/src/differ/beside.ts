@@ -4,7 +4,7 @@
  *
  * It holds for an answer with one line for each record, or for each record with something added up. What an answer over many records says, `tell.ts` has, out of the numbers of the last count.
  */
-import { type AskablePart, type AskableTable, type CheckedColumn, type CheckedKey, type CheckedQuestion } from '@nexgile/agent-spec/asked'
+import { type AskablePart, type AskableTable, type CheckedColumn, type CheckedKey, type CheckedQuestion, saysWhichRow } from '@nexgile/agent-spec/asked'
 import { parseExact, writeExact } from '@nexgile/agent-spec/expr'
 import { commonKeyMaker } from '@nexgile/agent-spec/key-rules'
 import { type Columns, rightsOf } from '@nexgile/agent-spec/meanings'
@@ -13,12 +13,15 @@ import type { PlanPart } from '../plan/types.ts'
 import type { AmongKeys } from '../run/index.ts'
 import { comparing, type Held, heldIn, type Said, valueIn } from './same.ts'
 import { isBetter } from './look.ts'
+import { RowsThatCount, type WhichRow } from './which.ts'
 
 type Field = Columns[string]
 /** An answer with more records is one about many of them. */
 export const MOST_RECORDS = 200
 /** Of one question to another system. Two rows with one key are rare, and here are five. */
 const ROWS_OF_A_KEY = 5
+/** Where the map says that several rows are one, such as the letters of one claim. */
+const ROWS_OF_ONE = 50
 
 interface Shown {
   /** As the thing calls it. */
@@ -37,9 +40,7 @@ interface Shown {
 interface OtherPart {
   name: string
   part: PlanPart
-  key: AskablePart['key']
-  /** Places of the fields of the key in its rows. */
-  keyAt: number[]
+  which: WhichRow
   fields: Array<{ shown: Shown; at: number; held: Held; currencyAt: number | null }>
 }
 /** One thing in the question. */
@@ -142,15 +143,24 @@ function otherPart({ name, table, key }: AskablePart, shown: readonly Shown[], t
     return [{ shown: one, field: field!, held, currency: currency !== undefined && isOpen(table.id, [columnIn(table.fields[currency], currency)]) ? currency : null }]
   })
   if (here.length === 0 || !isOpen(table.id, key.fields.map((one) => columnIn(table.fields[one], one)))) return null
-  const names = [...new Set([...key.fields, ...here.flatMap(({ field, currency }) => [field, ...(currency === null ? [] : [currency])])])]
+  // what says which row counts is asked for too, and where somebody may not read that, nobody knows whose value it would be
+  const chosen = saysWhichRow(key) ? [...(key.moved === undefined ? [] : [key.moved]), ...(key.firstBy === undefined ? [] : [key.firstBy])] : []
+  if (!isOpen(table.id, chosen.map((one) => columnIn(table.fields[one], one)))) return null
+  const then = saysWhichRow(key) ? table.key.filter((one) => rightsOf(table.fields[one]!).length > 0 && isOpen(table.id, [columnIn(table.fields[one], one)])) : []
+  const names = [...new Set([...key.fields, ...chosen, ...then, ...here.flatMap(({ field, currency }) => [field, ...(currency === null ? [] : [currency])])])]
+  const placeOf = (one: string | undefined): number | null => (one === undefined ? null : names.indexOf(one))
   const { connection, ...rest } = table
   return {
-    name, key, keyAt: key.fields.map((one) => names.indexOf(one)), fields: here.map(({ shown, field, held, currency }) => ({ shown, held, at: names.indexOf(field), currencyAt: currency === null ? null : names.indexOf(currency) })),
+    name, which: {
+      key, keyAt: key.fields.map((one) => names.indexOf(one)), numbers: new Set(names.filter((one) => isNumber(table.fields[one]))), movedAt: placeOf(key.moved), byAt: placeOf(key.firstBy),
+      then: then.map((one) => ({ at: names.indexOf(one), isNumber: isNumber(table.fields[one]) })),
+    },
+    fields: here.map(({ shown, field, held, currency }) => ({ shown, held, at: names.indexOf(field), currencyAt: currency === null ? null : names.indexOf(currency) })),
     part: {
       id: `b_${name}`, connection, title: table.title, tables: [{ ...rest, seen: table.seen ?? { where: null } }], keys: null, fields: Object.fromEntries(names.map((one) => [one, table.fields[one]!])), made: [], once: null, isFirstLines: false, expected: null,
       asks: {
         isPart: true, tables: [{ as: 't0', id: table.id, isOptional: false, on: null }], where: null, keys: names.map((one) => keyFor(`t0.${one}`, table.fields[one]!)), isGrouped: false,
-        columns: names.map((one, at) => columnFor(one, table.fields[one]!, at)), having: null, order: [], limit: MOST_RECORDS * ROWS_OF_A_KEY, today, used: { numbers: [], links: [], periods: [], partly: [] }, notes: [],
+        columns: names.map((one, at) => columnFor(one, table.fields[one]!, at)), having: null, order: [], limit: MOST_RECORDS * (key.firstBy === undefined ? ROWS_OF_A_KEY : ROWS_OF_ONE), today, used: { numbers: [], links: [], periods: [], partly: [] }, notes: [],
       },
     },
   }
@@ -197,16 +207,10 @@ export async function lookBeside({ thing, keyAt, key, numbers, label, shown: all
   if (lines.size > MOST_RECORDS) return { thing, differs: [], away: [], records: null }
   const away: string[] = []
   const found = await Promise.all(others.map(async (other) => {
-    const own = new Map<string, Row>()
-    const keyOf = commonKeyMaker(other.key.fields, other.key.rule, new Set(other.key.fields.filter((name) => isNumber(other.part.fields[name]))))
+    const { fields, rule, moved } = other.which.key
+    const own = new RowsThatCount(other.which, lines, isBetter)
     try {
-      for await (const piece of ask(other.part, { columns: other.key.fields.map((name) => `t0.${name}`), rule: other.key.rule, keys: [...lines.keys()] })) {
-        for (const row of piece) {
-          const mine = keyOf(other.keyAt.map((at) => row[at] ?? null))
-          const before = mine === null ? undefined : own.get(mine)
-          if (mine !== null && lines.has(mine) && (!before || isBetter(row, before))) own.set(mine, row)
-        }
-      }
+      for await (const piece of ask(other.part, { columns: fields.map((name) => `t0.${name}`), rule, ...(moved !== undefined && { moved: `t0.${moved}` }), keys: [...lines.keys()] })) for (const row of piece) own.add(row)
     } catch { away.push(other.name); return null }
     return { other, own }
   }))

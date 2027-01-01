@@ -16,7 +16,7 @@ const object = (id: string, title: string, connection: string, key: string[], fi
 const money = (currency: string) => ({ type: 'string', format: 'decimal', currency, title: 'Credit limit', agents_may: ['show', 'add_up'] })
 const OBJECTS = {
   account: object('account', 'Account', 'crm', ['no'], { no: text, name: { ...text, title: 'Name' }, country: { ...text, title: 'Country' }, in_charge: { ...text, title: 'Person in charge', personal: true }, since: { type: 'string', format: 'date', title: 'Since', agents_may: show }, secret: { ...text, title: 'Secret' } }),
-  debtor: object('debtor', 'Debtor', 'erp', ['kunnr'], { kunnr: text, name1: { ...text, column: 'name1' }, country: { ...text, title: 'Country' }, in_charge: { ...text, title: 'Person in charge' }, credit_limit: money('EUR'), created: { type: 'string', format: 'date-time', title: 'Since', agents_may: show }, secret: { ...text, title: 'Secret', agents_may: 'never' } }, 'Europe/Berlin'),
+  debtor: object('debtor', 'Debtor', 'erp', ['kunnr'], { kunnr: text, new_no: text, name1: { ...text, column: 'name1' }, country: { ...text, title: 'Country' }, in_charge: { ...text, title: 'Person in charge' }, credit_limit: money('EUR'), created: { type: 'string', format: 'date-time', title: 'Since', agents_may: show }, secret: { ...text, title: 'Secret', agents_may: 'never' } }, 'Europe/Berlin'),
   shopper: object('shopper', 'Shopper', 'shop', ['id'], { id: { type: 'integer', agents_may: show }, customer: text, country: text, credit_limit: { type: 'string', format: 'decimal', currency_field: 'currency', agents_may: ['show', 'add_up'] }, currency: text }),
   invoice: object('invoice', 'Invoice', 'erp', ['no'], { no: text, kunnr: text, amount: money('EUR') }),
 }
@@ -156,6 +156,40 @@ describe('several records', () => {
     const { rows, said } = await ask("select name, country from customer where no = 'C-0002'", { away: 'shop' })
     expect(rows).toEqual([['Lind AG', 'DE']])
     expect(said.at(-1)).toBe('Shop could not be asked whether it says the same.')
+  })
+})
+
+describe('where the map says which row counts, it is held against the one that counts in an answer', () => {
+  const erp = { object: 'debtor', key: 'kunnr', zeros: 'none', fields: { name: 'name1', since: 'created' } }
+  const lind = async (debtors: Array<Record<string, string>>, more: object) => ask("select name from customer where no = 'C-0002'", { thing: { in: { crm: { object: 'account', key: 'no', strip: 'C-', zeros: 'none' }, erp: { ...erp, ...more } } }, sources: await made({ debtors }) })
+  const [now, old] = [{ kunnr: '0002', name1: 'Lind AG' }, { kunnr: '0099', new_no: '0002', name1: 'Lind before', country: 'DE', in_charge: 'Lind' }]
+
+  test('a row with a new number belongs to that one, and the row that has it itself goes before', async () => {
+    expect((await lind([old, now], { moved_to: 'new_no' })).said).toEqual([])
+    const { said, asked } = await lind([old], { moved_to: 'new_no' })
+    expect([said, asked]).toEqual([['Name: CRM says "Lind AG", and ERP says "Lind before". CRM counts.'], [['erp', 1]]])
+    // without the word it is another customer
+    expect((await lind([old], {})).said).toEqual([])
+  })
+  test('and a row that left its number says nothing about it any more', async () => {
+    const left = { kunnr: '0002', new_no: '0050', name1: 'Somebody else' }
+    expect((await lind([left], { moved_to: 'new_no' })).said).toEqual([])
+    expect((await lind([left], {})).said).toEqual(['Name: CRM says "Lind AG", and ERP says "Somebody else". CRM counts.'])
+  })
+  test('of several rows the first one by its day, also when a later one says more', async () => {
+    const [first, later] = [{ kunnr: '0002', name1: 'Lind AG', created: '2021-05-07 10:00' }, { kunnr: '00002', name1: 'A later letter', country: 'DE', in_charge: 'Lind', credit_limit: '5', created: '2021-05-07 10:01' }]
+    for (const debtors of [[first, later], [later, first]]) expect((await lind(debtors, { first_by: 'created' })).said).toEqual([])
+    expect((await lind([later, first], {})).said).toEqual(['Name: CRM says "Lind AG", and ERP says "A later letter". CRM counts.'])
+    // one without a day comes last, and of two with the same the one whose own key comes first
+    const { created: _, ...without } = later
+    expect((await lind([without, first], { first_by: 'created' })).said).toEqual([])
+    expect((await lind([first, { ...later, created: first.created }], { first_by: 'created' })).said).toEqual(['Name: CRM says "Lind AG", and ERP says "A later letter". CRM counts.'])
+  })
+  test('whoever may not read what says which row counts hears nothing of this system', async () => {
+    const { said, asked } = await ask("select name from customer where no = 'C-0002'", {
+      thing: { in: { crm: { object: 'account', key: 'no', strip: 'C-', zeros: 'none' }, erp: { ...erp, moved_to: 'new_no' } } }, isOpen: (object, columns) => object !== 'debtor' || !columns.includes('new_no'),
+    })
+    expect([said, asked]).toEqual([[], []])
   })
 })
 
