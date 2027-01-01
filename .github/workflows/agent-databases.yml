@@ -23,6 +23,7 @@ on:
       - "apps/agent-runtime/src/__tests__/command-line-map/**"
       - "apps/agent-runtime/src/__tests__/killed-reads/**"
       - "apps/agent-runtime/src/__tests__/sqlserver-identity.container.ts"
+      - "apps/platform-api/src/data-connections/**"
   push:
     branches:
       - main
@@ -42,6 +43,7 @@ on:
       - "apps/agent-runtime/src/__tests__/command-line-map/**"
       - "apps/agent-runtime/src/__tests__/killed-reads/**"
       - "apps/agent-runtime/src/__tests__/sqlserver-identity.container.ts"
+      - "apps/platform-api/src/data-connections/**"
   schedule:
     # Monthly: a new image of a database may change what it answers
     - cron: "17 5 4 * *"
@@ -63,7 +65,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        database: [dynamodb, mongodb, mysql, mariadb, oracle, sqlserver]
+        database: [dynamodb, mongodb, mysql, mariadb, oracle, postgresql, sqlserver]
         image: [""]
         # The tests start the oldest version that a connection takes, and of SQL Server 2022. A company that installs today has
         # the newest one, and MySQL 9.7 described its plans in another way, so that the limit on what a question reads was not
