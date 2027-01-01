@@ -721,6 +721,27 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  // END-5: what ends, until when it works, what stands still then, and where the next one is entered
+  'ending.near': (data, ctx) => {
+    const base = `${P}.ending.near.${data.kind}`
+    const params = { name: data.name, date: plainDate(data.lastDay) }
+    const subject: Msg = { key: `${base}.${data.over ? 'over' : 'ends'}`, params }
+    const href: Record<typeof data.kind, string> = {
+      sign_in: `${orgPath(ctx)}/settings/sso`,
+      secret: `${orgPath(ctx)}/settings/${data.workspaceId ? 'workspaces' : 'secrets'}`,
+      own_secret: '/account/secrets',
+      publishing: `${orgPath(ctx)}/settings/connections`,
+      tracker: data.sends ? `${orgPath(ctx)}/specs/${enc(data.sends.projectKey)}/settings/tickets?sync=${enc(data.sends.trackerId)}` : `${orgPath(ctx)}/settings/connections`,
+      outside_agent: `${orgPath(ctx)}/studio/agents/outside/${enc(data.id)}`,
+    }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${base}.${data.over ? 'now' : 'then'}`, params }, { key: `${base}.${data.workspaceId ? 'do_workspace' : 'do'}`, params }],
+      action: { label: { key: `${base}.action` }, href: href[data.kind] },
+      reason: reason(ctx),
+    }
+  },
   // SRC-10: since when nothing was heard of the relay, and what stands still until it is back
   'knowledge.relay_away': (data, ctx) => {
     const base = `${P}.knowledge.relay_away`

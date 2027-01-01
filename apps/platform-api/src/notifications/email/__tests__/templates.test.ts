@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, BROWSER_SIGN_IN_STOPS, COMPANY_MAP_BECAME, COMPANY_NOTE_CHOICES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, NUMBER_WATCH_IS, PAGE_ALERT_KINDS, PLUGIN_TROUBLES, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SPECS_ROLES, SPECS_SHARE_ROLES, TASK_CHECK_PROBLEMS, TASK_FULL_BY, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
 import type { TranslateFn } from '@nexgile/shared/i18n/html'
-import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationType } from '../../catalogue.ts'
+import { ENDING_KINDS, NOTIFICATION_TYPES, notificationTypeSpec, type NotificationType } from '../../catalogue.ts'
 import { mimeText } from '../providers/log.ts'
 import { headerValue, html, link, safe, subjectLine, TemplateLinkError } from '../templates/html.ts'
 import { EMAIL_TEMPLATES, renderDigest, renderEmail, threadPath, type DigestItem } from '../templates/index.ts'
@@ -248,6 +248,11 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const system of KNOWLEDGE_CONNECTION_KINDS) {
     for (const kind of ['ends', 'ended'] as const) one('knowledge.connection_ending', { ...SAMPLE_PAYLOADS['knowledge.connection_ending'], system, kind, ...(system === 'figma' || system === 'mcp' ? { closesOn: null } : {}) }, ctx)
   }
+  // END-5: each kind of thing that ends, before and afterwards
+  for (const kind of ENDING_KINDS) {
+    for (const over of [false, true]) one('ending.near', { ...SAMPLE_PAYLOADS['ending.near'], kind, over, sends: kind === 'tracker' ? { projectKey: 'PAY', trackerId: crypto.randomUUID() } : null }, ctx)
+  }
+  one('ending.near', { ...SAMPLE_PAYLOADS['ending.near'], kind: 'secret', workspaceId: crypto.randomUUID() }, ctx)
   // a Jira that a relay signs in to, and RPO-9: such a Git server: the new token goes into the relay's file
   one('knowledge.connection_ending', { ...SAMPLE_PAYLOADS['knowledge.connection_ending'], system: 'jira_datacenter', kind: 'ended', relay: true, closesOn: null }, ctx)
   one('git.token_invalid', { ...SAMPLE_PAYLOADS['git.token_invalid'], relay: true }, ctx)
@@ -1199,6 +1204,7 @@ describe('an organisation that uses no AI (docs/cloud/organisation-ai.md)', () =
     'company_map.wrong_found': /the agent proposes a change$|^The agent looked why/, // it did so before AI was turned off, and its change waits
     'company_map.wrong_answered': /^You said that an answer was wrong\. The agent looked at it/, // the same: somebody hears later what it found
     'knowledge.connection_ending': /the agent/, // a system that only an agent asks: nobody is told while none may (connections/care.ts)
+    'ending.near': /agent/, // the contract for an agent elsewhere: nobody is told of it there, because Studio and its list are off (main.ts, `enabled`)
   }
   const VARIANT = /_noAi(_(?:one|other))?$/
   const without = (o: Partial<RenderContext> = {}) => ctxRecording({ usesAi: false, ...o }).ctx

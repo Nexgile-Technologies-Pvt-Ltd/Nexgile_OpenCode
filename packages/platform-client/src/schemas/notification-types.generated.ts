@@ -190,6 +190,7 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   entry('specs.programme.week_sent', 'specs', true, true, false),
   entry('handover.left', 'specs', true, true, false),
   entry('knowledge.connection_ending', 'security', true, true, false),
+  entry('ending.near', 'security', true, true, false),
   entry('knowledge.relay_away', 'security', true, true, false),
   entry('data.answer', 'agents', true, true, false, 'finished'),
   entry('data.answer_missing', 'agents', true, true, false, 'finished'),

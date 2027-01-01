@@ -112,7 +112,7 @@ describe('the catalogue and its words', () => {
     // Specs and Studio have a say of their own, and so have the company map and the list of people of Benefit
     const elsewhere = /^(specs|studio|company_map|guest|handover|feedback|automations|knowledge|benefit)\./
     const withoutSwitch = [
-      'ai.connection_failing', 'api_token.expiring', 'billing.payment_failed', 'git.token_expiring', 'git.token_invalid', 'invitation.received', 'join_request.accepted', 'join_request.made',
+      'ai.connection_failing', 'api_token.expiring', 'billing.payment_failed', 'ending.near', 'git.token_expiring', 'git.token_invalid', 'invitation.received', 'join_request.accepted', 'join_request.made',
       'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'org.suspended', 'privacy.breach_notice', 'quota.warning', 'role_request.accepted', 'role_request.made', 'setup.handover_ending',
       'setup.handover_finished', 'setup.step_ending', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed',
       'thread.coordinator_posted', 'thread.failed', 'thread.finished', 'thread.needs_you', 'thread.reminder', 'thread.turn_finished', 'workspace.asked_for', 'workspace.failed',
@@ -281,6 +281,11 @@ describe('linesOf', () => {
     expect(said('setup.handover_finished', { step: 'sign_in', personName: 'Kim', hasNote: true })).toEqual([null, 'inbox.stepDone.sign_in', { name: 'Kim' }])
     expect(said('setup.handover_ending', { step: 'git', personName: 'Kim', opened: true, expiresAt: '2027-01-15T10:00:00.000Z' })).toEqual([null, 'inbox.stepEnds.git', { name: 'Kim', date: 'Jan 15, 2027' }])
     expect(said('member.access_ending', { memberName: 'Eli', endsOn: '2027-01-15' })).toEqual(['Eli', 'inbox.lastDay', { date: 'Jan 15, 2027' }])
+    // END-5: what it is and its day, for each kind that the service knows
+    for (const kind of ['sign_in', 'secret', 'own_secret', 'publishing', 'tracker', 'outside_agent']) {
+      for (const over of [false, true]) expect(said('ending.near', { kind, id: 'x', name: 'Microsoft', lastDay: '2027-01-15', over })).toEqual(['Microsoft', `email.ending.near.${kind}.${over ? 'over' : 'ends'}`, { name: 'Microsoft', date: 'Jan 15, 2027' }])
+    }
+    expect(said('ending.near', { kind: 'something_new', id: 'x', name: 'Microsoft', lastDay: '2027-01-15', over: false })[1]).toBeNull()
     expect(said('specs.document.shared', { title: 'Returns on one page', role: null, actorName: 'Alex' })).toEqual(['Returns on one page', 'email.specs.document.shared.subject_untitled', { actorName: 'Alex' }])
     const added = { projectId: 'p1', projectKey: 'PAY', projectName: 'Payments', role: 'editor' }
     expect(said('specs.member.added', { ...added, actorName: 'Alex' })).toEqual([null, 'email.specs.member.added.subject', { name: 'Payments', actorName: 'Alex' }])

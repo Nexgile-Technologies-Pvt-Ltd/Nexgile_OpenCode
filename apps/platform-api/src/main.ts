@@ -18,7 +18,7 @@
 import { createObjectStore, createReplicaStore, ObjectStorageUnusableError, registerObjectStorageReadiness, storageState } from './modules/storage/index.ts'
 import { DbUnavailableError, isDbUnavailable, PostgresRateLimitStore, UnsafeDatabaseRoleError, type Db } from '@nexgile/db'
 import { takeAwayLeft } from '@nexgile/file-readers/folders'
-import { HEALTH_ROUTES, ROUTES, type RouteTable } from '@nexgile/platform-client'
+import { HEALTH_ROUTES, PERSONAL_SECRETS_FLAG, ROUTES, type FlagKey, type RouteTable } from '@nexgile/platform-client'
 import { ConfigError, loadConfig, redactedConfig, type PlatformConfig } from './config.ts'
 import {
   checkDatabaseRole,
@@ -337,6 +337,7 @@ import { registerSourceRemovalJob } from './knowledge/connections/removal.ts'
 import { registerRemoveGoneJobs } from './knowledge/removal/gone.ts'
 import { registerRemovalJob } from './knowledge/removal/job.ts'
 import { registerTrackerJobs, TRACKERS_FLAG } from './trackers/read.ts'
+import { TRACKER_SENDING_FLAG } from './trackers/send/send.ts'
 import { commentsOnOf } from './trackers/comments.ts'
 import { registerTrackerRemovalJob } from './trackers/removal.ts'
 import { registerTrackerResolver } from './trackers/routes.ts'
@@ -353,6 +354,7 @@ import { registerRecogniseJobs } from './knowledge/recognise-job.ts'
 import { registerTranscribeJobs } from './knowledge/recordings/job.ts'
 import { registerReadPastVersionsKind } from './specs/past-versions/read-kind.ts'
 import { registerReconvertJob } from './knowledge/reconvert.ts'
+import { registerEndingJobs } from './endings/tell.ts'
 import { registerConnectionCareJobs } from './knowledge/connections/care.ts'
 import { registerMeetingJobs } from './knowledge/meetings/look.ts'
 import { registerRelayJobs } from './relay/jobs.ts'
@@ -1434,6 +1436,19 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerReadersJobs(registry, { db, connectors: deps.knowledgeConnectors, enabled: asksReaders, now: deps.now, logger })
     // SRC-9: each connection is checked once a day, and its people are told before its access ends
     registerConnectionCareJobs(registry, { connections: deps.knowledgeConnections, notifier: deps.notifier })
+    // END-5: whoever looks after something that ends by itself is told in time, and once it is over
+    registerEndingJobs(registry, {
+      notifier: deps.notifier,
+      logger,
+      now: deps.now,
+      enabled: (kind, orgId) => {
+        const isOn = (flag: FlagKey) => deps.flags.isEnabled(flag, { orgId })
+        if (kind === 'own_secret') return isOn(PERSONAL_SECRETS_FLAG)
+        if (kind === 'publishing') return isOn('specs.enabled') && isOn(PUBLISHING_FLAG)
+        if (kind === 'tracker') return isOn('specs.enabled') && isOn(TRACKERS_FLAG) && isOn(TRACKER_SENDING_FLAG)
+        return kind !== 'outside_agent' || studioRegistryOn(orgId)
+      },
+    })
     // KNW-6: the meetings that people chose are looked for every 5 minutes, with the account of each
     const readsMeetings = meetingsEnv(deps)
     registerMeetingJobs(registry, {

@@ -95,6 +95,7 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'billing.payment_failed': { subscriptionId: '01934f5e-7a1b-7c3d-8e9f-0000000000b1', planName: 'Team', graceEndsAt: '2026-12-07T09:30:00.000Z', reminder: false },
   'git.token_expiring': { installationId: '01934f5e-7a1b-7c3d-8e9f-0000000000c1', host: 'gitlab.com', label: 'Acme GitLab', expiresAt: '2026-12-14T23:59:59.999Z' },
   'knowledge.connection_ending': { connectionId: '01934f5e-7a1b-7c3d-8e9f-0000000000c2', name: 'Company handbook', system: 'sharepoint', kind: 'ends', on: '2027-01-14T10:00:00.000Z', closesOn: '2027-01-21T10:00:00.000Z' },
+  'ending.near': { kind: 'sign_in', id: '01934f5e-7a1b-7c3d-8e9f-0000000000c6', name: 'Microsoft', lastDay: '2027-01-14', over: false, workspaceId: null, sends: null },
   'knowledge.relay_away': { connectionId: '01934f5e-7a1b-7c3d-8e9f-0000000000c3', name: 'Company network', since: '2026-12-23T14:05:00.000Z' },
   'environment.proposal_ended': { proposalId: '01934f5e-7a1b-7c3d-8e9f-0000000000e5', name: 'shop-demo', pullRequest: 41 },
   'environment.builds_failing': { environmentId: '01934f5e-7a1b-7c3d-8e9f-0000000000e4', name: 'shop-demo', number: 9, used: 7 },
