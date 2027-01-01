@@ -96,7 +96,7 @@ test('KR-35: Supervised mode pauses after each step that edits files until the u
 
   await card.getByRole('button', { name: 'Review changes' }).click()
   await expect(window.getByText('1 change to review')).toBeVisible()
-  await window.getByRole('button', { name: 'Reject all changes in a.txt' }).click()
+  await window.getByRole('button', { name: 'Reject file: a.txt' }).click()
   await expect(window.getByText('All changes reviewed')).toBeVisible()
   expect(read('a.txt')).toBe('alpha\n')
   await window.keyboard.press('Escape')
