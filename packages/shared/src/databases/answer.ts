@@ -359,7 +359,8 @@ function countedOf(asked: AnswerSource | null, notes: readonly AnswerNote[]): { 
   if (!asked?.across) return {};
   const wentBy = notes.flatMap(({ entry, about }): CountedEntry[] => { const [, kind, id] = /^([a-z]+)\/(.+)$/.exec(entry ?? '') ?? []; return kind && id ? [{ kind, id, title: about }] : []; });
   const all = [...wentBy, ...(asked.uses ?? [])].filter(({ kind, isPart }) => ORDER.includes(kind) && !isPart);
-  const entries = [...new Map(all.map(({ isPart: _, ...entry }) => [`${entry.kind}/${entry.id}`, entry])).values()];
+  // field by field: an entry of the record knows more, such as the card of a number, and a card with a field that nobody knows is read by nobody
+  const entries = [...new Map(all.map(({ kind, id, title, approvedAt, sources }): [string, CountedOnCard] => [`${kind}/${id}`, { kind, id, title, ...(approvedAt !== undefined && { approvedAt }), ...(sources !== undefined && { sources }) }])).values()];
   return entries.length === 0 ? {} : { counted: entries.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind)).slice(0, ANSWER_LIMITS.counted) };
 }
 const isText = (value: unknown): value is string => typeof value === 'string';

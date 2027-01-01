@@ -190,6 +190,11 @@ describe('what of the company map counted (USE-1)', () => {
     expect(made.counted).toEqual([{ kind: 'number', id: 'turnover', title: 'Turnover', approvedAt: AT, sources: 1 }, { kind: 'thing', id: 'customer', title: 'Customer', approvedAt: AT, sources: 3 }, { kind: 'word', id: 'open-complaint', title: 'Open complaint' }])
     expect([made.mapAt, made.notes.length]).toEqual([AT, 3])
     expect(nothingSaid({ question: 'q', connection: 'c', why: 'w', asked: ofMap('turnover'), notes: [] }).counted).toHaveLength(2)
+    // what else the record knows of an entry, such as the card of a number, stays there: nobody reads a card with a field that they do not know
+    const withMore = { ...ofMap('turnover'), uses: ofMap('turnover').uses!.map((use) => ({ ...use, number: { formula: 'sum(amount)' } })) }
+    const { counted } = nothingSaid({ question: 'q', connection: 'c', why: 'w', asked: withMore, notes: [] })
+    expect(counted).toHaveLength(2)
+    for (const one of counted!) expect(Object.keys(one).toSorted()).toEqual(['approvedAt', 'id', 'kind', 'sources', 'title'])
   })
   test('an approved number as it stands there is a checked one and needs no second way, and one that was worked out beside it is none', () => {
     const made = make({}, ofMap('turnover'))
