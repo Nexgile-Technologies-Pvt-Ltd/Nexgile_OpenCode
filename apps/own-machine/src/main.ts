@@ -207,7 +207,8 @@ async function pair(command: Command, file: string, folder: string): Promise<num
   const works = () => last?.isConnected && last.machineId === paired.machineId
   for (const until = performance.now() + 60_000; performance.now() < until && !works(); await Bun.sleep(300)) last = await ask(folder, 'status').catch(() => null)
   if (!last || !works()) {
-    bad(`${there ? 'The program that runs here' : 'The service was started and'} has no connection yet. Look with: nexgile-machine status${there ? '' : ', and: ${settings.system === 'linux' ? 'journalctl -u nexgile-machine' : logOf(settings.system)}`}`)
+    const log = settings.system === 'linux' ? 'journalctl -u nexgile-machine' : logOf(settings.system)
+    bad(`${there ? 'The program that runs here' : 'The service was started and'} has no connection yet. Look with: nexgile-machine status${there ? '' : `, and: ${log}`}`)
     return 1
   }
   good(`Connected outwards${last.proxy ? ` through ${last.proxy}` : ''}`)

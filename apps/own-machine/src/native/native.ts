@@ -2,7 +2,7 @@
  * MCH-11 (#2336): a machine with Windows or macOS, put together (../host.ts). Without an account of its own, which only an administrator can make, nothing starts:
  * an agent that worked as whoever installed this could read that person's files.
  */
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { MachineConsent, MachineFacts, MachineSelf } from '@nexgile/platform-client/schemas/own-machines'
 import { MACHINE_PROTOCOL } from '@nexgile/platform-client/schemas/own-machines'
@@ -71,15 +71,16 @@ async function tryOut(runner: RunnerPackage, account: Account, system: NativeSys
 }
 
 /** Starts `nexgile-machine keep <folder>`, which goes on when this program ends. Resolves when it answers. */
-async function startKeeper(folder: string, account: Account): Promise<void> {
+export async function startKeeper(folder: string, account: Account, program: readonly string[] = thisProgram()): Promise<void> {
   const facts = { account: account.facts(), isSignedIn: account.name !== null && (await account.isSignedIn()) } satisfies KeeperFacts
-  const log = openSync(join(folder, 'keeper.log'), 'a', 0o600)
+  const path = join(folder, 'keeper.log')
+  const log = openSync(path, 'a', 0o600)
   try {
-    const child = Bun.spawn([...thisProgram(), 'keep', folder], { cwd: folder, stdin: new Blob([JSON.stringify(facts)]), stdout: log, stderr: log, detached: true, windowsHide: true })
+    const child = Bun.spawn([...program, 'keep', folder], { cwd: folder, stdin: new Blob([JSON.stringify(facts)]), stdout: log, stderr: log, detached: true, windowsHide: true })
     child.unref()
     for (const until = performance.now() + 60_000; performance.now() < until; await Bun.sleep(50)) {
       if ((await keeperState(folder)) || endedIn(folder)) return
-      if (child.exitCode !== null) throw new Error(`the program that watches the workspace ended at once (${child.exitCode})`)
+      if (child.exitCode !== null) throw new Error(`the program that watches the workspace ended at once (${child.exitCode}): ${readFileSync(path, 'utf8').trim().split('\n').at(-1)?.slice(0, 300) ?? ''}`)
     }
     child.kill()
     throw new Error('the program that watches the workspace did not answer')

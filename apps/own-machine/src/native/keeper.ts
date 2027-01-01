@@ -15,7 +15,7 @@ import { writeWhole } from '../identity.ts'
 import { errorWords, type Log } from '../log.ts'
 import { guardedAs, startedAs, type AccountFacts, type Command, type Started } from './account.ts'
 import { freePorts, relay } from './door.ts'
-import { endTree } from './tree.ts'
+import { endStrays, endTree } from './tree.ts'
 
 const CommandShape = z.object({ argv: z.array(z.string()).min(1), env: z.record(z.string(), z.string()), cwd: z.string() })
 export const StartFile = z.object({
@@ -218,11 +218,14 @@ export async function keep({ folder, account, isSignedIn, log }: KeeperOptions):
   }
   const guarding = guarded()
 
+  const disk = what.runner.env.NEXGILE_RUNNER_DATA_DIR!
   let exitCode = 1
   let message: string | null = null
   try {
     if (!(await listens(gateway, performance.now() + GATEWAY_MS))) throw new Error('the gateway of the network did not start')
     if (askedToStop === null) {
+      // of a keeper before, which was killed
+      await endStrays(disk)
       const command: Command = { ...what.runner, env: { ...what.runner.env, ...runnerVariables({ gateway, browse, rpc, health, door: door.port }, what.gateway.env) } }
       const runner = start(startedAs(account, command, isSignedIn), output)
       ports = { rpc, health }
@@ -244,6 +247,7 @@ export async function keep({ folder, account, isSignedIn, log }: KeeperOptions):
       clearTimeout(killer)
       // what it left behind: a server that a command started, a shell
       if (family !== null) await endTree(family)
+      await endStrays(disk)
       // as Docker says it of a container that had to be killed
       exitCode = isKilled ? 137 : code
       log.info('runner.ended', { workspace: what.workspaceId, instance: what.runnerInstanceId, code: exitCode })

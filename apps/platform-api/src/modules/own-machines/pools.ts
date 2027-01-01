@@ -3,7 +3,7 @@
  * rules say is ./rules.ts; what may be done is ./service.ts's to say.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { MachineKind, MachinePool, PoolUsedBy, PoolWhenFull } from '@nexgile/platform-client'
+import type { MachineKind, MachinePool, MachineSystem, PoolUsedBy, PoolWhenFull } from '@nexgile/platform-client'
 import type { Place, PoolRule, Work } from './rules.ts'
 
 /** `https://host/Team/repo.git/` and `https://host/team/repo` are the same repository. */

@@ -205,11 +205,12 @@ export class NativeRunners implements RunnerProvider {
   }
 
   async listManaged(): Promise<ManagedRunner[]> {
+    return this.all().map(({ workspaceId, runnerInstanceId }) => ({ providerRef: containerName(runnerInstanceId), workspaceId, runnerInstanceId }))
+  }
+
+  private all(): StartFile[] {
     const { runners, runner } = foldersIn(this.o.folder)
-    return readdirSync(runners).flatMap((name) => {
-      const what = isId(name) ? startFileIn(runner(name)) : null
-      return what ? [{ providerRef: containerName(what.runnerInstanceId), workspaceId: what.workspaceId, runnerInstanceId: what.runnerInstanceId }] : []
-    })
+    return existsSync(runners) ? readdirSync(runners).flatMap((name) => (isId(name) ? (startFileIn(runner(name)) ?? []) : [])) : []
   }
 
   /** The runner has its token and its certificate in its memory: nobody else needs them. */
@@ -224,8 +225,7 @@ export class NativeRunners implements RunnerProvider {
 
   /** The packages that runners were made from, which so are not taken away. */
   images(): string[] {
-    const { runners, runner } = foldersIn(this.o.folder)
-    return existsSync(runners) ? readdirSync(runners).flatMap((name) => (isId(name) ? (startFileIn(runner(name))?.image ?? []) : [])) : []
+    return this.all().map(({ image }) => image)
   }
 }
 

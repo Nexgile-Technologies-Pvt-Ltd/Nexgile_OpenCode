@@ -243,7 +243,7 @@ const earlyStop = (signal: NodeJS.Signals) => {
 }
 process.on('SIGTERM', earlyStop)
 process.on('SIGINT', earlyStop)
-let leave = () => earlyStop('SIGTERM')
+let leave: () => void = () => earlyStop('SIGTERM')
 if (cfg.system) followParent(() => leave())
 
 // 4. The volume (RUN-04): nothing is written to it before its identity is checked and its lease taken.
@@ -1240,7 +1240,7 @@ if (sandboxForced) {
     devServerRoute: (sessionId, ownSockets) => commandDevServerRoute({ ports: portRouter, sessionId, ownSockets, refused: refusedDevServers }),
     onLaunch: (outcome) => {
       incrementCounter('runner_sandbox_launch_total', 1, { purpose: outcome.purpose, result: outcome.result })
-      if (outcome.result !== 'sandboxed' && outcome.result !== 'open') logEvent('sandbox.launch_refused', { purpose: outcome.purpose, reason: outcome.reason }, 'error')
+      if ('reason' in outcome) logEvent('sandbox.launch_refused', { purpose: outcome.purpose, reason: outcome.reason }, 'error')
     },
   })
   setCommandLauncher(launcher.launch)
@@ -1837,7 +1837,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     // RUN-08: a person's request keeps the runner busy for 60 s; a platform caller's starts work busy by itself
     if (ctx.principal?.kind === 'person') activity.touch('person_active')
   },
-  ...(cfg.system ? { argumentsFor: (ctx: { principal?: Principal }, args: unknown[]) => (ctx.principal?.kind === 'platform' ? ownPaths(args) : args) } : {}),
+  ...(cfg.system ? { argumentsFor: (ctx: { principal?: { kind: string } }, args: unknown[]) => (ctx.principal?.kind === 'platform' ? ownPaths(args) : args) } : {}),
   onClientConnected: info => {
     // OPS-07: a platform service (PLT-15's `callRunner`) names no workspace in its handshake. Its token names this
     // runner's workspace, and the runner serves one engine workspace, so its requests run there, as a person's do after
