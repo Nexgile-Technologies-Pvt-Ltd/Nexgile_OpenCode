@@ -165,6 +165,18 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `companyMap.ask.forgetAll` (DELETE /api/v1/orgs/:orgId/company-map/ask/questions) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | USE-10 |
 | `companyMap.ask.questions` (GET /api/v1/orgs/:orgId/company-map/ask/questions) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | USE-10 |
 | `companyMap.ask.start` (GET /api/v1/orgs/:orgId/company-map/ask) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | USE-10 |
+| `companySources.apart` (POST /api/v1/orgs/:orgId/company-map/sources/apart) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-3 |
+| `companySources.create` (POST /api/v1/orgs/:orgId/company-map/sources) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-3 |
+| `companySources.delete` (DELETE /api/v1/orgs/:orgId/company-map/sources/:source) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-3 |
+| `companySources.found` (GET /api/v1/orgs/:orgId/company-map/sources/found) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-3 |
+| `companySources.get` (GET /api/v1/orgs/:orgId/company-map/sources/:source) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-3 |
+| `companySources.join` (POST /api/v1/orgs/:orgId/company-map/sources/:source/join) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-3 |
+| `companySources.list` (GET /api/v1/orgs/:orgId/company-map/sources) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-3 |
+| `companySources.separate` (POST /api/v1/orgs/:orgId/company-map/sources/:source/separate) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-3 |
+| `companySources.table` (GET /api/v1/orgs/:orgId/company-map/sources/:source/table) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-3 |
+| `companySources.tables` (GET /api/v1/orgs/:orgId/company-map/sources/:source/tables) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-3 |
+| `companySources.takeIn` (POST /api/v1/orgs/:orgId/company-map/sources/take-in) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-3 |
+| `companySources.update` (PATCH /api/v1/orgs/:orgId/company-map/sources/:source) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-3 |
 | `computers.list` (GET /api/v1/orgs/:orgId/computers) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-7 |
 | `computers.rules` (GET /api/v1/orgs/:orgId/computer-rules) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-7 |
 | `computers.saveRules` (PUT /api/v1/orgs/:orgId/computer-rules) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-7 |
@@ -4531,6 +4543,18 @@ WIS-4 ([data-connections.md](data-connections.md)): an Owner or Admin sets the l
 | Questions that a question goes on from | question | 6 | — | the older ones are not told to the model | USE-10 |
 | How long a question to the company map is worked on | question | 150 s | — | it ends with `timeout`, and can be asked once more | USE-10 |
 | Questions to the company map that are kept | person | 2,000, for 90 days | — | the oldest ones are deleted | USE-10 |
+
+## Sources of the company map
+
+CMP-3 ([company-map-sources.md](company-map-sources.md)): the systems of a company that can be asked, whoever reaches them.
+
+| What | Per | Limit | Window | Over it | Owner |
+|---|---|---|---|---|---|
+| Sources | organisation | 1,000 | — | 422 `limit_reached` (`details.limit`: `company_sources`); a database of Cowork can still be connected, and waits outside the list | CMP-3 |
+| Ways to one source | source | 20 | — | 422 `limit_reached` (`details.limit`: `company_source_ways`) | CMP-3 |
+| Name and sentence of a source | source | 200 and 500 characters | — | 400 `validation_failed` | CMP-3 |
+| People who see a source that only Runtimes reach | source | 500 | — | 400 `validation_failed` | CMP-3 |
+| What waits for a word, in one answer | organisation | 200 | — | the first ones are given, and how many there are | CMP-3 |
 
 ## Threads from outside
 

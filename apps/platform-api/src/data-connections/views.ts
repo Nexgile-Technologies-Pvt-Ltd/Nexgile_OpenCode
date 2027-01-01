@@ -12,6 +12,12 @@ export function stateOf({ isPaused, provenAt, proof, seen }: Pick<store.Connecti
   return seen.schemas.length === 0 && seen.tables.length === 0 ? 'choose' : 'ready'
 }
 
+/** The same with what the relays say now: another machine behind the same name is not the one that somebody connected. */
+export function stateNow(row: store.ConnectionRow, known: ReadonlyMap<string, store.RelayOf>): DataState {
+  const relay = relayView(row, known)
+  return !row.isPaused && (relay?.isChanged || relay?.isGone) ? 'failing' : stateOf(row)
+}
+
 /** Behind a relay: what is there now, beside what was chosen. */
 function relayView({ relaySystemId, relayDigest }: store.ConnectionRow, known: ReadonlyMap<string, store.RelayOf>): DataConnection['relay'] {
   if (relaySystemId === null) return null
@@ -30,7 +36,7 @@ export async function connectionViews(tx: OrgTx, rows: readonly store.Connection
   const today = userId === null ? new Map<string, { bytes: number }>() : await store.readToday(tx, ids, userId, at)
   const relays = await store.relaysOf(tx, rows.flatMap(({ relaySystemId }) => relaySystemId ?? []))
   return rows.map((row) => ({ row, relay: relayView(row, relays) })).map(({ row, relay }) => ({
-    id: row.id, name: row.name, about: row.about, system: row.system, state: !row.isPaused && (relay?.isChanged || relay?.isGone) ? 'failing' : stateOf(row), account: manages ? row.account : null, settings: manages ? { ...row.settings, sign_in: row.way } : null,
+    id: row.id, name: row.name, about: row.about, system: row.system, state: stateNow(row, relays), account: manages ? row.account : null, settings: manages ? { ...row.settings, sign_in: row.way } : null,
     relay: manages ? relay : null,
     isChecking: row.checkId !== null, secretSetAt: manages ? (row.secretSetAt?.toISOString() ?? null) : null,
     // who asks sees that it was shown, and not what the server said about its address and its account

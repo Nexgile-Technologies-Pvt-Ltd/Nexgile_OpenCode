@@ -283,6 +283,9 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'pull_request_repairs.asked_by',
     'repository_wiki_sections.written_by',
     'repository_wiki_runs.requested_by',
+    'company_sources.created_by',
+    'company_source_ways.created_by',
+    'company_sources_apart.said_by',
     'data_connections.created_by',
     'data_questions.user_id',
     'data_notes.person_id',
@@ -747,6 +750,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
   ],
   [PRIVATE]: ['spec_held_texts.person_id', 'spec_agent_chat_attachments.user_id', 'spec_agent_chats.user_id', 'studio_chats.user_id', 'studio_chat_documents.user_id', 'objects.owner_user_id', 'spec_projects.private_to', 'knowledge_files.only_opened_by'],
   [ACCESS]: [
+    'company_source_people.user_id',
     'data_connection_people.user_id',
     'demand_list_members.user_id',
     'knowledge_principals.user_id',

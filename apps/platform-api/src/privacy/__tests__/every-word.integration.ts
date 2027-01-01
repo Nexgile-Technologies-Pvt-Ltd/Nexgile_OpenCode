@@ -60,6 +60,7 @@ import { registerStudioExportPart } from '../../studio/privacy.ts'
 import { registerTestsExportPart } from '../../testing/privacy.ts'
 import { registerDataExportParts } from '../../data-connections/privacy.ts'
 import { registerMapAskExportParts } from '../../company-map/ask/privacy.ts'
+import { registerSourcesExportParts } from '../../company-map/sources/privacy.ts'
 import { registerPublishedPagesExportPart } from '../../modules/publications/privacy.ts'
 import { registerPullRequestExportPart } from '../../pull-requests/privacy.ts'
 import { registerWikiExportParts } from '../../wiki/privacy.ts'
@@ -114,6 +115,7 @@ beforeAll(async () => {
   registerWikiExportParts(null)
   registerDataExportParts()
   registerMapAskExportParts()
+  registerSourcesExportParts()
   registerRunChangesExportPart()
   registerCoworkThreadsExportPart()
   registerWorkspaceLineExportPart()

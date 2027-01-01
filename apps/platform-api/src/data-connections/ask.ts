@@ -197,6 +197,23 @@ async function closeForWriting(env: DataEnv, orgId: string, row: store.Connectio
   }, { name: 'data.not_proven' })
 }
 
+/** After so long without an answer from there, a question that did not get through is a reason to look anew. */
+const LOOK_ANEW_MS = 60_000
+/**
+ * CMP-3: the database did not answer, or refused the account, or it answers again. The check says it to everybody within a minute, and not only with the next one that is due. One
+ * that runs, or has just said it, is enough, however many ask.
+ */
+export async function lookAnew(env: Pick<DataEnv, 'db' | 'queue' | 'now'>, orgId: string, { id, placeVersion }: Pick<store.ConnectionRow, 'id' | 'placeVersion'>): Promise<void> {
+  await env.db.withOrg(orgId, async (tx) => {
+    await store.lockConnection(tx, id)
+    const now = await store.connectionById(tx, id)
+    const at = env.now()
+    if (!now || now.placeVersion !== placeVersion || now.isPaused || (now.checkUntil !== null && now.checkUntil.getTime() > at) || (now.proof !== null && at - Date.parse(now.proof.at) < LOOK_ANEW_MS)) return
+    await beginCheck(env, tx, id)
+  }, { name: 'data.look_anew' })
+}
+const isNoWay = ({ reason }: NoAnswer): boolean => reason === 'not_reachable' || reason === 'sign_in'
+
 /** What a question would read, and whether it would be asked. Nothing is read and nothing is written down. */
 export async function estimate(env: DataEnv, asking: Pick<Asking, 'orgId' | 'connectionId' | 'userId' | 'manages' | 'statement'>, signal: AbortSignal): Promise<DataEstimate> {
   const { orgId, userId } = asking
@@ -211,6 +228,7 @@ export async function estimate(env: DataEnv, asking: Pick<Asking, 'orgId' | 'con
     signal.throwIfAborted()
     if (error instanceof MayWrite) await closeForWriting(env, orgId, row)
     const no = failed(error, null, row.limits.bytes)
+    if (isNoWay(no)) await lookAnew(env, orgId, row)
     return said(no, no.statedBytes)
   }
 }
@@ -256,7 +274,9 @@ export async function ask(env: DataEnv, asking: Asking, signal: AbortSignal): Pr
   } catch (error) {
     if (signal.aborted) return notAsked(new NoAnswer('stopped', 'stopped', 'The question was stopped before it was asked.'), read.names)
     if (error instanceof MayWrite) await closeForWriting(env, orgId, row)
-    return notAsked(failed(error, null, row.limits.bytes), read.names)
+    const no = failed(error, null, row.limits.bytes)
+    if (isNoWay(no)) await lookAnew(env, orgId, row)
+    return notAsked(no, read.names)
   }
   const over = overQuestion(row, bytes)
   if (over) return notAsked(over, read.names)
@@ -305,7 +325,9 @@ export async function ask(env: DataEnv, asking: Asking, signal: AbortSignal): Pr
     clearInterval(seen)
     ms = Math.round(performance.now() - begun)
   }
-  return ended(no, answer)
+  const asked = await ended(no, answer)
+  if (no ? isNoWay(no) : row.proof?.steps.some(({ state }) => state === 'no')) await lookAnew(env, orgId, row)
+  return asked
 
   async function ended(why: NoAnswer | null, given: RawAnswer | null): Promise<Asked> {
     return insist(() => env.db.withOrg(orgId, async (tx) => {

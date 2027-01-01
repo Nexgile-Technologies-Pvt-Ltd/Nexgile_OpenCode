@@ -46,6 +46,7 @@ import {
   AGENT_CHAT_PROPOSAL_KINDS,
   AGENT_WORK_ENDS,
   AGENT_CHAT_TARGET_TYPES,
+  COMPANY_SOURCE_LIMITS,
   DATA_LIMITS,
   DATA_QUESTION_STATES,
   DATA_REASONS,
@@ -741,6 +742,8 @@ const AiGlobs = z.array(z.string().max(AI_POLICY_GLOB_MAX)).max(AI_POLICY_LIST_M
 /** WIS-4: how people call a database that chats can ask, and what of it a person can change. */
 const DataName = z.string().min(1).max(DATA_LIMITS.nameChars)
 const DataPlace = z.enum(['me', 'chat', 'channel'])
+const SourceKey = z.string().max(COMPANY_SOURCE_LIMITS.keyChars).regex(/^[a-z0-9][a-z0-9-]{0,63}$/)
+const SourceWayKind = z.enum(['cowork', 'runtime'])
 const DATA_FIELDS = ['name', 'about', 'place', 'secret', 'seen', 'hidden', 'views', 'limits', 'price', 'people', 'paused'] as const
 const RoleName = z.string().min(1).max(OWN_ROLE_LIMITS.name)
 const SignInName = z.string().max(60)
@@ -8688,6 +8691,43 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ connection: DataName, page: Uuid, schedule: Uuid, person: Uuid, to: DataPlace, place: Uuid.nullable() }),
     description: 'An answer that was asked by the clock went to where the order says. `person`: with whose rights it was asked. Its questions are `data.asked`. No number is here.',
     sample: { connection: 'sales', page: '01a2273d-97a2-7000-9e62-918f72541c98', schedule: '01a2273d-97a2-7000-9e62-918f72541c99', person: '01a2273d-97a2-7000-9e62-918f72541c9b', to: 'me', place: null },
+  },
+  // CMP-3: the sources of the company map
+  'company_source.created': {
+    targetType: 'company_source',
+    details: z.strictObject({ source: SourceKey, ways: z.array(SourceWayKind).max(COMPANY_SOURCE_LIMITS.ways) }),
+    description: 'A [source of the company map](company-map-sources.md) came into the list: a person took it in, or connected a database of Cowork, which is one by itself (actor `system` for those that were connected before). `source`: the key by which entries name it. `ways`: who reaches it. Never an address or an account.',
+    sample: { source: 'erp', ways: ['cowork', 'runtime'] },
+  },
+  'company_source.changed': {
+    targetType: 'company_source',
+    details: z.strictObject({ source: SourceKey, fields: z.array(z.enum(['name', 'about', 'owner', 'people'])).max(4) }),
+    description: 'A person changed such a source: its name, what it says about itself, who is responsible, or who sees it.',
+    sample: { source: 'erp', fields: ['owner'] },
+  },
+  'company_source.joined': {
+    targetType: 'company_source',
+    details: z.strictObject({ source: SourceKey, with: SourceKey.nullable(), ways: z.array(SourceWayKind).max(COMPANY_SOURCE_LIMITS.ways) }),
+    description: 'A person said that two are the same system: another source (`with`), whose entries mean this one from then on, or a way that was in none.',
+    sample: { source: 'erp', with: 'erp-production', ways: ['runtime'] },
+  },
+  'company_source.separated': {
+    targetType: 'company_source',
+    details: z.strictObject({ source: SourceKey, back: SourceKey.nullable(), ways: z.array(SourceWayKind).max(COMPANY_SOURCE_LIMITS.ways) }),
+    description: 'A person took ways away from such a source. `back`: the source that is there again, with the entries that had come with it.',
+    sample: { source: 'erp', back: 'erp-production', ways: ['runtime'] },
+  },
+  'company_source.kept_apart': {
+    targetType: ORG,
+    details: z.strictObject({ one: SourceKey, other: SourceKey }),
+    description: 'A person said that two that look like the same system are not. A side is the key of a source, or `cowork` or `runtime` for a connection that is in none.',
+    sample: { one: 'erp', other: 'runtime' },
+  },
+  'company_source.deleted': {
+    targetType: 'company_source',
+    details: z.strictObject({ source: SourceKey, ways: z.array(SourceWayKind).max(COMPANY_SOURCE_LIMITS.ways) }),
+    description: 'A person took such a source out of the list. Its key is never given to another one.',
+    sample: { source: 'erp-old', ways: ['cowork'] },
   },
   // WIS-1: the code index of the platform (docs/cloud/code-index-on-the-platform.md). Builds after a push are no action of a person and are not here
   'code_index.scope_updated': {

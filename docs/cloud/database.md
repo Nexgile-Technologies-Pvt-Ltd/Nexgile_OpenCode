@@ -2714,6 +2714,12 @@ The base tables:
   90 days and for themselves alone. A row has the words of a question, which question it went on from, how it ended, and how it was counted, so that the same question is
   counted the same way; never a number, a row or a word of an answer. `held_by` and `held_until` say which copy of platform-api answers it. Expand only: a new table.
 
+- `0777_company_sources.sql` (CMP-3, [the sources of the company map](company-map-sources.md)) adds nine tables on the tenant convention with `guest_limit`. `company_sources`: a system of the
+  company, whoever reaches it; one that somebody joined with another keeps its row, and `into_id` and `root_id` say whose part it is. `company_source_people`, who sees it; `company_source_keys`,
+  by which the entries of the map name it, where a key stays without a source so that it is never given twice; `company_source_ways`, the database of Cowork or the connection of a Runtime, without
+  a reference, because one that was deleted is said; `company_sources_apart`, what is not the same; and `company_source_secrets`, the secret of the digests, encrypted with the organisation's key.
+  `studio_runtime_source_areas`, `studio_runtime_sources` and `studio_runtime_source_tables` are what a Runtime tells of its connections, and go with it. `data_tables` gets `primary_key` and `refs`,
+  null until the next check has read them. Expand only: new tables, and columns that may be null.
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
 

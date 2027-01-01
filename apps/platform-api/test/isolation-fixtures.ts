@@ -514,6 +514,37 @@ const dataFixture = (input: (database: Awaited<ReturnType<typeof aDatabase>>) =>
     return { input: { params: { orgId: A(ctx), ...params }, ...rest }, ids: database.ids, mixed: { params: { orgId: B(ctx), ...params }, ...rest } }
   },
 })
+/** A source of A's company map (CMP-3) that a Runtime reaches, with one of its tables, and a second database of that Runtime that is in no source yet. */
+async function aCompanySource(ctx: TwoOrgContext) {
+  const [id, way, runtimeId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+  const [key, other, table] = [`secret-source-${++n}`, `secret-db-${n}`, `secret_table_${n}`]
+  const { admin } = ctx.world.t
+  const org = ctx.orgA.id
+  const now = new Date(ctx.world.clock.now)
+  await admin`insert into studio_runtimes (id, org_id, name, public_key, paired_at, version, last_seen_at) values (${runtimeId}, ${org}, ${`a-secret-studio-runtime-${n}`}, ${'A'.repeat(43)}, ${now}, '1.0.0', ${now})`
+  await admin`insert into studio_runtime_source_areas (org_id, runtime_id, area, told_at) values (${org}, ${runtimeId}, 'finance', ${now})`
+  for (const name of [key, other]) await admin`insert into studio_runtime_sources (org_id, runtime_id, area, name, system, state, state_at, contents_at, contents_digest) values (${org}, ${runtimeId}, 'finance', ${name}, 'postgresql', 'ready', ${now}, ${now}, 'x')`
+  await admin`insert into studio_runtime_source_tables (org_id, runtime_id, area, connection, contents, schema_name, name, kind, columns) values (${org}, ${runtimeId}, 'finance', ${key}, 'x', 'public', ${table}, 'table', '[]'::jsonb)`
+  await admin`insert into company_sources (org_id, id, root_id, name, system, audience, created_at, updated_at) values (${org}, ${id}, ${id}, ${`Secret source ${n}`}, 'postgresql', 'everyone', ${now}, ${now})`
+  await admin`insert into company_source_keys (org_id, key, source_id) values (${org}, ${key}, ${id})`
+  await admin`insert into company_source_ways (org_id, id, source_id, kind, runtime_id, area, connection, name, created_at) values (${org}, ${way}, ${id}, 'runtime', ${runtimeId}, 'finance', ${key}, ${key}, ${now})`
+  return { key, way, table, free: { kind: 'runtime', runtimeId, area: 'finance', connection: other }, ids: [id, key, way, runtimeId, other, table, `Secret source ${n}`] }
+}
+type CompanySource = Awaited<ReturnType<typeof aCompanySource>>
+const companySourceFixture = (input: (source: CompanySource) => { query?: Record<string, string>; body?: unknown } = () => ({})): IsolationFixture => ({
+  setup: async (ctx) => {
+    const source = await aCompanySource(ctx)
+    const rest = input(source)
+    return { input: { params: { orgId: A(ctx), source: source.key }, ...rest }, ids: source.ids, mixed: { params: { orgId: B(ctx), source: source.key }, ...rest } }
+  },
+})
+/** A route of the whole list. */
+const companySourcesFixture = (body?: (source: CompanySource) => unknown): IsolationFixture => ({
+  setup: async (ctx) => {
+    const source = await aCompanySource(ctx)
+    return { input: { params: { orgId: A(ctx) }, ...(body ? { body: body(source) } : {}) }, ids: source.ids }
+  },
+})
 /** The code index of a repository of A on the platform (WIS-1). */
 async function aHostedIndex(ctx: TwoOrgContext): Promise<{ repositoryId: string; ids: string[] }> {
   const repo = await aInstallation(ctx)
@@ -7643,6 +7674,18 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'pullRequestReview.repair': pullRequestFixture({ body: { head: HEAD_7, about: { kind: 'draft', draftId: SOME_ID } } }),
 
   // WIS-3: the wiki of a repository
+  'companySources.list': companySourcesFixture(),
+  'companySources.found': companySourcesFixture(),
+  'companySources.create': companySourcesFixture(({ free }) => ({ name: 'B was here', ways: [free] })),
+  'companySources.takeIn': companySourcesFixture(({ free }) => ({ ways: [free] })),
+  'companySources.apart': companySourcesFixture(({ key, free }) => ({ one: { kind: 'source', key }, other: free })),
+  'companySources.get': companySourceFixture(),
+  'companySources.update': companySourceFixture(() => ({ body: { expectedVersion: 1, name: 'B was here' } })),
+  'companySources.delete': companySourceFixture(),
+  'companySources.join': companySourceFixture(({ free }) => ({ body: { expectedVersion: 1, with: free } })),
+  'companySources.separate': companySourceFixture(({ way }) => ({ body: { expectedVersion: 1, wayId: way } })),
+  'companySources.tables': companySourceFixture(),
+  'companySources.table': companySourceFixture(({ table }) => ({ query: { schema: 'public', name: table } })),
   'data.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aDatabase(ctx)).ids }) },
   'data.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { name: 'B was here', system: 'postgresql', way: 'password', settings: { host: 'db.example.com', database: 'b', user: 'b' }, secret: { password: 'made-up' } } }, ids: [] }) },
   'data.get': dataFixture(),

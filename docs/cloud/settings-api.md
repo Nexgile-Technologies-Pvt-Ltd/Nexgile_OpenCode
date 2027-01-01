@@ -333,6 +333,7 @@ Scopes: `settings_workspaces:read` and `settings_workspaces:write`.
 | Lists of demands and regulations that all projects are compared with | They are read out of files, and a person goes through what was found in them. |
 | What the page Benefit takes for the hours of one pull request, and whether it lists single people | Every member is told which person switched on the list of single people, and the hours are an estimate that a person answers for. |
 | Handing a step of the setup to a colleague | It is a message from one person to another. |
+| The sources of the company map: which databases are one and the same, who is responsible for each, and who sees it | That two databases are the same is a judgement: a person looks at both and answers for it. |
 | Exporting all data of the organisation | There is nothing to set, and an owner or admin who has just signed in asks for it. |
 
 <!-- end person -->

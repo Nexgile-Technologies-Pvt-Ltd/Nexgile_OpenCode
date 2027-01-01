@@ -78,5 +78,21 @@ export function contentsTests(system: AskedSystemName, open: () => Promise<Conte
       const table = (await contentsFor(system, shop.connect)).tables.find(({ name }) => name.toLowerCase() === 'größe & co')
       expect(table?.columns.map(({ name }) => name.toLowerCase())).toEqual(['select', 'straße'])
     }, 60_000)
+
+    test('the keys of a table and where they lead, each in the order of its columns', async () => {
+      const [parents, children, name] = [shop.t('shop.key_parents'), shop.t('shop.key_children'), shop.q]
+      const end = system === 'bigquery' ? ' not enforced' : ''
+      await shop.run(`create table ${parents} (${name('a')} int, ${name('b')} int not null, ${name('c')} int not null, primary key (${name('c')}, ${name('b')})${end})`)
+      await shop.run(`create table ${children} (${name('pb')} int, ${name('id')} int not null, ${name('pc')} int, primary key (${name('id')})${end}, foreign key (${name('pc')}, ${name('pb')}) references ${parents} (${name('c')}, ${name('b')})${end})`)
+      await shop.grant('shop.key_parents')
+      await shop.grant('shop.key_children')
+      const contents = await contentsFor(system, shop.connect)
+      const low = (names: readonly string[]) => names.map((one) => one.toLowerCase())
+      const [parent, child] = ['key_parents', 'key_children'].map((one) => contents.tables.find((table) => table.name.toLowerCase() === one)!) as [Contents['tables'][number], Contents['tables'][number]]
+      expect([contents.hasKeys, low(parent.primaryKey), parent.references, low(child.primaryKey)]).toEqual([true, ['c', 'b'], [], ['id']])
+      expect(child.references.map(({ columns, to, toColumns }) => [low(columns), to.schema.toLowerCase(), to.name.toLowerCase(), low(toColumns)])).toEqual([[['pc', 'pb'], 'shop', 'key_parents', ['c', 'b']]])
+      // a view has none, and that is no failure
+      expect(contents.tables.find((table) => table.name === 'ticket_view')).toMatchObject({ primaryKey: [], references: [] })
+    }, 60_000)
   })
 }

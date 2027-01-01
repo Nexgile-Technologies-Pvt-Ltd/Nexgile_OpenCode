@@ -389,6 +389,9 @@ import { registerStudioRegistryJobs } from './studio/registry/jobs.ts'
 import { registerStudioSkillSourceJobs } from './studio/skills/from/jobs.ts'
 import { dataEnv } from './data-connections/env.ts'
 import { registerDataJobs } from './data-connections/jobs.ts'
+import { sourcesEnv as companySourcesEnv } from './company-map/sources/env.ts'
+import { registerCompanySourceJobs } from './company-map/sources/jobs.ts'
+import { registerSourcesExportParts } from './company-map/sources/privacy.ts'
 import { registerDataExportParts } from './data-connections/privacy.ts'
 import { registerMapAskExportParts } from './company-map/ask/privacy.ts'
 import { PULL_REQUESTS_FLAG } from './pull-requests/env.ts'
@@ -1543,6 +1546,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // BLD-7: is there a newer version of a skill where it came from
     // WIS-4: the databases that a chat can ask: their checks, and what is over
     registerDataJobs(registry, () => dataEnv(deps))
+    // CMP-3: the databases of Cowork come into the list of sources of the company map
+    registerCompanySourceJobs(registry, () => companySourcesEnv(deps))
     // PRQ-4, PRQ-5: the list of pull requests is read from the Git hosts when somebody looks at it, and reviews of people go there; what happens there is noted
     registerAllPullRequestJobs(registry, () => deps)
     const removePullRequestEvents = registerPullRequestEvents({ bus: deps.git.bus, db, now: deps.now, isOn: (orgId) => deps.flags.isEnabled(PULL_REQUESTS_FLAG, { orgId }) })
@@ -1675,6 +1680,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // WIS-4: the databases that a chat can ask, and what a person asked them
     registerDataExportParts()
     registerMapAskExportParts()
+    // CMP-3: the sources of the company map
+    registerSourcesExportParts()
     // SCP-6, QAL-4: what the person answered to questions, and what they said while a project was planned
     registerQuestionAnswersExportPart()
     registerPlanWordsExportPart()

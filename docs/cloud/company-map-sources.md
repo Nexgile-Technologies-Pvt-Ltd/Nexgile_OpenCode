@@ -1,0 +1,74 @@
+# The sources of the company map
+
+One list of the systems of a company that can be asked, whoever reaches them. The ERP that is a [database of Cowork](data-connections.md) and a connection of a Runtime in the house stands there once, with both ways. The map names it by one key, and each part of the product asks the same place how to get there.
+
+It belongs to the company map (#2424) and stands behind its switch, `cloud.company_map`, which is off. The words of this page are those of [the word list](company-map-words.md).
+
+## For who looks after it
+
+**What is in the list by itself.** Every database of Cowork is a source, from the minute that somebody connects it. Its name, its sentence and who may ask it come from there.
+
+**What waits for you.** A Runtime tells which connections its areas have, if the administrator of the area lets it. None of them is a source until you say so, because a Runtime in a house of its own can tell anything. You take one in, or you say that it is the same system as a source that is there.
+
+**"These may be one".** Two connections lead to the same system when the kind of system, the machine and the database have the same names. *Sure* means: the names are the same in full. *Maybe* means: one machine is called by its short name, or the address is one that each network gives out for itself, so that two houses can have it. Nothing is joined without you.
+
+- **They are one:** the second one becomes a way of the source. If it was a source itself, its key and its entries come along.
+- **They are two:** nobody is asked about them again.
+- **It was a mistake:** take the way away again. A source that had come along stands in the list again with its own key, its name, all its ways and its entries. Nothing of the other one goes with it.
+
+Two names of one machine are not noticed (a second name, or an address on one side and a name on the other). Then you join them by hand.
+
+**Who sees a source.** Where Cowork has a way, its rule decides: whoever may ask that database sees the source, also when a Runtime reaches it too. A source that only Runtimes reach is for those who look after the databases, until you open it for everybody who may ask databases, or for some people. Nobody else finds its name, a count or a hint. If two sources are joined, and somebody may ask only one of them, they see that one alone, with its own name.
+
+**What is in a source.** The names of its schemas, tables and columns with their types, comments, keys and links to other tables, and how many rows a table has, as the database itself believes. Cowork reads them once a day, and when somebody presses **Check**. Where Cowork has no way, they are what the Runtime told. Columns that are hidden and tables that nobody chose follow the settings of the database. No row is read for this, and none is kept.
+
+**Take a source out.** That works when Cowork has no database for it any more, and when no entry of the map stands on it. Its key is never given to another source, so that no entry means another system one day.
+
+## The states
+
+| A way says | What it means |
+| --- | --- |
+| Ready | a question can go this way now |
+| Being checked | somebody has just connected it |
+| Nothing chosen yet | nobody has said what may be seen there |
+| Does not answer | the last check did not get through, or the account can do too much |
+| Paused | somebody stopped it |
+| Switched off | the databases of Cowork are off for the organisation, or the area of the Runtime does not tell of its connections any more |
+| Runtime is silent | nobody heard of the Runtime for 5 minutes |
+| Gone | the database or the connection is not there any more |
+
+A source is **ready** when all its ways are, **partly** ready when one is, and else not ready.
+
+A database that stops to answer is noticed by the first question that does not get through: it is checked at once, so the source says it within a minute, and says it again when one gets through. Without a question it is noticed by the check of the day. We do not call a warehouse every minute to see whether it is there, because it would wake up each time, and that costs the customer money.
+
+## For who builds on it
+
+| What | Where |
+| --- | --- |
+| The routes | `companySources.*` in `packages/platform-client/src/schemas/company-map-sources.ts`, under `/api/v1/orgs/:orgId/company-map/sources` |
+| How a question gets to a source now, or why it cannot | `waysTo(env, tx, key, asker)` in `apps/platform-api/src/company-map/sources/ways.ts` |
+| Which keys somebody may see, for a list of entries | `openSources(tx, asker)` there, or `isSourceOpen` in a statement |
+| What is in a source | `tablesOf` and `tableOf` in `contents.ts` |
+| What waits for a word | `findSources` in `found.ts` |
+
+- Reading needs the right to ask databases (`data.ask`) and, for a token, the scope `data:read`. Every change needs the right to look after them (`data.manage`) and a person: no token and no agent says that two systems are one.
+- A source that somebody may not see answers 404, letter by letter like one that is not there.
+- `waysTo` opens nothing. A question of Cowork still goes through `ask()` of the database with its checks, limits and record, and a question to a Runtime through the door of the Runtime.
+- Every change stands in the [audit log](audit-log.md) as `company_source.*`, with the key of the source and never with an address.
+
+### Two connections, one system
+
+Each connection has marks: HMAC-SHA-256 over the kind of system, the machine, its port and the database, under a secret that each organisation has for itself (`packages/agent-runtime/src/connectors/sql/marks.ts`). A plain digest of `erp.example:1433/sales` could be found by trying, so there is none. The platform makes the marks of Cowork's databases when it compares and keeps them nowhere. A Runtime gets the secret from us and tells its marks; the address stays in the house. No route gives a mark to a browser.
+
+Left out of them: the user, because two accounts of one database are one system; and `localhost` and its like, because each machine calls itself so.
+
+### The rows
+
+Migration `0777_company_sources.sql`: `company_sources` with its people, keys and ways, what was said not to be the same, the secret of the marks, and what Runtimes told. A source that was joined keeps its row, so it can go back as it was. Everything goes with the organisation, and what a Runtime told goes with the Runtime.
+
+The job `company_sources.due` takes in once a minute what was connected while the switch was off. It writes nothing for an organisation whose switch is off.
+
+## For who runs it
+
+- **Limits:** 1,000 sources for an organisation, 20 ways for a source ([limits](limits.md)).
+- **Switch it off:** `cloud.company_map` ([runbook](../runbooks/kill-switches.md)). The list and its routes are gone at once; the databases of Cowork and the Runtimes work on.

@@ -1999,6 +1999,15 @@
   "studio_runtime_areas": {
     "optional": true
   },
+  "studio_runtime_source_areas": {
+    "optional": true
+  },
+  "studio_runtime_source_tables": {
+    "optional": true
+  },
+  "studio_runtime_sources": {
+    "optional": true
+  },
   "studio_runtime_use": {
     "optional": true
   },
@@ -2691,6 +2700,24 @@
     "optional": true
   },
   "cowork_tasks": {
+    "optional": true
+  },
+  "company_source_keys": {
+    "optional": true
+  },
+  "company_source_people": {
+    "optional": true
+  },
+  "company_source_secrets": {
+    "optional": true
+  },
+  "company_source_ways": {
+    "optional": true
+  },
+  "company_sources": {
+    "optional": true
+  },
+  "company_sources_apart": {
     "optional": true
   },
   "data_connection_people": {

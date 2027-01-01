@@ -165,6 +165,13 @@ export const NOT: readonly NotByCode[] = [
     routes: ['benefit.settings.set'],
   },
   { name: 'Handing a step of the setup to a colleague', page: 'setup', why: 'it is a message from one person to another', routes: ['orgs.setup.handovers.create', 'orgs.setup.handovers.extend', 'orgs.setup.handovers.revoke'] },
+  {
+    name: 'The sources of the company map: which databases are one and the same, who is responsible for each, and who sees it',
+    page: null,
+    why: 'that two databases are the same is a judgement: a person looks at both and answers for it',
+    routes: [],
+    starts: ['companySources.'],
+  },
   { name: 'Exporting all data of the organisation', page: 'data', why: 'there is nothing to set, and an owner or admin who has just signed in asks for it', routes: ['orgs.exports.create'] },
 ]
 

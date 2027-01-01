@@ -21,6 +21,7 @@ import {
   COWORK_THREAD_LIMITS,
   CODE_RULE_LIMITS,
   DATA_DEFAULTS,
+  COMPANY_SOURCE_LIMITS,
   DATA_LIMITS,
   DATA_NOTE_LIMITS, DATA_PAGE_LIMITS, MAP_ASK_LIMITS,
   MEMBERSHIP_DAYS_MAX,
@@ -539,6 +540,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['data.addNote', 'WIS-5'],
   ['data.updateNote', 'WIS-5'],
   ['data.deleteNote', 'WIS-5'],
+  ['companySources.*', 'CMP-3'],
   ['data.*', 'WIS-4'],
   ['threads.*', 'DOR-2'],
   ['callbackHosts.*', 'DOR-2'],
@@ -2727,6 +2729,23 @@ function dataArea(): LimitArea {
   }
 }
 
+/** CMP-3's sources of the company map (docs/cloud/company-map-sources.md). */
+function sourcesArea(): LimitArea {
+  const s = COMPANY_SOURCE_LIMITS
+  const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'CMP-3' })
+  return {
+    title: 'Sources of the company map',
+    intro: 'CMP-3 ([company-map-sources.md](company-map-sources.md)): the systems of a company that can be asked, whoever reaches them.',
+    limits: [
+      row('Sources', 'organisation', num(s.sources), '422 `limit_reached` (`details.limit`: `company_sources`); a database of Cowork can still be connected, and waits outside the list'),
+      row('Ways to one source', 'source', num(s.ways), '422 `limit_reached` (`details.limit`: `company_source_ways`)'),
+      row('Name and sentence of a source', 'source', `${num(s.nameChars)} and ${num(s.aboutChars)} characters`, '400 `validation_failed`'),
+      row('People who see a source that only Runtimes reach', 'source', num(s.people), '400 `validation_failed`'),
+      row('What waits for a word, in one answer', 'organisation', num(s.found), 'the first ones are given, and how many there are'),
+    ],
+  }
+}
+
 /** DOR-1 and DOR-2: threads that somebody starts from outside the app. Money and threads at once are those of cloud runs, counted together. */
 function threadsArea(c: PlatformConfig): LimitArea {
   const [t, a, h] = [COWORK_THREAD_LIMITS, COWORK_THREAD_API_LIMITS, c.handoff]
@@ -3606,6 +3625,7 @@ export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), count
     pullRequestReviewArea(),
     wikiArea(),
     dataArea(),
+    sourcesArea(),
     threadsArea(config),
     studioArea(),
   ]

@@ -279,7 +279,7 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 - **Who and how:** A1, A7, A9: the list of sources, an event, the record, an error, "these two are the same system", the files of the map in Git.
 - **What holds it back:** an address, a port, a user and a certificate are in no answer of the map. Whether two connections lead to the same system is compared with a digest under a secret of the organisation, because a plain one of `erp.example:1433/sales` is found by guessing.
 - **Built by:** CMP-3 (#2435), USE-9 (#2473), ACR-4 (#2459)
-- **Test:** waits for #2435
+- **Test:** [sources](../../apps/platform-api/src/company-map/sources/__tests__/sources.integration.ts) "nothing that came out of a route, a log line or the audit log holds an address or an account"
 - **Left:** the name that people gave the source.
 
 #### K4. What is left when the switch goes off, or something is deleted

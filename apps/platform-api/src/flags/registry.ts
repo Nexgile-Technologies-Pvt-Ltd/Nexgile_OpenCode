@@ -933,8 +933,8 @@ export const FLAGS = [
     needsAi: true,
     created: '2027-01-01',
     expires: '2027-06-29',
-    gates: { routes: [...Object.keys(MAP_ASK_ROUTES)] },
-    enforcedIn: 'the route gates above and the page of the company map in the web app',
+    gates: { routes: [...Object.keys(MAP_ASK_ROUTES), 'companySources.list', 'companySources.found', 'companySources.create', 'companySources.takeIn', 'companySources.apart', 'companySources.get', 'companySources.update', 'companySources.delete', 'companySources.join', 'companySources.separate', 'companySources.tables', 'companySources.table'] },
+    enforcedIn: 'the route gates above, the page of the company map in the web app and company-map/sources/jobs.ts (no database becomes a source)',
   },
   {
     key: 'cloud.repository_wiki',

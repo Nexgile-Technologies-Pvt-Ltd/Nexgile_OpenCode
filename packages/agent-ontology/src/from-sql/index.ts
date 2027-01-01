@@ -17,6 +17,6 @@ export { type AskDocuments, type DocumentService, documentsReader } from './docu
 export { changingGrants, MYSQL_TIMEOUT, mysqlReader } from './mysql.ts'
 export { ORACLE_TIMEOUT, oracleReader, rightsOf } from './oracle.ts'
 export { postgresReader } from './postgres.ts'
-export { columnsInRedshift, findInRedshift, type RedshiftColumn, redshiftReader, type RedshiftRights, redshiftVersion, rightsInRedshift, typeInRedshift } from './redshift.ts'
+export { columnListsIn, columnsInRedshift, findInRedshift, type RedshiftColumn, redshiftReader, type RedshiftRights, redshiftVersion, rightsInRedshift, typeInRedshift } from './redshift.ts'
 export { changingInSnowflake, snowflakeReader, snowflakeVersion, type SnowflakeGrant } from './snowflake.ts'
 export { SQLSERVER_TIMEOUT, sqlServerReader } from './sqlserver.ts'
