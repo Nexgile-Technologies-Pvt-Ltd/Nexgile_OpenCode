@@ -127,6 +127,8 @@ requests short with `net::ERR_NETWORK_CHANGED`: each runner container's Docker n
 and a development server sends the app as hundreds of modules. `support/workspace.ts`'s
 `createSettledWorkspace(org, body)` makes a workspace that a test only needs to exist, and with runner containers
 returns once it runs (or failed), so its own networks are made before a page loads.
+Every page of the suite is also watched (`rescueCutLoads`): it loads again when a module of the app was cut short and the app did not
+start, and when a read of its data was cut short and the page then says "Can't reach the server".
 `support/load.ts`'s `loadUntilShown(page, load, ready, { guard })` is for a load that is not a `goto` (a click that opens a lazily loaded
 page, a reload) and for pages whose own lazy modules may be cut: it loads again 2 s after a module was cut short rather
 than at the end of the check's timeout, at most four times, and lets the console guard through the cut-short import;
