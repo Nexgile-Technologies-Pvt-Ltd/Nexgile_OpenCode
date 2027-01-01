@@ -435,7 +435,7 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
     }
     closeSocket()
     detach(doc)
-    removeAwarenessStates(awareness, [doc.clientID], 'restart')
+    removeAwarenessStates(awareness, [awareness.clientID], 'restart')
     const old = persistence
     persistence = null
     if (old) {
@@ -584,7 +584,7 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
         if (s.readyState !== OPEN) return
         setStatus('connected')
         s.send(syncFrame(SYNC_STEP1, Y.encodeStateVector(doc)))
-        if (awareness.getLocalState() !== null) s.send(awarenessFrame(encodeAwarenessUpdate(awareness, [doc.clientID])))
+        if (awareness.getLocalState() !== null) s.send(awarenessFrame(encodeAwarenessUpdate(awareness, [awareness.clientID])))
       })
     s.onmessage = (ev) => {
       const raw = ev.data
@@ -610,7 +610,7 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
       synced = false
       ready = false
       // remote cursors go with the connection
-      const others = [...awareness.getStates().keys()].filter((id) => id !== doc.clientID)
+      const others = [...awareness.getStates().keys()].filter((id) => id !== awareness.clientID)
       if (others.length > 0) removeAwarenessStates(awareness, others, provider)
       onClose(ev.code)
     })
