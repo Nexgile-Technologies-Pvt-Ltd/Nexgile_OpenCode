@@ -18153,6 +18153,7 @@
   "web.apiTokens.numbers.noSplits": "필드로 분할할 수 없습니다.",
   "web.apiTokens.numbers.nobodyChose": "이 토큰에는 숫자가 없어 아무것도 받지 않습니다. 아무도 선택하지 않았거나, 선택한 사람이 떠났습니다.",
   "web.apiTokens.numbers.none": "요청할 수 있는 승인된 숫자가 없습니다.",
+  "web.apiTokens.numbers.over": "({{way}} 경유)",
   "web.apiTokens.numbers.reauth": "안전을 위해 토큰의 숫자를 변경하기 전에 다시 로그인하세요. 이 페이지로 돌아오면 다시 변경하세요.",
   "web.apiTokens.numbers.required": "숫자를 하나 이상 선택하거나 권한을 빼세요.",
   "web.apiTokens.numbers.save": "숫자 저장",

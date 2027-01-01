@@ -184,3 +184,23 @@ describe('a number over several sources', () => {
     for (const region of ['North', "South's"]) expect([region, lines[region]]).toEqual([region, shown(...inRegion(region))])
   })
 })
+
+test('where the map has two ways to a field, the list says over which tables it goes, and the value that there is another one', async () => {
+  const text = { type: 'string', description: 'A text.', agents_may: ['show', 'group', 'join'] }
+  const joins = async (key: string, field: string) => { const { content } = await m.map(m.editor, 'GET', `/entries/${key}`); await m.change(key, { fields: { ...content.fields, [field]: { ...content.fields[field], agents_may: ['show', 'group', 'join'] } } }) }
+  await joins('object/complaint', 'id')
+  await joins('object/invoice', 'no')
+  const entries = {
+    'object/area': { title: 'Area', table: 'sales.debtors', key: ['customer_no'], questions: { connection: 'erp', time_zone: 'Europe/Berlin', rows: [{ who: 'role:sales', all: true }] }, fields: { customer_no: text, code: { ...text, column: 'customer_no' } } },
+    'link/account-area': { title: 'lies in', from: { object: 'account', fields: ['name'] }, to: { object: 'area', fields: ['customer_no'] }, many: 'from' },
+    'link/complaint-invoice': { title: 'is about', from: { object: 'complaint', fields: ['id'] }, to: { object: 'invoice', fields: ['no'] }, many: 'from' },
+  }
+  for (const [key, content] of Object.entries(entries)) { await m.write(key, content); await m.approve(key) }
+  const { numbers } = (await m.x.api.call(m.editor, 'GET', `${m.mapPath}/numbers`)).body
+  const wayOf = (id: string, by: string) => numbers.find((one: any) => one.id === id).splits.find((one: any) => one.by === by).way
+  expect([wayOf('complaints', 'area.code'), wayOf('complaints', 'customer.region'), wayOf('turnover', 'area.code')]).toEqual([['Account'], [], ['Customer']])
+  const notes = async (id: string, by: string) => (await m.x.api.call(m.editor, 'GET', m.value(id, `by=${by}`))).body.notes.filter((one: string) => one.includes('way of the map'))
+  expect([await notes('complaints', 'area.code'), await notes('turnover', 'area.code')]).toEqual([['"code (Area)" is found over "Account". Another way of the map leads there over "Invoice" and "Customer", and can give other lines.'], []])
+  const program = await m.token(m.editor, { numbers: [{ id: 'complaints', by: ['area.code'] }] })
+  expect((await program.call('GET', m.value('complaints', 'by=area.code'))).body.notes).toContain('"code (Area)" is found over "Account". Another way of the map leads there as well, and can give other lines.')
+})

@@ -18,7 +18,7 @@ import { type AskedAcross, askAcross } from '../across/ask.ts'
 import { openMap } from '../across/map.ts'
 import { reportUse } from '../versions/uses.ts'
 import { chosenOf, type ChosenNumber, GREW, grew, NOT_THERE, type NumberAsker, numberAsker, PRIVATE, tokensOf } from './chosen.ts'
-import { isUnit, type NumberOffer, offersOf, questionFor } from './offers.ts'
+import { isUnit, type NumberOffer, offersOf, questionFor, wayInWords } from './offers.ts'
 
 /** Who asks: a person who is signed in, or a token, for which a person has chosen the numbers. */
 export type Asks = { orgId: string } & ({ userId: string; token: null } | { userId: null; token: { id: string; name: string } })
@@ -78,7 +78,7 @@ export async function listNumbers(env: DataEnv, tx: OrgTx, asks: Asks, { search,
     const mine = chosen?.find((one) => one.id === offer.id)
     numbers.push({
       id: offer.id, title: offer.title, description: offer.description, unit: offer.unit, noDays: offer.noDays,
-      splits: offer.splits.filter(({ by, isPrivate }) => !mine || (mine.by.includes(by) && !isPrivate)).map(({ by, title, isPrivate }) => ({ by, title, isPrivate })),
+      splits: offer.splits.filter(({ by, isPrivate }) => !mine || (mine.by.includes(by) && !isPrivate)).map(({ by, title, way, isPrivate }) => ({ by, title, way: [...way], isPrivate })),
       noToken: mine && grew(offer, mine) ? GREW(offer.title) : await whyNot(offer),
     })
   }
@@ -112,7 +112,7 @@ export async function valueOf(env: DataEnv, asks: Asks, numberId: string, wanted
 /** Null: the map, or what was chosen for the token, is another one than in the beginning. */
 async function once(env: DataEnv, asks: Asks, numberId: string, wanted: Wanted, signal: AbortSignal, told: (tx: OrgTx, version: string | null) => Promise<void>): Promise<CompanyMapNumberValue | null> {
   const { orgId, token } = asks
-  const { who, offer, version, mine } = await env.db.withOrg(orgId, async (tx) => {
+  const { who, offer, version, mine, ways } = await env.db.withOrg(orgId, async (tx) => {
     const { who, chosen } = await begin(env, tx, asks)
     const mine = chosen?.find(({ id }) => id === numberId)
     if (chosen && !mine) throw new NoValue('not_chosen', NOT_CHOSEN)
@@ -120,7 +120,8 @@ async function once(env: DataEnv, asks: Asks, numberId: string, wanted: Wanted, 
     const offer = offersOf(map).get(numberId)
     if (!offer) throw new NoValue('not_there', mine ? NOT_THERE : 'There is no such number in the company map, or it does not count now.')
     check(offer, mine, wanted)
-    return { who, offer, version: map.version, mine }
+    const ways = wanted.by.flatMap((one) => { const split = offer.splits.find(({ by }) => by === one); return (split && wayInWords(map, offer, split, { isProgram: token !== null })) ?? [] })
+    return { who, offer, version: map.version, mine, ways }
   }, { name: 'company_map.number' })
 
   const question = questionFor(offer, { from: wanted.from ?? null, to: wanted.to ?? null, by: wanted.by })
@@ -148,7 +149,7 @@ async function once(env: DataEnv, asks: Asks, numberId: string, wanted: Wanted, 
     number: { id: offer.id, title: offer.title, unit: offer.unit }, from: wanted.from ?? null, to: wanted.to ?? null, by: wanted.by,
     value: size === 0 ? (answer.rows[0]?.[0] ?? null) : null,
     lines: size === 0 ? null : answer.rows.map((row) => ({ of: row.slice(0, size), value: row[size] ?? null })),
-    sources: [...new Set(asked.question.parts.map(({ name }) => name))], notes: [...sayWords(answer.columns.slice(0, size), answer.rows), ...answer.notes, ...unmatched(offer, wanted.by, answer.rows)], version, askedAt: askedAt.toISOString(),
+    sources: [...new Set(asked.question.parts.map(({ name }) => name))], notes: [...ways, ...sayWords(answer.columns.slice(0, size), answer.rows), ...answer.notes, ...unmatched(offer, wanted.by, answer.rows)], version, askedAt: askedAt.toISOString(),
   }
 }
 

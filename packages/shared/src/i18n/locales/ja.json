@@ -18152,6 +18152,7 @@
   "web.apiTokens.numbers.noSplits": "フィールドで分割できません。",
   "web.apiTokens.numbers.nobodyChose": "このトークンには数値がないため、何も取得しません。誰も選択していないか、選択した人が離脱しています。",
   "web.apiTokens.numbers.none": "あなたが問い合わせできる承認済みの数値はありません。",
+  "web.apiTokens.numbers.over": "({{way}} 経由)",
   "web.apiTokens.numbers.reauth": "安全のため、トークンの数値を変更する前に再度サインインしてください。このページに戻ったら、もう一度変更してください。",
   "web.apiTokens.numbers.required": "数値を1つ以上選択するか、権限を外してください。",
   "web.apiTokens.numbers.save": "数値を保存",

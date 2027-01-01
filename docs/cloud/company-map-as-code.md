@@ -19,7 +19,7 @@ There is no right for approving: that is for a person who is signed in.
 Under **Account, API tokens** you make a token of your own, and under **Settings, API tokens** whoever looks after these makes one for the organisation. Tick `company_map:ask`, and choose the numbers below. With each number you choose the fields by which the token may split it, such as the region of the customer. By day, week, month, quarter and year it can always split.
 
 - **It asks in your name.** What you may not ask, it does not get. When you lose the right to a source, the token loses it in the same moment. When you leave the organisation, its choice of numbers goes with you, and somebody else has to choose again.
-- **It gets values, not rows.** A field that would give a line for each customer, each person or each order cannot be chosen: a key, such as the customer number, what the map calls personal, such as an address, a moment with its time, and an amount. What the map does not say, such as that a field holds the names of customers, you have to see yourself: choose fields that many of them share.
+- **It gets values, not rows.** A field that would give a line for each customer, each person or each order cannot be chosen: a key, such as the customer number, what the map calls personal, such as an address, a moment with its time, and an amount. What leads to something that many share can be chosen where the map lists its values, such as the region of a customer. What the map does not say, such as that a field holds the names of customers, you have to see yourself: choose fields that many of them share.
 - **It gets nothing that depends on a person.** In some databases each person sees only their own rows. A token is no person, so a number that is worked out of such a table is not for it.
 - **You agree with what the number is made of today.** When somebody approves another meaning later that adds up another field or asks another source, the token does not get the number until somebody has looked at it: **Numbers** beside the token, and **Save numbers**.
 - A token may have up to 50 numbers, each with up to 20 fields.
@@ -43,7 +43,7 @@ curl -H "Authorization: Bearer $TOKEN" "$MAP/numbers"
       "description": "Made up.",
       "unit": "EUR",
       "noDays": null,
-      "splits": [{ "by": "customer.region", "title": "region (Customer)", "isPrivate": false }],
+      "splits": [{ "by": "customer.region", "title": "region (Customer)", "way": [], "isPrivate": false }],
       "noToken": null
     }
   ],
@@ -100,6 +100,8 @@ curl -H "Authorization: Bearer $TOKEN" "$MAP/numbers/turnover/value?from=2026-10
 
 - `from` and `to` are the first and the last day, by the clock of the source. Without both you get everything that the source has.
 - `by` is one unit of time, one or more of the fields of the number, or both: `by=month,customer.region`. At most three. The fields can lie in another source: the region stands in the CRM, and the turnover in the ERP.
+- One field can be reached on two ways: a claim names an order, whose sales office lies in a region, and a customer, who belongs to a region as well. The map takes the shortest way, and `way` in the list of numbers names the tables on it
+  (`"way": ["Order", "Sales office"]`). When there is another one, `notes` says so, because its lines can differ. To mean the other one, split by a field that lies on it, such as `customer.region` in the place of `region.name`.
 - `value` is a text, so that no program rounds it: a sum has all its digits. What was divided is rounded, money to two digits after the point and anything else to four. When the number is split, the values stand in `lines`, and `of` says what each line is for.
 - `notes` says what did not match, such as customers of the ERP that the CRM does not know. Their part is not lost: it stands in a line of its own whose `of` is `null`, so the lines still add up to the whole. It also says what people call the codes
   of a system: `Channel: 10 is web, 20 is shop.` `of` holds the value as the system writes it.

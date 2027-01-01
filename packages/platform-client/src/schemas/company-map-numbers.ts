@@ -26,7 +26,9 @@ export type CompanyMapNumberUnit = (typeof COMPANY_MAP_NUMBER_UNITS)[number]
 export const CompanyMapNumberSplit = z.strictObject({
   by: SplitName,
   title: z.string().max(L.titleChars * 2),
-  /** Each line would stand for one thing or one person: the field is a key, leads to another table, or says something about a person. No token gets a number split by it. */
+  /** What the tables between the number and the field are called, the nearest first. Of several ways the map takes the shortest one. Empty: there is none between, or the number is worked out over several tables. */
+  way: z.array(z.string().max(L.titleChars)).max(10),
+  /** Each line would stand for one thing or one person: the field is a key, leads to single things, or says something about a person. No token gets a number split by it. */
   isPrivate: z.boolean(),
 })
 export const CompanyMapNumberOffer = z.strictObject({

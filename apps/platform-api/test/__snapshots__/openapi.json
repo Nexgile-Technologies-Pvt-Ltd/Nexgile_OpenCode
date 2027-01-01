@@ -25537,6 +25537,14 @@
                                   "type": "string",
                                   "maxLength": 600
                                 },
+                                "way": {
+                                  "maxItems": 10,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "maxLength": 300
+                                  }
+                                },
                                 "isPrivate": {
                                   "type": "boolean"
                                 }
@@ -25544,6 +25552,7 @@
                               "required": [
                                 "by",
                                 "title",
+                                "way",
                                 "isPrivate"
                               ],
                               "additionalProperties": false

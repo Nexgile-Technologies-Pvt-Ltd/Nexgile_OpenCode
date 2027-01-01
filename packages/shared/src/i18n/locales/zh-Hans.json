@@ -18153,6 +18153,7 @@
   "web.apiTokens.numbers.noSplits": "无法按字段拆分。",
   "web.apiTokens.numbers.nobodyChose": "此令牌没有数字，因此什么也获取不到：没有人选择过，或者选择的人已离开。",
   "web.apiTokens.numbers.none": "没有你可以提问的已批准数字。",
+  "web.apiTokens.numbers.over": "（经由 {{way}}）",
   "web.apiTokens.numbers.reauth": "为了你的安全，更改令牌的数字前请重新登录。你会回到此页面，然后再次更改。",
   "web.apiTokens.numbers.required": "至少选择一个数字，或去掉该权限。",
   "web.apiTokens.numbers.save": "保存数字",

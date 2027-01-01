@@ -19746,6 +19746,7 @@
   "web.apiTokens.numbers.noSplits": "Não pode ser dividido por um campo.",
   "web.apiTokens.numbers.nobodyChose": "Este token não tem números, então não recebe nada: ninguém escolheu nenhum, ou quem escolheu já saiu.",
   "web.apiTokens.numbers.none": "Não há número aprovado que você possa pedir.",
+  "web.apiTokens.numbers.over": "passando por {{way}}",
   "web.apiTokens.numbers.reauth": "Por sua segurança, entre de novo antes de mudar os números de um token. Você volta para esta página; depois mude os números de novo.",
   "web.apiTokens.numbers.required": "Escolha pelo menos um número ou deixe a permissão de fora.",
   "web.apiTokens.numbers.save": "Salvar números",

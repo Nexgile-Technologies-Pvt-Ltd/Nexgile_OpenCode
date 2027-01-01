@@ -24350,6 +24350,7 @@
   "web.apiTokens.numbers.noSplits": "Il ne peut pas être réparti par un champ.",
   "web.apiTokens.numbers.nobodyChose": "Ce jeton n’a aucun nombre, il n’obtient donc rien : personne n’en a choisi, ou celui qui l’a fait est parti.",
   "web.apiTokens.numbers.none": "Il n’y a aucun nombre approuvé que vous pouvez demander.",
+  "web.apiTokens.numbers.over": "en passant par {{way}}",
   "web.apiTokens.numbers.reauth": "Pour votre sécurité, reconnectez-vous avant de modifier les nombres d’un jeton. Vous reviendrez sur cette page, puis vous les modifierez à nouveau.",
   "web.apiTokens.numbers.required": "Choisissez au moins un nombre ou retirez l’autorisation.",
   "web.apiTokens.numbers.save": "Enregistrer les nombres",

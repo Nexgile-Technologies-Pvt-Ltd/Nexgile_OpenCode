@@ -179,6 +179,19 @@ export class Reach {
     return isWay(way) && this.closedOn(way) ? undefined : way
   }
 
+  /** The next best way to the same object over other links, which somebody else may have meant. Null: there is only one. */
+  another(base: string, object: string, over?: string): readonly Step[] | null {
+    const way = this.to(base, object, over)
+    if (!isWay(way)) return null
+    const others = way.flatMap(({ link }) => {
+      if (link === null) return []
+      const { [link]: _, ...links } = this.map.links
+      const next = new Reach({ ...this.map, links }).to(base, object, over)
+      return next === undefined ? [] : [oneOf(next)]
+    })
+    return others.toSorted((a, b) => linksOn(a) - linksOn(b))[0] ?? null
+  }
+
   /** What closes the way that the map draws. Null: nothing does, or there is none. */
   whyClosed(base: string, object: string, over?: string): Closed | null {
     const way = this.drawn(base, object, over)

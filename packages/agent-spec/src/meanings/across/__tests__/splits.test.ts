@@ -168,6 +168,17 @@ describe('what a row leads to', () => {
     expect(whyIn(map, new Reach(map), 't-0', 't-1900')).toBe('No link of the map leads from "T 0s" to "T 1900s". Draw one.')
     expect(performance.now() - before).toBeLessThan(500)
   })
+  test('knows the next best way to the same place over other links, and that there is none', () => {
+    const links = (way: ReturnType<Reach['another']>) => way?.flatMap(({ link }) => link ?? [])
+    const reach = new Reach(company())
+    // a letter names its customer, and an order that somebody placed
+    expect(links(reach.another('letter', 'account'))).toEqual(['letter-order', 'order-buyer'])
+    expect([reach.another('order', 'account'), reach.another('letter', 'article'), reach.another('letter', 'letter')]).toEqual([null, null, null])
+    // of several the one with the fewest links: without a-b it is a-x-y-z-c, and without b-c it is a-b-w-c
+    const map = { ...company(), things: {}, links: Object.fromEntries(['a-b', 'b-c', 'a-x', 'x-y', 'y-z', 'z-c', 'b-w', 'w-c'].map((id) => [id, link(id, id.split('-')[0]!, 'no', id.split('-')[1]!, 'no')])) }
+    map.objects = Object.fromEntries(['a', 'b', 'c', 'w', 'x', 'y', 'z'].map((id) => [id, object(id, 'crm', ['no'], { no: { type: 'string', agents_may: ['show', 'group', 'join'] } })]))
+    expect(links(new Reach(map).another('a', 'c'))).toEqual(['a-b', 'b-w', 'w-c'])
+  })
   test('knows a side of a link by the fields of the thing', () => {
     const map = company()
     map.links.by = { ...map.links['letter-customer']!, id: 'by', from: { thing: 'customer', fields: ['region'] } as LinkEnd, to: { object: 'target', fields: ['region'] } as LinkEnd, many: 'both' } as never

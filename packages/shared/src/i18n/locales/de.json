@@ -23596,6 +23596,7 @@
   "web.apiTokens.numbers.noSplits": "Es kann nicht nach einem Feld aufgeteilt werden.",
   "web.apiTokens.numbers.nobodyChose": "Dieses Token hat keine Zahlen und bekommt daher nichts: Niemand hat welche gewählt, oder wer es getan hat, ist nicht mehr da.",
   "web.apiTokens.numbers.none": "Es gibt keine freigegebene Zahl, die du abfragen darfst.",
+  "web.apiTokens.numbers.over": "über {{way}}",
   "web.apiTokens.numbers.reauth": "Zu deiner Sicherheit melde dich erneut an, bevor du die Zahlen eines Tokens änderst. Du kommst auf diese Seite zurück; ändere sie dann noch einmal.",
   "web.apiTokens.numbers.required": "Wähle mindestens eine Zahl oder lass die Berechtigung weg.",
   "web.apiTokens.numbers.save": "Zahlen speichern",

@@ -13,13 +13,13 @@ export type NumbersClient = Pick<PlatformClient<typeof COMPANY_MAP_NUMBER_ROUTES
 const MOST = 100
 
 /** The fields by their table or thing, and apart from them those of which each value stands for a single one. */
-export function groupsOf(splits: CompanyMapNumberOffer['splits']): { groups: Array<{ table: string; fields: string[] }>; single: string[] } {
+export function groupsOf(splits: CompanyMapNumberOffer['splits']): { groups: Array<{ table: string; way: readonly string[]; fields: string[] }>; single: string[] } {
   const common = splits.filter(({ isPrivate }) => !isPrivate)
   const groups = [...Map.groupBy(common, ({ by }) => by.slice(0, by.indexOf('.')))].map(([name, all]) => {
     // "Region (Customer)": the name of the table stands behind each field of it
     const [, table] = /\(([^()]*)\)$/.exec(all[0]!.title) ?? []
     const end = table === undefined ? '' : ` (${table})`
-    return { table: table ?? name, fields: all.map(({ title }) => (title.endsWith(end) ? title.slice(0, title.length - end.length) : title)) }
+    return { table: table ?? name, way: all[0]!.way, fields: all.map(({ title }) => (title.endsWith(end) ? title.slice(0, title.length - end.length) : title)) }
   })
   return { groups, single: splits.filter(({ isPrivate }) => isPrivate).map(({ title }) => title) }
 }
@@ -39,7 +39,11 @@ export function SplitBy({ id, revision, orgId, client }: { id: string; revision:
       <h3 className="font-medium">{t('companyMap.card.splitBy')}</h3>
       <ul role="list" className="flex min-w-0 list-disc flex-col gap-0.5 ps-5">
         <li dir="auto" className="wrap-anywhere" data-split-time={offer.noDays === null}>{offer.noDays ?? t('companyMap.card.splitTime')}</li>
-        {groups.map(({ table, fields }) => <li key={table} dir="auto" className="wrap-anywhere" data-split-of={table}>{t('companyMap.card.splitOf', { table: written(table), fields: formatList(fields.map((one) => written(one))) })}</li>)}
+        {groups.map(({ table, way, fields }) => (
+          <li key={table} dir="auto" className="wrap-anywhere" data-split-of={table}>
+            {t(way.length > 0 ? 'companyMap.card.splitOver' : 'companyMap.card.splitOf', { table: written(table), way: formatList(way.map((one) => written(one))), fields: formatList(fields.map((one) => written(one))) })}
+          </li>
+        ))}
       </ul>
       {single.length > 0 && (
         <details className="min-w-0" data-split-single={single.length}>
