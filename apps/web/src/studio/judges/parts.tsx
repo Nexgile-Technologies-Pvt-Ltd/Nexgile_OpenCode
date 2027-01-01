@@ -10,7 +10,7 @@ import { judgesProblem } from './words'
 export { Chips, Segments } from '../../settings/components/Segments'
 
 export { FIELD, LABEL }
-export const BADGE = 'inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-label-sm font-medium'
+export const BADGE = 'inline-flex max-w-full shrink-0 items-center rounded-full px-2 py-0.5 text-label-sm font-medium'
 
 /** Why something did not work: a sentence in the page, and a lost connection as everywhere else. */
 export function Refused({ error, problemOf = judgesProblem }: { error: unknown; problemOf?: typeof judgesProblem }) {
