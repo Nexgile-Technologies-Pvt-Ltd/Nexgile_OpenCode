@@ -50,6 +50,7 @@ import type {
   PermissionRuleCapability,
   PermissionRuleEffect,
 } from '../mode-types.ts';
+import { apiCallOf, spellingsOfApiPath } from '../../sources/api-call.ts';
 import { screenShellCommand, screenToolCall } from './guarded-rules.ts';
 import { collectShellCommands, commandBaseName, plainCommand, unwrapCommand } from './shell-commands.ts';
 
@@ -59,7 +60,7 @@ type RiskClass = 'irreversible' | 'external' | 'outside_workspace' | 'risky';
 const RISK_CLASSES = new Set<RiskClass>(['irreversible', 'external', 'outside_workspace', 'risky']);
 
 type Matcher =
-  | { kind: 'pattern'; test: (text: string) => boolean }
+  | { kind: 'pattern'; test: (text: string) => boolean; /** Capitals or not. */ testAnyCase?: (text: string) => boolean }
   | { kind: 'risk'; risk: RiskClass };
 
 export interface CompiledPermissionRule {
@@ -161,14 +162,23 @@ function compileMatcher(rule: PermissionRule): Matcher | null {
   if (match.startsWith('re:')) {
     try {
       const re = new RegExp(match.slice(3));
-      return { kind: 'pattern', test: text => re.test(text) };
+      return patternOf(re);
     } catch {
       return null;
     }
   }
   if (rule.capability === 'file_write') return { kind: 'pattern', test: text => fileGlobTest(match, text) };
-  const re = textGlobToRegExp(match);
-  return { kind: 'pattern', test: text => re.test(text) };
+  const pattern = patternOf(textGlobToRegExp(match));
+  // The agents know a tool `pat.batch_plan` as `pat_batch_plan`; a rule names it as its server does
+  const called = rule.capability === 'mcp' || match.startsWith('mcp__') ? match.replace(/[^\w\-*?\\]/g, '_') : match;
+  if (called === match || pattern.kind !== 'pattern') return pattern;
+  const other = textGlobToRegExp(called);
+  return { ...pattern, test: text => pattern.test(text) || other.test(text) };
+}
+
+function patternOf(re: RegExp): Matcher {
+  const anyCase = lazy(() => new RegExp(re.source, `${re.flags.replace('i', '')}i`));
+  return { kind: 'pattern', test: text => re.test(text), testAnyCase: text => anyCase().test(text) };
 }
 
 /**
@@ -195,7 +205,7 @@ export function compilePermissionRule(
  */
 export function blockedToolsToRules(names: readonly string[], scopeSource?: string): PermissionRule[] {
   return names.filter(name => name.trim()).map((name): PermissionRule => {
-    const isFullName = name.startsWith('mcp__') || name.startsWith('api_') || name.startsWith('re:');
+    const isFullName = name.startsWith('mcp__') || name.startsWith('re:');
     if (scopeSource && !isFullName) return { capability: 'mcp', match: name, source: scopeSource, effect: 'deny', comment: 'blockedTools' };
     return { capability: 'tool', match: name, effect: 'deny', comment: 'blockedTools' };
   });
@@ -230,6 +240,10 @@ interface CallSubject {
   place?: string;
   /** Extra text an `mcp` rule may match (the full tool name). */
   altText?: string;
+  /** An API call as a server may also read it: a rule that refuses or asks holds for each of these. */
+  spellings?: readonly string[];
+  /** The tool of an API source as the connector tool that it is: an `mcp` rule for its name holds too. */
+  asTool?: { source: string; text: string; altText: string };
   shell?: ShellSubject[];
   risks: () => Set<string>;
 }
@@ -313,6 +327,20 @@ function describeCall(toolName: string, input: Record<string, unknown>, ctx: Per
     }
   }
 
+  const api = apiCallOf(toolName, input);
+  if (api) {
+    const own = toolName.startsWith('mcp__') ? { source: api.source, text: `api_${api.source}`, altText: toolName } : undefined;
+    return {
+      capability: 'api',
+      toolName,
+      source: api.source,
+      text: `${api.method} ${api.path}`,
+      spellings: spellingsOfApiPath(api.path).map(path => `${api.method} ${path}`),
+      asTool: own,
+      risks: lazy(() => new Set(safely(() => screenToolCall(toolName, input)))),
+    };
+  }
+
   if (toolName.startsWith('mcp__')) {
     const [, server, ...rest] = toolName.split('__');
     // The built-in session server manages the app itself; only `tool` rules reach it.
@@ -340,18 +368,6 @@ function describeCall(toolName: string, input: Record<string, unknown>, ctx: Per
     if (host) return { capability: 'web', toolName, text: host, risks: () => new Set(['external']) };
   }
 
-  if (toolName.startsWith('api_')) {
-    const method = (typeof input.method === 'string' ? input.method : 'GET').toUpperCase();
-    const path = typeof input.path === 'string' ? input.path : '/';
-    return {
-      capability: 'api',
-      toolName,
-      source: toolName.slice('api_'.length),
-      text: `${method} ${path}`,
-      risks: lazy(() => new Set(safely(() => screenToolCall(toolName, input)))),
-    };
-  }
-
   return { capability: null, toolName, risks: () => new Set() };
 }
 
@@ -376,7 +392,7 @@ function riskMatches(risk: RiskClass, call: CallSubject): boolean {
 function applies(rule: CompiledPermissionRule, call: CallSubject): boolean {
   const { capability, source } = rule.rule;
   if (capability === 'tool') return true;
-  if (capability !== call.capability) return false;
+  if (capability !== call.capability && !(capability === 'mcp' && call.asTool)) return false;
   return !source || source === call.source;
 }
 
@@ -395,7 +411,7 @@ function matchedParts(rule: CompiledPermissionRule, call: CallSubject, ctx: Perm
     return riskMatches(matcher.risk, call) ? all : [];
   }
 
-  if (rule.rule.capability === 'tool') return matcher.test(call.toolName) ? all : [];
+  if (rule.rule.capability === 'tool') return matcher.test(call.toolName) || (call.asTool && matcher.test(call.asTool.text)) ? all : [];
 
   if (call.capability === 'shell' && call.shell) {
     return all.filter(i => {
@@ -413,7 +429,10 @@ function matchedParts(rule: CompiledPermissionRule, call: CallSubject, ctx: Perm
     return test(call.text) || isLinked ? [0] : [];
   }
 
-  if (call.text !== undefined && (matcher.test(call.text) || (call.altText !== undefined && matcher.test(call.altText)))) return [0];
+  const { text, altText } = rule.rule.capability === 'mcp' && call.asTool ? call.asTool : call;
+  if (text !== undefined && (matcher.test(text) || (altText !== undefined && matcher.test(altText)))) return [0];
+  // What is refused or asked about by its path is so in every spelling of it, also in capitals: many servers read them alike
+  if (rule.rule.capability === 'api' && rule.rule.effect !== 'allow' && call.spellings?.some(spelling => (matcher.testAnyCase ?? matcher.test)(spelling))) return [0];
   return [];
 }
 
@@ -498,15 +517,12 @@ export function suggestAllowRule(toolName: string, input: Record<string, unknown
       return host ? { capability: 'web', match: escapeGlob(host), effect: 'allow' } : null;
     }
     if (toolName === 'WebSearch') return { capability: 'tool', match: 'WebSearch', effect: 'allow' };
+    const api = apiCallOf(toolName, input);
+    if (api) return api.method ? { capability: 'api', source: api.source, match: escapeGlob(`${api.method} ${api.path}`), effect: 'allow' } : null;
     if (toolName.startsWith('mcp__')) {
       const [, server, ...rest] = toolName.split('__');
       if (!server || server === 'session' || rest.length === 0) return null;
       return { capability: 'mcp', source: server, match: escapeGlob(rest.join('__')), effect: 'allow' };
-    }
-    if (toolName.startsWith('api_')) {
-      const method = (typeof input.method === 'string' ? input.method : 'GET').toUpperCase();
-      const path = typeof input.path === 'string' ? input.path : '/';
-      return { capability: 'api', source: toolName.slice('api_'.length), match: escapeGlob(`${method} ${path}`), effect: 'allow' };
     }
   } catch {
     return null;
@@ -597,7 +613,8 @@ export function suggestDenyRule(toolName: string, input: Record<string, unknown>
       return { capability: 'mcp', source: call.source, match: escapeGlob(call.text), effect: 'deny' };
     }
     if (call.capability === 'api' && call.text) {
-      return { capability: 'api', source: call.source, match: escapeGlob(call.text), effect: 'deny' };
+      // Whatever the query says: a rule without one holds for all of them
+      return { capability: 'api', source: call.source, match: escapeGlob(call.text.split(/[?#]/, 1)[0]!), effect: 'deny' };
     }
     return { capability: 'tool', match: escapeGlob(toolName), effect: 'deny' };
   } catch {

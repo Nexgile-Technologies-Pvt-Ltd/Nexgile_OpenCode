@@ -294,6 +294,8 @@ export type PermissionsConfigFile = z.infer<typeof PermissionsConfigSchema>;
 export interface CompiledApiEndpointRule {
   method: string;
   pathPattern: RegExp;
+  /** The source whose permissions.json holds the rule: it is about that source's API only. */
+  source?: string;
 }
 
 /**
@@ -379,6 +381,8 @@ export interface ModeConfig {
    * substrings of `mcp__<source>__<tool>`.
    */
   readOnlyMcpVerbs?: string[];
+  /** Plain words of a workspace's or source's permissions.json, each a whole word of a tool's own name; `source`: of this source only. */
+  readOnlyMcpWords?: Array<{ word: string; source?: string }>;
   /** Fine-grained API endpoint rules (method + path pattern) */
   allowedApiEndpoints: CompiledApiEndpointRule[];
   /** File paths allowed for writes in Explore mode (glob patterns) */

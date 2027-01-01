@@ -45,9 +45,10 @@ export function keyboardOf(page: Page): Hand {
       const chosen = radio.page().locator(`input[type="radio"][name="${name}"]:checked`)
       await reach(chosen)
       for (let presses = 0; presses < 10 && !(await radio.isChecked()); presses++) {
+        // Safari's engine does not go on from the last one to the first, and answers the press before the page shows the next choice
+        const isAbove = await chosen.evaluate((one, other) => !!(one.compareDocumentPosition(other!) & Node.DOCUMENT_POSITION_PRECEDING), await radio.elementHandle())
         const before = await chosen.getAttribute('value')
-        await page.keyboard.press('ArrowDown')
-        // Safari's engine answers the press before the page shows the next choice
+        await page.keyboard.press(isAbove ? 'ArrowUp' : 'ArrowDown')
         await expect(chosen).not.toHaveValue(before!)
       }
       await expect(radio).toBeChecked()

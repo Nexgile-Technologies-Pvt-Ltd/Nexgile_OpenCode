@@ -37,6 +37,7 @@ import { getRuntimeManagedSettings } from '../../managed-settings/runtime.ts';
 import { getPermissionModeDiagnostics, isReadOnlyBashCommandWithConfig, shouldAllowToolInMode } from '../mode-manager.ts';
 import { permissionsConfigCache, type PermissionsContext } from '../permissions-config.ts';
 import { commandShellOf } from '../command-shell.ts';
+import { apiCallOf } from '../../sources/api-call.ts';
 import { evaluateApiEndpointPolicy } from '../source-policy.ts';
 import { isDecidedForComputer } from './computer-approval.ts';
 import { expandToolPaths, runPreToolUseChecks, type PreToolUseCheckResult, type PreToolUseInput } from './pre-tool-use.ts';
@@ -226,20 +227,19 @@ export function getGuardedModeCall(
     return call ? { ...call, toolName, description: `Save in the editor: ${call.command}` } : null;
   }
 
+  const api = apiCallOf(toolName, input);
+  if (api) {
+    const policy = evaluateApiEndpointPolicy(api.method, api.path, permissionsContext, api.source);
+    if (policy.decision === 'allow') return null;
+    return { toolName, promptType: 'api_mutation', description: `API: ${api.source} ${policy.description}`, command: policy.description, arguments: input, workingDirectory };
+  }
+
   if (toolName.startsWith('mcp__') && !BOOKKEEPING_SESSION_TOOLS.has(toolName)) {
     // Read-only by the same rules as Explore mode, including the workspace and source patterns
     // (built-in session tools too: pages, agent messages and the like are what Explore blocks).
     if (shouldAllowToolInMode(toolName, input, 'safe', { plansFolderPath: ctx.plansFolderPath, dataFolderPath: ctx.dataFolderPath, permissionsContext }).allowed) return null;
     const serverAndTool = toolName.replace('mcp__', '').replace(/__/g, '/');
     return { toolName, promptType: 'mcp_mutation', description: `MCP: ${serverAndTool}`, command: toolName, arguments: input, workingDirectory };
-  }
-
-  if (toolName.startsWith('api_')) {
-    const method = ((input.method as string) || 'GET').toUpperCase();
-    const path = input.path as string | undefined;
-    const policy = evaluateApiEndpointPolicy(method, path, permissionsContext);
-    if (policy.decision === 'allow') return null;
-    return { toolName, promptType: 'api_mutation', description: `API: ${policy.description}`, command: policy.description, arguments: input, workingDirectory };
   }
 
   return null;

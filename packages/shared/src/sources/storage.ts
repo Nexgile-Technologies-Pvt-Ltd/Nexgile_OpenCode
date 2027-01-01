@@ -32,6 +32,7 @@ import { getWorkspaceSourcesPath } from '../workspaces/storage.ts';
 // not at module-eval time.
 import { getSourceCredentialManager } from './credential-manager.ts';
 import { ownSignInRuleOf } from './own-sign-ins.ts';
+import { isNameOfOwnServer } from '../mcp/own-server-names.ts';
 import { heldBackHere } from '../plugins/roots.ts';
 import {
   validateIconValue,
@@ -495,9 +496,9 @@ export function generateSourceSlug(workspaceRootPath: string, name: string): str
     slug = 'source';
   }
 
-  // Check for existing slugs and append number if needed
+  // Check for existing slugs and append number if needed. The names of the app's own servers count as taken
   const sourcesDir = getWorkspaceSourcesPath(workspaceRootPath);
-  const existingSlugs = new Set<string>();
+  const existingSlugs = new Set<string>(isNameOfOwnServer(slug) ? [slug] : []);
   if (existsSync(sourcesDir)) {
     const entries = readdirSync(sourcesDir, { withFileTypes: true });
     for (const entry of entries) {

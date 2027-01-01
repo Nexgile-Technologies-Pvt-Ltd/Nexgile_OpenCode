@@ -18,6 +18,7 @@
  */
 import type { RefusedByRight } from '@nexgile/platform-client';
 import { noteRefusedWork } from '../../rule-sets/refused-work.ts';
+import { withoutPercentSigns, withPlainAddresses } from '../../sources/api-call.ts';
 import { ordersApproval, ordersMerge } from '../../threads/quick-actions.ts';
 import { collectShellCommands, commandBaseName, isOpenWord, unwrapCommand, withoutQuotes } from './shell-commands.ts';
 
@@ -75,7 +76,7 @@ export function stillMay(personId: string | undefined, act: PersonAct): 'yes' | 
 export function personToolRefusal(sessionId: string, call: PersonCall): string | undefined {
   if (!host) return undefined;
   const never = host.approvals?.();
-  if (never && (call.source !== undefined ? toolApproves(call.tool ?? '', call.input ?? {}) : typeof call.command === 'string' && MAY_APPROVE.test(withoutQuotes(call.command)) && approvesChange(call.command))) return never;
+  if (never && (call.source !== undefined ? toolApproves(call.tool ?? '', call.input ?? {}) : typeof call.command === 'string' && mayApprove(call.command) && approvesChange(call.command))) return never;
   return (call.source === undefined ? undefined : refusedTo(sessionId, 'sources')) ?? (merges(call) ? refusedTo(sessionId, 'merge') : undefined);
 }
 
@@ -98,7 +99,7 @@ const REQUEST_TOOL = /pull[_.-]?request|merge[_.-]?request|(?:^|[_.-])(?:pr|mr)(
 const TEXT_TOOL = /pull[_.-]?request|merge[_.-]?request|(?:^|[_.-])(?:pr|mr|notes?|discussions?|comments?|threads?|reply)(?:$|[_.-])/i;
 /** What is in every command below; the line is taken apart only then. */
 const MAY_MERGE = /\b(?:merge|accept|push|completed?|contents|commits|files|refs|src|updateRefs?|createCommitOnBranch|enqueuePullRequest)|auto-?(?:merge|complete)|\b[pm]r\s[^\n;|&]*[$`{]/i;
-const mayMerge = (command: string): boolean => MAY_MERGE.test(withoutQuotes(command));
+const mayMerge = (command: string): boolean => MAY_MERGE.test(withoutPercentSigns(withoutQuotes(command)));
 /** A call of an API that merges by itself: of GitHub, GitLab and Bitbucket. */
 const API_MERGE = /(?:^|\/)pulls\/\d+\/merge(?:$|[/?])|(?:^|\/)repos\/[^/\s]+\/[^/\s]+\/merges(?:$|[/?])|(?:^|\/)merge_requests\/\d+\/merge(?:$|[/?])|(?:^|\/)pull-?requests\/\d+\/merge(?:$|[/?])/i;
 const MUTATION_MERGES = /\b(?:mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest|mergeBranch|mergeRequestAccept)\b/;
@@ -110,10 +111,13 @@ const API_TEXT = /(?:^|\/)merge_requests(?:\/\d+(?:\/(?:notes|discussions|draft_
 const isGraph = (address: string): boolean => /(?:^|\/)graphql(?:$|[/?])/i.test(address);
 
 /** Whether a call of a Git server's API merges. `words`: the address and what else the call says; `sent`: all that goes along. */
-const apiMerges = (words: readonly string[], sent: string): boolean => words.some((word) => API_MERGE.test(word)
-  || (isGraph(word) && MUTATION_MERGES.test(sent))
-  || (API_AZURE.test(word) && AZURE_COMPLETES.test(sent)))
-  || (words.some((word) => API_TEXT.test(word)) && (words.some(ordersMerge) || ordersMerge(sent)));
+const apiMerges = (words: readonly string[], sent: string): boolean => {
+  const read = withPlainAddresses(words);
+  return read.some((word) => API_MERGE.test(word)
+    || (isGraph(word) && MUTATION_MERGES.test(sent))
+    || (API_AZURE.test(word) && AZURE_COMPLETES.test(sent)))
+    || (read.some((word) => API_TEXT.test(word)) && (words.some(ordersMerge) || ordersMerge(sent)));
+};
 
 /** What GitLab is asked with a push: to merge as soon as the checks pass (https://docs.gitlab.com/topics/git/commit/#push-options). */
 const PUSH_MERGES = /\bmerge_request\.(?:merge_when_pipeline_succeeds|auto_merge)\b/i;
@@ -124,7 +128,8 @@ const WRITES = /^(?:-X|--request=|--method=)?(?:POST|PUT|PATCH|DELETE)$/i;
 /** Options that send something: `gh`, `glab` and `curl` then change something, without a method. */
 const SENDS = /^(?:-f|-F|-d|--field|--raw-field|--form|--input|--data(?:-\w+)?|--json|--post-data|--body-data)(?:=|$)|^-[fFd]./;
 
-function writesToBranch(args: readonly string[], branches: readonly string[]): boolean {
+function writesToBranch(words: readonly string[], branches: readonly string[]): boolean {
+  const args = withPlainAddresses(words);
   if (!args.some((arg) => API_BRANCH.test(arg)) || !args.some((arg) => WRITES.test(arg) || SENDS.test(arg))) return false;
   const sent = args.join('\n');
   const named = branches.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
@@ -195,6 +200,7 @@ const REVIEW_TOOL = /pull[_.-]?request|merge[_.-]?request|(?:^|[_.-])(?:pr|mr|re
 const YES = /^\s*(?:approved?|approve-with-suggestions|10|5)\s*$/i;
 /** What is in every command that approves. */
 const MAY_APPROVE = /approve|vote|\bpr\s+review\b/i;
+const mayApprove = (command: string): boolean => MAY_APPROVE.test(withoutPercentSigns(withoutQuotes(command)));
 /** An address that approves by itself, and one that does with a word in what is sent. */
 const API_APPROVE = /\/(?:merge_requests|pullrequests|pull-requests)\/\d+\/approve(?:$|[/?])/i;
 const API_REVIEW = /(?:^|\/)pulls\/\d+\/reviews(?:$|[/?])|\/pull-requests\/\d+\/participants\/|\b(?:add|submit)PullRequestReview\b/i;
@@ -204,8 +210,9 @@ const API_VOTE = /\/pullrequests\/\d+\/reviewers\//i;
 function apiApproves(words: readonly string[], sent: string): boolean {
   const saysYes = /\bAPPROVED?\b/.test(sent);
   const votesYes = /["']?vote["']?\s*[:=]\s*["']?(?:10|5)\b/i.test(sent);
-  return words.some((word) => API_APPROVE.test(word) || (saysYes && API_REVIEW.test(word)) || (votesYes && API_VOTE.test(word)))
-    || (words.some((word) => API_TEXT.test(word)) && (words.some(ordersApproval) || ordersApproval(sent)));
+  const read = withPlainAddresses(words);
+  return read.some((word) => API_APPROVE.test(word) || (saysYes && API_REVIEW.test(word)) || (votesYes && API_VOTE.test(word)))
+    || (read.some((word) => API_TEXT.test(word)) && (words.some(ordersApproval) || ordersApproval(sent)));
 }
 
 function toolApproves(tool: string, input: Record<string, unknown>): boolean {
