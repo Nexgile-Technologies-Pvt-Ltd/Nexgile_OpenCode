@@ -171,6 +171,7 @@ Press a proposal, in the graph or in the list. Beside it stands:
 
 | | |
 | --- | --- |
+| What it says | What it means, and in one sentence how it is counted or which columns hold the same. Its formula stands on its page, behind **Read all of it**. |
 | How sure it is | From 0 to 1, as the one who found it says. From 0.9 on it counts as sure. |
 | What speaks against it | First of all, when there is something. |
 | Where the keys lie, and three keys | Of a thing in several sources, or of a link: the table and the column in each source, and a key as it looks there. **The keys are made up.** They have the form of the real ones, and no row of a source is kept. |
@@ -189,8 +190,8 @@ Then decide, in the same words as in [the tab Entries](company-map-entries.md):
 **What belongs together goes together.** A thing with the tables in which it lies, and with its links to what counts already, can be approved with one press. You see the list first. What needs a
 look of its own stays behind, and is named.
 
-**Approve the sure ones** does the same for up to 50. You see each of them in plain words with how sure it is, and can leave some out. What you left out keeps its line, and the next list does
-not bring it again while the page is open. Nobody can put these into the list, also not with a request that they write by hand: actions, amounts and rules about money, everything with a high risk, what something speaks against, what has a question, and a guess that is less sure than 0.9.
+**Approve the sure ones** does the same for up to 50. You see each of them in short: what it means, how it is counted or which columns hold the same, the sentence of a document, and how sure it is.
+Its formula and its place in the database stand behind **All that it says**. **Not this one** leaves one out. It keeps its line, and the next list does not bring it again while the page is open. Nobody can put these into the list, also not with a request that they write by hand: actions, amounts and rules about money, everything with a high risk, what something speaks against, what has a question, and a guess that is less sure than 0.9.
 
 Of two people who decide on the same proposal one is faster. The other one is told who it was, and nothing of their press counts. When a proposal changed since it was on the screen, it is not
 approved, and the page shows what it says now.

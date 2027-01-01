@@ -92,7 +92,7 @@ export default function Proposal({ entry, ahead, editing, mayAsk, mayApprove, so
   return (
     <div className="flex min-w-0 flex-col gap-3 text-label-sm" data-proposal={key} data-proposal-revision={shown.revision} onClickCapture={isSecondHalf}>
       <News entry={shown} was={was} refused={refused} onSeen={() => one.seen()} />
-      <WhatItSays entry={shown} calls={calls} />
+      <WhatItSays entry={shown} calls={calls} isShort />
       <Evidence entry={shown} calls={calls} sourceOf={sourceOf} />
       {shown.kind === 'number' && mayAsk && <WhatItChanges key={`changes ${key} ${shown.revision}`} entry={shown} client={client} orgId={orgId} isOpen onSeen={setValues} />}
       <WhyNot entry={shown} mayDecide={mayApprove}>

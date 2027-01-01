@@ -177,6 +177,30 @@ describe('every entry of the examples', () => {
   })
 })
 
+describe('for somebody who decides about many', () => {
+  const short = (kind: MapKind, title: string, content: Record<string, unknown>): string[] => plainOf(i18n.t, { kind, id: 'it', title, content }, namedIn({ names: NAMES }, READ), true)
+  test('a link says which columns hold the same, and its name says the rest', () => {
+    const link = { from: { object: 'order', fields: ['customer'] }, to: { object: 'customer', fields: ['no'] }, many: 'from' }
+    expect(short('link', 'Placed by', link)).toEqual(['Customer in Order = Customer number in Customer'])
+    // for which rows it holds can be wrong, so it stays
+    expect(short('link', 'Placed by', { ...link, when: { field: 'state', equals: 'sent' } })).toEqual(['Customer in Order = Customer number in Customer', 'This holds only where State of “Order” is “sent”.'])
+    expect(short('link', 'Placed by', { from: { object: 'order', fields: ['customer'], key_rule: { zeros: 'none' } }, to: { thing: 'buyer' }, many: 'from' })).toEqual(['Customer in Order gives the common key of Buyer.', 'The zeros in front go.'])
+  })
+  test('a thing says how each source writes its key', () =>
+    expect(short('thing', 'Customer', { leading: 'crm', in: { crm: { object: 'customer', key: 'no' }, erp: { object: 'order', key: 'customer', zeros: 'none' } } })).toEqual([
+      'In crm: Customer, with the key Customer number.', 'In erp: Order, with the key Customer. The zeros in front go.',
+    ]))
+  test('a word says what it stands for, and not once more what its description says', () => {
+    expect(short('word', 'Client', { description: 'Who buys.', stands_for: { thing: 'buyer' } })).toEqual(['It means the thing “Buyer”.'])
+    expect(short('word', 'Sales', { description: 'What comes in.', stands_for: { number: 'turnover' } })).toEqual(['It means the number “Turnover”.'])
+    expect(short('word', 'Client', { description: 'Who buys.' })).toEqual([])
+  })
+  test('of a number nothing is left out that could be wrong', () =>
+    expect(short('number', 'Turnover', { object: 'order', formula: 'sum(net)', where: 'paid', day: 'day', rates: { object: 'customer' } })).toEqual([
+      'The sum of Net amount, over the rows of “Order”.', 'Only rows count where Paid is yes.', 'Other currencies are changed with the rates in Customer.', 'The day that counts is Order day.',
+    ]))
+})
+
 test('a title is shown as somebody wrote it, with signs that turn a line around taken out of their work', () => {
   const [sentence] = says('number', '<b>Umsatz</b> \u202Eabc', { object: 'order', formula: 'count()' })
   expect(sentence).toStartWith('<b>Umsatz</b>')

@@ -61,13 +61,16 @@ export function fieldsOfOthers(kind: MapKind, content: Content, names: MapEntry[
 /** A sentence begins with a capital letter, and a name stays as somebody wrote it. */
 const begun = (text: string): string => text.replace(/^\p{Ll}/u, (first) => first.toUpperCase())
 
-/** One sentence after the other. Nothing for a draft that says too little: then the page says what is missing. */
-export function plainOf(t: TFunction, { kind, id, title, content }: Pick<MapEntry, 'kind' | 'id' | 'title' | 'content'>, named: Named): string[] {
+/**
+ * One sentence after the other. Nothing for a draft that says too little: then the page says what is missing. `isShort`: for somebody who decides about many, only what can be wrong in it. Its name
+ * says what a link joins. How many go with one, which source leads, and what the description above says already stand with everything else that it says.
+ */
+export function plainOf(t: TFunction, { kind, id, title, content }: Pick<MapEntry, 'kind' | 'id' | 'title' | 'content'>, named: Named, isShort = false): string[] {
   const how = SENTENCES[kind]
-  return how === undefined ? [] : how({ t, content, named, name: written(title?.trim() || id) }).filter((one): one is string => typeof one === 'string' && one !== '').map((one) => begun(written(one)))
+  return how === undefined ? [] : how({ t, content, named, name: written(title?.trim() || id), isShort }).filter((one): one is string => typeof one === 'string' && one !== '').map((one) => begun(written(one)))
 }
 
-interface About { t: TFunction; content: Content; named: Named; name: string }
+interface About { t: TFunction; content: Content; named: Named; name: string; isShort: boolean }
 type Sentences = (about: About) => (string | null | false)[]
 
 /** What the fields of an input or an output are called. Of a list: those of one line of it. */
@@ -118,7 +121,7 @@ function titlesOfNumber({ t, content, named }: About, object: string, thing: str
 }
 
 const number: Sentences = (about) => {
-  const { t, content, named, name } = about
+  const { t, content, named, name, isShort } = about
   // over the rows of an object, or over a thing that lies in several sources
   const [object, ofThing] = [textOf(content.object) ?? '', textOf(content.thing)]
   if ((object === '' && ofThing === null) || textOf(content.formula) === null) return []
@@ -132,15 +135,17 @@ const number: Sentences = (about) => {
   const ofTables = (namedInNumber({ thing: content.thing, formula: content.formula } as Parameters<typeof namedInNumber>[0])?.tables.length ?? 0) > 0
   const isOfNumbers = inIt !== null && inIt.numbers.length > 0 && !/\b(?:sum|average|min|max|count|count_different)\s*\(/.test(textOf(content.formula)!)
   return [
-    ofThing === null ? t('companyMap.plain.number', of) : isOfNumbers ? t('companyMap.plain.numberOfNumbers', of) : t(ofTables ? 'companyMap.plain.numberOfTables' : 'companyMap.plain.numberOfThing', of),
+    // its name stands above it
+    isShort ? t(ofThing === null ? 'companyMap.plain.numberShort' : isOfNumbers ? 'companyMap.plain.numberOfNumbersShort' : ofTables ? 'companyMap.plain.numberOfTablesShort' : 'companyMap.plain.numberOfThingShort', of)
+    : t(ofThing === null ? 'companyMap.plain.number' : isOfNumbers ? 'companyMap.plain.numberOfNumbers' : ofTables ? 'companyMap.plain.numberOfTables' : 'companyMap.plain.numberOfThing', of),
     inIt !== null && inIt.numbers.length > 0 && t('companyMap.plain.numberByItself'),
     textOf(content.where) !== null && t(ofThing === null ? 'companyMap.plain.numberWhere' : 'companyMap.plain.numberOnly', { condition: v.rowsCondition(content.where as Json, say) }),
-    rates !== null && t('companyMap.plain.numberRates', { table: named.titleOf({ kind: 'object', id: rates }) }),
-    day !== null && t('companyMap.plain.numberDay', { day: titles.columns.get(day) ?? day }),
+    rates !== null && t(isShort ? 'companyMap.plain.numberRatesShort' : 'companyMap.plain.numberRates', { table: named.titleOf({ kind: 'object', id: rates }) }),
+    day !== null && t(isShort ? 'companyMap.plain.numberDayShort' : 'companyMap.plain.numberDay', { day: titles.columns.get(day) ?? day }),
   ]
 }
 
-const link: Sentences = ({ t, content, named }) => {
+const link: Sentences = ({ t, content, named, isShort }) => {
   const [from, to] = [fieldsOf(content.from), fieldsOf(content.to)]
   const end = (side: Fields): string | null => (textOf(side.thing) !== null ? named.titleOf({ kind: 'thing', id: textOf(side.thing)! }) : textOf(side.object) !== null ? named.titleOf({ kind: 'object', id: textOf(side.object)! }) : null)
   const [one, other] = [end(from), end(to)]
@@ -152,9 +157,9 @@ const link: Sentences = ({ t, content, named }) => {
   const byKey = hasFrom !== hasTo && textOf((hasFrom ? to : from).thing) !== null
   const many = (['from', 'to', 'both', 'none'] as const).find((which) => which === content.many)
   return [
-    many !== undefined && t(`companyMap.plain.link.${many}`, { from: one, to: other }),
-    textsOf(from.fields).length > 0 && textsOf(to.fields).length > 0 && t('companyMap.plain.linkBy', { from: one, to: other, fromFields: columns(from), toFields: columns(to) }),
-    byKey && t('companyMap.plain.linkByKey', hasFrom ? { fields: columns(from), one, thing: other } : { fields: columns(to), one: other, thing: one }),
+    !isShort && many !== undefined && t(`companyMap.plain.link.${many}`, { from: one, to: other }),
+    textsOf(from.fields).length > 0 && textsOf(to.fields).length > 0 && t(isShort ? 'companyMap.plain.linkByShort' : 'companyMap.plain.linkBy', { from: one, to: other, fromFields: columns(from), toFields: columns(to) }),
+    byKey && t(isShort ? 'companyMap.plain.linkByKeyShort' : 'companyMap.plain.linkByKey', hasFrom ? { fields: columns(from), one, thing: other } : { fields: columns(to), one: other, thing: one }),
     ...(byKey ? v.keyRuleLines((hasFrom ? from : to).key_rule, speakerOf(t, 'action')) : []),
     textOf(field) !== null && equals !== undefined && t('companyMap.plain.linkWhen', { object: one, field: named.columnsOf(textOf(from.object) ?? '').get(String(field)) ?? String(field), value: String(equals) }),
   ]
@@ -206,12 +211,12 @@ const action: Sentences = ({ t, content, named }) => {
 
 const example: Sentences = ({ t, content }) => [textOf(content.question) !== null && t('companyMap.plain.example', { question: textOf(content.question) })]
 
-const thing: Sentences = ({ t, content, named, name }) => {
+const thing: Sentences = ({ t, content, named, name, isShort }) => {
   const parts = Object.entries(fieldsOf(content.in)).map(([name, part]) => ({ ...fieldsOf(part), name, source: named.sourceOf(textOf(fieldsOf(part).source) ?? name) }) as Fields & { name: string; source: string })
   const places = parts.flatMap((part) => (textOf(part.object) === null ? [] : [named.titleOf({ kind: 'object', id: textOf(part.object)! })]))
   const say = speakerOf(t, 'action')
   return [
-    places.length > 0 && t('companyMap.plain.thing', { name, count: places.length, parts: formatList(places) }),
+    !isShort && places.length > 0 && t('companyMap.plain.thing', { name, count: places.length, parts: formatList(places) }),
     // how the key of each source becomes the common one decides about right and wrong, so it stands in the first sentences
     ...parts.flatMap(({ name: _name, source, object, key, moved_to, first_by, match, fields: _own, ...rule }) => {
       const id = textOf(object)
@@ -220,18 +225,18 @@ const thing: Sentences = ({ t, content, named, name }) => {
       const titles = named.columnsOf(id)
       return [[t('studio.map.say.partOfThing', { source, object: named.titleOf({ kind: 'object', id }), key: formatList(keys.map((one) => titles.get(one) ?? one)) }), ...(textOf(match) === null ? v.keyRuleLines(rule as Json, say) : [t('studio.map.say.partMatch', { match: textOf(match) })]), ...rowsOfPart({ moved_to, first_by }, (field) => titles.get(textOf(field) ?? '') ?? String(field), t)].join(' ')]
     }),
-    parts.length > 1 && textOf(content.leading) !== null && t('companyMap.plain.thingLeads', { source: parts.find((part) => part.name === content.leading)?.source ?? textOf(content.leading) }),
+    !isShort && parts.length > 1 && textOf(content.leading) !== null && t('companyMap.plain.thingLeads', { source: parts.find((part) => part.name === content.leading)?.source ?? textOf(content.leading) }),
   ]
 }
 
-const word: Sentences = ({ t, content, named, name }) => {
+const word: Sentences = ({ t, content, named, name, isShort }) => {
   const stands_for = fieldsOf(content.stands_for)
   const [asThing, asNumber] = [textOf(stands_for.thing), textOf(stands_for.number)]
   // what a word means, a person has said in its description: there is no field that could say it better
   // a word and its number are often called the same, so the sentence says which of the two is meant
-  if (asThing !== null) return [t('companyMap.plain.wordThing', { name, other: named.titleOf({ kind: 'thing', id: asThing }) })]
-  if (asNumber !== null) return [t('companyMap.plain.wordNumber', { name, other: named.titleOf({ kind: 'number', id: asNumber }) })]
-  return [textOf(content.description) !== null && t('companyMap.plain.wordMeans', { name, meaning: textOf(content.description) })]
+  if (asThing !== null) return [t(isShort ? 'companyMap.plain.wordThingShort' : 'companyMap.plain.wordThing', { name, other: named.titleOf({ kind: 'thing', id: asThing }) })]
+  if (asNumber !== null) return [t(isShort ? 'companyMap.plain.wordNumberShort' : 'companyMap.plain.wordNumber', { name, other: named.titleOf({ kind: 'number', id: asNumber }) })]
+  return [!isShort && textOf(content.description) !== null && t('companyMap.plain.wordMeans', { name, meaning: textOf(content.description) })]
 }
 
 const match: Sentences = ({ t, content, named }) => {

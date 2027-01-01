@@ -1,7 +1,7 @@
 /**
  * Seventy proposals, and ten of them are wrong (GRF-3, #2453): somebody who reads what stands beside each of them decides on all of them in the graph, and nothing comes in that they did not
- * see. How fast a person is cannot be tested here. How often they have to press and how many words they have to read can: that is what the page asks of them. Somebody who reads 180 words
- * a minute (most people read 200 to 250), needs three seconds for each press and types 100 letters a minute has to be through in less than 20 minutes.
+ * see. How fast a person is cannot be tested here. How often they have to press and how many words they have to read can: that is what the page asks of them. Somebody who reads 238
+ * words a minute and types 190 letters (the average of grown-ups), and needs three seconds for each press, has to be through in less than 20 minutes.
  */
 import { box, graphPath } from './support/company-map-graph.ts'
 import { approveAll, readEntry, sendDrafts } from './support/company-map.ts'
@@ -38,7 +38,17 @@ test('seventy proposals are decided with about one press for each that has to be
   await expect(box(page, 'thing/customer')).toBeAttached()
   const wrong = new Set(WRONG_ONES.map(({ draft }) => keyOf(draft)))
   let [presses, words, typed] = [0, 0, 0]
-  const read = async (what: ReturnType<typeof proposal>) => { words += (await what.innerText()).split(/\s+/).filter(Boolean).length }
+  /** The words that stand there. The names of buttons are the same each time, and what is only for a screen reader nobody reads. */
+  const read = async (what: ReturnType<typeof proposal>): Promise<void> => {
+    words += await what.evaluate((place) => {
+      const all: string[] = []
+      for (const walk = document.createTreeWalker(place, NodeFilter.SHOW_TEXT); walk.nextNode();) {
+        const on = walk.currentNode.parentElement!
+        if (on.checkVisibility() && !on.closest('button, summary, [data-whole-entry], .sr-only')) all.push(walk.currentNode.textContent ?? '')
+      }
+      return all.join(' ').split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length
+    })
+  }
   const press = async (button: ReturnType<typeof proposal>) => { await button.click(); presses++ }
   const left = async () => Number(await list(page).getAttribute('data-proposals'))
   const inLists = new Set<string>()
@@ -69,7 +79,8 @@ test('seventy proposals are decided with about one press for each that has to be
     for (let n = await left(); n > 0; n--) {
       const key = (await proposal(page).getAttribute('data-proposal'))!
       await expect(proposal(page).locator('[data-decide], [data-open="reject"]').first()).toBeVisible()
-      await read(page.locator('[data-map-entry]'))
+      await read(page.locator('[data-map-entry] h2'))
+      await read(proposal(page))
       if (wrong.has(key)) {
         await press(proposal(page).getByRole('button', { name: en('studio.map.decide.reject'), exact: true }))
         const { why } = WRONG_ONES.find(({ draft }) => keyOf(draft) === key)!
@@ -81,7 +92,7 @@ test('seventy proposals are decided with about one press for each that has to be
       if (n > 1) await expect(proposal(page)).not.toHaveAttribute('data-proposal', key)
     }
   })
-  const minutes = words / 180 + (presses * 3) / 60 + typed / 100
+  const minutes = words / 238 + (presses * 3) / 60 + typed / 190
   console.log(`[company map] ${words} words to read and ${typed} letters to type: about ${minutes.toFixed(1)} minutes`)
   console.log(`[company map] seventy proposals: ${together_} stood in a list for one press, ${pressed} presses for them; ${waiting} were read by themselves; ${presses} presses in all`)
   const states = Object.fromEntries(await Promise.all(SEVENTY.map(async (draft) => [keyOf(draft), (await readEntry(page, org, keyOf(draft))).state] as const)))

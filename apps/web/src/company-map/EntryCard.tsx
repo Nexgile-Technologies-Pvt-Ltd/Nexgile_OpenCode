@@ -60,10 +60,10 @@ function useOthers(entry: MapEntry, calls: Pick<MapCalls, 'get'>) {
 /** What the entries, the fields and the sources are called that this one names. */
 export const useNamed = (entry: MapEntry, calls: Pick<MapCalls, 'get'>): Named => useOthers(entry, calls).named
 
-function useSentences(entry: MapEntry, calls: Pick<MapCalls, 'get'>) {
+function useSentences(entry: MapEntry, calls: Pick<MapCalls, 'get'>, isShort = false) {
   const t = useMapText()
   const { read, named } = useOthers(entry, calls)
-  return { named, read, sentences: useMemo(() => plainOf(t, entry, named), [t, entry, named]) }
+  return { named, read, sentences: useMemo(() => plainOf(t, entry, named, isShort), [t, entry, named, isShort]) }
 }
 /** Of a thing each place is a line of its own, and of a rule each case, because somebody compares them. */
 const IN_LINES: ReadonlySet<MapKind> = new Set(['thing', 'rule'])
@@ -79,8 +79,9 @@ export function Sentences({ kind, of }: { kind: MapKind; of: readonly string[] }
   )
 }
 /** Only what the entry says in plain words, where its fields stand beside it. */
-export function PlainWords({ entry, calls }: { entry: MapEntry; calls: Pick<MapCalls, 'get'> }) {
-  return <Sentences kind={entry.kind} of={useSentences(entry, calls).sentences} />
+export function PlainWords({ entry, calls, isShort, otherwise = null }: { entry: MapEntry; calls: Pick<MapCalls, 'get'>; /** For somebody who decides about many. */ isShort?: boolean; /** Stands there when it says too little for a sentence. */ otherwise?: ReactNode }) {
+  const { sentences } = useSentences(entry, calls, isShort)
+  return sentences.length === 0 ? otherwise : <Sentences kind={entry.kind} of={sentences} />
 }
 
 export interface EntryCardProps {

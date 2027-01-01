@@ -24,6 +24,8 @@ const AT_ONCE = 6
 
 /** What is known of an entry before it is read: in a list more, and in a graph its name. */
 export type TogetherItem = MapKey & Pick<MapItem, 'title'>
+/** Where it lies in a database. In a short list it stands with the rest: what the sentence says and what was counted come from there. What a paper or a person says stands in sight. */
+const isPlace = ({ kind }: MapEntry['origins'][number]): boolean => kind === 'database'
 const isWhole = (item: TogetherItem): item is MapItem => 'risk' in item
 
 export interface TogetherPageProps<Item extends TogetherItem = MapItem> {
@@ -151,7 +153,7 @@ export function TogetherPage<Item extends TogetherItem = MapItem>({ items, calls
             <li key={key} className={`flex min-w-0 flex-col gap-2 rounded-lg border p-3 ${why ? 'border-destructive' : 'border-border'}`} data-together-entry={key}>
               <div className="flex min-w-0 items-start justify-between gap-2">
                 <div className="min-w-0">
-                  {(entry ?? (isWhole(item) ? item : null)) && <Marks item={entry ?? (item as unknown as MapItem)} />}
+                  {(entry ?? (isWhole(item) ? item : null)) && <Marks item={entry ?? (item as unknown as MapItem)} withState={allOfIt === undefined} withGuess={allOfIt === undefined} />}
                   <h3 dir="auto" className="font-semibold wrap-anywhere"><ShellLink href={hrefOf(item)} className={LINK}>{name}</ShellLink></h3>
                 </div>
                 <SecondaryButton onClick={() => takeOut([item])} disabled={busy} aria-label={t('studio.map.together.takeOutNamed', { name })} className="shrink-0" data-together-out="">{t('studio.map.together.takeOut')}</SecondaryButton>
@@ -163,11 +165,12 @@ export function TogetherPage<Item extends TogetherItem = MapItem>({ items, calls
                   <CheckLines results={failedChecks(entry)} />
                   {said?.(entry)}
                   {allOfIt === undefined && <Says entry={entry} />}
-                  <ul role="list" className="flex min-w-0 flex-col gap-2">{entry.origins.map((source, at) => <Origin key={at} source={source} />)}</ul>
+                  <ul role="list" className="flex min-w-0 flex-col gap-2 empty:hidden">{entry.origins.filter((source) => allOfIt === undefined || !isPlace(source)).map((source, at) => <Origin key={at} source={source} />)}</ul>
                   {allOfIt !== undefined && (
                     <details className="min-w-0" data-together-all="">
                       <summary className="inline-flex cursor-pointer items-center rounded-sm text-label-sm font-medium text-accent outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11">{allOfIt}</summary>
                       <Says entry={entry} />
+                      <ul role="list" className="mt-3 flex min-w-0 flex-col gap-2 empty:hidden">{entry.origins.filter(isPlace).map((source, at) => <Origin key={at} source={source} />)}</ul>
                     </details>
                   )}
                 </>

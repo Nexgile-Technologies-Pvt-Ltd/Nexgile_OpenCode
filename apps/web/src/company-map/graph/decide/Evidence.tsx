@@ -61,7 +61,8 @@ export function Evidence({ entry, calls, sourceOf }: EvidenceProps) {
       {against.length > 0 && <Part title={t('companyMap.graph.decide.against')} name="against"><Points points={against} entry={entry} /></Part>}
       {isJoin && (
         <>
-          <p className="wrap-anywhere">{t(`companyMap.graph.decide.${kind === 'thing' ? 'sameThingAbout' : 'belongsAbout'}`, { title: written(entry.title) })}</p>
+          {/* of a link the sentence above says it already, with the columns */}
+          {kind === 'thing' && <p className="wrap-anywhere">{t('companyMap.graph.decide.sameThingAbout', { title: written(entry.title) })}</p>}
           <ul role="list" className="flex min-w-0 flex-col gap-1.5" data-evidence-sides={sides.length}>
             {sides.map(({ key, source, place, example }, at) => (
               <li key={`${key} ${at}`} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3">
