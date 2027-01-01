@@ -273,7 +273,7 @@ after/ontology/actions/book-refund.yaml:22:8 riskier action.limit changed in boo
 
 A file is written whole or not at all. After Ctrl+C, on a full disk or without the right to write, the old file is there as it was, and nothing lies beside it.
 
-There are no colours and no moving signs, so a log of a build server reads like a terminal.
+There are no colours and no moving signs, so a log of a build server reads like a terminal. A name or a text of somebody else can hold signs that colour or delete a line, or turn it around: they are written out, such as `\u001b`. The commands of the Runtime itself do the same.
 
 ## Check every pull request
 
