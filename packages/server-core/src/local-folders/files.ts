@@ -9,7 +9,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { constants, type BigIntStats, type Dirent, linkSync, renameSync } from 'node:fs'
 import { type FileHandle, lstat, mkdir, open, opendir, readlink, realpath, rm } from 'node:fs/promises'
-import { dirname, join, relative, sep } from 'node:path'
+import { basename, dirname, join, relative, sep } from 'node:path'
 import { COMPUTER_LIMITS } from '@nexgile/platform-client/schemas/computers'
 import type { ComputerDo, ComputerNo, ComputerSaid } from '@nexgile/platform-client/computer-line'
 import { isIn, liesIn, readAsked } from './paths'
@@ -83,15 +83,23 @@ export function isText(bytes: Uint8Array): boolean {
   }
 }
 
+/** The places, and where they really are: `~/.ssh` can be a link into another folder. One that is not there yet counts as its folder would hold it. */
+export async function withReal(places: readonly string[]): Promise<string[]> {
+  const real = async (path: string): Promise<string> => realpath(path).catch(async () => (dirname(path) === path ? path : join(await real(dirname(path)), basename(path))))
+  return [...new Set([...places, ...(await Promise.all(places.map(real)))])]
+}
+
 export class LocalFiles {
   private readonly platform: NodeJS.Platform
+  private places: readonly string[]
 
   constructor(private readonly o: LocalFilesOptions) {
     this.platform = o.platform ?? process.platform
+    this.places = o.places
   }
 
   private touchesPrivate(real: string): boolean {
-    return liesIn(real, this.o.places, this.platform)
+    return liesIn(real, this.places, this.platform)
   }
 
   /** The folder at its place, or why not. */
@@ -112,6 +120,8 @@ export class LocalFiles {
     if ('no' in read) throw no(read.no, read.words)
     const picked = this.o.folders.find((one) => one.path === read.folder)!
     await this.folderThere(picked)
+    // each time, as somebody can make such a link while a folder is open to the cloud
+    this.places = await withReal(this.o.places)
     const missing: string[] = []
     let at = read.path
     let real = ''
@@ -257,8 +267,8 @@ export class LocalFiles {
           const its = join(inside, one.name)
           const shown = join(root.path, its)
           const isNamed = one.name.normalize('NFC').toLowerCase().includes(wanted)
+          if (this.touchesPrivate(join(real, one.name))) continue
           if (one.isDirectory()) {
-            if (this.touchesPrivate(join(real, one.name))) continue
             if (isNamed) matches.push({ path: shown })
             if (!SEARCH.skip.has(one.name)) rest.push(its)
             continue

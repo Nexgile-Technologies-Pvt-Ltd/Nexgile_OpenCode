@@ -27,7 +27,7 @@ import { CloudNotSignedInError, isCloudUnreachable } from '../cloud/cloud-accoun
 import type { MovesAccount, MovesLog } from '../chat-moves/cloud-line'
 import { CallList, type Noted, requestOf } from './calls'
 import { LocalCommands, type LocalCommandsOptions } from './commands'
-import { type BegunWrite, ComputerRefusal, LocalFiles, reasonOf, type SharedFolder, shownIn, whatBecame } from './files'
+import { type BegunWrite, ComputerRefusal, LocalFiles, reasonOf, type SharedFolder, shownIn, whatBecame, withReal } from './files'
 import { mayPick, plainly } from './paths'
 
 /** What a rule of the app says to a command or a change. */
@@ -234,7 +234,7 @@ export class LocalFolders {
 
   /** One folder, as the person picked it; or why it cannot be. */
   async look(path: string): Promise<{ real: string } | { why: ShareFoldersNo }> {
-    const checks = { platform: process.platform, home: await realpath(this.home).catch(() => this.home), places: this.o.places() }
+    const checks = { platform: process.platform, home: await realpath(this.home).catch(() => this.home), places: await withReal(this.o.places()) }
     const early = mayPick(path, checks)
     if (early) return { why: early }
     try {

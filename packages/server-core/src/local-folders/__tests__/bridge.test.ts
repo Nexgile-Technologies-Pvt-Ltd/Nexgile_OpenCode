@@ -1,6 +1,6 @@
 /** Folders of this computer for the cloud (CLI-7) on a disk that takes nothing any more. With a real platform: `apps/platform-api/test/computers.integration.ts`. */
 import { afterEach, describe, expect, it } from 'bun:test'
-import { mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { LocalFolders } from '../bridge'
@@ -10,7 +10,7 @@ const NO_LINE = 'no line here'
 const over: Array<() => unknown> = []
 afterEach(async () => { for (const one of over.splice(0).reverse()) await one() })
 
-function computer() {
+function computer(places: (home: string) => string[] = () => []) {
   const at = mkdtempSync(join(tmpdir(), 'bridge-'))
   over.push(() => rmSync(at, { recursive: true, force: true }))
   const [dir, picked, file] = [join(at, 'app'), join(at, 'Shop'), join(at, 'app', 'state.json')]
@@ -27,7 +27,7 @@ function computer() {
   }
   const app = () => {
     const local = new LocalFolders({
-      dir, home: at, clientName: 'test', places: () => [], isManagedOff: () => false, ruleOf: () => null, changed: () => {},
+      dir, home: at, clientName: 'test', places: () => places(at), isManagedOff: () => false, ruleOf: () => null, changed: () => {},
       account: { address: () => ADDRESS, token: async () => 'token', organisations: async () => [] },
       secret: { get: async () => secret, set: async (value) => { secret = value }, delete: async () => { secret = null } },
       log: { info: () => {}, warn: (message) => { if (!message.endsWith(NO_LINE)) warnings.push(message) } },
@@ -37,13 +37,22 @@ function computer() {
     return local
   }
   return {
-    app, asked, warnings, secret: () => secret,
+    app, at, picked, asked, warnings, secret: () => secret,
     share: (local: LocalFolders) => local.share({ organisation: { id: crypto.randomUUID(), name: 'Acme' }, folders: [{ path: picked, write: false }], mayRun: false, asksBeforeWrite: false, hours: 1 }),
     /** A folder in its place: the file cannot be written, whoever runs the test. */
     full: () => { renameSync(file, `${file}.kept`); mkdirSync(file) },
     free: () => { rmSync(file, { recursive: true }); renameSync(`${file}.kept`, file) },
   }
 }
+
+it('takes no folder that keys are in, also when only a link in the home folder leads there', async () => {
+  const { app, at, picked } = computer((home) => [join(home, '.ssh')])
+  const local = app()
+  expect(await local.look(picked)).toMatchObject({ real: expect.any(String) })
+  mkdirSync(join(picked, 'dotfiles', 'ssh'), { recursive: true })
+  symlinkSync(join(picked, 'dotfiles', 'ssh'), join(at, '.ssh'), 'junction')
+  for (const path of [picked, join(picked, 'dotfiles'), join(picked, 'dotfiles', 'ssh')]) expect(await local.look(path)).toEqual({ why: 'private' })
+})
 
 describe('a disk that takes nothing any more', () => {
   it('ends a share all the same: the platform hears of it, and the next start does not go on with it', async () => {
