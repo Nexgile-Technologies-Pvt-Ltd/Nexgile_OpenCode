@@ -103,6 +103,8 @@ async function dictate(page: Page): Promise<void> {
 
 test.describe('Voice input in a workspace', () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+  // The mic without a choice of languages; the one with it is in `dictation.e2e.ts`
+  test.use({ partsOff: ['cloud.dictation_languages'] })
 
   test.afterEach(async ({ page, org }) => {
     await page.goto('about:blank')

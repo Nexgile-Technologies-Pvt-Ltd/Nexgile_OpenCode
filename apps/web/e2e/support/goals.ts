@@ -49,6 +49,8 @@ export async function withGoalWorkspace(browser: Browser, web: string, worker: n
   recordOrg(org)
   try {
     if (isOn) await setFlag(flag, '--enabled', 'true', '--allow-org', org.slug)
+    // Off here too when every new part is on for everybody (NEXGILE_TEST_PARTS)
+    else await setFlag(flag, '--deny-org', org.slug)
     await shareModels(org, model, { [model.model]: prices }, model.model)
     const installed = await fake.helpers.installApp(org, { repositories: ['hello-world'] })
     const repository = installed.repositories[0]!
@@ -60,7 +62,7 @@ export async function withGoalWorkspace(browser: Browser, web: string, worker: n
     await use({ org, workspace, route, repository: repository.fullName, script: next => { respond = next }, github: fake.helpers })
   } finally {
     await context.close().catch(() => {})
-    await setFlag(flag, '--remove-allow-org', org.slug).catch(() => '')
+    await setFlag(flag, isOn ? '--remove-allow-org' : '--remove-deny-org', org.slug).catch(() => '')
     await deleteWorkspaces(org).catch(() => {})
     await deleteOrg(org).catch((error: unknown) => console.warn(`[goals] organisation ${org.slug} not deleted:`, error))
     await fake.dispose()
