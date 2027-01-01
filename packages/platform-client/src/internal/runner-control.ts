@@ -228,6 +228,8 @@ export const RunnerHeartbeatResponse = z.object({
    * agent's own workspace, and platforms before them.
    */
   people: z.array(z.object({ id: z.uuid(), isOwner: z.literal(true).optional(), rights: z.array(z.string().max(60)).max(100).optional() })).max(WORKSPACE_ACCESS_MAX + 1).optional(),
+  /** LST-6: of `watchedPullRequests`, those to which something happened since the last answer, with the name of the repository in lower case: the runner reads them now. */
+  changedPullRequests: z.array(z.object({ repo: z.string().max(200), number: z.number().int() })).max(500).optional(),
 })
 export type RunnerHeartbeatResponse = z.infer<typeof RunnerHeartbeatResponse>
 

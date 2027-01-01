@@ -10,7 +10,7 @@
  * - `threadsWatchSummary`: the watched pull requests, the GitHub event triggers and the earliest retry wait, for
  *   the heartbeat (PLT-07 wakes a stopped runner at its `nextWakeAt`).
  * - `appClosedThreadsOf` and `resumeThreads`: the threads a runner stop cut off, and Resume on them.
- * - `readWatchedPullRequestsNow`: every watched PR read once, due or not (after a wake).
+ * - `readWatchedPullRequestsNow`: every watched PR read once, due or not (after a wake); `readChangedPullRequests`: those that the platform names.
  * - `scheduledMatchers`: every workspace's scheduled tasks (`SchedulerTick` matchers), for `nextWakeAt` and the
  *   runs missed while the runner was stopped.
  * - `startableTasks`: the same tasks as the platform knows them, so that something from outside can start one (AUT-1).
@@ -238,6 +238,12 @@ export function resumeThreads(workspaceId: string, projectId: string, threadIds:
 export async function readWatchedPullRequestsNow(): Promise<void> {
   if (!threadsServiceStarted()) return
   await getThreadsService().prWatcher.readAllNow()
+}
+
+/** LST-6: reads the PRs to which something happened, as the platform says it. Does nothing while Threads has not started. */
+export async function readChangedPullRequests(changed: ReadonlyArray<{ repo: string; number: number }>): Promise<void> {
+  if (!threadsServiceStarted()) return
+  await getThreadsService().prWatcher.readNow(changed)
 }
 
 /** A thread's title, for its notification (undefined when the thread or its workspace is not found). */

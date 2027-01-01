@@ -2603,6 +2603,8 @@ if (platformApi && session) {
       // RUN-08: OPS-16's switches, and a drain when the platform wants the runner stopped
       reporter.onAnswer(answer)
       people.onHeartbeat(answer)
+      // LST-6: a review, a comment or a check came in for the PR of a thread
+      if (answer.changedPullRequests) void threadsBackground.readChangedPullRequests(answer.changedPullRequests).catch(error => logEvent('runner.heartbeat', { result: 'pull_requests_not_read', error: error instanceof Error ? error.message.slice(0, 200) : String(error) }, 'warn'))
       void rules?.onHeartbeat(answer.rulesVersion)
       spending?.onHeartbeat(answer.spend)
       github?.onHeartbeat(answer)

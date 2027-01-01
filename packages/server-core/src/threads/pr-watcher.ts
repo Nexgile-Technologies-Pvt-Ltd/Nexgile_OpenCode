@@ -189,6 +189,28 @@ export class ThreadPrWatcher {
     })
   }
 
+  /** LST-6: reads the PRs of these threads now: the platform heard that something happened to one of them. */
+  readNow(changed: ReadonlyArray<{ repo: string; number: number }>): Promise<void> {
+    const wanted = new Set(changed.map(({ repo, number }) => `${repo.toLowerCase()}#${number}`))
+    if (wanted.size === 0) return Promise.resolve()
+    return this.serialize(async () => {
+      for (const { workspaceId, projectId } of this.host.projects()) {
+        for (const threadId of this.threadsOf(workspaceId, projectId, wanted)) await this.watchProject(workspaceId, projectId, 0, threadId)
+      }
+    })
+  }
+
+  private threadsOf(workspaceId: string, projectId: string, wanted: ReadonlySet<string>): string[] {
+    try {
+      const { workspaceRootPath, config } = this.host.resolve(workspaceId, projectId)
+      if (config.archivedAt) return []
+      return readThreadsIndex(workspaceRootPath, config.slug).threads
+        .filter(thread => watchedPrTargets(thread).some(({ pr }) => wanted.has(`${pr.repo.toLowerCase()}#${pr.number}`))).map(({ id }) => id)
+    } catch {
+      return [] // gone meanwhile, or not readable now: the next tick says so
+    }
+  }
+
   /** Reads one thread's PR now: it was just found, or a switch on its card changed. */
   poll(workspaceId: string, projectId: string, threadId: string): Promise<void> {
     return this.serialize(() => this.watchProject(workspaceId, projectId, 0, threadId))

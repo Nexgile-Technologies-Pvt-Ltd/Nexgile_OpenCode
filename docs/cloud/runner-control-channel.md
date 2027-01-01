@@ -268,8 +268,13 @@ repo, event }]`, where `event` is an event name such as `push` or `event.action`
   `runner_github_wake_limited`.
 - A start PLT-07 does not allow (quota, a failed workspace, an owner who left) is logged `runner_github_wake_refused`
   with the reason and never fails the job; a database error fails it, and the queue's retry is safe (the workspace
-  is then running already, or held back). A running runner keeps watching on its own, and RUN-08 reads the pull
-  requests again after a wake.
+  is then running already, or held back). RUN-08 reads the pull requests again after a wake.
+- **A workspace that runs is told** (LST-6). The same events note their time at the watch, and the answer to the next heartbeat
+  names those pull requests in `changedPullRequests: [{ repo, number }]`, which the runner then reads at once. So a thread hears of a
+  review, a comment or a red check within about half a minute, and not at its runner's own next look, up to two minutes later. A pull
+  request is named once nothing more has happened to it for 5 seconds, because a review writes its comments one by one; a check that
+  only begins does not count. The end of our own automatic review counts as well, so this holds at hosts without a webhook too. The
+  runner goes on looking by itself, so an answer that is lost costs nothing but the time.
 
 `runner_github_wakes_total{outcome}` counts `woken`, `limited` and `refused`.
 

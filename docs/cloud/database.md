@@ -2850,6 +2850,8 @@ The base tables:
   question that waits for its turn at a source or has it, over every copy of platform-api, and only so long. `data_source_load`: how a source is at the moment, which is its work of the last hour by the
   minute, since when it gives no answer, and whether it is slower than usual. Both go with the connection, and neither has a row, a statement or a name. `data_connections` gets `at_once`, `hour_minutes`
   and `people_only`; `data_questions` gets `is_program`, and `studio_runtime_sources` gets `at_once`, which a Runtime tells. Expand only: new tables, and columns with a default or empty.
+- `0835_watched_pull_requests_changed.sql` (LST-6, [watches](runner-control-channel.md#watches-and-github-wakes)) adds `runner_watches.changed_at`: when something last happened to a pull request that a
+  workspace which runs waits for. Null once the workspace was told.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
