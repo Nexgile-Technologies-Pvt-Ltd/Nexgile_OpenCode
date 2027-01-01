@@ -118,8 +118,15 @@ async function answerOf(models: WikiModels, orgId: string, userId: string, gone:
   }
 }
 
+interface AskOfRepair {
+  orgId: string
+  source: string
+  signal: AbortSignal
+  /** Whether the person is still signed in and may still ask, once the model has answered. */
+  mayGoOn(): Promise<boolean>
+}
 /** The model is asked between two transactions, because it can take a minute. What changed meanwhile is not written over. */
-export async function askRepair(env: WatchEnv, models: WikiModels, act: Decider, { orgId, source: key, signal }: { orgId: string; source: string; signal: AbortSignal }): Promise<CompanyMapRepairAsked> {
+export async function askRepair(env: WatchEnv, models: WikiModels, act: Decider, { orgId, source: key, signal, mayGoOn }: AskOfRepair): Promise<CompanyMapRepairAsked> {
   const { userId } = act.viewer
   const { gone, changes } = await env.db.withOrg(orgId, async (tx) => {
     const { sources: [seen], hits } = await seenChanges(env, tx, act.viewer, key)
@@ -127,6 +134,7 @@ export async function askRepair(env: WatchEnv, models: WikiModels, act: Decider,
     return whatIsGone(env, tx, act.viewer, seen, hits)
   }, { name: 'company_map.repair_read' })
   const found = changes.size === 0 ? new Map<string, never>() : await answerOf(models, orgId, userId, gone, signal)
+  if (changes.size > 0 && !(await mayGoOn())) throw new ApiError('forbidden')
 
   return env.db.withOrg(orgId, async (tx) => {
     await lockWatch(tx)

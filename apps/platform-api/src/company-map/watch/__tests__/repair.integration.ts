@@ -232,7 +232,8 @@ describe('who, and what goes wrong', () => {
       model.reset(() => ({ text }))
       expect(await repaired()).toMatchObject({ asked: 1, found: 0, source: { mark: before.mark } })
     }
-    w.pass(61_000)
+    // six in a minute, and of the minute before a share counts too
+    w.pass(121_000)
     for (const [says, reason] of [[{ text: 'I do not know.' }, 'model'], [{ status: 500 }, 'busy'], [{ text: '{"found":[', isCut: true }, 'model']] satisfies Array<[ModelSays, string]>) {
       model.reset(() => says)
       const answer = await repair()
@@ -278,6 +279,18 @@ describe('who, and what goes wrong', () => {
       expect((await repair(w.editor)).status).toBe(403)
       expect([open, await kept()]).toEqual([0, []])
     } finally { await w.sql`update memberships set role = 'editor' where org_id = ${w.A} and user_id = ${w.editor.userId}` }
+  })
+  test('whoever signs out while the model thinks keeps nothing of it', async () => {
+    await change()
+    const sessions = (await w.sql`select id from user_sessions where user_id = ${w.editor.userId} and revoked_at is null`) as unknown as Array<{ id: string }>
+    model.reset(async (got) => {
+      await w.sql`update user_sessions set revoked_at = ${new Date(w.w.clock.now)} where user_id = ${w.editor.userId}`
+      return finds(['country', 'land'])(got)
+    })
+    try {
+      expect((await repair(w.editor)).status).toBe(403)
+      expect([await kept(), (await now()).changes[0]!.fits.filter(({ because }) => because !== null)]).toEqual([[], []])
+    } finally { await w.sql`update user_sessions set revoked_at = null where id = any(${sessions.map(({ id }) => id)}::uuid[])` }
   })
   test('what is no case for it: another type, a name that a program is sure of, and a statement that a person wrote', async () => {
     await w.tells(erp, [{ name: 'invoices', columns: { ...INVOICES, paid: 'timestamp with time zone' } }, { name: 'customers', columns: { number: 'varchar(20)', name: 'varchar(200)', land: 'varchar(3)' } }])

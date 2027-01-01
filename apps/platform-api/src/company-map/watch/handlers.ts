@@ -9,6 +9,7 @@ import type { Handlers } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
+import { mayGoOn } from '../../cowork/code-questions/may-go-on.ts'
 import { askerOf } from '../access.ts'
 import { wikiModels } from '../../wiki/model.ts'
 import { MAP_ASK_SOURCE } from '../ask/answer.ts'
@@ -66,7 +67,7 @@ export function mapChangeHandlers(deps: AppDeps, env: WatchEnv = watchEnv(deps))
     'companyMap.askRepair': {
       // it waits for a model, and holds no transaction while it does
       authz: { action: 'company_map.write', orgFrom: 'params.orgId', transaction: 'authz-only' }, rateLimit: REPAIRS, audit: OWN_ROWS,
-      handle: (ctx, { params }) => askRepair(env, models, deciderOf(ctx), { orgId: params.orgId, source: params.source, signal: ctx.signal }),
+      handle: (ctx, { params }) => askRepair(env, models, deciderOf(ctx), { orgId: params.orgId, source: params.source, signal: ctx.signal, mayGoOn: () => mayGoOn(deps, ctx.principal, params.orgId, 'company_map.write') }),
     },
   }
 }

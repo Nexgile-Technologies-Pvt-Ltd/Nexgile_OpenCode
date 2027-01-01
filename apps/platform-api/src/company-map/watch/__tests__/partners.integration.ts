@@ -276,6 +276,33 @@ describe('what is no change', () => {
     expect([await at.state(`object/erp-customer-${at.n}`), await at.state()]).toEqual(['approved', PARTNERS_GONE])
   }, 120_000)
 
+  test('a key whose column gets a name that is SQL, and then a word of SQL: it is counted under that name or not asked at all, and nothing of it runs', async () => {
+    const at = await w.customers()
+    expect(await at.minute()).toEqual({ [at.name]: 'counted' })
+    const { admin } = w.shops.erp
+    await admin.query('create table if not exists sales.victim (n int)')
+    const quoted = (name: string) => `"${name.replaceAll('"', '""')}"`
+    const object = `object/erp-customer-${at.n}`
+    let before = 'no'
+    for (const name of ['no"; drop table sales.victim; --', "/* ' */ or 1=1", 'Select', 'Customer No']) {
+      await admin.query(`alter table sales.${at.tables.erp} rename column ${quoted(before)} to ${quoted(name)}`)
+      before = name
+      await w.pass(DAY)
+      await w.call(w.P.admin, 'POST', `/source-changes/${at.key.erp}/look`, {})
+      await w.work()
+      for (const { id } of [at.made.crm, at.made.erp]) await lookAfterRead(w.env, w.A, id)
+      const seen = (await at.changes())!
+      expect([name, seen.changes.length, seen.changes[0]?.fits[0]?.column, await at.state(object)]).toEqual([name, 1, name, expect.stringContaining('is gone.')])
+      await w.call(w.P.admin, 'POST', `/source-changes/${at.key.erp}`, { mark: seen.mark, answers: [{ id: seen.changes[0]!.id, is: 'same', fit: 0 }] })
+      // no source is ever asked with a name that has a quote in it
+      const isAsked = !name.includes('"')
+      expect([name, await at.minute(), await at.state(), await at.state(object)]).toEqual([name, { [at.name]: isAsked ? 'counted' : 'away' }, 'approved', 'approved'])
+      if (isAsked) expect((await at.row())!.pairs).toMatchObject([{ column: name, keys: 989, share: 1 }])
+      else expect((await w.sql`select state from data_questions where connection_id = ${at.made.erp.id} order by id desc limit 1`)[0]!.state).toBe('refused')
+      expect((await admin.query("select to_regclass('sales.victim') is not null as there")).rows).toEqual([{ there: true }])
+    }
+  }, 120_000)
+
   test('a number over the thing stops with the column that it adds up, and no number over several sources keeps anybody from looking', async () => {
     const at = await w.customers()
     const number = (id: string, formula: string) => w.approved('number', { id: `${id}-${at.n}`, title: id, thing: at.thing, formula, unit: 'customers', source: { kind: 'person', ref: 'The head of sales' } })
