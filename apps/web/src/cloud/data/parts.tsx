@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DataConnection } from '@nexgile/platform-client'
 import { RequestError } from '../../notifications/RequestError'
-import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { formatNumber } from '../../format'
 import { dataProblem, hiddenNames, seenNames, sizeOf, systemTitle, type Said, type Tone } from './words'
 
@@ -37,6 +37,38 @@ export function NotRead({ error, reading, onRetry }: { error: unknown; reading: 
   )
 }
 
+interface SaveBarProps {
+  /** The parts that are not saved yet, for the page. */
+  unsaved: string
+  /** The same in words. */
+  what: string
+  /** Somebody else saved another choice since this one was begun. */
+  isOld: boolean
+  error: unknown
+  busy: boolean
+  isReady: boolean
+  name: string
+  onDiscard(): void
+  onSave(): void
+}
+/** At the bottom of a card whose choice is saved at once: what is not saved yet, and the two ways on. */
+export function SaveBar({ unsaved, what, isOld, error, busy, isReady, name, onDiscard, onSave }: SaveBarProps) {
+  const { t } = useTranslation()
+  return (
+    <div className="sticky bottom-0 z-10 -mx-4 -mb-4 flex min-w-0 flex-col gap-2 rounded-b-lg border-t border-border bg-raised px-4 py-3 sm:-mx-6 sm:-mb-6 sm:px-6" data-unsaved={unsaved}>
+      {isOld && <Notice>{t('web.data.seen.overtaken')}</Notice>}
+      <Refused error={error} />
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <p role="status" className="min-w-0 text-label-sm text-secondary">{t('web.data.seen.unsaved', { what })}</p>
+        <span className="flex flex-wrap gap-2">
+          <SecondaryButton disabled={busy} onClick={onDiscard} data-discard="">{t('web.data.seen.discard')}</SecondaryButton>
+          <PrimaryButton disabled={busy || !isReady} onClick={onSave} {...{ [`data-${name}`]: '' }}>{t(busy ? 'web.data.form.saving' : 'web.data.form.save')}</PrimaryButton>
+        </span>
+      </div>
+    </div>
+  )
+}
+
 /** One line: what it is about, and what is so. */
 export function Fact({ label, name, children }: { label: string; name: string; children: ReactNode }) {
   return (
@@ -50,7 +82,7 @@ export function Fact({ label, name, children }: { label: string; name: string; c
 /** What a connection is: its system, what may be seen, what is hidden, and what one person may do there. */
 export function Facts({ connection }: { connection: DataConnection }) {
   const { t } = useTranslation()
-  const { account, seen, limits, relay } = connection
+  const { account, seen, limits, relay, rows } = connection
   const [seenSaid, hiddenSaid] = [seenNames(connection, t), hiddenNames(connection, t)]
   return (
     <div className="flex min-w-0 flex-col" data-facts={connection.name}>
@@ -65,6 +97,7 @@ export function Facts({ connection }: { connection: DataConnection }) {
         )}
         <Fact label={t('web.data.facts.seen')} name="seen">{seen.schemas.length + seen.tables.length === 0 ? <span className="text-secondary">{t('web.data.facts.nothingYet')}</span> : <bdi>{seenSaid}</bdi>}</Fact>
         <Fact label={t('web.data.facts.hidden')} name="hidden">{hiddenSaid === '' ? <span className="text-secondary">{t('web.data.facts.nothingHidden')}</span> : <bdi>{hiddenSaid}</bdi>}</Fact>
+        {rows.by !== 'everyone' && <Fact label={t('web.data.facts.rows')} name="rows">{t(`web.data.facts.rowsBy.${rows.by}`)}</Fact>}
         <Fact label={t('web.data.facts.person')} name="person">{t('web.data.facts.personValue', { size: sizeOf(limits.personDayBytes), seconds: formatNumber(limits.seconds) })}</Fact>
       </dl>
       <p className="pt-2.5 text-label-sm text-secondary">{t(relay?.signsIn ? 'web.data.facts.secretAtRelay' : 'web.data.facts.secretStays')}</p>
