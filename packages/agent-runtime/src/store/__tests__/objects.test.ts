@@ -224,8 +224,9 @@ test('a folder that cannot be written says so', async () => {
   expect(await codeOf(objects.check())).toBe('unreachable')
 })
 
+const problemOf = async (work: Promise<unknown>) => work.then(() => 'done', (err: unknown) => (err instanceof StoreError ? `${err.code}: ${err.message}` : err))
+
 test('a service that refuses or is down is an error with its code and without the key', async () => {
-  const problemOf = async (work: Promise<unknown>) => work.then(() => 'done', (err: unknown) => (err instanceof StoreError ? `${err.code}: ${err.message}` : err))
   expect(await problemOf(s3({ credentials: asKey('another-key') }).get('finance/runs/r1/a'))).toBe('unreachable: The object store (S3) refused to read: AccessDenied.')
   expect(await problemOf(s3({ credentials: asKey('another-key') }).put('finance/runs/r1/a', bytes('x')))).toBe('unreachable: The object store (S3) refused to write: AccessDenied.')
   // not the same as "nothing is there"
