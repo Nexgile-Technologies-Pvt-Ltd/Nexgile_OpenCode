@@ -15,6 +15,7 @@ import { existsSync, readFileSync, mkdirSync, writeFileSync } from 'fs';
 import { resolveConfigDir } from '../config/paths.ts';
 import { join } from 'path';
 import { debug } from '../utils/debug.ts';
+import type { CommandShell } from './command-shell.ts';
 import { isPlainMcpVerb } from './mcp-tool-names.ts';
 import { readJsonFileSync, safeJsonParse } from '../utils/files.ts';
 import { CONFIG_DIR } from '../config/paths.ts';
@@ -298,6 +299,8 @@ export interface MergedPermissionsConfig {
   rules: CompiledPermissionRule[];
   /** The preset in effect, if any */
   preset?: PermissionPreset;
+  /** The shell that reads the commands. Absent: bash */
+  shell?: CommandShell;
 }
 
 /**
@@ -309,6 +312,8 @@ export interface PermissionsContext {
   activeSourceSlugs?: string[];
   /** Commands that this session may run although it only reads (`session-limits.ts`): their beginnings, word by word. */
   readCommands?: readonly string[];
+  /** The shell that reads the commands of this session (`commandShellOf`). Absent: bash */
+  shell?: CommandShell;
 }
 
 // ============================================================
@@ -746,13 +751,13 @@ class PermissionsConfigCache {
     debug(`[Permissions] Invalidating source config: ${workspaceRootPath}/${sourceSlug}`);
     this.sourceConfigs.delete(`${workspaceRootPath}::${sourceSlug}`);
     // Clear merged configs that include this source
-    // Cache key format: "{workspaceRootPath}::{source1},{source2},..."
+    // Cache key format: "{workspaceRootPath}::{source1},{source2},...::{what else decides}"
     // Use precise matching to avoid false positives (e.g., "linear" matching "linear-triage")
     for (const key of this.mergedConfigs.keys()) {
       if (!key.startsWith(`${workspaceRootPath}::`)) continue;
 
-      // Extract sources portion after the ::
-      const sourcesStr = key.slice(workspaceRootPath.length + 2);
+      // The sources stand between the first :: and the next
+      const sourcesStr = key.slice(workspaceRootPath.length + 2).split('::')[0];
       if (!sourcesStr) continue;
 
       // Check for exact match: at start, end, or between commas
@@ -802,6 +807,7 @@ class PermissionsConfigCache {
         docsPath: join(CONFIG_DIR, 'docs', 'permissions.md'),
       },
       rules: [],
+      ...(context.shell ? { shell: context.shell } : {}),
     };
 
     // Load and apply app-level default permissions from JSON
@@ -1059,7 +1065,7 @@ class PermissionsConfigCache {
 
   private buildCacheKey(context: PermissionsContext): string {
     const sources = context.activeSourceSlugs?.sort().join(',') ?? '';
-    return `${context.workspaceRootPath}::${sources}${context.readCommands?.length ? `::${JSON.stringify(context.readCommands)}` : ''}`;
+    return `${context.workspaceRootPath}::${sources}${context.readCommands?.length ? `::${JSON.stringify(context.readCommands)}` : ''}${context.shell ? `::${context.shell}` : ''}`;
   }
 
   /**

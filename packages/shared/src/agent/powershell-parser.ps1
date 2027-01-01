@@ -33,8 +33,8 @@ try {
 function ConvertTo-SerializableAst {
     param($Node, [int]$Depth = 0)
 
-    # Prevent infinite recursion
-    if ($Depth -gt 20 -or $null -eq $Node) {
+    # Prevent infinite recursion. Whoever reads the tree refuses a line with a node that is missing
+    if ($Depth -gt 40 -or $null -eq $Node) {
         return $null
     }
 
@@ -59,6 +59,13 @@ function ConvertTo-SerializableAst {
             if ($Node.ParamBlock) {
                 $result.ParamBlock = ConvertTo-SerializableAst $Node.ParamBlock ($Depth + 1)
             }
+            # Parts that run something and are not told one by one
+            foreach ($part in 'ParamBlock', 'DynamicParamBlock', 'CleanBlock', 'ScriptRequirements', 'UsingStatements', 'Attributes') {
+                $property = $Node.PSObject.Properties[$part]
+                if ($property -and $null -ne $property.Value -and @($property.Value).Count -gt 0) {
+                    $result.Other = $true
+                }
+            }
         }
 
         'NamedBlockAst' {
@@ -66,6 +73,13 @@ function ConvertTo-SerializableAst {
                 ConvertTo-SerializableAst $_ ($Depth + 1)
             })
             $result.Unnamed = $Node.Unnamed
+            if (@($Node.Traps | Where-Object { $_ }).Count -gt 0) { $result.Traps = $true }
+        }
+
+        'PipelineChainAst' {
+            $result.Left = ConvertTo-SerializableAst $Node.LhsPipelineChain ($Depth + 1)
+            $result.Right = ConvertTo-SerializableAst $Node.RhsPipeline ($Depth + 1)
+            $result.Background = $Node.Background
         }
 
         'PipelineAst' {
@@ -87,6 +101,18 @@ function ConvertTo-SerializableAst {
 
         'CommandExpressionAst' {
             $result.Expression = ConvertTo-SerializableAst $Node.Expression ($Depth + 1)
+            $result.Redirections = @($Node.Redirections | ForEach-Object {
+                ConvertTo-SerializableAst $_ ($Depth + 1)
+            })
+        }
+
+        'TypeExpressionAst' {
+            $result.TypeName = $Node.TypeName.FullName
+        }
+
+        'ConvertExpressionAst' {
+            $result.TypeName = $Node.Type.TypeName.FullName
+            $result.Child = ConvertTo-SerializableAst $Node.Child ($Depth + 1)
         }
 
         'StringConstantExpressionAst' {
@@ -119,6 +145,8 @@ function ConvertTo-SerializableAst {
                 ConvertTo-SerializableAst $_ ($Depth + 1)
             })
             $result.Static = $Node.Static
+            $generic = $Node.PSObject.Properties['GenericTypeArguments']
+            if ($generic -and @($generic.Value | Where-Object { $_ }).Count -gt 0) { $result.Other = $true }
         }
 
         'SubExpressionAst' {
@@ -207,6 +235,7 @@ function ConvertTo-SerializableAst {
             $result.Statements = @($Node.Statements | ForEach-Object {
                 ConvertTo-SerializableAst $_ ($Depth + 1)
             })
+            if (@($Node.Traps | Where-Object { $_ }).Count -gt 0) { $result.Traps = $true }
         }
 
         'ConstantExpressionAst' {
@@ -248,4 +277,4 @@ $output = @{
 }
 
 # Output as JSON
-$output | ConvertTo-Json -Depth 30 -Compress
+$output | ConvertTo-Json -Depth 100 -Compress
