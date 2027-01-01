@@ -279,7 +279,7 @@ describe('who sees what', () => {
       const body = { expectedVersion: version, about: what }
       expect((await m.api.call(who, 'PATCH', m.sourcesAt('crm'), body)).status).toBe(200)
       await change(who.userId)
-      expect([what, (await m.api.call(who, 'PATCH', m.sourcesAt('crm'), { ...body, expectedVersion: version + 1, about: 'too late' })).status]).toEqual([what, status])
+      expect([what, (await m.api.call(who, 'PATCH', m.sourcesAt('crm'), { ...body, expectedVersion: version! + 1, about: 'too late' })).status]).toEqual([what, status])
       const look = await m.api.call(who, 'GET', m.sourcesAt('crm'))
       expect([what, look.status]).toEqual([what, status === 403 ? 200 : status])
       if (status === 403) expect(look.body.source).toMatchObject({ may: { manage: false }, ways: [{ kind: 'cowork' }] })

@@ -4,6 +4,7 @@ import {
   STUDIO_HOSTED_CAUSES, STUDIO_HOSTED_MOST, STUDIO_HOSTED_SIZES, STUDIO_HOSTED_WATCH as W, type StudioHostedBreak, type StudioHostedBreaks, type StudioHostedNow, type StudioHostedSetTold, type StudioHostedState,
   type StudioHostedUsed, type StudioHostedWatch,
 } from '@nexgile/platform-client'
+import { wasLastTellingNew } from '../../../audit/recorded.ts'
 import type { AuditSink } from '../../../audit/sink.ts'
 import { ApiError } from '../../../http/errors.ts'
 import type { StudioActor } from '../../projects/service.ts'
@@ -233,9 +234,7 @@ export async function setTold(env: WatchServiceEnv, tx: OrgTx, actor: StudioActo
   const isSeen = (before?.at?.getTime() ?? null) === (was === null ? null : Date.parse(was))
   if (!isSeen && before?.at && before.by === actor.userId && before.at.getTime() > env.now() - SAME_PRESS_MS && one.tellEmail === email && one.tellUrl === url) {
     // The secret of a new address was shown to nobody yet. One that the address had before stays what it is: shown once
-    const [told] = await tx.named('studio.hosted.told_anew')<{ isNew: boolean }>`
-      select (details->>'signsAnew')::boolean as "isNew" from audit_events where org_id = ${tx.orgId} and target_type = 'studio_hosted' and target_id = ${one.id} and action = 'studio.hosted.told_changed' order by occurred_at desc limit 1`
-    return told?.isNew && before.secret ? openTellSecret(env, tx, one.id, new Uint8Array(before.secret)) : null
+    return before.secret && (await wasLastTellingNew(tx, one.id)) ? openTellSecret(env, tx, one.id, new Uint8Array(before.secret)) : null
   }
   if (!isSeen) throw new ApiError('conflict', 'Somebody else changed it meanwhile. Look at it again.', { details: { reason: 'changed' } })
   if (one.tellEmail === email && one.tellUrl === url) return null
