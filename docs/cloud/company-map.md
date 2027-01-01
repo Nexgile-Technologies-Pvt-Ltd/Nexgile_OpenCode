@@ -26,6 +26,8 @@ An organisation can put both rights into roles of its own ([roles](roles.md)).
 
 **Nobody sees more of a source here than they may ask.** An entry about a source that somebody may not ask is not there for them: not in the list, not in a count, a search, a filter, the history or the live changes, and asking for it by its name gives the same answer as for an entry that nobody has. A thing in three sources is cut down to the parts that they may see, and what people wrote when they decided about it, or why it was stopped, is left out, because it can be about the other parts. Only people who write are told that there is more, and they cannot change such an entry, because they would change what they do not see. Who may ask which source is said under **Settings**, **Databases** ([databases](data-connections.md)).
 
+What is kept and for how long, what never is, and what goes to a model stands on [one page for whoever decides about it](company-map-privacy.md).
+
 ## The life of an entry
 
 1. **Draft.** Somebody writes it, or a program finds it. It counts for nobody. People who only read do not know that it is there.

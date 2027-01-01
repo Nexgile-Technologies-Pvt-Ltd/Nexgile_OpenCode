@@ -489,7 +489,11 @@ export const tellAsked = ({ audit }: Pick<DataEnv, 'audit'>, tx: OrgTx, { id, co
   details: { connection: connectionName, question: id, state, reason, workspace: workspace?.id ?? null, rows, bytes: readBytes ?? statedBytes },
 }, tx)
 
-export async function ask(env: DataEnv, asking: Asking, signal: AbortSignal): Promise<Asked> {
+/** As our database can keep it: a model can write a zero sign, or half of a letter. */
+export const kept = (text: string): string => text.toWellFormed().replaceAll('\0', '\ufffd')
+
+export async function ask(env: DataEnv, given: Asking, signal: AbortSignal): Promise<Asked> {
+  const asking: Asking = { ...given, title: kept(given.title), statement: kept(given.statement) }
   const { orgId, userId, questionId } = asking
   const { row, tables, who, before } = await env.db.withOrg(orgId, async (tx) => ({ ...(await load(env, tx, asking)), before: await store.questionById(tx, questionId) }), { name: 'data.ask' })
   // the same one once more, after a line that broke: it is asked once, and its rows were given or are lost

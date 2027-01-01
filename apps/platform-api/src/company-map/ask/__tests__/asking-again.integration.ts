@@ -175,6 +175,8 @@ describe('what ends it on the way', () => {
         const sign = /\[email 1 \w{5}\]/.exec(got.talk[0]!)![0]
         return { calls: [count({ sql: `select count(*) as n from sales.customers where email = '${sign}'`, check_sql: `select count(id) as n from sales.customers where email = '${sign}'` })] }
       })
+      // the statement that is sent to the shop holds the address that the person named, and stands beside the question for the one who asked
+      w.x.wrote.push('data_questions.statement')
       const got = await w.ask('How many customers have the address hidden-7@acme.test?')
       expect(JSON.stringify(w.model.asked)).not.toContain('hidden-7@')
       expect(got.answer?.card?.value).toBe('1')

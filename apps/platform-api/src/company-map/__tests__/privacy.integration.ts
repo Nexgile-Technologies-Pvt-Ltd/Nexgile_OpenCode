@@ -52,6 +52,16 @@ test('the organisation gets the whole map, and each person what they decided', a
   expect(mine.map(({ entry, decision, note }) => [entry, decision, note])).toEqual([['customer', 'write', ''], ['customer', 'change', 'More of them'], ['draft', 'write', '']])
 })
 
+test('a source that is taken away: its entries stay, and only whoever looks after the databases still sees them', async () => {
+  await m.source('Gone')
+  await m.addApproved('object/gone', { source: from('gone', 'customer') })
+  const seen = () => Promise.all([m.editor, m.viewer, m.admin].map(async (who) => (await m.w.call(who, 'GET', m.url('/entries/object/gone'))).status))
+  expect(await seen()).toEqual([200, 200, 200])
+  await m.w.t.admin`delete from data_connections where org_id = ${m.c.orgA.id} and name = 'Gone'`
+  expect(await seen()).toEqual([404, 404, 200])
+  await m.w.t.admin`delete from company_map_entries where org_id = ${m.c.orgA.id} and entry_id = 'gone'`
+})
+
 test('a person who goes is nobody in the history, and what they wrote and approved still counts', async () => {
   await m.w.t.admin`delete from users where id = ${m.admin.userId}`
   const entry = await m.entry('object/customer', m.owner)
