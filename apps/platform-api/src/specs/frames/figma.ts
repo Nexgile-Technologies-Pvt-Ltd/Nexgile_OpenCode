@@ -148,8 +148,19 @@ export async function makeWebhook(session: ConnectionSession, key: string, hook:
     return lineOf(answerOf(res).id, 100) || null
   } catch (err) {
     if (err instanceof ConnectionProblem && err.code === 'rights_missing') return null
-    throw err
+    // it may be there, with an answer that got lost: a file has room for three, and nobody else would take it away
+    const there = await webhookAt(session, key, hook.url).catch(() => null)
+    if (there === null) throw err
+    return there
   }
+}
+
+/** The webhook of a file at this address. Figma tells it only to a token with the scope `webhooks:read`. */
+async function webhookAt(session: ConnectionSession, key: string, url: string): Promise<string | null> {
+  const res = await session.request(`/v2/webhooks?context=file&context_id=${encodeURIComponent(key)}`)
+  const { webhooks } = answerOf(res)
+  const found = Array.isArray(webhooks) ? (webhooks as Json[]).find((one) => one?.endpoint === url) : undefined
+  return (found && lineOf(found.id, 100)) || null
 }
 
 export async function removeWebhook(session: ConnectionSession, id: string): Promise<void> {
