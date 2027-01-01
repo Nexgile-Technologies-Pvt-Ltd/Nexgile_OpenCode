@@ -1,14 +1,15 @@
 /**
  * MCH-9 (#2334): the program itself in a process of its own, as a customer runs it, for the tests with real containers: from its source code, or a packed one. On Windows
- * and macOS (MCH-11) its runners are programs with an account of their own, so there it needs a whole computer: `NEXGILE_TEST_THIS_MACHINE=1`, as an administrator.
+ * and macOS (MCH-11) its runners are programs with an account of their own, so there it needs a whole computer: `NEXGILE_TEST_THIS_MACHINE=1`, as root, on Windows as the
+ * system itself (apps/own-machine/scripts/ci.ts).
  */
-import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { newReleaseKey, release } from '../../../../../own-machine/scripts/release.ts'
 import { isAdministrator } from '../../../../../own-machine/src/native/native.ts'
 import { foldersIn, systemHere } from '../../../../../own-machine/src/native/system.ts'
 import { VERSION } from '../../../../../own-machine/src/version.ts'
+import { shortFolder } from '../../../../../own-machine/test/folders.ts'
 import { stubPackage } from '../../../../../own-machine/test/stub-package.ts'
 import { containerName, spawnDocker, VOLUME_PREFIX } from '../../runners/providers/docker.ts'
 import { until, type MachinesWorld } from './machines-world.ts'
@@ -128,7 +129,7 @@ export async function placeHere(m: () => Promise<MachinesWorld>, folder: () => s
 
 /** Short, and with a way through it for the agent's account, which has workspaces below it. */
 export function folderFor(what: string): string {
-  const folder = realpathSync(mkdtempSync(SYSTEM === 'windows' ? join(tmpdir(), `nxm-${what}-`) : `/tmp/nxm-${what}-`))
+  const folder = shortFolder(`nxm-${what}-`)
   chmodSync(folder, 0o711)
   mkdirSync(folder, { recursive: true })
   return folder
@@ -147,7 +148,8 @@ const childrenOf = (pid: number): number[] =>
 
 export class Program {
   readonly folder = SYSTEM === 'linux' ? mkdtempSync('/tmp/nxm-') : folderFor('m')
-  readonly settings = join(this.folder, 'settings.json')
+  /** Beside it on Windows and macOS: there "pair" takes no folder that has files of somebody else. */
+  readonly settings = SYSTEM === 'linux' ? join(this.folder, 'settings.json') : `${this.folder}.json`
   machineId = ''
   private child: ReturnType<Program['spawn']> | null = null
   readonly lines: Array<Record<string, unknown>> = []

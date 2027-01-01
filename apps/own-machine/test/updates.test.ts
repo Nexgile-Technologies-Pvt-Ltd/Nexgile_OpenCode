@@ -4,8 +4,7 @@
  */
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
 import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto'
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { signRelease, type Release } from '../../platform-api/src/modules/own-machines/wire/release.ts'
 import { fetchFile, Images } from '../src/images.ts'
@@ -15,8 +14,9 @@ import { readSettings, type Settings } from '../src/settings.ts'
 import { HOPELESS, supervise } from '../src/supervisor.ts'
 import { Updates } from '../src/updates.ts'
 import { VERSION } from '../src/version.ts'
+import { isWindows, shortFolder } from './folders.ts'
 
-const root = mkdtempSync('/tmp/mu-')
+const root = shortFolder('mu-')
 const pair = () => {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519')
   return { publicKey: publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64url'), privateKey: privateKey.export({ format: 'pem', type: 'pkcs8' }).toString() }
@@ -80,7 +80,7 @@ function world({ updates = {}, own = false, folder = join(root, String(n++)), no
   mkdirSync(folder, { recursive: true })
   const file = join(folder, 'settings.json')
   writeFileSync(file, JSON.stringify({ server: platform.url.origin, updates: { releaseKeys: [ours.publicKey], ...updates }, ...(own ? { image: 'company/runner:1' } : {}) }))
-  const settings = readSettings(file, folder)
+  const settings = readSettings(file, folder, 'linux')
   const w: World = { settings, programs: new Programs(folder), docker: [], logs: [], left: 0, busy: 0, broken: null, gone: new Set() } as unknown as World
   const say = (event: string, fields?: LogFields) => void w.logs.push({ event, ...fields })
   const log = { info: say, warn: say }
@@ -159,7 +159,8 @@ describe('a file of a release', () => {
     expect(fetchFile(way, release, name, to, signal)).rejects.toMatchObject({ code: 'signature' })
     expect(fetchFile(way, release, 'nexgile-machine-windows-x64', to, signal)).rejects.toMatchObject({ code: 'fetch_failed' })
   })
-  test('the disk is full in the middle of it: said as such, and the program goes on', async () => {
+  // Windows makes no small disk without a driver for it
+  test.skipIf(isWindows)('the disk is full in the middle of it: said as such, and the program goes on', async () => {
     serve(NEXT)
     const { to, away } = fullDisk()
     try {
@@ -226,7 +227,8 @@ describe('the first image', () => {
   })
 })
 
-describe('a newer version', () => {
+/** The programs here are scripts of `sh`. On Windows native.integration.ts takes a real new version. */
+describe.skipIf(isWindows)('a newer version', () => {
   const ready = async (options: Parameters<typeof world>[0] = {}) => {
     serve(VERSION)
     const w = world(options)

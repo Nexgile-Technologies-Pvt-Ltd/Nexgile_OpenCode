@@ -13,7 +13,8 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }))
 const read = (value: unknown, folder = '/var/lib/nexgile-machine') => {
   const file = join(dir, 'settings.json')
   writeFileSync(file, typeof value === 'string' ? value : JSON.stringify(value))
-  return readSettings(file, folder)
+  // what is said of containers is for Linux, on whatever system this runs
+  return readSettings(file, folder, 'linux')
 }
 const problemOf = (value: unknown, folder?: string): string => {
   try {
