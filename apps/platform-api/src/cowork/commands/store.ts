@@ -122,6 +122,8 @@ export interface CommandPayload {
   prNumber: number
   place: CommentPlace
   commentId: number
+  /** What it said when its host told of it (`saidThen`). */
+  said?: string | undefined
 }
 
 /** A comment is read once, however often its host tells of it. */
@@ -145,6 +147,6 @@ export const isId = (v: unknown): v is string => typeof v === 'string' && UUID.t
 const isNumber = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 1
 
 export function payloadOf(p: Record<string, unknown>): CommandPayload | null {
-  const { repositoryId, prNumber, place, commentId } = p
-  return isId(repositoryId) && isNumber(prNumber) && isNumber(commentId) && (COMMENT_PLACES as readonly unknown[]).includes(place) ? { repositoryId, prNumber, place: place as CommentPlace, commentId } : null
+  const { repositoryId, prNumber, place, commentId, said } = p
+  return isId(repositoryId) && isNumber(prNumber) && isNumber(commentId) && (COMMENT_PLACES as readonly unknown[]).includes(place) ? { repositoryId, prNumber, place: place as CommentPlace, commentId, ...(typeof said === 'string' ? { said } : {}) } : null
 }
