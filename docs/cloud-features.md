@@ -17,11 +17,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1091 channels.
+1092 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 849 | 0 |
+| Served by runner | 850 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 177 | |
@@ -2251,13 +2251,14 @@ Not offered:
 
 ### allWork
 
-6 channels: 1 work, 5 not offered.
+7 channels: 2 work, 5 not offered.
 
 Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `allWork:answer` | Served by runner | platform services only | CLI-8: a person answers a chat or a thread from the list of all work, in words or whether it may do what it asked; from platform-api's all-work service, which checked their rights. What is asked each time is answered in the chat only. |
+| `allWork:tell` | Served by runner | platform services only | EVR-4: a person who talks with the agent gives one of these chats or threads a message; from platform-api's all-work service, which checked their rights. The same message again is one. |
 
 Not offered:
 

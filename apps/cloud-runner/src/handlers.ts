@@ -238,7 +238,7 @@ export function registerRunnerHandlers(
   registerChatMoveHandlers(guarded, options.chatMoves ?? null)
   // SHW-3: publications:make and piece (platform-api's publications service only)
   registerPublicationHandlers(guarded, options.publications ?? null)
-  // CLI-8: allWork:answer (platform-api's all-work service only)
+  // CLI-8, EVR-4: allWork:answer and tell (platform-api's all-work service only)
   registerAllWorkHandlers(guarded, options.workTeller ?? null)
   // SHW-4: sharedChats:follow, look, say and answer (platform-api's shared-chats service only)
   registerSharedChatHandlers(guarded, options.sharedChats ?? null)

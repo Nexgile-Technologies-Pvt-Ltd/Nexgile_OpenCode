@@ -4925,7 +4925,7 @@
                   "type": "object",
                   "properties": {
                     "budgets": {
-                      "maxItems": 72,
+                      "maxItems": 78,
                       "type": "array",
                       "items": {
                         "type": "object",
@@ -4982,6 +4982,7 @@
                               "specs",
                               "studio",
                               "transcription",
+                              "talk",
                               "typing",
                               "other"
                             ]
@@ -5145,7 +5146,7 @@
                           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         },
                         "byWork": {
-                          "maxItems": 11,
+                          "maxItems": 12,
                           "type": "array",
                           "items": {
                             "type": "object",
@@ -5162,6 +5163,7 @@
                                   "specs",
                                   "studio",
                                   "transcription",
+                                  "talk",
                                   "typing",
                                   "other"
                                 ]
@@ -5231,6 +5233,7 @@
                               "specs",
                               "studio",
                               "transcription",
+                              "talk",
                               "typing",
                               "other"
                             ]
@@ -5605,6 +5608,7 @@
                               "specs",
                               "studio",
                               "transcription",
+                              "talk",
                               "typing",
                               "other"
                             ]
@@ -5887,6 +5891,7 @@
                               "specs",
                               "studio",
                               "transcription",
+                              "talk",
                               "typing",
                               "other"
                             ]
@@ -6086,7 +6091,7 @@
                   "type": "object",
                   "properties": {
                     "budgets": {
-                      "maxItems": 120,
+                      "maxItems": 130,
                       "type": "array",
                       "items": {
                         "type": "object",
@@ -6137,6 +6142,7 @@
                               "specs",
                               "studio",
                               "transcription",
+                              "talk",
                               "typing",
                               "other"
                             ]
@@ -6206,7 +6212,7 @@
                           "minimum": 0
                         },
                         "byWork": {
-                          "maxItems": 11,
+                          "maxItems": 12,
                           "type": "array",
                           "items": {
                             "type": "object",
@@ -6223,6 +6229,7 @@
                                   "specs",
                                   "studio",
                                   "transcription",
+                                  "talk",
                                   "typing",
                                   "other"
                                 ]
@@ -6254,7 +6261,7 @@
                           "minimum": 0
                         },
                         "byWork": {
-                          "maxItems": 11,
+                          "maxItems": 12,
                           "type": "array",
                           "items": {
                             "type": "object",
@@ -6271,6 +6278,7 @@
                                   "specs",
                                   "studio",
                                   "transcription",
+                                  "talk",
                                   "typing",
                                   "other"
                                 ]
@@ -6376,7 +6384,7 @@
                   "type": "object",
                   "properties": {
                     "budgets": {
-                      "maxItems": 144,
+                      "maxItems": 156,
                       "type": "array",
                       "items": {
                         "type": "object",
@@ -6428,6 +6436,7 @@
                               "specs",
                               "studio",
                               "transcription",
+                              "talk",
                               "typing",
                               "other"
                             ]
@@ -6604,6 +6613,7 @@
                               "specs",
                               "studio",
                               "transcription",
+                              "talk",
                               "typing",
                               "other"
                             ]
@@ -6861,7 +6871,7 @@
                       "minimum": 0
                     },
                     "works": {
-                      "maxItems": 11,
+                      "maxItems": 12,
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -6875,6 +6885,7 @@
                           "specs",
                           "studio",
                           "transcription",
+                          "talk",
                           "typing",
                           "other"
                         ]
@@ -7026,6 +7037,7 @@
                               "specs",
                               "studio",
                               "transcription",
+                              "talk",
                               "typing",
                               "other"
                             ]
@@ -7356,7 +7368,7 @@
                       }
                     },
                     "works": {
-                      "maxItems": 11,
+                      "maxItems": 12,
                       "type": "array",
                       "items": {
                         "type": "object",
@@ -7373,6 +7385,7 @@
                               "specs",
                               "studio",
                               "transcription",
+                              "talk",
                               "typing",
                               "other"
                             ]
@@ -7649,6 +7662,7 @@
                               "specs",
                               "studio",
                               "transcription",
+                              "talk",
                               "typing",
                               "other"
                             ]
@@ -8273,6 +8287,7 @@
                               "specs",
                               "studio",
                               "transcription",
+                              "talk",
                               "typing",
                               "other"
                             ]
@@ -8715,7 +8730,7 @@
                             "type": "boolean"
                           },
                           "each": {
-                            "maxItems": 12,
+                            "maxItems": 13,
                             "type": "array",
                             "items": {
                               "type": "object",
@@ -8733,6 +8748,7 @@
                                     "specs",
                                     "studio",
                                     "transcription",
+                                    "talk",
                                     "typing",
                                     "other"
                                   ]
@@ -19369,6 +19385,7 @@
                               "ai-models",
                               "ai-hosted-model",
                               "dictation",
+                              "talk",
                               "helpers",
                               "cowork-specs",
                               "web-search",
@@ -19629,6 +19646,7 @@
                                   "ai-models",
                                   "ai-hosted-model",
                                   "dictation",
+                                  "talk",
                                   "helpers",
                                   "cowork-specs",
                                   "web-search",
@@ -19844,6 +19862,7 @@
                               "ai-models",
                               "ai-hosted-model",
                               "dictation",
+                              "talk",
                               "helpers",
                               "cowork-specs",
                               "web-search",
@@ -20094,6 +20113,7 @@
                             "ai-models",
                             "ai-hosted-model",
                             "dictation",
+                            "talk",
                             "helpers",
                             "cowork-specs",
                             "web-search",
@@ -20177,7 +20197,7 @@
                   },
                   "whole": {
                     "default": [],
-                    "maxItems": 90,
+                    "maxItems": 91,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -20222,6 +20242,7 @@
                         "ai-models",
                         "ai-hosted-model",
                         "dictation",
+                        "talk",
                         "helpers",
                         "cowork-specs",
                         "web-search",
@@ -20400,6 +20421,7 @@
                 "ai-models",
                 "ai-hosted-model",
                 "dictation",
+                "talk",
                 "helpers",
                 "cowork-specs",
                 "web-search",
@@ -20510,6 +20532,7 @@
                               "ai-models",
                               "ai-hosted-model",
                               "dictation",
+                              "talk",
                               "helpers",
                               "cowork-specs",
                               "web-search",
@@ -20774,6 +20797,7 @@
                 "ai-models",
                 "ai-hosted-model",
                 "dictation",
+                "talk",
                 "helpers",
                 "cowork-specs",
                 "web-search",
@@ -86322,6 +86346,7 @@
                                 "security",
                                 "ticket",
                                 "alert",
+                                "voice",
                                 "address"
                               ]
                             }
@@ -305451,7 +305476,8 @@
                               "cli",
                               "security",
                               "ticket",
-                              "alert"
+                              "alert",
+                              "voice"
                             ]
                           },
                           "from": {
@@ -305963,7 +305989,8 @@
                         "cli",
                         "security",
                         "ticket",
-                        "alert"
+                        "alert",
+                        "voice"
                       ]
                     },
                     "from": {
@@ -306634,7 +306661,8 @@
                         "cli",
                         "security",
                         "ticket",
-                        "alert"
+                        "alert",
+                        "voice"
                       ]
                     },
                     "from": {
@@ -307163,7 +307191,8 @@
                             "cli",
                             "security",
                             "ticket",
-                            "alert"
+                            "alert",
+                            "voice"
                           ]
                         },
                         "from": {
@@ -307792,7 +307821,8 @@
                         "cli",
                         "security",
                         "ticket",
-                        "alert"
+                        "alert",
+                        "voice"
                       ]
                     },
                     "from": {
@@ -308633,7 +308663,8 @@
                             "cli",
                             "security",
                             "ticket",
-                            "alert"
+                            "alert",
+                            "voice"
                           ]
                         },
                         "from": {
@@ -309272,7 +309303,8 @@
                             "cli",
                             "security",
                             "ticket",
-                            "alert"
+                            "alert",
+                            "voice"
                           ]
                         },
                         "from": {
@@ -309878,7 +309910,8 @@
                         "cli",
                         "security",
                         "ticket",
-                        "alert"
+                        "alert",
+                        "voice"
                       ]
                     },
                     "from": {
@@ -310461,7 +310494,8 @@
                             "cli",
                             "security",
                             "ticket",
-                            "alert"
+                            "alert",
+                            "voice"
                           ]
                         },
                         "from": {
@@ -311057,7 +311091,8 @@
                         "cli",
                         "security",
                         "ticket",
-                        "alert"
+                        "alert",
+                        "voice"
                       ]
                     },
                     "from": {
@@ -355225,6 +355260,358 @@
         }
       }
     },
+    "/api/v1/orgs/{orgId}/config/talk": {
+      "get": {
+        "operationId": "settingsApi.list.talk",
+        "summary": "Who speaks in a talk with the agent, and for how long: read page by page",
+        "security": [
+          {
+            "bearerAuth": [
+              "settings_tools:read",
+              "settings_tools:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "settings_tools:read",
+          "settings_tools:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "maxItems": 100,
+                      "items": {
+                        "$ref": "#/components/schemas/Setting.talk"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{orgId}/config/talk/{id}": {
+      "get": {
+        "operationId": "settingsApi.get.talk",
+        "summary": "Who speaks in a talk with the agent, and for how long: read one",
+        "security": [
+          {
+            "bearerAuth": [
+              "settings_tools:read",
+              "settings_tools:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "settings_tools:read",
+          "settings_tools:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "org"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Setting.talk"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "settingsApi.change.talk",
+        "summary": "Who speaks in a talk with the agent, and for how long: change the fields that are given",
+        "security": [
+          {
+            "bearerAuth": [
+              "settings_tools:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "settings_tools:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "org"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "description": "The etag that was read, or * for whatever is there.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "value"
+                ],
+                "properties": {
+                  "value": {
+                    "type": "object",
+                    "properties": {
+                      "place": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "any"
+                              }
+                            },
+                            "required": [
+                              "kind"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "connection"
+                              },
+                              "connection": {
+                                "type": "string",
+                                "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "connection"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "browser"
+                              }
+                            },
+                            "required": [
+                              "kind"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "minutesPerDay": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 1440
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "managedByCode": {
+                    "type": "boolean",
+                    "description": "true: the page says that it is kept in code; false: not any more; left out: as it is."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Setting.talk"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/orgs/{orgId}/config/helpers": {
       "get": {
         "operationId": "settingsApi.list.helpers",
@@ -362107,6 +362494,7 @@
                           "specs",
                           "studio",
                           "transcription",
+                          "talk",
                           "typing",
                           "other"
                         ]
@@ -362362,6 +362750,7 @@
                           "specs",
                           "studio",
                           "transcription",
+                          "talk",
                           "typing",
                           "other"
                         ]
@@ -362685,6 +363074,7 @@
                           "specs",
                           "studio",
                           "transcription",
+                          "talk",
                           "typing",
                           "other"
                         ]
@@ -362938,6 +363328,7 @@
                           "specs",
                           "studio",
                           "transcription",
+                          "talk",
                           "typing",
                           "other"
                         ]
@@ -384602,6 +384993,116 @@
           }
         }
       },
+      "Setting.talk": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "id",
+          "value",
+          "about",
+          "etag",
+          "managedByCode"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "talk"
+          },
+          "id": {
+            "type": "string",
+            "const": "org"
+          },
+          "value": {
+            "type": "object",
+            "properties": {
+              "place": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "any"
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "connection"
+                      },
+                      "connection": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "connection"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "browser"
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "minutesPerDay": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "place",
+              "minutesPerDay"
+            ],
+            "additionalProperties": false
+          },
+          "about": {
+            "type": "object",
+            "description": "What the page says about it besides, and nobody sets."
+          },
+          "etag": {
+            "type": "string",
+            "description": "For If-Match: another one as soon as the value is another one."
+          },
+          "managedByCode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SettingKeptInCode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "Setting.helpers": {
         "type": "object",
         "additionalProperties": false,
@@ -386168,6 +386669,7 @@
                   "specs",
                   "studio",
                   "transcription",
+                  "talk",
                   "typing",
                   "other"
                 ]
@@ -386277,6 +386779,7 @@
                   "specs",
                   "studio",
                   "transcription",
+                  "talk",
                   "typing",
                   "other"
                 ]

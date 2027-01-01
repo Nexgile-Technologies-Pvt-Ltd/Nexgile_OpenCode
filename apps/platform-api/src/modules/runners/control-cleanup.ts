@@ -12,6 +12,7 @@
  */
 import type { Db } from '@nexgile/db'
 import { sweepAllWork } from '../../cowork/all-work/store.ts'
+import { sweepTalkDays } from '../../cowork/talk/minutes.ts'
 
 export const RUNNER_EVENT_RETENTION_DAYS = 30
 /** How long a refused credential row is kept after it expired or was revoked. */
@@ -27,6 +28,7 @@ export interface RunnerControlCleanup {
   watches: number
   machines: number
   work: number
+  talks: number
 }
 
 export async function cleanupRunnerControl(db: Db, now: Date, batchRows = CLEANUP_BATCH_ROWS): Promise<RunnerControlCleanup> {
@@ -101,5 +103,5 @@ export async function cleanupRunnerControl(db: Db, now: Date, batchRows = CLEANU
       { name: 'runners.machine_certificates_cleanup' },
     ),
   )
-  return { events, credentials, deliveries, watches, machines: keys + certificates, work: await sweepAllWork(db, now) }
+  return { events, credentials, deliveries, watches, machines: keys + certificates, work: await sweepAllWork(db, now), talks: await sweepTalkDays(db, now) }
 }

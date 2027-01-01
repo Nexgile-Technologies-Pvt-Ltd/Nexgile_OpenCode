@@ -7830,6 +7830,21 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       return { input: { params: { orgId: A(ctx), workspaceId }, body }, ids, mixed: { params: { orgId: B(ctx), workspaceId }, body } }
     },
   },
+  // EVR-4: A's people talk with the agent
+  'talk.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'talk.put': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { expectedVersion: 0, place: { kind: 'browser' }, minutesPerDay: 30 } }, ids: [] }) },
+  'talk.begin': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { id: crypto.randomUUID() } }, ids: [] }) },
+  'talk.beat': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx), talkId: crypto.randomUUID() }, body: { isOver: false } }, ids: [] }) },
+  'talk.turn': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx), talkId: crypto.randomUUID() }, body: { message: 'What waits for me?', turns: [], language: 'en' } }, ids: [] }) },
+  'talk.speech': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx), talkId: crypto.randomUUID() }, body: { text: 'Nothing waits for you.', language: 'en' } }, ids: [] }) },
+  'talk.do': {
+    setup: async (ctx) => {
+      const { workspaceId, id, askId, ids } = await aWorkEntry(ctx)
+      const body = { id: crypto.randomUUID(), yes: 'tap', deed: { do: 'answer', workspaceId, kind: 'chat', id, askId, answer: { text: 'Yes' } } }
+      const params = { orgId: A(ctx), talkId: crypto.randomUUID() }
+      return { input: { params, body }, ids, mixed: { params: { ...params, orgId: B(ctx) }, body } }
+    },
+  },
   // CLI-5: the chats that A's people move into their workspaces
   'chatMoves.targets': {
     setup: async (ctx) => {

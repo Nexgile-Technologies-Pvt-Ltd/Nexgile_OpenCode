@@ -1745,9 +1745,15 @@ export const AUDIT_ACTIONS = {
   },
   'workspace.work_answered': {
     targetType: 'workspace',
-    details: z.strictObject({ kind: z.enum(['chat', 'thread']), id: z.string().max(200), answer: z.enum(['words', 'allowed', 'refused']) }),
-    description: 'A person answered a chat or a thread of a workspace from the list of all work (CLI-8): in words, or whether it may do what it asked to do; what was asked and the words are in the chat.',
+    details: z.strictObject({ kind: z.enum(['chat', 'thread']), id: z.string().max(200), answer: z.enum(['words', 'allowed', 'refused']), yes: z.enum(['voice', 'tap']).optional() }),
+    description: 'A person answered a chat or a thread of a workspace from the list of all work (CLI-8), or in a talk with the agent (EVR-4; `yes` says whether they agreed by voice or with a tap): in words, or whether it may do what it asked to do; what was asked and the words are in the chat.',
     sample: { kind: 'thread', id: 'th-1', answer: 'allowed' },
+  },
+  'workspace.work_told': {
+    targetType: 'workspace',
+    details: z.strictObject({ kind: z.enum(['chat', 'thread']), id: z.string().max(200), yes: z.enum(['voice', 'tap']) }),
+    description: 'A person gave a chat or a thread of a workspace a message in a talk with the agent (EVR-4), and agreed to it by voice or with a tap. The words are in the chat.',
+    sample: { kind: 'thread', id: 'th-1', yes: 'voice' },
   },
   'workspace.stopped': {
     targetType: 'workspace',
@@ -8222,6 +8228,13 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ place: z.enum(['any', 'connection', 'browser']), connection: AiSlug.optional() }),
     description: 'An admin chose where speech is turned into text: at any AI connection that can listen, at one connection (`connection`), or only in the browser of who speaks.',
     sample: { place: 'connection', connection: 'acme-openai' },
+  },
+  // EVR-4: who speaks in a talk with the agent, and for how long (docs/cloud/talk-with-the-agent.md)
+  'ai_talk.updated': {
+    targetType: ORG,
+    details: z.strictObject({ place: z.enum(['any', 'connection', 'browser']), connection: AiSlug.optional(), minutesPerDay: z.int().min(1).max(1440).nullable() }),
+    description: 'An admin chose who speaks the answers in a talk with the agent (any AI connection that has a voice, one connection, or only the browser), and how many minutes each person may talk in a day (null: no limit).',
+    sample: { place: 'connection', connection: 'acme-openai', minutesPerDay: 60 },
   },
   'agent_limits.updated': {
     targetType: ORG,

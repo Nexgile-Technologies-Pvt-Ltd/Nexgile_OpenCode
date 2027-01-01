@@ -47,6 +47,7 @@ export const KIND_WORDS: Readonly<Record<SettingsKind, { title: string; why?: st
   'ai-models': { title: 'Which model is used for “fast”, “standard” and “thorough”' },
   'ai-hosted-model': { title: 'Whether the model that comes with the platform is offered' },
   dictation: { title: 'Where spoken words become text' },
+  talk: { title: 'Who speaks in a talk with the agent, and for how long' },
   helpers: { title: 'Whether agents may have helpers, and how many' },
   'cowork-specs': { title: 'Whether agents in a workspace see the specifications' },
   'web-search': { title: 'Whether agents search the web while they write specifications' },

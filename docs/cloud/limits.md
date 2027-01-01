@@ -2817,6 +2817,13 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studioLink.release` (GET /api/v1/studio-link/releases/:digest) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.tests` (POST /api/v1/studio-link/tests) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.use` (POST /api/v1/studio-link/use) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
+| `talk.beat` (POST /api/v1/orgs/:orgId/talk/calls/:talkId/beat) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVR-4 |
+| `talk.begin` (POST /api/v1/orgs/:orgId/talk/calls) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | EVR-4 |
+| `talk.do` (POST /api/v1/orgs/:orgId/talk/calls/:talkId/deeds) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | EVR-4 |
+| `talk.get` (GET /api/v1/orgs/:orgId/talk) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | EVR-4 |
+| `talk.put` (PUT /api/v1/orgs/:orgId/talk) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | EVR-4 |
+| `talk.speech` (POST /api/v1/orgs/:orgId/talk/calls/:talkId/speech) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | EVR-4 |
+| `talk.turn` (POST /api/v1/orgs/:orgId/talk/calls/:talkId/turn) | person | 40 | 1 min | 429 `rate_limited` with `Retry-After` | EVR-4 |
 | `tasks.address.make` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/address) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
 | `tasks.address.remove` (DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/address) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
 | `tasks.address.update` (PATCH /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/address) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
@@ -3269,6 +3276,12 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `studioLink.proofs` | request | 2 MiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `studioLink.tests` | request | 4 KiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `studioLink.use` | request | 16 MiB | — | 413 `payload_too_large` | STU-12 |
+| A request body of `talk.beat` | request | 1 KiB | — | 413 `payload_too_large` | EVR-4 |
+| A request body of `talk.begin` | request | 1 KiB | — | 413 `payload_too_large` | EVR-4 |
+| A request body of `talk.do` | request | 64 KiB | — | 413 `payload_too_large` | EVR-4 |
+| A request body of `talk.put` | request | 1 KiB | — | 413 `payload_too_large` | EVR-4 |
+| A request body of `talk.speech` | request | 8 KiB | — | 413 `payload_too_large` | EVR-4 |
+| A request body of `talk.turn` | request | 512 KiB | — | 413 `payload_too_large` | EVR-4 |
 | A request body of `threads.start` | request | 8 MiB | — | 413 `payload_too_large` | DOR-2 |
 | A request body of `waitlist.join` | request | 16 KiB | — | 413 `payload_too_large` | OPS-16 |
 | A request body of `webhooks.azure_boards` | request | 5 MiB | — | 413 `payload_too_large` | JSY-4 |
@@ -3459,6 +3472,19 @@ A folder of a computer that its person lets their own chats in the cloud use ([s
 | A file that a chat writes | file | 10 MiB | — | the agent is told | CLI-7 |
 | How long a question waits at the computer | question | 5 min | — | it counts as a No | CLI-7 |
 | How long a command runs | command | 10 min | — | it is ended, and the chat is told what it said until then | CLI-7 |
+
+## Talking with the agent
+
+A talk of a person with the agent ([talk-with-the-agent.md](talk-with-the-agent.md)). The minutes are counted in the database, so together over all copies of platform-api.
+
+| What | Per | Limit | Window | Over it | Owner |
+|---|---|---|---|---|---|
+| Minutes of talking | person and organisation | 60; an Owner or Admin chooses 1 to 1,440, or no limit | a day (UTC) | the talk ends and says so (`limit`) | EVR-4 |
+| Talks at once | person and organisation | 1 | at once | the one that begins takes the place of the other (`elsewhere`) | EVR-4 |
+| What one turn says | turn | 8,000 characters | — | 400 `validation_failed` | EVR-4 |
+| One sentence for the voice | sentence | 1,000 characters | — | 400 `validation_failed` | EVR-4 |
+| Things that one answer proposes | turn | 3 | — | the others are left out | EVR-4 |
+| How long the use of a day is kept | person and organisation | 40 days | — | it is deleted | EVR-4 |
 
 ## Chats that move
 

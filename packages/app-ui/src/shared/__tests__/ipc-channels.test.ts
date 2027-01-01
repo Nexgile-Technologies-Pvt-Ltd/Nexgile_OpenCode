@@ -40,6 +40,7 @@ const EXPECTED_CHANNELS: string[] = [
   'allWork:find',
   'allWork:list',
   'allWork:reply',
+  'allWork:tell',
   'appearance:getRichToolDescriptions',
   'appearance:setRichToolDescriptions',
   'artifacts:addComment',

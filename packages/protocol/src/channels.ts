@@ -1812,13 +1812,15 @@ export const RPC_CHANNELS = {
     CHANGED: 'localFolders:changed',
   },
   /**
-   * One list of all chats and threads of a person (CLI-8: shared `all-work/types.ts`). ANSWER is on the runner of a workspace, for platform-api's
-   * all-work service. The others are local only, also in a window of a cloud workspace: they join what this computer has with what the
+   * One list of all chats and threads of a person (CLI-8: shared `all-work/types.ts`). ANSWER and TELL are on the runner of a workspace, for
+   * platform-api's all-work service. The others are local only, also in a window of a cloud workspace: they join what this computer has with what the
    * workspaces of its cloud account have.
    */
   allWork: {
     /** (AllWorkRunnerAnswer) → AllWorkAnswerResult */
     ANSWER: 'allWork:answer',
+    /** (AllWorkRunnerTell) → AllWorkTellResult (EVR-4) */
+    TELL: 'allWork:tell',
     /** (isOpen) → WorkList: `isOpen` keeps it as fresh as a page needs it, for a minute */
     LIST: 'allWork:list',
     /** (words) → FoundWork: in the cloud, also what is too old for the list */

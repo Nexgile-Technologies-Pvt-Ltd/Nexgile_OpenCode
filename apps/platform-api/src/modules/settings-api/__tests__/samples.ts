@@ -80,6 +80,7 @@ export const SAMPLES: Partial<Record<SettingsKind, () => Promise<Sample>>> = {
   'ai-models': async () => ({ id: 'org', change: {} }),
   'ai-hosted-model': async () => ({ id: 'org', change: TURNED }),
   dictation: async () => ({ id: 'org', change: { place: { kind: 'browser' } } }),
+  talk: async () => ({ id: 'org', change: { minutesPerDay: 30 } }),
   helpers: async () => ({ id: 'org', change: { atOnce: 2 } }),
   'cowork-specs': async () => ({ id: 'org', change: TURNED }),
   'web-search': async () => ({ id: 'org', change: TURNED }),

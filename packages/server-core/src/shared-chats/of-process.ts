@@ -6,7 +6,6 @@
  * does what `@nexgile/shared/agent/shared-chat-guard` lists and nothing else.
  */
 import type { SendMessageOptions } from '@nexgile/shared/protocol'
-import { outsideMessageText } from '@nexgile/shared/threads/outside'
 import { SHARED_CHAT_DOOR } from '@nexgile/shared/threads/shared-chat'
 import { threadWaitNow } from '@nexgile/shared/threads/approvals'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
@@ -15,6 +14,7 @@ import type { SharedChatAsk } from '@nexgile/platform-client'
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import type { ChatReader } from '../sessions/session-manager/shared-chats'
 import { getThreadsService, threadsServiceStarted } from '../threads/service'
+import { deliverToChat } from '../all-work/deliver'
 import { FoldersInGit } from '../all-work/repository'
 import type { ChatToShare } from './entries.ts'
 
@@ -46,20 +46,7 @@ export function sharedChatsOfProcess(chats: Chats): SharedChatsHere | null {
   /** Waits that a reader has just answered: two who press at once are one answer. Later the thread says that it goes on. */
   const answered = new Map<string, string>()
 
-  /** Into the chat, or by its thread, whose record, budget and rules hold for it as for words in its pane. */
-  function deliver(workspaceId: string, chatId: string, text: string, options: SendMessageOptions): Promise<void> {
-    return new Promise((resolve, reject) => {
-      const send = (words: string, given: SendMessageOptions | undefined): Promise<void> => {
-        const sent = chats.sendMessage(chatId, words, undefined, undefined, given, undefined, undefined, () => resolve())
-        // The turn itself fails in the chat, where it is said; before the message was kept, here
-        sent.then(resolve, reject)
-        return sent
-      }
-      const direct = () => { void send(outsideMessageText(text), options).catch(() => undefined) }
-      if (!threadsServiceStarted()) return direct()
-      getThreadsService().sendFromChat(workspaceId, chatId, text, { options, deliver: send, notSent: reject }).then(isTaken => { if (!isTaken) direct() }, reject)
-    })
-  }
+  const deliver = (workspaceId: string, chatId: string, text: string, options: SendMessageOptions) => deliverToChat(chats, workspaceId, chatId, text, options)
 
   const wordsOf = (id: string, { id: person, name, mayChange }: ChatReader): SendMessageOptions =>
     ({ author: { id: person, name }, outside: { door: SHARED_CHAT_DOOR, id, ...(mayChange ? { mayChange: true as const } : {}) }, sentAs: `shared:${id}` })

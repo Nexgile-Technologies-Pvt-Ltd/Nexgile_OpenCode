@@ -4,8 +4,9 @@
  * in `apps/platform-api/test/all-work.integration.ts`.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { RunnerAllWork, type AllWorkRunnerAnswer } from '@nexgile/platform-client/internal'
-import { ALL_WORK_FEATURE, type WorkEntry } from '@nexgile/shared/all-work/types'
+import { RunnerAllWork, type AllWorkRunnerAnswer, type AllWorkRunnerTell } from '@nexgile/platform-client/internal'
+import { ALL_WORK_FEATURE, type WorkEntry, type WorkTellResult } from '@nexgile/shared/all-work/types'
+import { VOICE_TALK_FEATURE } from '@nexgile/shared/talk'
 import { WorkTeller } from '../all-work.ts'
 import { registerAllWorkHandlers } from '../all-work-handlers.ts'
 import { resetDisabledFeatures, setDisabledFeatures } from '../disabled-features.ts'
@@ -22,6 +23,7 @@ let entries: WorkEntry[]
 let read: number
 let given: unknown[][]
 let isReady: boolean
+let told: WorkTellResult
 let made: WorkTeller[]
 
 const entry = (id: string, more: Partial<WorkEntry> = {}): WorkEntry => ({
@@ -41,7 +43,7 @@ function teller(): WorkTeller {
   const one = new WorkTeller({
     api, token: () => 'nrs_now', timeScale: SCALE,
     workspace: () => (isReady ? { id: 'ws', name: 'ws', root: '/w' } : null),
-    work: () => ({ entries: async () => (read++, entries), answer: async (...args) => (given.push(args), 'taken') }),
+    work: () => ({ entries: async () => (read++, entries), answer: async (...args) => (given.push(args), 'taken'), tell: async (...args) => (given.push(args), told) }),
   })
   made.push(one)
   return one
@@ -53,7 +55,7 @@ const until = async (done: () => boolean) => {
 const said = ({ n, after, isFirst, isLast, entries: some, gone }: RunnerAllWork) => ({ n, after, isFirst, isLast, entries: some.map(({ id }) => id), gone: gone.map(({ id }) => id) })
 
 beforeEach(() => {
-  ;[calls, answers, entries, read, given, isReady, made] = [[], [], [entry('a')], 0, [], true, []]
+  ;[calls, answers, entries, read, given, isReady, told, made] = [[], [], [entry('a')], 0, [], true, 'taken', []]
   resetDisabledFeatures()
 })
 afterEach(() => {
@@ -183,13 +185,15 @@ describe('when', () => {
   })
 })
 
+const handler = (one: WorkTeller | null, channel = 'allWork:answer') => {
+  const runs = new Map<string, (ctx: unknown, args: unknown) => unknown>()
+  registerAllWorkHandlers({ handle: (name: string, fn: unknown) => { runs.set(name, fn as never) } } as never, one)
+  expect([...runs.keys()]).toEqual(['allWork:answer', 'allWork:tell'])
+  return async (args: unknown, principal: unknown = { kind: 'platform', actingFor: { sub: PERSON } }) => runs.get(channel)!({ principal }, args)
+}
+
 describe('an answer', () => {
   const answer: AllWorkRunnerAnswer = { kind: 'chat', id: 'a', askId: 'r1', answer: { isAllowed: true }, name: 'Eddie Editor' }
-  const handler = (one: WorkTeller | null) => {
-    let run: ((ctx: unknown, args: unknown) => unknown) | undefined
-    registerAllWorkHandlers({ handle: (channel: string, fn: unknown) => { expect(channel).toBe('allWork:answer'); run = fn as never } } as never, one)
-    return async (args: unknown, principal: unknown = { kind: 'platform', actingFor: { sub: PERSON } }) => run!({ principal }, args)
-  }
 
   test('reaches the one that asks, in the name of the person', async () => {
     const call = handler(teller())
@@ -207,6 +211,32 @@ describe('an answer', () => {
     setDisabledFeatures([ALL_WORK_FEATURE])
     await expect(call(answer)).rejects.toThrow('switched off')
     await expect(handler(null)(answer)).rejects.toThrow('no list')
+    expect(given).toEqual([])
+  })
+})
+
+describe('a message of somebody who talks with the agent (EVR-4)', () => {
+  const message: AllWorkRunnerTell = { kind: 'thread', id: 't1', key: '0b7f0d1e-6c4e-4c63-9d1a-2f5d1c8b9a11', text: 'only new ones', name: 'Eddie Editor' }
+
+  test('reaches the chat or thread in the name of the person, and what became of it goes back', async () => {
+    const call = handler(teller(), 'allWork:tell')
+    expect(await call(message)).toEqual({ result: 'taken' })
+    told = 'not_begun'
+    expect(await call({ ...message, name: null })).toEqual({ result: 'not_begun' })
+    expect(given.map(args => args.slice(1))).toEqual([
+      ['thread', 't1', message.key, 'only new ones', { id: PERSON, name: 'Eddie Editor' }], ['thread', 't1', message.key, 'only new ones', { id: PERSON, name: PERSON }],
+    ])
+  })
+
+  test('is not taken from nobody, in another form, or while one of the two switches is off', async () => {
+    const call = handler(teller(), 'allWork:tell')
+    for (const principal of [{ kind: 'platform' }, { kind: 'platform', actingFor: { sub: 'automation:x' } }, { kind: 'person', sub: PERSON }, undefined]) await expect(call(message, principal ?? {})).rejects.toThrow('Only a person')
+    for (const bad of [{ ...message, text: ' ' }, { ...message, key: 'again' }, { ...message, kind: 'file' }, { ...message, text: 'x'.repeat(10_001) }, null]) await expect(call(bad)).rejects.toThrow()
+    for (const feature of [ALL_WORK_FEATURE, VOICE_TALK_FEATURE]) {
+      setDisabledFeatures([feature])
+      await expect(call(message)).rejects.toThrow('switched off')
+    }
+    await expect(handler(null, 'allWork:tell')(message)).rejects.toThrow('no list')
     expect(given).toEqual([])
   })
 })

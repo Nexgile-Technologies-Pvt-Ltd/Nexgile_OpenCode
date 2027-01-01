@@ -79,8 +79,8 @@ export const SPENDING: SpendingTable = {
   // CLI-5: a chat that arrives takes no step by itself
   'chat-moves': { 'chatMoves:prepare': null, 'chatMoves:take': null, 'chatMoves:drop': null, 'chatMoves:look': null, 'chatMoves:give': null, 'chatMoves:gone': null },
   publications: { 'publications:make': null, 'publications:piece': null },
-  // CLI-8: the answer of a person who sees the chat or thread that asks, which goes on with it as after an answer in the app
-  'all-work': { 'allWork:answer': 'thread' },
+  // CLI-8, EVR-4: the answer or the message of a person who sees the chat or thread, which goes on with it as after one in the app
+  'all-work': { 'allWork:answer': 'thread', 'allWork:tell': 'thread' },
   // SHW-4: a message or an answer of somebody with whom the chat was shared goes to it as a person's own does
   'shared-chats': { 'sharedChats:follow': null, 'sharedChats:look': null, 'sharedChats:say': 'thread', 'sharedChats:answer': 'thread' },
   // SHW-2: a visitor's comment is work for the thread of the app, at the cost of who shared it

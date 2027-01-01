@@ -2744,6 +2744,72 @@
    ]
   },
   {
+   "kind": "talk",
+   "name": "talk",
+   "title": "Who speaks in a talk with the agent, and for how long",
+   "one": true,
+   "may": [
+    "change"
+   ],
+   "isProtected": false,
+   "scopes": {
+    "read": "settings_tools:read",
+    "write": "settings_tools:write"
+   },
+   "fields": [
+    {
+     "name": "place",
+     "as": "place",
+     "words": "Who speaks the answers in a talk with the agent.",
+     "type": "object",
+     "fields": [
+      {
+       "name": "kind",
+       "as": "kind",
+       "words": "Any connection that has a voice, one connection only, or the browser only.",
+       "type": "string",
+       "enum": [
+        "any",
+        "connection",
+        "browser"
+       ],
+       "required": true,
+       "more": "One of `any`, `connection` or `browser`."
+      },
+      {
+       "name": "connection",
+       "as": "connection",
+       "words": "With `connection`: its short name.",
+       "type": "string",
+       "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+       "when": {
+        "by": "kind",
+        "in": [
+         "connection"
+        ],
+        "needed": [
+         "connection"
+        ]
+       },
+       "more": "Only with `kind` = `connection`, and needed there."
+      }
+     ],
+     "required": true
+    },
+    {
+     "name": "minutesPerDay",
+     "as": "minutes_per_day",
+     "words": "How many minutes each person may talk in a day. Empty: no limit.",
+     "type": "int",
+     "min": 1,
+     "max": 1440,
+     "nullable": true,
+     "default": null,
+     "more": "From 1 to 1,440."
+    }
+   ]
+  },
+  {
    "kind": "helpers",
    "name": "helpers",
    "title": "Whether agents may have helpers, and how many",
@@ -4319,12 +4385,13 @@
       "specs",
       "studio",
       "transcription",
+      "talk",
       "typing",
       "other"
      ],
      "default": "all",
      "fixed": true,
-     "more": "One of `all`, `chat`, `thread`, `automation`, `cloud_run`, `review`, `scan`, `specs`, `studio`, `transcription`, `typing` or `other`. Left out: `\"all\"`. Another one makes a new one and deletes the old one."
+     "more": "One of `all`, `chat`, `thread`, `automation`, `cloud_run`, `review`, `scan`, `specs`, `studio`, `transcription`, `talk`, `typing` or `other`. Left out: `\"all\"`. Another one makes a new one and deletes the old one."
     },
     {
      "name": "period",
@@ -4418,12 +4485,13 @@
       "specs",
       "studio",
       "transcription",
+      "talk",
       "typing",
       "other"
      ],
      "default": "all",
      "fixed": true,
-     "more": "One of `all`, `chat`, `thread`, `automation`, `cloud_run`, `review`, `scan`, `specs`, `studio`, `transcription`, `typing` or `other`. Left out: `\"all\"`. Another one makes a new one and deletes the old one."
+     "more": "One of `all`, `chat`, `thread`, `automation`, `cloud_run`, `review`, `scan`, `specs`, `studio`, `transcription`, `talk`, `typing` or `other`. Left out: `\"all\"`. Another one makes a new one and deletes the old one."
     },
     {
      "name": "period",

@@ -26,6 +26,7 @@ import { registerDifferencesExportPart } from '../../drift/differences/index.ts'
 import { registerRunChangesExportPart } from '../../handoff/privacy.ts'
 import { registerCoworkThreadsExportPart } from '../../cowork/threads/privacy.ts'
 import { registerChatAccountsExportPart } from '../../cowork/chat/privacy.ts'
+import { registerTalkExportPart } from '../../cowork/talk/privacy.ts'
 import { registerTaskAddressesExportPart } from '../../cowork/task-starts/privacy.ts'
 import { registerSourceSignInsExportPart } from '../../modules/person-sources/privacy.ts'
 import { registerOwnSecretsExportPart } from '../../modules/personal-secrets/privacy.ts'
@@ -113,6 +114,7 @@ beforeAll(async () => {
   registerRunChangesExportPart()
   registerCoworkThreadsExportPart()
   registerWorkspaceLineExportPart()
+  registerTalkExportPart()
   registerTaskAddressesExportPart()
   registerChatAccountsExportPart()
   registerSourceSignInsExportPart()

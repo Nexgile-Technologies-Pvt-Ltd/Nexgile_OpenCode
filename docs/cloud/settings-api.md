@@ -230,6 +230,7 @@ Scopes: `settings_tools:read` and `settings_tools:write`.
 | `ai-models` | Which model is used for “fast”, “standard” and “thorough” | read, change | nothing | nothing |
 | `ai-hosted-model` | Whether the model that comes with the platform is offered | read, change | nothing | nothing |
 | `dictation` | Where spoken words become text | read, change | nothing | nothing |
+| `talk` | Who speaks in a talk with the agent, and for how long | read, change | nothing | nothing |
 | `helpers` | Whether agents may have helpers, and how many | read, change | nothing | nothing |
 | `cowork-specs` | Whether agents in a workspace see the specifications | read, change | nothing | nothing |
 | `web-search` | Whether agents search the web while they write specifications | read, change | nothing | nothing |

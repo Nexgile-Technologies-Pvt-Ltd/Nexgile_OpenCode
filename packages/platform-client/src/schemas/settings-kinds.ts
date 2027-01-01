@@ -22,6 +22,7 @@ import { SetDomainJoinBody } from './company.ts'
 import { SetOrgContainersBody } from './containers.ts'
 import { DataConnectionBody, DataConnectionPatch } from './data-connections.ts'
 import { PutOrgDictationBody } from './dictation.ts'
+import { PutOrgTalkBody } from './talk.ts'
 import { CreateEnvironmentBody, UpdateEnvironmentBody } from './environments.ts'
 import { ChangeFindingSourceBody, FINDING_SOURCE_KINDS, SetFindingSourceProjectBody } from './finding-sources.ts'
 import { CommentCommandRepositoryBody } from './comment-commands.ts'
@@ -164,6 +165,7 @@ export const SETTINGS_KINDS = {
   'ai-models': { area: 'tools', page: 'ai', one: true, may: change },
   'ai-hosted-model': { area: 'tools', page: 'ai', one: true, may: change },
   dictation: { area: 'tools', page: 'ai', one: true, may: change },
+  talk: { area: 'tools', page: 'ai', one: true, may: change },
   helpers: { area: 'tools', page: 'ai', one: true, may: change },
   'cowork-specs': { area: 'tools', page: 'ai', one: true, may: change },
   'web-search': { area: 'tools', page: 'ai', one: true, may: change },
@@ -327,6 +329,7 @@ export const SETTINGS_VALUES = {
   'ai-models': z.strictObject({ models: PutOrgModelWordsBody.shape.models }),
   'ai-hosted-model': PutAiHostedModelBody,
   dictation: z.strictObject({ place: PutOrgDictationBody.shape.place }),
+  talk: z.strictObject({ place: PutOrgTalkBody.shape.place, minutesPerDay: PutOrgTalkBody.shape.minutesPerDay }),
   helpers: AgentHelpersSettings,
   'cowork-specs': CoworkSpecsSettings,
   'web-search': SpecsWebSearchSettings,

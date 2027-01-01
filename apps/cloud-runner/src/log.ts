@@ -78,6 +78,7 @@ export type RunnerLogEvent =
   | 'runner.publication_made'
   | 'runner.all_work'
   | 'runner.all_work_answered'
+  | 'runner.all_work_told'
   // SHW-4: the copies of shared chats, their files, and what readers write and answer; numbers and reasons, never a word of a chat
   | 'runner.shared_chats'
   | 'runner.shared_chat_file'

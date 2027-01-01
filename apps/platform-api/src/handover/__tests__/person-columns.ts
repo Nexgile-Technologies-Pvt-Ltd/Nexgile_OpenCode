@@ -697,6 +697,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'preview_people.user_id',
     'publication_people.user_id',
     'computers.user_id',
+    // EVR-4: how long the account itself talked on a day
+    'talk_days.user_id',
     'publication_visitors.user_id',
     'connected_system_people.user_id',
     'meeting_arrivals.user_id',

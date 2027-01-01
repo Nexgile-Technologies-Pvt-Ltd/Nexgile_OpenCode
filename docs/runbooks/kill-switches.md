@@ -391,6 +391,23 @@ in the browser.
 - **To stop all speech to providers at once**: `update org_ai_policies set dictation = '{"kind":"browser"}', dictation_version = dictation_version + 1` for
   the organisation, and raise `org_ai_settings.version`, or have an Owner choose **Only in the browser**.
 
+### cloud.voice_talk
+
+Not a kill switch: the rollout of talking with the agent (EVR-4, [the guide](../cloud/talk-with-the-agent.md)), off by default. While it is on for an
+organisation, people who may make a workspace have the page **Talk**: they ask aloud what waits for them and what their agents do, and answer, tell or start one
+after a clear yes.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.voice_talk --allow-org <slug> …`, together with `cloud.dictation_languages` (what
+  is said becomes text), `cloud.handoff` (the list of all chats and threads) and `cloud.start_outside` (starting a thread). Without the last two the talk says
+  what it cannot do.
+- **When to take it away**: a talk does something that nobody said yes to, a deed that cannot be undone went without a tap, or a voice goes to a provider where
+  it should not. `bun run admin flags kill cloud.voice_talk …`. It counts at the next flag read (10 seconds) for the routes and at the next sync of a runner
+  for the messages that a workspace takes.
+- **What people see**: no page and no button **Talk**; an open page says that it is off. Everything that a talk did stays in the chats and threads.
+- **What keeps working**: the list of all chats and threads, dictation, threads that a talk started.
+- **To stop voices at providers at once, and let the browser speak**: an Owner or Admin chooses **Only in the browser** under Settings, AI, Talk. What it costs is
+  counted as **Talking with the agent** in the use of AI, and the budgets hold it.
+
 ### cloud.own_machines
 
 Not a kill switch: the rollout of machines that an organisation connects itself (MCH-9, [the guide](../cloud/own-machines.md),

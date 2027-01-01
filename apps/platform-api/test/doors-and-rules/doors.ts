@@ -169,6 +169,26 @@ async function mcp(): Promise<OpenDoor> {
   return door
 }
 
+async function voice(): Promise<OpenDoor> {
+  const T = await threadsWorld('lst3voi')
+  const who = T.P.dana
+  await T.w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values ('cloud.voice_talk', ${{ enabled: true, percent: 100 }}::jsonb, now(), 'test') on conflict (key) do update set rules = excluded.rules`
+  await T.w.deps.flags.refresh()
+  return {
+    w: T.w, app: T.w, orgId: T.A, owner: T.P.owner, who, workspaceId: await workspaceFor(T, who, T.P.owner),
+    async knock() {
+      const yes = { id: Bun.randomUUIDv7(), deed: { do: 'start', task: TASK, repositoryId: T.repos.app.id }, yes: 'voice' }
+      const { status, body } = await T.w.call(who, 'POST', `/api/v1/orgs/${T.A}/talk/calls/${Bun.randomUUIDv7()}/deeds`, yes, { 'x-test-ip': HOME })
+      return { through: status < 300, says: told(status, body) }
+    },
+    async later() {
+      // the deeds of a minute
+      T.w.clock.now += 61_000
+    },
+    close: () => T.close(),
+  }
+}
+
 const chat = (tag: string, make: (now: () => number) => Promise<ChatFake>) => async (): Promise<OpenDoor> => {
   const W = await chatWorld(tag, make)
   const { T } = W
@@ -327,5 +347,5 @@ async function address(): Promise<OpenDoor> {
 
 /** The doors that the platform holds alone. */
 export const PLATFORM_DOORS: Partial<Record<DoorId, () => Promise<OpenDoor>>> = {
-  api, program, mcp, slack: chat('lst3sl', slackChat), teams: chat('lst3te', (now) => teamsChat(now)), comment, ticket, finding, alert, address,
+  api, program, mcp, voice, slack: chat('lst3sl', slackChat), teams: chat('lst3te', (now) => teamsChat(now)), comment, ticket, finding, alert, address,
 }

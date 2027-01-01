@@ -403,6 +403,7 @@ import { registerBuiltinSeedHook, registerSeedBuiltinJob } from './skills-librar
 import { startKnowledgeChunksGauge } from './knowledge/metrics.ts'
 import { registerChatMoveJobs } from './modules/chat-moves/index.ts'
 import { registerComputerJobs, registerComputersExportPart } from './modules/computers/index.ts'
+import { registerTalkExportPart } from './cowork/talk/privacy.ts'
 import { registerPublicationJobs, registerPublishedPagesExportPart } from './modules/publications/index.ts'
 import { registerFileTransferJobs } from './modules/file-transfers/jobs.ts'
 import { previewsDoor, previewSocketRoute, registerPreviewJobs } from './modules/previews/index.ts'
@@ -1629,6 +1630,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SHW-3: the creations that a person published, and what they wrote into published pages
     registerPublishedPagesExportPart()
     registerComputersExportPart()
+    registerTalkExportPart()
     // MCH-1: the machines of threads that a person started or asked to keep
     registerThreadMachinesExportPart()
     registerOwnUseExportPart()

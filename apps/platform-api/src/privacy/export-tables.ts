@@ -587,13 +587,21 @@ export const TABLE_FILES: Record<string, TableFile> = {
       order by connection_id, workspace_id limit ${limit}`,
   },
   org_ai_policies: {
-    columns: ['org_id', 'allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_bypass_permissions', 'allow_workspace_connections', 'default_connection_slug', 'hosted_model_enabled', 'uses_ai', 'model_words', 'model_words_version', 'model_words_at', 'dictation', 'dictation_version', 'dictation_at', 'version', 'updated_by', 'updated_at'],
+    columns: ['org_id', 'allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_bypass_permissions', 'allow_workspace_connections', 'default_connection_slug', 'hosted_model_enabled', 'uses_ai', 'model_words', 'model_words_version', 'model_words_at', 'dictation', 'dictation_version', 'dictation_at', 'talk', 'talk_version', 'talk_at', 'version', 'updated_by', 'updated_at'],
     page: async (tx, after) =>
       after
         ? []
         : tx.named('privacy.export_t_org_ai_policies')<Row>`
-            select org_id, allowed_models, allowed_mcp_servers, default_permission_mode, allow_bypass_permissions, allow_workspace_connections, default_connection_slug, hosted_model_enabled, uses_ai, model_words, model_words_version, model_words_at, dictation, dictation_version, dictation_at, version, updated_by, updated_at
+            select org_id, allowed_models, allowed_mcp_servers, default_permission_mode, allow_bypass_permissions, allow_workspace_connections, default_connection_slug, hosted_model_enabled, uses_ai, model_words, model_words_version, model_words_at, dictation, dictation_version, dictation_at, talk, talk_version, talk_at, version, updated_by, updated_at
             from org_ai_policies where org_id = ${tx.orgId}`,
+  },
+  // EVR-4: how long people talked with the agent; the number of the talk that goes on says nothing
+  talk_days: {
+    columns: ['org_id', 'user_id', 'day', 'seconds', 'seen_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_talk_days')<Row>`
+      select org_id, user_id, to_char(day, 'YYYY-MM-DD') as day, seconds, seen_at from talk_days
+      where org_id = ${tx.orgId} and (${(after?.user_id as string) ?? null}::uuid is null or (user_id, day) > (${(after?.user_id as string) ?? null}::uuid, ${(after?.day as string) ?? null}::date))
+      order by user_id, day limit ${limit}`,
   },
   org_agent_limits: {
     columns: ['org_id', 'specs_day_usd', 'recovery_day_usd', 'request_usd', 'runs_day_usd', 'run_usd', 'runs_at_once', 'jobs_at_once', 'answers_per_person', 'version', 'updated_by', 'updated_at'],
@@ -1070,6 +1078,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     publications: ['org_id', 'id', 'title', 'type', 'audience', 'version', 'created_at', 'published_at', 'expires_at', 'ended_at'],
     publication_rows: ['org_id', 'publication_id', 'collection', 'id', 'data', 'updated_at'],
     // computers.json (CLI-7's part, modules/computers/privacy.ts): the computers of which the person let their chats use folders
+    // talk-days.json (EVR-4's part, cowork/talk/privacy.ts): how long the person talked with the agent on each day
+    talk_days: ['org_id', 'day', 'seconds', 'seen_at'],
     computers: ['org_id', 'id', 'name', 'system', 'may_write', 'may_run', 'created_at', 'shared_at', 'until', 'used_at', 'ended_at', 'end_reason'],
     // task-addresses.json (AUT-1's part, cowork/task-starts/privacy.ts): the addresses and checks that the person made for tasks, what they started again, and what they answered
     cowork_tasks: ['task_id'],

@@ -74,6 +74,8 @@ describe('the registry', () => {
       ['cloud.auto_approve', false, '2027-06-28'],
       // EVR-3: dictation in the person's language, off until #2293 is done
       ['cloud.dictation_languages', false, '2027-06-28'],
+      // EVR-4: talk with the agent, off until #2293 is done
+      ['cloud.voice_talk', false, '2027-06-28'],
       // CTL-1: off until the plan "Cowork without gaps" (#2293) is done
       ['cloud.person_budgets', false, '2027-06-27'],
       // CTL-11: off until the owner turns it on
@@ -173,6 +175,14 @@ describe('the registry', () => {
       'ai.dictation.transcribe': 'cloud.dictation_languages',
       'ai.dictation.model': 'cloud.dictation_languages',
       'ai.dictation.modelFile': 'cloud.dictation_languages',
+      // EVR-4: a talk with the agent
+      'talk.get': 'cloud.voice_talk',
+      'talk.put': 'cloud.voice_talk',
+      'talk.begin': 'cloud.voice_talk',
+      'talk.beat': 'cloud.voice_talk',
+      'talk.turn': 'cloud.voice_talk',
+      'talk.speech': 'cloud.voice_talk',
+      'talk.do': 'cloud.voice_talk',
       // MCH-12: the systems in the company's network
       'network.systems.list': 'cloud.private_network',
       'network.systems.setAccess': 'cloud.private_network',
@@ -1345,6 +1355,13 @@ describe('the registry', () => {
       'skills.library.publish',
       'skills.library.publishFromWorkspace',
       'skills.library.workspaceInstall',
+      'talk.beat',
+      'talk.begin',
+      'talk.do',
+      'talk.get',
+      'talk.put',
+      'talk.speech',
+      'talk.turn',
       // AUT-1: the tasks of a workspace, what starts them from outside and what came in. Not starts.receive: it has no organisation before its address is read
       'tasks.address.make', 'tasks.address.remove', 'tasks.address.update',
       // AUT-4: the check before a run

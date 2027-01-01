@@ -1296,8 +1296,10 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.publications.MAKE,
   RPC_CHANNELS.publications.PIECE,
 
-  // allWork — CLI-8: a person's answer from the list of all work, on the cloud runner, for platform-api's all-work service
+  // allWork — CLI-8: a person's answer from the list of all work, and what somebody who talks with the agent says to one of them (EVR-4), on the cloud
+  // runner, for platform-api's all-work service
   RPC_CHANNELS.allWork.ANSWER,
+  RPC_CHANNELS.allWork.TELL,
 
   // sharedChats — SHW-4: a chat that is shared alone, on the cloud runner, for platform-api's shared-chats service
   RPC_CHANNELS.sharedChats.FOLLOW,

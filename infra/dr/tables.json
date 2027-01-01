@@ -1066,6 +1066,9 @@
   "computer_rules": {
     "optional": true
   },
+  "talk_days": {
+    "optional": true
+  },
   "shared_chat_entries": {
     "optional": true
   },

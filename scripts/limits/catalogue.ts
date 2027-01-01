@@ -276,6 +276,7 @@ import {
   CHAT_MOVE_LIMITS,
   PUBLICATION_DAYS,
   COMPUTER_LIMITS,
+  TALK_LIMITS,
   PUBLICATION_LIMITS,
   PUBLICATION_MAX_DAYS,
   PREVIEW_PEOPLE_MAX,
@@ -316,6 +317,7 @@ import { QUESTION_LIMITS } from '../../apps/platform-api/src/pull-requests/expla
 import { OPEN_MAX } from '../../apps/platform-api/src/pull-requests/jobs.ts'
 import { REPOSITORIES_MAX } from '../../apps/platform-api/src/pull-requests/store.ts'
 import { TOO_OLD_MS as CHAT_TOO_OLD_MS } from '../../apps/platform-api/src/cowork/chat/desk.ts'
+import { TALK_DAYS_KEPT } from '../../apps/platform-api/src/cowork/talk/minutes.ts'
 import { CHAT_EVENTS_PER_MINUTE } from '../../apps/platform-api/src/cowork/chat/routes.ts'
 import { WAITING_PER_CALLER, WAITING_PER_PROGRAM } from '../../apps/platform-api/src/cowork/threads/api/follow.ts'
 import { READ_LIMITS as WIKI_READ_LIMITS } from '../../apps/platform-api/src/wiki/choose.ts'
@@ -579,6 +581,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['runner.chatMoves.*', 'CLI-5'],
   ['publications.*', 'SHW-3'],
   ['computers.*', 'CLI-7'],
+  ['talk.*', 'EVR-4'],
   ['previews.create', 'SHW-1'],
   ['previews.end', 'SHW-1'],
   ['previews.list', 'SHW-1'],
@@ -1601,6 +1604,23 @@ function computersArea(): LimitArea {
       row('A file that a chat writes', 'file', bytes(COMPUTER_LIMITS.writeBytes), 'the agent is told'),
       row('How long a question waits at the computer', 'question', duration(COMPUTER_LIMITS.askSeconds), 'it counts as a No'),
       row('How long a command runs', 'command', duration(COMPUTER_LIMITS.runSeconds), 'it is ended, and the chat is told what it said until then'),
+    ],
+  }
+}
+
+/** EVR-4: talking with the agent. */
+function talkArea(): LimitArea {
+  const row = (what: string, key: string, limit: string, over: string, window = '—'): Limit => ({ what, key, limit, window, over, owner: 'EVR-4' })
+  return {
+    title: 'Talking with the agent',
+    intro: 'A talk of a person with the agent ([talk-with-the-agent.md](talk-with-the-agent.md)). The minutes are counted in the database, so together over all copies of platform-api.',
+    limits: [
+      row('Minutes of talking', 'person and organisation', `${num(TALK_LIMITS.minutesPerDay)}; an Owner or Admin chooses 1 to ${num(TALK_LIMITS.minutesMax)}, or no limit`, 'the talk ends and says so (`limit`)', 'a day (UTC)'),
+      row('Talks at once', 'person and organisation', '1', 'the one that begins takes the place of the other (`elsewhere`)', 'at once'),
+      row('What one turn says', 'turn', `${num(TALK_LIMITS.message)} characters`, '400 `validation_failed`'),
+      row('One sentence for the voice', 'sentence', `${num(TALK_LIMITS.sentence)} characters`, '400 `validation_failed`'),
+      row('Things that one answer proposes', 'turn', num(TALK_LIMITS.deeds), 'the others are left out'),
+      row('How long the use of a day is kept', 'person and organisation', `${num(TALK_DAYS_KEPT)} days`, 'it is deleted'),
     ],
   }
 }
@@ -3559,6 +3579,7 @@ export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), count
     webEditorArea(),
     publicationsArea(),
     computersArea(),
+    talkArea(),
     chatMovesArea(),
     allWorkArea(),
     sharedChatsArea(),

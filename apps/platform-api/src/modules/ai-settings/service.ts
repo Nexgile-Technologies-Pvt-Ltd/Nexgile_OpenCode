@@ -39,6 +39,8 @@ import {
   type OrgModelWords,
   type PutAiPolicyBody,
   type PutOrgDictationBody,
+  type OrgTalk,
+  type PutOrgTalkBody,
   type PutOrgModelWordsBody,
   type UpdateAiConnectionBody,
   type ValidationIssue,
@@ -58,6 +60,7 @@ import { textArray } from '../oauth/clients.ts'
 import { dictationConnections, dictationPlaceOf, getDictation } from '../dictation/place.ts'
 import { hostedModelAnswer, hostedModelState, hostedRunnerConnection, isSpecsAgentWorkspace, type HostedModelGate } from './hosted-model.ts'
 import { chosenWords, gone, isSame, offerOf, standing, suggestWords } from './model-words.ts'
+import { getTalk, talkChoiceOf, talkVoices } from '../../cowork/talk/place.ts'
 import { connectionIssues, last4, modelDetailsFor, refuseIssues, scopeIssues, uniqueList } from './validate.ts'
 
 /** PLT-09's label of a connection key (associated data `org-ai-connection:<orgId>:<connectionId>:<keyVersion>`). */
@@ -629,6 +632,30 @@ export class AiSettingsService {
       await this.audit(tx, actor, 'ai_dictation.updated', { type: 'organization', id: tx.orgId }, { place: place.kind, ...(place.kind === 'connection' ? { connection: place.connection } : {}) })
     }
     return getDictation(tx, { send: true, change: true })
+  }
+
+  /**
+   * EVR-4: who speaks the answers of a talk, and how long each person may talk in a day. It has a version of its own, as the dictation has. No runner hears of it.
+   * Audited `ai_talk.updated` when it changed.
+   */
+  async putTalk(tx: OrgTx, actor: AiSettingsActor, body: PutOrgTalkBody): Promise<OrgTalk> {
+    await this.lock(tx)
+    const current = await talkChoiceOf(tx)
+    if (current.version !== body.expectedVersion) throw versionConflict(current.version)
+    const { place, minutesPerDay } = body
+    const named = (one: PutOrgTalkBody['place']) => (one.kind === 'connection' ? one.connection : null)
+    if (place.kind !== current.place.kind || named(place) !== named(current.place) || minutesPerDay !== current.minutesPerDay) {
+      if (place.kind === 'connection' && !(await talkVoices(tx)).some((one) => one.connection === place.connection)) {
+        refuseIssues([{ path: 'body.place.connection', message: 'web.settings.ai.talk.notOffered' }])
+      }
+      const now = new Date(this.o.now())
+      await tx.named('ai_settings.talk.put')`
+        insert into org_ai_policies (org_id, talk, talk_version, talk_at, updated_by, updated_at)
+        values (${tx.orgId}, ${{ place, minutesPerDay }}::jsonb, 1, ${now}, ${actor.userId}, ${now})
+        on conflict (org_id) do update set talk = excluded.talk, talk_version = org_ai_policies.talk_version + 1, talk_at = excluded.talk_at`
+      await this.audit(tx, actor, 'ai_talk.updated', { type: 'organization', id: tx.orgId }, { place: place.kind, ...(place.kind === 'connection' ? { connection: place.connection } : {}), minutesPerDay })
+    }
+    return getTalk(tx, { userId: actor.userId, mayTalk: true, mayChange: true }, this.o.now())
   }
 
   /**

@@ -45,6 +45,7 @@ export const SETTING_REQUESTS = {
   'ai-models': ['ai.modelWords.put'],
   'ai-hosted-model': ['ai.hostedModel.put'],
   dictation: ['ai.dictation.put'],
+  talk: ['talk.put'],
   helpers: ['orgs.agentHelpers.set'],
   'cowork-specs': ['orgs.coworkSpecs.set'],
   'web-search': ['orgs.specsWebSearch.set'],

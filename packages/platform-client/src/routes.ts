@@ -13,6 +13,7 @@ import { OWN_USE_ROUTES } from './schemas/own-use.ts'
 import { DIRECTORY_ROUTES } from './schemas/directory.ts'
 import { AI_SETTINGS_ROUTES } from './schemas/ai-settings.ts'
 import { DICTATION_ROUTES } from './schemas/dictation.ts'
+import { TALK_ROUTES } from './schemas/talk.ts'
 import { MODEL_WORDS_ROUTES } from './schemas/model-words.ts'
 import { API_TOKEN_ROUTES } from './schemas/api-tokens.ts'
 import { OPENAPI_ROUTES } from './schemas/openapi.ts'
@@ -527,6 +528,7 @@ export const ROUTES = {
   ...AI_SETTINGS_ROUTES,
   ...MODEL_WORDS_ROUTES,
   ...DICTATION_ROUTES,
+  ...TALK_ROUTES,
   ...AGENT_LIMITS_ROUTES,
   ...BUDGET_ROUTES,
   ...BUDGET_GROUP_ROUTES,

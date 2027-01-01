@@ -853,6 +853,7 @@ describe('bun run db:migrate', () => {
       'studio_wrong_looks',
       'subprocessor_notices',
       'subprocessor_subscribers',
+      'talk_days',
       'test_agent_runs',
       'test_bug_cases',
       'test_bug_events',

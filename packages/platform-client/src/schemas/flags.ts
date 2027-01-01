@@ -57,6 +57,8 @@ export const FLAG_KEYS = [
   'cloud.gpu_size',
   // EVR-3: dictation in the person's language, everywhere one writes
   'cloud.dictation_languages',
+  // EVR-4: talk with the agent
+  'cloud.voice_talk',
   // EVR-1: messages on phones and computers
   'cloud.push',
   // EVR-6: a hint for a first message that leaves out something important
