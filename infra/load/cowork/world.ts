@@ -235,11 +235,12 @@ export async function coworkWorld(input: { size: Size; log: (line: string) => vo
     const real = realSide && await RealWorkspaces.prepare(realSide, size.real, n => makeSpace(realSide, workspaces + n, 'bootstrap'))
     if (real) ends.push(() => real.close())
     for (const side of everySide) {
-      // a token may ask 300 times in a minute, and a call that waits comes back with each change of its thread
+      // a token may ask 300 times in a minute, and a call that waits comes back with each change of its thread. Different people made them: what one
+      // person's tokens start together has a limit too
       const waiting = Math.ceil(size.waitingCalls * (side.isLarge ? SHARE_OF_THE_LARGE : (1 - SHARE_OF_THE_LARGE) / others.length))
       for (let n = 0; n < Math.ceil(waiting / CALLS_PER_TOKEN) + 1; n++) {
         const { row, token } = await w.t.db.withOrg(side.org.id, tx => insertToken(tx, {
-          kind: 'service', userId: null, name: `build ${n} ${side.mark}`, scopes: ['threads:read', 'threads:write'], serviceRole: 'editor', createdBy: side.owner.userId, createdAt: now, expiresAt: new Date(now.getTime() + 30 * 86_400_000),
+          kind: 'service', userId: null, name: `build ${n} ${side.mark}`, scopes: ['threads:read', 'threads:write'], serviceRole: 'editor', createdBy: side.people[n % side.people.length]!.userId, createdAt: now, expiresAt: new Date(now.getTime() + 30 * 86_400_000),
         } as never))
         const named = await w.call(side.owner, 'PUT', `/api/v1/orgs/${side.org.id}/api-tokens/${row.id}/workspaces`, { workspaceIds: side.spaces.map(({ id }) => id) })
         if (named.status !== 200) throw new Error(`naming the workspaces of a token answered ${named.status} ${named.text}`)

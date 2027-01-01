@@ -216,6 +216,7 @@ code host does not answer for 20 seconds does it come later, as a change of its 
 `version` rises with each change. Give it with `waitFor=change`, and nothing is missed between two calls: when the thread is newer
 already, the answer comes at once. Only what the thread cost (`costUsd`) grows without a new version. Do not ask in a loop
 without `waitFor`: a token of the organisation makes at most 300 reading calls in a minute, and so does a person with all their tokens together.
+Starts, messages, answers and stops are 60 in a minute each for a token, and 120 for the tokens that the same person made.
 
 With `costKnown: false` the AI model of the thread has no price. Then nobody knows what the thread cost, `costUsd` is 0, and its budget does not stop
 it. An administrator gives the model a price under **Settings, AI**.

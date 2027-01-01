@@ -28,7 +28,11 @@ import { placesOf } from './places.ts'
 
 // the builds of an organisation do not take each other's allowance, nor that of whoever made their tokens
 const READS: RateLimitRule = { key: 'caller', limit: 300, windowSeconds: 60 }
-const WRITES: RateLimitRule = { key: 'caller', limit: 60, windowSeconds: 60 }
+const WRITES: readonly RateLimitRule[] = [
+  { key: 'caller', limit: 60, windowSeconds: 60 },
+  // and no one person changes more than that, however many tokens they made (test/limits-policy.test.ts)
+  { key: 'user', limit: 120, windowSeconds: 60 },
+]
 const SETTINGS: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
 /** A secret is shown, or a program gets workspaces to work in: right after a sign-in, as a new token (modules/api-tokens/handlers.ts). */
 const RECENT_AUTH_SECONDS = 900

@@ -2864,6 +2864,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `threadMachines.stop` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/thread-machines/:machineId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-1 |
 | `threadMachines.update` (PATCH /api/v1/orgs/:orgId/workspaces/:workspaceId/thread-machines/:machineId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-1 |
 | `threads.answer` (POST /api/v1/orgs/:orgId/threads/:threadId/asks/:askId) | person, or token of the organisation | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `threads.answer` (POST /api/v1/orgs/:orgId/threads/:threadId/asks/:askId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
 | `threads.asks` (GET /api/v1/orgs/:orgId/threads/:threadId/asks) | person, or token of the organisation | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
 | `threads.calls` (GET /api/v1/orgs/:orgId/threads/:threadId/calls) | person, or token of the organisation | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
 | `threads.changes` (GET /api/v1/orgs/:orgId/threads/:threadId/changes) | person, or token of the organisation | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
@@ -2873,8 +2874,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `threads.places` (GET /api/v1/threads/places) | person, or token of the organisation | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
 | `threads.read` (GET /api/v1/orgs/:orgId/threads/:threadId) | person, or token of the organisation | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
 | `threads.send` (POST /api/v1/orgs/:orgId/threads/:threadId/messages) | person, or token of the organisation | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `threads.send` (POST /api/v1/orgs/:orgId/threads/:threadId/messages) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
 | `threads.start` (POST /api/v1/orgs/:orgId/threads) | person, or token of the organisation | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `threads.start` (POST /api/v1/orgs/:orgId/threads) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
 | `threads.stop` (POST /api/v1/orgs/:orgId/threads/:threadId/stop) | person, or token of the organisation | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `threads.stop` (POST /api/v1/orgs/:orgId/threads/:threadId/stop) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
 | `ticketStarts.list` (GET /api/v1/orgs/:orgId/ticket-starts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-7 |
 | `ticketStarts.read` (GET /api/v1/orgs/:orgId/ticket-starts/:trackerId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-7 |
 | `ticketStarts.update` (PATCH /api/v1/orgs/:orgId/ticket-starts/:trackerId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-7 |
