@@ -10,6 +10,8 @@
  * - Thirty decisions of two people at once: the numbers in the box, the bar and the text are the same in every frame.
  * - Who may not decide sees the changes and who can. The server refuses, takes three seconds, or the document is approved meanwhile:
  *   the bar stays at the change, and a second press does nothing.
+ * - Two people decide the same change at the same moment, one with Accept and one with Reject: whoever is second hears what was decided, never
+ *   "Rejected", and a flag that the change answers is not counted any more.
  * - A change that somebody wrote into waits for a person of its own, also after Accept all.
  * - In a document that is approved already the bar stays after the last change, with Undo; a button that goes with its press leaves the
  *   focus to the bar, and to the text once the bar is closed.
@@ -792,6 +794,41 @@ test('#2288: a change that stands in the text before the list of changes has it:
   await expect(counter(ana)).toHaveText('1 of 1 change', { timeout: 15_000 })
   await accept(ana).click()
   await expect(dock(ana).locator('[data-dock-all-decided]')).toContainText('All changes are decided. 1 accepted', { timeout: 10_000 })
+})
+
+test('two people decide the same change at once: whoever is second hears that it was decided, not that it was rejected', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+  test.setTimeout(180_000)
+  const { team, shop, ana, ben } = await setUp(browser, specsTeam, scriptedModel, consoleGuard, 'SEC')
+  const { saved } = shop.documents
+  const agent = await agentAtWork(team, ANA, shop.project.id)
+  await comment(team, saved, { exact: 'on every device', kind: 'unclear', body: 'Which devices?\n\nA till is one too.' })
+  await agent.change([{ document: saved, kind: 'insert', exact: 'the basket of the last visit', text: ' within one second' }])
+  for (const person of [ana, ben]) {
+    await open(person, team, shop, 'saved')
+    await expect(counter(person)).toHaveText('1 of 1 change', { timeout: 30_000 })
+  }
+  team.people[ANA]!.consoleGuard.allow(/409/)
+  // Ana's No is on its way while Ben's Yes is in the text already
+  const held: Route[] = []
+  await ana.route(/\/suggestions\/[^/]+\/reject$/, (route) => void held.push(route))
+  await ana.evaluate(() => {
+    const heard: string[] = []
+    Object.assign(window, { heard })
+    new MutationObserver(() => {
+      const words = document.querySelector('[data-dock-announcement]')?.textContent ?? ''
+      if (words !== '' && heard.at(-1) !== words) heard.push(words)
+    }).observe(document.body, { subtree: true, childList: true, characterData: true })
+  })
+  await reject(ana).click()
+  await expect.poll(() => held.length).toBe(1)
+  await accept(ben).click()
+  await expect(said(ben)).toHaveText('Accepted. All changes are decided. 1 flag still open.', { timeout: 15_000 })
+  await expect(words(ana).locator('[data-suggestion-id]')).toHaveCount(0, { timeout: 15_000 })
+  await held[0]!.continue()
+  await expect(dock(ana)).toContainText(en('specs.suggestions.errors.alreadyDecided'))
+  await expect(said(ana)).toHaveText('All changes are decided. 1 flag still open.', { timeout: 15_000 })
+  expect(await ana.evaluate(() => (window as unknown as { heard: string[] }).heard)).toEqual(['All changes are decided. 1 flag still open.'])
+  await expect(dock(ana).locator('[data-dock-all-decided]')).toHaveText('All changes are decided. 1 flag still open')
 })
 
 test('QAL-1: with open flags the bar leads through them in place of the approval, and offers the approval once they are answered', async ({ page, browser, specsTeam, scriptedModel, consoleGuard }) => {
