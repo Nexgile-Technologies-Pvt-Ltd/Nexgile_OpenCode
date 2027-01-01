@@ -359,6 +359,31 @@ test('a conversation in two windows: what one says the other shows, and what is 
   await other.close()
 })
 
+test('a conversation in seven tabs: the seventh opens too, over the six lines that a browser has to a server, and each one in front shows what has come', async ({ bench, context }) => {
+  // in a test, every tab is in front. So each one is told that another one is now
+  await context.addInitScript(() => {
+    let isSeen = true
+    Object.defineProperty(document, 'visibilityState', { get: () => (isSeen ? 'visible' : 'hidden') })
+    Object.assign(window, { look: (to: boolean) => ((isSeen = to), document.dispatchEvent(new Event('visibilitychange'))) })
+  })
+  const look = (tab: Page, to: boolean) => tab.evaluate((to) => (window as unknown as { look(to: boolean): void }).look(to), to)
+  const { page } = await atWork(bench, context, { area: 'desk-four' })
+  await say(page, 'Where does the red parcel stand?')
+  await expect(messages(page).getByText(ENDS)).toBeVisible()
+  let last = page
+  for (let tab = 2; tab <= 7; tab++) {
+    await look(last, false)
+    last = await context.newPage()
+    await last.goto(page.url())
+    await expect(messages(last).getByText('Where does the red parcel stand?')).toBeVisible()
+  }
+  await say(last, 'And the blue one?')
+  await expect(messages(last).getByText(ENDS)).toHaveCount(2)
+  await look(last, false)
+  await look(page, true)
+  await expect(messages(page).getByText('And the blue one?')).toBeVisible()
+})
+
 test('what a model says is a text and nothing else: no script, no picture of another address, and no link', async ({ bench, context }) => {
   const asked: string[] = []
   context.on('request', (request) => void (new URL(request.url()).hostname !== '127.0.0.1' && asked.push(request.url())))
