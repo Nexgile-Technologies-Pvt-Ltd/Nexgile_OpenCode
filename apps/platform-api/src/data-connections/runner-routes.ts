@@ -15,6 +15,7 @@
  *
  * The question ends when the runner goes away. The log has ids and numbers, never a statement, a name or a row.
  */
+import { wordsOf } from '@nexgile/agent-ontology/sayings'
 import type { OrgTx } from '@nexgile/db'
 import { DATA_LIMITS, DATA_NOTE_LIMITS, type DataNoteAbout, type DataReason, type DataTableName, type ROUTES } from '@nexgile/platform-client'
 import { DATA_LINES_TYPE, DATA_WAIT_MS, RUNNER_DATA_LIMITS, type RunnerData, type RunnerDataLine, type RunnerDataNote, type RunnerDataProposed } from '@nexgile/platform-client/internal'
@@ -28,7 +29,7 @@ import { runnerPrincipal, runnerRoute } from '../modules/runners/control-handler
 import { personAt } from '../relay/systems/store.ts'
 import { ask, estimate } from './ask.ts'
 import { type DataEnv, dataEnv } from './env.ts'
-import { countNotes, fits, insertNote, type KeptNote, keptNotes, notesFor, sameNote, wordsOf } from './notes.ts'
+import { countNotes, fits, insertNote, type KeptNote, keptNotes, notesFor, sameNote } from './notes.ts'
 import { isHeardOutside } from './rows-of-person.ts'
 import { costOf, ofTheDay } from './steps.ts'
 import * as store from './store.ts'
