@@ -62,7 +62,8 @@ variable "customer" {
     platform_image = optional(string)
     runner_image   = optional(string)
 
-    # The sign-in of the company (OpenID Connect). Null: a code by email.
+    # The sign-in of the company (OpenID Connect), and no other way in beside it.
+    # Required: platform-api does not start for one customer without it.
     sign_in = optional(object({
       issuer    = string
       client_id = string
@@ -149,16 +150,12 @@ variable "customer" {
     error_message = "customer.runner_image needs customer.platform_image: the platform starts the workspaces."
   }
   validation {
-    condition     = var.customer.sign_in == null || can(regex("^https://[^\\s/]+", var.customer.sign_in.issuer))
-    error_message = "customer.sign_in.issuer is an address that begins with https://."
+    condition     = var.customer.sign_in != null && can(regex("^https://[^\\s/]+", var.customer.sign_in.issuer))
+    error_message = "customer.sign_in is required: the issuer (an address that begins with https://) and the client_id of the company's own sign-in."
   }
   validation {
     condition     = contains(["cloud", "own", "none"], var.customer.mail.service)
     error_message = "customer.mail.service is cloud, own or none."
-  }
-  validation {
-    condition     = var.customer.mail.service != "none" || var.customer.sign_in != null
-    error_message = "Without email (customer.mail.service = \"none\") nobody gets a code to sign in with: set customer.sign_in."
   }
   validation {
     condition     = var.customer.proxy == null || can(regex("^http://[^\\s/@]+:[0-9]+$", var.customer.proxy.url))

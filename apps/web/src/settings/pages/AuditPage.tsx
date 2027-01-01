@@ -25,6 +25,7 @@ import { AUDIT_KINDS, AUDIT_OUTCOMES, type AuditEventSummary, type Member } from
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { useCurrentOrg } from '../../shell/OrgRoute'
+import { useOwnTranslation } from '../../shell/own-installation'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../specs/components/parts'
@@ -68,7 +69,7 @@ const ACTOR_KINDS = ['api_token', 'runner', 'system', 'webhook', 'operator'] as 
 type ExportState = { status: 'idle' } | { status: 'running'; lines: number } | { status: 'done'; rows: number } | { status: 'failed'; problem: SettingsProblem }
 
 export default function AuditPage() {
-  const { t, i18n } = useTranslation()
+  const { t, i18n } = useOwnTranslation()
   const org = useCurrentOrg()
   const locale = i18n.language || 'en'
   const id = useId()

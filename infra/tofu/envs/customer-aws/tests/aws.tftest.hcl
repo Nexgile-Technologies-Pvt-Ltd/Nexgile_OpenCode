@@ -304,6 +304,7 @@ run "the_first_apply_makes_the_base_without_an_image" {
       domain             = "nexgile.shop.example"
       frames_domain      = "nexgile-shown.example"
       administrators     = ["arn:aws:iam::111111111111:role/installers"]
+      sign_in            = { issuer = "https://sign-in.shop.example", client_id = "nexgile" }
       monthly_budget_usd = 1500
       alert_recipients   = ["it@shop.example"]
     }
@@ -364,7 +365,7 @@ run "the_cloud_says_when_it_is_not_well" {
   }
 }
 
-run "a_small_one_without_mail_sign_in_or_a_second_copy" {
+run "a_small_one_with_a_mail_server_and_a_proxy_of_its_own" {
   command = plan
   variables {
     customer = {
@@ -375,6 +376,7 @@ run "a_small_one_without_mail_sign_in_or_a_second_copy" {
       domain             = "code.bakery.co.uk"
       frames_domain      = "bakery-shown.co.uk"
       administrators     = ["arn:aws:iam::111111111111:role/installers"]
+      sign_in            = { issuer = "https://sign-in.bakery.co.uk", client_id = "nexgile" }
       platform_image     = "111111111111.dkr.ecr.us-east-1.amazonaws.com/nexgile-custb/platform-api@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
       mail               = { service = "own", from = "Code <code@bakery.co.uk>" }
       monthly_budget_usd = 800
@@ -387,8 +389,8 @@ run "a_small_one_without_mail_sign_in_or_a_second_copy" {
     }
   }
   assert {
-    condition     = output.mail == null && !contains(keys(output.settings), "RUNNER_IMAGE") && output.settings["PLATFORM_EMAIL_SIGNIN"] == "1" && output.settings["PLATFORM_EMAIL_FROM"] == "Code <code@bakery.co.uk>"
-    error_message = "With a mail server of its own the cloud's is not made; without a sign-in people get a code by email; without a runner image nothing of runners is set."
+    condition     = output.mail == null && !contains(keys(output.settings), "RUNNER_IMAGE") && output.settings["PLATFORM_EMAIL_SIGNIN"] == "0" && output.settings["PLATFORM_EMAIL_FROM"] == "Code <code@bakery.co.uk>"
+    error_message = "With a mail server of its own the cloud's is not made; the sign-in of the company stays the only one; without a runner image nothing of runners is set."
   }
   assert {
     condition     = output.settings["HTTPS_PROXY"] == "http://proxy.bakery.co.uk:3128" && endswith(output.settings["NO_PROXY"], ",10.60.0.0/16,.bakery.co.uk") && output.settings["OTEL_EXPORTER_OTLP_ENDPOINT"] == "https://watch.bakery.co.uk"

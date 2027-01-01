@@ -1744,6 +1744,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       from: config.email.from,
       replyTo: config.email.replyTo,
       publicUrl: config.publicUrl,
+      isSingleOrg: config.singleOrg,
       maxPerMinute: config.email.maxPerMinute,
       limits: { perRecipientPerHour: config.email.maxPerPersonHour },
       unsubscribeKey: config.notifications.unsubscribeKey,

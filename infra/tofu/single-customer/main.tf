@@ -70,9 +70,8 @@ locals {
   # The secrets that platform-api reads, each mounted as a file. It does not
   # start on an empty one, so only those that this installation needs are named.
   api_secrets = toset(concat(
-    ["DATABASE_URL", "DATABASE_SYSTEM_URL", "PLATFORM_UNSUBSCRIBE_KEY", "PLATFORM_METRICS_TOKEN", "PLATFORM_OPERATOR_TOKEN"],
+    ["DATABASE_URL", "DATABASE_SYSTEM_URL", "PLATFORM_OIDC_CLIENT_SECRET", "PLATFORM_UNSUBSCRIBE_KEY", "PLATFORM_METRICS_TOKEN", "PLATFORM_OPERATOR_TOKEN"],
     local.c.mail.service == "none" ? [] : ["PLATFORM_SMTP_URL"],
-    local.c.sign_in == null ? [] : ["PLATFORM_OIDC_CLIENT_SECRET"],
     local.c.runner_image == null ? [] : ["RUNNER_TLS_CA", "RUNNER_TLS_CA_KEY"],
     local.c.secrets,
   ))
@@ -120,10 +119,10 @@ locals {
       PLATFORM_EMAIL_PROVIDER        = local.c.mail.service == "none" ? "none" : "smtp"
     },
     # The company's sign-in, and no other way in beside it.
-    local.c.sign_in == null ? { PLATFORM_EMAIL_SIGNIN = "1" } : {
-      PLATFORM_OIDC_ISSUER                            = local.c.sign_in.issuer
-      PLATFORM_OIDC_CLIENT_ID                         = local.c.sign_in.client_id
-      PLATFORM_EMAIL_SIGNIN                           = "0"
+    {
+      PLATFORM_OIDC_ISSUER    = local.c.sign_in.issuer
+      PLATFORM_OIDC_CLIENT_ID = local.c.sign_in.client_id
+      PLATFORM_EMAIL_SIGNIN   = "0"
     },
     local.c.telemetry_endpoint == null ? { NEXGILE_OTEL_ENABLED = "0" } : {
       NEXGILE_OTEL_ENABLED                                      = "1"

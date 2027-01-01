@@ -4,11 +4,13 @@
  *   `org.on_deleted:<orgId>:<deletedAt in ms>`): calls every `registerOnOrgDeleted` hook. A hook that throws fails the
  *   job, which the queue retries with backoff; a job that stays failing becomes `dead` and raises PLT-02's dead-job
  *   alert. An organisation restored before the job is done keeps what the hooks have not ended yet;
- * - `invitations.cleanup`, daily: deletes invitations accepted, revoked or expired more than 30 days ago;
+ * - `invitations.cleanup`, daily: deletes invitations accepted, revoked or expired more than 30 days ago, and a link for the first owner (CTL-10)
+ *   that nobody used in time;
  * - `org_slugs.cleanup`, daily: deletes slug reservations whose 30 days have ended.
  */
 import type { Db } from '@nexgile/db'
 import type { JobRegistry } from '../../jobs/registry.ts'
+import { cleanupFirstOwnerLinks } from '../installation/first-owner.ts'
 import { orgDeletedHooks } from './hooks.ts'
 import { cleanupInvitations, cleanupSlugReservations, ORG_ON_DELETED } from './store.ts'
 
@@ -51,7 +53,8 @@ export function registerOrgJobs(registry: JobRegistry): void {
       maxAttempts: 3,
       async handler(_payload, ctx) {
         const deleted = await cleanupInvitations(ctx.db, ctx.now().getTime())
-        ctx.log.info('Invitation cleanup done', { event: 'invitations_cleanup', invitations_deleted: deleted })
+        const links = await cleanupFirstOwnerLinks(ctx.db, ctx.now())
+        ctx.log.info('Invitation cleanup done', { event: 'invitations_cleanup', invitations_deleted: deleted, ...(links > 0 ? { first_owner_links_deleted: links } : {}) })
       },
     })
   }

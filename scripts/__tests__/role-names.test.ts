@@ -108,6 +108,8 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
   'apps/web/src/settings/pages/workspaces-model.ts': { count: 2, why: `${PLACE}, and the reason of a refusal` },
   'apps/web/src/settings/pages/members-model.ts': { count: 1, why: 'an extra right is offered when the built-in role does not give it' },
   'apps/web/src/settings/pages/ConnectionsPage.tsx': { count: 2, why: OWNER_OF },
+  'apps/web/src/pages/InvitePage.tsx': { count: 1, why: 'the link of the first owner of an installation (CTL-10): which words it shows' },
+  'apps/web/src/pages/first-run/InvitationAside.tsx': { count: 1, why: 'the link of the first owner of an installation (CTL-10): which words it shows' },
   'apps/web/src/settings/invite/InvitePreview.tsx': { count: 1, why: INVITED },
   'apps/web/src/settings/invite/InvitePeople.tsx': { count: 3, why: INVITED },
   'apps/web/src/specs/permissions.ts': { count: 10, why: `${PROJECT}, and for whoever leads all projects the words for why` },

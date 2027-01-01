@@ -181,7 +181,7 @@ export interface JobsConfig {
 /** Sign-in (PLT-03): the code by email (ADR 0013), the OpenID Connect provider (ADR 0004) and the session limits. */
 export interface IdentityConfig {
   /**
-   * PLATFORM_EMAIL_SIGNIN (default on): people sign in, and sign up, with an 8-digit code sent to their email address
+   * PLATFORM_EMAIL_SIGNIN (default on; off and refused with PLATFORM_SINGLE_ORG=1 in staging and production): people sign in, and sign up, with an 8-digit code sent to their email address
    * (`POST /api/v1/auth/email/start` and `/verify`). Off: those routes answer 404 and only the account server signs
    * people in.
    */
@@ -247,8 +247,9 @@ export interface PlatformConfig {
   /**
    * PLATFORM_SINGLE_ORG=1 (CTL-10): the installation runs for one organisation only. A second organisation and a
    * personal space cannot be made (403 `single_org`), and a first sign-in makes an account only for someone with an
-   * open invitation into an organisation (members join the one organisation by invitation). The one organisation is
-   * set up when the installation is built. Off (default) is the hosted product, unchanged. Logged `single_org_mode`
+   * open invitation into an organisation (members join the one organisation by invitation) or the link of the first owner
+   * (`bun run admin installation first-owner`), who makes the one organisation with it. In staging and production people
+   * sign in with the company's own sign-in only (PLATFORM_OIDC_*). Off (default) is the hosted product, unchanged. Logged `single_org_mode`
    * at startup.
    */
   singleOrg: boolean
@@ -2557,7 +2558,7 @@ function parseEmail(e: z.infer<typeof EnvSchema>, problems: string[], cwd: strin
   const provider: EmailProviderKind = e.PLATFORM_EMAIL_PROVIDER ?? (e.NEXGILE_ENV === 'test' ? 'memory' : e.NEXGILE_ENV === 'development' ? 'log' : 'smtp')
   if (isNone) {
     if (e.PLATFORM_SINGLE_ORG !== '1') problems.push('PLATFORM_EMAIL_PROVIDER: only an installation for one organisation can do without email (PLATFORM_SINGLE_ORG=1)')
-    if (e.PLATFORM_EMAIL_SIGNIN !== false) problems.push('PLATFORM_EMAIL_PROVIDER: with none nobody gets a code to sign in with: set PLATFORM_EMAIL_SIGNIN=0')
+    if (signsInWithCodes(e)) problems.push('PLATFORM_EMAIL_PROVIDER: with none nobody gets a code to sign in with: set PLATFORM_EMAIL_SIGNIN=0')
     if (e.PLATFORM_SMTP_URL !== undefined) problems.push('PLATFORM_SMTP_URL: names a mail server, and PLATFORM_EMAIL_PROVIDER says that there is none')
   } else if (e.NEXGILE_ENV === 'production' && provider !== 'smtp') problems.push(`PLATFORM_EMAIL_PROVIDER: must be smtp in production (${provider} sends nothing)`)
   let smtpUrl: string | null = null
@@ -2951,6 +2952,11 @@ export function isLoopbackHost(hostname: string): boolean {
 
 const EMAIL_DOMAIN = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/
 
+/** CTL-10: an installation for one customer has the company's own sign-in and no other way in. */
+const hasOwnSignIn = (e: z.infer<typeof EnvSchema>) => (e.NEXGILE_ENV === 'staging' || e.NEXGILE_ENV === 'production') && e.PLATFORM_SINGLE_ORG === '1'
+/** ADR 0013: the code by email is the built-in sign-in; the account server is one more way where it has a client. */
+const signsInWithCodes = (e: z.infer<typeof EnvSchema>) => e.PLATFORM_EMAIL_SIGNIN ?? !hasOwnSignIn(e)
+
 /** The sign-in section: issuer rules per environment, session limits and the email domain allow list. */
 function parseIdentity(e: z.infer<typeof EnvSchema>, problems: string[]): IdentityConfig {
   const strict = e.NEXGILE_ENV === 'staging' || e.NEXGILE_ENV === 'production'
@@ -2967,8 +2973,10 @@ function parseIdentity(e: z.infer<typeof EnvSchema>, problems: string[]): Identi
     problems.push('PLATFORM_OIDC_ISSUER: not a valid URL')
   }
   const clientId = e.PLATFORM_OIDC_CLIENT_ID ?? null
-  // ADR 0013: the code by email is the built-in sign-in; the account server is one more way where it has a client.
-  const emailSignIn = e.PLATFORM_EMAIL_SIGNIN ?? true
+  const ownSignIn = hasOwnSignIn(e)
+  const emailSignIn = signsInWithCodes(e)
+  if (ownSignIn && emailSignIn) problems.push('PLATFORM_EMAIL_SIGNIN: must be off with PLATFORM_SINGLE_ORG=1: people sign in with the sign-in of their company')
+  if (ownSignIn && issuer === DEFAULT_OIDC_ISSUER) problems.push("PLATFORM_OIDC_ISSUER: required with PLATFORM_SINGLE_ORG=1: the address of the company's own sign-in")
   if (strict && !emailSignIn && !clientId) {
     problems.push(`PLATFORM_OIDC_CLIENT_ID: required in ${e.NEXGILE_ENV} while PLATFORM_EMAIL_SIGNIN is off (the web app's client at the account server): nobody could sign in`)
   }

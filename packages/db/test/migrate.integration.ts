@@ -290,6 +290,7 @@ describe('bun run db:migrate', () => {
       'figma_frame_versions',
       'figma_frames',
       'file_transfers',
+      'first_owner_links',
       'fork_comparison_items',
       'fork_comparisons',
       'gateway_connections',

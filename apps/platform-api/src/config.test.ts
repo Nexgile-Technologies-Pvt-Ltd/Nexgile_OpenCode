@@ -1589,14 +1589,16 @@ describe('email settings (PLT-12)', () => {
   })
 
   test('an installation for one organisation can do without a mail server, when nobody signs in with a code by email', () => {
-    const own = { ...noEmail, ...prod, PLATFORM_SINGLE_ORG: '1', PLATFORM_EMAIL_PROVIDER: 'none', PLATFORM_EMAIL_SIGNIN: '0' }
+    const own = { ...noEmail, ...prod, PLATFORM_SINGLE_ORG: '1', PLATFORM_OIDC_ISSUER: 'https://sign-in.example.com', PLATFORM_EMAIL_PROVIDER: 'none', PLATFORM_EMAIL_SIGNIN: '0' }
     const refused = (env: Record<string, string>) => problems({ ...own, ...env }, noEmail).join('\n')
     expect(load(own).email).toMatchObject({ provider: 'none', smtpUrl: null })
     expect(refused({ PLATFORM_SINGLE_ORG: '0' })).toBe('PLATFORM_EMAIL_PROVIDER: only an installation for one organisation can do without email (PLATFORM_SINGLE_ORG=1)')
     expect(refused({ PLATFORM_EMAIL_SIGNIN: '1' })).toContain('set PLATFORM_EMAIL_SIGNIN=0')
     expect(refused({ PLATFORM_SMTP_URL: 'smtps://mail.example.com' })).toContain('PLATFORM_SMTP_URL: names a mail server')
     const { PLATFORM_EMAIL_SIGNIN: _, ...silent } = own
-    expect(problems(silent, noEmail).join('\n')).toContain('set PLATFORM_EMAIL_SIGNIN=0')
+    // such an installation has no code by email unless somebody asks for it; a developer's machine has
+    expect(load(silent).identity.emailSignIn).toBe(false)
+    expect(problems({ ...silent, NEXGILE_ENV: 'development' }, noEmail).join('\n')).toContain('set PLATFORM_EMAIL_SIGNIN=0')
   })
 
   test('an installation whose only sign-in is the code by email cannot close email', () => {

@@ -78,6 +78,8 @@ export const SignInMethodsResponse = z.strictObject({
   account: z.boolean(),
   /** EVR-5: the pages before the sign-in are in the browser's language too (`cloud.languages` is on for everybody). Absent: English. */
   languages: z.literal(true).optional(),
+  /** CTL-10: an installation for one customer (`PLATFORM_SINGLE_ORG`): the account is the company's own, and nobody can sign up. Absent otherwise. */
+  isSingleOrg: z.literal(true).optional(),
 })
 export type SignInMethods = z.infer<typeof SignInMethodsResponse>
 

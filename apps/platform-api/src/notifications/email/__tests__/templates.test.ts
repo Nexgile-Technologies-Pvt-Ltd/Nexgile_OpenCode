@@ -43,6 +43,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   const one = <T extends NotificationType>(type: T, data: unknown, c: RenderContext) => out.push({ type, email: renderEmail(type, data, c) })
   const digest = (items: DigestItem[], c: RenderContext) => out.push({ type: 'digest', email: renderDigest(items, c) })
   for (const type of TYPES) one(type, SAMPLE_PAYLOADS[type], ctx)
+  // CTL-10: a company that runs the installation itself; nobody has a personal space there
+  if (!ctx.personal) for (const type of ['org.suspended', 'privacy.breach_notice'] as const) one(type, SAMPLE_PAYLOADS[type], { ...ctx, isSingleOrg: true })
   // QAL-1: each role, and nobody's name
   for (const role of SPECS_ROLES) one('specs.member.added', { ...SAMPLE_PAYLOADS['specs.member.added'], role, actorName: null }, ctx)
   for (const role of [null, ...SPECS_SHARE_ROLES]) one('specs.document.shared', { ...SAMPLE_PAYLOADS['specs.document.shared'], role, actorName: null }, ctx)
@@ -671,6 +673,18 @@ describe("a person's personal space (ADR 0014)", () => {
     const asked: unknown[] = []
     renderEveryBranch({ ...ctxRecording().ctx, t: (key, options) => (asked.push(options?.context), base(key, options)) })
     expect(asked.filter((c) => c !== undefined)).toEqual([])
+  })
+
+  test('in an installation that a company runs itself, its own people suspend and are asked, and not ours (CTL-10)', () => {
+    for (const type of ['org.suspended', 'privacy.breach_notice'] as const) {
+      const ours = renderEmail(type, SAMPLE_PAYLOADS[type], ctxRecording().ctx)
+      const theirs = renderEmail(type, SAMPLE_PAYLOADS[type], { ...ctxRecording().ctx, isSingleOrg: true })
+      expect([ours.text, ours.html].every((text) => text.includes('contact Nexgile support') || text.includes('Contact Nexgile support'))).toBe(true)
+      for (const text of [theirs.text, theirs.html]) {
+        expect(text).not.toMatch(/Nexgile (support|suspended|found)/)
+        expect(text).toMatch(/whoever runs Nexgile in your company/i)
+      }
+    }
   })
 
   test('the sentences read: a limit, a thread without a title, the footer, a digest; an organisation is named as before', () => {

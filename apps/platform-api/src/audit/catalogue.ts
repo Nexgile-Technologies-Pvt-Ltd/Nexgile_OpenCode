@@ -2739,6 +2739,19 @@ export const AUDIT_ACTIONS = {
     description: 'Somebody at Nexgile answered what a person of this organisation had reported about a project of another one.',
     sample: {},
   },
+  // CTL-10: the first owner of an installation for one customer. Nobody else has either of the two.
+  'installation.first_owner_link_made': {
+    targetType: 'first_owner_link',
+    details: z.strictObject({ email_sha256: z.string().max(64).regex(/^[0-9a-f]{64}$/), replaced: z.literal(true).optional() }),
+    description: 'Whoever runs an installation for one customer made the link for its first owner (`bun run admin installation first-owner`): the hash of the address, and whether an earlier link stopped working with it.',
+    sample: { email_sha256: 'a'.repeat(64), replaced: true },
+  },
+  'installation.first_owner_joined': {
+    targetType: ORG,
+    details: z.strictObject({ link_id: Uuid }),
+    description: 'The first owner of an installation for one customer used their link, and the organisation was made.',
+    sample: { link_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
   'admin.beta_allowlist_changed': {
     targetType: 'beta_allowlist_entry',
     details: z.strictObject({

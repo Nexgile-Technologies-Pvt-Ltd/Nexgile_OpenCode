@@ -1020,5 +1020,13 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'cloud.sharedChat.share.whom.nobody': 'team',
   // CTL-10 (#2390): an installation for one organisation has no personal spaces
   'web.company.single.line': 'organisations',
+  'web.invite.first.from': 'organisations',
+  'web.invite.first.line': 'organisations',
+  'web.notifications.email.org.suspended.ownBody': 'organisations',
   'web.settings.installation.one': 'team',
+  'web.notifications.email.privacy.breach_notice.ownBody': 'organisations',
+  'web.oneOrg.line': 'organisations',
+  'web.oneOrg.notInvited': 'organisations',
+  'web.oneOrg.ssoUnavailable': 'organisations',
+  'web.oneOrg.suspended': 'organisations',
 }

@@ -82,6 +82,8 @@ export interface EmailSenderOptions {
   replyTo: string | null
   /** PLATFORM_PUBLIC_URL: every link of every email is on it. */
   publicUrl: string
+  /** CTL-10 (`RenderContext.isSingleOrg`). */
+  isSingleOrg?: boolean
   maxPerMinute: number
   now(): Date
   limits?: Partial<EmailLimits>
@@ -422,6 +424,7 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
       const ctx: RenderContext = {
         ...inLanguage(languageToWrite(o.speaks, { orgId: row.org_id, userId: row.user_id }, leaderCheck.languages, org.language)),
         publicUrl: o.publicUrl,
+        ...(o.isSingleOrg && { isSingleOrg: true }),
         orgName: org.name,
         orgSlug: org.slug,
         personal: org.personal,

@@ -33,6 +33,8 @@ export interface RenderContext {
   publicUrl: string
   orgName: string
   orgSlug: string
+  /** CTL-10: the company runs the installation itself (`PLATFORM_SINGLE_ORG`): who suspends and who is asked is somebody of theirs. */
+  isSingleOrg?: boolean
   /** The organisation is a person's personal space (`organizations.personal`): its emails say so (`inSpaceWording`). */
   personal: boolean
   /** False where the organisation uses no AI (`org_ai_policies.uses_ai`): its emails offer no agent (`inSpaceWording`). */

@@ -29,7 +29,7 @@ customer = {
   platform_image = "nexgilecustshop1a1b2c.azurecr.io/platform-api@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
   runner_image   = "nexgilecustshop1a1b2c.azurecr.io/cloud-runner@sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
 
-  # The company's sign-in (OpenID Connect). Without it people get a code by email.
+  # The company's sign-in (OpenID Connect), and no other way in beside it.
   sign_in = { issuer = "https://sign-in.shop.example", client_id = "nexgile" }
 
   # Warnings go out at 50, 80 and 100 percent, and when the month is heading past it.

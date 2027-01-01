@@ -140,7 +140,7 @@ export function emailSignInHandlers(deps: AppDeps, storeOverride?: IdentityStore
       audit: null,
       async handle(ctx) {
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return { email: isEnabled(), account: deps.identityProvider !== null, ...(deps.flags.isEnabled(LANGUAGES_FLAG, {}) && { languages: true as const }) }
+        return { email: isEnabled(), account: deps.identityProvider !== null, ...(deps.flags.isEnabled(LANGUAGES_FLAG, {}) && { languages: true as const }), ...(config.singleOrg && { isSingleOrg: true as const }) }
       },
     },
 

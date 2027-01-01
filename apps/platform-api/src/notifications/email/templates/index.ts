@@ -569,8 +569,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       subject,
       heading: subject,
       paragraphs: [
-        { key: `${P}.org.suspended.body`, params: { orgName: ctx.orgName, date: longDate(data.suspendedAt) } },
-        { key: `${P}.org.suspended.support` },
+        { key: ctx.isSingleOrg ? `${P}.org.suspended.ownBody` : `${P}.org.suspended.body`, params: { orgName: ctx.orgName, date: longDate(data.suspendedAt) } },
+        { key: ctx.isSingleOrg ? `${P}.org.suspended.ownSupport` : `${P}.org.suspended.support` },
       ],
       action: { label: { key: `${P}.org.suspended.action` }, href: orgPath(ctx) },
       reason: reason(ctx),
@@ -948,9 +948,9 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       subject,
       heading: subject,
       paragraphs: [
-        { key: `${P}.privacy.breach_notice.body`, params: { orgName: ctx.orgName, date: longDate(data.detectedAt), incident: data.incident } },
+        { key: ctx.isSingleOrg ? `${P}.privacy.breach_notice.ownBody` : `${P}.privacy.breach_notice.body`, params: { orgName: ctx.orgName, date: longDate(data.detectedAt), incident: data.incident } },
         ...data.data.map((kind): Msg => ({ key: `${P}.privacy.breach_notice.data.${kind}` })),
-        { key: `${P}.privacy.breach_notice.next`, params: { incident: data.incident } },
+        { key: ctx.isSingleOrg ? `${P}.privacy.breach_notice.ownNext` : `${P}.privacy.breach_notice.next`, params: { incident: data.incident } },
       ],
       action: { label: { key: `${P}.privacy.breach_notice.action` }, href: orgPath(ctx) },
       reason: reason(ctx),
