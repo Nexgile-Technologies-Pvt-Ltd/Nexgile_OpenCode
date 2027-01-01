@@ -12,7 +12,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import {
-  approve, contentText, dropDraft, freeId, idFrom, markOutdated, newEntry, riskOf, aloneBecause, takeProposal, turnDown, type EntryContent, type MapEntry,
+  ANSWERED_BY_A_LOOK, approve, contentText, dropDraft, freeId, idFrom, keepsAlone, markOutdated, newEntry, riskOf, aloneBecause, takeProposal, turnDown, type EntryContent, type MapEntry,
 } from '@nexgile/agent-ontology/entry'
 import { withIds } from '@nexgile/agent-ontology/edit'
 import { idProblem, OwnerSchema } from '@nexgile/agent-spec/schema'
@@ -113,7 +113,7 @@ export async function mapList(env: MapEnv, tx: OrgTx, viewer: Viewer, query: z.o
   const last = rows.length > query.limit ? page.at(-1) : undefined
   const digests = await digestsOfParts(tx, viewer, open, page)
   return {
-    version: await seenVersion(tx, open, head), entries: page.map((row) => itemJson({ ...row, digest: (row.kind === 'thing' ? digests.get(row.id) : undefined) ?? row.digest }, open)), next: last ? cursorOf(last) : null, total, states, leaving, facets,
+    version: await seenVersion(tx, open, head), entries: page.map((row) => itemJson({ ...row, digest: (row.kind === 'thing' ? digests.get(row.id) : undefined) ?? row.digest }, open, row.kind === 'thing' && digests.has(row.id))), next: last ? cursorOf(last) : null, total, states, leaving, facets,
     settings: { peopleForFinal: isAlone(people) ? 1 : head.peopleForFinal, approvers: people.approvers, alone: isAlone(people), otherTools: head.otherTools },
     may: { write: viewer.isPerson && mayWrite(viewer), approve: viewer.isPerson && mayApprove(viewer) },
     approvedByYou: seesDrafts(viewer) && viewer.userId !== null ? await approvedBy(tx, open, viewer.userId, L.page) : { total: 0, keys: [] },
@@ -669,7 +669,10 @@ export async function decide(env: MapEnv, tx: OrgTx, act: Decider, key: CompanyM
   }
 }
 
-/** Several entries with one click: all of them or none, and one version for all. What can do much harm, and what somebody guessed, is approved one by one. */
+/**
+ * Several entries with one click: all of them or none, and one version for all. What can do much harm, what something speaks against, and what a machine is not sure of is approved one by one
+ * (`keepsAlone`). Of a thing with what belongs to it the thing itself is the one that the person has open (`lead`): what is asked there and what is unsure there they have read.
+ */
 export async function decideMany(env: MapEnv, tx: OrgTx, act: Decider, body: DecideMany): Promise<CompanyMapDecidedMany> {
   const now = await begin(env, tx, act)
   needs(now, body.decision === 'give' || body.decision === 'area' ? 'company_map.write' : 'company_map.approve')
@@ -681,6 +684,7 @@ export async function decideMany(env: MapEnv, tx: OrgTx, act: Decider, body: Dec
     if (error instanceof Refusal) throw new MapRefused(error.details.reason, error.details)
     throw error
   }
+  const lead = body.decision === 'approve' && body.lead ? nameOf(body.lead) : null
   const reasons: Array<CompanyMapKey & { reason: CompanyMapRefusal }> = []
   const rows: MapRow[] = []
   const outcomes: Outcome[] = []
@@ -691,8 +695,8 @@ export async function decideMany(env: MapEnv, tx: OrgTx, act: Decider, body: Dec
         if (row.removed) refuse('taken_out')
         rows.push(row)
       } else if (body.decision === 'approve') {
-        const { checks, state } = row.entry
-        if (state !== 'approved' && !row.removed && (aloneBecause(asEntry(row.entry)) !== null || riskOf(asEntry(row.entry)) === 'high' || checks?.results.some(({ outcome }) => outcome === 'failed'))) refuse('alone')
+        const keeps = row.entry.state === 'approved' || row.removed ? null : keepsAlone(asEntry(row.entry))
+        if (keeps !== null && !(ANSWERED_BY_A_LOOK.has(keeps) && keys.length > 1 && nameOf(keys[index]!) === lead)) refuse('alone')
         outcomes.push(await approval(now, row, { seen: body.entries[index]!.seen, note: body.note }, keys.length))
       } else if (body.decision === 'give') outcomes.push(await given(now, row, owner, body.note))
       else if (body.decision === 'reject') outcomes.push(await rejected(now, row, { means: body.entries[index]!.means, note: body.note }))

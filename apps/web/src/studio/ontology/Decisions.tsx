@@ -54,6 +54,8 @@ export interface DecisionsProps {
   may?: { write: boolean; approve: boolean }
   /** Another form to change an entry than the one of a project. */
   formOf?(props: ChangeFormProps): ReactNode
+  /** Beside a picture there is room for what decides about a proposal and no more. Everything else stands on the page of the entry. `change`: what is opened there to change it, and how its button is called. */
+  small?: { change?: { says: string; open(): void } }
   /** What stands below the buttons, such as who has to approve it. */
   about?: ReactNode
   /** The form to change the entry is open now, or it is not any more. */
@@ -123,9 +125,11 @@ function Give({ entry, client, orgId, roles, busy, isAgain, everyone, first: { t
 export interface DecisionsHandle {
   /** Opens the form to change the entry, with the focus at this field. */
   change(field: string | null): void
+  /** Opens the form with the reason of a rejection, where this person may reject it. */
+  reject(): void
 }
 
-export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function Decisions({ entry, sending, calls, client, orgId, roles, asked, may, formOf = (props) => <ChangeForm {...props} />, about: below, onOpen, hasApprove = false, sure = null, onDecide, onChange, onLater }, handle) {
+export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function Decisions({ entry, sending, calls, client, orgId, roles, asked, may, formOf = (props) => <ChangeForm {...props} />, small, about: below, onOpen, hasApprove = false, sure = null, onDecide, onChange, onLater }, handle) {
   const t = useMapText()
   const id = useId()
   const { revision, state, rejectMeans } = entry
@@ -164,7 +168,10 @@ export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function De
   useEffect(() => { openSays.current = onOpen })
   useEffect(() => { openSays.current?.(unsent?.open === 'change'); return () => openSays.current?.(false) }, []) // eslint-disable-line react-hooks/exhaustive-deps -- once, for what was written before
   const show = (what: Open) => { setOpen(what); onOpen?.(what === 'change'); setNote(''); setIsMissing(false); setAbout(null) }
-  useImperativeHandle(handle, () => ({ change: (field) => { if (open !== 'change') show('change'); setAbout({ field }) } }))
+  useImperativeHandle(handle, () => ({
+    change: (field) => { if (open !== 'change') show('change'); setAbout({ field }) },
+    reject: () => { if (mayReject && open !== 'reject') show('reject') },
+  }))
   const writeNote = (about: WithNote, words: string) => {
     setNote(words)
     keep(words === '' ? null : { open: about, note: words })
@@ -212,21 +219,21 @@ export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function De
     return <div ref={bar}><SecondaryButton onClick={() => onDecide({ decision: 'bring_back', revision })} disabled={busy} data-decide="bring_back">{t('studio.map.decide.bringBack')}</SecondaryButton></div>
   }
   const buttons = (
-    <div className="flex min-w-0 flex-wrap items-center gap-2 [&>button]:min-h-9 [&>button]:max-w-full [&>button]:max-sm:grow">
+    <div className="flex min-w-0 flex-wrap items-center gap-2 [&>button]:min-h-9 [&>button]:pointer-coarse:min-h-11 [&>button]:max-w-full [&>button]:max-sm:grow">
       {mayNote && !hasApprove && <PrimaryButton onClick={approve} disabled={busy} data-decide="approve">{approveWords(t, entry)}</PrimaryButton>}
-      {mayWrite && <SecondaryButton onClick={() => show('change')} disabled={busy} data-open="change">{t('studio.map.decide.change')}</SecondaryButton>}
+      {(small ? small.change !== undefined : mayWrite) && <SecondaryButton onClick={() => (small?.change ? small.change.open() : show('change'))} disabled={busy} data-open="change">{small?.change?.says ?? t('studio.map.decide.change')}</SecondaryButton>}
       {mayReject && <SecondaryButton className="text-destructive" onClick={() => show('reject')} disabled={busy} data-open="reject">{t(rejectMeans === 'back' ? 'studio.map.decide.rejectChange' : waits(entry) ? 'studio.map.decide.reject' : 'studio.map.decide.takeOut')}</SecondaryButton>}
-      {isAll && mayWrite && <SecondaryButton onClick={() => show('give')} disabled={busy} data-open="give">{t('studio.map.decide.give')}</SecondaryButton>}
-      {mayStop && <SecondaryButton onClick={() => show('stop')} disabled={busy} data-open="stop">{t('studio.map.decide.stop')}</SecondaryButton>}
-      {mayTakeOut && <SecondaryButton className="text-destructive" onClick={() => show('take_out')} disabled={busy} data-open="take_out">{t('studio.map.decide.takeOut')}</SecondaryButton>}
-      {mayWantOut && <SecondaryButton onClick={() => show('want_out')} disabled={busy} data-open="want_out">{says('wantOut')}</SecondaryButton>}
+      {!small && isAll && mayWrite && <SecondaryButton onClick={() => show('give')} disabled={busy} data-open="give">{t('studio.map.decide.give')}</SecondaryButton>}
+      {!small && mayStop && <SecondaryButton onClick={() => show('stop')} disabled={busy} data-open="stop">{t('studio.map.decide.stop')}</SecondaryButton>}
+      {!small && mayTakeOut && <SecondaryButton className="text-destructive" onClick={() => show('take_out')} disabled={busy} data-open="take_out">{t('studio.map.decide.takeOut')}</SecondaryButton>}
+      {!small && mayWantOut && <SecondaryButton onClick={() => show('want_out')} disabled={busy} data-open="want_out">{says('wantOut')}</SecondaryButton>}
       {entry.leave && (mayWrite || mayApprove) && <SecondaryButton onClick={() => onDecide({ decision: 'keep', revision })} disabled={busy} data-decide="keep">{says('keep')}</SecondaryButton>}
-      {mayNote && <SecondaryButton onClick={() => show('note')} disabled={busy} data-open="note">{t('studio.map.decide.withNote')}</SecondaryButton>}
+      {!small && mayNote && <SecondaryButton onClick={() => show('note')} disabled={busy} data-open="note">{t('studio.map.decide.withNote')}</SecondaryButton>}
       {waits(entry) && mayApprove && <SecondaryButton onClick={onLater} disabled={busy} data-later="">{t('studio.map.decide.later')}</SecondaryButton>}
     </div>
   )
   return (
-    <div ref={barRef} data-kept-bar="" role="group" aria-label={t('studio.map.decide.title')} className={`kept-bar flex min-w-0 flex-col gap-3 border-t border-border bg-raised px-3 py-3 sm:px-5 ${open === null ? '[@media(min-height:32rem)]:sticky [@media(min-height:32rem)]:bottom-0' : ''}`} data-map-decisions={open ?? 'buttons'} onKeyDown={onEscape}>
+    <div ref={barRef} data-kept-bar="" role="group" aria-label={t('studio.map.decide.title')} className={`kept-bar flex min-w-0 flex-col gap-3 border-t border-border bg-raised ${small ? `-mx-4 px-4 py-3 ${open === null ? 'sm:[@media(min-height:32rem)]:sticky sm:[@media(min-height:32rem)]:-bottom-1' : ''}` : `px-3 py-3 sm:px-5 ${open === null ? '[@media(min-height:32rem)]:sticky [@media(min-height:32rem)]:bottom-0' : ''}`}`} data-map-decisions={open ?? 'buttons'} onKeyDown={onEscape}>
       {asksFirst && (
         <div ref={yes} className="flex min-w-0 flex-col gap-3" data-sure="" onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); notYet() } }}>
           <p tabIndex={-1} className="text-label outline-none wrap-anywhere">{sure.says}</p>

@@ -91,12 +91,21 @@ export const CompanyMapKey = z.strictObject({ kind: Kind, id: EntryId })
 export type CompanyMapKey = z.infer<typeof CompanyMapKey>
 
 /** One entry as the list shows it. */
+/**
+ * Why an entry is decided by itself and never together with others. `action`, `money`: what it does. `risk`: a mistake in it can do much harm. `against`: something speaks against it, a check
+ * failed, or it is not right any more. `asks`: only a person knows something that it needs. `unsure`: a machine guessed, and is not sure enough. `more`: a part of it is not for this person.
+ */
+export const COMPANY_MAP_KEEPS = ['action', 'money', 'risk', 'against', 'asks', 'unsure', 'more'] as const
+export type CompanyMapKeeps = (typeof COMPANY_MAP_KEEPS)[number]
+
 export const CompanyMapItem = CompanyMapKey.extend({
   title: z.string(),
   /** Of somebody who may neither write nor approve it is always `approved` or `outdated`. */
   state: z.enum(COMPANY_MAP_STATES),
   risk: z.enum(STUDIO_MAP_RISKS),
   alone: z.enum(STUDIO_MAP_ALONE).nullable(),
+  /** Why it is decided by itself and never together with others, while it waits. Null: it may go with others, or nothing waits. */
+  keeps: z.enum(COMPANY_MAP_KEEPS).nullable(),
   /** `role:finance-lead` or `person:<id of the person>`. Null: nobody is responsible yet. */
   owner: z.string().nullable(),
   /** The person that `owner` names, when it names one who is there. */
@@ -332,7 +341,8 @@ const several = <T extends z.ZodRawShape>(shape: T) =>
 
 /** Up to 50 entries that the person has seen, decided with one click: all of them or none. */
 export const CompanyMapDecideMany = z.discriminatedUnion('decision', [
-  z.strictObject({ decision: z.literal('approve'), entries: several(seen), note: note.default('') }),
+  /** `lead`: the one of them that the person has open, with everything that was counted for it. The others belong to it. A question or a guess in it is answered by that look, and no risk is. */
+  z.strictObject({ decision: z.literal('approve'), entries: several(seen), lead: CompanyMapKey.optional(), note: note.default('') }),
   z.strictObject({ decision: z.literal('give'), entries: several({ revision: Revision }), owner: CompanyMapOwner, note: note.default('') }),
   z.strictObject({ decision: z.literal('area'), entries: several({ revision: Revision }), area: Area }),
   z.strictObject({ decision: z.literal('reject'), entries: several({ revision: Revision, means: z.enum(['back', 'out']) }), note: note.min(1) }),

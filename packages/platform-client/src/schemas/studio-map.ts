@@ -156,6 +156,17 @@ export const StudioMapList = z.strictObject({
 })
 export type StudioMapList = z.infer<typeof StudioMapList>
 
+/** What a program counted for a guess: numbers, and keys that somebody made up in the shape of the real ones. */
+export const StudioMapEvidence = z.strictObject({
+  /** How sure it is, from 0 to 1. */
+  sure: z.number().min(0).max(1).optional(),
+  /** Of so many keys, so many have a partner. */
+  keys: z.strictObject({ found: z.number().int().min(0), of: z.number().int().min(1) }).optional(),
+  /** Here, on the other side, and what both become. None of these keys is there. */
+  examples: z.array(z.strictObject({ here: z.string().max(300), there: z.string().max(300), common: z.string().max(300) })).max(3).optional(),
+})
+export type StudioMapEvidence = z.infer<typeof StudioMapEvidence>
+
 /** What a machine could not know: a guess with its reason, a question that only a person can answer, or a warning. */
 export const StudioMapPoint = z.strictObject({
   kind: z.enum(['guess', 'question', 'warning']),
@@ -165,6 +176,7 @@ export const StudioMapPoint = z.strictObject({
   text: z.string(),
   value: z.unknown().optional(),
   reason: z.string().optional(),
+  evidence: StudioMapEvidence.optional(),
 })
 export type StudioMapPoint = z.infer<typeof StudioMapPoint>
 

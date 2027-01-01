@@ -21,7 +21,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, isFlatEnough, isOneLine, noBidiControls, TOO_DEEP_MESSAGE } from './common.ts'
-import { COMPANY_MAP_KINDS, COMPANY_MAP_LIMITS, COMPANY_MAP_LOOKERS, COMPANY_MAP_REFUSALS, COMPANY_MAP_STATES, CompanyMapKey, CompanyMapVersionMark } from './company-map.ts'
+import { COMPANY_MAP_KEEPS, COMPANY_MAP_KINDS, COMPANY_MAP_LIMITS, COMPANY_MAP_LOOKERS, COMPANY_MAP_REFUSALS, COMPANY_MAP_STATES, CompanyMapKey, CompanyMapVersionMark } from './company-map.ts'
 
 export const COMPANY_MAP_GRAPH_LIMITS = {
   /** Places in one request. A larger map sends several. */
@@ -98,6 +98,10 @@ export const CompanyMapGraphEntry = z.strictObject({
   unit: Name.optional(),
   /** How sure a proposal is, from 0 to 1. */
   share: z.number().min(0).max(1).optional(),
+  /** Of a proposal: of so many keys, so many have a partner. */
+  keys: z.strictObject({ found: z.number().int().min(0), of: z.number().int().min(1) }).optional(),
+  /** Of what waits: why it is decided by itself. Left out: it may be accepted together with others. */
+  keeps: z.enum(COMPANY_MAP_KEEPS).optional(),
   /** It counts, and somebody wants it out of the map, which waits for a yes. Only for whoever writes or approves. */
   leaving: z.literal(true).optional(),
 })

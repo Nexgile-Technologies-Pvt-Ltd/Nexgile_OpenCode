@@ -1,6 +1,7 @@
 /** What the graph of the company map needs of an entry, and nothing more: no description, no condition, no value (GRF-1, docs/cloud/company-map-graph.md). */
 import type { EntryState } from '@nexgile/agent-spec/schema'
 import type { EntryContent } from '../entry/entry.ts'
+import type { Keeps } from '../entry/sure.ts'
 
 /** Kinds that stand in the graph. `thing` and `word` are new with the company map. */
 export const GRAPH_KINDS = ['thing', 'object', 'link', 'number', 'word', 'rule', 'read', 'action', 'example'] as const
@@ -46,8 +47,12 @@ export interface GraphEntry {
   about?: string[]
   /** Of a number. */
   unit?: string
-  /** How sure somebody or a machine is about it, from 0 to 1. */
+  /** Of a proposal: how sure a machine is of it, from 0 to 1. */
   share?: number
+  /** Of a proposal: of so many keys, so many have a partner. */
+  keys?: { found: number; of: number }
+  /** Of what waits for a decision: why it is decided by itself, and `more` where somebody sees only a part of it. Left out: together with others, if somebody wants. */
+  keeps?: Keeps | 'more'
   /** It counts, and somebody wants it out of the map: that waits for a yes. */
   leaving?: true
 }

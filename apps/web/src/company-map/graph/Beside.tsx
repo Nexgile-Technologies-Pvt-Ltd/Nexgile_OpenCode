@@ -33,6 +33,8 @@ export interface BesideProps {
   acts?: ReactNode
   /** While they write in it, this stands in the place of what it says. */
   form?: ReactNode
+  /** It waits for a decision: what it rests on, and the decision. */
+  decision?: ReactNode
   /** More about the entry, from whoever shows the map. */
   children?: ReactNode
 }
@@ -40,7 +42,7 @@ const FIRST_FIELDS = 8
 const FIRST_LINES = 8
 const LINK = 'font-medium text-accent hover:text-foreground wrap-anywhere'
 
-export function Beside({ at, entries, isApart, names, hrefOf, onClose, onFollow, onShow, onWay, onGraph, headingRef, acts, form, children }: BesideProps) {
+export function Beside({ at, entries, isApart, names, hrefOf, onClose, onFollow, onShow, onWay, onGraph, headingRef, acts, form, decision, children }: BesideProps) {
   const { t } = useTranslation()
   const heading = useId()
   const title = at ? nameOf(at.entry) : ''
@@ -84,7 +86,8 @@ export function Beside({ at, entries, isApart, names, hrefOf, onClose, onFollow,
             </div>
           )}
           {at.entry.kind === 'link' && <Ends entry={at.entry} all={all} hrefOf={hrefOf} />}
-          <Facts entry={at.entry} sources={self?.sources ?? at.entry.sources} names={names} />
+          {decision}
+          <Facts entry={at.entry} sources={self?.sources ?? at.entry.sources} names={names} hasShare={!decision} />
           {children}
           {(at.entry.fields?.length ?? 0) > 0 && <Fields key={key} fields={at.entry.fields!} />}
           {self && self.parts.length > 0 && (
@@ -109,7 +112,7 @@ export function State({ entry: { state, leaving } }: { entry: Pick<GraphEntry, '
   return <span className={`rounded-full border bg-background px-2 py-0.5 font-medium ${look}`} data-entry-state={state}>{stateWord(t, state, { leaving })}</span>
 }
 
-function Facts({ entry, sources, names }: { entry: GraphEntry; sources: readonly string[]; names: Names | undefined }) {
+function Facts({ entry, sources, names, hasShare }: { entry: GraphEntry; sources: readonly string[]; names: Names | undefined; hasShare: boolean }) {
   const { t } = useTranslation()
   const facts: Array<['sources' | 'papers' | 'place' | 'unit' | 'owner' | 'area' | 'also' | 'share', string | undefined]> = [
     ['sources', sources.length > 0 ? sources.map((source) => sourceWord(source, names)).join(', ') : undefined],
@@ -119,7 +122,7 @@ function Facts({ entry, sources, names }: { entry: GraphEntry; sources: readonly
     ['owner', ownerWord(t, entry.owner, names)],
     ['area', entry.area && nameOf({ title: entry.area, id: entry.area })],
     ['also', entry.also?.map((one) => nameOf({ title: one, id: one })).join(', ')],
-    ['share', entry.share === undefined || entry.state === 'approved' ? undefined : shareWord(entry.share)],
+    ['share', !hasShare || entry.share === undefined || entry.state === 'approved' ? undefined : shareWord(entry.share)],
   ]
   return (
     <dl className="grid min-w-0 gap-x-3 gap-y-1.5 text-label-sm" style={{ gridTemplateColumns: 'minmax(5rem, auto) minmax(0, 1fr)' }}>

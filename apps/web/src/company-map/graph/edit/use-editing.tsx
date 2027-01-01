@@ -75,6 +75,10 @@ export interface Editing {
   formOf(entry: GraphEntry): ReactNode
   /** The open entry as this person has changed it. Null: they have not. */
   mine: { calls: ReturnType<typeof deskCalls>; isNew: boolean } | null
+  /** Somebody has changes of this entry on the desk that are not saved. */
+  isChanged(key: string): boolean
+  /** What a menu of the entry does. */
+  act(entry: GraphEntry, what: Act): void
 }
 
 const NOBODY: DeskState = { base: new Map(), now: new Map(), work: { steps: [], at: 0 }, nets: [], note: '', clashes: new Map(), meanwhile: null, saving: null, problem: null, wrong: [], outcome: null, lag: [], isLoose: false }
@@ -223,7 +227,8 @@ export function useEditing(edit: GraphEditing | undefined, { answer, again, open
   // a new object when the text changes, so that what it says is read again
   const mine = useMemo(() => (edit && desk && changed ? { calls: deskCalls(edit.calls, desk), isNew } : null), [edit, desk, changed, isNew])
 
-  const nothing = { entries, names, own, mayChange, hasCard: false, pick, isPicking: false, stop: () => false, canDraw: () => false, onDrawn: () => undefined, onMenu: () => undefined, placeOwn, onKey: () => false, bar: null, banner: null, card: null, over: null, actsOf: () => null, formOf: () => null, mine }
+  const isChanged = (key: string): boolean => nets.some((net) => net.key === key)
+  const nothing = { entries, names, own, mayChange, isChanged, act, hasCard: false, pick, isPicking: false, stop: () => false, canDraw: () => false, onDrawn: () => undefined, onMenu: () => undefined, placeOwn, onKey: () => false, bar: null, banner: null, card: null, over: null, actsOf: () => null, formOf: () => null, mine }
   const isSaid = outcome !== null || state.meanwhile !== null
   if (!edit || !desk || (!mayChange && !hasWork && !isSaid)) return nothing
   const dialog = doing !== null && doing.is !== 'name' ? doing : null

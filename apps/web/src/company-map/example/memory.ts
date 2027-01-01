@@ -3,7 +3,7 @@
  * answers the pages of the map as the service does, in this tab alone, and is gone with it. Every question and every answer goes through the schemas of the
  * routes, so nobody sees here what the service would never send.
  */
-import { aloneBecause, diffContents, fieldOf, freeId, idFrom, namedInNumber, referencesIn, reviewRank, riskOf, type EntryContent, type MapEntry as OntologyEntry } from '@nexgile/agent-ontology/entry'
+import { aloneBecause, ANSWERED_BY_A_LOOK, diffContents, fieldOf, freeId, idFrom, keepsAlone, namedInNumber, referencesIn, reviewRank, riskOf, type EntryContent, type MapEntry as OntologyEntry } from '@nexgile/agent-ontology/entry'
 import { PACKAGE_PARTS, readPart } from '@nexgile/agent-spec/schema'
 import {
   COMPANY_MAP_ROUTES, COMPANY_MAP_STATES, COMPANY_SOURCE_ROUTES, CompanyMapDecide, MEMBER_ROUTES, type CompanyMapDecideMany, type CompanyMapConflict, type CompanyMapDecision, type CompanyMapDecisionKind, type CompanyMapEntry, type CompanyMapEvent, type CompanyMapItem,
@@ -182,6 +182,7 @@ export class MapInMemory {
     const mayWork = who.write || who.approve
     return {
       kind, id: content.id, title: String(content.title ?? content.id), state: mayWork || row.state === 'outdated' ? row.state : 'approved', risk: kind === 'thing' || kind === 'word' ? 'low' : riskOf(asked), alone: kind === 'thing' || kind === 'word' ? null : aloneBecause(asked),
+      keeps: !mayWork || row.state === 'approved' || row.state === 'removed' ? null : keepsAlone({ ...asked, state: row.state }),
       owner, ownerPerson: this.personOf(owner?.startsWith('person:') ? owner.slice(7) : null), sources, area, counts: countsNow(row), leaving: mayWork && row.leaving !== undefined, revision, digest: digestOf(content), updatedAt: this.options.now(),
     }
   }
@@ -284,13 +285,16 @@ export class MapInMemory {
   /** Several with one click: all of them, or none. */
   private together(who: Person, body: CompanyMapDecideMany): unknown {
     const before = this.version
+    const { lead, ...asked } = { lead: undefined, ...body }
+    /** What is asked in the one that the person has open, they have read there. */
+    const isAlone = ({ kind, id, keeps }: CompanyMapItem): boolean => keeps !== null && !(keeps !== 'more' && ANSWERED_BY_A_LOOK.has(keeps) && body.entries.length > 1 && lead?.kind === kind && lead.id === id)
     const no = body.entries.flatMap(({ kind, id, revision }) => {
       const row = this.rows.get(`${kind}/${id}`)
-      const reason: CompanyMapRefusal | null = !row ? 'not_there' : row.revision !== revision ? 'changed' : body.decision !== 'approve' ? null : this.entryOf(who, row).alone ? 'alone' : (this.entryOf(who, row).blocks[0] ?? null)
+      const reason: CompanyMapRefusal | null = !row ? 'not_there' : row.revision !== revision ? 'changed' : body.decision !== 'approve' ? null : isAlone(this.itemOf(who, row)) ? 'alone' : (this.entryOf(who, row).blocks[0] ?? null)
       return reason ? [{ kind, id, reason }] : []
     })
     if (no.length > 0) throw new Refused(409, 'conflict', { reason: 'some', entries: no } satisfies CompanyMapConflict)
-    const { entries, ...said } = body
+    const { entries, ...said } = asked
     for (const { kind, id, ...one } of entries) this.decide(who, this.row(kind, id), { ...said, ...one } as CompanyMapDecide)
     return { decided: entries.map(({ kind, id }) => ({ kind, id })), version: this.version === before ? null : this.version }
   }

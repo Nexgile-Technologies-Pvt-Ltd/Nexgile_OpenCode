@@ -1,7 +1,7 @@
 /** The company map as a graph (GRF-1, docs/cloud/company-map-graph.md): the picture or the list, what is shown of it, and the entry that is open. */
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Download, List, Minus, Plus, Printer, SlidersHorizontal, Waypoints, X } from 'lucide-react'
+import { Download, List, ListChecks, Minus, Plus, Printer, SlidersHorizontal, Waypoints, X } from 'lucide-react'
 import { aloneIn, FIRST_KINDS, GRAPH_KINDS, type GraphEntry, graphKey, graphOf } from '@nexgile/agent-ontology/graph'
 import type { MapMark, Place } from '@nexgile/agent-picture/map'
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem } from '@nexgile/ui/ui/styled-dropdown'
@@ -22,6 +22,7 @@ import './map-print.css'
 import { rowsIn, underOf, useShown, whereIs } from './picture'
 import { EVERYTHING, ShowCard } from './ShowCard'
 import type { MapAnswer, MapRead, MapView } from './source'
+import { type GraphDeciding, useDeciding } from './decide/use-deciding'
 import type { GraphEditing } from './edit/editing'
 import { type Editing, useEditing } from './edit/use-editing'
 import { printSvg, savePng, saveSvg } from './take'
@@ -43,6 +44,8 @@ export interface GraphViewProps {
   aboutOf?(entry: GraphEntry, mine: Editing['mine']): ReactNode
   /** Left out: nobody changes anything here but the places of the boxes. */
   edit?: GraphEditing
+  /** Left out: nobody decides here. They read what an entry says and go on to its page. */
+  decide?: GraphDeciding
   /** The list of the entries that wait for a decision. */
   waitingHref?: string
   /** What stands here while the map has no entry. */
@@ -58,7 +61,7 @@ const ROOMY = '(min-width: 40rem)'
 const LOW = '(max-height: 32rem)'
 const BUTTON = 'inline-flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-lg border border-border bg-raised px-2.5 text-label-sm font-medium shadow-lift-1 outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:h-11 pointer-coarse:min-w-11 aria-pressed:bg-accent-tint aria-pressed:text-accent'
 
-export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waitingHref = '', empty }: GraphViewProps) {
+export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, decide, waitingHref = '', empty }: GraphViewProps) {
   const { t } = useTranslation()
   const { answer, error, isReading, details, again, keep, look, find: findWords, lookers: line } = read
   const { mayWrite, isShort = false } = answer
@@ -71,7 +74,7 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waiti
   /** What somebody pressed in the picture is under their hand: it moves only when the entry would lie over it. What they came to by a link, by looking for it or by Back is brought to them. */
   const pressed = useRef<string | null>(null)
   /** On a small screen: what lies over the picture beside an open entry. */
-  const [lying, setLying] = useState<'show' | 'changes' | null>(null)
+  const [lying, setLying] = useState<'show' | 'changes' | 'proposals' | null>(null)
   const isChoosing = lying === 'show'
   const editing = useEditing(edit, {
     answer, again, open: wanted.entry, hrefOf: hrefOfEntry, waitingHref,
@@ -109,6 +112,22 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waiti
 
   const at = useMemo(() => (wanted.entry === null ? null : whereIs(entries, graph, wanted.entry, own.keys.has(wanted.entry) ? undefined : details)), [entries, graph, wanted.entry, details, own])
   useEffect(() => { if (wanted.entry !== null) look([wanted.entry]) }, [wanted.entry, look, answer])
+  /** What the picture shows, and while no filter is set also what it has no place for, such as a link whose other end nobody has written yet. */
+  const shownKeys = useMemo(() => new Set([...graph.boxes.flatMap(({ key, parts }) => [key, ...parts.map(graphKey)]), ...graph.lines.flatMap(({ key, entry }) => (entry ? [key] : []))]), [graph])
+  const shownCount = shownKeys.size
+  const inReach = useMemo(() => {
+    if (!decide || GRAPH_KINDS.some((kind) => !wanted.kinds.includes(kind)) || isFiltered(wanted)) return shownKeys
+    return new Set(entries.map(graphKey))
+  }, [decide, shownKeys, wanted, entries])
+  const deciding = useDeciding(decide, {
+    entries: answer.entries, names, mayApprove: answer.mayApprove === true, shown: inReach, open: wanted.entry, hrefOf: hrefOfEntry, again, isChanged: editing.isChanged,
+    onOpen: (key) => { withKeys.current = key !== null; pressed.current = key; if (key !== null) setLying(null); change({ entry: key }, true) },
+    onFollow: () => { withKeys.current = true; setLying(null) },
+    onShowHidden: () => change({ ...EVERYTHING, kinds: GRAPH_KINDS }),
+    // beside the picture the list is there already
+    onFinished: () => { if (!isWide) setLying('proposals') },
+    onChange: editing.mayChange ? (entry) => editing.act(entry, 'change') : null,
+  })
   const rows = useMemo(() => (isShort ? rowsIn(t, details) : undefined), [isShort, details, t])
   const more = useMoreFound(isShort ? findWords : undefined, wanted.words)
   // in a folded group, the group is what is seen of it
@@ -247,8 +266,6 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waiti
     else await printSvg(svg, title).catch(() => setProblem('png'))
   }
 
-  const shownKeys = useMemo(() => new Set([...graph.boxes.flatMap(({ key, parts }) => [key, ...parts.map(graphKey)]), ...graph.lines.flatMap(({ key, entry }) => (entry ? [key] : []))]), [graph])
-  const shownCount = shownKeys.size
   if (entries.length === 0) return <>{editing.bar}{editing.over}{editing.hasCard && <div className="mx-auto max-w-md p-3">{editing.card}</div>}{empty ?? <EmptyMap />}</>
 
   const boxes = new Map(graph.boxes.map((box) => [box.key, box]))
@@ -295,18 +312,25 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waiti
       {...(at && at.entry.kind !== 'link' && { onWay: () => { editing.stop(); way.ask(graphKey(at.entry)); if (!isWide) change({ entry: null }, true) } })}
       acts={at && editing.actsOf(at.entry)} form={at && editing.formOf(at.entry)}
       {...(wanted.isList && { onGraph: () => change({ isList: false }, true) })}
+      decision={at && deciding.cardOf(at.entry)}
     >
-      {at && aboutOf?.(at.entry, editing.mine)}
+      {at && !deciding.isDecided(at.entry) && aboutOf?.(at.entry, editing.mine)}
     </Beside>
   )
   const titleOf = (key: string): string | null => { const one = entries.find((other) => graphKey(other) === key); return one ? nameOf(one) : null }
   const show = (end?: ReactNode): ReactNode => <ShowCard entries={entries} names={names} wanted={wanted} groups={folded.groups} alone={alone} onChange={(to) => change(to)} end={end}><WhoLooks lookers={lookers} titleOf={titleOf} onGo={findOne} /></ShowCard>
   const shut = <button type="button" aria-label={t('companyMap.graph.filter.close')} onClick={() => setLying(null)} className="grid size-8 shrink-0 place-items-center rounded-lg text-secondary outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:size-11" data-close-show=""><X aria-hidden="true" className="size-4" /></button>
   const changes = editing.hasCard && editing.card
-  const sheet = isWide ? null : lying === 'changes' && changes ? <div className="relative">{changes}<div className="absolute end-2.5 top-2.5">{shut}</div></div> : isOpen ? entry : isChoosing ? show(shut) : way.card
+  const proposals = deciding.listOf(isWide ? undefined : shut)
+  const sheet = isWide ? null
+    : lying === 'changes' && changes ? <div className="relative">{changes}<div className="absolute end-2.5 top-2.5">{shut}</div></div>
+    : isOpen ? (deciding.done ? <div className="flex flex-col gap-1.5">{deciding.done}{entry}</div> : entry)
+    : lying === 'proposals' && proposals ? proposals
+    : isChoosing ? show(shut) : way.card
   // what somebody has just asked for stands first: their changes, or the entry
   const beside = [<Fragment key="way">{way.card}</Fragment>, <Fragment key="entry">{entry}</Fragment>, <Fragment key="changes">{changes}</Fragment>]
   if (lying === 'changes') beside.reverse()
+  beside.push(<Fragment key="proposals">{proposals}</Fragment>)
   const inset = { top: 52, left: 0, right: sheet && isRoomy ? 344 : 0, bottom: 12 }
   // max-h-[60%] of the sheet, and the space below it
   const lid = sheet && !isRoomy ? 0.62 : 0
@@ -327,6 +351,11 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waiti
     </DropdownMenu>
   )
   const showButton = !isWide && <button type="button" className={BUTTON} aria-pressed={isChoosing && !isOpen} onClick={() => { setLying(!isChoosing || isOpen ? 'show' : null); if (isOpen) change({ entry: null }, true) }} title={t('companyMap.graph.show')} data-open-show=""><SlidersHorizontal aria-hidden="true" className="size-4" /><span className={words}>{t('companyMap.graph.show')}</span></button>
+  const proposalsButton = !isWide && (deciding.count > 0 || lying === 'proposals') && (
+    <button type="button" className={BUTTON} aria-pressed={lying === 'proposals' && !isOpen} onClick={() => { setLying(lying !== 'proposals' || isOpen ? 'proposals' : null); if (isOpen) change({ entry: null }, true) }} title={t('companyMap.graph.decide.open', { count: deciding.count })} data-open-proposals={deciding.count}>
+      <ListChecks aria-hidden="true" className="size-4" /><span className={words}>{t('companyMap.graph.decide.open', { count: deciding.count, number: formatNumber(deciding.count) })}</span>
+    </button>
+  )
 
   return (
     <div
@@ -358,7 +387,7 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waiti
           <div className="absolute inset-x-2.5 top-2.5 z-10 flex min-w-0 items-start justify-between gap-2" style={sheet && isRoomy ? { right: 344 } : undefined}>
             {find}
             <div className="flex shrink-0 gap-1.5">
-              {wanted.isList ? <>{showButton}<button type="button" className={BUTTON} title={t('companyMap.graph.asGraph')} onClick={() => change({ isList: false }, true)} data-map-as="graph"><Waypoints aria-hidden="true" className="size-4" /><span className={words}>{t('companyMap.graph.asGraph')}</span></button></> : end}
+              {wanted.isList ? <>{proposalsButton}{showButton}<button type="button" className={BUTTON} title={t('companyMap.graph.asGraph')} onClick={() => change({ isList: false }, true)} data-map-as="graph"><Waypoints aria-hidden="true" className="size-4" /><span className={words}>{t('companyMap.graph.asGraph')}</span></button></> : end}
             </div>
           </div>
           {wanted.isList ? (
@@ -377,6 +406,7 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waiti
                 <button type="button" className={BUTTON} aria-label={t('companyMap.graph.fitLabel')} onClick={() => picture.current?.showAll()} data-map-fit="">{t('companyMap.graph.fit')}</button>
                 <button type="button" className={BUTTON} onClick={() => change({ isList: true }, true)} data-map-as="list"><List aria-hidden="true" className="size-4" />{t('companyMap.graph.asList')}</button>
                 {showButton}
+                {proposalsButton}
               </div>
               {(isWide || (isRoomy && !sheet)) && <Legend graph={graph} />}
             </MapPicture>
@@ -387,6 +417,7 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waiti
       {isWide && <aside className="-m-1 flex w-80 shrink-0 flex-col gap-3 overflow-y-auto p-1" data-map-side="">{beside}{show()}</aside>}
       {editing.bar}
       {editing.over}
+      {deciding.over}
     </div>
   )
 }

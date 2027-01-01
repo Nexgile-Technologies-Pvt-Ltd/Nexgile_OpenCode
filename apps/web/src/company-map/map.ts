@@ -39,8 +39,8 @@ export function companyMap(client: MapClient, orgId: string): CompanyMapCalls {
       const { entry, version } = await client.call('companyMap.decide', { params: of(key), body: body as CompanyMapDecide }, { idempotencyKey })
       return { entry, version: version?.number ?? null }
     },
-    approve: async ({ entries, note }, idempotencyKey) => {
-      const { decided, version } = await client.call('companyMap.decideMany', { params, body: { decision: 'approve', entries: entries as (CompanyKey & { seen: string; revision: number })[], ...(note !== undefined && { note }) } }, { idempotencyKey })
+    approve: async ({ entries, lead, note }, idempotencyKey) => {
+      const { decided, version } = await client.call('companyMap.decideMany', { params, body: { decision: 'approve', entries: entries as (CompanyKey & { seen: string; revision: number })[], ...(lead && { lead: lead as CompanyKey }), ...(note !== undefined && { note }) } }, { idempotencyKey })
       return { approved: decided, version: version?.number ?? null }
     },
     create: (body, idempotencyKey) => client.call('companyMap.create', { params, body }, { idempotencyKey }),

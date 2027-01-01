@@ -169,6 +169,8 @@ describe("prefix registry", () => {
       "companyMap.goBack.becomes.*": "apps/web/src/company-map/versions/BackDialog.tsx",
       "companyMap.goBack.refused.*": "apps/web/src/company-map/versions/BackDialog.tsx",
       "companyMap.graph.beside.*": "apps/web/src/company-map/graph/Beside.tsx",
+      "companyMap.graph.decide.*": "apps/web/src/company-map/graph/decide/Evidence.tsx",
+      "companyMap.graph.decide.keeps.*": "apps/web/src/company-map/graph/decide/ProposalsCard.tsx",
       "companyMap.graph.edit.act.*": "apps/web/src/company-map/graph/edit/BoxMenu.tsx",
       "companyMap.graph.edit.choice.*": "apps/web/src/company-map/graph/edit/Effects.tsx",
       "companyMap.graph.edit.clash.*": "apps/web/src/company-map/graph/edit/CompareDialog.tsx",
