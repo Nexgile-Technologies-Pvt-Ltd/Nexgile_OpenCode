@@ -48,6 +48,8 @@ export interface ShownThread {
   since: string
   endedAt: string | null
   spentUsd: number
+  /** Its AI model has no price. */
+  costUnknown?: true
   report: string | null
   errorCode: ThreadRow['errorCode']
   stoppedBy: string | null
@@ -77,6 +79,7 @@ export function shownOf(row: ThreadRow, more: { since: Date; isDefault: boolean;
     since: more.since.toISOString(),
     endedAt: row.endedAt?.toISOString() ?? null,
     spentUsd: row.spentUsd,
+    ...(row.costKnown ? {} : { costUnknown: true as const }),
     report: row.report,
     errorCode: row.errorCode,
     stoppedBy: row.stoppedByName,
@@ -139,6 +142,8 @@ function lasted(from: string, to: Date): string {
 const ofWorkstream = (name: string | undefined): string => (name === undefined ? '' : ` · ${said(name)}`)
 const begins = (sentence: string): string => sentence.slice(0, 1).toUpperCase() + sentence.slice(1)
 const usd = (n: number): string => `${n.toFixed(2)} US dollars`
+/** Less than a cent is not nothing. */
+const costOf = (t: ShownThread): string => (t.costUnknown ? 'cost not known' : t.spentUsd > 0 && t.spentUsd < 0.01 ? 'less than 0.01 US dollars' : usd(t.spentUsd))
 
 /** Blocks of code are left out where a place shows none, also one that the end of a cut text left open. Words between single marks stay: names of files stand there. */
 export function withoutCode(text: string): string {
@@ -167,7 +172,7 @@ export function threadLine(t: ShownThread, shows: Shows, now: Date): string {
   const where = t.repository && !shows.isShared ? `Repository **${said(t.repository)}**${t.isDefault ? ', the default of this channel' : ''}.` : ''
   const what = t.state === 'working' && t.isPaused ? 'The AI model does not answer now. The work goes on by itself as soon as it does.' : t.step && !isOver && !shows.isShared ? `Step ${t.step.n} of ${t.step.of}: ${said(t.step.text)}.` : ''
   const time = begins(lasted(t.since, isOver && t.endedAt ? new Date(t.endedAt) : now))
-  return [where, what, `${time}${shows.cost ? `, ${usd(t.spentUsd)}` : ''}.`].filter(Boolean).join(' ')
+  return [where, what, `${time}${shows.cost ? `, ${costOf(t)}` : ''}.`].filter(Boolean).join(' ')
 }
 
 /** Of a place in which the chat program gives the bot only what names it. */
@@ -273,7 +278,7 @@ function endMessage({ thread: t, files, report }: Contents['end'], shows: Shows,
     ...(pr ? [{ label: `Open pull request #${pr.number}`, link: pr.url, isMain: true }] : []),
     t.state === 'finished' && files && files.count > 0 ? { label: 'Review changes', link: t.link.includes('&thread=') ? `${t.link}&show=changes` : t.link } : openIn(t.link),
   ]
-  const numbers = [files && files.count > 0 && `${files.count}${files.more ? ' or more' : ''} ${files.count === 1 && !files.more ? 'file' : 'files'} changed`, t.endedAt && lasted(t.since, new Date(t.endedAt)), shows.cost && usd(t.spentUsd)].filter(Boolean).join(', ')
+  const numbers = [files && files.count > 0 && `${files.count}${files.more ? ' or more' : ''} ${files.count === 1 && !files.more ? 'file' : 'files'} changed`, t.endedAt && lasted(t.since, new Date(t.endedAt)), shows.cost && costOf(t)].filter(Boolean).join(', ')
   if (t.state === 'stopped') return { text: lines(`**Stopped: ${said(t.title)}**${of}`, stoppedWords(t), left), agent: SPEAKER, buttons }
   if (t.state === 'failed') return { text: lines(`**Failed: ${said(t.title)}**${of}`, `It could not be finished: ${whyFailed(t.errorCode)}. The app says more.`, left), agent: SPEAKER, buttons }
   const checks = pr && pr.state !== 'closed' ? CHECKS[pr.checks] : ''

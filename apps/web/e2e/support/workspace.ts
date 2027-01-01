@@ -186,6 +186,15 @@ export async function shareModels(org: TestOrg, { baseUrl }: Pick<ModelEndpoint,
   })
 }
 
+/** The model that the open workspace was set up with goes: that of the organisation takes its place, with its prices. It may come some seconds later, and the only one stays. */
+export async function onlySharedModels(page: Page): Promise<void> {
+  const takeAway = () => page.evaluate(async () => {
+    const { success, error } = await (window as unknown as { electronAPI: { deleteLlmConnection(slug: string): Promise<{ success: boolean; error?: string }> } }).electronAPI.deleteLlmConnection('pi-api-key')
+    return success ? 'gone' : error
+  })
+  await expect.poll(takeAway, { timeout: 90_000, intervals: [1_000], message: "the workspace's own model is gone" }).toBe('gone')
+}
+
 /** Takes that model away again, where the organisation outlives the test: the personal space of a seeded person. */
 export async function takeModelBack(org: TestOrg): Promise<void> {
   await asOwner(org, async (client) => {

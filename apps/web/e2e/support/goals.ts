@@ -14,7 +14,7 @@ import { containerOf } from './killed-runner.ts'
 import { recordOrg } from './people.ts'
 import { platformClient } from './platform.ts'
 import { askedBy } from './scripted.ts'
-import { createAndOpen, deleteWorkspaces, shareModels } from './workspace.ts'
+import { createAndOpen, deleteWorkspaces, onlySharedModels, shareModels } from './workspace.ts'
 
 export const GOAL_FLAG = 'cloud.workstream_goal'
 /** The address of an app's own page in the workspace. */
@@ -55,11 +55,7 @@ export async function withGoalWorkspace(browser: Browser, web: string, worker: n
     for (const commit of Array.isArray(files) ? files : [files]) await fake.helpers.pushCommit(repository.fullName, commit, 'Files for these tests')
     const { workspace, route } = await createAndOpen(page, org, { model }, { name: 'shop-demo', repositoryIds: [repository.id] })
     // A connection of the workspace's own has no prices: the organisation's one takes its place
-    if (Object.keys(prices).length > 0) {
-      await page.evaluate(async () => {
-        await (window as unknown as { electronAPI: { deleteLlmConnection(slug: string): Promise<unknown> } }).electronAPI.deleteLlmConnection('pi-api-key')
-      })
-    }
+    if (Object.keys(prices).length > 0) await onlySharedModels(page)
     await context.close()
     await use({ org, workspace, route, repository: repository.fullName, script: next => { respond = next }, github: fake.helpers })
   } finally {

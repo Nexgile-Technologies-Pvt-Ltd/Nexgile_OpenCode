@@ -30,7 +30,7 @@ import { slack } from './support/slack.ts'
 import { engineWorkspace, openRpc } from './support/sources.ts'
 import { add, addressByApi, hex, offer, openTask, overviewOf, pageOf, report, row, send, start, T, TASK_STARTS_FLAG, taskId, test, type StartsWorkspace } from './support/task-starts.ts'
 import { holds } from './support/waits.ts'
-import { asOwner, runnerCall, shareModels } from './support/workspace.ts'
+import { asOwner, onlySharedModels, runnerCall, shareModels } from './support/workspace.ts'
 import { expectNoSidewaysScroll } from './studio/support/studio.ts'
 
 test.beforeEach(() => {
@@ -81,7 +81,7 @@ test('@slow one task for each way to start one; each happens three times, and ea
   await page.goto(pageOf(ws, ws.route))
   await expect(page.locator('[data-workspace-app]')).toBeVisible({ timeout: 60_000 })
   // its own connection has no prices: that of the organisation takes its place
-  await page.evaluate(() => (window as unknown as { electronAPI: { deleteLlmConnection(slug: string): Promise<unknown> } }).electronAPI.deleteLlmConnection('pi-api-key'))
+  await onlySharedModels(page)
   // the events of GitHub that the workspace itself looks for come with its next look at its pull requests
   await startThreadsWithoutAsking(page, ws.route, { prPollMinutes: 1 })
   const rpc = await openRpc(page, { ...org, workspaceId: ws.workspace.id })
