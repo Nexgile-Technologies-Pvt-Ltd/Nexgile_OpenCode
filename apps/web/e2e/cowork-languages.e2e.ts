@@ -43,7 +43,10 @@ test('somebody chooses German: the page changes at once and without loading anew
   await setLanguages(page.request, org, true)
   await account(page)
   expect(await lang(page)).toBe('en')
-  const before = await page.locator('main').innerText()
+  const allOfIt = async () => (await page.locator('main').innerText()).replace(/\s+/g, ' ')
+  // the list of the places where somebody is signed in comes after the page
+  await expect.poll(allOfIt).not.toContain('Loading…')
+  const before = await allOfIt()
   await page.evaluate(() => { (globalThis as { stays?: boolean }).stays = true })
   await choice(page).selectOption('de')
   await expect(page.getByRole('heading', { level: 1, name: de('web.account.title') })).toBeVisible()
@@ -69,7 +72,7 @@ test('somebody chooses German: the page changes at once and without loading anew
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   await page.reload()
   await expect(choice(page)).toHaveValue('en')
-  expect((await page.locator('main').innerText()).replace(/\s+/g, ' ')).toBe(before.replace(/\s+/g, ' '))
+  await expect.poll(allOfIt).toBe(before)
 })
 
 test('the choice goes with the person: another device, a new page from the first moment, and another tab without loading it anew', async ({ page, org, browser }) => {
