@@ -7,9 +7,9 @@ import { expect, test } from 'bun:test'
 import { worthOf } from '../../../bench/models/worth.ts'
 import type { ColumnKind } from '../../from-sql/describe.ts'
 import { withWhere } from '../formula.ts'
-import { Notes } from '../scope.ts'
+import { Notes, type Names } from '../scope.ts'
 import { Formula } from '../sql/formula.ts'
-import { readSql } from '../sql/parse.ts'
+import { readSql, type Sql } from '../sql/parse.ts'
 import { write, yes } from '../tree.ts'
 import { Untold } from '../why.ts'
 
@@ -34,8 +34,15 @@ database.run('pragma case_sensitive_like = on')
 database.run('create table t (a real, b real, c real not null, s text, r text, f boolean, g boolean, d text, e text)')
 for (const row of rows) database.query('insert into t values (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(...Object.values(row))
 
+/** Fields of the model, each with a formula that can name the ones before it. */
+const made = new Map<string, string>()
+/** The same for SQLite, which has no such fields and not all of these functions. */
+const plain = (text: string): string => [...made].reduceRight((whole, [name, formula]) => whole.replaceAll(new RegExp(`\\b${name}\\b`, 'g'), `(${formula})`), text)
+  .replaceAll('iff(', 'iif(').replace(/zeroifnull\((\w)\)/g, 'coalesce($1, 0)').replace(/decode\(s, 'x', a, ([^,]+), b(?:, c)?\)/g, (whole, other: string) => `case when s is 'x' then a when s is ${other} then b ${whole.endsWith(', c)') ? 'else c ' : ''}end`)
+
 function number(deep: number): string {
-  if (deep === 0 || next.below(3) === 0) return next.one(['a', 'b', 'c', 'a', '2.0', '0.0', '1.5'])
+  if (deep === 0 || next.below(3) === 0) return next.one(['a', 'b', 'c', 'a', '2.0', '0.0', '1.5', ...made.keys()])
+  if (made.size > 0 && next.below(4) === 0) return next.one([`zeroifnull(${next.one(['a', 'b'])})`, `decode(s, 'x', a, ${next.one(["'z'", 'null'])}, b${next.one(['', ', c'])})`, `iff(${condition(deep - 1)}, ${number(0)}, ${number(0)})`])
   switch (next.below(6)) {
     case 0: return `coalesce(${next.one(['a', 'b'])}, ${next.one(['0', '3', 'c'])})`
     case 1: return `case when ${condition(deep - 1)} then ${number(deep - 1)} ${next.below(2) ? `when ${condition(deep - 1)} then ${number(0)} ` : ''}${next.below(2) ? `else ${number(0)} ` : ''}end`
@@ -84,29 +91,45 @@ function formula(): string {
 /** The map gives 0 for the sum of nothing where SQL has no value. */
 const same = (ours: number | null, theirs: number | null, text: string): boolean => (ours === null || theirs === null ? ours === theirs || (theirs === null && ours === 0 && text.startsWith('sum')) : Math.abs(ours - theirs) < 1e-9 * Math.max(1, Math.abs(theirs)))
 
-test('4,000 formulas give after the translation what the database gives for them', () => {
+function tryAll(count: number, before: () => void = () => undefined): { asked: number; reasons: string[] } {
   const wrong: string[] = []
-  const reasons = new Map<string, number>()
+  const reasons = new Set<string>()
   let asked = 0
-  for (let at = 0; at < 4_000; at++) {
+  for (let at = 0; at < count; at++) {
+    before()
     const text = formula()
     try {
-      const names = { find: (name: readonly string[]) => ({ is: 'column' as const, column: { table: 't', field: name.at(-1)! } }) }
+      const names: Names<Sql> = { find: ([name]) => (made.has(name!) ? { is: 'made', tree: readSql(made.get(name!)!), names } : { is: 'column', column: { table: 't', field: name! } }) }
       const whole = new Formula('t', names, { kindOf: ({ field }) => KINDS[field], isKnown: () => true, canBeMissing: ({ field }) => field !== 'c', learn: () => undefined }, new Notes()).outside(readSql(text), yes(true))
-      const made = withWhere(whole)
-      const said = { formula: write(made.formula), ...(made.where ? { where: write(made.where) } : {}) }
-      const { value: theirs } = database.query(`select ${text} as value from t`).get() as { value: number | null }
+      const { formula: own, where } = withWhere(whole)
+      const said = { formula: write(own), ...(where ? { where: write(where) } : {}) }
+      const { value: theirs } = database.query(`select ${plain(text)} as value from t`).get() as { value: number | null }
       const ours = worthOf(said, rows)
       asked++
-      if (!same(ours, theirs, text)) wrong.push(`${text}\n  ${said.formula}${said.where ? ` where ${said.where}` : ''}\n  gives ${ours} and not ${theirs}`)
+      if (!same(ours, theirs, text)) wrong.push(`${plain(text)}\n  ${said.formula}${said.where ? ` where ${said.where}` : ''}\n  gives ${ours} and not ${theirs}`)
     } catch (error) {
       if (!(error instanceof Untold)) throw error
-      reasons.set(error.why.code, (reasons.get(error.why.code) ?? 0) + 1)
+      reasons.add(error.why.code)
     }
   }
   expect(wrong.slice(0, 5)).toEqual([])
+  return { asked, reasons: [...reasons].sort() }
+}
+
+test('4,000 formulas give after the translation what the database gives for them', () => {
+  const { asked, reasons } = tryAll(4_000)
   // and most of them can be said
   expect(asked).toBeGreaterThan(3_500)
   // `count(distinct case when … then s else …)` has two values to count
-  expect([...reasons.keys()].sort()).toEqual(['changes_values'])
+  expect(reasons).toEqual(['changes_values'])
+})
+
+test('so do 3,000 formulas over fields that have formulas of their own', () => {
+  const { asked, reasons } = tryAll(3_000, () => {
+    made.clear()
+    for (const name of ['m1', 'm2', 'm3']) made.set(name, number(1))
+  })
+  made.clear()
+  expect(asked).toBeGreaterThan(1_500)
+  expect(reasons).toEqual(['changes_values'])
 })

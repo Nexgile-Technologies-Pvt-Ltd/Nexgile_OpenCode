@@ -7,7 +7,7 @@ import type { Columns, Found, Names, Notes } from '../scope.ts'
 import { hasDivision, isSum } from '../formula.ts'
 import { all, any, call, column, columnName, count, isYes, math, minus, not, number, ZERO, type ColumnName } from '../tree.ts'
 import { Untold } from '../why.ts'
-import type { Sql } from './parse.ts'
+import { partsIn, type Sql } from './parse.ts'
 import { asCase, OR_ELSE, Rows, type Engine } from './rows.ts'
 
 /** One value of a row with the rows for which it counts. A value of null is left out, as every function of SQL does. */
@@ -15,9 +15,11 @@ interface Piece {
   value: Sql
   /** Besides its own columns, these have to be filled. */
   when: Expr
+  sign: 1 | -1
 }
 
-const AVERAGE: ReadonlySet<string> = new Set(['avg', 'average', 'mean'])
+const AVERAGE: ReadonlySet<string> = new Set(['avg', 'average', 'mean', 'try_avg'])
+const SUM: ReadonlySet<string> = new Set(['sum', 'try_sum'])
 /** Functions over many rows that no formula of the map has. */
 const OTHER_FUNCTIONS = /^(?:median|percentile|approx|quantile|stddev|std|var|corr|covar|regr|mode|skew|kurtosis|any_value|first|last|hll|max_by|min_by|arg_max|arg_min|bool_|every|bit_)/
 const LISTS = /^(?:array_agg|string_agg|listagg|group_concat|collect_|list$|json_agg|object_agg|top)/
@@ -53,7 +55,9 @@ export class Formula {
         throw new Untold('not_readable', `"${sql.is === 'name' ? sql.parts.map(({ text }) => text).join('.') : 'a field'}" has another value in each row, and nothing says what to make of them`)
       }
       case 'cast': {
-        if (/^(?:decimal|numeric|number|float\d*|double(?: precision)?|real|money)$/.test(sql.type)) return this.outside(sql.of, when)
+        if (/^(?:numeric|float\d*|double(?: precision)?|real|money)$/.test(sql.type) && (this.rows.engine === null || sql.type !== 'numeric')) return this.outside(sql.of, when)
+        // without a size it has all digits in some databases, and none behind the point in others
+        if (/^(?:decimal|numeric|number)$/.test(sql.type)) { this.notes.add('rounded', this.rows.engine === null ? '0 places in some databases' : '0 places'); return this.outside(sql.of, when) }
         const places = /^(?:decimal|numeric|number)\(\d+,(\d+)\)$/.exec(sql.type)?.[1] ?? (/^(?:big|small|tiny)?int|^decimal\(\d+\)$|^numeric\(\d+\)$/.test(sql.type) ? '0' : null)
         if (places === null) throw new Untold('no_number')
         this.notes.add('rounded', `${places} places`)
@@ -100,12 +104,20 @@ export class Formula {
     const { name, args, isDistinct, only } = sql
     const when = only ? all(before, this.condition(only)) : before
     const [first, second, third] = args
-    if (name === 'sum' && args.length === 1 && !isDistinct) return this.sum(first!, when)
-    if (AVERAGE.has(name) && args.length === 1 && !isDistinct) return this.average(first!, when)
-    if (name === 'count') return isDistinct ? this.different(args, when) : args.length === 0 || first!.is === 'star' ? count(when, this.table) : args.length === 1 ? count(all(when, this.there(first!)), this.tableIn(first!)) : this.no(name)
-    if (/^(?:count_if|countif)$/.test(name) && args.length === 1) return count(all(when, this.condition(first!)), this.tableIn(first!))
-    if (name === 'sum_if' || name === 'sumif') return args.length === 2 ? this.sum(first!, all(when, this.condition(second!))) : this.no(name)
-    if ((name === 'min' || name === 'max') && args.length === 1) return this.end(name, first!, when)
+    /** What counts in each row, with the formulas of its fields in it. */
+    const each = () => this.rows.whole(first!)
+    if (SUM.has(name) && args.length === 1 && !isDistinct) return this.sum(each(), when)
+    if (AVERAGE.has(name) && args.length === 1 && !isDistinct) return this.average(each(), when)
+    if (name === 'count') {
+      if (args.length === 0 || (first!.is === 'star' && first!.of === undefined)) return count(when, this.own())
+      if (args.length > 1) return this.no('count over several fields')
+      if (first!.is === 'star') return this.no(`count(${first!.of}.*)`)
+      const one = each()
+      return isDistinct ? this.different(one, when) : count(all(when, this.there(one)), this.tableIn(one))
+    }
+    if (/^(?:count_if|countif)$/.test(name) && args.length === 1) { const one = each(); return count(all(when, this.condition(one)), this.tableIn(one)) }
+    if (name === 'sum_if' || name === 'sumif') return args.length === 2 ? this.sum(each(), all(when, this.condition(second!))) : this.no(name)
+    if ((name === 'min' || name === 'max') && args.length === 1) return this.end(name, each(), when)
     if ((name === 'measure' || name === 'agg') && args.length === 1) return this.outside(first!, when)
     if (name === 'div0' || name === 'div0null') { this.notes.add('zero_instead'); return this.divided(args, when, name) }
     if (name === 'try_divide' || name === 'safe_divide') return this.divided(args, when, name)
@@ -134,77 +146,76 @@ export class Formula {
   }
 
   /** What a value is made of: the branches of a `case`, and the parts of a sum where one of them counts as 0 when it is missing. */
-  private *pieces(sql: Sql, when: Expr, rows: Rows = this.rows): Generator<Piece & { rows: Rows; sign: 1 | -1 }> {
-    if (sql.is === 'name' || sql.is === 'hole') {
-      const found = rows.found(sql)
-      if (found.is === 'made') return yield* this.pieces(found.tree, when, rows.inside(found.names))
-    }
-    if (sql.is === 'minus') { for (const piece of this.pieces(sql.of, when, rows)) yield { ...piece, sign: -piece.sign as 1 | -1 }; return }
-    if (sql.is === 'cast' && asCase(sql.of) && /^(?:decimal|numeric|float\d*|double(?: precision)?|real|(?:big|small|tiny)?int(?:eger)?)$/.test(sql.type)) return yield* this.pieces(sql.of, when, rows)
+  private *pieces(sql: Sql, when: Expr): Generator<Piece> {
+    const { rows } = this
+    if (sql.is === 'minus') { for (const piece of this.pieces(sql.of, when)) yield { ...piece, sign: -piece.sign as 1 | -1 }; return }
+    if (sql.is === 'cast' && asCase(sql.of) && /^(?:decimal|numeric|float\d*|double(?: precision)?|real|(?:big|small|tiny)?int(?:eger)?)$/.test(sql.type)) return yield* this.pieces(sql.of, when)
     const cases = asCase(sql)
     if (cases) {
       const before: Expr[] = []
       for (const { on, then } of cases.when) {
         const is = rows.condition(on)
-        yield* this.pieces(then, all(when, ...before, is), rows)
+        yield* this.pieces(then, all(when, ...before, is))
         before.push(not(is))
       }
-      return yield* this.pieces(cases.otherwise, all(when, ...before), rows)
+      return yield* this.pieces(cases.otherwise, all(when, ...before))
     }
     if (sql.is === 'call' && ((OR_ELSE.has(sql.name) && sql.args.length === 2) || (sql.name === 'zeroifnull' && sql.args.length === 1))) {
       const [value, other = { is: 'number', text: '0' } as Sql] = sql.args as [Sql, Sql?]
-      yield* this.pieces(value, when, rows)
-      return yield* this.pieces(other, all(when, not(this.thereIn(value, rows))), rows)
+      yield* this.pieces(value, when)
+      return yield* this.pieces(other, all(when, not(this.there(value))))
     }
     // amount * case when … end
     if (sql.is === 'math' && (sql.op === '*' || sql.op === '/') && holdsCase(sql.left) !== holdsCase(sql.right) && !(sql.op === '/' && holdsCase(sql.right))) {
       const isLeft = holdsCase(sql.left)
-      for (const piece of this.pieces(isLeft ? sql.left : sql.right, when, rows)) {
-        if (piece.rows !== rows) throw new Untold('changes_values', 'case')
+      for (const piece of this.pieces(isLeft ? sql.left : sql.right, when)) {
         yield { ...piece, value: piece.value.is === 'nothing' ? piece.value : isLeft ? { ...sql, left: piece.value } : { ...sql, right: piece.value } }
       }
       return
     }
     // coalesce(a, 0) + b: a row without b has no value, one without a has
     if (sql.is === 'math' && (sql.op === '+' || sql.op === '-') && (holdsCase(sql.left) || holdsCase(sql.right))) {
-      const [left, right] = [this.thereIn(sql.left, rows), this.thereIn(sql.right, rows)]
-      yield* this.pieces(sql.left, all(when, right), rows)
-      for (const piece of this.pieces(sql.right, all(when, left), rows)) yield { ...piece, sign: (sql.op === '-' ? -piece.sign : piece.sign) as 1 | -1 }
+      const [left, right] = [this.there(sql.left), this.there(sql.right)]
+      yield* this.pieces(sql.left, all(when, right))
+      for (const piece of this.pieces(sql.right, all(when, left))) yield { ...piece, sign: (sql.op === '-' ? -piece.sign : piece.sign) as 1 | -1 }
       return
     }
-    yield { value: sql, when, rows, sign: 1 }
+    yield { value: sql, when, sign: 1 }
   }
 
+  /** The table whose rows are counted when no column says it. */
+  private own(): string { if (this.table === '') throw new Untold('not_readable', 'nothing says whose rows count'); return this.table }
+
   /** The table of the first column in it: `count(orders.id)` counts orders, whoever holds the number. */
-  private tableIn(sql: Sql, rows: Rows = this.rows): string {
-    for (const part of namesIn(sql)) {
-      const found = rows.found(part)
+  private tableIn(sql: Sql): string {
+    for (const part of partsIn(sql)) {
+      if (part.is !== 'name' && part.is !== 'hole') continue
+      const found = this.rows.found(part)
       if (found.is === 'column' || found.is === 'cut') return found.column.table
-      if (found.is === 'made') return this.tableIn(found.tree, rows.inside(found.names))
     }
-    return this.table
+    return this.own()
   }
 
   /** True where a value is there. */
-  private there(sql: Sql): Expr { return this.thereIn(sql, this.rows) }
-  private thereIn(sql: Sql, rows: Rows): Expr {
+  private there(sql: Sql): Expr {
+    const { rows } = this
     if (sql.is === 'nothing') return not(all())
     if (sql.is === 'number' || sql.is === 'text' || sql.is === 'day' || sql.is === 'yes' || sql.is === 'star') return all()
     if (sql.is === 'name' || sql.is === 'hole') {
       const found = rows.found(sql)
-      if (found.is === 'made') return this.thereIn(found.tree, rows.inside(found.names))
+      if (found.is === 'made') return this.there(rows.whole(sql))
       if (found.is === 'number') throw new Untold('own_result')
       return rows.there([found.column])
     }
-    if (sql.is === 'minus' || sql.is === 'cast') return this.thereIn(sql.of, rows)
-    if (sql.is === 'math') return all(this.thereIn(sql.left, rows), this.thereIn(sql.right, rows))
+    if (sql.is === 'minus' || sql.is === 'cast') return this.there(sql.of)
+    if (sql.is === 'math') return all(this.there(sql.left), this.there(sql.right))
     const cases = asCase(sql)
     if (cases) {
       const before: Expr[] = []
-      const ways = cases.when.map(({ on, then }) => { const is = rows.condition(on); const way = all(...before, is, this.thereIn(then, rows)); before.push(not(is)); return way })
-      return any(...ways, all(...before, this.thereIn(cases.otherwise, rows)))
+      const ways = cases.when.map(({ on, then }) => { const is = rows.condition(on); const way = all(...before, is, this.there(then)); before.push(not(is)); return way })
+      return any(...ways, all(...before, this.there(cases.otherwise)))
     }
-    if (sql.is === 'call' && OR_ELSE.has(sql.name)) return any(...sql.args.map((arg) => this.thereIn(arg, rows)))
+    if (sql.is === 'call' && OR_ELSE.has(sql.name)) return any(...sql.args.map((arg) => this.there(arg)))
     if (sql.is === 'call' && sql.name === 'zeroifnull') return all()
     if (sql.is === 'call') { const of: ColumnName[] = []; rows.number(sql, of); return rows.there(of) }
     // a condition: it is missing when nobody knows
@@ -213,11 +224,11 @@ export class Formula {
 
   private sum(sql: Sql, when: Expr): Expr {
     let whole: Expr = ZERO
-    for (const { value, when: own, rows, sign } of this.pieces(sql, when)) {
+    for (const { value, when: own, sign } of this.pieces(sql, when)) {
       if (value.is === 'nothing' || isNought(value) || isYes(own, false)) continue
       if (value.is === 'yes' || isCondition(value)) throw new Untold('no_number')
       const of: ColumnName[] = []
-      const each = rows.number(value, of)
+      const each = this.rows.number(value, of)
       const part = of.length === 0 ? math('*', each, count(own, this.tableIn(sql))) : call('sum', each, ...(isYes(own, true) ? [] : [own]))
       whole = math(sign === 1 ? '+' : '-', whole, part)
     }
@@ -229,7 +240,7 @@ export class Formula {
     const [only] = pieces
     if (pieces.length === 1 && only!.sign === 1) {
       const of: ColumnName[] = []
-      const each = only!.rows.number(only!.value, of)
+      const each = this.rows.number(only!.value, of)
       if (of.length > 0) return call('average', each, ...(isYes(only!.when, true) ? [] : [only!.when]))
     }
     return math('/', this.sum(sql, when), count(all(when, this.there(sql)), this.tableIn(sql)))
@@ -240,15 +251,14 @@ export class Formula {
     const pieces = [...this.pieces(sql, when)].filter(({ value }) => value.is !== 'nothing')
     const [only] = pieces
     if (pieces.length !== 1 || only!.sign !== 1) throw new Untold('changes_values', 'case')
-    return call(name, only!.rows.number(only!.value, []), ...(isYes(only!.when, true) ? [] : [only!.when]))
+    return call(name, this.rows.number(only!.value, []), ...(isYes(only!.when, true) ? [] : [only!.when]))
   }
 
-  private different(args: readonly Sql[], when: Expr): Expr {
-    if (args.length !== 1) throw new Untold('function', 'count(distinct …) over several fields')
-    const pieces = [...this.pieces(args[0]!, when)].filter(({ value }) => value.is !== 'nothing')
+  private different(sql: Sql, when: Expr): Expr {
+    const pieces = [...this.pieces(sql, when)].filter(({ value }) => value.is !== 'nothing')
     const [only] = pieces
     if (pieces.length !== 1 || (only!.value.is !== 'name' && only!.value.is !== 'hole')) throw new Untold('changes_values', 'count(distinct …)')
-    const found = only!.rows.found(only!.value as Extract<Sql, { is: 'name' | 'hole' }>)
+    const found = this.rows.found(only!.value as Extract<Sql, { is: 'name' | 'hole' }>)
     if (found.is !== 'column') throw new Untold('changes_values', 'count(distinct …)')
     return differentIn(found.column, only!.when, this.rows.columns, this.notes)
   }
@@ -256,17 +266,6 @@ export class Formula {
 
 /** `0`, and `0 * c`: a row without a value is none, and every other one gives nothing. */
 const isNought = (sql: Sql): boolean => (sql.is === 'number' ? Number(sql.text) === 0 : sql.is === 'minus' || sql.is === 'cast' ? isNought(sql.of) : sql.is === 'math' && sql.op === '*' && (isNought(sql.left) || isNought(sql.right)))
-
-function* namesIn(sql: Sql): Generator<Extract<Sql, { is: 'name' | 'hole' }>> {
-  if (sql.is === 'name' || sql.is === 'hole') { yield sql; return }
-  for (const value of Object.values(sql)) {
-    for (const part of Array.isArray(value) ? (value as unknown[]) : [value]) {
-      if (typeof part !== 'object' || part === null) continue
-      if ('is' in part) yield* namesIn(part as Sql)
-      else if ('on' in part && 'then' in part) { yield* namesIn(part.on as Sql); yield* namesIn(part.then as Sql) }
-    }
-  }
-}
 
 export function differentIn(name: ColumnName, when: Expr, columns: Columns, notes: Notes): Expr {
   const kind = columns.kindOf(name)

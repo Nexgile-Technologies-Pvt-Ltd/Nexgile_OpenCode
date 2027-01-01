@@ -11,6 +11,7 @@ export const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? val
 /** A text, also of a number or a yes: in YAML, `expr: 1` is a number. */
 export const textOf = (value: unknown): string | undefined => (typeof value === 'string' ? value : typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint' ? String(value) : undefined)
 export const filled = (value: unknown): string | undefined => { const text = textOf(value)?.trim(); return text ? text : undefined }
+export const pair = <Name extends string, Value>(name: Name, value: Value | undefined): { [Key in Name]?: Value } => (value === undefined ? {} : ({ [name]: value } as { [Key in Name]: Value }))
 export const textsOf = (value: unknown): string[] => listOf(value).flatMap((one) => filled(one) ?? [])
 
 /** YAML takes a hundred times longer to read than JSON. */
@@ -21,6 +22,41 @@ export function valueOf({ path, text }: ModelFile): { ok: true; value: unknown }
   const clean = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
   if (/^\s*[[{]/.test(clean)) { try { return { ok: true, value: JSON.parse(clean) as unknown } } catch { /* it may be YAML all the same */ } }
   if (clean.length > MOST_OF_A_FILE) return refuse('too_large', `"${path}" has ${clean.length.toLocaleString('en-US')} characters, and a YAML file has at most ${MOST_OF_A_FILE.toLocaleString('en-US')}.`, { file: path })
+  const first = yamlOf(path, clean)
+  if (first.ok) return first
+  const indented = withIndent(clean)
+  return indented === clean ? first : yamlOf(path, indented)
+}
+
+/**
+ * A text in quotes may go on in the next lines, and these have to stand further to the right than its name. Many programs read a file where they do not,
+ * and Snowflake publishes such ones. The spaces in front of a line are no part of the text.
+ */
+function withIndent(text: string): string {
+  const lines = text.split('\n')
+  let inside: { end: string; before: string } | null = null
+  const ends = (line: string, from: number, end: string): boolean => {
+    for (let at = from; at < line.length; at++) {
+      if (end === '"' && line[at] === '\\') { at++; continue }
+      if (line[at] !== end) continue
+      if (end === "'" && line[at + 1] === end) { at++; continue }
+      return true
+    }
+    return false
+  }
+  return lines.map((line) => {
+    if (inside) {
+      const { end, before } = inside
+      if (ends(line, 0, end)) inside = null
+      return line.trim() === '' || line.startsWith(before) ? line : before + line.trimStart()
+    }
+    const start = /^([ ]*)(?:- +)*[\w$-]{1,200}:[ ]+(["'])/.exec(line)
+    if (start && !ends(line, start[0].length, start[2]!)) inside = { end: start[2]!, before: `${' '.repeat(start[0].search(/[^ -]/))} ` }
+    return line
+  }).join('\n')
+}
+
+function yamlOf(path: string, clean: string): { ok: true; value: unknown } | Extract<ReadModel, { ok: false }> {
   const lines = new LineCounter()
   try {
     const document = parseDocument(clean, { lineCounter: lines, uniqueKeys: false, merge: true, prettyErrors: false, logLevel: 'silent', schema: 'core', version: '1.2' })

@@ -6,12 +6,12 @@
  */
 import type { Expr } from '@nexgile/agent-spec/expr'
 import { hasDivision, isSum } from '../formula.ts'
-import type { Columns, Notes } from '../scope.ts'
+import { Work, type Columns, type Notes } from '../scope.ts'
 import { differentIn } from '../sql/formula.ts'
 import { all, call, changed, column, columnName, columnsOf, count, isYes, math, minus, not, number, same, yes, ZERO } from '../tree.ts'
 import { Untold } from '../why.ts'
 import type { Dax } from './parse.ts'
-import { casesOf, DaxRows, NO_VARIABLES, refuseCall, withVariables, Work, type Model, type Term, type Variables } from './rows.ts'
+import { casesOf, DaxRows, NO_VARIABLES, refuseCall, withVariables, type Model, type Term, type Variables } from './rows.ts'
 
 interface Filter {
   /** The columns on which it stands, by their names in the model: `sales|state`. Null: on a whole table. */

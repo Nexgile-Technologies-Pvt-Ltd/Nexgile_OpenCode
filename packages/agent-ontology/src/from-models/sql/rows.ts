@@ -7,10 +7,10 @@
 import type { ColumnKind } from '../../from-sql/describe.ts'
 import type { CompareOp, Expr } from '@nexgile/agent-spec/expr'
 import { dayIn, firstOf, laterBy, nextOf, unitOf, type Unit } from '../days.ts'
-import { isDayKind, isNumberKind, type Columns, type Found, type Names, type Notes } from '../scope.ts'
+import { isDayKind, isNumberKind, Work, type Columns, type Found, type Names, type Notes } from '../scope.ts'
 import { all, any, call, column, compare, day, either, math, minus, missing, not, number, text, yes, type ColumnName } from '../tree.ts'
 import { Untold } from '../why.ts'
-import type { Sql } from './parse.ts'
+import { partsIn, withNames, type Sql } from './parse.ts'
 
 /** One side of a comparison. */
 type Side =
@@ -40,13 +40,37 @@ const TODAY: ReadonlySet<string> = new Set(['current_date', 'curdate', 'today'])
 const NOW: ReadonlySet<string> = new Set(['current_timestamp', 'now', 'getdate', 'sysdate', 'sysdatetime', 'localtimestamp'])
 const DAY_OF: ReadonlySet<string> = new Set(['date', 'to_date', 'try_to_date', 'dateonly'])
 const SAME_LETTERS: ReadonlySet<string> = new Set(['lower', 'upper', 'lcase', 'ucase', 'initcap'])
+/** Functions over many rows. Inside of another one, they add up by groups first. */
+const OVER_ROWS = /^(?:sum|avg|average|count|min|max|median|stddev|variance|measure|agg)(?:$|_)/
 const IF: ReadonlySet<string> = new Set(['iff', 'if'])
 
-/** `case` of a condition that is written as a function: `iff(a, b, c)`. */
+/** `case` of a condition that is written as a function: `iff(a, b, c)`, `nvl2(a, b, c)` and `decode(a, 1, b, 2, c)`. */
 export function asCase(sql: Sql): Extract<Sql, { is: 'case' }> | null {
   if (sql.is === 'case') return sql
-  return sql.is === 'call' && IF.has(sql.name) && sql.args.length === 3 ? { is: 'case', when: [{ on: sql.args[0]!, then: sql.args[1]! }], otherwise: sql.args[2]! } : null
+  if (sql.is !== 'call' || sql.isDistinct || sql.only) return null
+  const { name, args } = sql
+  if (IF.has(name) && args.length === 3) return { is: 'case', when: [{ on: args[0]!, then: args[1]! }], otherwise: args[2]! }
+  if (name === 'nvl2' && args.length === 3) return { is: 'case', when: [{ on: { is: 'not', of: { is: 'missing', of: args[0]! } }, then: args[1]! }], otherwise: args[2]! }
+  if (name !== 'decode' || args.length < 3) return null
+  const pairs = Array.from({ length: Math.floor((args.length - 1) / 2) }, (_, at) => ({ on: { is: 'same', left: args[0]!, right: args[1 + 2 * at]! } as Sql, then: args[2 + 2 * at]! }))
+  return { is: 'case', when: pairs, otherwise: args.length % 2 === 0 ? args.at(-1)! : { is: 'nothing' } }
 }
+
+/** A condition that is written as a function. */
+function asCondition({ name, args }: Extract<Sql, { is: 'call' }>): Sql | null {
+  const [first, second] = args
+  if (args.length === 1 && (name === 'isnull' || name === 'is_null')) return { is: 'missing', of: first! }
+  if (args.length === 1 && (name === 'isnotnull' || name === 'is_not_null')) return { is: 'not', of: { is: 'missing', of: first! } }
+  if (args.length !== 2) return null
+  if (name === 'equal_null') return { is: 'same', left: first!, right: second! }
+  if (name === 'startswith' || name === 'starts_with') return { is: 'like', of: first!, pattern: second!, how: 'starts' }
+  return name === 'contains' ? { is: 'like', of: first!, pattern: second!, how: 'holds' } : null
+}
+/** `day` and `'day'`. */
+const wordIn = (sql: Sql | undefined): string => (sql?.is === 'text' ? sql.text : sql?.is === 'name' && sql.parts.length === 1 ? sql.parts[0]!.text : '')
+
+/** So many fields that are each made of the next one. */
+const DEEPEST = 20
 
 /** The database whose SQL it is, when the format says so. `datediff(a, b)` counts from `b` to `a` in Databricks, and has a unit in front elsewhere. Both divide whole numbers exactly. */
 export type Engine = 'snowflake' | 'databricks'
@@ -56,24 +80,42 @@ export class Rows {
   readonly columns: Columns
   readonly notes: Notes
   readonly engine: Engine | null
-  private readonly depth: number
+  /** The formulas of the fields in which this stands, from the outside to the inside. */
+  private readonly around: readonly Sql[]
+  private readonly work: Work
 
-  constructor(names: Names<Sql>, columns: Columns, notes: Notes, engine: Engine | null = null, depth = 0) {
-    if (depth > 20) throw new Untold('circle')
+  constructor(names: Names<Sql>, columns: Columns, notes: Notes, engine: Engine | null = null, around: readonly Sql[] = [], work: Work = new Work()) {
+    if (around.length > DEEPEST) throw new Untold('too_large')
     this.names = names
     this.columns = columns
     this.notes = notes
     this.engine = engine
-    this.depth = depth
+    this.around = around
+    this.work = work
   }
 
   /** The same with the names that count inside of a field that is made by a formula. */
-  inside(names: Names<Sql>): Rows { return new Rows(names, this.columns, this.notes, this.engine, this.depth + 1) }
+  inside(names: Names<Sql>, around = this.around): Rows { return new Rows(names, this.columns, this.notes, this.engine, around, this.work) }
+  private into({ tree, names }: { tree: Sql; names: Names<Sql> }): Rows {
+    if (this.around.includes(tree)) throw new Untold('circle')
+    return this.inside(names, [...this.around, tree])
+  }
 
   found(sql: Extract<Sql, { is: 'name' | 'hole' }>): Found<Sql> {
+    if (sql.found) return sql.found
+    this.work.step()
     if (sql.is === 'name') return this.names.find(sql.parts.map(({ text: part }) => part), true)
     if (!this.names.hole) throw new Untold('macro')
     return this.names.hole(sql.at, true)
+  }
+
+  /** The same formula with the formulas of its fields in the place of their names, so that all of it can be taken apart. */
+  whole(sql: Sql): Sql {
+    for (const part of partsIn(sql)) if (part.is === 'call' && OVER_ROWS.test(part.name)) throw new Untold('by_group')
+    return withNames(sql, (name) => {
+      const found = this.found(name)
+      return found.is === 'made' ? this.into(found).whole(found.tree) : { ...name, found }
+    })
   }
 
   /** What a column holds, when nothing is known and a formula uses it so. */
@@ -112,11 +154,11 @@ export class Rows {
         if (list.some(({ is }) => is === 'nothing') && !wanted) return yes(false)
         return this.oneOf(of, list, wanted)
       }
-      case 'like': return this.like(this.side(sql.of), this.side(sql.pattern), wanted)
+      case 'like': return this.like(this.side(sql.of), this.side(sql.pattern), wanted, sql.how)
+      case 'call': { const is = asCondition(sql); return is ? this.condition(is, wanted) : this.truthOf(this.side(sql), wanted) }
       case 'name':
       case 'hole':
       case 'case':
-      case 'call':
       case 'cast': return this.truthOf(this.side(sql), wanted)
       default: throw new Untold('not_readable', 'a value stands where a condition has to be')
     }
@@ -168,8 +210,15 @@ export class Rows {
     return wanted ? any(...parts) : all(...parts)
   }
 
-  private like(of: Side, pattern: Side, wanted: boolean): Expr {
+  private like(of: Side, pattern: Side, wanted: boolean, how?: 'starts' | 'holds'): Expr {
     if (of.is !== 'column' || pattern.is !== 'text') throw new Untold('function', 'like')
+    if (how) {
+      if (pattern.value === '') return wanted ? this.there([of.column]) : yes(false)
+      const is = call(how === 'starts' ? 'starts_with' : 'contains', this.as(of.column, 'text'), this.textValue(pattern.value))
+      return wanted ? is : all(not(is), this.there([of.column]))
+    }
+    // Snowflake takes the backslash for a letter, unless "escape" says something else
+    if (this.engine === 'snowflake' && pattern.value.includes('\\')) throw new Untold('function', 'like with a backslash')
     const parts = /^(%?)((?:\\[%_\\]|[^%_\\])*)(%?)$/.exec(pattern.value)
     if (!parts) throw new Untold('function', 'like with _ or with several %')
     const [, before, inside, after] = parts
@@ -294,7 +343,7 @@ export class Rows {
       case 'hole': {
         const found = this.found(sql)
         if (found.is === 'number') throw new Untold('own_result')
-        if (found.is === 'made') return this.inside(found.names).side(found.tree)
+        if (found.is === 'made') return this.into(found).side(found.tree)
         return found.is === 'cut' ? (found.unit === 'day' ? { is: 'column', column: found.column, byDay: true } : found) : { is: 'column', column: found.column }
       }
       case 'case':
@@ -332,14 +381,16 @@ export class Rows {
 
   private calledSide(sql: Extract<Sql, { is: 'call' }>): Side {
     const { name, args } = sql
+    const is = asCondition(sql)
+    if (is) return { is: 'condition', sql: is, names: this.names }
     if (TODAY.has(name)) return { is: 'today', plus: 0 }
     if (NOW.has(name)) throw new Untold('time_of_day')
     if (DAY_OF.has(name) && args.length === 1) return this.asDay(this.side(args[0]!))
-    if (name === 'date_trunc' && args.length >= 2) {
-      // BigQuery names the column first
+    if ((name === 'date_trunc' || (name === 'trunc' && args[1]?.is === 'text')) && args.length >= 2) {
+      // BigQuery names the column first, and so does trunc(ordered_on, 'mm')
       const [first, second] = args as [Sql, Sql]
-      const isUnitFirst = first.is === 'text'
-      const word = isUnitFirst ? first.text : second.is === 'name' ? second.parts.at(-1)!.text : ''
+      const isUnitFirst = name !== 'trunc' && (first.is === 'text' || this.engine !== null)
+      const word = wordIn(isUnitFirst ? first : second)
       const unit = unitOf(word)
       if (unit === null) throw new Untold('function', `date_trunc ${word}`.trim())
       const of = this.asDay(this.side(isUnitFirst ? second : first))
@@ -347,16 +398,20 @@ export class Rows {
       if (of.is === 'day') return { is: 'day', value: firstOf(unit, of.value) }
       throw new Untold('over_time')
     }
-    if ((name === 'year' && args.length === 1) || ((name === 'extract' || name === 'date_part') && args[0]?.is === 'text' && args[0].text.toLowerCase() === 'year')) {
+    if ((name === 'year' && args.length === 1) || ((name === 'extract' || name === 'date_part') && args.length === 2 && unitOf(wordIn(args[0])) === 'year')) {
       const of = this.asDay(this.side(args.at(-1)!))
       if (of.is !== 'column') throw new Untold('over_time')
       return { is: 'year', column: of.column }
     }
-    if ((name === 'dateadd' || name === 'date_add') && args.length === 3 && args[0]!.is === 'name' && args[0].parts[0]!.text.toLowerCase() === 'day') {
-      const [side, by] = [this.side(args[2]!), this.number(args[1]!, [])]
-      if (by.kind !== 'literal' || !Number.isInteger(Number(by.value))) throw new Untold('function', name)
-      if (side.is === 'today') return { is: 'today', plus: side.plus + Number(by.value) }
-      if (side.is === 'day') return { is: 'day', value: laterBy(side.value, Number(by.value)) }
+    // dateadd(day, -30, current_date), and date_sub(current_date, 30) of Databricks
+    const isShort = args.length === 2 && /^date_?(?:add|sub)$/.test(name)
+    if (isShort || ((name === 'dateadd' || name === 'date_add') && args.length === 3 && unitOf(wordIn(args[0])) === 'day')) {
+      const [side, by] = [this.side(args[isShort ? 0 : 2]!), this.number(args[1]!, [])]
+      const days = by.kind === 'literal' ? Number(by.value) * (name.endsWith('sub') ? -1 : 1) : Number.NaN
+      if (!Number.isInteger(days) || Math.abs(days) > 99_999) throw new Untold('function', name)
+      if (side.is === 'today') return { is: 'today', plus: side.plus + days }
+      if (side.is === 'day') return { is: 'day', value: laterBy(side.value, days) }
+      throw new Untold('function', name)
     }
     if (OR_ELSE.has(name) && args.length === 2) return { is: 'or_else', of: this.side(args[0]!), other: this.side(args[1]!) }
     if (SAME_LETTERS.has(name)) throw new Untold('any_case')
@@ -401,7 +456,7 @@ export class Rows {
       case 'hole': {
         const found = this.found(sql)
         if (found.is === 'number') throw new Untold('own_result')
-        if (found.is === 'made') return this.inside(found.names).number(found.tree, of)
+        if (found.is === 'made') return this.into(found).number(found.tree, of)
         if (found.is === 'cut') throw new Untold('no_number')
         const kind = this.columns.kindOf(found.column)
         if (kind !== undefined && !isNumberKind(kind)) throw new Untold(isDayKind(kind) ? 'no_number' : 'does_not_fit', isDayKind(kind) ? undefined : `"${found.column.field}" is no number in its table`)
@@ -413,13 +468,13 @@ export class Rows {
         const [, type, , after] = /^([a-z0-9 ]+)(?:\((\d+)(?:,(\d+))?\))?$/.exec(sql.type) ?? []
         if (type === undefined || !/^(?:decimal|numeric|number|float\d*|double(?: precision)?|real|money|bignumeric|(?:big|small|tiny)?int(?:eger)?\d*|signed)$/.test(type)) throw new Untold('changes_values', sql.type)
         // decimal(18) has no place behind the point, and so has int: each row is rounded
-        const isWhole = /int|signed/.test(type) || (/^(?:decimal|numeric|number)$/.test(type) && (after === undefined ? sql.type.includes('(') || type !== 'numeric' : after === '0'))
+        const isWhole = /int|signed/.test(type) || (/^(?:decimal|numeric|number)$/.test(type) && (after === undefined ? sql.type.includes('(') || type !== 'numeric' || this.engine !== null : after === '0'))
         if ((isWhole || (after !== undefined && after !== '0')) && !this.isWhole(inside)) {
           if (isWhole || Number(after) < 4) throw new Untold('changes_values', sql.type)
         }
         return inside
       }
-      case 'call': return this.calledNumber(sql, of)
+      case 'call': if (asCase(sql)) throw new Untold('changes_values', 'case'); return this.calledNumber(sql, of)
       case 'case': throw new Untold('changes_values', 'case')
       case 'text':
       case 'day':
@@ -446,9 +501,8 @@ export class Rows {
   private calledNumber(sql: Extract<Sql, { is: 'call' }>, of: ColumnName[]): Expr {
     const { name, args } = sql
     if (/^(?:datediff|date_diff|timestampdiff)$/.test(name)) {
-      const unit = args[0]?.is === 'name' ? args[0].parts.at(-1)!.text : args[0]?.is === 'text' ? args[0].text : null
-      const last = args[2]?.is === 'name' && args[2].parts.length === 1 ? args[2].parts[0]!.text : null
-      const [from, to] = args.length === 3 && unit?.toLowerCase() === 'day' ? [args[1]!, args[2]!] : args.length === 2 && this.engine === 'databricks' ? [args[1]!, args[0]!] : args.length === 3 && last?.toLowerCase() === 'day' ? [args[1]!, args[0]!] : [null, null]
+      const isDay = (arg: Sql | undefined) => unitOf(wordIn(arg)) === 'day'
+      const [from, to] = args.length === 3 && isDay(args[0]) ? [args[1]!, args[2]!] : args.length === 2 && this.engine === 'databricks' ? [args[1]!, args[0]!] : args.length === 3 && isDay(args[2]) ? [args[1]!, args[0]!] : [null, null]
       if (from === null || to === null) throw new Untold('function', name)
       const days = [from, to].map((one) => {
         const side = this.asDay(this.side(one))
@@ -461,7 +515,7 @@ export class Rows {
       return call('days_between', ...days)
     }
     if (name === 'nullif' || name === 'nullifzero' || OR_ELSE.has(name) || name === 'zeroifnull') throw new Untold('changes_values', name)
-    if (/^(?:sum|avg|average|count|min|max|median|stddev|variance|measure|agg)/.test(name)) throw new Untold('not_readable', `"${name}" stands inside of another one`)
+    if (OVER_ROWS.test(name)) throw new Untold('by_group')
     throw new Untold('function', name)
   }
 }

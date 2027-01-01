@@ -2,6 +2,7 @@
  * Reads a formula or a condition that is written in SQL, as the files of several programs hold them. It is a small part of the language, the one that
  * a formula of the map can say, and it refuses everything else with the reason. Nothing is run, and no name is looked up here.
  */
+import type { Found } from '../scope.ts'
 import { Untold } from '../why.ts'
 
 export interface Name {
@@ -16,10 +17,12 @@ export type Sql =
   | { is: 'yes'; value: boolean }
   | { is: 'nothing' }
   | { is: 'day'; text: string }
-  | { is: 'name'; parts: Name[] }
+  /** `found`: what it stands for, when somebody has looked it up already. */
+  | { is: 'name'; parts: Name[]; found?: Found<Sql> }
   /** What another language has put into the text, `{{ Dimension('order__state') }}`, by its place in the list. */
-  | { is: 'hole'; at: number }
-  | { is: 'star' }
+  | { is: 'hole'; at: number; found?: Found<Sql> }
+  /** `of`: `orders.*`. Counted, it leaves out the rows in which any column is empty in some databases. */
+  | { is: 'star'; of?: string }
   | { is: 'call'; name: string; args: Sql[]; isDistinct?: true; only?: Sql }
   | { is: 'math'; op: '+' | '-' | '*' | '/'; left: Sql; right: Sql }
   | { is: 'minus'; of: Sql }
@@ -33,7 +36,8 @@ export type Sql =
   | { is: 'truth'; of: Sql; value: boolean }
   /** `is not distinct from`: two values that are the same, or that are both missing. */
   | { is: 'same'; left: Sql; right: Sql }
-  | { is: 'like'; of: Sql; pattern: Sql }
+  /** `how`: a function that looks for the text as it is, without `%`. */
+  | { is: 'like'; of: Sql; pattern: Sql; how?: 'starts' | 'holds' }
   | { is: 'case'; when: { on: Sql; then: Sql }[]; otherwise: Sql }
   | { is: 'cast'; of: Sql; type: string }
 
@@ -46,7 +50,7 @@ export interface SqlOptions {
   backslash?: boolean
 }
 
-const SPACE = /(?:\s+|--[^\n]*(?:\n|$)|\/\*[^]*?\*\/)+/y
+const SPACE = /(?:\s+|--[^\n]*(?:\n|$))+/y
 const NUMBER = /(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?/iy
 const NAME = /[\p{L}_][\p{L}\p{N}_$]*/uy
 const SIGN = /<=>|::|<>|!=|<=|>=|\|\||[-+*/%<>=(),.[\]:;{}?@&|^~!#]/y
@@ -81,6 +85,8 @@ function tokensOf(text: string, { doubleQuotes = 'name', backslash = false }: Sq
   while (at < text.length) {
     if (take(SPACE)) continue
     const from = at
+    // one that never ends is looked for once, and not again at each of the signs inside of it
+    if (text.startsWith('/*', at)) { const end = text.indexOf('*/', at + 2); if (end < 0) throw new Untold('not_readable', `a comment begins at character ${at + 1} and does not end`); at = end + 2; continue }
     const sign = text[at]!
     const hole = take(HOLES)
     if (hole) { tokens.push({ is: 'hole', hole: Number(hole[1]), at: from }); continue }
@@ -314,7 +320,7 @@ class Reader {
     const parts: Name[] = []
     for (;;) {
       const { next } = this
-      if (next.is === 'sign' && next.text === '*' && parts.length > 0) { this.at++; return { is: 'star' } }
+      if (next.is === 'sign' && next.text === '*' && parts.length > 0) { this.at++; return { is: 'star', of: parts.map(({ text }) => text).join('.') } }
       if (next.is !== 'name') this.unexpected()
       const { text, isQuoted } = next as Extract<Token, { is: 'name' }>
       parts.push(isQuoted ? { text, isQuoted } : { text })
@@ -352,6 +358,8 @@ class Reader {
       this.needSign(')')
     }
     if (this.isWord('over')) throw new Untold('over_rows')
+    // sum(a) fixed dimensions (b)
+    if (this.isWord('fixed', 'include', 'exclude')) throw new Untold('by_group')
     return { is: 'call', name, args, ...(isDistinct ? { isDistinct } : {}), ...(only ? { only } : {}) }
   }
 }
@@ -361,4 +369,29 @@ export function readSql(text: string, options: SqlOptions = {}): Sql {
   if (text.length > MOST_CHARACTERS) throw new Untold('too_large')
   if (text.trim() === '') throw new Untold('not_readable', 'it is empty')
   return new Reader(tokensOf(text, options)).whole()
+}
+
+type AnyName = Extract<Sql, { is: 'name' | 'hole' }>
+/** The same formula with something else in the place of each name. */
+export function withNames(sql: Sql, change: (name: AnyName) => Sql): Sql {
+  if (sql.is === 'name' || sql.is === 'hole') return change(sql)
+  const other = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(other)
+    if (typeof value !== 'object' || value === null) return value
+    return 'is' in value ? withNames(value as Sql, change) : Object.fromEntries(Object.entries(value).map(([key, one]) => [key, other(one)]))
+  }
+  return Object.fromEntries(Object.entries(sql).map(([key, value]) => [key, other(value)])) as unknown as Sql
+}
+
+/** The formula itself and everything that stands in it, from the left to the right. */
+export function* partsIn(sql: Sql): Generator<Sql> {
+  yield sql
+  for (const [key, value] of Object.entries(sql)) {
+    if (key === 'found') continue
+    for (const part of Array.isArray(value) ? (value as unknown[]) : [value]) {
+      if (typeof part !== 'object' || part === null) continue
+      if ('is' in part) yield* partsIn(part as Sql)
+      else if ('on' in part && 'then' in part) { yield* partsIn(part.on as Sql); yield* partsIn(part.then as Sql) }
+    }
+  }
 }

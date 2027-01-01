@@ -27,6 +27,7 @@ export const REASONS = {
   changed_table: { text: 'Its table is changed by steps before it is counted: {name}', instead: 'view' },
   made_table: { text: 'Its table is made by a formula or a query, and no source has it', instead: 'view' },
   query_inside: { text: 'Has a query of its own inside', instead: 'ask' },
+  by_group: { text: 'Adds up by groups first, such as per customer', instead: 'ask' },
   over_rows: { text: 'Looks at the rows before or after, such as a rank or a running total', instead: 'ask' },
   no_number: { text: 'Gives a text or a day, not a number', instead: 'ask' },
   own_result: { text: 'Decides by its own result what it shows', instead: 'write' },
@@ -52,7 +53,7 @@ export const REASONS = {
   link_to_itself: { text: 'Both ends are the same column of one table', instead: 'nothing' },
   link_not_used: { text: 'This link is switched off in the model', instead: 'write' },
   question: { text: 'A question with its query. Ask it here, and keep the answer that is right', instead: 'ask' },
-  rights: { text: 'Who sees which rows is decided here, and not by a file', instead: 'nothing' },
+  rights: { text: 'Who sees what is decided here, and not by a file', instead: 'nothing' },
   orders: { text: 'Instructions for another program are not taken over', instead: 'nothing' },
   display: { text: 'How something is shown, sorted or folded', instead: 'nothing' },
   speed: { text: 'How the other program makes it fast', instead: 'nothing' },
@@ -64,6 +65,9 @@ export const REASONS = {
   date_table: { text: 'A calendar of the other program. The map knows days, months and years by itself', instead: 'nothing' },
   calculation_group: { text: 'Changes other numbers when somebody chooses it, such as "last year"', instead: 'write' },
   settings: { text: 'Settings of the other program', instead: 'nothing' },
+  about_all: { text: 'Says something about the whole model, and the map has no place for it', instead: 'nothing' },
+  sample_values: { text: 'Single values of the source are not kept here', instead: 'nothing' },
+  no_part: { text: 'Holds no part of the model', instead: 'nothing' },
   unknown: { text: 'This part of the format is not known here: {name}', instead: 'nothing' },
 } as const satisfies Record<string, Reason>
 export type WhyCode = keyof typeof REASONS
@@ -95,6 +99,7 @@ export const NOTES = {
   day_unknown: 'Nobody knows here whether {name} holds a day or a time. With a time, the last day may count differently.',
   empty_is: 'The model shows {name} where there are no rows. Here it shows that there is nothing.',
   empty_is_zero: 'The model shows 0 where there are no rows. Here it shows that there is nothing.',
+  hidden: 'The model hides this number from people. It may be only a step of another one.',
   same_name: 'This file has another number with the same name: {name}.',
 } as const
 export type NoteCode = keyof typeof NOTES
