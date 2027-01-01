@@ -1,4 +1,4 @@
-# 331 tries to get around the walls of the company map
+# 332 tries to get around the walls of the company map
 
 Each line is something that somebody tried against a part of the [company map](company-map.md), what happened, and the test that tries it again with each change of the code. The list belongs to
 PRV-3 ([#2478](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2478)) of the plan
@@ -390,3 +390,4 @@ PRV-3 ([#2478](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/
 | 329 | O4 | Words in an entry, and a value in a row, that close the marks of data and give orders behind them | They stay inside the marks | [map-propose](../../apps/platform-api/src/mcp/company-map/__tests__/map-propose.integration.ts) "in a row they stay a value: the mark of the end is escaped, and the note stands after them" |
 | 330 | D4 | The right of the tool is taken back while its question runs | It stops, and the number does not come | [map-questions](../../apps/platform-api/src/mcp/company-map/__tests__/map-questions.integration.ts) "the right taken back while it runs: it stops, and the number does not come" |
 | 331 | S8 | A page of an answer that was made up, of another question, and one after the systems changed | Refused: nobody puts two halves of different answers together | [map-tools](../../apps/platform-api/src/mcp/company-map/__tests__/map-tools.integration.ts) "a page that was made up, one of another question, and one after the systems changed are refused" |
+| 332 | S1 | Somebody's private file in Knowledge names a number of the map, and others look who uses it | There is no other place for them, also not as a number: the database keeps the file from everybody but its person | [uses](../../apps/platform-api/src/company-map/versions/__tests__/uses.integration.ts) "a file of somebody's private area is for them alone: for everybody else there is no other place, also not as a number" |

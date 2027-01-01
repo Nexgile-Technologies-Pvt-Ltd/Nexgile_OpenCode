@@ -5,6 +5,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { CompanyMapKey, CompanyMapUses } from '@nexgile/platform-client'
 import { insertToken } from '../../../modules/api-tokens/store.ts'
+import { privateAreaKey } from '../../../specs/private-areas/keys.ts'
 import { from } from '../../__tests__/company-world.ts'
 import { endUse, reportUse, type UsingPart } from '../uses.ts'
 import { usedVersions } from '../store.ts'
@@ -158,6 +159,21 @@ describe('places that somebody may not see', () => {
     await m.inA(async (tx) => { for (const [part, id] of Object.entries(mine)) await endUse(tx, part as UsingPart, id) })
     expect(await m.uses('number/turnover', m.viewer)).toMatchObject({ hasOthers: false, others: null })
     await m.inA((tx) => endUse(tx, 'answer', open))
+  })
+
+  test('a file of somebody\'s private area is for them alone: for everybody else there is no other place, also not as a number', async () => {
+    const beside = await m.place('document', 'Handbook')
+    const [id, area] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    const sql = m.w.t.admin
+    const [file] = await sql`select org_id, project_id from knowledge_files where id = ${beside}`
+    await sql`
+      insert into spec_projects (id, org_id, key, name, visibility, created_by, created_at, updated_at, kind, private_of, private_to)
+      values (${area}, ${file!.org_id as string}, ${privateAreaKey()}, 'Mine', 'private', ${m.owner.userId}, now(), now(), 'private', ${file!.project_id as string}, ${m.owner.userId})`
+    await sql`insert into knowledge_files (id, org_id, project_id, name, kind, status, created_by) values (${id}, ${file!.org_id as string}, ${area}, 'My notes', 'note', 'ready', ${m.owner.userId})`
+    await report('document', id, ['number/turnover'])
+    for (const who of [m.editor, m.viewer]) expect(await m.uses('number/turnover', who)).toMatchObject({ uses: [], hasOthers: false })
+    expect(named(await m.uses('number/turnover')).map(({ title }) => title)).toEqual(['My notes'])
+    await m.inA((tx) => endUse(tx, 'document', id))
   })
 
   test('an answer is not named for somebody who may not ask databases, also where the word that it uses is for everybody', async () => {

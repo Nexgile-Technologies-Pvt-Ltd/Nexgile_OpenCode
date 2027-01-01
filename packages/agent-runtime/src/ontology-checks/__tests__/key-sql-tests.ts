@@ -127,7 +127,9 @@ export function keySqlTests(engine: keyof typeof TYPES, start: () => Promise<Mea
         const ours = texts.map((_, row) => makeNew?.([moved![1][row]]) ?? make([own[1][row]]))
         // those that somebody typed with odd signs are the ones that could be lost
         const known = [...new Set(ours.filter((key) => key !== null))].sort((a, b) => Number(/^[ -~]*$/.test(a)) - Number(/^[ -~]*$/.test(b)))
-        for (const keys of [[known[0]!], [known.at(-1)!], [known[random.below(known.length)]!], known.slice(0, 6), Array.from({ length: 8 }, () => known[random.below(known.length)]!)]) {
+        // and those that somebody typed on a keyboard, and that do not stand there as the key has them
+        const typed = ours.flatMap((key, row) => { const text = (key !== null && makeNew?.([moved![1][row]]) === key ? moved![1] : own[1])[row]; return key !== null && typeof text === 'string' && /^[ -~]*$/.test(text) && !text.includes(key) ? [key] : [] })
+        for (const keys of [...[...new Set(typed)].filter((key) => key.length > 2).slice(0, 4).map((key) => [key]), [known[0]!], [known.at(-1)!], [known[random.below(known.length)]!], known.slice(0, 6), Array.from({ length: 8 }, () => known[random.below(known.length)]!)]) {
           const values: string[] = []
           const put = (value: string) => QUESTION_SQL[engine].place(values.push(value))
           const near = keyIsNear(engine, [at(own)], rule, keys, put, moved && at(moved))
