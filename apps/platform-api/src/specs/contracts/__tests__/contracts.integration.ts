@@ -475,6 +475,36 @@ describe('replacing the text', () => {
     expect(await textOf(made.id)).toBe(`openapi: 3.1.0\n# ${both.findIndex((r) => r.status === 200)}\n`)
   })
 
+  test('what somebody else typed a moment ago, before it has a revision, is not replaced; what the person typed themselves is', async () => {
+    const { specId } = await x.aSpec('Just typed')
+    const first = 'openapi: 3.1.0\n'
+    const next = 'openapi: 3.1.1\n'
+    const typed = `${first}# a line\n`
+    const justTyped = async (who: Person, name: string) => {
+      const made = await added(specId, { name, text: first })
+      // what is typed has the time of the database, which the clock of these tests is ahead of
+      await x.w.t.admin`update spec_documents set created_at = now() where id = ${made.id}`
+      const [stood] = (await x.w.t.admin`select markdown, markdown_sha256 as sha from spec_documents where id = ${made.id}`) as Array<{ markdown: string; sha: string }>
+      await applyServerChange(x.A, made.id, { kind: 'import', actorUserId: who.userId }, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, typed, kind, 'import'))
+      await x.until(async () => (await textOf(made.id)) === typed)
+      // as it stands for two seconds after somebody typed: the letters are stored, and the document's row knows nothing of them
+      await x.w.t.admin`update spec_documents set revision = 1, markdown = ${stood!.markdown}, markdown_sha256 = ${stood!.sha} where id = ${made.id}`
+      return made.id
+    }
+    const theirs = await justTyped(x.editor, 'theirs.yaml')
+    const refused = await x.call(x.owner, 'PUT', `/contracts/${theirs}/text`, { text: next, revision: 1 })
+    expect({ answer: code(refused), details: refused.body.error.details }).toEqual({ answer: '409 stale_revision', details: { revision: 2 } })
+    expect(((await x.call(x.owner, 'GET', `/documents/${theirs}/versions`)).body.items as Array<{ name: string | null }>).map((v) => v.name)).not.toContain('Before replace')
+    // whoever looked again replaces it
+    expect((await x.call(x.owner, 'PUT', `/contracts/${theirs}/text`, { text: next, revision: 2 })).status).toBe(200)
+    expect(await textOf(theirs)).toBe(next)
+
+    const own = await justTyped(x.owner, 'own.yaml')
+    const done = await x.call(x.owner, 'PUT', `/contracts/${own}/text`, { text: next, revision: 1 })
+    expect({ status: done.status, error: done.status === 200 ? null : done.body }).toEqual({ status: 200, error: null })
+    expect(await textOf(own)).toBe(next)
+  })
+
   test('an edit of the live document is a new revision, byte for byte', async () => {
     const { specId } = await x.aSpec('Live')
     const text = `${ordersApi().replace(/\n/g, '\r\n')}# end`

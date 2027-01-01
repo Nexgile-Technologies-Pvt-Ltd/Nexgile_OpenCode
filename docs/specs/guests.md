@@ -147,6 +147,9 @@ spec's rules let them; and it is their turn.
 - **The Design phase** is approved together with the spec's API contracts, so a guest approves it only while they can read
   every one of them. Give them the spec, not the design alone.
 
+What a guest approves is the text that was there when they opened the dialog, also when they look something up in another window and come
+back. When somebody changed it since, the dialog says so, and nothing is approved until the guest presses again.
+
 An approval needs a name, as a comment does: a guest without one is asked for it first. The approval keeps the name and
 the mail domain it was given with, and it reads "Mara Klein (guest, client.example)" wherever a member sees who approved, was asked or sent
 back: in the approvals of a spec, in a release and its comparison, and in the text of a pull request. It stays, and it
