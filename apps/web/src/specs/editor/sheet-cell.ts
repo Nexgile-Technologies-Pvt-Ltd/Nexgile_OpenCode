@@ -16,10 +16,14 @@ const GROUPED = { ',': /^-?[1-9]\d{0,2}(?:,\d{3})+(?:\.(\d+))?$/, '.': /^-?[1-9]
 /** `45%`, `12 €` and a day as `2027-01-31` are read the same way everywhere, and a sum needs them: as before, the spreadsheet decides. */
 const SAME_EVERYWHERE = /^(?:\d{1,15}\s?[%$€£¥]|[$€£¥]\s?\d{1,15}|[12]\d{3}-[01]\d-[0-3]\d)$/
 
+/** A text, in the words of LibreOffice. */
+const TEXT = '1033;0;@'
+
 interface Number {
   value: string
   decimals: number
-  isGrouped: boolean
+  /** The sign between its thousands. */
+  groups: ',' | '.' | null
 }
 
 /**
@@ -33,10 +37,10 @@ function numberOf(words: string, groups: string): Number | null {
     if (!grouped || digits > 15) continue
     const isSure = grouped[1] !== undefined || words.split(sign).length > 2
     if (!isSure && sign !== groups) return null
-    return { value: words.replaceAll(sign, '').replace(',', '.'), decimals: grouped[1]?.length ?? 0, isGrouped: true }
+    return { value: words.replaceAll(sign, '').replace(',', '.'), decimals: grouped[1]?.length ?? 0, groups: sign }
   }
   const plain = PLAIN.exec(words)
-  return plain ? { value: words, decimals: plain[1]?.length ?? 0, isGrouped: false } : null
+  return plain ? { value: words, decimals: plain[1]?.length ?? 0, groups: null } : null
 }
 
 /** What a cell with these words gets: attributes, and the part of its style, whose single quotes stay as they are in the page. Nothing for an empty one. */
@@ -44,10 +48,10 @@ export function sheetCell(words: string, groups: string): { attributes: Record<s
   const text = words.trim()
   if (text === '' || SAME_EVERYWHERE.test(text)) return { attributes: {}, style: '' }
   const number = numberOf(text, groups)
-  if (!number) return { attributes: { 'x:str': '', sdnum: '1033;0;@' }, style: ";mso-number-format:'\\@'" }
-  const format = `${number.isGrouped ? '#,##' : ''}0${number.decimals > 0 ? `.${'0'.repeat(number.decimals)}` : ''}`
-  // LibreOffice writes a number of `sdval` anew, also in a letter: there 1.234,50 became 1,234.50. It reads digits in groups by itself
-  const own: Record<string, string> = number.isGrouped ? {} : { sdval: number.value, sdnum: `1033;0;${format}` }
+  if (!number) return { attributes: { 'x:str': '', sdnum: TEXT }, style: ";mso-number-format:'\\@'" }
+  const format = `${number.groups ? '#,##' : ''}0${number.decimals > 0 ? `.${'0'.repeat(number.decimals)}` : ''}`
+  // LibreOffice writes a number anew in the English way, also in a letter: what is written in the other way stays a text there
+  const own: Record<string, string> = number.groups === '.' ? { sdnum: TEXT } : { sdval: number.value, sdnum: `1033;0;${format}` }
   return { attributes: { 'x:num': number.value, ...own }, style: `;mso-number-format:'${format.replace(/[.,#]/g, '\\$&')}'` }
 }
 

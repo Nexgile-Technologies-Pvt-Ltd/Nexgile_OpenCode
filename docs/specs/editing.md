@@ -334,7 +334,8 @@ suggestions that wait is copied as it stands ([suggestions.md](suggestions.md)).
 
 **In a spreadsheet** each cell of a copied table says whether it is a text or a number, so `00123` keeps its zeros, `1-2` does not become a day,
 a long number keeps its last digits, and what begins with `=` is shown and never worked out. `4.50` and `1,234.50` are numbers and look
-the same. `1,200` is one where your language writes a thousand so, and a text elsewhere.
+the same. `1,200` is one where your language writes a thousand so, and a text elsewhere. `1.234,50` is a number in Excel and a text in
+LibreOffice.
 
 **In a field** (a comment, the parts of a work item, a bug, a test case, the brief of a theme, a template, a question to the agent) you
 write Markdown, and what you paste is written as Markdown too: a link keeps its address, a list, a table and a block of code stay one, and

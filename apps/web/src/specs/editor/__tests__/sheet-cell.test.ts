@@ -11,8 +11,12 @@ const said = (words: string, groups = ','): string => {
   }
   if (!('x:num' in attributes)) return 'as before'
   const format = /^;mso-number-format:'(.*)'$/.exec(style)![1]!.replaceAll('\\', '')
-  // LibreOffice would write digits in groups in its own way, also in a letter
-  expect(`${attributes.sdval} ${attributes.sdnum}`).toBe(format.includes('#') ? 'undefined undefined' : `${attributes['x:num']} 1033;0;${format}`)
+  // LibreOffice writes a number anew in the English way, also in a letter: what is written in the other way is a text there
+  if (attributes.sdval === undefined) {
+    expect(attributes.sdnum).toBe('1033;0;@')
+    return `${attributes['x:num']} ${format}, only in Excel`
+  }
+  expect([attributes.sdval, attributes.sdnum]).toEqual([attributes['x:num']!, `1033;0;${format}`])
   return `${attributes['x:num']} ${format}`
 }
 
@@ -35,10 +39,10 @@ describe('what a copied cell says to a spreadsheet', () => {
 
   test('digits in groups: both ways of writing where only one is meant, else that of the reader', () => {
     for (const groups of [',', '.', '\u202f']) {
-      expect([said('1,234.50', groups), said('1.234,50', groups), said('1,234,567', groups), said('-1.234.567', groups)]).toEqual(['1234.50 #,##0.00', '1234.50 #,##0.00', '1234567 #,##0', '-1234567 #,##0'])
+      expect([said('1,234.50', groups), said('1.234,50', groups), said('1,234,567', groups), said('-1.234.567', groups)]).toEqual(['1234.50 #,##0.00', '1234.50 #,##0.00, only in Excel', '1234567 #,##0', '-1234567 #,##0, only in Excel'])
     }
     expect(sheetCell('1,234.50', ',').style).toBe(";mso-number-format:'\\#\\,\\#\\#0\\.00'")
-    expect([',', '.', '\u202f'].map((groups) => [said('1,200', groups), said('1.200', groups)])).toEqual([['1200 #,##0', 'text'], ['text', '1200 #,##0'], ['text', 'text']])
+    expect([',', '.', '\u202f'].map((groups) => [said('1,200', groups), said('1.200', groups)])).toEqual([['1200 #,##0', 'text'], ['text', '1200 #,##0, only in Excel'], ['text', 'text']])
     expect(said('1,234,567,890,123,456')).toBe('text')
   })
 
