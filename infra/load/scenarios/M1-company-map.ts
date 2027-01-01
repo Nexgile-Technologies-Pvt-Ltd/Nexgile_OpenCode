@@ -4,7 +4,7 @@
  *
  * It starts all of it by itself (infra/load/company-map) and needs Docker on Linux. No model of a vendor is asked. It writes the page of the walk beside its result.
  * `COMPANY_MAP_TROUBLES`: which troubles, such as `away;slow,database` (`none`; all without it). `COMPANY_MAP_BREAKS`: how many single questions are broken (300 without it).
- * `COMPANY_MAP_OTHER_VERSION`: the folder of another checkout, for two versions beside each other (docs in README.md).
+ * `COMPANY_MAP_OTHER_VERSION`: the folder of another checkout, for two versions beside each other. `COMPANY_MAP_SEED`: a whole number, for a company with other names and amounts (docs in README.md).
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -25,11 +25,11 @@ export function troublesOf(said: string | undefined): ReadonlyArray<readonly Tro
     return id as TroubleId
   }))
 }
-export function breaksOf(said: string | undefined): number {
-  if (said === undefined || said === '') return BREAKS
-  if (!/^\d{1,5}$/.test(said)) throw new Error(`COMPANY_MAP_BREAKS says ${said}. It is a whole number, such as 300`)
+const wholeNumber = (name: string, said: string): number => {
+  if (!/^\d{1,5}$/.test(said)) throw new Error(`${name} says ${said}. It is a whole number, such as 300`)
   return Number(said)
 }
+export const breaksOf = (said: string | undefined): number => (said === undefined || said === '' ? BREAKS : wholeNumber('COMPANY_MAP_BREAKS', said))
 
 export const M1: Scenario = {
   id: 'M1',
@@ -38,7 +38,8 @@ export const M1: Scenario = {
   defaultDurationSeconds: { local: 300, staging: 1_800 },
   plan: (scale) => { const { people, schedules, drafts, programs } = sizeAt(scale); return { people, schedules, drafts, programs } },
   run: async ({ scale, durationMs, log }) => {
-    const run = await walk({ size: sizeAt(scale), quietMs: durationMs, troubles: troublesOf(process.env.COMPANY_MAP_TROUBLES), breaks: breaksOf(process.env.COMPANY_MAP_BREAKS), log })
+    const seed = process.env.COMPANY_MAP_SEED
+    const run = await walk({ size: { ...sizeAt(scale), ...(seed && { seed: wholeNumber('COMPANY_MAP_SEED', seed) }) }, quietMs: durationMs, troubles: troublesOf(process.env.COMPANY_MAP_TROUBLES), breaks: breaksOf(process.env.COMPANY_MAP_BREAKS), log })
     const at = new Date()
     const folder = join(LOAD_DIR, 'results', 'local')
     mkdirSync(folder, { recursive: true })

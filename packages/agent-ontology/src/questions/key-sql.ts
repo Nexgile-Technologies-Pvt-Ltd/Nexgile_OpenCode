@@ -118,14 +118,18 @@ const usual = ({ text, number, length = 'length', trim = 'trim', withNothing = f
 /** A number with a fixed point whose system writes all zeros behind it. */
 const withoutZeros = (name: string, whole: string, written: string): string => `case when ${name} = floor(${name}) then ${whole} else rtrim(${written}, '0') end`
 
-const postgresql: KeyDialect = {
-  ...usual({
+const inPostgresql = usual({
   text: (name, { kind }) => `(${kind === 'date' ? `to_char(${name}, 'YYYY-MM-DD')` : `${name}::text`}) collate "C"`,
   // "NaN" and "Infinity" are numbers there
   number: (name, { kind, type }) => `(${kind === 'integer' ? `${name}::text` : isFloat(type) ? wholeOnly(name, `${name}::bigint::text`) : type === 'money' ? withoutZeros(`${name}::numeric`, `trunc(${name}::numeric)::text`, `${name}::numeric::text`)
     : `case when ${name} = trunc(${name}) then substring(trunc(${name})::text from '^-?[0-9]+$') else rtrim(${name}::text, '0') end`}) collate "C"`,
   trim: 'btrim', digits: "'', 'g'",
-  }),
+})
+const postgresql: KeyDialect = {
+  ...inPostgresql,
+  // `translate` goes through its first list for each letter, and a list with odd signs is made anew for each row: seven seconds for a million keys. Nearly each key is made of the signs of a
+  // keyboard, and for them there is nothing to do: one second. In this order of letters `upper` changes the letters of the keyboard and no other
+  read: (one, capitals, put) => inPostgresql.trim(`case when ${one} ~ '^[ -~]*$' then ${capitals ? `upper(${one})` : one} else ${inPostgresql.read(one, capitals, put)} end`),
   noZeros: (one) => `regexp_replace(${one}, '^0+(?=.)', '')`,
 }
 

@@ -17,6 +17,7 @@ import { insertToken } from '../../../apps/platform-api/src/modules/api-tokens/s
 import { acceptLegalDocuments } from '../../../apps/platform-api/test/helpers/sign-in.ts'
 import { addMember, BASE, type Person } from '../../../apps/platform-api/test/helpers/two-orgs.ts'
 import { scriptedAgent } from '../../../scripts/company-map/agent.ts'
+import { DATA_LIMITS } from '@nexgile/platform-client'
 import { type MeasuredWorld, openMeasuredWorld, readOneSource, readOverTheMap } from '../../../scripts/company-map/world.ts'
 import { Container, freePort, hasDocker, IMAGES } from '../agents/container.ts'
 import { until } from '../agents/installation.ts'
@@ -36,6 +37,8 @@ export interface Size {
   programs: number
   /** The made-up company with 1,200,000 orders, or with 60,000. */
   company: 'full' | 'small'
+  /** Another company, with other names and amounts than the one in the repository. */
+  seed?: number
 }
 export const FULL: Size = { people: 50, schedules: 200, drafts: 5, programs: 10, company: 'full' }
 export function sizeAt(scale: number): Size {
@@ -114,7 +117,7 @@ export async function mapWorld({ size, log }: { size: Size; log: (line: string) 
 
     let doors!: Doors<SystemName>
     const made = await openMeasuredWorld({
-      way: 'map', model: null, size: size.company, say: log, sourcesUrl, at: Date.now(),
+      way: 'map', model: null, size: size.company, ...(size.seed !== undefined && { seed: size.seed }), say: log, sourcesUrl, at: Date.now(),
       before: async (places) => { doors = await Doors.before(places); ends.push(() => doors.close()); return doors.at },
     })
     ends.push(() => made.close())
@@ -144,6 +147,8 @@ export async function mapWorld({ size, log }: { size: Size; log: (line: string) 
     }
     for (const system of SYSTEMS) {
       const now = await x.get(connections[system])
+      // as whoever looks after a company with so many orders sets them: lists of 60,000 customers go from one system to the other, and somebody here asks in an hour what others ask in a month
+      await x.change(connections[system], { limits: { ...now.limits, rows: DATA_LIMITS.rowsMax, bytes: 1e12, personDayBytes: DATA_LIMITS.bytesMax } })
       if (now.audience !== 'people') continue
       const open = new Set(now.people.map(({ id }) => id))
       const kinds = new Set(people.filter(({ person }) => open.has(person.userId)).map(({ sees }) => sees))

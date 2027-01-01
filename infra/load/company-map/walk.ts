@@ -118,6 +118,7 @@ export async function walk({ size, quietMs, troubles = ORDER, breaks = 0, questi
     const load = new Load(world, log)
     const learned = await load.learn(questions)
     log(`${learned.questions} answers are known, and ${learned.left.length} are left out`)
+    for (const one of learned.left) log(`  ${one.slice(0, 300)}`)
     await load.orders()
     load.start()
     const watch = new Watch(world).start()

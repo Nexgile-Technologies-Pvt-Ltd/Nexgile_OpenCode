@@ -80,6 +80,7 @@ export class Load {
       const should = expected(right.get(who.sees)!, question)
       if (!should) return
       const came = await this.asks.page(who.person, question.question)
+      if (came.ms > 15_000) this.log(`${question.id} takes ${Math.round(came.ms / 1_000)} s for ${who.sees}`)
       const out = came.end === 'answer' ? { result: 'card', card: { ...(JSON.parse(came.is!) as object), check: { state: 'none' } } } : came.end === 'closed' ? { result: 'none', card: null } : { error: came.said ?? came.end }
       const { verdict } = await resultOf({ id: question.id, person: who.mail, kind: kindOf(question) }, out as never, should, { ofTraps: async () => new Map(), ofAll: [] })
       const key = keyOf({ by: 'page', sees: who.sees, what: question.id })

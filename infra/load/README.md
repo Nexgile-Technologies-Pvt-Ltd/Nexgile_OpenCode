@@ -361,7 +361,7 @@ result shows it as "not checked locally".
   processes without their program. At the end it searches the database, the logs, `/tmp` and core files for values that stand only in the systems, and restores a dump of the
   database into a new one (`company-map/restore.ts`).
   `bun infra/load/run.ts --scenario M1 --env local --scale 1 --duration 30m`. `COMPANY_MAP_TROUBLES='away;slow,database'` picks troubles (`none`: only the quiet time),
-  `COMPANY_MAP_BREAKS=300` says how many single questions are broken, and `COMPANY_MAP_OTHER_VERSION` names the folder of another checkout: the trouble `update` then puts programs of that
+  `COMPANY_MAP_BREAKS=300` says how many single questions are broken, `COMPANY_MAP_SEED=7` makes a company with other names and amounts, and `COMPANY_MAP_OTHER_VERSION` names the folder of another checkout: the trouble `update` then puts programs of that
   version beside the ones of this one. A small walk is part of the platform's integration tests (`company-map/walk.integration.ts`).
   What a machine carries: [sizing](../../docs/agents/sizing.md#the-company-map).
 - **The machine of a customer's own Runtime** for the same questions: `infra/load/company-map/runtime.ts` starts the real Runtime with the five systems of the made-up company, and people who ask its
