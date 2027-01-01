@@ -5,6 +5,7 @@
 import { asSeen } from '@nexgile/agent-spec/signs'
 import { installAnswerInSight } from '@nexgile/ui/answer-in-sight'
 import { installCutPasteNotice } from '@nexgile/ui/cut-paste'
+import { installFocusWhileTyping } from '@nexgile/ui/focus-soon'
 import { installFrameFocus } from '@nexgile/ui/frame-focus'
 import { installInputMethodKeys } from '@nexgile/ui/input-method'
 import { watchMovedUnder } from '@nexgile/ui/moved-under'
@@ -26,6 +27,8 @@ export function lookAfterHabits(address: Address, cut: (characters: number, max:
   // The browser translates the page for whoever reads neither English nor German
   installTranslatedPage()
   installFrameFocus()
+  // Somebody presses "Save" and types on in the next field: when the answer comes, the page does not take the keyboard to what came of it
+  installFocusWhileTyping()
   // Why something was not done stands below its form, which can be below the window
   installAnswerInSight()
   watchSecondClick()

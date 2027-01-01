@@ -262,8 +262,10 @@ describe('what the Runtime answered last', () => {
     await new Promise((done) => setTimeout(done, 2))
     answers.changed()
     // what was asked before the change says nothing of it
+    expect(answers.isCatchingUp()).toBe(false)
     await answers.whatHolds(60_000)
     void answers.ask('me.get', undefined)
+    expect(answers.isCatchingUp()).toBe(true)
     // and nobody looks at this one
     void answers.ask('inbox.count', { params: { area: 'finance' } })
     const went: string[] = []
@@ -273,7 +275,11 @@ describe('what the Runtime answered last', () => {
     expect(went).toEqual([])
     open[1]!.answer('now')
     await knows
-    expect(answers.get(key).data).toBe('now')
+    expect([answers.get(key).data, answers.isCatchingUp()]).toEqual(['now', false])
+    // a test of another system says nothing of a change either
+    void answers.ask('me.get', undefined, 60_000)
+    expect(answers.isCatchingUp()).toBe(false)
+    open[3]!.answer('now')
     // on a slow line nobody waits for ever
     void answers.ask('me.get', undefined)
     await answers.whatHolds(5)

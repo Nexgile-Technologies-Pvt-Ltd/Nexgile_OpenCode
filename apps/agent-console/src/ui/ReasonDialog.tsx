@@ -11,7 +11,7 @@ import { Button, type Look } from './Button.tsx'
 import { FIELD } from './field.ts'
 import { beginAt, letKeysScroll, openDialog } from './open-dialog.ts'
 
-/** On a slow line nobody waits longer than that for what the page shows behind a dialog that has done its work. */
+/** On a slow line nobody waits longer than that for what the page shows behind a dialog that has done its work, or for the next dialog. */
 const KNOWS_MS = 3_000
 
 /** `error` is null when no answer came: nobody knows whether it was done, until the page has heard what holds (`isHeard`). `since`: when that was. */
@@ -80,6 +80,7 @@ export interface ReasonDialogProps {
 }
 
 export function ReasonDialog({ label, named, of, look, offBecause = null, confirmLook = look, isAsked = false, mayOpen, onOpen, onClose, ...rest }: ReasonDialogProps) {
+  const { answers } = useConsole()
   /** Which one is open, counted from 1. 0: none. */
   const [opened, setOpened] = useState(isAsked ? 1 : 0)
   /** A dialog is gone from the screen before the browser tells the page so. Whoever presses the button in between, such as with Escape and Enter at once, gets the next one. */
@@ -93,20 +94,40 @@ export function ReasonDialog({ label, named, of, look, offBecause = null, confir
     onOpen?.()
     setOpened(number)
   }
+  /** Where the focus was when somebody pressed the button too early, until the page knows what holds. Whoever has gone on to another place by then gets no dialog. */
+  const pressedAt = useRef<Element | null>(null)
+  const [early, setEarly] = useState<'waits' | 'over' | null>(null)
+  const openLater = (): void => {
+    pressedAt.current = document.activeElement
+    setEarly('waits')
+    void answers.whatHolds(KNOWS_MS).then(() => setEarly('over'))
+  }
   const close = (): void => {
     onClose?.()
-    if (!isNext.current) return setOpened(0)
+    const hasNext = isNext.current
     isNext.current = false
-    show(opened + 1)
+    if (hasNext && !answers.isCatchingUp()) return show(opened + 1)
+    setOpened(0)
+    if (hasNext) openLater()
   }
   const open = (): void => {
     if (mayOpen?.() === false) return
     if (opened === 0) show(1)
     else isNext.current = true
   }
+  const press = (): void => {
+    if (early !== null) return
+    if (opened === 0 && answers.isCatchingUp()) openLater()
+    else open()
+  }
+  useEffect(() => {
+    if (early !== 'over') return
+    setEarly(null)
+    if (offBecause === null && document.activeElement === pressedAt.current) open()
+  }, [early])
   return (
     <>
-      <Button id={id} look={look} aria-label={named} aria-describedby={of} aria-haspopup="dialog" onClick={offBecause === null ? open : undefined} {...(offBecause !== null && { 'aria-disabled': true, 'aria-describedby': offBecause, className: 'cursor-default opacity-50' })}>
+      <Button id={id} look={look} aria-label={named} aria-describedby={of} aria-haspopup="dialog" onClick={offBecause === null ? press : undefined} {...(early !== null && { 'aria-busy': true, className: 'cursor-progress' })} {...(offBecause !== null && { 'aria-disabled': true, 'aria-describedby': offBecause, className: 'cursor-default opacity-50' })}>
         {label}
       </Button>
       {opened > 0 && <Asking key={opened} look={confirmLook} close={close} {...rest} />}
