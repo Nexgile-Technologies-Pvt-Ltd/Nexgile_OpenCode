@@ -99,3 +99,49 @@ a6e7256b9d0cb8909ee14a17002dd549714f8e11:packages/shared/src/git/__tests__/ssh-s
 a6e7256b9d0cb8909ee14a17002dd549714f8e11:packages/shared/src/git/__tests__/ssh-signature.test.ts:private-key:80
 09799688bce455b65faa019c2ccfd9359e0d3a5e:packages/shared/src/threads/__tests__/check-logs.test.ts:private-key:89
 0c6c6a525f2749752513aef85224f7348976018f:scripts/connection-prove/__tests__/report.test.ts:generic-api-key:12
+# 26 December to 1 January (plans #2293, #2112 and #2215), by a scan of the last eight days of main in a clone that has them
+# all: a clone that is cut off names other commits. Each line was looked at. Made-up keys, tokens, passwords and key files of
+# tests and of the copies of other services, ids that are no secret, the names of folders, services and types, the key and
+# the token that RFC 7515 and the provider's own guide print, and the public half of the key of the release check.
+0d7441f7e1a4bfd2752966987f1b722dcc6bd42b:apps/agent-console/e2e/problems.e2e.ts:generic-api-key:123
+b55cb88db5a1207c1072c792b6ae203642b050e3:apps/agent-console/src/outside/__tests__/link.test.ts:generic-api-key:5
+9f84474a0956cdd110ddb8c2e35359791fe58430:apps/agent-runtime/src/__tests__/area-settings.integration.ts:generic-api-key:356
+9f84474a0956cdd110ddb8c2e35359791fe58430:apps/agent-runtime/src/__tests__/area-settings.integration.ts:generic-api-key:367
+3c0c6d9f208ae5c2fe0fde796ed48125d1570cc6:apps/agent-runtime/src/__tests__/card-values.test.ts:generic-api-key:71
+25227086febb1ec9c40bc32df30fadfe1de4fee5:apps/agent-runtime/src/__tests__/connection-scenarios.integration.ts:generic-api-key:188
+976b1aab1c42593731a271af1aa4a8418087f457:apps/agent-runtime/src/__tests__/keys.integration.ts:generic-api-key:105
+976b1aab1c42593731a271af1aa4a8418087f457:apps/agent-runtime/src/__tests__/keys.integration.ts:generic-api-key:109
+85d523ecc2b854b58ef435f3ea199a4595050446:apps/agent-runtime/src/hosted/check-release.ts:generic-api-key:4
+6e0c372d54249a60d2fdfa8e27621a632df76483:apps/platform-api/src/feedback/alarms/__tests__/alarms.integration.ts:generic-api-key:380
+c03607e323d583b3e20b6a9a12e86fc54d38d66b:apps/platform-api/src/knowledge/tree/__tests__/exporting.integration.ts:generic-api-key:287
+c03607e323d583b3e20b6a9a12e86fc54d38d66b:apps/platform-api/src/knowledge/tree/__tests__/exporting.integration.ts:generic-api-key:389
+c8137de24f032e59d8d200521863feebf5da621a:apps/platform-api/src/specs/agent-chat/__tests__/with-text.integration.ts:generic-api-key:51
+ba1d3b7795c1682d6f80d67eb2a160865dc825d3:apps/platform-api/src/specs/design-map/__tests__/small-shop.ts:stripe-access-token:11
+ba1d3b7795c1682d6f80d67eb2a160865dc825d3:apps/platform-api/src/specs/design-map/__tests__/small-shop.ts:stripe-access-token:36
+ec3742045ca1a17cb5943c379ff9369e020e0eee:apps/platform-api/src/specs/meetings/__tests__/meetings.integration.ts:github-pat:709
+ec3742045ca1a17cb5943c379ff9369e020e0eee:apps/platform-api/src/specs/meetings/__tests__/meetings.integration.ts:github-pat:713
+d61ca38d299cf88cb831dc983050b2008dbbad47:apps/platform-api/src/specs/rule-verdicts/__tests__/code.test.ts:aws-access-token:12
+d61ca38d299cf88cb831dc983050b2008dbbad47:apps/platform-api/src/specs/rule-verdicts/__tests__/code.test.ts:aws-access-token:50
+96450745c98677020ffa702c8a1f11b518f17f1a:apps/platform-api/src/studio/content-rules/__tests__/tries.integration.ts:generic-api-key:247
+0e68d34af7e0c170c0440d65120e40c8220ce427:apps/platform-api/src/studio/decision-tables/__tests__/library.integration.ts:generic-api-key:106
+dd40f5e4416ff9d983aa772890dbef7379bc0535:apps/web/src/studio/ontology/service/__tests__/made-up.ts:curl-auth-header:18
+62c77de545026126b66ef6b31b1377576d64f46b:infra/dev/fake-apps.ts:linkedin-client-id:117
+5ca96c8eb461199472e4eb143b71ebb01feca08b:infra/dev/fake-apps/zendesk.ts:generic-api-key:19
+4917b4e877d730406821dde6ca06aada64bd66a0:infra/dev/fake-web/portal.ts:generic-api-key:11
+f0172a2b959abd932261e50fb5829b6670187dc9:infra/studio-scenarios/scenarios/git.ts:generic-api-key:114
+45d6e260b853df4c784686f166f988e06b9d3d9d:infra/studio-scenarios/scenarios/store.ts:generic-api-key:225
+af935874b97ba674d5047766457a4be3ffd875a3:infra/studio-scenarios/scenarios/texts.ts:generic-api-key:121
+eca9f037e16965736e73d2505189dcc0c32434fd:infra/tofu/modules/previews/aws/tests/aws.tftest.hcl:generic-api-key:22
+8c92f1cec8c7baa69eb3a6a001a8844aa603f714:packages/agent-connectors/src/run/__tests__/shopify.test.ts:generic-api-key:10
+1c2559708cf1b76122566f2b0441bcf766bcba91:packages/agent-ontology/src/from-openapi/__tests__/curl.test.ts:generic-api-key:148
+202765b48496cb003449f8e2f138d073fce1803b:packages/agent-ontology/src/from-openapi/__tests__/wsdl.test.ts:generic-api-key:320
+d8e78247fdc6ddfa9235d496b2afb8e6834c1047:packages/agent-runtime/src/area-settings/__tests__/area-settings.integration.ts:generic-api-key:219
+b0f1ceee57e938cdc5bd4f571f6b016f07b8f3fd:packages/agent-runtime/src/connectors/app/__tests__/gateway.integration.ts:generic-api-key:192
+4803e5fe77177373414e436fd7b3e55e27512431:packages/agent-runtime/src/connectors/document-systems/sign-in.ts:generic-api-key:9
+5ddac979a52c4b4777ca9b5fc7f0b48336ce5a6f:packages/agent-runtime/src/connectors/http/sign-ins/__tests__/rfc-7515.ts:jwt:3
+ed5e22b12129220b93c2ffb461d3f1177ab446c2:packages/agent-runtime/src/content-checks/__tests__/settled.test.ts:private-key:59
+ce50d968bf52657d9fd6241cd345abf3ee568466:packages/agent-runtime/src/event-addresses/__tests__/forms.test.ts:generic-api-key:61
+f9a987a0ebb6185ac1d4ad54c6e854fa9aa72dde:packages/agent-runtime/src/knowledge-bases/__tests__/own-index-files.integration.ts:generic-api-key:109
+fb877477cf512d95711d3509dc6962cca8bf1485:packages/agent-runtime/src/knowledge-bases/__tests__/own-index-texts.integration.ts:generic-api-key:90
+b40e96c95831537fb96e9043710b8e8bae341c9f:packages/agent-runtime/src/ledger/__tests__/window.test.ts:generic-api-key:20
+38bb11937483437d22cf5de9529dd4caeb960475:scripts/connection-prove/__tests__/report.test.ts:generic-api-key:12

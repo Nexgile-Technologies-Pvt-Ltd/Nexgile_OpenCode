@@ -22,7 +22,6 @@ import { idOfName, type MapForNumbers, nameOfId, namesInText } from '@nexgile/ag
 import type { BusinessObject, MapThing } from '@nexgile/agent-spec/schema'
 import type { OrgTx } from '@nexgile/db'
 import { type CompanyMapDraftNumber, MAP_DRAFT_LIMITS as L, MAP_DRAFT_UNKNOWN } from '@nexgile/platform-client'
-import { WRITING } from '../../../data-connections/statement/systems.ts'
 import { type CompanyFind, mapSeenBy, putFinds } from '../../drafts.ts'
 import { lockMap } from '../../store.ts'
 import type { DraftWork } from '../run.ts'
@@ -30,7 +29,7 @@ import * as store from '../store.ts'
 import { draftedMap, type NewNumber } from './map.ts'
 import { answersOf, questionsOf, readProcedures, readQuery, readViews, type SourceOfNumbers } from './places.ts'
 import type { SaidByModel, SaidNumbers } from './said.ts'
-import { askNumberOf, askPlace, isTheSame, percentMore, shorter, type Told } from './tries.ts'
+import { askNumberOf, askPlace, howManyIn, isTheSame, percentMore, shorter, type Told } from './tries.ts'
 
 /** Asked so often, a number is one that people need. */
 const OFTEN = 3
@@ -456,11 +455,8 @@ export class DraftNumbers {
       for (const { name } of table.columns.filter((column) => column.kind === 'text' && isCurrency(column.name))) {
         const key = `${connection} ${placeOf(table)} ${name}`
         if (!(key in this.kept.currencies)) {
-          const { quoted } = WRITING[counts.system]
           try {
-            // the names are those of the customer's own table as its database gave them, each quoted as that database does. No value is in the text
-            // nosemgrep: sql-built-from-strings
-            const [row] = await counts.query(`select count(distinct ${quoted(name)}) as ${quoted('n')} from ${[table.schema, table.name].filter(Boolean).map(quoted).join('.')}`)
+            const [row] = await counts.query(howManyIn(counts, [table.schema, table.name].filter(Boolean), name))
             this.kept.currencies[key] = Number(row?.n ?? 0)
           } catch (error) { if (!(error instanceof SqlFailed)) throw error; this.kept.currencies[key] = null }
         }

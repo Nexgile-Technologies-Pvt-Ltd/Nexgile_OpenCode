@@ -54,6 +54,12 @@ export async function askPlace({ counts }: Pick<SourceOfNumbers, 'counts'>, numb
   return told
 }
 
+/** How many different values a column has, as `n`. The names are those that the source itself told, each quoted as its system does. */
+export function howManyIn({ system }: SourceOfNumbers['counts'], table: readonly string[], column: string): string {
+  const { quoted } = WRITING[system]
+  return `select count(distinct ${quoted(column)}) as ${quoted('n')} from ${table.map(quoted).join('.')}`
+}
+
 function overView({ system }: SourceOfNumbers['counts'], numbers: readonly PlaceNumber[]): string {
   const { quoted } = WRITING[system]
   const [first] = numbers
