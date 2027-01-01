@@ -638,7 +638,8 @@ test('from 320 to 1440 pixels and with zoom, light and dark, with very long name
   // by keyboard: each line once, and the links in it after it
   await page.setViewportSize({ width: 1280, height: 800 })
   await openShown(page, team, url, read(page, 6))
-  await page.locator('[data-agents-more][aria-expanded="true"]').click()
+  // in Firefox the same address once more is a visit of its own, and the list begins short
+  if (await page.locator('[data-agents-more]').getAttribute('aria-expanded') === 'true') await page.locator('[data-agents-more]').click()
   await expect(lines(page)).toHaveCount(5)
   await lines(page).first().locator('[data-work-open]').focus()
   const order: string[] = []
