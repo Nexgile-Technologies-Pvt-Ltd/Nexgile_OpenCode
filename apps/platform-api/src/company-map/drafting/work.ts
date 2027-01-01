@@ -30,7 +30,10 @@ const BROKEN_AGAIN_MS = 30_000
 /** When a source is asked again that was away, in minutes, and after that every hour. */
 const PAUSES_MIN = [1, 2, 5, 10, 20, 30, 60] as const
 const MOST_PAUSES = 14
+/** One that has given all that it gives in one day is asked again when the next one begins, at midnight UTC, and every hour until then: somebody may raise its limit. */
 const DAY_PAUSE_MS = 3_600_000
+const DAY_MS = 86_400_000
+export const afterDayPause = (now: number): Date => new Date(Math.min(now + DAY_PAUSE_MS, (Math.floor(now / DAY_MS) + 1) * DAY_MS))
 const MOST_DAY_PAUSES = 30
 export const RUNS_KEPT_MS = 90 * 86_400_000
 const OUTAGE_MS = 60_000
@@ -87,7 +90,7 @@ async function stops(env: DraftEnv, tx: OrgTx, run: store.DraftRun, error: unkno
   if (isOfDay || (isAway(error) && awayOf)) {
     const source = (error instanceof NoDraft ? error.source : null) ?? awayOf!.source
     if (run.pauses >= (isOfDay ? MOST_DAY_PAUSES : MOST_PAUSES)) return fails(isOfDay ? 'day' : 'source')
-    await store.waits(tx, run.id, later(isOfDay ? DAY_PAUSE_MS : PAUSES_MIN[Math.min(run.pauses, PAUSES_MIN.length - 1)]! * 60_000), { why: isOfDay ? 'day' : 'source', source })
+    await store.waits(tx, run.id, isOfDay ? afterDayPause(at.getTime()) : later(PAUSES_MIN[Math.min(run.pauses, PAUSES_MIN.length - 1)]! * 60_000), { why: isOfDay ? 'day' : 'source', source })
     return 'waiting'
   }
   if (error instanceof NoDraft) return fails(error.why)

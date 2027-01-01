@@ -99,7 +99,7 @@ An approved entry rests on a sentence, and the sentence can change. Once a minut
 
 | It says | What it means, and what you can do |
 | --- | --- |
-| The most that it may cost is reached | The agent ended, and programs wrote the rest. Start again with more, and it goes on with what is left |
+| The next question to the model could have cost more than its limit leaves | The agent ended before it, and programs wrote the rest. The page says **ended early**, and not that it is finished. Start again with more, and it goes on with what is left |
 | A budget for AI is used up | The organisation or you have no money left for AI. An Admin changes that under **Settings**, **AI**, **Budgets** |
 | The agent asked the model as often as it may | Programs wrote the rest. Start again, and it goes on with what is left |
 | The model gave no answer that could be read | It was away, or said nothing that could be read, several times in a row. Programs wrote the rest |
@@ -107,7 +107,7 @@ An approved entry rests on a sentence, and the sentence can change. Once a minut
 | The model is not connected any more | It was taken away after the start. Programs wrote the rest, and documents stay unread |
 | Somebody may not do this any more, so it ended | A right or a source was taken away from the person in whose name it worked |
 | A source gives no answer. The agent tries again by itself | The source is away, or lets nobody in. It tries again after a minute, then less often, for about eight hours. After that it ends and says so: look at the source, and start again |
-| A source has answered as much as it may in one day | It goes on by itself when there is room again, and ends after 30 hours without |
+| A source has answered as much as it may in one day | It goes on when the next day begins, at midnight UTC, or within an hour after somebody has raised the limit under **Settings**, **Databases**. It ends after 30 tries without room |
 | The map has no room for more entries | The limit of entries is reached. Take out what nobody needs, and start again |
 | The map or the databases were switched off | It ended with the switch. What it wrote stays |
 | It ended again and again in the middle, or something went wrong here | This is a mistake of ours. What was written stays. Start again, and tell us |

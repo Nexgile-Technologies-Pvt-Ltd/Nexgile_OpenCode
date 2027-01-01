@@ -5,15 +5,17 @@ import type { TFunction } from 'i18next'
 import { activeLanguage, formatDateTime, formatList, formatNumber, numberFormat } from '../../../format'
 import { choicesOf, choiceWords } from './number-words'
 
-export type RunState = Pick<CompanyMapDraftRunSummary, 'state' | 'pause' | 'seconds'>
+export type RunState = Pick<CompanyMapDraftRunSummary, 'state' | 'pause' | 'seconds'> & { why?: CompanyMapDraftRunSummary['why'] }
 export const isActive = ({ state }: Pick<CompanyMapDraftRunSummary, 'state'>): boolean => state === 'waiting' || state === 'asking'
 const counted = (t: TFunction, what: string, count: number): string => t(`companyMap.agent.count.${what}`, { count, number: formatNumber(count) })
 type Subject = Pick<CompanyMapDraftRunSummary, 'sources' | 'paperCount'>
 /** What it works with: "CRM, ERP and 3 documents". */
 export const subjectWords = (t: TFunction, { sources, paperCount }: Subject): string => formatList([...sources.map(({ name }) => written(name)), ...(paperCount > 0 ? [counted(t, 'papers', paperCount)] : [])])
+/** Whether it ended before it came to any of its documents. */
+export const readNone = (run: Pick<CompanyMapDraftRun, 'state' | 'papers'>): boolean => !isActive(run) && run.papers.length > 0 && run.papers.every(({ state }) => state !== 'read')
 /** "The agent drafts: CRM and ERP". Without a source it only reads documents. */
-export const titleWords = (t: TFunction, run: Subject & Pick<CompanyMapDraftRunSummary, 'state'>): string =>
-  t(`companyMap.agent.title.${run.sources.length === 0 ? (isActive(run) ? 'reads' : 'hasRead') : isActive(run) ? 'works' : 'over'}`, { sources: subjectWords(t, run) })
+export const titleWords = (t: TFunction, run: Subject & Pick<CompanyMapDraftRunSummary, 'state'> & { papers?: CompanyMapDraftRun['papers'] }): string =>
+  t(`companyMap.agent.title.${run.sources.length === 0 ? (isActive(run) ? 'reads' : run.papers && readNone({ ...run, papers: run.papers }) ? 'notRead' : 'hasRead') : isActive(run) ? 'works' : 'over'}`, { sources: subjectWords(t, run) })
 
 /** "40 sec", "6 min", "2 hr 5 min". */
 export function timeWords(seconds: number): string {
@@ -25,16 +27,22 @@ export function timeWords(seconds: number): string {
 
 export type Tone = 'busy' | 'warn' | 'good' | 'quiet' | 'bad'
 /** How it is, in a few words. */
-export function stateWords(t: TFunction, { state, pause, seconds }: RunState): { text: string; tone: Tone } {
+export function stateWords(t: TFunction, { state, pause, seconds, why = null }: RunState): { text: string; tone: Tone } {
   const time = timeWords(seconds)
   if (pause !== null) return { text: t('companyMap.agent.state.paused'), tone: 'warn' }
+  // programs wrote what the agent did not come to: it is over, and not everything was done
+  if (state === 'done' && why !== null) return { text: t('companyMap.agent.state.failed', { time }), tone: 'warn' }
   const tone = { waiting: 'busy', asking: 'warn', done: 'good', failed: 'bad', stopped: 'quiet' } as const
   return { text: t(`companyMap.agent.state.${state}`, { time }), tone: tone[state] }
 }
 
+const DAY_MS = 86_400_000
+/** When the new day of a source begins that has given all that it gives in one: at midnight UTC, and the draft looks again by then. */
+const newDay = (next: string): Date => new Date(Math.ceil(Date.parse(next) / DAY_MS) * DAY_MS)
+
 /** Why it waits, or ended before everything was done. Null: there is nothing to say. */
 export function whyWords(t: TFunction, run: Pick<CompanyMapDraftRunSummary, 'state' | 'why' | 'pause' | 'person' | 'sources'>): string | null {
-  if (run.pause !== null) return t(`companyMap.agent.pause.${run.pause.why}`, { source: written(run.sources.find(({ key }) => key === run.pause!.source)?.name ?? run.pause.source), time: formatDateTime(run.pause.next) })
+  if (run.pause !== null) return t(`companyMap.agent.pause.${run.pause.why}`, { source: written(run.sources.find(({ key }) => key === run.pause!.source)?.name ?? run.pause.source), time: formatDateTime(run.pause.why === 'day' ? newDay(run.pause.next).toISOString() : run.pause.next) })
   if (run.why !== null) return t(`companyMap.agent.why.${run.why}`, { name: run.person?.name ?? t('companyMap.agent.somebody') })
   return run.state === 'stopped' ? t('companyMap.agent.why.stopped') : null
 }
@@ -53,12 +61,13 @@ export function costWords(t: TFunction, { model, usd, mostUsd }: Pick<CompanyMap
 type Do = CompanyMapDraftStep['do']
 export interface StepLine { do: Do; is: 'done' | 'now' | 'later'; text: string }
 const ORDER: readonly Do[] = ['papers', 'read', 'found', 'tried', 'named', 'numbers', 'rest']
-type Steps = Pick<CompanyMapDraftRun, 'steps' | 'state' | 'model' | 'sources' | 'paperCount' | 'person'>
+type Steps = Pick<CompanyMapDraftRun, 'steps' | 'state' | 'why' | 'model' | 'sources' | 'paperCount' | 'person'>
 /** What a draft of this kind does: one without documents reads none, and one without a source has nothing to look for. */
 const stepsOf = ({ sources, paperCount, model }: Steps): Do[] => ORDER.filter((what) => (what === 'papers' ? paperCount > 0 : what === 'rest' ? true : sources.length > 0 && (what !== 'named' || model !== null)))
 /** Every step that it takes, also those that are still to come. After its end only what it did. */
 export function stepLines(t: TFunction, run: Steps): StepLine[] {
-  const there = new Map(run.steps.map((step) => [step.do, step]))
+  // one that ended early read no document, or looked for nothing that stays open: that is no step that it did
+  const there = new Map(run.steps.filter((step) => run.why === null || !((step.do === 'papers' && step.papers === 0) || (step.do === 'rest' && step.points === 0))).map((step) => [step.do, step]))
   const own = stepsOf(run)
   return ORDER.filter((what) => there.has(what) || (isActive(run) && own.includes(what))).map((what) => {
     const step = there.get(what)
