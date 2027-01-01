@@ -52,7 +52,7 @@ export function NumberFields({ content, disabled, onChange, asked, fields, table
       </div>
       <div className="flex min-w-0 flex-col gap-2" data-change-group="formula">
         {isOwn ? (
-          <Labelled label={t('studio.form.label.formula')} hint={t('studio.map.questions.form.formulaHint')}>{(ids) => <input {...ids} type="text" dir="ltr" spellCheck={false} value={textOf(formula)} disabled={disabled} onChange={({ target }) => { setAsText(true); set('formula', target.value) }} className={`${INPUT} font-mono text-label-sm`} data-number-formula-text="" />}</Labelled>
+          <Labelled label={t('studio.form.label.formula')} hint={t(content.thing === undefined ? 'studio.map.questions.form.formulaHint' : 'studio.map.questions.form.formulaOfThing')}>{(ids) => <input {...ids} type="text" dir="ltr" spellCheck={false} value={textOf(formula)} disabled={disabled} onChange={({ target }) => { setAsText(true); set('formula', target.value) }} className={`${INPUT} font-mono text-label-sm`} data-number-formula-text="" />}</Labelled>
         ) : (
           <fieldset className="grid min-w-0 gap-4 sm:grid-cols-2">
             <legend className="sr-only">{t('studio.form.label.formula')}</legend>
