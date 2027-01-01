@@ -249,7 +249,8 @@ with the first thing and `more`, the number of the others.
 ### How an email is sent
 
 `notify()` only queues: an `email_outbox` row per address, in the event's transaction. The worker's `email.send` job
-(every 5 seconds) sends them. Each run claims due rows (`for update skip locked`, with a 60-second lease) and for each:
+(every 5 seconds) sends them. Each run claims ten due rows at a time (`for update skip locked`, with a lease of five
+minutes) and for each, after it has made sure that no other run has taken the row since:
 
 1. **Checks it again.** The address is not on the suppression list. For a person: they are still a member of the
    organisation, the address is still their verified primary address, email is still on for the type (their
@@ -261,11 +262,14 @@ with the first thing and `more`, the number of the others.
 2. **Applies the limits** (below).
 3. **Takes a digest** for a batched row: every pending batched row of the same person and organisation joins it.
 4. **Renders** the email now (so it shows the organisation's current name and detail setting), and hands it to the
-   provider with a 10-second limit and the outbox id as the idempotency key.
+   provider with the outbox id as the idempotency key. A send may take four minutes: a mail server looks for viruses
+   and spam before it says yes, and whoever goes away before that has to send the email again, and the person has it
+   twice. The job has a quarter of the worker's places at most, so a slow mail server holds up no other job.
 5. **Records the result.** Sent: `sent`, the provider's message id, and the data cleared. `EmailPermanentError`:
    `failed` (a `bounced` one also suppresses the address). Anything else (`EmailTransientError`, a timeout, a
    database error): back to `pending` after PLT-02's backoff, `min(2^attempts × 10 s, 1 h)` (or the provider's own
-   wait), and `failed` after 8 attempts.
+   wait), and `failed` after 32 attempts, which is about a day: a mail server that is away for the night loses no
+   email.
 
 A worker that dies after the provider accepted a message leaves the row `sending`; when its lease ends another run
 claims it and sends it again with the same idempotency key, so the provider (or, for SMTP, the `Message-ID`
@@ -295,6 +299,12 @@ translates with `tHtml`, which escapes every value (`& < > " '`), the text part 
   project's chat (the workspace page when the payload has no project), `workspace.failed` the workspace page,
   `member.joined` `/o/<slug>/settings/members`, a digest `/inbox`, and the invitation PLT-04's `acceptUrl`.
 - No remote image, no tracking pixel, no rewritten link.
+- The layout is made for the mail programs that read little of a style: the classic Outlook on Windows draws with Word,
+  which knows neither a greatest width nor room around a link. So the text stands in a table of 560 points for it, and
+  the button is the cell of a table (`inMailWidth` and `mailButton` in `packages/agent-spec/src/mails/form.ts`; the
+  emails of the Runtime and the designs of Studio use the same two). Every other program gets a width that fits a
+  telephone. Before the heading stands the first sentence, hidden: lists of emails show it beside the subject.
+- `Auto-Submitted` and `X-Auto-Response-Suppress` say that a program wrote the email, so nobody's holiday reply comes back.
 - A name or a title leads nowhere. A mail program makes a link of everything that looks like an address, so an
   organisation called "Claim at shop.example" could send strangers there with an invitation. `asRead` in `layout.ts`
   puts a sign without a width (U+200C) in front of each dot of such an address, and leaves out signs that nobody
@@ -370,7 +380,10 @@ interface EmailProvider {
 - Throw `EmailPermanentError(kind)` when the provider refuses the message for good (`invalid_address`, `rejected`,
   `bounced`), `EmailTransientError(message, retryAfterSeconds?)` when it may work later; never put the address or
   the content in the message.
-- Honour `signal` (10 seconds).
+- Honour `signal` (four minutes, `EMAIL_SEND_TIMEOUT_MS`).
+- Throw `EmailUnansweredError` when the provider has the whole message and gives no answer. The job sends it again later;
+  a page on which somebody waits (the sign-in code, the code for an address, the test email of a design) goes on,
+  because the email has most likely gone out.
 - Its bounce and complaint webhook must check the provider's signature before calling
   `recordEmailEvent({ db, auditSink }, { type, address, providerMessageId })`.
 

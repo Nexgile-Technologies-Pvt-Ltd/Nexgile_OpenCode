@@ -692,6 +692,21 @@ describe('every type', () => {
       expect(e.text).toContain(main)
     }
   })
+
+  test('Outlook on Windows, which draws with Word, reads the width, the white ground and the button out of cells; a list of emails shows the first sentence beside the subject', () => {
+    const { ctx } = ctxRecording()
+    for (const type of TYPES) {
+      const { html } = renderEmail(type, SAMPLE_PAYLOADS[type], ctx)
+      const has = (part: string | RegExp) => expect([type, part, typeof part === 'string' ? html.includes(part) : part.test(html)]).toEqual([type, part, true])
+      has('<!--[if mso]><table role="presentation" align="center" width="560"')
+      has('<td bgcolor="#ffffff" style="background-color:#ffffff;')
+      // a link with room around its words stands in a cell that has it for Outlook
+      const withRoom = html.match(/<a [^>]*padding/g)?.length ?? 0
+      expect([type, html.match(/<td class="nx-button"[^>]* bgcolor="#18181b" style="[^"]*mso-padding-alt:13px 22px"><a /g)?.length ?? 0]).toEqual([type, withRoom])
+      const [, first] = /<div style="display:none;[^"]*">([^]*?)<\/div>/.exec(html) ?? []
+      expect([type, first !== undefined && first !== '' && html.split(first).length]).toEqual([type, 3])
+    }
+  })
 })
 
 describe("a person's personal space (ADR 0014)", () => {

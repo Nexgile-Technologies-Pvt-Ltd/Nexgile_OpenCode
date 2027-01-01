@@ -76,6 +76,7 @@ export const GUARD_TESTS: ReadonlyArray<{ path: string; keeps: string }> = [
   { path: 'scripts/__tests__/agent-addresses.test.ts', keeps: 'which addresses the agent Runtime may call stands in one place (packages/agent-runtime/src/http/addresses.ts)' },
   { path: 'scripts/__tests__/harm-page.test.ts', keeps: 'the choices of the page "Harmful content" of the agents mean the same as the rules of the Runtime' },
   { path: 'scripts/__tests__/checks-page.test.ts', keeps: 'what the page "Checks of your own" of the agents sends and asks a second administrator for is what the Runtime means' },
+  { path: 'scripts/__tests__/links-of-emails.test.ts', keeps: 'every email of the agents opens a page of the Console that is there, for whoever gets it' },
   { path: 'scripts/__tests__/http-service-page.test.ts', keeps: 'the page for a connection over HTTP has words and a place for every setting, and turns them into the same settings' },
   { path: 'scripts/__tests__/database-page.test.ts', keeps: 'the page "Add a database" has a card, words and a place for every system and setting that the Runtime can read, and turns them into the same settings' },
   { path: 'scripts/__tests__/document-system-page.test.ts', keeps: 'the page "Connect documents" has words, steps and a place for every document system, way to sign in and setting that the Runtime can read, and asks for a second administrator exactly where the Runtime does' },

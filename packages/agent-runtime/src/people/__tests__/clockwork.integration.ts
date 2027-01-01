@@ -382,7 +382,7 @@ describe('emails', () => {
     })
     await newClockwork().round()
     expect(mails.map(({ to, subject }) => `${to} ${subject}`)).toEqual(['otto@acme.test Finance: a stop still holds'])
-    expect(mails[0]!.text).toContain('\nhttps://agents.example.com/areas/finance/stops\n')
+    expect(mails[0]!.text).toContain('\nhttps://agents.example.com/areas/finance/agents\n')
     for (const secret of ['Odd', 'INV-4711', 'book-refund']) expect(mails[0]!.text).not.toContain(secret)
     await w.deps.store.inArea('finance', tx => endStop(tx, 'holds', { by: 'otto', reason: 'Repaired.', at }))
   })

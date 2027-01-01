@@ -152,7 +152,8 @@ function ForPerson({ me }: { me: Me }) {
   // The start goes on to an area: the last one here, or the only one. The address without a page goes to the first page
   const last = memory.get('area')
   const start = place.kind === 'start' ? areaToStartIn(areas, last) : undefined
-  const first = area && wanted === '' ? pages[0] : undefined
+  // the emails about a stop led to a page of this name until January 2027. The stops stand above the agents
+  const first = area && wanted === '' ? pages[0] : wanted === 'stops' ? pages.find((one) => one.path === 'agents') : undefined
   // an email or a bookmark leads whoever works on the pages for employees to the same thing there
   const atWork = area && beginsAtWork(area) ? pathAtWork(address.here(), area.id) : null
   const goTo = start ? homeOf(start) : (atWork ?? (area && first ? areaPath(area.id, first.path) : null))

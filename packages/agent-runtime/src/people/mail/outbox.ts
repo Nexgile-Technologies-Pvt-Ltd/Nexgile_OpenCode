@@ -44,8 +44,8 @@ export interface OutboxOptions {
 
 export const inboxLink = (address: string, areaId: string, id?: string): string => `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}/inbox${id === undefined ? '' : `/${encodeURIComponent(id)}`}`
 
-/** Where a person takes a stop away. */
-export const stopsLink = (address: string, areaId: string): string => `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}/stops`
+/** Where a person takes a stop away: every stop of the area stands above its agents. */
+export const stopsLink = (address: string, areaId: string): string => `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}/agents`
 
 /** Where the owner of approved pages looks at their new versions. */
 export const pagesLink = (address: string, areaId: string): string => `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}/pages`
@@ -67,8 +67,8 @@ export const caseSetLink = (address: string, areaId: string, set: string): strin
 /** What came of a round of judging. */
 export const roundLink = (address: string, areaId: string, round: string): string => `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}/quality/rounds/${encodeURIComponent(round)}`
 
-/** What does not wait in the inbox. */
-const LINKS: Partial<Record<NoticeAbout, (address: string, areaId: string, aboutId: string) => string>> = { stop: stopsLink, map: sourcesLink, page: pagesLink, harm: harmLink, round: roundLink, case_set: caseSetLink }
+/** What does not wait in the inbox. `scripts/__tests__/links-of-emails.test.ts` holds each against the pages of the Console. */
+export const LINKS: Partial<Record<NoticeAbout, (address: string, areaId: string, aboutId: string) => string>> = { stop: stopsLink, map: sourcesLink, page: pagesLink, harm: harmLink, round: roundLink, case_set: caseSetLink }
 
 type Taken = { person: PersonInArea; area: AreaRow; lines: LineOf[]; hasMore: boolean; notices: NoticeRow[] }
 /** `dropped`: nobody needed this email. */

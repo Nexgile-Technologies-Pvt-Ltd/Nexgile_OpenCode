@@ -380,7 +380,7 @@ test('a key that is revoked in the settings takes its releases along at the next
   const [held] = await stops()
   expect(await stops()).toEqual([{ ...held, covers: 'release', id, form: 'pause', by: 'server:settings', byName: 'settings', reason: 'Nobody trusts refund 6.0.0 any more. The key "Test" was revoked.', openRuns: 2, waitingRuns: 1 }])
   const mails = async () => Promise.all((await readdir(join(t.folder, 'mail')).catch(() => [])).filter((name) => name.endsWith('.txt')).map((name) => readFile(join(t.folder, 'mail', name), 'utf8')))
-  await until('the email is there', async () => (await mails()).some((mail) => mail.startsWith(`To: ${operator.id}@acme.test\nSubject: `) && mail.includes('Runs are stopped until you decide. Let them go on, or end them.\n') && mail.includes('/areas/finance/stops')))
+  await until('the email is there', async () => (await mails()).some((mail) => mail.startsWith(`To: ${operator.id}@acme.test\nSubject: `) && mail.includes('Runs are stopped until you decide. Let them go on, or end them.\n') && mail.includes('/areas/finance/agents\n')))
   expect((await mails()).join()).not.toContain('refund')
   expect(await call(program, auditor, 'DELETE', `/api/v1/areas/finance/stops/${held.stopId}`, { reason: 'Mine' })).toMatchObject({ status: 403 })
   expect((await call(program, operator, 'DELETE', `/api/v1/areas/finance/stops/${held.stopId}`, { reason: 'I know this one.' })).status).toBe(204)

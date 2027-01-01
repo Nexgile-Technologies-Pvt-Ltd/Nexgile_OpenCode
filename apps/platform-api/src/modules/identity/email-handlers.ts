@@ -38,7 +38,7 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { LANGUAGES_FLAG } from '../../languages/index.ts'
-import { EmailPermanentError, errorText } from '../../notifications/email/provider.ts'
+import { EmailPermanentError, errorText, sendForPage } from '../../notifications/email/provider.ts'
 import { suppressionOf } from '../../notifications/email/suppressions.ts'
 import { isExpected } from '../company/store.ts'
 import { isClosed } from '../installation/gate.ts'
@@ -199,7 +199,8 @@ export function emailSignInHandlers(deps: AppDeps, storeOverride?: IdentityStore
         const code = newEmailCode()
         await store.createEmailCode({ id, email, binding, code, returnTo, ip: ctx.clientIp })
         try {
-          await deps.emailProvider.send(
+          await sendForPage(
+            deps.emailProvider,
             signInCodeMessage({ to: email, code, language: body.language, from: config.email.from, replyTo: config.email.replyTo, publicUrl: config.publicUrl, idempotencyKey: id }),
             AbortSignal.timeout(EMAIL_CODE_SEND_TIMEOUT_MS),
           )

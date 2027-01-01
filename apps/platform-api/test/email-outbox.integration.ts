@@ -16,7 +16,7 @@ import { EmailPermanentError, EmailTransientError } from '../src/notifications/e
 import { MemoryEmailProvider } from '../src/notifications/email/providers/memory.ts'
 import { createSmtpProvider } from '../src/notifications/email/providers/smtp.ts'
 import { startFakeSmtp } from '../src/notifications/email/__tests__/fake-smtp.ts'
-import { createEmailSender, EMAIL_LIMITS, type EmailSenderOptions } from '../src/notifications/email/sender.ts'
+import { createEmailSender, EMAIL_LIMITS, type EmailSenderOptions, retryDelayMs } from '../src/notifications/email/sender.ts'
 import { addressHash } from '../src/notifications/email/suppressions.ts'
 import { runNotificationRetention } from '../src/notifications/jobs.ts'
 import { createNotificationMetrics } from '../src/notifications/metrics.ts'
@@ -172,16 +172,34 @@ describe('sending', () => {
     expect(provider.attempts).toBe(3)
   })
 
-  test('8 transient failures end failed; a permanent rejection fails at once without suppressing', async () => {
+  test('a mail server that is away for a night loses nothing; after a day of tries the email ends failed. A permanent rejection fails at once without suppressing', async () => {
     const ws = await workspace(ctx.members.A.owner)
     await thread(ws, 'thread.failed')
-    provider.failWith(() => new EmailTransientError('down'), 8)
-    for (let i = 0; i < 8; i += 1) {
+    const night = 14 * 60
+    const before = w.clock.now
+    provider.failWith(() => new EmailTransientError('down'), EMAIL_LIMITS.maxAttempts)
+    for (let waited = 0; waited < night; waited += 5) {
+      await run()
+      minutes(5)
+    }
+    expect((await outbox())[0]).toMatchObject({ status: 'pending' })
+    provider.clear()
+    minutes(60)
+    expect((await run()).sent).toBe(1)
+    await w.t.admin`delete from email_outbox`
+
+    await thread(ws, 'thread.failed')
+    provider.failWith(() => new EmailTransientError('down'), EMAIL_LIMITS.maxAttempts)
+    for (let i = 0; i < EMAIL_LIMITS.maxAttempts; i += 1) {
       await run()
       minutes(61)
     }
     let [row] = await outbox()
-    expect(row).toMatchObject({ status: 'failed', attempts: 8, data: null })
+    expect(row).toMatchObject({ status: 'failed', attempts: EMAIL_LIMITS.maxAttempts, data: null })
+    const hours = Array.from({ length: EMAIL_LIMITS.maxAttempts - 1 }, (_, index) => retryDelayMs(index + 1)).reduce((sum, ms) => sum + ms, 0) / 3_600_000
+    expect(hours).toBeWithin(23, 27)
+    // the database writes its own time beside the rows of the tests that come after this one
+    w.clock.now = before
     await w.t.admin`delete from email_outbox`
     await thread(ws, 'thread.failed')
     provider.failWith(() => new EmailPermanentError('rejected', 'SMTP 554: refused'))
@@ -427,6 +445,46 @@ describe('digests and limits', () => {
 })
 
 describe('the smtp provider through the job', () => {
+  test('a mail server that says yes after eleven seconds: one email, and not one more for each try', async () => {
+    const smtp = startFakeSmtp()
+    smtp.thinksMs = 11_000
+    const p = createSmtpProvider({ url: smtp.url, requireTls: false })
+    try {
+      await thread(await workspace(ctx.members.A.owner), 'thread.failed')
+      expect(await run({ provider: p })).toMatchObject({ claimed: 1, sent: 1, retried: 0 })
+      minutes(5)
+      await run({ provider: p })
+      expect(smtp.messages).toHaveLength(1)
+    } finally {
+      await p.close?.()
+      smtp.stop()
+    }
+  }, 30_000)
+
+  test('a slow mail server and two runs at once: what waits behind the slow ones goes out with the other run, and nobody gets an email twice', async () => {
+    const smtp = startFakeSmtp()
+    smtp.thinksMs = 120
+    const p = createSmtpProvider({ url: smtp.url, requireTls: false })
+    const began = performance.now()
+    const clock = { now: () => new Date(w.clock.now + performance.now() - began), limits: { leaseMs: 400, batch: 50 } }
+    try {
+      const ws = await workspace(ctx.members.A.owner)
+      for (let i = 0; i < 12; i += 1) await thread(ws, 'thread.failed')
+      const slow = run({ provider: p, ...clock })
+      await Bun.sleep(600)
+      const other = run({ provider: p, ...clock })
+      const [first, second] = await Promise.all([slow, other])
+      expect(first.sent + second.sent).toBe(12)
+      expect(second.sent).toBeGreaterThan(0)
+      const ids = smtp.messages.map(({ data }) => /Message-ID: <([^@]+)@/.exec(data)![1]!)
+      expect(ids.toSorted()).toEqual((await outbox()).map(({ id }) => id).toSorted())
+      expect((await outbox()).every(({ status }) => status === 'sent')).toBe(true)
+    } finally {
+      await p.close?.()
+      smtp.stop()
+    }
+  })
+
   test('an SMTP server answering 451 leads to a retry, one answering 550 to failed', async () => {
     const smtp = startFakeSmtp()
     const p = createSmtpProvider({ url: smtp.url, requireTls: false })
