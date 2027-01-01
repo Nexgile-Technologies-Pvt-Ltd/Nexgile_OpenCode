@@ -86,6 +86,8 @@ const [ALWAYS, NEVER] = ['1 = 1', '1 = 0']
 const later = (one: string, other: string): string => (one > other ? one : other)
 /** The parts of a condition that all have to be true. */
 const allOf = (expr: Expr): Expr[] => (expr.kind === 'logic' && expr.op === 'and' ? [...allOf(expr.left), ...allOf(expr.right)] : [expr])
+/** So many of the times at which a clock changes stand beside each other in a statement. */
+const MOST_BESIDE = 6
 
 /** Of a time as its source writes it. `shift`: so many minutes later is it by the clock of UTC. */
 interface MinuteParts { time: string; shift: string }
@@ -438,7 +440,9 @@ export class RowsWriter {
 
   /** The day of a column in each row, by the clock of the company. */
   dayIn(column: Column): string {
-    const day = this.calendarDay(column)
+    return this.orNoDay(column, this.calendarDay(column))
+  }
+  private orNoDay(column: Column, day: string): string {
     return (this.asking.daysOf?.(column.id) ?? EVERY).first === FAR.first ? this.ifThere(column, day) : day
   }
   private calendarDay(column: Column): string {
@@ -451,11 +455,19 @@ export class RowsWriter {
   private localTime(column: Column): string {
     const { time, isInstant } = this.ownTime(column)
     const local: ColumnSort = { kind: 'moment', type: isInstant ? '' : column.sort.type }
-    const clocks = this.clocksOf(column)
-    const shifts = shiftsWithin(shiftsOf(clocks, this.asking.today), this.asking.daysOf?.(column.id) ?? EVERY, clocks)
+    const shifts = this.shiftsOf(column)
     if (shifts.length === 1) return this.withinTime(column, time, shifts[0]!.minutes === 0 ? time : this.sql.later(time, String(shifts[0]!.minutes)), local)
-    const known = clocks.from === 'UTC' && /^[A-Za-z][\w+-]*(?:\/[\w+-]+)*$/.test(clocks.to) ? this.sql.inZone?.(column.name, isInstant, clocks.to) : undefined
-    return this.withinTime(column, time, known ?? this.sql.later(time, this.shifted(column, shifts)), local)
+    return this.withinTime(column, time, this.inZone(column) ?? this.sql.later(time, this.shifted(column, shifts)), local)
+  }
+  /** How the clock of the company differs from that of this column, on the days that the question asks for. */
+  private shiftsOf(column: Column): Shift[] {
+    const clocks = this.clocksOf(column)
+    return shiftsWithin(shiftsOf(clocks, this.asking.today), this.asking.daysOf?.(column.id) ?? EVERY, clocks)
+  }
+  /** The time by the clock of the company, where the database itself knows that clock. */
+  private inZone(column: Column): string | undefined {
+    const clocks = this.clocksOf(column)
+    return clocks.from === 'UTC' && /^[A-Za-z][\w+-]*(?:\/[\w+-]+)*$/.test(clocks.to) ? this.sql.inZone?.(column.name, this.ownTime(column).isInstant, clocks.to) : undefined
   }
 
   /**
@@ -470,6 +482,12 @@ export class RowsWriter {
       ? { when: `${time} >= ${at(`${day} 00:00:00`)}`, then: this.sql.isEndless ? `least(${time}, ${outermost(day, sign)})` : time }
       : { when: `${time} < ${at(`${FAR.second} 00:00:00`)}`, then: this.sql.isEndless ? `greatest(${time}, ${outermost(day, sign)})` : time }))
   }
+  /** The minutes to the other clock, and none for the last day and the first one, as `withinTime` leaves them. */
+  private withoutShift(column: Column, minutes: string): string {
+    const { time, isInstant } = this.ownTime(column)
+    const at = (day: string) => this.sql.fixedTime(`${day} 00:00:00`, { kind: 'moment', type: isInstant ? '' : column.sort.type })
+    return this.without(column, minutes, (day, sign) => ({ when: sign === '>' ? `${time} >= ${at(day)}` : `${time} < ${at(FAR.second)}`, then: '0' }))
+  }
   /** `shown`, and something else for what is as far away as the last day or the first one, if the conditions of the question let such a row in. */
   private without(column: Column, shown: string, far: (day: string, sign: '<' | '>') => { when: string; then: string }): string {
     if (column.digits) return shown
@@ -483,12 +501,23 @@ export class RowsWriter {
     const isInstant = this.sql.timeSort(this.timed(column)) === 'instant'
     return { time: isInstant ? this.sql.inUtc(column.name) : column.name, isInstant }
   }
-  /** So many minutes later is it by the other clock. */
+  /**
+   * So many minutes later is it by the other clock. Since 1995 a clock with a summer was changed 70 times, and two of them 140 times. They stand in groups, and the groups in groups, so that an old row
+   * is compared with a few of them, and that no statement has all of them in one row: its check takes such a row for an attack, and refuses it.
+   */
   private shifted(column: Column, shifts: readonly Shift[]): string {
     if (shifts.length === 1) return String(shifts[0]!.minutes)
     const { time, isInstant } = this.ownTime(column)
     const local: ColumnSort = { kind: 'moment', type: isInstant ? '' : column.sort.type }
-    return `(case ${shifts.map(({ since, minutes }) => (since === null ? `else ${minutes}` : `when ${time} >= ${this.sql.fixedTime(since, local)} then ${minutes}`)).join(' ')} end)`
+    const chosen = (of: ReadonlyArray<{ since: string | null; then: string }>): string =>
+      of.length === 1 ? of[0]!.then : `(case ${of.map(({ since, then }, at) => (at === of.length - 1 ? `else ${then}` : `when ${time} >= ${this.sql.fixedTime(since!, local)} then ${then}`)).join(' ')} end)`
+    let each = shifts.map(({ since, minutes }) => ({ since, then: String(minutes) }))
+    while (each.length > MOST_BESIDE) {
+      // the newest time stands first, so the last one of a group is where it begins
+      const groups = Array.from({ length: Math.ceil(each.length / MOST_BESIDE) }, (_, at) => each.slice(at * MOST_BESIDE, (at + 1) * MOST_BESIDE))
+      each = groups.map((group) => ({ since: group.at(-1)!.since, then: chosen(group) }))
+    }
+    return chosen(each)
   }
 
   /** The minutes from one time to the other. In the night in which the clock changes an hour is there twice, or not at all, so both are counted by the clock of UTC. */
@@ -546,7 +575,12 @@ export class RowsWriter {
     const column = this.column(name)
     const day = this.dayIn(column)
     if (this.sql.timeSort(this.timed(column)) === 'day') return `(${this.sql.daysBetween(this.sql.fixedDay(FIRST_MONDAY), day)} * ${this.sql.minutesOfDay ?? '1440'})`
-    return `(${this.sinceMonday(this.localTime(column), day)})`
+    const shifts = this.shiftsOf(column)
+    if (shifts.length === 1 || this.inZone(column) !== undefined) return `(${this.sinceMonday(this.localTime(column), day)})`
+    // its day, its hour and its minute are those of its own clock, so that the long list of the differences stands here once
+    const { time, isInstant } = this.ownTime(column)
+    const own = this.withinTime(column, time, time, { kind: 'moment', type: isInstant ? '' : column.sort.type })
+    return `(${this.sinceMonday(own, this.orNoDay(column, this.sql.dayOf(own)))} + ${this.withoutShift(column, this.shifted(column, shifts))})`
   }
 
   /** Whether a column holds a time and not only a day. */

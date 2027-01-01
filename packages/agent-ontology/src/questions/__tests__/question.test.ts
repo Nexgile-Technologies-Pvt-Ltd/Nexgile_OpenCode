@@ -80,9 +80,20 @@ describe('the query of a question', () => {
     expect(written('UTC', 'moment')).not.toMatch(moved)
     expect(written('Asia/Tokyo', 'moment')).not.toMatch(moved)
     // the clock of the database that changes twice a year is looked at for each of the two times
-    expect(written('Europe/Berlin', 'moment').match(/else -?\d+ end/g)).toHaveLength(2)
+    expect(written('Europe/Berlin', 'moment').match(/2029-10-28/g)).toHaveLength(2)
     for (const engine of SQL_ENGINES) expect([engine, written('UTC', 'moment', engine).length < 700]).toEqual([engine, true])
     expect(() => written('UTC', 'date')).toThrow('as a day without a time, so nobody knows the minutes. Count the days with days_between(start, end).')
+  })
+
+  test('the times at which a clock changes stand in groups, and a time that is shown brings them once', () => {
+    for (const engine of SQL_ENGINES) {
+      const text = textOf(write('select order_no, order_day from order', { engine, clock: 'America/New_York' }))
+      // as many as stand beside each other in one "case"
+      const beside = (inside: string): number => (inside.match(/ then -?\d/g) ?? []).length
+      expect([engine, Math.max(...text.split('(case ').map(beside)) <= 6]).toEqual([engine, true])
+      // PostgreSQL knows the clock itself
+      expect([engine, (text.match(/2029-11-04/g) ?? []).length]).toEqual([engine, engine === 'postgresql' ? 0 : 1])
+    }
   })
 
   test('the last day there is and the first one are the same by every clock, and nobody looks for them where the condition leaves them out', () => {

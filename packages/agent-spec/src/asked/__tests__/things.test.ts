@@ -193,6 +193,13 @@ describe('a part and its thing', () => {
     expect(asks('select count(*) from account x where not exists (select 1 from customer c where c.account_no = x.account_no)')).toMatchObject({ ok: false, problems: [{ code: 'unknown_link' }] })
     expect(tellNamed(world(), ['client']).text).toContain('- client JOIN customer ON client.ref = customer.account_no: several rows of client for one of customer')
   })
+  test('the border that stands at the part holds here too: from which share of rows without a partner on there is no number any more', () => {
+    const { crm, erp, ...others } = COMPANY.things!.customer!.in
+    const things = { ...COMPANY.things, customer: { ...COMPANY.things!.customer!, in: { crm: { ...crm!, missing: { no_number: 5 } }, erp: { ...erp!, missing: { beside: 30, no_number: 60 } }, ...others } } } as MapEntries['things']
+    expect(partsOf(world({ things })).map(({ from, missing }) => [from.table, missing])).toEqual([['kna1', { beside: 30, no_number: 60 }], ['client', { beside: 10, no_number: 30 }]])
+    const asked = asks('select count(*) from kna1 k join customer c on c.account_no = k.kunnr', world({ things }))
+    expect(asked.ok ? asked.question.tables[1]!.on!.missing : asked.problems).toEqual({ beside: 30, no_number: 60 })
+  })
   test('one link that somebody wrote down between the two is enough, and without the thing or the part there is none', () => {
     expect(partsOf(world({}, { ...ACROSS, things: ['plant', 'order-line'] }))).toEqual([])
     expect(partsOf(world({}, ACROSS, ALL.filter((id) => id !== 'client'))).map(({ from }) => from.table)).toEqual(['kna1'])

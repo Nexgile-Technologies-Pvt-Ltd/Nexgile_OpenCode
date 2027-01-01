@@ -142,6 +142,14 @@ describe('the clock of the company', () => {
     // the clocks of New York and Berlin change on other days, so for some weeks the difference is another one
     expect(new Set(shiftsOf({ from: 'America/New_York', to: 'Europe/Berlin' }, '2027-03-31').map(({ minutes }) => minutes))).toEqual(new Set([300, 360, 420]))
   })
+  test('two clocks that change on the same day, or in the same week, change twice', () => {
+    const during = (from: string, to: string, days: string) => shiftsOf({ from, to }, '2027-03-31').filter(({ since }) => since?.startsWith(days)).map(({ since, minutes }) => [since, minutes])
+    // until 2006 both were put back on the last Sunday of October, and that of New York five hours later
+    expect(during('America/New_York', 'Europe/Berlin', '2006-10')).toEqual([['2006-10-29 01:00:00', 360], ['2006-10-28 21:00:00', 300]])
+    expect(during('Europe/London', 'Australia/Sydney', '2026-0')).toEqual([['2026-04-04 17:00:00', 540], ['2026-03-29 02:00:00', 600]])
+    // and these two change at the same moment, so they never differ in another way
+    expect(shiftsOf({ from: 'Europe/London', to: 'Europe/Berlin' }, '2027-03-31').filter(({ since }) => since === null || since > '1997')).toEqual([{ since: null, minutes: 60 }])
+  })
   test('needs only the changes between the first and the last day that somebody asks for', () => {
     const clocks = { from: 'UTC', to: 'Europe/Berlin' }
     const all = shiftsOf(clocks, '2027-03-31')

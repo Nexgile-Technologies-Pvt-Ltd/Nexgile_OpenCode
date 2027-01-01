@@ -1,6 +1,8 @@
 /** ACR-3 (#2458): one question over two sources, where one of them is a real SQL Server: `bun run test:databases sqlserver`. */
 import { openSqlServerShop } from '../../../../../../packages/agent-runtime/src/connectors/sql/__tests__/sqlserver-world.ts'
 import { startSqlServer } from '../../../../../../packages/agent-runtime/src/testing/sqlserver.ts'
+import { bodyOf } from '../../../data-connections/__tests__/systems-tests.ts'
+import { type ChanceShop, chanceTests } from './by-chance.ts'
 import { acrossTests } from './systems-across.ts'
 
 const q = (name: string) => `[${name}]`
@@ -13,3 +15,13 @@ acrossTests('sqlserver', async () => {
     close: () => machine.stop(),
   }
 })
+
+chanceTests('two SQL Server databases and a PostgreSQL', async () => {
+  const machine = await startSqlServer()
+  const open = async (): Promise<ChanceShop> => {
+    const shop = await openSqlServerShop(machine)
+    await shop.run('create schema sales')
+    return { system: 'sqlserver', run: (text) => shop.run(text), body: (name) => bodyOf(shop.connections.warehouse!, name), grant: (table) => shop.run(`grant select on ${t(table)} to ${shop.reader}`), close: () => shop.close() }
+  }
+  return { crm: await open(), support: await open(), close: () => machine.stop() }
+}, Number(process.env.TEST_CHANCE_QUESTIONS ?? 150))

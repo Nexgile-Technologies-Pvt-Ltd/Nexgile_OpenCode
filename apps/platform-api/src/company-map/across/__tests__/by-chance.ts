@@ -1,0 +1,145 @@
+/**
+ * Questions made by chance, on the way that a person's question goes in Cowork: the map that counts, the statement of each part as a text, its check, the right of the person, the turn at the
+ * source, real connections, and the closed process. Each answer is held against one database that has all tables. What each kind of database gets without Cowork is tried in
+ * `packages/agent-runtime/src/ontology-checks/__tests__/parts-tests.ts`, and the plans alone in `packages/data-across/src/run/__tests__/by-chance.test.ts`, with the same company and questions.
+ */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { askableOf, checkQuestion, type CheckedQuestion, type MapEntries } from '@nexgile/agent-spec/asked'
+import { askThree, inOneDatabase, THREE_ACROSS, THREE_MAP, threeSources } from '@nexgile/data-across/bench'
+import { putTogether } from '@nexgile/data-across/join'
+import type { DataConnectionBody, DataSystem } from '@nexgile/platform-client'
+import { tableStatements } from '../../../../../../packages/agent-runtime/src/testing/figures.ts'
+import { openShop } from '../../../data-connections/__tests__/data-world.ts'
+import { sourcesEnv } from '../../sources/env.ts'
+import { takeInWhatIsNew } from '../../sources/jobs.ts'
+import { type AcrossWorld, acrossWorld } from './across-world.ts'
+
+const SEED = Number(process.env.TEST_CHANCE_SEED ?? 1)
+const AT_ONCE = 4
+/** A connection may bring 1,000 rows, and the last one of them only says that there are more. */
+const LINES = 999
+/** The clock stands at noon, so that it is the same day by every clock that the sources have. */
+const TODAY = new Date().toISOString().slice(0, 10)
+
+/** A database with a schema `sales` that the connection may read. */
+export interface ChanceShop {
+  system: Extract<DataSystem, 'postgresql' | 'sqlserver'>
+  run(statement: string): Promise<unknown>
+  body(name: string): DataConnectionBody
+  grant(table: string): Promise<unknown>
+  close(): Promise<unknown>
+}
+export async function postgresShop(): Promise<ChanceShop> {
+  const shop = await openShop()
+  return { system: 'postgresql', run: (text) => shop.admin.query(text), body: (name) => shop.body({ name }), grant: (table) => shop.admin.query(`grant select on ${table} to ${shop.reader}`), close: () => shop.close() }
+}
+
+/** What the company calls its three sources here: the world has a CRM and an ERP of its own. */
+const NAMES: Readonly<Record<string, string>> = { crm: 'Club', erp: 'Books', support: 'Desk' }
+const keyOf = (connection: string): string => NAMES[connection]!.toLowerCase()
+/** The same map with these names, and with ids as the company map has them. */
+const OWN = JSON.parse(JSON.stringify(THREE_MAP).replaceAll('"invoice_line"', '"invoice-line"').replaceAll(/"(crm|erp|support)"/g, (_, name: string) => `"${keyOf(name)}"`)) as MapEntries
+const TABLES = Object.keys(OWN.objects)
+const placeOf = (id: string): string => `sales.chance_${id.replace('-', '_')}`
+
+/** As people write it on the page: what counts is approved there, and each source has all its rows for those who may ask it. */
+function entriesOf(): Record<string, Record<string, unknown>> {
+  const plain = (entry: object) => { const { id: _id, state: _state, approved: _approved, source: _source, owner: _owner, valid: _valid, ...own } = entry as Record<string, unknown>; return own }
+  const described = (fields: object) => Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, { ...field, description: 'Made up.' }]))
+  const missing = { beside: 100, no_number: 100 }
+  return {
+    ...Object.fromEntries(Object.entries(OWN.objects).map(([id, object]) => [`object/${id}`, { ...plain(object), table: placeOf(id), fields: described(object.fields), questions: { ...object.questions!, rows: [{ who: 'role:sales', all: true }] } }])),
+    ...Object.fromEntries(Object.entries(OWN.things!).map(([id, thing]) => { const own = plain(thing); return [`thing/${id}`, { ...own, in: Object.fromEntries(Object.entries(own.in as object).map(([part, one]) => [part, { ...one, missing }])) }] })),
+    ...Object.fromEntries(Object.entries(OWN.links).map(([id, link]) => [`link/${id}`, { ...plain(link), missing }])),
+    ...Object.fromEntries(Object.entries(OWN.numbers).map(([id, number]) => [`number/${id}`, plain(number)])),
+  }
+}
+
+type Lines = ReadonlyArray<ReadonlyArray<string | null>>
+/** The name of a customer is that of the CRM. Where it has none the answer shows that of the ERP and says so, which one database does not do. */
+function withoutFilled(rows: Lines, differs: readonly string[], { tables, keys, columns }: CheckedQuestion): Lines {
+  // the first records are named one by one, and the others are counted
+  if (!differs.some((one) => (one.startsWith('name') && one.includes(' has none, so this is the one of ')) || one.startsWith('The systems do not say the same about more of these records either: name of '))) return rows
+  const names = new Set(tables.filter(({ id }) => id === 'customer').map(({ as }) => `${as}.name`))
+  const isName = columns.map(({ from }) => { const key = 'key' in from ? keys[from.key] : undefined; return key?.kind === 'field' && names.has(key.field) })
+  return rows.map((row) => row.map((value, at) => (isName[at] && value?.startsWith('Debtor ') ? null : value)))
+}
+
+/** `open`: where the customers of the CRM and the tickets of the support lie. The invoices are in a PostgreSQL. `questions`: so many have an answer from more than one source. */
+export function chanceTests(title: string, open: () => Promise<{ crm: ChanceShop; support: ChanceShop; close(): Promise<unknown> }>, questions: number): void {
+  describe(`questions by chance over ${title}`, () => {
+    let a: AcrossWorld
+    let end: () => Promise<unknown>
+    /** Whether `Open` and `open` are one state is a matter of the source, and a key counts each letter. So no two names may differ in capitals alone there. */
+    let isAny = false
+    let rows: Record<string, Array<Array<string | null>>>
+
+    beforeAll(async () => {
+      const [world, { crm, support, close }, erp] = await Promise.all([acrossWorld(undefined, undefined, { at: `${TODAY}T12:00:00Z`, entries: {} }), open(), postgresShop()])
+      a = world
+      end = async () => { await a.close(); await erp.close(); await crm.close(); await support.close(); await close() }
+      isAny = crm.system === 'sqlserver'
+      const made = Object.entries(threeSources(SEED + 4, 80)).map(([id, all]) => [id.replace('_', '-'), all.map((row) => row.map((value) => (isAny && value === 'kern' ? 'Kernig' : value)))] as const)
+      rows = Object.fromEntries(made)
+      const shops: Readonly<Record<string, ChanceShop>> = { [keyOf('crm')]: crm, [keyOf('erp')]: erp, [keyOf('support')]: support }
+      for (const [id, { fields, questions: asked }] of Object.entries(OWN.objects)) {
+        const shop = shops[asked!.connection]!
+        const names = Object.entries(fields)
+        const all = rows[id]!.map((row) => Object.fromEntries(names.map(([name, { type }], at) => [name, type === 'boolean' && row[at] !== null ? row[at] === 'true' : row[at]!])))
+        for (const statement of tableStatements(shop.system, fields, all, placeOf(id), (name) => (shop.system === 'sqlserver' ? `[${name}]` : `"${name}"`))) await shop.run(statement)
+        await shop.grant(placeOf(id))
+      }
+      for (const [name, shop] of Object.entries(shops)) {
+        const connection = await a.x.connected(shop.body(name[0]!.toUpperCase() + name.slice(1)))
+        await a.limits(connection, { rows: LINES + 1 } as never)
+      }
+      await takeInWhatIsNew(sourcesEnv(a.deps))
+      for (const [key, content] of Object.entries(entriesOf())) { await a.write(key, content); await a.approve(key) }
+    }, 240_000)
+    afterAll(() => end?.(), 60_000)
+
+    test('each has the lines of one database that has all tables', async () => {
+      const askable = askableOf(OWN, TABLES, () => true, ['boss'], { things: THREE_ACROSS.things, connections: THREE_ACROSS.connections.map(keyOf) })
+      const found: Array<{ text: string; question: CheckedQuestion }> = []
+      for (let at = SEED * 9_000_000; found.length < questions; at++) {
+        const text = isAny ? askThree(at).replaceAll("'kern'", "'Kernig'") : askThree(at)
+        const checked = checkQuestion(text, askable, { today: TODAY, limit: LINES })
+        if (checked.ok) found.push({ text, question: checked.question })
+      }
+      const right = await putTogether(inOneDatabase(found.map(({ question }) => question), askable.tables, rows, 'boss', isAny ? [keyOf('crm'), keyOf('support')] : []))
+      if (!right.ok) throw new Error(right.message)
+      const wrong: unknown[] = []
+      const refused = new Map<string, number>()
+      let several = 0
+      let next = 0
+      const work = async (): Promise<void> => {
+        for (let at = next++; at < found.length; at = next++) {
+          const { text, question } = found[at]!
+          const { answer, question: asked } = await a.ask(text)
+          if (!answer) {
+            const why = `${asked.state} ${asked.reason}: ${asked.message}`
+            refused.set(why, (refused.get(why) ?? 0) + 1)
+            // what has no plan is said, with a way round it. Nothing else may be refused here
+            if (asked.reason !== 'not_possible') wrong.push({ text, why })
+            continue
+          }
+          // where capitals and accents stand in the order of a text, says the database, when one of them has all that the question needs (docs/agents/questions.md)
+          const isOne = answer.from.length === 1
+          if (!isOne) several++
+          const inOrder = question.order.length > 0 && !isOne
+          const sorted = (lines: Lines): string[] => { const all = lines.map((line) => (isAny ? JSON.stringify(line).toLowerCase() : JSON.stringify(line))); return inOrder ? all : all.sort() }
+          const [got, wanted] = [sorted(withoutFilled(answer.rows, answer.differs, question)), sorted(right.answers[at]!.rows)]
+          // of a list without an order that is longer than what may come back, each choice of lines is right
+          const isOpen = right.answers[at]!.more && !inOrder
+          const first = got.findIndex((line, place) => line !== wanted[place])
+          if (got.length !== wanted.length || (!isOpen && first >= 0)) wrong.push({ text, at: first, got: got.slice(Math.max(first, 0), first + 4), wanted: wanted.slice(Math.max(first, 0), first + 4), lines: [got.length, wanted.length] })
+        }
+      }
+      await Promise.all(Array.from({ length: AT_ONCE }, work))
+      console.log(`[chance] ${title}: ${found.length} questions, ${several} of several sources, ${wrong.length} wrong`, JSON.stringify([...refused].sort((one, two) => two[1] - one[1]).slice(0, 12)))
+      expect(wrong.slice(0, 6)).toEqual([])
+      expect(several).toBeGreaterThan(questions / 2)
+      expect([...refused.values()].reduce((sum, one) => sum + one, 0)).toBeLessThan(questions / 20)
+    }, Math.max(120_000, questions * 2_000))
+  })
+}

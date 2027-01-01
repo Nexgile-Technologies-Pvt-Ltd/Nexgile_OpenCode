@@ -79,6 +79,28 @@ export function shiftsWithin(shifts: readonly Shift[], { first, last }: DaysLeft
   return kept.map((shift, at) => (at === kept.length - 1 ? { ...shift, since: null } : shift))
 }
 
+/** The moments at which a clock is put forward or back. */
+function turnsOf(zone: string, begin: bigint, end: bigint): bigint[] {
+  if (zone === 'UTC') return []
+  const aheadAt = (moment: bigint): bigint => { const { day, time } = clockAt(moment, zone); return BigInt(day) * DAY + time - moment }
+  const turns: bigint[] = []
+  let ahead = aheadAt(begin)
+  for (let at = begin; at < end; at += WEEK) {
+    // two changes in one week would be missed, and no clock has them. Two clocks together have them: those of New York and Berlin were put back on the same Sunday until 2006
+    const after = aheadAt(at + WEEK)
+    if (after === ahead) continue
+    let [low, high] = [at, at + WEEK]
+    while (high - low > MINUTE) {
+      const middle = low + ((high - low) / 2n / MINUTE) * MINUTE
+      if (aheadAt(middle) === ahead) low = middle
+      else high = middle
+    }
+    turns.push(high)
+    ahead = after
+  }
+  return turns
+}
+
 /** How the two clocks differ, the newest time first, because most rows are new. One entry: always the same. */
 export function shiftsOf({ from, to }: Clocks, today: string): Shift[] {
   if (from === to) return [{ since: null, minutes: 0 }]
@@ -90,23 +112,11 @@ export function shiftsOf({ from, to }: Clocks, today: string): Shift[] {
     const [ours, theirs] = [clockAt(moment, to), clockAt(moment, from)]
     return Number((BigInt(ours.day - theirs.day) * DAY + ours.time - theirs.time) / MINUTE)
   }
-  let at = BigInt(parseDay(`${FIRST_YEAR}-01-01`)!) * DAY
-  const end = BigInt(parseDay(`${lastYear}-01-01`)!) * DAY
-  const shifts: Shift[] = [{ since: null, minutes: minutesAt(at) }]
-  while (at < end) {
-    const next = at + WEEK
-    // two changes in one week would be missed, and no clock has them
-    if (minutesAt(next) !== shifts[0]!.minutes) {
-      let [low, high] = [at, next]
-      while (high - low > MINUTE) {
-        const middle = low + ((high - low) / 2n / MINUTE) * MINUTE
-        if (middle === low) break
-        if (minutesAt(middle) === shifts[0]!.minutes) low = middle
-        else high = middle
-      }
-      shifts.unshift({ since: written(clockAt(high, from)), minutes: minutesAt(high) })
-    }
-    at = next
+  const [begin, end] = [FIRST_YEAR, lastYear].map((year) => BigInt(parseDay(`${year}-01-01`)!) * DAY) as [bigint, bigint]
+  const shifts: Shift[] = [{ since: null, minutes: minutesAt(begin) }]
+  for (const turn of [...turnsOf(from, begin, end), ...turnsOf(to, begin, end)].sort((one, other) => (one < other ? -1 : one > other ? 1 : 0))) {
+    const minutes = minutesAt(turn)
+    if (minutes !== shifts[0]!.minutes) shifts.unshift({ since: written(clockAt(turn, from)), minutes })
   }
   if (known.size > 200) known.clear()
   known.set(key, shifts)

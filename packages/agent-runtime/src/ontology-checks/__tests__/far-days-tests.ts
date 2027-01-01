@@ -123,18 +123,45 @@ export async function wrongAmong(asked: readonly Asked[], ask: (query: string) =
 
 const field = (format?: 'date' | 'date-time'): Record<string, unknown> => ({ type: format ? 'string' : 'integer', ...(format && { format }), nullable: true, agents_may: ['show', 'group'] })
 /** The map of the table. `named`: what the database calls a column. */
-export function askableFar(table: string, named: (field: string) => string): { askable: Askable; check: (query: string) => CheckedQuestion } {
+export function askableFar(table: string, named: (field: string) => string): { askable: Askable; check: (query: string, limit?: number) => CheckedQuestion } {
   const fields = Object.fromEntries(Object.entries({ row_no: field(), day: field('date'), at: field('date-time'), exact: field('date-time') }).map(([name, of]) => [name, { ...of, column: named(name) }]))
   const far = { title: 'Far', table, key: ['row_no'], fields, questions: { connection: 'c', time_zone: 'UTC', rows: [{ who: 'all', all: true }] } }
   const askable = askableOf({ objects: { far }, links: {}, numbers: {}, examples: {} } as never, ['far'], () => true)
   return {
     askable,
-    check: (query) => {
-      const found = checkQuestion(query, askable, { today: FIGURES_TODAY, limit: 100 })
+    check: (query, limit = 100) => {
+      const found = checkQuestion(query, askable, { today: FIGURES_TODAY, limit })
       if (!found.ok) throw new Error(`${query}: ${found.problems[0]!.message}`)
       return found.question
     },
   }
+}
+
+const clocks = new Map<string, Intl.DateTimeFormat>()
+/** `2027-03-28 03:00`: what a clock shows at this moment. */
+function wall(zone: string, moment: number): string {
+  const clock = clocks.get(zone) ?? new Intl.DateTimeFormat('sv-SE', { timeZone: zone, dateStyle: 'short', timeStyle: 'short' })
+  clocks.set(zone, clock)
+  return clock.format(moment)
+}
+const [MINUTE, HOUR] = [60_000, 3_600_000]
+const asUtc = (shown: string): number => Date.parse(`${shown.replace(' ', 'T')}:00Z`)
+const aheadAt = (zone: string, moment: number): number => asUtc(wall(zone, moment)) - moment
+/** Each moment between 1995 and 2030 at which this clock is put forward or back. */
+function turnsOf(zone: string): number[] {
+  const turns: number[] = []
+  for (let at = Date.UTC(1995, 0, 1); at < Date.UTC(2030, 0, 1); at += 24 * HOUR) {
+    if (aheadAt(zone, at) === aheadAt(zone, at + 24 * HOUR)) continue
+    for (let hour = at; hour < at + 24 * HOUR; hour += HOUR) if (aheadAt(zone, hour) !== aheadAt(zone, hour + HOUR)) turns.push(hour + HOUR)
+  }
+  return turns
+}
+/** The last minute before each change, its first one, and two hours on both sides by the clock of New York. */
+const AT_TURNS = [...new Set(['Europe/Berlin', 'America/New_York'].flatMap(turnsOf).flatMap((turn) => [wall('UTC', turn - MINUTE), wall('UTC', turn), ...[-2 * HOUR, 2 * HOUR].map((by) => wall('America/New_York', turn + by))]))].sort()
+/** What the other clock shows when this one shows that. Null: this clock shows it twice in this night, or never. */
+function otherClock(shown: string, { from, to }: Zones): string | null {
+  const moments = [...new Set([-24, 24].map((by) => asUtc(shown) - aheadAt(from, asUtc(shown) + by * HOUR)))].filter((moment) => wall(from, moment) === shown)
+  return moments.length === 1 ? wall(to, moments[0]!) : null
 }
 
 export function farDaysTests(engine: Engine, start: () => Promise<MeaningsServer>): void {
@@ -180,9 +207,9 @@ export function farDaysTests(engine: Engine, start: () => Promise<MeaningsServer
       await server?.close()
     }, 60_000)
 
-    const ask = async (query: string, clocks: Zones): Promise<string[]> => {
-      const question = check(query)
-      const written = writeQuestion(sql, question, new Map(question.tables.map(({ as }) => [as, { alias: as, fields: askable.tables[0]!.fields, table, clocks, seen: null }])), { today: FIGURES_TODAY })
+    const ask = async (query: string, clocks: Zones, { of = table, limit = 100 } = {}): Promise<string[]> => {
+      const question = check(query, limit)
+      const written = writeQuestion(sql, question, new Map(question.tables.map(({ as }) => [as, { alias: as, fields: askable.tables[0]!.fields, table: of, clocks, seen: null }])), { today: FIGURES_TODAY })
       const lines = await opened.connection.query(written.parts.map((part) => (typeof part === 'string' ? part : sql.place(part + 1))).join(''), written.values)
       return lines.map((line) => written.read(written.names.map((one) => { const value = (line as Record<string, unknown>)[one]; return value === null || value === undefined ? null : String(value) })).map((value) => cell(value)).join('|'))
     }
@@ -195,6 +222,24 @@ export function farDaysTests(engine: Engine, start: () => Promise<MeaningsServer
         }
       }, 120_000)
     }
+
+    test('every time at which one of two clocks is put forward or back since 1995 is the one that the other clock shows', async () => {
+      const turns = columnIn(engine, 'clock_turns')
+      const place = `${sql.quoted(server.schema)}.${sql.quoted(turns)}`
+      await server.run(`create table ${place} (${sql.quoted(columnIn(engine, 'row_no'))} int, ${COLUMNS.map((column) => `${sql.quoted(columnIn(engine, column))} ${TYPES[engine][column]}`).join(', ')})`)
+      const time = (shown: string): string => (engine === 'oracle' ? `timestamp '${shown}:00'` : `'${shown}:00'`)
+      for (const [no, shown] of AT_TURNS.entries()) await server.run(`insert into ${place} (${['row_no', 'at'].map((column) => sql.quoted(columnIn(engine, column))).join(', ')}) values (${no}, ${time(shown)})`)
+      const { tables: [of] } = await opened.reader.describe([{ schema: server.schema, name: turns }])
+      for (const zones of [...ZONES, { from: 'America/New_York', to: 'Europe/Berlin' }]) {
+        const right = AT_TURNS.map((shown) => otherClock(shown, zones))
+        const lines = (await ask("select row_no, at, date_trunc('day', at) as day from far", zones, { of: of!, limit: 1_000 })).map((line) => line.split('|') as [string, string, string])
+        expect([zones, lines.length]).toEqual([zones, AT_TURNS.length])
+        // an hour that a clock shows twice says nothing, and there is one in a year
+        expect([zones, right.filter((one) => one === null).length < AT_TURNS.length / 5]).toEqual([zones, true])
+        expect({ zones, wrong: lines.filter(([no, at, day]) => right[Number(no)] !== null && (at !== right[Number(no)] || day !== at.slice(0, 10))).slice(0, 5) }).toEqual({ zones, wrong: [] })
+      }
+      expect(AT_TURNS.length).toBeGreaterThan(400)
+    }, 120_000)
 
     test('the newest and the oldest rows, the first week of all, and the hours to a day without an end', async () => {
       const zones = { from: 'UTC', to: 'Europe/Berlin' }
