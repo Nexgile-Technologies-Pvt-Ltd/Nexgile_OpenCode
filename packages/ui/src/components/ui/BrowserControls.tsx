@@ -25,7 +25,7 @@ const NavButton = forwardRef<HTMLButtonElement, NavButtonProps>(
       disabled={disabled}
       className={cn(
         'h-7 w-7 flex items-center justify-center rounded-[6px]',
-        'hover:bg-foreground/5 focus:outline-none focus-visible:ring-0',
+        'hover:bg-foreground/5 outline-none focus-visible:ring-2 focus-visible:ring-[var(--tb-fg,var(--focus-ring))]',
         'disabled:opacity-30 disabled:pointer-events-none',
         'transition-colors duration-micro',
         className,
@@ -233,7 +233,7 @@ export function BrowserControls({
           style={safeThemeColor ? {
             color: 'var(--tb-fg)',
             borderColor: 'var(--tb-fg-muted)',
-            ...(isFocused ? { boxShadow: '0 0 0 1.5px var(--tb-fg)' } : {}),
+            ...(isFocused ? { boxShadow: '0 0 0 2px var(--tb-fg)' } : {}),
           } : undefined}
           spellCheck={false}
           autoComplete="off"

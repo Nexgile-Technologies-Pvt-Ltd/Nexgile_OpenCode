@@ -726,7 +726,7 @@ export function SheetGrid({
               autoFocus
               aria-label={t('sheet.editCell', { cell: focusKey })}
               data-sheet-cell-editor=""
-              className="absolute z-[4] rounded-none border-2 border-accent bg-background px-1 font-mono text-[0.8125rem] outline-none"
+              className="absolute z-[4] rounded-none border-2 border-focus bg-background px-1 font-mono text-[0.8125rem] outline-none"
               style={editorStyle}
               value={editing.text}
               onChange={(e) => setEditing({ text: e.target.value, in: 'cell' })}
@@ -738,7 +738,7 @@ export function SheetGrid({
           {!editing && (
             <div
               aria-hidden
-              className="pointer-events-none absolute z-[1] border-2 border-accent"
+              className="pointer-events-none absolute z-[1] inset-ring-2 inset-ring-focus"
               style={{ left: colLefts[focus.col], top: HEADER_HEIGHT + focus.row * SHEET_ROW_HEIGHT, width: colWidth(focus.col) + 1, height: SHEET_ROW_HEIGHT + 1 }}
             />
           )}

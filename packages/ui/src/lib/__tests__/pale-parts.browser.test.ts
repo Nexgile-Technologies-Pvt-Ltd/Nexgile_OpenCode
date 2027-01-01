@@ -94,6 +94,11 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
       <script>person.onkeydown = (event) => { if (event.key !== 'ArrowDown') return; person.setAttribute('aria-activedescendant', 'ada'); ada.setAttribute('aria-selected', 'true') }</script>`
     expect(await found(list(''), 2)).toEqual(['the entry on which one stands is too pale (1.2 on #ffffff): div "Ada" (.)'])
     expect(await found(list('box-shadow: inset 3px 0 #1a73e8'), 2)).toEqual([])
+    // the frame of the chosen cell of a sheet lies over the cell, and one beside it says nothing
+    const sheet = (left: number) => `<style>[role=grid] { position: relative; height: 30px; outline: none } [role=grid] div { position: absolute; top: 0; width: 80px; height: 20px } .frame { box-shadow: inset 0 0 0 2px #1a73e8 }</style>
+      <div role="grid" tabindex="0" aria-label="Parcels" aria-activedescendant="cell"><div role="gridcell" id="cell" style="left: 0">late</div><div role="gridcell" style="left: 90px">early</div><div class="frame" style="left: ${left}px"></div></div>`
+    expect(await found(sheet(0), 1)).toEqual([])
+    expect(await found(sheet(90), 1)).toEqual([expect.stringContaining('the line of the focus is too pale (1.0 on #ffffff): div "late"')])
   })
 
   test('what can be seen, what is switched off, what has words and what the browser draws are no faults', async () => {

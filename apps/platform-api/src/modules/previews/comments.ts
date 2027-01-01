@@ -39,11 +39,11 @@ const STYLE = `
 :root{color-scheme:light dark}*{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;padding:14px 16px;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:light-dark(#17211f,#e6efed);background:light-dark(#fff,#17201f)}
 #who{margin:0 0 2px;font-weight:600;overflow-wrap:anywhere}#about{margin:0 0 8px;color:light-dark(#4d5b59,#a9b8b5);overflow-wrap:anywhere}
-textarea{display:block;width:100%;min-height:74px;resize:vertical;font:inherit;color:inherit;background:light-dark(#fff,#0f1716);border:1px solid light-dark(#8b9a97,#5f706d);border-radius:8px;padding:8px 10px}
+textarea{display:block;width:100%;min-height:74px;resize:vertical;font:inherit;color:inherit;background:light-dark(#fff,#0f1716);border:1px solid light-dark(#7b8987,#5f706d);border-radius:8px;padding:8px 10px}
 #shot{display:block;width:100%;max-height:120px;object-fit:cover;object-position:top;border:1px solid light-dark(#cfd8da,#3a4a4b);border-radius:8px;margin:8px 0 0}
 #pictured{display:flex;gap:8px;align-items:center;margin:8px 0 0;min-height:24px}input{width:18px;height:18px;margin:0}
 .row{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:10px}#hint{color:light-dark(#4d5b59,#a9b8b5);font-size:12px;flex:1 1 6rem}
-button{font:inherit;min-height:32px;padding:4px 14px;border-radius:8px;border:1px solid light-dark(#8b9a97,#5f706d);background:light-dark(#fff,#0f1716);color:inherit;cursor:pointer}
+button{font:inherit;min-height:32px;padding:4px 14px;border-radius:8px;border:1px solid light-dark(#7b8987,#5f706d);background:light-dark(#fff,#0f1716);color:inherit;cursor:pointer}
 #send{background:light-dark(#00796b,#7fdcd0);border-color:transparent;color:light-dark(#fff,#06211e);font-weight:600}#send[aria-disabled]{opacity:.75;cursor:default}
 :is(button,textarea,input,a):focus-visible{outline:2px solid light-dark(#00695f,#7fdcd0);outline-offset:2px}a{color:light-dark(#00695f,#7fdcd0)}
 #said{margin:10px 0 0;overflow-wrap:anywhere}.sent #writing{display:none}form:not(.sent) #close{display:none}.sent #close{margin-top:10px}

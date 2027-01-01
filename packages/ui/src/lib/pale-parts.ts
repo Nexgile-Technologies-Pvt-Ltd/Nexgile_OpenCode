@@ -95,12 +95,17 @@ function lookForPale({ of, least }: { of: 'page' | 'focus'; least: number }): st
     const active = document.activeElement
     if (!active || active === document.body || active.tagName === 'IFRAME') return null
     const named = document.getElementById(active.getAttribute('aria-activedescendant') ?? '')
+    // the frame of the chosen cell of a sheet lies over the cell
+    const framesOn = (one: Element) => {
+      const { left, top, width, height } = one.getBoundingClientRect()
+      return [...active.querySelectorAll('*')].filter((at) => { const box = at.getBoundingClientRect(); return [box.left - left, box.top - top, box.width - width, box.height - height].every((by) => Math.abs(by) <= 2) })
+    }
     for (const one of named ? [active, named] : [active]) {
       // the caret, and the part of a date that is written, say it themselves. A menu that has just opened has no entry yet on which one stands.
       // On a heading that stands in for what is gone (`focus-when-gone.ts`) nothing can be pressed
       if (one.matches('[contenteditable="true"], [role="menu"], [role="listbox"], [data-stand-in], input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"], [type="week"])') || !isSeen(one)) continue
-      // the line can be drawn by the thing itself, by what stands before or after its words, by what is in it, or by the box around a field
-      const drawn: Array<[Element, string?]> = [[one], [one, '::before'], [one, '::after'], ...[...one.querySelectorAll('*'), one.parentElement, one.parentElement?.parentElement, one.nextElementSibling].filter((at) => at != null).map((at): [Element] => [at])]
+      // the line can be drawn by the thing itself, by what stands before or after its words, by what is in it, by what lies over it, or by the box around a field
+      const drawn: Array<[Element, string?]> = [[one], [one, '::before'], [one, '::after'], ...[...one.querySelectorAll('*'), one.parentElement, one.parentElement?.parentElement, one.nextElementSibling, ...(one === active ? [] : framesOn(one))].filter((at) => at != null).map((at): [Element] => [at])]
       const seen = drawn.map(([at, part]) => {
         const style = getComputedStyle(at, part)
         if (part && style.content === 'none') return 1
