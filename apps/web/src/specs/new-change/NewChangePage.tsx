@@ -557,7 +557,7 @@ function Chip({ file, onRemove }: { file: ChangeFile; onRemove(): void }) {
 /** Why the agent does not write with them, and who can change that; an owner connects a provider here, beside the words that wait for it. */
 function NoAgent({ org, project, client, isOff, readiness, onReady }: OfProject & { isOff: boolean; readiness: ReturnType<typeof useAgentReadiness>['readiness']; onReady(): void }) {
   const { t } = useTranslation()
-  const look = () => readinessStoreFor(client, org.orgId, project.id).load()
+  const look = () => readinessStoreFor(client, org.orgId, project.id).reload()
   // a provider is connected, and none is the default: the card has a button for each, where "as soon as one is connected" would send them in a circle
   const { busy, problem, usable, dialog, onSetUp } = useConnectAi(client, org.orgId, { isMissing: !isOff && readiness !== null && setupCardOf(readiness).kind === 'setUp', onChanged: () => look().then(onReady) })
   if (readiness && usable.length > 0) return <AgentSetupCard client={client} orgId={org.orgId} orgSlug={org.slug} readiness={readiness} onChanged={look} />

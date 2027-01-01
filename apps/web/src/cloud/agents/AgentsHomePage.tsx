@@ -334,7 +334,7 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
         <WorkspaceTable group="yours" title={t(GROUP_KEYS.yours)} items={groups.yours} {...tableProps} />
         <WorkspaceTable group="shared" title={t(GROUP_KEYS.shared)} items={groups.shared} {...tableProps} />
         <WorkspaceTable group="other" title={t(GROUP_KEYS.other)} items={groups.other} {...tableProps} />
-        <ClosedWorkspaces orgId={org.orgId} onOpened={() => void store.refresh()} />
+        <ClosedWorkspaces orgId={org.orgId} onOpened={() => void store.refresh(true)} />
         {hasLine && (isAsking || isLinked) && <WhoIsBusyDialog place={{ client, orgId: org.orgId, projectId: null }} onClose={closeList} onStopped={() => void store.refresh()} />}
         {changing && (
           <WorkspaceSettingsDialog

@@ -17,6 +17,7 @@ export class PersonList<T> {
   private state: PersonListState<T> = UNKNOWN
   private userId: string | null = null
   private running: Promise<PersonListState<T>> | null = null
+  private next: Promise<PersonListState<T>> | null = null
   private readonly listeners = new Set<() => void>()
 
   constructor(
@@ -36,11 +37,24 @@ export class PersonList<T> {
   /** The answer the tab has, or the first one. A read that failed is tried again. */
   load(): Promise<PersonListState<T>> {
     this.follow()
-    return this.state.status === 'ready' ? Promise.resolve(this.state) : this.refresh()
+    return this.state.status === 'ready' ? Promise.resolve(this.state) : this.share()
   }
 
-  /** Reads it now (one request at a time); a failed read keeps what the tab knew. */
+  /**
+   * Reads it now (one request at a time); a failed read keeps what the tab knew. Who asks for it just changed something, such as an
+   * invitation that they accepted: a request that is on its way can be from before that, so it is asked once more after it.
+   */
   refresh(): Promise<PersonListState<T>> {
+    this.follow()
+    if (!this.running) return this.share()
+    this.next ??= this.running.then(() => {
+      this.next = null
+      return this.share()
+    })
+    return this.next
+  }
+
+  private share(): Promise<PersonListState<T>> {
     this.follow()
     if (this.running) return this.running
     const userId = this.userId
@@ -68,6 +82,7 @@ export class PersonList<T> {
     if (userId === this.userId) return
     this.userId = userId
     this.running = null
+    this.next = null
     if (this.state !== UNKNOWN) this.set(UNKNOWN)
   }
 

@@ -43,7 +43,9 @@ function set(projectId: string, standard: InsertStandard): void {
   for (const listener of [...listeners]) listener()
 }
 
+/** What was just stored or read. An answer that is still on its way was asked for before it, and changes nothing any more. */
 export function rememberStandard(projectId: string, standard: Pick<InsertStandard, 'requirementIds' | 'language'> & { sourceRequired?: boolean | undefined }): void {
+  reading.delete(projectId)
   set(projectId, { requirementIds: standard.requirementIds, language: standard.language, sourceRequired: standard.sourceRequired === true })
 }
 
@@ -54,17 +56,18 @@ export function knownStandard(projectId: string): InsertStandard | undefined {
 export function loadStandard(orgId: string, projectId: string, client: SpecsClient = platform): Promise<InsertStandard> {
   const running = reading.get(projectId)
   if (running) return running
-  const read = client
+  const read: Promise<InsertStandard> = client
     .call('specs.writingStandard.get', { params: { orgId, projectId } })
     .then(
       (standard): InsertStandard => ({ requirementIds: standard.requirementIds, language: standard.language ?? UNREAD.language, sourceRequired: standard.sourceRequired === true }),
       () => known.get(projectId) ?? UNREAD,
     )
     .then((standard) => {
+      if (reading.get(projectId) !== read) return known.get(projectId) ?? standard
+      reading.delete(projectId)
       set(projectId, standard)
       return standard
     })
-    .finally(() => reading.delete(projectId))
   reading.set(projectId, read)
   return read
 }

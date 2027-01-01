@@ -1858,7 +1858,7 @@ function useSetupCard(r: AskAgentProps['readiness']): { setup: ReactNode; setupD
   const setupDone = useBecameReady(state, 'chat')
   const setup =
     r && needsSetup(state, 'chat') && state.readiness ? (
-      <AgentSetupCard client={r.client} orgId={r.orgId} orgSlug={r.orgSlug} readiness={state.readiness} onChanged={() => readinessStoreFor(r.client, r.orgId, r.projectId).load()} />
+      <AgentSetupCard client={r.client} orgId={r.orgId} orgSlug={r.orgSlug} readiness={state.readiness} onChanged={() => readinessStoreFor(r.client, r.orgId, r.projectId).reload()} />
     ) : null
   return { setup, setupDone }
 }

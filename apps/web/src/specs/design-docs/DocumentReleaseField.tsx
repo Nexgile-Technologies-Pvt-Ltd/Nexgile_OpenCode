@@ -36,7 +36,7 @@ export function DocumentReleaseField({ ctx, list, client }: { ctx: Pick<SpecDocu
     try {
       await client.call('specs.designDocs.setRelease', { params: { orgId: ctx.orgId, documentId: ctx.documentId }, body: { releaseId } })
       const since = list.check.attemptedAt
-      await loadLinks(client, ctx.orgId, ctx.documentId)
+      await loadLinks(client, ctx.orgId, ctx.documentId, true)
       // the check runs in a moment: its answer shows as soon as it is there
       void followCheck(client, ctx.orgId, ctx.documentId, since)
     } catch (error) {
