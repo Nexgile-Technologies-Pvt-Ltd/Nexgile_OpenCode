@@ -90,6 +90,16 @@ export function PersonInput<P extends Pickable = Member>({ people, exclude, busy
   const expanded = open && searching
   const activeId = expanded && matches.shown[active] ? `${id}-option-${matches.shown[active]!.userId}` : undefined
 
+  // Enter pressed before the people were read picks the first match as soon as they are there
+  const isWanted = useRef(false)
+  const first = expanded ? matches.shown[0] : undefined
+  useEffect(() => {
+    if (people.status === 'loading' || !isWanted.current) return
+    isWanted.current = false
+    if (first) choose(first)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when they have been read
+  }, [people.status])
+
   // a value taken away from outside (it was added) empties the field
   const [was, setWas] = useState(value)
   if (was !== value) {
@@ -114,6 +124,7 @@ export function PersonInput<P extends Pickable = Member>({ people, exclude, busy
       const person = matches.shown[active]
       if (!expanded) onEnter?.()
       else if (person) choose(person)
+      else isWanted.current = people.status === 'loading'
     } else if (event.key === 'Escape' && expanded) {
       event.preventDefault()
       event.stopPropagation()
@@ -143,6 +154,7 @@ export function PersonInput<P extends Pickable = Member>({ people, exclude, busy
             // can be typed in while the people are read: a dialog that opens then puts the focus here, not in the next field
             disabled={people.status === 'error'}
             onChange={(event) => {
+              isWanted.current = false
               setQuery(event.target.value)
               onTyped?.(event.target.value)
               setOpen(true)
