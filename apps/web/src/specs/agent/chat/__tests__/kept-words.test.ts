@@ -31,6 +31,24 @@ test('an empty box keeps nothing, also when only spaces stand in it', () => {
   expect(kept.size).toBe(0)
 })
 
+test('what was sent since it was kept does not come back; what waits for another project does', () => {
+  keepWords([['a', box({ draft: 'Sent later' })], ['b', box({ draft: 'For the other project' })]], 'ana')
+  // the page is loaded again and only the first project is opened, its question is sent, and the page is loaded once more
+  expect(takeWords('a', 'ana')).toMatchObject({ draft: 'Sent later' })
+  expect(keepWords([['a', box()]], 'ana')).toBe(true)
+  expect(takeWords('a', 'ana')).toEqual({})
+  expect(takeWords('b', 'ana')).toMatchObject({ draft: 'For the other project' })
+  // kept without a load after it: a check for a release does that
+  keepWords([['a', box({ draft: 'Sent later' })]], 'ana')
+  expect(keepWords([['a', box()]], 'ana')).toBe(true)
+  expect(kept.size).toBe(0)
+  // and nobody gets what another person wrote
+  keepWords([['b', box({ draft: 'Of Ana' })]], 'ana')
+  keepWords([['a', box({ draft: 'Of Ben' })]], 'ben')
+  expect(takeWords('b', 'ben')).toEqual({})
+  expect(takeWords('a', 'ben')).toMatchObject({ draft: 'Of Ben' })
+})
+
 test('somebody else who signs in in this tab gets nothing of it, and it is gone', () => {
   keepWords([['a', box({ draft: 'Private' })]], 'ana')
   expect(takeWords('a', 'ben')).toEqual({})

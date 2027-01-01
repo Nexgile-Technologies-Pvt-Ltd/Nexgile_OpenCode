@@ -59,6 +59,8 @@ export function keepsWords(keep: () => boolean): () => void {
 
 /** Everything that says so with `keepsWords` puts its words away; false when a part of them cannot be kept. */
 export const keepWords = (): boolean => [...keepers].map((keep) => keep()).every(Boolean)
+// The person loads the page again, or leaves it and comes back: nobody asks them, so their words are there again too
+if (typeof window !== 'undefined') window.addEventListener?.('pagehide', () => void keepWords())
 
 /** Whether somebody wrote in a box since the app was loaded. Before that, a box holds only what the app put there: a stored text, or one that it keeps. */
 let hasWritten = false
