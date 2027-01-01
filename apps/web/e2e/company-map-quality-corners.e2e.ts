@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import type { MapKnownNew } from '@nexgile/platform-client'
 import { shopCompany } from '../../../infra/dev/fake-warehouses/shop-company.ts'
-import { answersWith, askable, counted, forgetOwnModel, questionOf, setCompanyMap, useModel } from './support/company-map-ask.ts'
+import { answersWith, askable, counted, forgetOwnModel, ownSpace, questionOf, setCompanyMap, useModel } from './support/company-map-ask.ts'
 import { ask, bodyOf, change, closeShop, connect, setDatabases, type Shop } from './support/databases.ts'
 import { inBothThemes, shot, WIDE } from './support/databases-page.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
@@ -291,11 +291,8 @@ test('the whole way with the keyboard alone, with less movement: add, measure, l
 test('a personal space: one person has the whole of it, and no word is about an organisation', async ({ org, browser, scriptedModel }) => {
   const context = await browser.newContext({ viewport: WIDE })
   const page = await context.newPage()
-  const email = 'member@acme.test'
-  await signInAs(page, email)
+  const space = await ownSpace(page, org)
   const client = platformClient(page.request)
-  const { org: personal } = await client.call('me.personalSpace.create', {})
-  const space: TestOrg = { ...org, id: personal.id, slug: personal.slug, name: personal.name, owner: { ...org.owner, email } }
   const speaksOfNoOrganisation = async (where: string) =>
     expect(await page.locator('main, [role="dialog"]').allInnerTexts().then((texts) => texts.join('\n')), where).not.toMatch(/organisation|\bowners?\b|\badmins?\b|colleague|everybody|whoever|\bothers\b/i)
   await Promise.all([setDatabases(page.request, space, true), setCompanyMap(page, space, true)])

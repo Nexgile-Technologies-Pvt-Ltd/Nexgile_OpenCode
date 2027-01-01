@@ -73,6 +73,8 @@ export default function Proposal({ entry, ahead, editing, mayAsk, mayApprove, so
   const decisions = useRef<DecisionsHandle>(null)
   const [values, setValues] = useState<ValuesSeen | null>(null)
   const isShown = shown !== null && sameKey(shown, at) && shown.kind === entry.kind && shown.id === entry.id
+  // it rests on others, and one of them is not as it was when this was read
+  useEffect(() => { if (isShown && ahead.isOld(entry)) void one.read() })
   const isSecondHalf = useSecondHalf(isShown ? key : null)
   // since when somebody can read it: a key that comes sooner was pressed before they saw it
   const card = useRef<HTMLDivElement>(null)

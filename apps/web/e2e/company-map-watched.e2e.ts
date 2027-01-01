@@ -98,7 +98,8 @@ test('a person watches a number, hears that it fell with its value, and somebody
   await asPerson(browser, org, 'viewer@acme.test', async (viewer) => {
     const [heard] = await inbox(viewer, org)
     expect(heard!.type).toBe('company_map.number_told')
-    for (const secret of [TITLE, 'on-time', '75', '95']) expect([secret, JSON.stringify(heard!.payload).includes(secret)]).toEqual([secret, false])
+    // as words of their own: an id can have a 75 in it
+    for (const secret of [TITLE, 'on-time', '75', '95']) expect([secret, new RegExp(`(?<![\\w-])${secret}(?![\\w-])`).test(JSON.stringify(heard!.payload))]).toEqual([secret, false])
   })
 
   // said once more only after the days of silence

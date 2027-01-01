@@ -13,7 +13,7 @@ import { closeShop, setDatabases } from './support/databases.ts'
 import { inBothThemes, recordOf, shot, WIDE } from './support/databases-page.ts'
 import { card, done as mapDone, field, readEntry, sendDrafts } from './support/company-map.ts'
 import { answer, approved, box, connectErp, CUSTOMER, customerOf, type Erp, inErp, INVOICE, line, numberOf, readAgain, said, stateOf, wide, words } from './support/company-map-changes.ts'
-import { questionOf, setCompanyMap, useModel } from './support/company-map-ask.ts'
+import { ownSpace, questionOf, setCompanyMap, useModel } from './support/company-map-ask.ts'
 import { pathOf, row, sourcesOf } from './support/company-sources.ts'
 import { expect, signedInRequestContext, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { said as inLanguage, setLanguages } from './support/languages.ts'
@@ -41,11 +41,12 @@ test.afterEach(async ({ page, org }) => {
   erp = undefined
 })
 
-async function asPerson<T>(browser: Browser, email: string, run: (page: Page) => Promise<T>): Promise<T> {
+/** `email` null: nobody is signed in yet, for somebody new (`ownSpace`). */
+async function asPerson<T>(browser: Browser, email: string | null, run: (page: Page) => Promise<T>): Promise<T> {
   const context = await browser.newContext({ viewport: WIDE })
   try {
     const page = await context.newPage()
-    await signInAs(page, email)
+    if (email) await signInAs(page, email)
     return await run(page)
   } finally {
     await context.close()
@@ -433,10 +434,8 @@ test('by the keyboard alone, on a phone, in German, and when the changes cannot 
 })
 
 test('in a personal space the one person decides, and no word is about an organisation', async ({ org, browser }) => {
-  await asPerson(browser, 'member@acme.test', async (mia) => {
-    const client = platformClient(mia.request)
-    const { org: personal } = await client.call('me.personalSpace.create', {})
-    const space: TestOrg = { ...org, id: personal.id, slug: personal.slug, name: personal.name, owner: { ...org.owner, email: 'member@acme.test' } }
+  await asPerson(browser, null, async (mia) => {
+    const space = await ownSpace(mia, org)
     await Promise.all([setDatabases(mia.request, space, true), setCompanyMap(mia, space, true)])
     await emptied(mia, space)
     try {
@@ -444,7 +443,7 @@ test('in a personal space the one person decides, and no word is about an organi
       const mine = randomUUID().slice(0, 8)
       erp = await connectErp(mia, space, { name: `ERP ${mine}` })
       const { source } = erp
-      await approved(mia, space, [['object', customerOf(source, `customer-${mine}`)]], 'member@acme.test')
+      await approved(mia, space, [['object', customerOf(source, `customer-${mine}`)]], space.owner.email)
       await readAgain(mia, space, source)
       await inErp(erp, RENAME)
       await readAgain(mia, space, source)

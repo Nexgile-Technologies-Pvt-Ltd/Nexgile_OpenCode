@@ -10,6 +10,7 @@ import { openCompanyFor } from './data-chats.ts'
 import { openShop, setDatabases, type Shop } from './databases.ts'
 import type { ScriptedModel, TestOrg } from './fixtures.ts'
 import { platformClient } from './platform.ts'
+import { signInNew } from './people.ts'
 import { en } from './session-checks.ts'
 import { asOwner } from './workspace.ts'
 
@@ -24,6 +25,17 @@ export async function setCompanyMap(page: Page, org: TestOrg, on: boolean): Prom
   await setFlag('cloud.company_map', on ? '--allow-org' : '--remove-allow-org', org.slug)
   await expect.poll(async () => (await platformClient(page.request).call('flags.org', { params: { orgId: org.id } })).flags['cloud.company_map'], { timeout: 30_000 }).toBe(on)
   if (on) await noMapTours(page, org)
+}
+
+/**
+ * The personal space of somebody who is new. A space stays with its account, with what an earlier run left in it, and two tests that use the space of the same person at the same time take the
+ * switches and the sources away from each other.
+ */
+export async function ownSpace(page: Page, org: TestOrg, returnTo = '/account'): Promise<TestOrg> {
+  const email = `alone-${randomUUID().slice(0, 8)}@example.test`
+  await signInNew(page, email, returnTo)
+  const { org: personal } = await platformClient(page.request).call('me.personalSpace.create', {})
+  return { ...org, id: personal.id, slug: personal.slug, name: personal.name, owner: { ...org.owner, email } }
 }
 
 /**

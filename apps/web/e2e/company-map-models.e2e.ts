@@ -9,7 +9,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { zipSync } from 'fflate'
-import { setCompanyMap } from './support/company-map-ask.ts'
+import { ownSpace, setCompanyMap } from './support/company-map-ask.ts'
 import { answerOf } from './support/company-map-match.ts'
 import { bodyOf, change, closeShop, connect, openShop, setDatabases, type Shop } from './support/databases.ts'
 import { inBothThemes, shot, WIDE } from './support/databases-page.ts'
@@ -340,9 +340,7 @@ test('a personal space: nothing speaks of an organisation, and a model whose tab
   test.setTimeout(120_000)
   const context = await browser.newContext({ viewport: WIDE })
   const own = await context.newPage()
-  await signInAs(own, 'member@acme.test', '/account')
-  const { org: personal } = await platformClient(own.request).call('me.personalSpace.create', {})
-  const space: TestOrg = { ...org, id: personal.id, slug: personal.slug, name: personal.name }
+  const space = await ownSpace(own, org)
   await Promise.all([setDatabases(own.request, space, true), setCompanyMap(own, space, true)])
   try {
     const ofOthers = /organisation|\badmins?\b|colleague|\bteam\b/i

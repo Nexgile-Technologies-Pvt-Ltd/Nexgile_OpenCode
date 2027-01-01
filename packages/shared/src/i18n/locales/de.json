@@ -8210,7 +8210,7 @@
   "companyMap.quality.load.people_other": "{{number}} Personen gleichzeitig",
   "companyMap.quality.load.rows_one": "{{number}} Zeile, {{time}}, {{memory}}",
   "companyMap.quality.load.rows_other": "{{number}} Zeilen, {{time}}, {{memory}}",
-  "companyMap.quality.load.since_one": "In den letzten {{days}} Tag, über mehrere Quellen.",
+  "companyMap.quality.load.since_one": "Seit {{days}} Tag, über mehrere Quellen.",
   "companyMap.quality.load.since_other": "In den letzten {{days}} Tagen, über mehrere Quellen.",
   "companyMap.quality.load.stopped": "Mitten drin gestoppt",
   "companyMap.quality.load.title": "Unter Last",
