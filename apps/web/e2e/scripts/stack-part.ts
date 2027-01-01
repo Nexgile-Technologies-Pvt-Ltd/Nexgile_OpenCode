@@ -9,6 +9,7 @@
  */
 import { resolve } from 'node:path'
 import { evenPart, readPart } from '../../../../scripts/ci/even-parts.ts'
+import { watchedRun } from '../../../../scripts/ci/watched-run.ts'
 import longFiles from './long-files.json'
 
 const ROOT = resolve(import.meta.dir, '../../../..')
@@ -22,6 +23,12 @@ const FOLDER = 'apps/web/e2e/'
  */
 export const LONG_FILES: Readonly<Record<string, number>> = longFiles
 const OTHER_FILE = 92
+
+/**
+ * A part that says nothing for so long hangs: the longest test has 15 minutes. It is ended and names what it waited for. GitHub keeps no word of a job
+ * that it stops at its limit itself (Firefox, part 2, on 1 January 2027, run 53078293344).
+ */
+const SILENT_MS = 20 * 60_000
 
 export const secondsOf = (file: string): number => LONG_FILES[file] ?? OTHER_FILE
 
@@ -39,6 +46,6 @@ if (import.meta.main) {
   console.log(`Part ${part.part} of ${part.parts}: ${files.length} files, about ${Math.round(files.reduce((sum, file) => sum + secondsOf(file), 0) / 60)} minutes of tests`)
   // Without a file Playwright would run all of them
   if (files.length === 0) process.exit(0)
-  const run = Bun.spawn(['bun', 'run', 'test:e2e:web', ...files.map((file) => FOLDER + file), ...options], { cwd: ROOT, stdio: ['inherit', 'inherit', 'inherit'] })
-  process.exit(await run.exited)
+  const { code } = await watchedRun(['bun', 'run', 'test:e2e:web', ...files.map((file) => FOLDER + file), ...options], { cwd: ROOT, silentMs: SILENT_MS })
+  process.exit(code)
 }
