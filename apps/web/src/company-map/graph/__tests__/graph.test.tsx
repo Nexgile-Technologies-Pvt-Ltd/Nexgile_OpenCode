@@ -8,7 +8,7 @@ import { company, CORNERS, EXAMPLE } from '../../../dev/map-sample'
 import { filterOf, isFiltered, NOTHING_WANTED, searchOf, type Wanted, wantedOf } from '../address'
 import { Beside } from '../Beside'
 import { MapList } from '../MapList'
-import { type Shown, useShown, whereIs } from '../picture'
+import { linksOf, nearOf, type Shown, useShown, whereIs } from '../picture'
 import { findWay } from '../use-way'
 import type { MapAnswer } from '../source'
 import { groupWord, nameOf, ownerWord, wordOf } from '../words'
@@ -104,11 +104,43 @@ describe('what is in the picture', () => {
     const many = company(190)
     for (const wanted of [{}, { source: 'ERP' }, { states: ['draft'] }, { area: 'Sales', kinds: ['object'] }, { by: 'area' }, { isApart: true }, { owner: 'role:stock-head', by: 'source' }, { isAlone: true }] satisfies Array<Partial<Wanted>>) {
       const { graph, folded, scene } = shown(many, wanted)
-      const html = renderToStaticMarkup(<I18nextProvider i18n={i18n}><MapList more={{ keys: new Set(), state: 'done' }} graph={graph} folded={folded} by={(wanted as Partial<Wanted>).by ?? null} words="" all={many.length} chosen={null} names={undefined} hrefOf={(key) => `?entry=${key}`} onGroup={() => {}} nothing={null} /></I18nextProvider>)
+      const html = renderToStaticMarkup(<I18nextProvider i18n={i18n}><MapList more={{ keys: new Set(), state: 'done' }} graph={graph} folded={folded} by={(wanted as Partial<Wanted>).by ?? null} words="" all={many.length} chosen={null} sought={null} links={linksOf(graph)} mine={new Set(['object/order'])} names={undefined} hrefOf={(key) => `?entry=${key}`} onGroup={() => {}} nothing={null} /></I18nextProvider>)
       const rows = [...html.matchAll(/data-list-row="([^"]+)"/g)].map(([, key]) => key!)
       const drawn = [...keys(scene.boxes), ...keys(scene.lines.filter(({ key }) => key.startsWith('link/')))]
       expect([...new Set(rows)].sort()).toEqual([...new Set(drawn)].sort())
     }
+  })
+})
+
+describe('one entry with what it is joined with, for a narrow screen', () => {
+  const look = { by: null, names: undefined, mine: new Set<string>(), hues: new Map<string, number>() }
+  test('has everything that the picture joins with it, and nothing else', () => {
+    for (const entries of [EXAMPLE, ...Object.values(CORNERS), company(190)]) {
+      const { graph, scene } = shown(entries)
+      const links = linksOf(graph)
+      for (const middle of graph.boxes) {
+        const near = nearOf(t as never, graph, middle, look)
+        const others = new Set(scene.lines.flatMap(({ from, to }) => (from === to ? [] : from === middle.key ? [to] : to === middle.key ? [from] : [])))
+        expect(keys(near.scene.boxes)).toEqual([middle.key, ...others].sort())
+        expect(near.count).toBe(others.size)
+        expect(near.scene.lines.length).toBe(others.size)
+        expect(near.first.every((key) => near.scene.box.has(key))).toBe(true)
+        expect(links.get(middle.key)).toBe(scene.lines.filter(({ from, to }) => from === middle.key || to === middle.key).length)
+      }
+    }
+  })
+  test('each says what joins it, all of it when there are several, and is broken when one of them is not approved', () => {
+    const { graph } = shown(EXAMPLE)
+    const line = graph.lines.find(({ kind, from, to }) => kind === 'link' && from !== to)!
+    const [middle, other] = [graph.boxes.find(({ key }) => key === line.from)!, line.to]
+    const more = { ...graph, lines: [...graph.lines, { ...line, key: 'link/second', word: 'is paid by', state: 'draft' as const, entry: undefined }] }
+    const one = nearOf(t as never, graph, middle, look).scene
+    const two = nearOf(t as never, more, middle, look).scene
+    expect(one.box.get(other)!.under).toBe(wordOf(line)!)
+    expect(two.box.get(other)!.under).toContain(wordOf(line)!)
+    expect(two.box.get(other)!.under).toContain('is paid by')
+    expect(two.lines.find(({ from, to }) => from === other || to === other)!.state).toBe('draft')
+    expect(two.lines.every(({ word }) => word === undefined)).toBe(true)
   })
 })
 

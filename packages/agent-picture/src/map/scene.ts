@@ -63,6 +63,8 @@ export interface MapInput {
   places?: ReadonlyMap<string, Place>
   wide?: number
   words?: ManyWords
+  /** Where lines end at a box, counted from its middle, when they do not go to the middle (`near.ts`). */
+  gates?: ReadonlyMap<string, Point>
 }
 
 export interface SceneBox extends MapBox, Point {
@@ -75,6 +77,7 @@ export interface SceneBox extends MapBox, Point {
   group: string | null
   /** From where its place is counted: `places` has what is left without it. */
   from: Point
+  gate?: Point
 }
 export interface SceneLine extends MapLine {
   a: SceneBox
@@ -120,7 +123,7 @@ const WAYS = 24
 
 export const NOTHING: Scene = { boxes: [], lines: [], groups: [], edges: { left: 0, top: 0, right: 0, bottom: 0 }, box: new Map(), places: new Map() }
 
-export function sceneOf({ boxes, lines, groups = [], places = new Map(), wide = 1.6, words }: MapInput): Scene {
+export function sceneOf({ boxes, lines, groups = [], places = new Map(), wide = 1.6, words, gates }: MapInput): Scene {
   if (boxes.length === 0) return NOTHING
   const own = new Map(boxes.map((box) => [box.key, box]))
   const grouped = new Map(groups.flatMap(({ key, boxes: inside }) => inside.flatMap((box) => (own.has(box) ? [[box, key] as const] : []))))
@@ -158,7 +161,7 @@ export function sceneOf({ boxes, lines, groups = [], places = new Map(), wide = 
   }
   const ends = new Map<string, number>()
   for (const { from, to } of joins) for (const key of [from, to]) ends.set(key, (ends.get(key) ?? 0) + 1)
-  const placed = boxes.map((box): SceneBox => ({ ...box, ...spots.get(box.key)!, width: BOX.width, height: BOX.height, most: MOST, lines: ends.get(box.key) ?? 0, group: grouped.get(box.key) ?? null, from: origins.get(box.key) ?? { x: 0, y: 0 } }))
+  const placed = boxes.map((box): SceneBox => ({ ...box, ...spots.get(box.key)!, width: BOX.width, height: BOX.height, most: MOST, lines: ends.get(box.key) ?? 0, group: grouped.get(box.key) ?? null, from: origins.get(box.key) ?? { x: 0, y: 0 }, ...(gates?.has(box.key) && { gate: gates.get(box.key)! }) }))
   grown(placed)
   const box = new Map(placed.map((one) => [one.key, one]))
   const edges = around(placed)

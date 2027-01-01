@@ -16,9 +16,13 @@ export interface PictureHandle {
   goTo(key: string): void
   /** Shows all of these boxes, as far away as that needs. */
   goToWay(keys: readonly string[]): void
+  /** The same, with as little around them as there may be. */
+  goToNear(keys: readonly string[]): void
   /** Moves the picture only when something lies over it, or when it is not on the screen. */
   bring(key: string): void
   focus(key: string): void
+  /** The keyboard goes to the box that the tab key comes to. */
+  focusFirst(): void
   svg(title: string, lines: readonly string[]): string | null
   png(lines: readonly string[]): Promise<Blob | null>
   /** A file has all of the map, and not only the part that somebody looks at. */
@@ -38,6 +42,10 @@ export interface MapPictureProps {
   /** The page around it scrolls. */
   isInScrollingPage: boolean
   canMove: boolean
+  /** What this picture is, when it is not all of the map. */
+  label?: string
+  /** What a screen reader hears on the way along a line: "Order is placed by Customer". */
+  lineOf?: (from: string, to: string) => string | null
   /** What a screen reader says of a box, of a folded group, or of the head of an open one. */
   labelOf(key: string): string
   /** What stands beside the mouse. */
@@ -72,6 +80,8 @@ const NEAR = OPENS * 0.75
 /** A smaller box is not much more than its name: the faces stand above it. */
 const SMALL = 0.5
 const ARROWS: Readonly<Record<string, Direction>> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }
+/** To which one of all these keys go, in the order in which a page is read. */
+const PAGES: Readonly<Record<string, (at: number, count: number) => number>> = { PageDown: (at, count) => Math.min(at + 1, count - 1), PageUp: (at) => Math.max(at - 1, 0), Home: () => 0, End: (_, count) => count - 1 }
 /** How far a box goes with one press, in the picture: with Shift it goes to the next place of the grid. */
 const MOVES = { near: { x: 32, y: 32 }, far: { x: 288, y: 128 } } as const
 const SIDE: Readonly<Record<Direction, [number, number]>> = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }
@@ -88,7 +98,7 @@ interface Stop {
   far?: string
 }
 
-export function MapPicture({ handle, scene, chosen, way = NO_WAY, inset, lid, isInScrollingPage, canMove, labelOf, tipOf, onChoose, onGroup, onMoved, canDraw, onDrawn, onMenu, rows, onNear, faces, children }: MapPictureProps) {
+export function MapPicture({ handle, scene, chosen, way = NO_WAY, inset, lid, isInScrollingPage, canMove, label, lineOf, labelOf, tipOf, onChoose, onGroup, onMoved, canDraw, onDrawn, onMenu, rows, onNear, faces, children }: MapPictureProps) {
   const { t } = useTranslation()
   const help = useId()
   const stage = useRef<MapStage | null>(null)
@@ -186,7 +196,9 @@ export function MapPicture({ handle, scene, chosen, way = NO_WAY, inset, lid, is
     closer: (factor) => stage.current?.zoomBy(factor),
     showAll: () => stage.current?.showAll(),
     goTo, focus,
+    focusFirst: () => { if (first !== undefined) focus(first) },
     goToWay: (keys) => stage.current?.goToWay(keys),
+    goToNear: (keys) => stage.current?.goToNear(keys),
     bring: (key) => (scene.box.has(key) ? stage.current?.bringBox(key) : stage.current?.bringLine(key)),
     svg: (title, lines) => stage.current?.asSvg({ title, lines }) ?? null,
     png: async (lines) => stage.current?.asPng(lines) ?? null,
@@ -229,8 +241,20 @@ export function MapPicture({ handle, scene, chosen, way = NO_WAY, inset, lid, is
       setSaid(t('companyMap.graph.moved', { title: box.title }))
     } else if (event.altKey) return
     else if (direction && stop) {
-      const next = nextIn(direction, stop.spot, [...stops.values()].filter(({ key }) => key !== stop.key).map(({ key, spot }) => ({ place: key, spot })))
-      if (next) focus(next)
+      // along a line when one goes there, and else to what stands next. With Shift always to what stands next
+      const others = [...stops.values()].filter(({ key }) => key !== stop.key).map(({ key, spot }) => ({ place: key, spot }))
+      const joined = new Set(drawn.lines.flatMap(({ from, to }) => (from === stop.key ? [to] : to === stop.key ? [from] : [])))
+      const along = event.shiftKey ? null : nextIn(direction, stop.spot, others.filter(({ place }) => joined.has(place)))
+      const next = along ?? nextIn(direction, stop.spot, others)
+      if (next !== null) focus(next)
+      setSaid((along !== null && lineOf?.(stop.key, along)) || '')
+    } else if (stop && PAGES[event.key] !== undefined) {
+      // as the list goes: whatever no arrow comes to is reached here
+      const all = inReading([...stops.values()])
+      const at = all.findIndex(({ key }) => key === stop.key)
+      const next = all[PAGES[event.key]!(at, all.length)]
+      if (next && next !== stop) focus(next.key)
+      setSaid('')
     } else if (event.key === '+' || event.key === '=') own?.zoomBy(STEP)
     else if (event.key === '-') own?.zoomBy(1 / STEP)
     else if (event.key === '0') own?.showAll()
@@ -263,7 +287,7 @@ export function MapPicture({ handle, scene, chosen, way = NO_WAY, inset, lid, is
   const tip = far ? [far.title, far.under, t('companyMap.graph.far.tip')] : pointed && tipOf(pointed.mark)
   return (
     <div className="relative isolate min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl border border-border bg-sunken" data-map-picture={scene.boxes.length} data-map-far={drawn.isFar}>
-      <div ref={hears} tabIndex={-1} className="absolute inset-0 cursor-grab overflow-hidden outline-none select-none [-webkit-touch-callout:none]" role="group" aria-label={t('companyMap.graph.label')} aria-describedby={help} onKeyDown={onKey} onContextMenu={openMenu}>
+      <div ref={hears} tabIndex={-1} className="absolute inset-0 cursor-grab overflow-hidden outline-none select-none [-webkit-touch-callout:none]" role="application" aria-label={label ?? t('companyMap.graph.label')} aria-describedby={help} onKeyDown={onKey} onContextMenu={openMenu}>
         <canvas ref={canvas} aria-hidden="true" className="absolute inset-0 size-full" />
         <div ref={over} className="pointer-events-none absolute top-0 left-0 size-0 origin-top-left">
           {shown.map(({ key, spot, width, height, isOpen, far: of }) => (

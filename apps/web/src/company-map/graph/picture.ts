@@ -4,13 +4,24 @@
  */
 import { useMemo, useRef } from 'react'
 import type { TFunction } from 'i18next'
-import { FIRST_KINDS, type Folded, foldedOf, type Graph, type GraphBox, type GraphEntry, type GraphGroup, type GraphLine, graphKey, graphOf, groupsOf } from '@nexgile/agent-ontology/graph'
-import { closedUp, type MapBox, type MapInput, type MapLine, type Place, type Scene, sceneOf } from '@nexgile/agent-picture/map'
+import { FIRST_KINDS, type Folded, foldedOf, type Graph, GRAPH_KINDS, type GraphBox, type GraphEntry, type GraphGroup, type GraphLine, graphKey, graphOf, groupsOf } from '@nexgile/agent-ontology/graph'
+import { aroundOf, closedUp, type MapBox, type MapInput, type MapLine, type Place, type Scene, sceneOf } from '@nexgile/agent-picture/map'
+import { formatList } from '../../format'
 import { filterOf, isFiltered, type Wanted } from './address'
 import { huesOf } from './areas'
 import type { MapAnswer, MapView, Places } from './source'
 import { groupWord, KIND_SIGN, kindWord, nameOf, type Names, sourceWord, wordOf } from './words'
 
+/** One box with what it is joined with, for a narrow screen. */
+export interface Near {
+  key: string
+  title: string
+  /** So many stand around it. */
+  count: number
+  /** What is seen first. */
+  first: readonly string[]
+  scene: Scene
+}
 export interface Shown {
   /** Everything that the filters leave. The list shows this too. */
   graph: Graph
@@ -19,6 +30,8 @@ export interface Shown {
   scene: Scene
   /** Places that nobody has kept yet, as they would be with everything shown. */
   fresh: Places
+  /** Which colour each area has. */
+  hues: ReadonlyMap<string, number>
 }
 
 /** Where the boxes of a page stood last, for whoever may not keep them: a new entry does not throw the others around. A place counts in its group only. */
@@ -52,14 +65,49 @@ export function useShown(t: TFunction, answer: MapAnswer, wanted: Wanted, wide: 
     const there = new Map(graph.boxes.map((box) => [box.key, box]))
     const groups = isPart ? all.groups.flatMap((group): GraphGroup[] => { const boxes = group.boxes.flatMap(({ key }) => there.get(key) ?? []); return boxes.length > 0 ? [{ ...group, boxes }] : [] }) : all.groups
     const folded = foldedOf(graph, groups, by ? wanted.folded : [])
-    if (!isPart && !folded.groups.some(({ isFolded }) => isFolded)) return { graph, folded, ...base }
+    if (!isPart && !folded.groups.some(({ isFolded }) => isFolded)) return { graph, folded, hues, ...base }
     const stands = base.scene.places
     const kept = isPart ? closedPlaces(stands, by ? folded.groups.map(({ boxes }) => boxes) : [graph.boxes]) : stands
-    return { graph, folded, scene: sceneOf({ ...inputOf(t, folded, { by, names, mine: own.keys, hues }), places: new Map([...stands, ...kept]), wide }), fresh: base.fresh }
+    return { graph, folded, scene: sceneOf({ ...inputOf(t, folded, { by, names, mine: own.keys, hues }), places: new Map([...stands, ...kept]), wide }), fresh: base.fresh, hues }
   }, [base, all, wanted, by, entries, names, wide, t, own, hues])
 }
 function closedPlaces(places: Places, groups: ReadonlyArray<readonly GraphBox[]>): Places {
   return new Map(groups.flatMap((boxes) => [...closedUp(new Map(boxes.flatMap(({ key }) => (places.has(key) ? [[key, places.get(key)!] as const] : []))))]))
+}
+
+/** How many lines end at each box. One that goes back to where it came from is one. */
+export function linksOf({ boxes, lines }: Graph): ReadonlyMap<string, number> {
+  const counts = new Map(boxes.map(({ key }) => [key, 0]))
+  for (const { from, to } of lines) for (const key of new Set([from, to])) if (counts.has(key)) counts.set(key, counts.get(key)! + 1)
+  return counts
+}
+
+/** `key`: the box in the middle, or null where everything is shown. What it is joined with is what the filters leave, in the order of the list. */
+export function useNear(t: TFunction, graph: Graph, key: string | null, names: Names | undefined, mine: ReadonlySet<string>, hues: ReadonlyMap<string, number>): Near | null {
+  return useMemo(() => {
+    const middle = key === null ? undefined : graph.boxes.find((box) => box.key === key)
+    return middle ? nearOf(t, graph, middle, { by: null, names, mine, hues }) : null
+  }, [t, graph, key, names, mine, hues])
+}
+export function nearOf(t: TFunction, graph: Graph, middle: GraphBox, look: Look): Near {
+  const lines = new Map<string, GraphLine[]>()
+  for (const line of graph.lines) {
+    const other = line.from === line.to ? undefined : line.from === middle.key ? line.to : line.to === middle.key ? line.from : undefined
+    if (other !== undefined) lines.set(other, [...(lines.get(other) ?? []), line])
+  }
+  const others = graph.boxes.filter(({ key }) => lines.has(key)).toSorted((a, b) => GRAPH_KINDS.indexOf(a.kind) - GRAPH_KINDS.indexOf(b.kind) || nameOf(a.entry).localeCompare(nameOf(b.entry)))
+  const { places, gates, first } = aroundOf(middle.key, others.map(({ key }) => key))
+  /** There is no room for a word on a line, so each box says what joins it with the middle. */
+  const beside = (box: GraphBox): MapBox => {
+    const said = [...new Set(lines.get(box.key)!.flatMap((line) => wordOf(line) ?? []))]
+    return { ...boxOf(t, box, look), ...(said.length > 0 && { under: formatList(said) }) }
+  }
+  const scene = sceneOf({
+    boxes: [boxOf(t, middle, look), ...others.map(beside)], places, gates,
+    // one line for all that joins the two: broken when one of them is not approved
+    lines: others.map(({ key }) => { const all = lines.get(key)!; const { word: _, ...line } = lineOf(t, { ...(all.find(({ state }) => state !== 'approved') ?? all[0]!), nth: 0, of: 1, count: 1 }); return line }),
+  })
+  return { key: middle.key, title: nameOf(middle.entry), count: others.length, first, scene }
 }
 
 // --- The words in the picture -----------------------------------------------------------------------------------------------------------------

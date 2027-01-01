@@ -133,8 +133,13 @@ export class MapStage extends PictureStage<MapMark, MapLook> {
     const boxes = keys.flatMap((key) => this.scene.box.get(key) ?? [])
     if (boxes.length > 0) this.goToAll(boxes)
   }
-  private goToAll(spots: readonly Point[]): void {
-    const edges = { left: Math.min(...spots.map(({ x }) => x)) - BOX.width, right: Math.max(...spots.map(({ x }) => x)) + BOX.width, top: Math.min(...spots.map(({ y }) => y)) - BOX.height, bottom: Math.max(...spots.map(({ y }) => y)) + BOX.height }
+  /** These boxes fill what is free, with little around them: on a narrow screen each part of it counts. */
+  goToNear(keys: readonly string[]): void {
+    const boxes = keys.flatMap((key) => this.scene.box.get(key) ?? [])
+    if (boxes.length > 0) this.goToAll(boxes, { x: BOX.width / 2 + AIR, y: BOX.height / 2 + AIR })
+  }
+  private goToAll(spots: readonly Point[], around: Point = { x: BOX.width, y: BOX.height }): void {
+    const edges = { left: Math.min(...spots.map(({ x }) => x)) - around.x, right: Math.max(...spots.map(({ x }) => x)) + around.x, top: Math.min(...spots.map(({ y }) => y)) - around.y, bottom: Math.max(...spots.map(({ y }) => y)) + around.y }
     const { x, y, zoom } = seesAll(edges, this.free(), READABLE)
     this.lookAt({ x, y }, zoom)
   }

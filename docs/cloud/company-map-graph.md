@@ -66,17 +66,40 @@ you are, the face stands above the name. A press on a face goes to what that per
 others is seen by them, and nobody else is: the other tabs of the map show nobody. Of an entry that somebody may not see they only learn that the other person looks at the map, which is the same as
 when that person has nothing open. It is over when somebody leaves the page, is signed out, or may not read the map any more, and a minute after their computer fell asleep. None of it is kept.
 
-### With the keyboard
+### Without a mouse
+
+Everything that the graph can do is done with the keyboard too. The card **Without a mouse** shows the keys as soon as somebody goes through the picture with them. Closed once, it stays closed; **?** and
+the button with the keyboard below the picture show it again.
 
 | Key | What it does |
 | --- | --- |
-| Tab | The picture is one stop. |
-| Arrow keys | The next box in that direction. |
-| Enter | Opens the entry, or folds and unfolds a group. |
-| Esc | Closes what was opened last: the entry, then the way. The focus goes back to its box. |
-| + and −, 0 | Closer, farther away, everything. |
-| Alt and an arrow key | Moves the box, for whoever may write. With Shift it goes farther. |
-| Ctrl or Cmd and Z | Takes the last change back. With Shift it is made again. |
+| Tab | Goes into the picture, and out of it again |
+| Arrow keys | Go along a line, where one goes in this direction, and else to the box that stands next. With Shift always to the one that stands next |
+| Page down, Page up, Home, End | Go through all boxes, as one reads a page |
+| Enter | Opens the entry, or folds and unfolds a group |
+| **L** | Draws a link from here: go to the other end and press Enter |
+| **J** | Joins it with another thing, in the same way |
+| **A** and **R** | Approve and reject. In the picture the first press opens the entry with what it rests on, and the next one decides. **R** asks for the reason |
+| **M**, or the key for menus | All that can be changed |
+| Ctrl+Z, Ctrl+Shift+Z | One step back, and forward |
+| **T** | The same as a list, and back. The entry keeps the focus |
+| Alt and an arrow key | Moves the box, for whoever may write. With Shift it goes farther |
+| + − 0 | Closer, farther away, all of it |
+| Escape | Closes what was opened last |
+
+The letters are heard only where an entry has the focus: at its box, at its row in the list, at its line among the proposals, and in what stands beside the graph. They do nothing while somebody writes,
+and nothing together with Ctrl, Alt or ⌘, so that no key of the browser or of a screen reader is taken. On a keyboard without Latin letters the place of the key counts. A letter does what the button
+beside it does: whoever has no button for it can do nothing with the key either.
+
+**With a screen reader** each box says its name, what it is and in how many sources it stands, how many links it has and whether it is approved: "Customer, thing in 3 sources, 4 links, approved". On the
+way along a line the line is said too: "Order was placed by Customer". What somebody has changed and not saved is said at its box, and each step of a change is said when it is done. The list says the
+same of each entry, and has all of them.
+
+### On a phone
+
+Who opens an entry on a phone sees it in the middle, with only what it is joined with around it. Each of these says what joins the two. A press on one of them opens it, and it comes to the middle: so
+somebody walks through the map with a thumb. The button with the two arrows above the picture shows all of the map, and this view again. A link is drawn with two presses: **Change**,
+**Draw a link from here**, and then the other box.
 
 ## Where the boxes stand
 
@@ -187,6 +210,7 @@ minute, parts of it 600 times, looked through 120 times, boxes moved 120 times, 
 | `packages/agent-picture/src/map` | Where each box stands, what is drawn at which distance, and the canvas and SVG made of it. `far.ts`: what a large map shows from which distance. |
 | `packages/agent-picture/src/stage` | Moving and zooming, shared with the whole graph of a knowledge base in the Console. |
 | `apps/web/src/company-map/graph/edit` | Changing the map: `desk.ts` keeps the steps of one person in their browser, saves them with one key and compares them with what others did; `use-editing.tsx` brings them into the picture; `link.ts` what the dialog of a link asks and makes; one file for each dialog. |
+| `apps/web/src/company-map/graph/keys` | The letters: `keys.ts` which key asks for what, and of which entry; `use-keys.tsx` presses what stands on the page; `KeysCard.tsx` shows them. `near.ts` of `packages/agent-picture/src/map` is the view for a phone. |
 | `apps/web/src/company-map/graph/decide` | Deciding on proposals: `proposals.ts` the order, what belongs together and how long it takes; `Evidence.tsx` what a proposal rests on; `Proposal.tsx` the open one; `ProposalsCard.tsx` the list; `TogetherDialog.tsx` several with one press; `use-deciding.tsx` brings them into the page. Which ones go together is said by the server with each entry (`keeps`, from `packages/agent-ontology/src/entry/sure.ts`), and it looks again when somebody decides. |
 | `apps/web/src/company-map/graph` | The page: `address.ts` what the address keeps, `picture.ts` what is shown, `MapPicture.tsx` the canvas with a transparent button over each box, `MapList.tsx` the list, `source.ts` and `reader.ts` how it is read, kept up to date and how places are kept, `lookers.ts` and `WhoLooks.tsx` who else looks, `areas.ts` the colours of the areas. |
 | `apps/platform-api/src/company-map/graph` | The routes: `answer.ts` what of an entry is told, `parts.ts` some entries alone, `looking.ts` who looks right now (in memory, told between the instances by `company_map_looking`), `texts.ts` what somebody has in front of them before they change something, `try-link.ts` a link against the data, `places.ts` who gets which place, `store.ts` the table `company_map_places`. What somebody may see comes from `seenEntries` of the store and from nowhere else. |
@@ -198,5 +222,5 @@ chance), `parts.integration.ts`, `apps/web/e2e/company-map-large.e2e.ts` and, wi
 `together-killed.integration.ts` (one of two copies of the service is killed while both save; `KILLS=30`) and `apps/web/e2e/company-map-together.e2e.ts`. Changing the map has
 `packages/agent-ontology/src/edit/__tests__/chains.test.ts` (1,000 chains of steps made by chance; `CHAINS=10000` for more), `save-killed.integration.ts` (the service is killed while it saves; `KILLS=30`),
 `save.integration.ts`, `try-link.integration.ts` and `apps/web/e2e/company-map-graph-change.e2e.ts`, which works against the real service. Deciding has `proposals.integration.ts` and
-`apps/web/e2e/company-map-proposals.e2e.ts`, and `company-map-seventy.e2e.ts` has 70 proposals of which 10 are wrong. The numbers of the tests about speed count with one worker:
+`apps/web/e2e/company-map-proposals.e2e.ts`, and `company-map-seventy.e2e.ts` has 70 proposals of which 10 are wrong. Without a mouse: `apps/web/e2e/company-map-keys.e2e.ts`, and with a real screen reader `apps/web/e2e/by-ear/company-map.e2e.ts` (`bun run test:by-ear`). The numbers of the tests about speed count with one worker:
 `bun run test:e2e:web company-map-graph --workers=1 --project=chromium`.

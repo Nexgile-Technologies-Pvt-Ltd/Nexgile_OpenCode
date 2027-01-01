@@ -89,6 +89,11 @@ export function heightAt(box: Pick<SceneBox, 'height' | 'most' | 'rows'>, zoom: 
   return box.height + Math.max(wanted - box.height, 0) * open
 }
 const spotOf = (box: SceneBox, { held }: MapMarked): Point => (held?.key === box.key ? held.at : box)
+/** To where its lines go. */
+function gateOf(box: SceneBox, marked: MapMarked): Point {
+  const { x, y } = spotOf(box, marked)
+  return box.gate ? { x: x + box.gate.x, y: y + box.gate.y } : { x, y }
+}
 
 interface Rect {
   x: number
@@ -105,7 +110,7 @@ export function rectOf(box: SceneBox, camera: Camera, size: Size, marked: MapMar
 
 /** How a line goes, from edge to edge: with a point that bends it when there are several between the same two. Null: the boxes lie on each other. */
 export function wayOf(line: SceneLine, zoom: number, marked: MapMarked = UNMARKED): [Point, Point, Point] | null {
-  const [a, b] = [spotOf(line.a, marked), spotOf(line.b, marked)]
+  const [a, b] = [gateOf(line.a, marked), gateOf(line.b, marked)]
   const [ha, hb] = [heightAt(line.a, zoom), heightAt(line.b, zoom)]
   if (line.a === line.b) {
     // to itself: a loop at the right upper corner
@@ -120,8 +125,8 @@ export function wayOf(line: SceneLine, zoom: number, marked: MapMarked = UNMARKE
   const turned = line.from < line.to ? 1 : -1
   const aside = (line.nth - (line.of - 1) / 2) * 56 * turned
   const middle = { x: (a.x + b.x) / 2 - (y / long) * aside, y: (a.y + b.y) / 2 + (x / long) * aside }
-  const from = leaves(a, line.a.width, ha, middle)
-  const to = leaves(b, line.b.width, hb, middle)
+  const from = line.a.gate ? a : leaves(a, line.a.width, ha, middle)
+  const to = line.b.gate ? b : leaves(b, line.b.width, hb, middle)
   if ((to.x - from.x) * x + (to.y - from.y) * y <= 0) return null
   return [from, aside === 0 ? { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 } : middle, to]
 }

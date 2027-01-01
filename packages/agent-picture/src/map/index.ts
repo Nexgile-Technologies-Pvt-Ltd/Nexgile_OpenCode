@@ -2,6 +2,7 @@
 export * from './arrange.ts'
 export * from './scene.ts'
 export * from './far.ts'
+export * from './near.ts'
 export * from './shapes.ts'
 export * from './svg.ts'
 export * from './map-stage.ts'

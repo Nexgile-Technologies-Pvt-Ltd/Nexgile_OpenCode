@@ -58,6 +58,8 @@ export interface Deciding {
   isDecided(entry: GraphEntry): boolean
   /** The list, with this button in its head. Null: nothing waits that somebody here could decide. */
   listOf(end?: ReactNode): ReactNode
+  /** Opens this one with what it rests on. `isRejecting`: and the field for the reason. */
+  look(entry: GraphEntry, isRejecting: boolean): void
   /** So many wait among what the picture shows. */
   count: number
   done: ReactNode
@@ -167,8 +169,10 @@ export function useDeciding(deciding: GraphDeciding | undefined, at: DecidingAt)
   const hidden = waiting.length - order.length
   const calledOf = (key: string): string | null => { const entry = byKey.get(key); const said = entry && saidOf(entry, byKey); return said ? `${said.from} ${said.word} ${said.to}` : null }
   const isDecided = (entry: GraphEntry): boolean => deciding !== undefined && waits(entry) && !isChanged(graphKey(entry))
+  const look = (entry: GraphEntry, isRejecting: boolean): void => { if (isRejecting) setRejecting(graphKey(entry)); onFollow(); onOpen(graphKey(entry)) }
   return {
     count: order.length,
+    look,
     done: said,
     isDecided,
     cardOf: (entry) => (!isDecided(entry) ? deciding && mayApprove && waits(entry) && <p className="rounded-lg bg-sunken p-3 text-label-sm" data-proposal-unsaved="">{t('companyMap.graph.decide.unsaved')}</p> : deciding && (
@@ -186,7 +190,7 @@ export function useDeciding(deciding: GraphDeciding | undefined, at: DecidingAt)
     listOf: (end) => isOn && (waiting.length > 0 || done !== null) && (
       <MapWords.Provider value={COMPANY_WORDS}><ProposalsCard
         proposals={listed} byKey={byKey} names={names} open={open} sure={sure.length} minutes={minutesLeft(listed, paceOf(moments))} hidden={hidden} onShowHidden={onShowHidden} ahead={ahead} shown={lines} onShown={setLines}
-        sending={sending} refused={refused} hrefOf={hrefOf} onFollow={onFollow} onApprove={(entry, read) => void approve(entry, read)} onReject={(entry) => { setRejecting(graphKey(entry)); onFollow(); onOpen(graphKey(entry)) }}
+        sending={sending} refused={refused} hrefOf={hrefOf} onFollow={onFollow} onApprove={(entry, read) => void approve(entry, read)} onReject={(entry) => look(entry, true)}
         onTogether={() => setTogether({ entries: sure, lead: null })} done={said} end={end} headingRef={heading}
       /></MapWords.Provider>
     ),
