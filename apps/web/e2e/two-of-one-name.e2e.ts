@@ -1,0 +1,68 @@
+/**
+ * Two members of one name (#2215): an organisation is not handed over to the wrong one of two, and the lists that name people say which
+ * of them it was. Their address is for Owners and Admins, so the role and the day tell them apart, as in Specs.
+ */
+import type { Browser } from '@playwright/test'
+import { expect, test } from './support/fixtures.ts'
+import { signInNew } from './support/people.ts'
+import { platformClient } from './support/platform.ts'
+import { en } from './support/session-checks.ts'
+
+const settings = (slug: string, page: string): string => `/o/${slug}/settings/${page}`
+
+/** Somebody new who calls themselves like this, with a browser of their own. */
+async function newcomer(browser: Browser, displayName: string) {
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  const me = await signInNew(page, `anna-${crypto.randomUUID().slice(0, 8)}@example.test`, '/account')
+  const client = platformClient(page.request)
+  await client.call('me.update', { body: { displayName } })
+  return { ...me, client, leave: () => context.close() }
+}
+
+test('two members called the same: each choice and each list tells them apart, and the organisation goes to the one who was chosen', async ({ page, org, browser, addMember, signInAs }) => {
+  const [admin, editor] = [await newcomer(browser, 'Anna Berg'), await newcomer(browser, 'Anna Berg')]
+  try {
+    await addMember(org, admin.email, 'admin')
+    await addMember(org, editor.email, 'editor')
+    await addMember(org, 'viewer@acme.test', 'viewer')
+
+    await signInAs(page, org.owner.email, settings(org.slug, 'general'), { fresh: true })
+    const choice = page.getByLabel(en('web.settings.general.transferTo'))
+    const annas = choice.getByRole('option', { name: /^Anna Berg/ })
+    await expect(annas).toHaveCount(2)
+    await expect(annas.filter({ hasText: /^Anna Berg \(Admin, since .+\)$/ })).toHaveCount(1)
+    const other = annas.filter({ hasText: /^Anna Berg \(Editor, since .+\)$/ })
+    const name = (await other.textContent())!
+    await expect(choice.getByRole('option', { name: 'Victor Viewer', exact: true })).toHaveCount(1)
+    await choice.selectOption({ label: name })
+    await page.getByRole('button', { name: en('web.settings.general.transferAction') }).click()
+    const dialog = page.locator('[data-settings-dialog="transfer"]')
+    await expect(dialog).toContainText(name)
+    if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/two-of-one-name.png` })
+    await dialog.getByRole('button', { name: en('web.settings.general.transferAction') }).click()
+    await expect(page.getByRole('status').filter({ hasText: en('web.settings.general.transferred', { name }) })).toBeVisible()
+    const { items } = await platformClient(page.request).call('orgs.members.list', { params: { orgId: org.id } })
+    expect(items.find(({ userId }) => userId === editor.id)?.role).toBe('owner')
+    expect(items.find(({ userId }) => userId === admin.id)?.role).toBe('admin')
+
+    // the buttons of the members say whose role they change, and the record who it was
+    await page.goto(settings(org.slug, 'members'))
+    await expect(page.getByRole('combobox', { name: /Anna Berg \(Admin, since .+\)/ })).toHaveCount(1)
+    await page.goto(settings(org.slug, 'audit'))
+    await expect(page.getByText(/Anna Berg \(Owner, since .+\)/).first()).toBeVisible()
+
+    // and whose token it is, before somebody revokes the one of the other
+    for (const { client, id } of [admin, editor]) await client.call('me.apiTokens.create', { params: { orgId: org.id }, body: { name: `Of ${id}`, scopes: ['org:read'], expiresInDays: 1 } })
+    await page.goto(settings(org.slug, 'api-tokens'))
+    await page.getByRole('tab').nth(1).click()
+    const owners = page.locator('[data-org-token-owner]')
+    await expect(owners.filter({ hasText: /^Anna Berg \(Admin, since .+\)$/ })).toHaveCount(1)
+    await expect(owners.filter({ hasText: /^Anna Berg \(Owner, since .+\)$/ })).toHaveCount(1)
+    if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/two-of-one-name-tokens.png` })
+  } finally {
+    await editor.client.call('orgs.transfer', { params: { orgId: org.id }, body: { toUserId: org.owner.userId } }).catch(() => null)
+    await admin.leave()
+    await editor.leave()
+  }
+})

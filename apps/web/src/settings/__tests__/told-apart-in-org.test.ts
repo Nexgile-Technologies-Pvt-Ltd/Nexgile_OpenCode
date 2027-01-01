@@ -1,0 +1,37 @@
+/** Two members of one name on the pages of an organisation (#2215): whose workspace, whose token, whose shared preview. */
+import { describe, expect, test } from 'bun:test'
+import { setupI18n } from '@nexgile/shared/i18n'
+import { createWebPlatformClient } from '../../shell/platform'
+import { fakeFetch, IDS } from '../../shell/__tests__/fake-fetch'
+import { hasOneNameTwice, withNamesApart } from '../../specs/use-told-apart'
+import { readNamesApart } from '../told-apart-in-org'
+
+setupI18n()
+
+const id = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const member = (n: number, displayName: string | null, role: string, day: string, email: string | null = null) => ({ userId: id(n), displayName, email, role, joinedAt: `2026-${day}T10:00:00.000Z` })
+const workspace = (name: string, n: number, displayName: string | null) => ({ id: name, name, owner: { userId: id(n), displayName } })
+
+describe('two members of one name', () => {
+  const pages = [
+    { items: [member(1, 'Anna Berg', 'admin', '03-03', 'anna@acme.test'), member(2, 'Bo', 'viewer', '03-04')], nextCursor: 'next' },
+    { items: [member(3, 'Anna Berg', 'viewer', '11-09', 'a.berg@acme.test'), member(4, null, 'viewer', '11-10')], nextCursor: null },
+  ]
+
+  test('are told apart by role and day, wherever they stand in an answer, and everybody else keeps their name', async () => {
+    const { fetch, requests } = fakeFetch((_request, index) => ({ status: 200, body: pages[index] }))
+    const apart = await readNamesApart(IDS.acme, createWebPlatformClient({ onUnauthorized: () => {}, fetch }))
+    expect(requests).toHaveLength(2)
+    expect([...apart.keys()]).toEqual([id(1), id(3)])
+    const shown = withNamesApart([workspace('shop', 1, 'Anna Berg'), workspace('till', 3, 'Anna Berg'), workspace('Anna Berg', 2, 'Bo'), workspace('none', 4, null)], apart)
+    expect(shown.map(({ owner }) => owner.displayName)).toEqual([expect.stringMatching(/^Anna Berg \(Admin, since .*Mar.*\)$/), expect.stringMatching(/^Anna Berg \(Viewer, since .*Nov.*\)$/), 'Bo', null])
+    // the address is for Owners and Admins alone, so no name holds it; and what is no name of a person stays
+    expect(JSON.stringify(shown)).not.toContain('@')
+    expect(shown.map(({ name }) => name)).toEqual(['shop', 'till', 'Anna Berg', 'none'])
+  })
+
+  test('are the only reason to read the members', () => {
+    expect(hasOneNameTwice([workspace('shop', 1, 'Anna Berg'), workspace('till', 1, 'Anna Berg'), workspace('desk', 2, 'Bo')])).toBe(false)
+    expect(hasOneNameTwice([workspace('shop', 1, 'Anna Berg'), workspace('till', 3, 'anna  berg')])).toBe(true)
+  })
+})

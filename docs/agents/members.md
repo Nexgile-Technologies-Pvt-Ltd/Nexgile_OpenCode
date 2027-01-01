@@ -26,6 +26,8 @@ It is there with the switch [**Large organisations**](new-parts.md) (`studio.gap
 | Runs | In the last 30 days, in Runtimes that [tell Studio their use by person](all-runtimes.md). Without such a Runtime the column is not offered |
 | Role, Way to sign in, Invited by, Member since, Ends on | As they say |
 
+**Two people with the same name** are told apart by what everybody may know of them, "Anna Berg (Editor, since 3 Mar 2026)": wherever somebody is chosen, such as the next owner of the organisation or of a workspace, and in the lists that name people, such as the costs of each person, the audit log, the workspaces, the tokens and the previews. Their address is for Owners and Admins, so it is not put into a name.
+
 A number counts only what **you** may open: a [project that is shut to you](project-members.md) is in none of them, and neither is a document that you may not read. So two Admins can see different numbers.
 
 **"Not since 31 Dec".** The days are written down since the day that stands below the list. Whoever has not been here since then may have been here before, so the list does not call them "never". The filter for "over 90 days ago" leaves them out until the days are older than that.
