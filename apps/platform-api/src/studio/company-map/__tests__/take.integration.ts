@@ -111,6 +111,33 @@ describe('taking from the company map', () => {
     await m.openFor('erp', [m.editor, m.owner])
   })
 
+  test('whoever loses the source, the role or the organisation between the look and the press takes nothing, and gives nothing', async () => {
+    const id = await t.project()
+    await t.save(id, [{ path: 'ontology/words/ours.yaml', content: 'id: ours\ntitle: Ours\ndescription: What it means here.\nstate: draft\nsource: { kind: person, ref: "person:x@a.test" }\nowner: role:sales\nvalid: { from: 2026-01-01 }\n' }], [], t.other)
+    await m.openFor('erp', [t.other])
+    const seen = await t.effect(id, ['number/turnover'], {}, t.other)
+    const take = () => t.call(t.other, 'POST', `/projects/${id}/company-map/take`, { entries: seen.entries.map(({ kind, id: entry, at }) => ({ kind, id: entry, at })), base: seen.projectVersion })
+    const give = () => t.call(t.other, 'POST', `/projects/${id}/company-map/give`, { entries: [key('word/ours')], base: seen.projectVersion })
+    const [org, user] = [m.c.orgA.id, t.other.userId]
+    try {
+      await m.openFor('erp', [])
+      const closed = await take()
+      expect(closed.status).toBeGreaterThanOrEqual(400)
+      // not even that it is there
+      expect(closed.text).not.toMatch(/turnover|invoice/i)
+      await m.openFor('erp', [t.other])
+      await m.w.t.admin`update memberships set role = 'viewer' where org_id = ${org} and user_id = ${user}`
+      for (const call of [take, give]) await t.refused(call(), 403)
+      await m.w.t.admin`delete from memberships where org_id = ${org} and user_id = ${user}`
+      for (const call of [take, give]) await t.refused(call(), 404)
+      expect(await t.version(id)).toBe(seen.projectVersion)
+      expect(await t.audits('studio.company_map.given')).toEqual([])
+    } finally {
+      await m.w.t.admin`insert into memberships (org_id, user_id, role) values (${org}, ${user}, 'editor') on conflict (org_id, user_id) do update set role = 'editor'`
+      await m.openFor('erp', [m.editor, m.owner])
+    }
+  })
+
   test('a package that is full takes no more, and the one that is not takes the last one', async () => {
     const id = await t.project()
     await m.w.t.admin`insert into studio_files (org_id, project_id, path, from_version, content, sha256, size_bytes) select ${m.c.orgA.id}, ${id}, 'ontology/numbers/n-' || i || '.yaml', 1, 'title: N', encode(sha256('title: N'), 'hex'), 8 from generate_series(1, 1000) i`
