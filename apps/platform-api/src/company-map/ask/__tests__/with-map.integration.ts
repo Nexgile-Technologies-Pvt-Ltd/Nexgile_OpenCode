@@ -219,6 +219,13 @@ describe('a question over two systems', () => {
     // who means one of them says which
     model.reset(first([withMap({ query: two, row: 'last', value_column: 'others' })]))
     expect((await ask('Turnover elsewhere')).answer!.card).toMatchObject({ kind: 'number', value: turnoverOf("South's") })
+    // the same at two times was asked for twice, also where the model names one of them
+    const twice = `SELECT turnover FILTER (WHERE during('2026-12')) AS am_2026_12, turnover FILTER (WHERE during('2026-02')) AS am_2026_02 FROM invoice i JOIN customer c ON c.customer_no = i.customer_no WHERE c.region = 'North'`
+    model.reset(first([withMap({ query: twice, row: 'last', value_column: 'am_2026_12' })]))
+    const atTimes = { kind: 'rows', value: null, points: { labels: ['am 2026 12', 'am 2026 02'], series: [{ values: [inMonth(12), inMonth(2)] }] } }
+    expect((await ask('Umsatz im Norden im Dezember 2026, und wie viel im Februar?')).answer!.card).toMatchObject(atTimes)
+    model.reset()
+    expect((await ask('Umsatz im Norden im Dezember 2026, und wie viel im Februar?')).answer!.card).toMatchObject(atTimes)
     // euros and a count are no two of a kind
     model.reset(first([withMap({ query: 'SELECT turnover, turnover * 1 AS again, count(*) AS n FROM invoice', no_check: 'One way.' })], [withMap({ query: 'SELECT turnover FROM invoice' })]))
     expect((await ask('Turnover, and how many invoices')).answer!.card).toMatchObject({ value: ALL })

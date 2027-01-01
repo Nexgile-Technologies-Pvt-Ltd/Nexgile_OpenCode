@@ -129,7 +129,7 @@ one of its other words. The model hears the same of every other question. When i
 | Two ways of counting that differ, and one of them counts the test accounts, which most numbers of the company leave out | There is no number yet, and the model reads which conditions these numbers have |
 | "There is no number for this", before it tried to count | The model is told once that a column or a condition is often enough. Not when it says that a meaning is missing, or asks back |
 
-Two numbers in one row, such as the turnover of this year and of the year before, stand below each other on the card.
+Two numbers in one row, such as the turnover of this year and of the year before, stand below each other on the card. The same number at two times does so too when the model names only one of them.
 
 **How many there are.** The number can be how many rows come back: one for each customer whose invoices are more than the limit. They are counted here, up to 10,000, also when a source gives fewer at
 once, and nobody gets to see them. `SELECT count(*) FROM (…)` means the same.

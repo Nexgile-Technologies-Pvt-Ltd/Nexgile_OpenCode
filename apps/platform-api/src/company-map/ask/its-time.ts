@@ -24,3 +24,14 @@ export function isOfSomeTime(asked: string, at: number | null = null): boolean {
   const rest = inList.reduce((text, one) => text.replace(one, ' '), query)
   return namesDays(rest) || [...own].some((item) => namesDays(written(item)))
 }
+
+/** Days and the words of a time, as they stand in a query: `during('2026-12-31')`, `>= '2026-10-01'`. */
+const A_TIME = /(\bduring\s*\([^()']*)'(?:[^']|'')*'|'\d{4}-\d\d(?:-\d\d)?(?:[T ][^']*)?'/gi
+
+/** "How many were it on 31 December, and how many a year before?": these columns count the same, and each of them at another time. */
+export function isOneAtTimes(query: string, columns: readonly number[]): boolean {
+  const parsed = parseQuery(query, { mayChoose: true })
+  if (!parsed.ok || columns.length < 2) return false
+  const written = columns.map((at) => { const one = parsed.query.items[at]; return one ? query.slice(one.from, one.to).replace(/\s+as\s+\S+\s*$/i, '').replace(/\s+/g, ' ').toLowerCase() : '' })
+  return new Set(written).size === columns.length && new Set(written.map((text) => text.replace(A_TIME, (_, call?: string) => `${call ?? ''}''`))).size === 1
+}

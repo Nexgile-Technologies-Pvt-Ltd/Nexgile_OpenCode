@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { isOfSomeTime } from '../its-time.ts'
+import { isOfSomeTime, isOneAtTimes } from '../its-time.ts'
 
 const TWO = "SELECT region, turnover FILTER (WHERE during('2026-12')) AS december, complaints, december / complaints AS each, 100 * (december - complaints) FROM customer GROUP BY region"
 
@@ -28,4 +28,19 @@ test('a name that the query gives itself is no time, and a table of the source t
   expect(isOfSomeTime("SELECT turnover FILTER (WHERE during('2026')) AS turnover_2026, complaints AS complaints_2026 FROM customer", 0)).toBe(true)
   expect(isOfSomeTime("SELECT turnover FILTER (WHERE during('2026')) AS turnover_2026, complaints AS complaints_2026 FROM customer", 1)).toBe(false)
   expect(isOfSomeTime('SELECT count(*) FROM orders_2022')).toBe(true)
+})
+
+test('the same at two times is one number twice, and another condition, another number or a difference is none', () => {
+  const two = (first: string, second: string, third = ''): string => `SELECT ${first} AS am_2026, ${second} AS am_2025${third} FROM customer WHERE country = 'FR'`
+  const [now, before] = ["buyers FILTER (WHERE during('2026-12-31'))", "buyers FILTER (WHERE during('2026-12-31, a year before'))"]
+  expect(isOneAtTimes(two(now, before), [0, 1])).toBe(true)
+  expect(isOneAtTimes(two("count(*) FILTER (WHERE during(c.since, '2026'))", "count(*)  filter (WHERE during(c.since, '2025'))"), [0, 1])).toBe(true)
+  expect(isOneAtTimes(two("count(*) FILTER (WHERE c.since >= '2026-01-01')", "count(*) FILTER (WHERE c.since >= '2025-01-01')"), [0, 1])).toBe(true)
+  expect(isOneAtTimes(two(now, before.replace('buyers', 'turnover')), [0, 1])).toBe(false)
+  expect(isOneAtTimes(two(now, 'buyers'), [0, 1])).toBe(false)
+  expect(isOneAtTimes(two("turnover FILTER (WHERE region = 'North')", "turnover FILTER (WHERE region <> 'North')"), [0, 1])).toBe(false)
+  expect(isOneAtTimes(two(now, now), [0, 1])).toBe(false)
+  expect(isOneAtTimes(two(now, before, ', am_2026 - am_2025 AS more'), [0, 1, 2])).toBe(false)
+  expect(isOneAtTimes(two(now, before), [0])).toBe(false)
+  expect(isOneAtTimes('SELECT what nobody can read', [0, 1])).toBe(false)
 })

@@ -23,7 +23,7 @@ import { headThatCounts } from '../store.ts'
 import { type MapAt, markOfTried } from '../tried.ts'
 import type { AcrossRow } from '../across/asked.ts'
 import { type Asker, notesMark, type Source } from './sources.ts'
-import { isOfSomeTime } from './its-time.ts'
+import { isOfSomeTime, isOneAtTimes } from './its-time.ts'
 import { neverThere, withoutLine } from './never-there.ts'
 import { type Counted, firstDayOfAll, lastDayOf, notKnownBefore } from './since.ts'
 import { HOW_MANY } from './store.ts'
@@ -98,7 +98,7 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
   // as many rows as the query itself lets through, or as it makes up, are counted by nobody
   const areRows = [...(isCount ? [asked] : []), ...(checked && other?.isCount ? [checked] : [])]
   if (areRows.some((one) => one.answer!.isCut || isWhole(one) || /\bcase\b/i.test(one.question.question))) return { no: { why: 'other', message: TOO_MANY }, isForModel: true }
-  const beside = isCount ? null : numbersBeside(asked.answer, look, isAgain)
+  const beside = isCount ? null : numbersBeside(asked.answer, look, query, isAgain)
   const byName = withNames(look, asked, checked)
   const named = { ...(isCount ? { ...look, valueColumn: HOW_MANY, labelColumn: null, seriesColumn: null, row: 'last' as const } : byName), checkColumn: checked && (other?.isCount ? HOW_MANY : byName.checkColumn) }
   const { notes, stopped } = noteIds.length === 0 ? { notes: [], stopped: null } : await env.db.withOrg(asking.orgId, async (tx) => notesNow(tx, env, { connectionId: (await connectionsFor(tx, asking)).map(({ id }) => id), userId: asking.userId, readers: asking.readers }, noteIds), { name: 'map_ask.notes_of_map' })
@@ -190,12 +190,14 @@ function sourceOf(asked: AskedAcross, { userId, manages, readers }: AskingMap, i
 const [NAMES, VALUES] = ['what', 'number']
 /**
  * `now` and `before` in one row: both were asked for, and a card with the first one alone would say half of it. Also where the row has the name of what was asked about, such as France, which a model
- * writes into it of its own accord. Null: there is one number, or they are not of one kind, and then whoever asks says which one is meant.
+ * writes into it of its own accord. And where it names one of them, but they are the same number at two times. Null: there is one number, or they are not of one kind, and then whoever asks says
+ * which one is meant.
  */
-function numbersBeside({ columns, rows }: AcrossAnswer, { valueColumn, labelColumn, row }: DataAnswerLook, isAgain: boolean): number[] | null {
+function numbersBeside({ columns, rows }: AcrossAnswer, { valueColumn, labelColumn, row }: DataAnswerLook, query: string, isAgain: boolean): number[] | null {
   const hasKey = columns.some(({ from }) => 'key' in from)
-  if (rows.length !== 1 || (row !== 'all' && (hasKey || labelColumn !== null || valueColumn !== null)) || (isAgain && valueColumn !== null)) return null
+  if (rows.length !== 1 || (isAgain && valueColumn !== null)) return null
   const numbers = columns.flatMap(({ from }, at) => ('key' in from ? [] : [at]))
+  if (row !== 'all' && (hasKey || labelColumn !== null || valueColumn !== null) && !isOneAtTimes(query, numbers)) return null
   const first = columns[numbers[0] ?? 0]!
   return numbers.length > 1 && numbers.every((at) => (columns[at]!.kind === 'whole' || columns[at]!.kind === 'number') && columns[at]!.unit === first.unit) ? numbers : null
 }
