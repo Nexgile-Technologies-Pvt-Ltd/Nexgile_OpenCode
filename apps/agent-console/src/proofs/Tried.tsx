@@ -70,7 +70,7 @@ function TriedTable({ label, rows, wayTo, hasKind = false }: { label: string; ro
   const texts = useTexts()
   const { t, language } = texts
   return (
-    <Table label={label} look="tiny" isInCard columns={[{ id: 'kind', name: t('proofs.tried.column.kind'), className: '@xs:w-1/2' }, { id: 'on', name: t('proofs.tried.column.on') }, { id: 'with', name: t('proofs.tried.column.with') }]}>
+    <Table label={label} look="tiny" isInCard columns={[{ id: 'kind', name: t('proofs.tried.column.kind'), className: '@xs:w-[35%]' }, { id: 'on', name: t('proofs.tried.column.on') }, { id: 'with', name: t('proofs.tried.column.with') }]}>
       {rows.map((one) => {
         const to = wayTo(one)
         return (
