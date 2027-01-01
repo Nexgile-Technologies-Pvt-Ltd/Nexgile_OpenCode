@@ -1199,6 +1199,22 @@ describe('other products', () => {
     expect(await read()).toEqual({ files: 3, planned: 3, leftOut: [], shown: old })
   })
 
+  test('"Read the tests too": without it the run says how many it does not read; with it each has its place in the tree, and only then a reader is told what to do with them', async () => {
+    const [code, tests, data] = ['src/search/find.ts', ['src/search/find.test.ts', 'src/search/range.test.ts'], 'src/search/fixtures/books.json'] as const
+    await fill(OWN, { [code]: 'export const search = 1\n', ...Object.fromEntries(tests.map((path) => [path, 'expect(search).toBe(1)\n'])), [data]: '[]\n' })
+    const s = await scene(OWN)
+    const read = async (body: object) => {
+      requests.length = 0
+      const id = await readAll(s, body)
+      const [repo] = (await get(s, id)).repositories as [RecoveryRun['repositories'][number]]
+      const where = placesOf(s, await treeOf(id), { [OWN]: files[OWN]! })
+      ok(await act(s, id, 'stop'), RecoveryRun)
+      return { files: repo.files, planned: repo.planned, leftOut: repo.leftOut.map((l) => [l.reason, l.files]), where: Object.values(where), told: requests.some((r) => r.prompt.includes('Tests are among the files')) }
+    }
+    expect(await read({})).toEqual({ files: 4, planned: 1, leftOut: [['tests', 3]], where: ['CAT', 'left out: tests', 'left out: tests', 'left out: tests'], told: false })
+    expect(await read({ withTests: true })).toEqual({ files: 4, planned: 3, leftOut: [['tests', 1]], where: ['CAT', 'CAT', 'CAT', 'left out: tests'], told: true })
+  })
+
   test('a run that begins right after a push reads the code of the push, although the head from before it is still kept (WLK-3)', async () => {
     await fill(OWN, SHOP[WEB])
     const s = await scene(OWN)
