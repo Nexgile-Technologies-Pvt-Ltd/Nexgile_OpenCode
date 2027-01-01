@@ -28,6 +28,9 @@ describe('two members of one name', () => {
     // the address is for Owners and Admins alone, so no name holds it; and what is no name of a person stays
     expect(JSON.stringify(shown)).not.toContain('@')
     expect(shown.map(({ name }) => name)).toEqual(['shop', 'till', 'Anna Berg', 'none'])
+    // whoever asks for more money is called by `id` and `name`, and the group that it is about may be called like a person
+    const asks = withNamesApart([{ id: id(9), user: { id: id(3), name: 'Anna Berg' }, group: { id: id(8), name: 'Anna Berg' }, answeredBy: { id: id(2), name: 'Bo' } }], apart)
+    expect(asks).toEqual([{ id: id(9), user: { id: id(3), name: expect.stringMatching(/^Anna Berg \(Viewer, since .*Nov.*\)$/) }, group: { id: id(8), name: 'Anna Berg' }, answeredBy: { id: id(2), name: 'Bo' } }])
   })
 
   test('are the only reason to read the members', () => {

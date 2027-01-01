@@ -27,11 +27,12 @@ export function hasOneNameTwice(value: unknown): boolean {
   return new Set(names).size < names.length
 }
 
-/** `value`, where each person of `apart` has the name that tells them apart. A name they had before, or signed with, stays. */
+/** `value`, where each person of `apart` has the name that tells them apart; some answers call them by `userId`, and some by `id`. A name they had before, or signed with, stays. */
 export function withNamesApart<T>(value: T, apart: Apart): T {
   if (Array.isArray(value)) return value.map((one) => withNamesApart(one, apart)) as T
   if (value === null || typeof value !== 'object') return value
-  const person = apart.get((value as { userId?: string }).userId ?? '')
+  const { userId, id } = value as { userId?: unknown; id?: unknown }
+  const person = apart.get(String(userId ?? id ?? ''))
   const isTheirName = (key: string, one: unknown) => person !== undefined && (key === 'displayName' || key === 'name') && typeof one === 'string' && asRead(one) === asRead(person.name)
   return Object.fromEntries(Object.entries(value).map(([key, one]) => [key, isTheirName(key, one) ? person!.told : withNamesApart(one, apart)])) as T
 }

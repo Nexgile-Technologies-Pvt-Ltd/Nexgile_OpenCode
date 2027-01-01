@@ -15,8 +15,8 @@ export interface TestCaller {
 
 const DAY = 86_400_000
 
-/** The newest person of each name in a store. */
-const newest = new WeakMap<object, Map<string, { id: string; email: string }>>()
+/** The newest person of each name in a database: a test that starts the program again goes on in the same one. */
+const newest = new Map<string, Map<string, { id: string; email: string }>>()
 
 /**
  * A person with roles by hand, `{ finance: ['auditor'] }`, and a session. Every test has a Mia of its own. The pages say the address behind a name that two
@@ -25,14 +25,16 @@ const newest = new WeakMap<object, Map<string, { id: string; email: string }>>()
 export async function addPerson(program: Program, name: string, roles: Record<string, string[]> = {}, session: { endsAt?: Date; ended?: boolean; deactivated?: boolean; /** Of the sign-in service. */ groups?: string[]; email?: string; isNamesake?: true } = {}): Promise<TestCaller> {
   const { store, clock, settings } = program.runtime
   const at = clock.now()
+  const people = newest.get(settings.database.url) ?? new Map<string, { id: string; email: string }>()
+  newest.set(settings.database.url, people)
   const id = `person-${name.slice(0, 100)}-${crypto.randomUUID().slice(0, 8)}`
   const token = newSessionToken()
   await store.asAdministrator(async (tx) => {
     const email = session.email ?? `${id}@acme.test`
-    const before = newest.get(store)?.get(name)
+    const before = people.get(name)
     if (before && !session.isNamesake) await renamePerson(tx, before.id, { name: `${name} of before (${before.id})`, email: before.email })
     await putPerson(tx, { id, issuer: settings.signIn?.issuer ?? 'development', subject: id, email, name, at })
-    newest.set(store, (newest.get(store) ?? new Map()).set(name, { id, email }))
+    people.set(name, { id, email })
     const startedAt = session.endsAt && session.endsAt <= at ? new Date(session.endsAt.getTime() - DAY) : at
     await addSignIn(tx, { id: `sign-in-${id}`, personId: id, tokenHash: sha256(token), groups: session.groups ?? [], refreshToken: null, at: startedAt, endsAt: session.endsAt ?? new Date(at.getTime() + DAY) })
     if (session.ended) await endSignIn(tx, `sign-in-${id}`, at)

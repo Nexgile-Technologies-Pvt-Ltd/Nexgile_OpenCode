@@ -203,7 +203,9 @@ describe('a copy that is set apart', () => {
     expect(await store.inArea('finance', (tx) => listAreaEvents(tx, { types: ['area.apart'], limit: 5 }))).toMatchObject([{ details: { from: FIRST, by: 'server:Otto from IT', programs: 1 } }])
     await until('the run of the first one ends here', async () => (await store.inArea('finance', (tx) => getRun(tx, run)))?.state === 'canceled')
     const tester = await addPerson(there, 'tess', { finance: ['operator'] })
-    expect((await call(there, tester, 'GET', '/api/v1/areas/finance/stops')).body).toMatchObject({ stops: [{ form: 'end', reason: expect.stringContaining(`made from a copy of ${FIRST}`) }] })
+    // its settings do not trust the key of the first one's release, so a moment later that release is stopped too
+    const { stops } = (await call(there, tester, 'GET', '/api/v1/areas/finance/stops')).body as { stops: Array<{ covers: string }> }
+    expect(stops.filter(({ covers }) => covers === 'runtime')).toMatchObject([{ form: 'end', reason: expect.stringContaining(`made from a copy of ${FIRST}`) }])
     expect((await call(there, tester, 'GET', '/api/v1/areas/finance/recovery')).body).toMatchObject({ recovery: null, copy: { from: FIRST } })
     await there.stop()
 

@@ -20,14 +20,30 @@ export async function readNamesApart(orgId: string, client: Pick<PlatformClient,
   return new Map(people.flatMap(({ userId, displayName }) => (displayName && told.has(userId) ? [[userId, { name: displayName, told: told.get(userId)! }] as const] : [])))
 }
 
-/** `value` as it is, and with the names told apart as soon as they are read. When they cannot be read, it stays as it is. */
-export function useToldApartInOrg<T>(orgId: string, value: T): T {
-  const wanted = useMemo(() => hasOneNameTwice(value), [value])
+/** A page has several lists of people, and each asks. */
+const RECENT_MS = 60_000
+const recent = new Map<string, { at: number; read: Promise<Apart> }>()
+function readRecently(orgId: string): Promise<Apart> {
+  const known = recent.get(orgId)
+  if (known && Date.now() - known.at < RECENT_MS) return known.read
+  const read = readNamesApart(orgId)
+  recent.set(orgId, { at: Date.now(), read })
+  read.catch(() => recent.delete(orgId))
+  return read
+}
+
+/**
+ * `value` as it is, and with the names told apart as soon as they are read. When they cannot be read, it stays as it is.
+ * `isAboutOne`: somebody decides about one person here, such as how much they may spend, and has to know which of two it is although the other
+ * one is not on the page.
+ */
+export function useToldApartInOrg<T>(orgId: string, value: T, isAboutOne = false): T {
+  const wanted = useMemo(() => isAboutOne || hasOneNameTwice(value), [value, isAboutOne])
   const [read, setRead] = useState({ of: orgId, apart: NOBODY })
   useEffect(() => {
     if (!wanted) return
     let live = true
-    readNamesApart(orgId).then((apart) => live && setRead({ of: orgId, apart }), () => {})
+    readRecently(orgId).then((apart) => live && setRead({ of: orgId, apart }), () => {})
     return () => {
       live = false
     }

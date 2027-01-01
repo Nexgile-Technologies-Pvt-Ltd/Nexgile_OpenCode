@@ -3,9 +3,11 @@
  * of them it was. Their address is for Owners and Admins, so the role and the day tell them apart, as in Specs.
  */
 import type { Browser } from '@playwright/test'
+import { budgetsOn, seedSpend } from './support/budgets.ts'
 import { expect, test } from './support/fixtures.ts'
 import { signInNew } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
+import { localStack } from './support/notifications.ts'
 import { en } from './support/session-checks.ts'
 
 const settings = (slug: string, page: string): string => `/o/${slug}/settings/${page}`
@@ -62,6 +64,37 @@ test('two members called the same: each choice and each list tells them apart, a
     if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/two-of-one-name-tokens.png` })
   } finally {
     await editor.client.call('orgs.transfer', { params: { orgId: org.id }, body: { toUserId: org.owner.userId } }).catch(() => null)
+    await admin.leave()
+    await editor.leave()
+  }
+})
+
+test('one of two members called the same asks for more money: whoever gives it sees which of them asks, and whose limit it is', async ({ page, org, browser, addMember, signInAs }) => {
+  test.skip(!localStack(), 'needs the local stack: its scripts set the switch and make up what people spent')
+  const [admin, editor] = [await newcomer(browser, 'Anna Berg'), await newcomer(browser, 'Anna Berg')]
+  try {
+    await addMember(org, admin.email, 'admin')
+    await addMember(org, editor.email, 'editor')
+    await addMember(org, 'viewer@acme.test', 'viewer')
+    await budgetsOn(org)
+    await signInAs(page, org.owner.email, settings(org.slug, 'general'), { fresh: true })
+    const params = { orgId: org.id }
+    const owners = platformClient(page.request)
+    await owners.call('budgets.create', { params, body: { scope: 'each_person', work: 'all', period: 'month', warnPercent: 80, amountUsd: 10 } })
+    await owners.call('budgets.create', { params, body: { scope: 'person', userId: editor.id, work: 'all', period: 'month', warnPercent: 80, amountUsd: 12 } })
+    await seedSpend(org, [{ userId: editor.id, usd: 12.5 }])
+    await editor.client.call('budgets.ask', { params, body: { scope: 'person', work: 'all', period: 'month', amountUsd: 30, untilDay: new Date().toISOString().slice(0, 10), reason: 'The release goes out today.' } })
+
+    // her name stands there once, and the page says all the same which of the two it is
+    await page.goto(settings(org.slug, 'usage'))
+    const request = page.locator('[data-budget-request]')
+    await expect(request).toContainText(/Anna Berg \(Editor, since .+\)/)
+    await expect(page.getByText(/Anna Berg \(Editor, since .+\)/)).not.toHaveCount(1)
+    if (process.env.PICTURES) await request.screenshot({ path: `${process.env.PICTURES}/two-of-one-name-budget.png` })
+    await request.locator('[data-ask-answer="yes"]').click()
+    await expect(page.locator('[data-ask-answer]')).toHaveCount(0)
+    await expect(page.locator('body')).not.toContainText(/Anna Berg(?! \()/)
+  } finally {
     await admin.leave()
     await editor.leave()
   }
