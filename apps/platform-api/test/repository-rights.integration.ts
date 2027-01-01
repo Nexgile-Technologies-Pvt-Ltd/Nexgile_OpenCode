@@ -373,6 +373,8 @@ describe('places in workspaces', () => {
     const id = await x.workspace(p.rita, [main, pay], [[p.olivia, 'editor'], [p.max, 'viewer']])
     const other = await x.workspace(p.rita, [pay], [[p.olivia, 'editor']])
     expect((await allow(p.owner, id, p.olivia, [pay])).body.error).toMatchObject({ code: 'conflict', details: { reason: 'by_list' } })
+    // one that is not there says so first: nothing of an organisation is learned with the number of something of another one
+    expect((await allow(p.owner, Bun.randomUUIDv7(), p.olivia, [pay])).status).toBe(404)
     await byPerson()
     await x.link(p.olivia, 'GitLab')
     await x.link(p.rita, 'GitLab')
