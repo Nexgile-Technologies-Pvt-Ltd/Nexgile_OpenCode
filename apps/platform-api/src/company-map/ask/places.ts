@@ -10,6 +10,7 @@ import type { DataEnv } from '../../data-connections/env.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { comesFrom, whereFrom } from '../../modules/address-lists/came-from.ts'
 import { OrgStore } from '../../modules/orgs/store.ts'
 import { readHead } from '../store.ts'
 
@@ -26,15 +27,19 @@ export async function placesToAsk(deps: AppDeps, env: DataEnv, ctx: RequestConte
   const own = isToken ? await store.orgOfToken(principal.orgId) : null
   const all = own ? [{ orgId: own.id, slug: own.slug, name: own.name }] : isToken ? [] : await store.listForUser(userId!)
   const onlyNumbers = isToken && !principal.scopes.includes('data:read')
+  // a sign-in of a computer from before the map: what would be, had the person been asked for it
+  const isAsked = principal.kind !== 'oauth' || principal.scopes.includes('data:read')
+  const asks = isAsked ? principal : comesFrom({ ...principal, scopes: [...principal.scopes, 'data:read'] }, whereFrom(principal))
   const items: MapPlace[] = []
   for (const { orgId, slug, name } of all.slice(0, PLACES)) {
     const refused = await deps.db.withOrg(orgId, async (tx): Promise<MapPlace['refused'] | 'unknown'> => {
-      const decision = await decide(tx, principal, 'data.ask', { orgId }, defaultResourceGrants, { ssoEnforcementOff: deps.config.sso.enforcementOff, addresses: deps.addressLists })
+      const decision = await decide(tx, asks, 'data.ask', { orgId }, defaultResourceGrants, { ssoEnforcementOff: deps.config.sso.enforcementOff, addresses: deps.addressLists })
       if (!decision.allow) {
         const { reason } = decision
         return OF_THE_ORGANISATION.find((one) => one === reason) ?? (decision.status === 404 ? 'unknown' : 'rights')
       }
       if (!env.isOn(orgId) || !env.mapIsOn(orgId)) return 'off'
+      if (!isAsked) return 'sign_in'
       return isToken && !onlyNumbers && !(await mayComeWithAToken(tx)) ? 'closed' : null
     }, { name: 'map_ask.place', ...(userId && { userId }) })
     if (refused !== 'unknown') items.push({ organisation: { id: orgId, slug, name }, refused })

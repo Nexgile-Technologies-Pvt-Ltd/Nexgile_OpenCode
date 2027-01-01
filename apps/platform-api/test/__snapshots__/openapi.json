@@ -13,13 +13,15 @@
           {
             "bearerAuth": [
               "data:read",
-              "company_map:ask"
+              "company_map:ask",
+              "workspaces:connect"
             ]
           }
         ],
         "x-required-scopes": [
           "data:read",
-          "company_map:ask"
+          "company_map:ask",
+          "workspaces:connect"
         ],
         "parameters": [],
         "responses": {
@@ -90,6 +92,7 @@
                                   "off",
                                   "rights",
                                   "closed",
+                                  "sign_in",
                                   "suspended",
                                   "own_key",
                                   "sso_required",

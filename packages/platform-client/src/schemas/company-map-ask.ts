@@ -10,7 +10,7 @@
  *
  * USE-2 (#2466): a program on somebody's computer, signed in as them or with a token of theirs that has `data:read`, asks the same way (docs/terminal/data.md):
  *
- * GET    /api/v1/company-map/places                                companyMap.places       data:read or company_map:ask: in which organisations it can ask, and where not, why
+ * GET    /api/v1/company-map/places                                companyMap.places       data:read or company_map:ask, and the sign-in of the desktop app: in which organisations it can ask, and where not, why
  *
  * What is kept of a question: its words, and how it was counted. Never a number, a row or a word of the answer: an answer is counted again when somebody opens it, with the
  * rights of that moment. While `cloud.company_map` is off every route answers 403 `feature_disabled`.
@@ -155,9 +155,10 @@ export const MAP_ASK_ROUTES = {
 
 /**
  * `off`: the company map or questions to databases are switched off there. `rights`: the role, or the token, may not ask. `closed`: an administrator keeps programs out that are not ours, and
- * this is a token. The others are the organisation's own rules for everybody.
+ * this is a token. `sign_in`: the person may ask there, and this sign-in of their computer was not asked for it: one more sign-in gives it. The others are the organisation's own rules for
+ * everybody.
  */
-export const MAP_PLACE_REFUSALS = ['off', 'rights', 'closed', 'suspended', 'own_key', 'sso_required', 'address_refused'] as const
+export const MAP_PLACE_REFUSALS = ['off', 'rights', 'closed', 'sign_in', 'suspended', 'own_key', 'sso_required', 'address_refused'] as const
 export type MapPlaceRefusal = (typeof MAP_PLACE_REFUSALS)[number]
 export const MapPlace = z.strictObject({
   organisation: z.strictObject({ id: Id, slug: z.string(), name: z.string() }),
@@ -173,7 +174,7 @@ export const MapPlaces = z.strictObject({
   items: z.array(MapPlace).max(100),
 })
 export type MapPlaces = z.infer<typeof MapPlaces>
-/** Not behind the switch, which is one of each organisation: the answer says where it is off. */
+/** Not behind the switch, which is one of each organisation: the answer says where it is off. The desktop app's sign-in of before the map holds `workspaces:connect`, and hears here whether another one is worth it. */
 export const MAP_PLACE_ROUTES = {
-  'companyMap.places': defineRoute({ id: 'companyMap.places', method: 'GET', path: '/api/v1/company-map/places', response: MapPlaces, auth: 'session_or_token', scopes: ['data:read', 'company_map:ask'], scope: 'user' }),
+  'companyMap.places': defineRoute({ id: 'companyMap.places', method: 'GET', path: '/api/v1/company-map/places', response: MapPlaces, auth: 'session_or_token', scopes: ['data:read', 'company_map:ask', 'workspaces:connect'], scope: 'user' }),
 } as const

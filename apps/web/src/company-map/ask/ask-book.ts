@@ -8,6 +8,7 @@
  */
 import { type BudgetEnd, type CoworkRulesKnown, type CoworkRulesLine, MAP_ASK_STEPS, type MapAnswer, type MapAskBody, type MapAskStep } from '@nexgile/platform-client'
 import { ASK_AGAIN_MS, AskLineBroken, readAskLines } from '@nexgile/platform-client/ask-lines'
+import { problemWords, refusedWords } from '@/components/company-map/asked-words'
 import { budgetEndWords, budgetWords } from '../../budgets/refusal'
 import type { AgentsProblem } from '../../cloud/agents/agents-errors'
 import { codeOf, isHandledBySession, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
@@ -45,30 +46,10 @@ export type SendQuestion = (body: MapAskBody, signal: AbortSignal) => Promise<Re
 
 const RULES_LET_THROUGH = 500
 
-const PROBLEMS: Readonly<Record<string, string>> = {
-  no_model: 'companyMap.ask.problem.noModel',
-  credentials: 'companyMap.ask.problem.credentials',
-  balance: 'companyMap.ask.problem.balance',
-  limited: 'companyMap.ask.problem.busy',
-  timeout: 'companyMap.ask.problem.slow',
-  too_long: 'companyMap.ask.problem.tooLong',
-  filtered: 'companyMap.ask.problem.filtered',
-  access: 'companyMap.ask.problem.access',
-  steps: 'companyMap.ask.problem.steps',
-  rules: 'companyMap.ask.problem.rules',
-  source: 'companyMap.ask.problem.source',
-  unavailable: 'companyMap.ask.problem.away',
-  provider: 'companyMap.ask.problem.model',
-}
-const FINAL = new Set(['too_long', 'filtered', 'access', 'source'])
-
 /** Why an answer ended without one, in words that say what to do. */
 export function problemOf(error: string, end?: BudgetEnd): AskProblem {
   const budget = error === 'budget' ? budgetEndWords(end) : null
-  if (budget) return budget
-  if (error === 'gone') return { key: 'companyMap.ask.problem.gone', isGone: true }
-  if (error === 'off') return { key: 'web.flags.disabled', isOff: true, isFinal: true }
-  return { key: Object.hasOwn(PROBLEMS, error) ? PROBLEMS[error]! : PROBLEMS.provider!, ...(FINAL.has(error) && { isFinal: true as const }) }
+  return budget ?? problemWords(error)
 }
 
 /** Why the platform did not take a question. */
@@ -79,7 +60,7 @@ export function refusalOf(error: unknown): AskProblem {
   const [code, status] = [codeOf(error), statusOf(error)]
   if (code === 'feature_disabled') return problemOf('off')
   // the one that it went on from is away
-  if (reasonOf(error) === 'before') return { key: 'companyMap.ask.problem.before', isFinal: true }
+  if (reasonOf(error) === 'before') return problemOf('before')
   // it is the question of somebody else, whose words a link brought along
   if (code === 'not_found' || status === 404 || reasonOf(error) === 'id_taken') return problemOf('gone')
   if (code === 'forbidden' || status === 403) return problemOf('access')
@@ -102,14 +83,7 @@ export async function readLines(response: Response, signal: AbortSignal, { onSte
   })
   if ('error' in end) return { problem: problemOf(end.error, end.end) }
   if ('answer' in end) return end
-  return end.ruled === 'asks' ? { asks: end } : { problem: refusedBy(end) }
-}
-
-/** What is said of a question that a rule for messages stopped: in the words of the chat in Cowork. */
-function refusedBy({ rules, contact, isUnchecked }: Extract<CoworkRulesLine, { ruled: 'refused' }>): AskProblem {
-  if (rules.length === 0) return { key: 'cloud.cowork.direct.uncheckedAll' }
-  const values = { count: rules.length, names: rules.map((name) => `“${name}”`).join(', ') }
-  return { key: isUnchecked ? 'cloud.cowork.direct.unchecked' : 'cloud.cowork.direct.refused', values, ...(contact && { contact }), ...(!isUnchecked && { isFinal: true as const }) }
+  return end.ruled === 'asks' ? { asks: end } : { problem: refusedWords(end) }
 }
 
 const begun = (id: string, question: string | null, follows: string | null): Asked => ({ id, question, follows, state: 'asking', step: null, answer: null, problem: null, asks: null, underRules: null })

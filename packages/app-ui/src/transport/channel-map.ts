@@ -258,6 +258,7 @@ export const CHANNEL_MAP = {
   signInToCloudWithCode: invoke(RPC_CHANNELS.cloudAccount.SIGN_IN_WITH_CODE),
   waitForCloudCode: invoke(RPC_CHANNELS.cloudAccount.WAIT_FOR_CODE),
   openCloudTunnel: invoke(RPC_CHANNELS.cloudAccount.OPEN_TUNNEL),
+  ownCompanyMap: invoke(RPC_CHANNELS.cloudAccount.COMPANY_MAP),
   addCloudWorkspace: invoke(RPC_CHANNELS.cloudAccount.ADD_WORKSPACE),
   lookAtSetup: invoke(RPC_CHANNELS.setupImport.LOOK),
   takeSetup: invoke(RPC_CHANNELS.setupImport.TAKE),

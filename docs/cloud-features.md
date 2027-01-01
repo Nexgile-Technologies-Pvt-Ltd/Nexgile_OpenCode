@@ -17,14 +17,14 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1120 channels.
+1121 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
 | Served by runner | 874 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 181 | |
+| Not offered | 182 | |
 
 ### Planned, by issue
 
@@ -2227,7 +2227,7 @@ Works in the cloud:
 
 ### cloudAccount
 
-7 channels: 0 work, 7 not offered.
+8 channels: 0 work, 8 not offered.
 
 Not offered:
 
@@ -2238,6 +2238,7 @@ Not offered:
 | `cloudAccount:signInWithCode` | The sign-in to Nexgile Cloud of a computer without a browser (CLI-1): the person types its code at /oauth/device; the web app is already signed in. |
 | `cloudAccount:waitForCode` | How the sign-in with a code of this computer stands (CLI-1); the web app is already signed in. |
 | `cloudAccount:openTunnel` | The nexgile program of a computer reaches a cloud workspace with SSH, or one of its ports, as the person who is signed in there (CLI-4); a page of the browser cannot do SSH. |
+| `cloudAccount:companyMap` | The chats of a computer ask the company map (USE-2) with its own cloud sign-in, and keep nothing of an answer; the web app asks the API itself (`companyMap.ask`). |
 | `cloudAccount:addWorkspace` | Adds a cloud workspace to the desktop app's own workspace list (HND-05); the web app lists the organisation's workspaces itself. |
 | `cloudAccount:getGatewayToken` | The desktop app's token for its connection to a cloud workspace (HND-05); the web app connects with its session. |
 

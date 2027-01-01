@@ -27,6 +27,7 @@ const MAY_SAY_IT: Readonly<Record<string, string>> = {
   "browser.popOutHint": "a window of the desktop app",
   "chat.toCloud.": "the panel of the desktop app that sends a chat, and the card of a chat that came back",
   "chat.localFolders.": "the desktop app lets the cloud use folders of the computer it runs on",
+  "companyMap.own.": "the questions that a chat of the desktop app asks the company map, and its row in the settings (renderer/host/desktop/company-map)",
   "tray.": "the menu of the desktop app in the bar of the system",
   "settings.enterprise.managed.key.allowCloudFolders": "what an administrator set for the computer of the desktop app",
   "chat.toComputer.": "the question of the desktop app that brings a chat of the cloud (the web app asks its own, cloud.toComputer)",

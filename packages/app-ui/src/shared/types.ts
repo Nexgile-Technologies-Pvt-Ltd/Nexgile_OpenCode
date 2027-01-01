@@ -1278,13 +1278,15 @@ export interface ElectronAPI {
   /** The cloud workspaces the computer's cloud account may open, per organisation (HND-05) */
   listCloudWorkspaces(): Promise<import('@nexgile/shared/cloud/types').CloudWorkspaceList>
   /** The cloud account's own sign-in, before opening a cloud workspace (HND-05) */
-  signInToCloudAccount(): Promise<import('@nexgile/shared/cloud/types').CloudAccountSignInResult>
+  signInToCloudAccount(options?: { again?: boolean }): Promise<import('@nexgile/shared/cloud/types').CloudAccountSignInResult>
   /** The cloud account's sign-in with a code that is typed in any browser, at this address or the one in force (CLI-1) */
   signInToCloudWithCode(address?: string): Promise<import('@nexgile/shared/cloud/types').CloudCodeSignIn>
   /** How that sign-in stands: answers when it ends, or after a while */
   waitForCloudCode(): Promise<import('@nexgile/shared/cloud/types').CloudCodeSignIn>
   /** A ticket for SSH into a cloud workspace, or for one of its ports (CLI-4); the `nexgile` program asks for it */
   openCloudTunnel(at: { orgId: string; workspaceId: string }, to: import('@nexgile/shared/cloud/types').CloudTunnelTarget): Promise<import('@nexgile/shared/cloud/types').CloudTunnel>
+  /** The company map for the chats of this computer (USE-2): where it can be asked, a question, and the answer that the app still has in its memory */
+  ownCompanyMap<Call extends import('@nexgile/shared/cloud/company-map').OwnMapCall>(call: Call): Promise<import('@nexgile/shared/cloud/company-map').OwnMapAnswers[Call['do']]>
   /** Adds a cloud workspace to this computer's list (HND-05) */
   addCloudWorkspace(choice: import('@nexgile/shared/cloud/types').CloudWorkspaceChoice): Promise<Workspace>
   /** CLI-5: a chat of this computer goes on in the cloud. The desktop app only: on its own server these are not there */

@@ -244,6 +244,7 @@ const EXPECTED_CHANNELS: string[] = [
   'cloud-workspace:trust-repository',
   'cloud-workspace:untrust-repository',
   'cloudAccount:addWorkspace',
+  'cloudAccount:companyMap',
   'cloudAccount:getGatewayToken',
   'cloudAccount:listWorkspaces',
   'cloudAccount:openTunnel',

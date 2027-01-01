@@ -1,12 +1,12 @@
 /**
  * What the host can do with the answers to questions about data (WIS-5, docs/cloud/data-questions.md), for every place of the app that shows a text: the buttons of a
- * card in a chat, and the pages that somebody kept. On desktop there is nothing of it: the card has its statement and its file, and a kept page says where it is.
+ * card in a chat, and the pages that somebody kept. On desktop there is little of it: the card has its statement and its file, a kept page says where it is, and an answer of the company map is asked again (USE-2).
  */
 import * as React from 'react'
-import { type AnswerPlace, DataAnswerActionsContext, type DataAnswerActionsProps, DataAnswerEntryContext, DataAnswerWorkedOutContext, DataPageContext } from '@nexgile/ui'
+import { type AnswerPlace, DataAnswerActionsContext, type DataAnswerActionsProps, DataAnswerEntryContext, DataAnswerWorkedOutContext, DataAskedContext, DataPageContext } from '@nexgile/ui'
 import { pageBlock } from '@nexgile/shared/databases/answer'
 import { useAppShellContext } from '@/context/AppShellContext'
-import { databasesOfHost, useDatabasesOffered } from '@/host'
+import { databasesOfHost, peekAppHost, useDatabasesOffered } from '@/host'
 import { useArtifactRights } from '@/hooks/useArtifactRights'
 import { useShowWorkedOut } from './WorkedOutPlace'
 
@@ -40,7 +40,9 @@ export function DatabaseAnswers({ children }: { children: React.ReactNode }) {
     <DataAnswerActionsContext.Provider value={isOffered && databases ? AnswerActions : null}>
       <DataAnswerEntryContext.Provider value={databases?.useMapEntry() ?? null}>
         <DataAnswerWorkedOutContext.Provider value={workedOut}>
-          <DataPageContext.Provider value={databases?.KeptPage ?? null}>{children}</DataPageContext.Provider>
+          <DataAskedContext.Provider value={peekAppHost()?.companyMap?.Asked ?? null}>
+            <DataPageContext.Provider value={databases?.KeptPage ?? null}>{children}</DataPageContext.Provider>
+          </DataAskedContext.Provider>
         </DataAnswerWorkedOutContext.Provider>
       </DataAnswerEntryContext.Provider>
     </DataAnswerActionsContext.Provider>

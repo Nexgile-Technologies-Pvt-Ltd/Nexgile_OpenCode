@@ -321,10 +321,10 @@ export class NexgileCloudAccount {
 
   /**
    * Signs this computer in to `address`. Already signed in there: nothing to do. Signed in to another address: that
-   * sign-in ends first.
+   * sign-in ends first. `again`: once more, for what the cloud offers now and the sign-in of before did not ask for (USE-2). That one ends only when the new one is there.
    */
-  async signIn(address: string): Promise<CloudSignInResult> {
-    if (this.isSignedInTo(address)) return { state: 'signed_in' }
+  async signIn(address: string, { again = false }: { again?: boolean } = {}): Promise<CloudSignInResult> {
+    if (!again && this.isSignedInTo(address)) return { state: 'signed_in' }
     const current = this.readSaved()
     if (current && current.address !== address) await this.signOut()
     this.pending?.cancel()
@@ -364,8 +364,7 @@ export class NexgileCloudAccount {
       ])
       if (this.pending !== mine) throw new SignInCancelled()
       if (!tokens.refresh_token) throw new CloudOAuthError('Nexgile Cloud sent no refresh token.')
-      await this.store(address, tokens, cloudApiResource(address))
-      this.writeSaved(this.signedInNow(address, metadata, parts, tokens))
+      await this.takeOver(address, metadata, parts, tokens)
       this.log('info', `signed in to ${address}`)
       this.changed()
       return { state: 'signed_in' }
@@ -472,18 +471,23 @@ export class NexgileCloudAccount {
           this.pending = null
           await this.signOut()
         }
-        const older = before?.address === address && !before.needsSignIn ? (await this.credentials.get())?.refreshToken : undefined
-        this.tokens.clear()
-        await this.store(address, answer.tokens, cloudApiResource(address))
-        this.writeSaved(this.signedInNow(address, metadata, x.parts, answer.tokens))
-        // Only now that the new one is there: a sign-in that nobody finishes takes nothing away
-        if (older && older !== answer.tokens.refresh_token) await revokeCloudToken({ metadata, token: older, tokenTypeHint: 'refresh_token' }, this.fetchFn).catch(() => false)
+        await this.takeOver(address, metadata, x.parts, answer.tokens)
         this.changed()
         return { state: 'signed_in', address }
       }
       if (this.now() >= x.expiresAt) return { state: 'expired', address }
       if (answer.wait === 'longer') interval = Math.min(interval + 5, 30)
     }
+  }
+
+  /** A new sign-in takes the place of the one at the same address, which is given back only now: one that nobody finishes takes nothing away. */
+  private async takeOver(address: string, metadata: CloudAuthorizationServer, parts: readonly CloudPart[], tokens: CloudTokenResponse): Promise<void> {
+    const before = this.readSaved()
+    const older = before?.address === address && !before.needsSignIn ? (await this.credentials.get())?.refreshToken : undefined
+    this.tokens.clear()
+    await this.store(address, tokens, cloudApiResource(address))
+    this.writeSaved(this.signedInNow(address, metadata, parts, tokens))
+    if (older && older !== tokens.refresh_token) await revokeCloudToken({ metadata, token: older, tokenTypeHint: 'refresh_token' }, this.fetchFn).catch(() => false)
   }
 
   /** Tokens that nobody waits for any more are given back. */

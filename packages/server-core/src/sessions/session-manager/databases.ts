@@ -187,7 +187,7 @@ const NOT_ASKED: Readonly<Record<Exclude<Extract<DatabaseAsked, string>, 'no_con
   failed: 'The question could not be asked, because of a mistake at the platform. Tell the person; do not try the same statement again and again.',
 }
 /** A question of a chat, which ends when the chat is stopped. */
-async function untilStopped<T>(managed: ManagedSession, ask: (signal: AbortSignal) => Promise<T>): Promise<T> {
+export async function untilStopped<T>(managed: ManagedSession, ask: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const stop = new AbortController()
   const mine = running.get(managed.id) ?? new Set()
   running.set(managed.id, mine.add(stop))

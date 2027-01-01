@@ -111,6 +111,7 @@
     "./jumps": "./src/lib/jumps.ts",
     "./writes-on": "./src/lib/writes-on.ts",
     "./from-above": "./src/lib/from-above.ts",
+    "./budget-ended": "./src/lib/budget-ended.ts",
     "./wide-text": "./src/lib/wide-text.ts",
     "./strict-browser": "./src/lib/strict-browser.ts",
     "./translator": "./src/lib/translator.ts",

@@ -10,34 +10,20 @@
 import { execFileSync } from 'node:child_process'
 import type { Page } from '@playwright/test'
 import { setFlag } from './support/admin.ts'
-import { ask, answersWith, call, ended, openAsk, questionOf, setCompanyMap, useModel } from './support/company-map-ask.ts'
+import { ask, answersWith, ended, openAsk, questionOf, setCompanyMap, useModel } from './support/company-map-ask.ts'
 import { shot, WIDE } from './support/databases-page.ts'
 import { ask as byHand, change, setDatabases } from './support/databases.ts'
 import { expect, signInAs, test } from './support/fixtures.ts'
 import { signedInRequestContext, STAGING_DIR } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
 import { stack } from './support/stack.ts'
+import { inTheApp, type Json, TEN, type Value, valueOf } from './support/ten-questions.ts'
 import { TerminalComputer } from './support/terminal-program.ts'
-import { TURNOVER_BY_REGION, TURNOVER_IN_ALL, twoSources, type TwoSources } from './support/two-sources.ts'
+import { twoSources, type TwoSources } from './support/two-sources.ts'
 import { asOwner } from './support/workspace.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
-const one = (query: string, more: object = {}) => call('count_with_map', { query, row: 'last', no_check: 'There is only one way to count it.', ...more })
-const lines = (query: string, label_column: string, value_column: string, more: object = {}) => call('count_with_map', { query, row: 'all', label_column, value_column, no_check: 'There is only one way to count it.', ...more })
-const TEN = [
-  ['What was our turnover?', one('SELECT turnover FROM invoice')],
-  ['How many invoices did we send?', one('SELECT count(*) AS n FROM invoice', { unit: 'invoices' })],
-  ['What did customers with an open complaint buy?', one(TURNOVER_IN_ALL, { unit: 'EUR' })],
-  ['Turnover of December?', one("SELECT turnover FROM invoice WHERE sent_on >= DATE '2026-12-01' AND sent_on < DATE '2027-01-01'", { period: 'December 2026' })],
-  ['How many complaints are open?', one("SELECT count(*) AS n FROM complaint WHERE state = 'open'", { unit: 'complaints' })],
-  ['Turnover with open complaints by region?', lines(TURNOVER_BY_REGION, 'region', 'turnover', { unit: 'EUR' })],
-  ['How many customers in each region?', lines('SELECT region, count(*) AS n FROM account GROUP BY region ORDER BY region', 'region', 'n', { unit: 'customers' })],
-  ['How many complaints by state?', lines('SELECT state, count(*) AS n FROM complaint GROUP BY state ORDER BY state', 'state', 'n')],
-  ['Turnover of the North?', one("SELECT sum(i.amount) AS turnover FROM invoice i JOIN customer c ON c.customer_no = i.customer_no WHERE c.region = 'North'", { unit: 'EUR' })],
-  ['How many customers do we have?', one('SELECT count(*) AS n FROM account', { unit: 'customers' })],
-] as const
-
 let sources: TwoSources | undefined
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes three switches, which the staging run may not')
@@ -54,18 +40,6 @@ test.afterEach(async ({ page, org }) => {
   sources = undefined
 })
 
-/** What a program reads: the one number, or the value of each line. */
-interface Json { answered: boolean; value: string | null; lines: Array<{ of: string[]; value: string }> | null; number: { id: string } | null; why?: string; message?: string; as?: string }
-const valueOf = ({ value, lines }: Json) => value ?? Object.fromEntries((lines ?? []).map(({ of, value }) => [of[0], value]))
-/** Asks in the web app, and reads the value with all its digits on the card, or the one of each line. */
-async function inTheApp(page: Page, question: string): Promise<string | Record<string, string>> {
-  const shown = await ask(page, question)
-  await ended(shown, 'card')
-  const number = shown.locator('[data-answer-number]')
-  if ((await number.count()) > 0) return (await number.getAttribute('data-answer-number'))!
-  return Object.fromEntries(await shown.locator('[data-point]').evaluateAll((points) => points.map((point) => [point.getAttribute('data-point')!, point.getAttribute('title')!.split(': ').at(-1)!])))
-}
-
 test('ten questions have the same value in the app, in the terminal and for a program, and nothing of them stays on the computer', async ({ page, org, scriptedModel }, testInfo) => {
   let heard: number | null = null
   await useModel(org, await scriptedModel((body) => { heard ??= Date.now(); return answersWith(TEN)(body) }))
@@ -78,7 +52,7 @@ test('ten questions have the same value in the app, in the terminal and for a pr
     await mine.signIn(page)
 
     const client = platformClient(page.request)
-    const told: Array<Awaited<ReturnType<typeof inTheApp>>> = []
+    const told: Value[] = []
     const starts: number[] = []
     const texts: string[] = []
     await openAsk(page, org)

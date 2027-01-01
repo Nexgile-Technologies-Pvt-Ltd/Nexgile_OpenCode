@@ -2,7 +2,7 @@
 import type { TFunction } from 'i18next'
 import type { AnswerCard } from '@nexgile/shared/databases/answer'
 import { SEVERAL_SOURCES_CONTEXT } from '@nexgile/shared/i18n'
-import type { DataNoAnswer, DataPageEntry, DataSchedule, DataScheduleRun, DataWhen, PlatformClient } from '@nexgile/platform-client'
+import type { DataPageEntry, DataSchedule, DataScheduleRun, DataWhen, PlatformClient } from '@nexgile/platform-client'
 import { activeLanguage, browserTimeZone, dateTimeFormat, formatDate, formatDateTime, formatList, formatNumber, zoneName } from '../../format'
 import { shortName } from '../../shell/display'
 import { codeOf, detailString, invalidPaths, reasonOf } from '../../shell/errors'
@@ -48,10 +48,7 @@ export function askedOf({ asked, checked, look, notes }: AnswerCard) {
 }
 export const canBeAsked = (card: AnswerCard): boolean => askedOf(card) !== null
 
-/** Why there is no number: the first line for everybody, and what the database or the platform said about it. */
-export function noAnswerWords({ why, message, source }: DataNoAnswer, t: TFunction): { said: string; more: string | null } {
-  return { said: why === 'away' && source !== undefined ? t('web.data.no.awayOf', { source }) : t(`web.data.no.${why}`), more: why === 'limit' || why === 'closed' || why === 'changed' || why === 'stopped' || why === 'other' ? message : null }
-}
+export { noAnswerWords } from '@/components/databases/no-answer-words'
 
 // ── by the clock ────────────────────────────────────────────────────────────
 

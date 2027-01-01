@@ -68,6 +68,8 @@ export interface SharedAppHostExtras {
   sourceSignIns?: AppHost['sourceSignIns']
   /** WIS-4: the databases that its chats ask (`cloud/data/host-databases.tsx`). */
   databases?: AppHost['databases']
+  /** USE-2: what its chats asked the company map on a computer, before they came here (`cloud/data/host-company-map.tsx`). */
+  companyMap?: AppHost['companyMap']
   /** SHW-4: sharing one of its chats (`cloud/shared/host-chat-shares.tsx`). */
   chatShares?: AppHost['chatShares']
   /** CTL-6: the rules that hold in it, and what makes them so (`rule-sets/host-rules.tsx`). */
@@ -116,6 +118,7 @@ export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities' | 'uplo
     ...(host.uploads ? { fileUploads: host.uploads } : {}),
     ...(extras.sourceSignIns ? { sourceSignIns: extras.sourceSignIns } : {}),
     ...(extras.databases ? { databases: extras.databases } : {}),
+    ...(extras.companyMap ? { companyMap: extras.companyMap } : {}),
     ...(extras.chatShares ? { chatShares: extras.chatShares } : {}),
     ...(extras.rules ? { rules: extras.rules } : {}),
     ...(extras.ownComputers ? { ownComputers: extras.ownComputers } : {}),

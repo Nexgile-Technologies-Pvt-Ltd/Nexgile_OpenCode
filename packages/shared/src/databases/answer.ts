@@ -11,11 +11,24 @@ export const ANSWER_BLOCK = 'data-answer';
 /** A page that somebody kept, in a text: it holds which one, and never a number, because whoever reads the text may not be allowed to see it. */
 export const PAGE_BLOCK = 'data-page';
 export const pageBlock = (page: string, title: string): string => `\`\`\`${PAGE_BLOCK}\n${JSON.stringify({ page, title })}\n\`\`\`\n`;
+/** An answer that a chat on a computer does not keep (USE-2): which question it was, and where. */
+export interface AskedQuestion { id: string; organisation: string }
+export const askedBlock = ({ id, organisation }: AskedQuestion): string => `\`\`\`${ANSWER_BLOCK}\n${JSON.stringify({ asked: id, organisation })}\n\`\`\``;
+/** Null: it is no such block. */
+export function askedOfBlock(code: string): AskedQuestion | null {
+  try {
+    const { asked, organisation } = JSON.parse(code) as { asked?: unknown; organisation?: unknown };
+    return isId(asked) && isId(organisation) ? { id: asked, organisation } : null;
+  } catch {
+    return null;
+  }
+}
+const isId = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value);
 /** Null: it is no such block. */
 export function pageOfBlock(code: string): { page: string; title: string } | null {
   try {
     const { page, title } = JSON.parse(code) as { page?: unknown; title?: unknown };
-    return typeof page === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(page) ? { page, title: typeof title === 'string' ? title.slice(0, ANSWER_LIMITS.questionChars) : '' } : null;
+    return isId(page) ? { page, title: typeof title === 'string' ? title.slice(0, ANSWER_LIMITS.questionChars) : '' } : null;
   } catch {
     return null;
   }

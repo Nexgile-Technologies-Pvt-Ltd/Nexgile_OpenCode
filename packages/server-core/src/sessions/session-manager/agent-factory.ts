@@ -84,6 +84,7 @@ import { answerCodeHistory, getCodeHistoryAccess } from '../../services/code-his
 import { answerRepositoryWiki } from './repository-wiki'
 import { answerComputers, sayInChat } from './computers'
 import { answerDatabases } from './databases'
+import { askCompanyMap } from './map-questions'
 import { lookAt3dModel } from '../../services/model-pictures'
 import { usePhone } from './phone-tool'
 import { runGit } from '../../services/git'
@@ -1429,7 +1430,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       // computer_* (CLI-7): folders of the own computer of the person whose chat it is, and who writes in it now
       computersFn: (tool, args) => answerComputers(this.computersHost, managed, tool, args, { of: id => this.sessions.get(id), say: (words, notice) => sayInChat.call(this, managed, words, notice), keep: async () => { this.persistSession(managed); await this.flushSession(managed.id) } }),
       // database_* (WIS-4): the organisation's databases, asked by the platform for the person the turn works for
-      databasesFn: (tool, args) => answerDatabases(this.databasesHost, managed, tool, args, id => this.sessions.get(id), question => this.askUserQuestion(managed, question)),
+      // company_map_ask (USE-2): the company map, asked in words from somebody's own computer with its sign-in at Nexgile Cloud
+      databasesFn: (tool, args) => tool === 'company_map_ask' ? askCompanyMap(this.mapQuestionsHost, managed, args) : answerDatabases(this.databasesHost, managed, tool, args, id => this.sessions.get(id), question => this.askUserQuestion(managed, question)),
       // fetch_large_file (RPO-11): the content of a file kept in Git LFS, from the repository's own host
       fetchLargeFileFn: async (path) => {
         const host = largeFileHost()

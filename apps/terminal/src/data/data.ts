@@ -111,6 +111,7 @@ const PLACE = {
   off: 'the company map, or questions to databases, are not switched on there',
   rights: 'you may not ask there. It needs the role Editor, or for a token the right data:read',
   closed: 'an administrator keeps other programs out of the company map, so a token asks nothing in words. nexgile login cloud signs you in, and then you can ask',
+  sign_in: 'the sign-in of this computer was not asked for the company map. nexgile login cloud asks you once more',
 } satisfies Record<NonNullable<MapPlaces['items'][number]['refused']>, string>
 
 /** One that is none of theirs is no wrong call: a script hears it on the day when its person has left. */
