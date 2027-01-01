@@ -52,7 +52,7 @@ proposes, and **how many questions with known answers are right with it, and how
 - **Look again** has the agent look once more, for instance after somebody has added what was missing in the map.
 
 Nobody has to press anything for what is done elsewhere: whoever changes the entry by hand, turns the proposal down at the entry or approves it there has decided, and the card and the person who said
-it hear of it within a minute. A new version that makes known answers wrong [does not count](company-map-quality.md#before-something-new-counts), so "the map is better now" comes only when it counts.
+it hear of it within a minute. A new version that makes known answers wrong [does not count](company-map-quality.md#before-something-new-counts), so "the map is better now" comes only when it counts, and then at once.
 
 **Two people say the opposite.** It is one card with both numbers and a note that they differ. The agent looks with the newest number, and a person decides. **The same said thirty times**, also of
 different questions with the same mistake behind them, is one proposal.
