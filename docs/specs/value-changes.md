@@ -74,7 +74,8 @@ cent.
 
 After you accepted a suggestion, the tab **A value changed** opens beside the page, before the others. It says what is another one now, who decided it and
 when (with the place in the recording, if it was a meeting), and lists every other place with its page and its sentence. After typing in the text the tab
-opens by itself only when the side panel is open: nothing moves the lines while you write. A list that you ticked something in, or chose, stays when another one comes: the new
+opens by itself only when the side panel is open: nothing moves the lines while you write. When you went on in the panel meanwhile, in the comments for
+example, they stay, and the tab has a mark. A list that you ticked something in, or chose, stays when another one comes: the new
 one stands above it. As long as something waits, the bar above the page says
 **a value changed**, for everybody who may suggest or comment; press it to open the list.
 
