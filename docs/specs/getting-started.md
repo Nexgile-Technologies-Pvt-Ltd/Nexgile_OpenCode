@@ -729,6 +729,7 @@ A project you no longer need can be archived: open it, then **Settings**, **Gene
 (project owners, and organisation owners and admins). The confirmation names the project and the date it will be
 deleted, 30 days later. An archived project leaves the Specs home for everyone; nobody can open it, and its key stays
 taken. A page of it that somebody has open closes and says why. It opens again by itself, within half a minute, when the project is restored.
+What Cowork builds in it at that moment is stopped, because nobody could stop it there any more; its work stays on its branch.
 
 Until that date, the people who may archive it find it under **Archived** at the bottom of the Specs home, with the date
 it will be deleted, and **Restore** brings it back as it was: its specs, documents, work items, members, settings and

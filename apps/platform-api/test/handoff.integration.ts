@@ -39,6 +39,7 @@ import { handoffEnvOf } from '../src/handoff/env.ts'
 import { configureHandoff, createCloudRun, DISPATCH_JOB, registerHandoffClaimCheck, RESYNC_EVERY_MS, RESYNC_JOB, ROOM_JOB, WAITING_EVERY_MS, WAITING_JOB, WATCHDOG_JOB, type HandoffEnv } from '../src/handoff/service.ts'
 import { NO_PR_GRACE_MS, registerHandoffEventSink, type ThreadChangeInput } from '../src/handoff/sync.ts'
 import { WAITING_MAX_MS, watchWaitingRuns } from '../src/handoff/stories.ts'
+import { endRunsWithProject } from '../src/handoff/with-project.ts'
 import { startCloudTask, type StartCloudTaskInput } from '../src/handoff/start-cloud-task.ts'
 import { readRun, type RunRow } from '../src/handoff/store.ts'
 
@@ -59,6 +60,7 @@ let wctx: WorkItemsContext
 let removeSink: () => void
 let removeClaimCheck: () => void
 let removeWatch: () => void
+let removeProjectWatch: () => void
 let A = ''
 let projectId = ''
 let projectKey = ''
@@ -160,6 +162,7 @@ beforeAll(async () => {
   // main.ts registers SPC-10's claim check `run_active`; the test world's apps are built without main.ts
   removeClaimCheck = registerHandoffClaimCheck()
   removeWatch = watchWaitingRuns()
+  removeProjectWatch = endRunsWithProject()
   registerHandoffJobs(registry)
   registerSpecsJobs(registry)
   queue = createJobQueue(w.t.db)
@@ -175,6 +178,7 @@ afterAll(async () => {
   removeSink?.()
   removeClaimCheck?.()
   removeWatch?.()
+  removeProjectWatch?.()
   // no thread text in a log line, an audit row or a job payload
   const logs = [...(w?.lines ?? []), ...apps.flatMap((a) => a.lines)].join('\n')
   const audit = ((await w.t.admin`select details::text as t from audit_events where action like 'work_item.cloud_run_%'`) as Array<{ t: string }>).map((r) => r.t).join('\n')
@@ -1445,6 +1449,39 @@ describe('stop', () => {
     const run = await created(P.ravi, key, { workspaceId: ws })
     const res = await api.call(P.dana, 'POST', `${runPath(run.id)}/stop`)
     expect([res.status, res.body.run.status]).toEqual([200, 'stopped'])
+  })
+
+  test('a project that is archived takes its runs along, also one that waits for its turn: their agents are told to stop; restored, it says why', async () => {
+    const project = `/api/v1/orgs/${A}/spec-projects/${projectId}`
+    const look = () => runQueued(specsActivityJobKind('handoff.project'))
+    const run = await running(P.dana, (await newItem()).key)
+    const waits = await created(P.dana, (await newItem()).key)
+    const told = () => callsOf('threads:stopThread').length
+    const before = told()
+    // brought back before anybody looked: what runs goes on
+    expect((await api.call(P.owner, 'DELETE', project)).status).toBe(202)
+    expect((await api.call(P.owner, 'POST', `${project}/restore`)).status).toBe(200)
+    expect(await look()).toEqual([null])
+    expect([(await runRow(run.id))!.status, (await runRow(waits.id))!.status, told()]).toEqual(['running', 'queued', before])
+
+    expect((await api.call(P.owner, 'DELETE', project)).status).toBe(202)
+    try {
+      // nobody reaches it there any more
+      expect((await api.call(P.dana, 'POST', `${runPath(run.id)}/stop`)).status).toBe(404)
+      expect(await look()).toEqual([null])
+      for (const id of [run.id, waits.id]) expect(await runRow(id)).toMatchObject({ status: 'stopped', errorCode: 'project_archived' })
+      expect(told()).toBe(before + 1)
+      expect(callsOf('threads:stopThread').at(-1)!.args).toEqual([ENGINE_WS, RUNNER_PROJECT, run.threadId])
+      // the thread's last word, and the dispatch of the one that waited, change nothing
+      await event(run, { state: 'stopped', stopReason: 'person' })
+      const starting = starts.length
+      await due(DISPATCH_JOB, waits.id)
+      await runQueued()
+      expect([(await runRow(run.id))!.errorCode, starts.length]).toEqual(['project_archived', starting])
+    } finally {
+      expect((await api.call(P.owner, 'POST', `${project}/restore`)).status).toBe(200)
+    }
+    expect((await api.call(P.dana, 'GET', runPath(run.id))).body.run).toMatchObject({ status: 'stopped', errorCode: 'project_archived' })
   })
 })
 

@@ -292,7 +292,8 @@ a ticket in Jira, a ticked box in `tasks.md` and an accepted proposal of an agen
 
 **Delete item** (Admins and Owners) asks first, then removes the item for good with its description, comments, files and
 history; its sub-tasks stay, without a parent, and its number is never used again. An item with linked pull requests,
-threads or web addresses is not deleted: **Unlink** them first (restore a canceled item for that). While a task line in
+threads or web addresses is not deleted: **Unlink** them first (restore a canceled item for that). Neither is one
+that an agent builds at this moment: stop its run first, because without the item nobody could. While a task line in
 `tasks.md` is the item's, or its status is set in a tracker, the page does not offer it: cancel the item first, which
 takes the line out. To keep a record, cancel the item and leave it.
 

@@ -353,7 +353,7 @@ workspace reports the cost every 15 seconds.
 | Needs you | The thread waits on a person: a question, an approval, or more budget. Answer it in the thread (**Open thread**). |
 | Finished | The thread reported it is done. |
 | Failed | The run did not start, or its thread failed; the panel says why. |
-| Stopped | Someone pressed Stop, or the thread reached its budget and may spend no more, or it stopped for another reason. When the workspace itself stopped (a restart, an update), the thread goes on once it is back, and the run is Running again. |
+| Stopped | Someone pressed Stop, or the thread reached its budget and may spend no more, or it stopped for another reason, such as its project that was archived. When the workspace itself stopped (a restart, an update), the thread goes on once it is back, and the run is Running again. |
 | Refused | The run was refused before its thread started: the kill switch, the organisation's plan, the workspace, or the runner. |
 
 - **Open thread** opens the workspace's page, where the thread's card is in the project of its repository. While the run
@@ -379,6 +379,8 @@ workspace reports the cost every 15 seconds.
   workspace.
 - **Stop** ends the run at once and stops its thread. The person who started it, the workspace's owner and an Admin or
   Owner of the project may stop it.
+- An item that Cowork builds cannot be deleted before its run is stopped. When its project is archived, the run is stopped with it ("It was stopped
+  when the project was archived.").
 - **Trust the repository** shows when a run was refused because nobody trusted the repository in that workspace yet (one
   made by another way, or never opened). It opens the workspace's page, where its owner trusts it, and comes back to the
   dialog.

@@ -95,6 +95,11 @@ export function workItemProblem(error: unknown): WorkItemProblem {
     const key = detailString(error, 'key')
     return key ? { key: 'specs.workItems.ticket.setInJira', values: { tracker: trackerOfKey(key, detailString(error, 'tracker')), key } } : { key: 'specs.workItems.errors.setInJira' }
   }
+  // an item that an agent builds is not deleted: the refusal names it, which that of a claim does not
+  if (code === 'run_active') {
+    const item = detailString(error, 'item')
+    if (item) return { key: 'specs.workItems.errors.agentBuilds', values: { item } }
+  }
   if (code && Object.hasOwn(WORK_ITEM_CODE_KEYS, code)) return { key: WORK_ITEM_CODE_KEYS[code]!, ...(code === 'version_conflict' ? { conflict: true } : {}) }
   if ((code === 'conflict' || statusOf(error) === 409) && reasonOf(error) === 'has_children') {
     const children = detailArray(error, 'children')
