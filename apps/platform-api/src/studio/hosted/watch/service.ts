@@ -13,7 +13,7 @@ import { doorsNow } from './help.ts'
 import { monthFile } from './month.ts'
 import { ceil, type Counted, DAY, dayOf, floor, HOUR, isBad, isGood, kindAt, type LooksOfHour, MINUTE, minutesIn, monthAfter, monthOf, NOTHING, type Span, startOfMonth, uptimeOf, type WindowKind } from './rule.ts'
 import { type DayRow, holdWatched, keptFrom, readDays, readLooks, readWindows, spanOf, type WindowRow } from './store.ts'
-import { newTellSecret, putMessage, runtimeOf, sealTellSecret, type TellEnv } from './tell.ts'
+import { newTellSecret, openTellSecret, putMessage, runtimeOf, sealTellSecret, type TellEnv } from './tell.ts'
 import type { HostedUsed } from './used.ts'
 import { causesWith } from './words.ts'
 
@@ -223,11 +223,21 @@ const holdForPeople = async (tx: OrgTx) => {
   return (await holdWatched(tx, id))!
 }
 
+/** For so long the same change again is a second press, because the answer to the first one never came. */
+const SAME_PRESS_MS = 10 * MINUTE
+
 /** The secret of a new https address, or null. */
 export async function setTold(env: WatchServiceEnv, tx: OrgTx, actor: StudioActor, { was, email, url }: StudioHostedSetTold): Promise<string | null> {
   const one = await holdForPeople(tx)
-  const [before] = await tx.named('studio.hosted.told_before')<{ at: Date | null }>`select tell_at as at from studio_hosted_watch where org_id = ${tx.orgId} and hosted_id = ${one.id}`
-  if ((before?.at?.getTime() ?? null) !== (was === null ? null : Date.parse(was))) throw new ApiError('conflict', 'Somebody else changed it meanwhile. Look at it again.', { details: { reason: 'changed' } })
+  const [before] = await tx.named('studio.hosted.told_before')<{ at: Date | null; by: string | null; secret: Uint8Array | null }>`select tell_at as at, tell_by as by, tell_secret_encrypted as secret from studio_hosted_watch where org_id = ${tx.orgId} and hosted_id = ${one.id}`
+  const isSeen = (before?.at?.getTime() ?? null) === (was === null ? null : Date.parse(was))
+  if (!isSeen && before?.at && before.by === actor.userId && before.at.getTime() > env.now() - SAME_PRESS_MS && one.tellEmail === email && one.tellUrl === url) {
+    // The secret of a new address was shown to nobody yet. One that the address had before stays what it is: shown once
+    const [told] = await tx.named('studio.hosted.told_anew')<{ isNew: boolean }>`
+      select (details->>'signsAnew')::boolean as "isNew" from audit_events where org_id = ${tx.orgId} and target_type = 'studio_hosted' and target_id = ${one.id} and action = 'studio.hosted.told_changed' order by occurred_at desc limit 1`
+    return told?.isNew && before.secret ? openTellSecret(env, tx, one.id, new Uint8Array(before.secret)) : null
+  }
+  if (!isSeen) throw new ApiError('conflict', 'Somebody else changed it meanwhile. Look at it again.', { details: { reason: 'changed' } })
   if (one.tellEmail === email && one.tellUrl === url) return null
   const isNew = url !== null && url !== one.tellUrl
   const secret = isNew ? newTellSecret() : null

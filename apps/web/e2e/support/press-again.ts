@@ -5,8 +5,11 @@
  */
 import { appendFileSync } from 'node:fs'
 import type { Browser } from '@playwright/test'
+import { ROUTES } from '@nexgile/platform-client'
 
 export type PressAgain = 'twice' | 'lost'
+
+type Stands = 'pressed' | 'locked' | 'gone'
 
 /** What a page tells of one press. `second`: whether the second press sent something, and with the key of the first (`same key`), so the service does it once. */
 export interface PressedAgain {
@@ -18,10 +21,10 @@ export interface PressedAgain {
   second: 'nothing' | 'same key' | 'another key' | 'no key' | 'something else'
   /** How the service answered the second one. */
   status: number | null
-  /** The button could not be pressed again: it is locked, or it is gone. */
-  stands: 'pressed' | 'locked' | 'gone'
+  /** The button could not be pressed again: it is locked, or it is gone. `itself`: the page saves by itself, so the same button again would be another change. */
+  stands: Stands | 'itself'
   /** The same a moment after the first press, while the service works on it. */
-  meanwhile: 'pressed' | 'locked' | 'gone'
+  meanwhile: Stands
   /** After an answer that got lost: what the page says about it. */
   says: string[]
   /** What it says after the second one was refused. Nobody else was there, so "somebody else" would be wrong. */
@@ -36,8 +39,13 @@ export function pressAgain(value: string | undefined = process.env.NEXGILE_E2E_P
 
 const MARK = '[press-again] '
 
+/** The addresses that only ask something, although they are a POST: the page has a button "Retry" for them, and the button before it did nothing yet. */
+export const ASKS = Object.values<{ id: string; method: string; path: string; scopes?: readonly string[] }>(ROUTES)
+  .filter(({ id, method, scopes }) => id.startsWith('studio.') && method === 'POST' && scopes?.[0] === 'studio:read')
+  .map(({ path }) => `^${path.replace(/:\w+/g, '[^/]+')}$`)
+
 /** Runs in the page before its own scripts. */
-function pressEachAgain({ how, mark }: { how: PressAgain; mark: string }): void {
+function pressEachAgain({ how, mark, asks }: { how: PressAgain; mark: string; asks: string[] }): void {
   /** What was pressed a moment ago, and sends something only now. */
   const MOMENT_MS = 250
   /** The client asks by itself twice more when a request has a key, after 200 ms and a second. */
@@ -47,7 +55,7 @@ function pressEachAgain({ how, mark }: { how: PressAgain; mark: string }): void 
   const now = performance.now.bind(performance)
   const wait = (ms: number): Promise<void> => new Promise((done) => later(done, ms))
   interface Sent { route: string; key: string | null; status: number | null }
-  interface Press { at: number; on: HTMLElement; isKey: boolean; first: Sent | null; second: Sent[]; isAgain: boolean; meanwhile: PressedAgain['stands'] }
+  interface Press { at: number; on: HTMLElement; isKey: boolean; first: Sent | null; second: Sent[]; isAgain: boolean; meanwhile: Stands }
   let last: Press | null = null
   let isOurs = false
   const begins = (on: EventTarget | null, isKey: boolean): void => {
@@ -63,13 +71,15 @@ function pressEachAgain({ how, mark }: { how: PressAgain; mark: string }): void 
     const form = on.closest('form')
     return [...(form?.elements ?? [])].find((one): one is HTMLButtonElement => one instanceof HTMLButtonElement && one.type === 'submit') ?? on
   }
-  const standsNow = (on: HTMLElement): PressedAgain['stands'] => (!on.isConnected ? 'gone' : (on as HTMLButtonElement).disabled || on.getAttribute('aria-disabled') === 'true' || on.closest('fieldset:disabled, [inert]') !== null ? 'locked' : 'pressed')
+  const standsNow = (on: HTMLElement): Stands => (!on.isConnected ? 'gone' : (on as HTMLButtonElement).disabled || on.getAttribute('aria-disabled') === 'true' || on.closest('fieldset:disabled, [inert]') !== null ? 'locked' : 'pressed')
   const says = (): string[] => [...document.querySelectorAll<HTMLElement>('[role=alert], [data-sonner-toast]')].filter((one) => one.getClientRects().length > 0).map((one) => one.innerText.replace(/\s+/g, ' ').trim()).filter((text) => text !== '')
   const pressOnceMore = async (press: Press): Promise<void> => {
     const on = buttonOf(press)
     const before = how === 'lost' ? says() : []
     const words = (on.getAttribute('aria-label') ?? on.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)
-    const stands = standsNow(on)
+    // the canvas: what a person does there stands on the page already, and the page sends it again
+    const isByItself = how === 'lost' && press.first!.route.endsWith('/versions') && document.querySelector('[data-save-state]') !== null
+    const stands = isByItself ? 'itself' : standsNow(on)
     press.isAgain = true
     if (stands === 'pressed') {
       // what it sends belongs to this press, also when the test has pressed something else meanwhile
@@ -95,7 +105,7 @@ function pressEachAgain({ how, mark }: { how: PressAgain; mark: string }): void 
     const { pathname } = new URL(input instanceof Request ? input.url : String(input), location.href)
     const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase()
     const press = last
-    if (method === 'GET' || !/^\/api\/.*\/studio(\/|$)/.test(pathname) || press === null) return real(input, init)
+    if (method === 'GET' || !/^\/api\/.*\/studio(\/|$)/.test(pathname) || press === null || (method === 'POST' && asks.some((one) => new RegExp(one).test(pathname)))) return real(input, init)
     const sent: Sent = { route: `${method} ${pathname}`, key: new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)).get('idempotency-key'), status: null }
     if (press.first === null) {
       if (now() - press.at > MOMENT_MS) return real(input, init)
@@ -125,7 +135,7 @@ export function withPressAgain(browser: Browser, how: PressAgain | null, log: st
   const { newContext } = browser
   browser.newContext = async (options) => {
     const context = await newContext.call(browser, options)
-    await context.addInitScript(pressEachAgain, { how, mark: MARK })
+    await context.addInitScript(pressEachAgain, { how, mark: MARK, asks: ASKS })
     context.on('console', (message) => {
       if (log && message.text().startsWith(MARK)) appendFileSync(log, `${message.text().slice(MARK.length)}\n`)
     })
