@@ -55,6 +55,8 @@ export interface DecisionsProps {
   formOf?(props: ChangeFormProps): ReactNode
   /** What stands below the buttons, such as who has to approve it. */
   about?: ReactNode
+  /** The form to change the entry is open now, or it is not any more. */
+  onOpen?(isForm: boolean): void
   /** The button that approves stands above, beside the name of the entry. */
   hasApprove?: boolean
   onDecide(body: MapDecide): void
@@ -80,6 +82,8 @@ function Reason({ id, isAgain, label, hint, value, onChange, isMissing, disabled
 }
 
 const NOT_GIVEN: Given = { to: NOBODY, note: '' }
+/** In a map of the whole company it is mostly a colleague, and in a project, which agents carry to other places, a role. */
+const TO_NOBODY: Given = { to: { ...NOBODY, to: 'person' }, note: '' }
 
 function Give({ entry, client, orgId, roles, busy, isAgain, everyone, first: { to: firstTo, note: firstNote }, onWrite, onGive, onCancel }: { entry: MapEntry; client: StudioClient; orgId: string; roles: readonly string[]; busy: boolean; isAgain: boolean; everyone: boolean; first: Given; onWrite(given: Given | null): void; onGive(owner: string, note: string): void; onCancel(): void }) {
   const t = useMapText()
@@ -118,7 +122,7 @@ export interface DecisionsHandle {
   change(field: string | null): void
 }
 
-export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function Decisions({ entry, sending, calls, client, orgId, roles, asked, may, formOf = (props) => <ChangeForm {...props} />, about: below, hasApprove = false, onDecide, onChange, onLater }, handle) {
+export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function Decisions({ entry, sending, calls, client, orgId, roles, asked, may, formOf = (props) => <ChangeForm {...props} />, about: below, onOpen, hasApprove = false, onDecide, onChange, onLater }, handle) {
   const t = useMapText()
   const id = useId()
   const { revision, state, rejectMeans } = entry
@@ -130,7 +134,7 @@ export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function De
   const mayStop = mayApprove && inUse && state !== 'outdated'
   const mayNote = mayApprove && canApprove(entry)
   /** In a project a rejection takes an approved entry out. */
-  const mayReject = mayApprove && (may === undefined || waits(entry)) && (isAll || rejectMeans === 'back')
+  const mayReject = mayApprove && (may === undefined || (waits(entry) && !(state === 'outdated' && entry.approved?.changes.length === 0))) && (isAll || rejectMeans === 'back')
   /** What nobody approved yet counts for nobody, so whoever writes may drop it. */
   const mayTakeOut = may !== undefined && (inUse ? mayApprove : mayWrite && !mayReject)
   const place = unsentAbout(calls.name, entry)
@@ -148,7 +152,11 @@ export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function De
   const barRef = useKeptBar(bar)
   /** The field that the person came for. Another object each time, so that the same one can be asked for again. */
   const [about, setAbout] = useState<{ field: string | null } | null>(null)
-  const show = (what: Open) => { setOpen(what); setNote(''); setIsMissing(false); setAbout(null) }
+  // said with the press and not after it: what the page hides then is gone before the form takes the focus and scrolls to it
+  const openSays = useRef(onOpen)
+  useEffect(() => { openSays.current = onOpen })
+  useEffect(() => { openSays.current?.(unsent?.open === 'change'); return () => openSays.current?.(false) }, []) // eslint-disable-line react-hooks/exhaustive-deps -- once, for what was written before
+  const show = (what: Open) => { setOpen(what); onOpen?.(what === 'change'); setNote(''); setIsMissing(false); setAbout(null) }
   useImperativeHandle(handle, () => ({ change: (field) => { if (open !== 'change') show('change'); setAbout({ field }) } }))
   const writeNote = (about: WithNote, words: string) => {
     setNote(words)
@@ -158,12 +166,15 @@ export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function De
   const opened = useRef<Open | null>(null)
   useEffect(() => {
     if (open === null && opened.current !== null) bar.current?.querySelector<HTMLElement>(`[data-open="${opened.current}"]`)?.focus()
+    // the field has the focus by now, and its buttons have to be seen too
+    if (open !== null && open !== 'change' && open !== opened.current) bar.current?.scrollIntoView({ block: 'nearest' })
     opened.current = open
   }, [open])
   const cancel = () => {
     keepUnsent(place, null)
     setUnsent(null)
     setOpen(null)
+    onOpen?.(false)
   }
   const withReason = (send: (reason: string) => void) => {
     const reason = note.trim()
@@ -186,7 +197,7 @@ export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function De
       {mayStop && <SecondaryButton onClick={() => show('stop')} disabled={busy} data-open="stop">{t('studio.map.decide.stop')}</SecondaryButton>}
       {mayTakeOut && <SecondaryButton className="text-destructive" onClick={() => show('take_out')} disabled={busy} data-open="take_out">{t('studio.map.decide.takeOut')}</SecondaryButton>}
       {mayNote && <SecondaryButton onClick={() => show('note')} disabled={busy} data-open="note">{t('studio.map.decide.withNote')}</SecondaryButton>}
-      {waits(entry) && <SecondaryButton onClick={onLater} disabled={busy} data-later="">{t('studio.map.decide.later')}</SecondaryButton>}
+      {waits(entry) && mayApprove && <SecondaryButton onClick={onLater} disabled={busy} data-later="">{t('studio.map.decide.later')}</SecondaryButton>}
     </div>
   )
   return (
@@ -197,7 +208,7 @@ export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function De
       {open === 'change' && (
         formOf({ entry, busy, first: unsent?.open === 'change' ? unsent.change : null, about, asked, calls, isOlder, onWrite: (change) => keep(change && { open, change }), onSave: onChange, onCancel: cancel })
       )}
-      {open === 'give' && <Give entry={entry} client={client} orgId={orgId} roles={roles} busy={busy} isAgain={unsent !== null} everyone={may !== undefined} first={unsent?.open === 'give' ? unsent : NOT_GIVEN} onWrite={(given) => keep(given && { open, ...given })} onGive={(owner, words) => onDecide({ decision: 'give', revision, owner, note: words })} onCancel={cancel} />}
+      {open === 'give' && <Give entry={entry} client={client} orgId={orgId} roles={roles} busy={busy} isAgain={unsent !== null} everyone={may !== undefined} first={unsent?.open === 'give' ? unsent : may !== undefined ? TO_NOBODY : NOT_GIVEN} onWrite={(given) => keep(given && { open, ...given })} onGive={(owner, words) => onDecide({ decision: 'give', revision, owner, note: words })} onCancel={cancel} />}
       {open === 'note' && (
         <form onSubmit={(event) => { event.preventDefault(); approve() }} className="flex min-w-0 flex-col gap-3">
           <Reason id={`${id}-note`} isAgain={unsent !== null} label={t('studio.map.decide.note')} value={note} onChange={(words) => writeNote('note', words)} disabled={busy} />

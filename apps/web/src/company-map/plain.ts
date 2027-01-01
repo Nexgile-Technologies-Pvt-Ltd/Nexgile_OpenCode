@@ -11,6 +11,7 @@ import { speakerOf } from '../studio/data-words'
 import { titlesOfColumns } from '../studio/ontology/entry-words'
 import type { MapEntry, MapKey, MapKind } from '../studio/ontology/map-entry'
 import { keyText } from '../studio/ontology/place'
+import { fieldsIn, type ReadEntries } from './read'
 
 type Fields = Readonly<Record<string, Json | undefined>>
 type Content = Readonly<Record<string, unknown>>
@@ -19,27 +20,26 @@ const itemsOf = (value: unknown): readonly Json[] => (Array.isArray(value) ? (va
 const textOf = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null)
 const textsOf = (value: unknown): string[] => itemsOf(value).flatMap((one) => textOf(one) ?? [])
 
-/** What the entries are called that this one names, and what their columns are called: `object/order`. */
+/** What the entries are called that this one names, and what their fields are called. */
 export interface Named {
   titleOf(key: MapKey): string
   /** Empty while nobody has read it, and for one that is not there. */
-  columnsOf(object: string): ReadonlyMap<string, string>
+  columnsOf(id: string, kind?: 'object' | 'thing'): ReadonlyMap<string, string>
 }
-const NO_COLUMNS: ReadonlyMap<string, string> = new Map()
 
 /** Out of the entry itself and out of the others that were read. */
-export function namedIn({ names }: Pick<MapEntry, 'names'>, read: ReadonlyMap<string, Content>): Named {
+export function namedIn({ names }: Pick<MapEntry, 'names'>, read: ReadEntries): Named {
   const titles = new Map(names.flatMap((one) => (one.title ? [[keyText(one), one.title] as const] : [])))
   return {
     titleOf: (key) => written(titles.get(keyText(key)) ?? textOf(read.get(keyText(key))?.title) ?? key.id),
-    columnsOf: (object) => { const content = read.get(`object/${object}`); return content ? titlesOfColumns(content) : NO_COLUMNS },
+    columnsOf: (id, kind = 'object') => titlesOfColumns({ fields: fieldsIn(read, kind, id) }),
   }
 }
 
-/** The objects whose columns the sentence of an entry names. They have to be read for it. */
-export function objectsIn(kind: MapKind, content: Content): string[] {
-  const objects = kind === 'link' ? [fieldsOf(content.from).object, fieldsOf(content.to).object] : kind === 'number' ? [content.object] : []
-  return [...new Set(objects.flatMap((one) => textOf(one) ?? []))]
+/** The entries whose fields the sentence of this one names: `object/order`. They have to be read for it. */
+export function fieldsOfOthers(kind: MapKind, content: Content): string[] {
+  const ends = kind === 'link' ? [content.from, content.to] : kind === 'number' ? [content] : kind === 'thing' ? Object.values(fieldsOf(content.in)) : []
+  return [...new Set(ends.map(fieldsOf).flatMap(({ object, thing }) => (textOf(object) !== null ? [`object/${textOf(object)}`] : kind === 'number' && textOf(thing) !== null ? [`thing/${textOf(thing)}`] : [])))]
 }
 
 /** A sentence begins with a capital letter, and a name stays as somebody wrote it. */
@@ -62,19 +62,20 @@ function fieldNames(shape: unknown): string[] {
 }
 
 /** How to say what stands in the rows of an object. */
-const inObject = ({ t, named }: About, object: string) => ({ ...speakerOf(t, 'action'), titles: { columns: named.columnsOf(object) } })
+const inRows = ({ t }: About, columns: ReadonlyMap<string, string>) => ({ ...speakerOf(t, 'action'), titles: { columns } })
 
 const number: Sentences = (about) => {
   const { t, content, named, name } = about
   // over the rows of an object, or over a thing that lies in several sources
   const [object, ofThing] = [textOf(content.object) ?? '', textOf(content.thing)]
   if ((object === '' && ofThing === null) || textOf(content.formula) === null) return []
-  const say = inObject(about, object)
+  const columns = ofThing === null ? named.columnsOf(object) : named.columnsOf(ofThing, 'thing')
+  const say = inRows(about, columns)
   const day = textOf(content.day)
   return [
     t('companyMap.plain.number', { name, value: v.formula(content.formula as Json, say), object: named.titleOf(ofThing === null ? { kind: 'object', id: object } : { kind: 'thing', id: ofThing }) }),
     textOf(content.where) !== null && t('companyMap.plain.numberWhere', { condition: v.rowsCondition(content.where as Json, say) }),
-    day !== null && t('companyMap.plain.numberDay', { day: named.columnsOf(object).get(day) ?? day }),
+    day !== null && t('companyMap.plain.numberDay', { day: columns.get(day) ?? day }),
   ]
 }
 
@@ -93,6 +94,7 @@ const link: Sentences = ({ t, content, named }) => {
     many !== undefined && t(`companyMap.plain.link.${many}`, { from: one, to: other }),
     textsOf(from.fields).length > 0 && textsOf(to.fields).length > 0 && t('companyMap.plain.linkBy', { from: one, to: other, fromFields: columns(from), toFields: columns(to) }),
     byKey && t('companyMap.plain.linkByKey', hasFrom ? { fields: columns(from), one, thing: other } : { fields: columns(to), one: other, thing: one }),
+    ...(byKey ? v.keyRuleLines((hasFrom ? from : to).key_rule, speakerOf(t, 'action')) : []),
     textOf(field) !== null && equals !== undefined && t('companyMap.plain.linkWhen', { object: one, field: named.columnsOf(textOf(from.object) ?? '').get(String(field)) ?? String(field), value: String(equals) }),
   ]
 }
@@ -144,9 +146,21 @@ const action: Sentences = ({ t, content }) => {
 const example: Sentences = ({ t, content }) => [textOf(content.question) !== null && t('companyMap.plain.example', { question: textOf(content.question) })]
 
 const thing: Sentences = ({ t, content, named, name }) => {
-  const parts = Object.values(fieldsOf(content.in)).map(fieldsOf)
+  const parts = Object.entries(fieldsOf(content.in)).map(([source, part]) => ({ source, ...fieldsOf(part) }) as Fields & { source: string })
   const places = parts.flatMap((part) => (textOf(part.object) === null ? [] : [named.titleOf({ kind: 'object', id: textOf(part.object)! })]))
-  return [places.length > 0 && t('companyMap.plain.thing', { name, count: places.length, parts: formatList(places) })]
+  const say = speakerOf(t, 'action')
+  return [
+    places.length > 0 && t('companyMap.plain.thing', { name, count: places.length, parts: formatList(places) }),
+    // how the key of each source becomes the common one decides about right and wrong, so it stands in the first sentences
+    ...parts.flatMap(({ source, object, key, fields: _own, ...rule }) => {
+      const id = textOf(object)
+      const keys = textsOf(Array.isArray(key) ? key : [key])
+      if (id === null || keys.length === 0) return []
+      const titles = named.columnsOf(id)
+      return [[t('studio.map.say.partOfThing', { source, object: named.titleOf({ kind: 'object', id }), key: formatList(keys.map((one) => titles.get(one) ?? one)) }), ...v.keyRuleLines(rule as Json, say)].join(' ')]
+    }),
+    parts.length > 1 && textOf(content.leading) !== null && t('companyMap.plain.thingLeads', { source: textOf(content.leading) }),
+  ]
 }
 
 const word: Sentences = ({ t, content, named, name }) => {

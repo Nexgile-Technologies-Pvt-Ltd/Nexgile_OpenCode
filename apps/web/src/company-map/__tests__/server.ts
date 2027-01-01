@@ -177,11 +177,12 @@ export class CompanyServer {
     else if (who.approve) {
       if (row.writers.includes(who.id) && !this.isAlone()) blocks.push('you_wrote')
       if (!item.owner) blocks.push('no_owner')
+      if (item.sources.length === 0) blocks.push('no_source')
       if (problems.length > 0) blocks.push('not_complete')
       if (given.some((one) => one.person === who.id)) blocks.push('you_did')
     }
     return {
-      ...item, content, origins: [], more: false, names: [], open: mayWork ? row.open : [], problems, checks: row.checks,
+      ...item, content, origins: item.sources.map((source) => { const [kind = '', ...ref] = source.split(' '); return { kind, ref: ref.join(' '), place: null, quote: null, access: 'open' as const, file: null, readAt: null, foundBy: null } }), more: false, names: [], open: mayWork ? row.open : [], problems, checks: row.checks,
       outdated: outdated === null ? null : { at: NOW, reason: outdated },
       approved: approved && { by: this.personOf(approved.by), others: [], at: NOW, tested: false, note: approved.note, changes: mayWork ? changesOf(approved.content, row.content) : [] },
       proposals: mayWork ? row.proposals.map((one) => ({ digest: one.digest, at: NOW, changes: changesOf(row.content, one.content), open: [] })) : [],
@@ -216,12 +217,13 @@ export class CompanyServer {
     }
   }
 
+  /** As the service does it: an entry that does not say where it comes from is made, and nobody can approve it. */
   private create(who: Person, { kind, content, area }: Created): unknown {
     if (!who.write) throw new Refused(403, 'forbidden')
     const taken = new Set([...this.rows.values()].filter((row) => row.kind === kind).map((row) => row.content.id))
     const asked = typeof content.id === 'string' ? content.id : null
     if (asked && taken.has(asked)) throw new Refused(409, 'conflict', { reason: 'taken', entry: this.entryOf(who, this.row(kind, asked)) } satisfies CompanyMapConflict)
-    const row = this.add(kind, { ...content, id: asked ?? freeId(idFrom(String(content.title), kind as Exclude<CompanyMapKind, 'thing' | 'word'>), taken) }, { writers: [who.id], area: area ?? null })
+    const row = this.add(kind, { ...content, id: asked ?? freeId(idFrom(String(content.title), kind as Exclude<CompanyMapKind, 'thing' | 'word'>), taken) }, { writers: [who.id], area: area ?? null, ...(!content.source && { sources: [] }) })
     this.wrote(who, row, 'write', '')
     return { entry: this.entryOf(who, row), version: null }
   }

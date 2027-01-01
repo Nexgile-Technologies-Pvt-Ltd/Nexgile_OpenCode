@@ -8,6 +8,8 @@ export const COMPANY_WORDS: OtherWords = {
   'studio.map.kind.object': 'companyMap.kind.object',
   'studio.map.kind.number': 'companyMap.kind.number',
   'studio.map.kind.example': 'companyMap.kind.example',
+  'studio.map.state.draft': 'companyMap.state.toDecide',
+  'studio.map.state.tested': 'companyMap.state.toDecide',
   'studio.map.alone.access': 'companyMap.alone.access',
   'studio.map.decide.inUse': 'companyMap.decide.inUse',
   'studio.map.decide.inUseBack': 'companyMap.decide.inUseBack',

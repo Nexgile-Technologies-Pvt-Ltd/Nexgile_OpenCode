@@ -2,7 +2,7 @@
  * Several entries that one click approves (ONT-6). The person sees each of them as it is now, and may take some out again. It is all of
  * them or none: when one cannot be approved, the page says which one and why.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { LoadingStatus } from '../../shell/LoadingState'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
@@ -26,11 +26,13 @@ export interface TogetherPageProps {
   items: readonly MapItem[]
   calls: Pick<MapCalls, 'get' | 'approve'>
   hrefOf(key: MapKey): string
+  /** What an entry says in plain words, above its fields. */
+  said?(entry: MapEntry): ReactNode
   onTakeOut(items: readonly MapItem[]): void
   onApproved(answer: MapApproved): void
 }
 
-export function TogetherPage({ items, calls, hrefOf, onTakeOut, onApproved }: TogetherPageProps) {
+export function TogetherPage({ items, calls, hrefOf, said, onTakeOut, onApproved }: TogetherPageProps) {
   const t = useMapText()
   const barRef = useKeptBar()
   const [read, setRead] = useState<ReadonlyMap<string, MapEntry>>(new Map())
@@ -135,6 +137,7 @@ export function TogetherPage({ items, calls, hrefOf, onTakeOut, onApproved }: To
               {entry ? (
                 <>
                   <CheckLines results={failedChecks(entry)} />
+                  {said?.(entry)}
                   <Says entry={entry} />
                   <ul role="list" className="flex min-w-0 flex-col gap-2">{entry.origins.map((source, at) => <Origin key={at} source={source} />)}</ul>
                 </>

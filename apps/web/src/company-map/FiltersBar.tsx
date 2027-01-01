@@ -51,7 +51,7 @@ export function FiltersBar({ snapshot: { about, filters }, onFilters }: FiltersB
       </div>
       <div role="group" aria-label={t('companyMap.find.quick')} className="flex min-w-0 flex-wrap gap-1.5">
         {chip(t('companyMap.state.toDecide'), open, filters.state === 'open', () => onFilters({ ...filters, state: filters.state === 'open' ? 'all' : 'open' }), 'open')}
-        {QUICK.map((kind) => chip(t(`companyMap.kinds.${kind}`), ofKind(kind), filters.kind === kind, () => onFilters({ ...filters, kind: filters.kind === kind ? null : kind }), kind))}
+        {QUICK.filter((kind) => filters.kind === kind || ofKind(kind) !== 0).map((kind) => chip(t(`companyMap.kinds.${kind}`), ofKind(kind), filters.kind === kind, () => onFilters({ ...filters, kind: filters.kind === kind ? null : kind }), kind))}
       </div>
       <div id={`${id}-more`} hidden={!isOpen} className="min-w-0">
         <div className="grid min-w-0 grid-cols-1 gap-2 min-[22rem]:grid-cols-2">

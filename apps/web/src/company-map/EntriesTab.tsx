@@ -3,13 +3,14 @@
  * to read and to decide. It is made of the parts of Studio's business map, with the words and the calls of the company map.
  */
 import { Map as MapIcon } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { formatNumber } from '../format'
 import { PrimaryButton } from '../pages/page-parts'
 import { keptCount, useKeepPlace } from '../shell/kept-place'
 import { LoadingRows } from '../shell/LoadingState'
 import type { CurrentOrg } from '../shell/OrgRoute'
 import { navigateShell, useShellSearch } from '../shell/router'
+import { sessionStore } from '../shell/session'
 import { ShellLink } from '../shell/ShellLink'
 import { EmptyState } from '../studio/EmptyState'
 import type { StudioClient } from '../studio/home-store'
@@ -27,15 +28,17 @@ import { TogetherPage } from '../studio/ontology/TogetherPage'
 import { useReview } from '../studio/ontology/use-review'
 import { useNameInTitle } from '../studio/project/title'
 import { AsFile } from './AsFile'
-import { Row } from './Chips'
-import { EntryCard } from './EntryCard'
+import { Row, sourceName } from './Chips'
+import { EntryCard, PlainWords } from './EntryCard'
 import { AreaFact } from './AreaFact'
 import { FiltersBar } from './FiltersBar'
 import { useMapEvents, type EventsClient } from './live'
 import { companyMap, isCompanyKind, type MapClient } from './map'
 import { ALL, placeOf, queryOf, type CompanyFilters, type EntriesPlace } from './place'
+import { problemWords } from './problem-words'
 import { COMPANY_WORDS } from './words'
 import { EntryForm, type Writing } from './write/EntryForm'
+import { fromPerson } from './write/new'
 import { ChooseKind, NewEntry } from './write/NewEntry'
 
 export interface EntriesTabProps {
@@ -75,8 +78,12 @@ function Entries({ org, client, pathOf, onChanged }: EntriesTabProps) {
     list, one, openKey, hasPage: page !== null, hrefOf,
     inAddress: () => placeOf(window.location.search).entry,
     onOpen: (next) => navigateShell(pathOf(queryOf({ filters: placeOf(window.location.search).filters, entry: next, page: null, make: null })), { replace: true }),
+    // whoever may not approve has nothing to decide next, and looks at what they wrote
+    staysAfter: () => about?.may?.approve !== true,
     onDecided: () => onChanged?.(),
   })
+  /** The entry whose form is open. */
+  const [writes, setWrites] = useState<string | null>(null)
   const again = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => () => { if (again.current) clearTimeout(again.current) }, [])
   useMapEvents(client, org.orgId, (event) => {
@@ -86,11 +93,17 @@ function Entries({ org, client, pathOf, onChanged }: EntriesTabProps) {
     // many changes at once are one look at the list
     again.current ??= setTimeout(() => { again.current = null; void list.read(list.getSnapshot().filters) }, 400)
   })
+  // whoever comes with a link to an entry, or to the next one, sees its place in the list too
+  const listing = useRef<HTMLDivElement>(null)
+  const isListed = openKey !== null && entries.some((item) => sameKey(openKey, item))
+  useEffect(() => { if (isListed) listing.current?.querySelector('[data-row-open]')?.scrollIntoView({ block: 'nearest' }) }, [openText, isListed])
   useNameInTitle(isShown ? entryName(shown.entry!) : openKey === null || shown.error !== null ? null : undefined)
 
   const may = shown.entry?.may ?? about?.may ?? { write: false, approve: false }
   const roles = useMemo(() => (about?.facets.owners ?? []).flatMap(({ value }) => (value?.startsWith('role:') ? [value] : [])), [about])
   const areas = useMemo(() => (about?.facets.areas ?? []).flatMap(({ value }) => value ?? []), [about])
+  /** What can be asked. A document is a source too, and nobody asks it. */
+  const sources = useMemo(() => [...new Set((about?.facets.sources ?? []).flatMap(({ value }) => (value.startsWith('document ') || value.startsWith('person ') ? [] : sourceName(value))))], [about])
   const waiting = about ? about.states.draft + about.states.tested + about.states.outdated : 0
   const isBeside = openKey !== null || page !== null || isFinished
   const first = entries.find(({ state }) => state === 'draft' || state === 'tested' || state === 'outdated') ?? entries[0]
@@ -105,7 +118,7 @@ function Entries({ org, client, pathOf, onChanged }: EntriesTabProps) {
   go.current = () => { move(); setDone(null) }
   return (
     <div className="flex min-h-full min-w-0 flex-col min-[50rem]:h-full min-[50rem]:flex-row" data-company-entries="" data-ready={about ? '' : undefined}>
-      <div className={`min-w-0 flex-col min-[50rem]:flex min-[50rem]:min-h-0 min-[50rem]:w-[26rem] min-[50rem]:flex-none min-[50rem]:border-e min-[50rem]:border-border ${isBeside ? 'hidden' : 'flex flex-1'}`} data-map-list="">
+      <div ref={listing} className={`min-w-0 flex-col min-[50rem]:flex min-[50rem]:min-h-0 min-[50rem]:w-[26rem] min-[50rem]:flex-none min-[80rem]:w-[29.5rem] min-[50rem]:border-e min-[50rem]:border-border ${isBeside ? 'hidden' : 'flex flex-1'}`} data-map-list="">
         <MapList
           snapshot={listed} open={openKey} hrefOf={hrefOf} onOpen={() => go.current()} onFilters={(next) => onFilters({ ...filters, ...next })} onMore={() => void list.more()} onRetry={() => void list.read(filters)}
           chosen={chosen} onChoose={may.approve ? choose : null} onLookAtChosen={() => { setDone(null); navigateShell(path({ page: 'together' })) }}
@@ -127,30 +140,30 @@ function Entries({ org, client, pathOf, onChanged }: EntriesTabProps) {
         {openKey && shown.error !== null && <div className="p-4" data-entry-problem=""><Problem error={shown.error} onRetry={() => void one.read()} reading={shown.reading} /></div>}
         {openKey && isShown && (
           <EntryView
-            ref={heading} calls={calls} entry={shown.entry!} was={shown.was} refused={shown.refused} busy={shown.sending !== null} mayDecide={may.approve || may.write} hrefOf={hrefOf}
+            ref={heading} isWriting={writes === openText} calls={calls} entry={shown.entry!} was={shown.was} refused={shown.refused} busy={shown.sending !== null} mayDecide={may.approve || may.write} hrefOf={hrefOf}
             card={(ref) => <EntryCard entry={shown.entry!} calls={calls} heading={ref} hrefOf={hrefOf} area={<AreaFact key={openText} area={shown.entry!.area} areas={areas} busy={shown.sending !== null} onSay={may.write && shown.entry!.state !== 'removed' ? (area) => void decide(shown.entry!, { decision: 'area', revision: shown.entry!.revision, area }) : null} />} {...(may.write && shown.entry!.state !== 'removed' && { onAnswer: (field) => decisions.current?.change(field) })} />}
-            uses={<p className="text-secondary">{t('companyMap.uses.notKnown')}</p>} keptIn={<AsFile entry={shown.entry!} />}
+            uses={<p className="text-secondary">{t('companyMap.uses.notKnown')}</p>} sayProblem={(problem) => problemWords(t, shown.entry!.kind, shown.entry!.content, problem)} keptIn={<AsFile entry={shown.entry!} />}
             onDecide={(body) => void decide(shown.entry!, body)} onSeen={() => { one.seen(); heading.current?.focus() }}
             {...(may.write && shown.entry!.state !== 'removed' && { onAnswer: (field: string | null) => decisions.current?.change(field) })}
           >
             {(may.approve || may.write) && (
               <Decisions
-                ref={decisions} key={`${openText} ${shown.entry!.revision}`} entry={shown.entry!} sending={shown.sending} calls={calls} client={client} orgId={org.orgId} roles={roles} may={may} about={decisionAbout}
+                ref={decisions} key={`${openText} ${shown.entry!.revision}`} entry={shown.entry!} sending={shown.sending} calls={calls} client={client} orgId={org.orgId} roles={roles} may={may} about={decisionAbout} onOpen={(isForm) => setWrites(isForm ? openText : null)}
                 formOf={({ entry, first: before, about: wanted, onWrite, ...props }) => isCompanyKind(entry.kind) && (
                   <EntryForm
-                    {...props} kind={entry.kind} id={entry.id} was={entry.content} names={entry.names} calls={calls} tryIt={calls.tryIt} about={wanted} mayApprove={isAlone && may.approve}
+                    {...props} kind={entry.kind} id={entry.id} was={entry.content} names={entry.names} sources={sources} calls={calls} tryIt={calls.tryIt} about={wanted} mayApprove={isAlone && may.approve}
                     first={before ? { content: { ...(before.whole ?? entry.content) }, text: before.text } : null}
                     onWrite={(writing: Writing | null) => onWrite?.(writing && { whole: writing.content, values: [], text: writing.text })}
                   />
                 )}
-                onDecide={(body) => void decide(shown.entry!, body)} onChange={(content, approve) => void change(content, approve)} onLater={later}
+                onDecide={(body) => void decide(shown.entry!, body)} onChange={(content, approve) => void change(shown.entry!.sources.length === 0 ? { ...content, source: fromPerson(sessionStore.snapshot().session?.user) } : content, approve)} onLater={later}
               />
             )}
           </EntryView>
         )}
         {page === 'together' && (
           <TogetherPage
-            items={[...chosen.values()]} calls={calls} hrefOf={hrefOf} onTakeOut={(some) => choose(some, false)}
+            items={[...chosen.values()]} calls={calls} hrefOf={hrefOf} said={(entry) => <PlainWords entry={entry} calls={calls} />} onTakeOut={(some) => choose(some, false)}
             onApproved={({ approved }) => {
               choose([...chosen.values()].filter((item) => approved.some((key) => sameKey(key, item))), false)
               setDone({ words: t('studio.map.done.together', { count: approved.length }), key: null })
@@ -165,7 +178,7 @@ function Entries({ org, client, pathOf, onChanged }: EntriesTabProps) {
         {page === 'new' && may.write && make === null && <ChooseKind hrefOf={(kind) => path({ page: 'new', make: kind })} />}
         {page === 'new' && may.write && make !== null && (
           <NewEntry
-            key={make} kind={make} calls={calls} client={client} orgId={org.orgId} roles={roles} areas={areas} mayApprove={isAlone && may.approve} hrefOf={hrefOf}
+            key={make} kind={make} calls={calls} client={client} orgId={org.orgId} roles={roles} areas={areas} sources={sources} mayApprove={isAlone && may.approve} hrefOf={hrefOf}
             onCancel={() => navigateShell(path({}), { replace: true })}
             onMade={(entry, approve) => {
               setDone({ words: t('companyMap.write.saved', { name: entryName(entry) }), key: null })

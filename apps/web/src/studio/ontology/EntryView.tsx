@@ -169,11 +169,15 @@ export interface EntryViewProps extends Pick<EntryHistoryProps, 'calls'> {
   onSeen(): void
   /** Opens the form to change the entry, at this field. */
   onAnswer?(field: string | null): void
+  /** Somebody writes in the form below: only the card stays above it, because what they change has to stand beside what they write. */
+  isWriting?: boolean
+  /** Another sentence for what is not right in it than that of the format. */
+  sayProblem?(problem: MapEntry['problems'][number]): ReactNode
   children?: ReactNode
 }
 
 /** The reference is its heading, which gets the focus when the entry opens. */
-export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function EntryView({ calls, entry, was, refused, busy, mayDecide, uses, card, from, keptIn, hrefOf, tableHref, textsHref, asked, notRight, checkNow, onDecide, onSeen, onAnswer, children }, heading) {
+export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function EntryView({ calls, entry, was, refused, busy, mayDecide, uses, card, from, keptIn, hrefOf, tableHref, textsHref, asked, notRight, checkNow, onDecide, onSeen, onAnswer, isWriting = false, sayProblem, children }, heading) {
   const t = useMapText()
   const id = useId()
   const sinceSeen = useMemo(() => (was ? changeLines(t, entry.kind, was.content, entry.content, entry.rule) : null), [t, was, entry])
@@ -213,6 +217,89 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
       </>
     ),
   }
+  const details = (
+    <>
+      {isDrawn && (
+        <>
+          {open.length > 0 && <div data-entry-part="open"><Points points={open} entry={entry} {...(onAnswer && { onAnswer })} /></div>}
+          {cards && (entry.kind === 'number' ? <NumberCard {...cards} /> : <TableCards {...cards} />)}
+          <details className="min-w-0" data-entry-says="">
+            <summary className={SUMMARY}>{t('studio.map.questions.everything')}</summary>
+            <div className="mt-3 rounded-xl border border-border bg-raised p-4"><Says entry={entry} /></div>
+          </details>
+          {from ?? <Section title={t('studio.map.part.source')} name="source">
+            {entry.origins.length > 0 ? <ul role="list" className="flex min-w-0 flex-col gap-4">{entry.origins.map((source, index) => <Origin key={index} source={source} />)}</ul> : <p>{t('studio.map.refused.no_source')}</p>}
+          </Section>}
+        </>
+      )}
+      {!isDrawn && <div className="rule-pair">
+        <section aria-labelledby={`${id}-source`} data-entry-part="source">
+          <h3 id={`${id}-source`}>{t(entry.origins.some(({ kind }) => kind === 'document') ? 'studio.map.part.procedure' : 'studio.map.part.source')}</h3>
+          {entry.origins.length > 0 ? <ul role="list" className="flex min-w-0 flex-col gap-4">{entry.origins.map((source, index) => <Origin key={index} source={source} />)}</ul> : <p>{t('studio.map.refused.no_source')}</p>}
+        </section>
+        <section aria-labelledby={`${id}-says`} className="rule-card" data-entry-part="says">
+          <h3 id={`${id}-says`}><Bot aria-hidden="true" className="size-4.5 shrink-0" strokeWidth={1.75} />{t(`studio.map.does.${entry.kind}`)}</h3>
+          <div>
+            {entry.open.length > 0 && <div data-entry-part="open"><Points points={entry.open} entry={entry} {...(onAnswer && { onAnswer })} /></div>}
+            <Says entry={entry} />
+            {entry.kind === 'variant' && <VariantTable entry={entry} />}
+            {tableHref && <p><ShellLink href={tableHref} className={LINK} data-entry-table="">{t('studio.map.openTable')}</ShellLink></p>}
+          </div>
+        </section>
+      </div>}
+      {variants.length > 0 && (
+        <Section title={t('studio.map.part.variants')} name="variants">
+          <p className="text-secondary">{t('studio.map.variantsAbout')}</p>
+          <ul role="list" className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">
+            {variants.map((one) => <li key={one.id} className="min-w-0 wrap-anywhere"><ShellLink href={hrefOf({ kind: 'variant', id: partId(entry.id, one.id) })} dir="auto" className={LINK} data-entry-variant={one.id}>{entryName(one)}</ShellLink></li>)}
+          </ul>
+        </Section>
+      )}
+      {entry.names.length > 0 && (
+        <Section title={t('studio.map.part.names')} name="names">
+          <ul role="list" className="flex min-w-0 flex-col gap-1">
+            {entry.names.map((other) => (
+              <li key={`${other.kind}/${other.id}`} className="min-w-0 wrap-anywhere">
+                {other.state === null ? t('studio.map.names.missing', { name: other.id }) : <><ShellLink href={hrefOf(other)} dir="auto" className={LINK}>{entryName(other)}</ShellLink> <span className="text-secondary">{t(`studio.map.state.${other.state}`)}</span></>}
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+
+      {entry.approved && (
+        <Section title={t('studio.map.part.approved')} name="approved">
+          <p className="wrap-anywhere">{t('studio.map.approvedBy', { name: entry.approved.by?.name ?? t('studio.map.somebody'), time: formatDateTime(entry.approved.at) })} {entry.approved.others.length > 0 && t('studio.map.approvedToo', { names: entry.approved.others.map((one) => one?.name ?? t('studio.map.somebody')).join(', ') })} {entry.approved.note && <span dir="auto">“{written(entry.approved.note)}”</span>}</p>
+          {sinceApproval && <><p className="font-medium">{t('studio.map.sinceApproval')}</p><Changes lines={sinceApproval} /></>}
+        </Section>
+      )}
+      {proposals.length > 0 && (
+        <Section title={t('studio.map.part.proposals')} name="proposals">
+          <p className="text-secondary">{t('studio.map.proposalsAbout')}</p>
+          {proposals.map(({ digest, at, lines, open }) => (
+            <div key={digest} className="flex min-w-0 flex-col gap-2 rounded-md border border-[color:var(--border-control)] p-3" data-entry-proposal={digest}>
+              <p className={LABEL}>{formatDateTime(at)}</p>
+              <Changes lines={lines} />
+              {open.length > 0 && <Points points={open} entry={entry} />}
+              {mayDecide && (
+                <div className="flex flex-wrap gap-2">
+                  <SecondaryButton disabled={busy} onClick={() => onDecide({ decision: 'take', revision: entry.revision, proposal: digest })} data-decide="take">{t('studio.map.decide.take')}</SecondaryButton>
+                  <SecondaryButton disabled={busy} onClick={() => onDecide({ decision: 'turn_down', revision: entry.revision, proposal: digest })} data-decide="turn_down">{t('studio.map.decide.turnDown')}</SecondaryButton>
+                </div>
+              )}
+            </div>
+          ))}
+        </Section>
+      )}
+      {!hasFailed && checks}
+      {isDrawn && checkNow}
+      <Section title={t('studio.map.part.uses')} name="uses">{uses}</Section>
+      {textsHref && <p><ShellLink href={textsHref} className={LINK} data-entry-texts="">{t('studio.map.texts.openOne')}</ShellLink></p>}
+      <EntryHistory key={keyText(entry)} calls={calls} entry={entry} />
+      {keptIn}
+      {!mayDecide && <p className="text-secondary" data-entry-read-only="">{t('studio.map.refused.no_right')}</p>}
+    </>
+  )
   return (
     <article aria-label={name} className="flex min-w-0 flex-col" data-map-entry={`${entry.kind}/${entry.id}`} data-entry-revision={entry.revision}>
       <div className="@container flex min-w-0 flex-col gap-4 p-3 text-label sm:p-5">
@@ -253,92 +340,14 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
         {entry.problems.length > 0 && (
           <Section title={t('studio.map.part.problems')} name="problems">
             <ul className="flex min-w-0 list-disc flex-col gap-1 ps-5">
-              {entry.problems.map(({ path, message }, index) => <li key={index} className="wrap-anywhere">{path.length > 0 && <span className="font-medium">{[fieldLabel(t, entry.kind, path[0]!), ...path.slice(1)].join(', ')}: </span>}{written(message)}</li>)}
+              {entry.problems.map(({ path, message }, index) => <li key={index} className="wrap-anywhere">{sayProblem ? sayProblem({ path, message }) : <>{path.length > 0 && <span className="font-medium">{[fieldLabel(t, entry.kind, path[0]!), ...path.slice(1)].join(', ')}: </span>}{written(message)}</>}</li>)}
             </ul>
           </Section>
         )}
         {hasFailed && checks}
         {isDrawn && notRight}
 
-        {isDrawn && (
-          <>
-            {open.length > 0 && <div data-entry-part="open"><Points points={open} entry={entry} {...(onAnswer && { onAnswer })} /></div>}
-            {cards && (entry.kind === 'number' ? <NumberCard {...cards} /> : <TableCards {...cards} />)}
-            <details className="min-w-0" data-entry-says="">
-              <summary className={SUMMARY}>{t('studio.map.questions.everything')}</summary>
-              <div className="mt-3 rounded-xl border border-border bg-raised p-4"><Says entry={entry} /></div>
-            </details>
-            {from ?? <Section title={t('studio.map.part.source')} name="source">
-              {entry.origins.length > 0 ? <ul role="list" className="flex min-w-0 flex-col gap-4">{entry.origins.map((source, index) => <Origin key={index} source={source} />)}</ul> : <p>{t('studio.map.refused.no_source')}</p>}
-            </Section>}
-          </>
-        )}
-        {!isDrawn && <div className="rule-pair">
-          <section aria-labelledby={`${id}-source`} data-entry-part="source">
-            <h3 id={`${id}-source`}>{t(entry.origins.some(({ kind }) => kind === 'document') ? 'studio.map.part.procedure' : 'studio.map.part.source')}</h3>
-            {entry.origins.length > 0 ? <ul role="list" className="flex min-w-0 flex-col gap-4">{entry.origins.map((source, index) => <Origin key={index} source={source} />)}</ul> : <p>{t('studio.map.refused.no_source')}</p>}
-          </section>
-          <section aria-labelledby={`${id}-says`} className="rule-card" data-entry-part="says">
-            <h3 id={`${id}-says`}><Bot aria-hidden="true" className="size-4.5 shrink-0" strokeWidth={1.75} />{t(`studio.map.does.${entry.kind}`)}</h3>
-            <div>
-              {entry.open.length > 0 && <div data-entry-part="open"><Points points={entry.open} entry={entry} {...(onAnswer && { onAnswer })} /></div>}
-              <Says entry={entry} />
-              {entry.kind === 'variant' && <VariantTable entry={entry} />}
-              {tableHref && <p><ShellLink href={tableHref} className={LINK} data-entry-table="">{t('studio.map.openTable')}</ShellLink></p>}
-            </div>
-          </section>
-        </div>}
-        {variants.length > 0 && (
-          <Section title={t('studio.map.part.variants')} name="variants">
-            <p className="text-secondary">{t('studio.map.variantsAbout')}</p>
-            <ul role="list" className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">
-              {variants.map((one) => <li key={one.id} className="min-w-0 wrap-anywhere"><ShellLink href={hrefOf({ kind: 'variant', id: partId(entry.id, one.id) })} dir="auto" className={LINK} data-entry-variant={one.id}>{entryName(one)}</ShellLink></li>)}
-            </ul>
-          </Section>
-        )}
-        {entry.names.length > 0 && (
-          <Section title={t('studio.map.part.names')} name="names">
-            <ul role="list" className="flex min-w-0 flex-col gap-1">
-              {entry.names.map((other) => (
-                <li key={`${other.kind}/${other.id}`} className="min-w-0 wrap-anywhere">
-                  {other.state === null ? t('studio.map.names.missing', { name: other.id }) : <><ShellLink href={hrefOf(other)} dir="auto" className={LINK}>{entryName(other)}</ShellLink> <span className="text-secondary">{t(`studio.map.state.${other.state}`)}</span></>}
-                </li>
-              ))}
-            </ul>
-          </Section>
-        )}
-
-        {entry.approved && (
-          <Section title={t('studio.map.part.approved')} name="approved">
-            <p className="wrap-anywhere">{t('studio.map.approvedBy', { name: entry.approved.by?.name ?? t('studio.map.somebody'), time: formatDateTime(entry.approved.at) })} {entry.approved.others.length > 0 && t('studio.map.approvedToo', { names: entry.approved.others.map((one) => one?.name ?? t('studio.map.somebody')).join(', ') })} {entry.approved.note && <span dir="auto">“{written(entry.approved.note)}”</span>}</p>
-            {sinceApproval && <><p className="font-medium">{t('studio.map.sinceApproval')}</p><Changes lines={sinceApproval} /></>}
-          </Section>
-        )}
-        {proposals.length > 0 && (
-          <Section title={t('studio.map.part.proposals')} name="proposals">
-            <p className="text-secondary">{t('studio.map.proposalsAbout')}</p>
-            {proposals.map(({ digest, at, lines, open }) => (
-              <div key={digest} className="flex min-w-0 flex-col gap-2 rounded-md border border-[color:var(--border-control)] p-3" data-entry-proposal={digest}>
-                <p className={LABEL}>{formatDateTime(at)}</p>
-                <Changes lines={lines} />
-                {open.length > 0 && <Points points={open} entry={entry} />}
-                {mayDecide && (
-                  <div className="flex flex-wrap gap-2">
-                    <SecondaryButton disabled={busy} onClick={() => onDecide({ decision: 'take', revision: entry.revision, proposal: digest })} data-decide="take">{t('studio.map.decide.take')}</SecondaryButton>
-                    <SecondaryButton disabled={busy} onClick={() => onDecide({ decision: 'turn_down', revision: entry.revision, proposal: digest })} data-decide="turn_down">{t('studio.map.decide.turnDown')}</SecondaryButton>
-                  </div>
-                )}
-              </div>
-            ))}
-          </Section>
-        )}
-        {!hasFailed && checks}
-        {isDrawn && checkNow}
-        <Section title={t('studio.map.part.uses')} name="uses">{uses}</Section>
-        {textsHref && <p><ShellLink href={textsHref} className={LINK} data-entry-texts="">{t('studio.map.texts.openOne')}</ShellLink></p>}
-        <EntryHistory key={keyText(entry)} calls={calls} entry={entry} />
-        {keptIn}
-        {!mayDecide && <p className="text-secondary" data-entry-read-only="">{t('studio.map.refused.no_right')}</p>}
+        {card ? <div className={isWriting ? 'hidden' : 'contents'} data-entry-details="">{details}</div> : details}
       </div>
       {children}
     </article>

@@ -16,6 +16,7 @@ import { EntryCard } from '../EntryCard'
 import { companyMap } from '../map'
 import { COMPANY_WORDS } from '../words'
 import { EntryForm } from '../write/EntryForm'
+import { bodyOf, startOf } from '../write/new'
 import { ChooseKind } from '../write/NewEntry'
 import { ADAM, EDDIE, madeUpMap, OLIVIA, ORG, VICTOR, type CompanyServer, type Person } from './server'
 
@@ -110,7 +111,7 @@ describe('the list', () => {
 describe('the forms', () => {
   const form = (server: CompanyServer, kind: CompanyMapKind, id: string | null, content: Record<string, unknown>, mayApprove = false) => {
     const calls = callsOf(server, OLIVIA)
-    return html(<EntryForm kind={kind} id={id} was={content} first={null} names={[]} busy={false} calls={calls} tryIt={calls.tryIt} mayApprove={mayApprove} onWrite={() => {}} onSave={() => {}} onCancel={() => {}} problem={null} />)
+    return html(<EntryForm kind={kind} id={id} was={content} first={null} names={[]} sources={['crm']} busy={false} calls={calls} tryIt={calls.tryIt} mayApprove={mayApprove} onWrite={() => {}} onSave={() => {}} onCancel={() => {}} problem={null} />)
   }
   test('each kind can be chosen, with a sentence that says what it is', () => {
     const markup = html(<ChooseKind hrefOf={(kind) => `/new/${kind}`} />)
@@ -126,6 +127,24 @@ describe('the forms', () => {
       expect(markup).toContain(`value="${String(content.title).replaceAll('&', '&amp;').replaceAll("'", '&#x27;')}"`)
     }
     for (const kind of COMPANY_MAP_KINDS) expect([kind, RAW.exec(textOf(form(server, kind, null, {})))?.[0] ?? null]).toEqual([kind, null])
+  })
+
+  test('what is written by hand can be approved by somebody else, as it is sent', async () => {
+    const server = madeUpMap()
+    const examples = new Map([...server.rows.values()].map(({ kind, content }) => [kind, content]))
+    for (const kind of COMPANY_MAP_KINDS) {
+      const { id, owner: _owner, source: _source, valid: _valid, ...content } = examples.get(kind) ?? { id: kind }
+      const body = bodyOf(kind, { ...startOf(kind), ...content, title: `New ${id}` }, { owner: 'role:sales', area: ' ', source: kind === 'object' ? ' crm ' : 'nothing' }, { id: EDDIE.id, displayName: 'Eddie Editor' })
+      expect('area' in body).toBe(false)
+      const { entry } = await callsOf(server, EDDIE).create(body, `new-${kind}`)
+      const seen = await entryOf(server, OLIVIA, kind, entry.id)
+      expect([kind, seen.blocks, seen.problems]).toEqual([kind, [], []])
+      expect([kind, seen.sources]).toEqual([kind, [kind === 'object' ? 'database crm' : 'person Eddie Editor']])
+    }
+  })
+
+  test('a new entry holds from the day of the person on', () => {
+    expect(startOf('number', new Date(2027, 0, 2, 0, 5)).valid).toEqual({ from: '2027-01-02', until: null })
   })
 
   test('only somebody who is alone in the organisation can save and approve at once', () => {

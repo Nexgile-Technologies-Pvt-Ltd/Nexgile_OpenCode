@@ -11,7 +11,8 @@ import { written } from '@nexgile/agent-spec/signs'
 import type { CompanyMapKind, StudioAsked } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { FieldForm } from '../../studio/form/FieldForm'
-import { fieldLabel } from '../../studio/ontology/entry-words'
+import { SECTION_TITLE } from '../../studio/layout'
+import { fieldLabel, kindWord, rowsOf } from '../../studio/ontology/entry-words'
 import { CheckLines } from '../../studio/ontology/EntryView'
 import type { MapCalls } from '../../studio/ontology/map-calls'
 import type { MapEntry } from '../../studio/ontology/map-entry'
@@ -20,23 +21,29 @@ import { FIELD, LABEL } from '../../studio/ontology/parts'
 import { cleaned, fieldsOf, INPUT, Labelled, TEXT_BUTTON, textOf, withField, type Fields } from '../../studio/ontology/questions/form-parts'
 import { NumberFields } from '../../studio/ontology/questions/NumberFields'
 import { TableFields } from '../../studio/ontology/questions/TableFields'
-import { useObjects } from '../EntryCard'
-import { namedIn, objectsIn, plainOf } from '../plain'
+import { Sentences } from '../EntryCard'
+import { fieldsOfOthers, namedIn, plainOf } from '../plain'
 import type { CompanyFilters } from '../place'
-import { EntryPicker } from './EntryPicker'
+import { problemWords } from '../problem-words'
+import { fieldsIn, useRead } from '../read'
+import { EntryCombo, EntryPicker } from './EntryPicker'
 import { LinkFields } from './LinkFields'
-import { draftOf, fileOfText, withValue } from './package'
+import { draftOf, fileOfText, kindOfPart, withValue } from './package'
+import { ThingFields } from './ThingFields'
 import { useTry, type TryIt } from './use-try'
+import { WordFields } from './WordFields'
 
 /** These stand at the top or at the end of every form, and who is responsible is a decision of its own. */
 const AROUND: ReadonlySet<string> = new Set(['id', 'title', 'description', 'valid', 'owner', 'state', 'source', 'approved'])
-const OF_NUMBER: ReadonlySet<string> = new Set(['object', 'formula', 'where', 'unit', 'day', 'also', 'known'])
-const OF_LINK: ReadonlySet<string> = new Set(['from', 'to', 'many', 'when'])
+const DRAWN: Readonly<Partial<Record<CompanyMapKind, ReadonlySet<string>>>> = {
+  number: new Set(['object', 'thing', 'formula', 'where', 'unit', 'day', 'also', 'known']), link: new Set(['from', 'to', 'many', 'when']), thing: new Set(['in', 'leading', 'leads']), word: new Set(['also', 'avoid', 'language', 'stands_for']),
+}
 const OF_TABLE: ReadonlySet<string> = new Set(['questions', 'fields'])
 const NONE: ReadonlySet<string> = new Set()
+const NOT_TRIED: ReadonlySet<string> = new Set(['id', 'owner', 'source', 'state'])
 /** What nobody has to press "+" for. */
 const OPENED: Readonly<Partial<Record<CompanyMapKind, readonly string[]>>> = {
-  object: ['table', 'fields', 'key'], example: ['question', 'query', 'also'], rule: ['input', 'output'], read: ['object', 'connection', 'input', 'output'], action: ['object', 'connection', 'effect', 'approval', 'limit'], thing: ['in', 'leading', 'leads'], word: ['also', 'avoid', 'stands_for'],
+  object: ['table', 'fields', 'key'], example: ['question', 'query', 'also'], rule: ['input', 'output'], read: ['object', 'connection', 'input', 'output'], action: ['object', 'connection', 'effect', 'approval', 'limit'],
 }
 
 export interface Writing { content: Record<string, unknown>; text: string | null }
@@ -51,6 +58,8 @@ export interface EntryFormProps {
   first: Writing | null
   /** What the entries are called that it names already. */
   names: MapEntry['names']
+  /** The keys of the sources that the map knows, to choose from while somebody types. */
+  sources: readonly string[]
   busy: boolean
   calls: Pick<MapCalls<CompanyFilters>, 'get' | 'list'>
   tryIt: TryIt
@@ -60,6 +69,8 @@ export interface EntryFormProps {
   isOlder?: boolean
   /** The person is alone, and so may approve what they wrote. */
   mayApprove: boolean
+  /** What a new entry says before the fields of its kind, such as the source of a table. */
+  top?: ReactNode
   /** What stands below the fields of a new entry: who is responsible, and the part of the company. */
   children?: ReactNode
   /** What the service said to the last press. */
@@ -70,7 +81,7 @@ export interface EntryFormProps {
   onCancel(): void
 }
 
-export function EntryForm({ kind, id, was, first, names, busy, calls, tryIt, about = null, isOlder = false, mayApprove, children, problem, onWrite, onSave, onCancel }: EntryFormProps) {
+export function EntryForm({ kind, id, was, first, names, sources, busy, calls, tryIt, about = null, isOlder = false, mayApprove, top, children, problem, onWrite, onSave, onCancel }: EntryFormProps) {
   const t = useMapText()
   const place = useId()
   const form = useRef<HTMLFormElement>(null)
@@ -78,13 +89,14 @@ export function EntryForm({ kind, id, was, first, names, busy, calls, tryIt, abo
   const [picked, setPicked] = useState<MapEntry['names']>([])
   const [unread, setUnread] = useState<string[]>([])
   const [lacks, setLacks] = useState(false)
-  const objects = useObjects(calls, kind === 'read' || kind === 'action' ? [textOf(content.object)].filter(Boolean) : objectsIn(kind, content))
+  const objects = useRead(calls, (kind === 'read' || kind === 'action') && textOf(content.object) !== '' ? [`object/${textOf(content.object)}`] : fieldsOfOthers(kind, content))
   const named = useMemo(() => namedIn({ names: [...names, ...picked] }, objects), [names, picked, objects])
   const sentences = useMemo(() => (text === null ? plainOf(t, { kind, id: id ?? '', title: textOf(content.title) || t('companyMap.write.it'), content }, named) : []), [t, kind, id, content, named, text])
   const draft = useMemo(() => draftOf(kind, id, content, objects), [kind, id, content, objects])
   const isAsBefore = text === null && JSON.stringify(content) === JSON.stringify(was)
   const tried = useTry(tryIt, kind, id, text === null && !isAsBefore ? cleaned(content) : null)
-  const problems = tried !== null && tried !== 'failed' ? tried.tried.problems : []
+  // a new entry gets its id from its name, and the rest stands in the form below, which nobody tries
+  const problems = tried !== null && tried !== 'failed' ? tried.tried.problems.filter(({ path: [first] }) => id !== null || first === undefined || !NOT_TRIED.has(first)) : []
 
   const write = (next: Writing) => {
     setWriting(next)
@@ -96,26 +108,42 @@ export function EntryForm({ kind, id, was, first, names, busy, calls, tryIt, abo
 
   // --- The fields of its kind ---------------------------------------------------------------------------------------------------------------
   const isTable = kind === 'object' && content.questions !== undefined
-  const drawn = kind === 'number' ? OF_NUMBER : kind === 'link' ? OF_LINK : isTable ? OF_TABLE : NONE
+  const drawn = isTable ? OF_TABLE : (DRAWN[kind] ?? NONE)
   const isHidden = (path: StepPath) => path.length === 1 && (AROUND.has(String(path[0])) || drawn.has(String(path[0])))
   const field = draft && formAt(draft.files, draft.file)
   const asField = field && field.input.kind === 'group' && field.input.fields.some((one) => !isHidden(one.path)) ? field : null
-  const object = textOf(content.object)
-  const counted = object === '' ? null : { kind: 'object' as const, id: object }
+  const counted = textOf(content.thing) !== '' ? { kind: 'thing' as const, id: textOf(content.thing) } : textOf(content.object) !== '' ? { kind: 'object' as const, id: textOf(content.object) } : null
   const ofKind = (
     <>
       {kind === 'number' && (
         <NumberFields
-          content={content} disabled={busy} asked={NO_TABLES} fields={object === '' ? null : objects.get(`object/${object}`)?.fields ?? null} onChange={change}
-          table={<div data-change-group="object"><EntryPicker name="object" label={t('companyMap.write.number.object')} hint={t('companyMap.write.number.objectHint')} kinds={['object']} value={counted} title={counted && named.titleOf(counted)} calls={calls} disabled={busy} onChange={(key, title) => { pick(key, title); set('object', key?.id ?? '') }} /></div>}
+          content={content} disabled={busy} asked={NO_TABLES} fields={counted !== null && objects.has(`${counted.kind}/${counted.id}`) ? fieldsIn(objects, counted.kind, counted.id) : null} onChange={change}
+          table={<div data-change-group="object"><EntryPicker name="object" label={t('companyMap.write.number.object')} hint={t('companyMap.write.number.objectHint')} kinds={['object', 'thing']} value={counted} title={counted && named.titleOf(counted)} calls={calls} disabled={busy} onChange={(key, title) => { pick(key, title); change(withField(withField(content, 'thing', key?.kind === 'thing' ? key.id : undefined), 'object', key?.kind === 'thing' ? undefined : (key?.id ?? ''))) }} /></div>}
         />
       )}
+      {kind === 'thing' && <ThingFields content={content} disabled={busy} calls={calls} named={named} read={objects} onPick={pick} onChange={change} />}
+      {kind === 'word' && <WordFields content={content} disabled={busy} calls={calls} named={named} onPick={pick} onChange={change} />}
       {kind === 'link' && <LinkFields content={content} disabled={busy} calls={calls} named={named} objects={objects} onPick={(key, title) => pick(key, title)} onChange={change} />}
       {isTable && <TableFields content={content} disabled={busy} aboutColumn={about?.field?.startsWith('fields.') ? about.field.split('.')[1]! : null} onChange={change} />}
       {asField && draft && (
         <FieldForm
           key={text === null ? 'form' : 'text'} field={asField} title={textOf(content.title)} files={draft.files} file={draft.file} part={draft.part} disabled={busy} asTyped opened={OPENED[kind] ?? []} isHidden={isHidden}
           onSet={(path, value: Json | undefined) => { const next = withValue(draft, path, value); if (next === null) return false; change(next); return true }}
+          calls={({ path }) => (path.length !== 1 ? null : path[0] === 'object' ? t('companyMap.kind.object') : path[0] === 'connection' ? t('companyMap.card.sources', { count: 1 }) : null)}
+          named={([of], { id: fieldId, label, describedBy, isWrong, disabled }, name, set) => {
+            const its = of && of.before === '' ? kindOfPart(of.part) : null
+            if (its) {
+              const key = name === '' ? null : { kind: its, id: name }
+              return <div className="flex min-w-0 flex-col gap-1" data-entry-picker={its}><EntryCombo id={fieldId} label={label ?? kindWord(t, its)} describedBy={describedBy} isWrong={isWrong} kinds={[its]} value={key} title={key && named.titleOf(key)} calls={calls} disabled={disabled === true} onChange={(chosen, title) => { pick(chosen, title); set(chosen?.id) }} /></div>
+            }
+            if (of?.part !== 'connections') return null
+            return (
+              <>
+                <input id={fieldId} aria-label={label} aria-describedby={describedBy} aria-invalid={isWrong || undefined} disabled={disabled} type="text" dir="ltr" autoComplete="off" spellCheck={false} maxLength={64} list={`${fieldId}-sources`} value={name} onChange={({ target }) => set(target.value.trim() || undefined)} className={INPUT} data-write="connection" />
+                <datalist id={`${fieldId}-sources`}>{sources.map((source) => <option key={source} value={source} />)}</datalist>
+              </>
+            )
+          }}
           problemAt={(path) => problems.find((one) => one.path.join('.') === path.join('.'))?.message ?? null}
         />
       )}
@@ -174,6 +202,7 @@ export function EntryForm({ kind, id, was, first, names, busy, calls, tryIt, abo
   }
   return (
     <form ref={form} noValidate onSubmit={(event) => { event.preventDefault(); save(false) }} aria-label={t(id === null ? 'companyMap.write.titleNew' : 'studio.map.change.title')} className="flex min-w-0 flex-col gap-4" data-write-entry={isText ? 'text' : 'form'} data-write-kind={kind}>
+      {id !== null && <h3 className={SECTION_TITLE}>{t('studio.map.change.title')}</h3>}
       {isOlder && <Notice tone="info"><p data-written-before="">{t('studio.map.change.olderText')}</p></Notice>}
       {isText ? (
         <Labelled label={t('studio.map.change.text')}>
@@ -187,9 +216,10 @@ export function EntryForm({ kind, id, was, first, names, busy, calls, tryIt, abo
           <Labelled label={t('companyMap.write.description')} hint={t('companyMap.write.descriptionHint')}>
             {(ids) => <textarea {...ids} dir="auto" rows={2} maxLength={4_000} value={textOf(content.description)} disabled={busy} onChange={({ target }) => set('description', target.value || undefined)} className={`${FIELD} py-1.5`} data-write="description" />}
           </Labelled>
+          {top}
           {ofKind}
-          <details className="min-w-0" open={content.valid !== undefined || undefined} data-write="valid">
-            <summary className="w-fit cursor-pointer rounded-sm text-label-sm font-medium text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('companyMap.write.valid')}</summary>
+          <details className="min-w-0" open={about?.field?.startsWith('valid') || undefined} data-write="valid">
+            <summary className="w-fit cursor-pointer rounded-sm text-label-sm font-medium text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('companyMap.write.valid')}{content.valid !== undefined && <span className="ms-2 font-normal text-secondary">{rowsOf(t, kind, { valid: content.valid }).flatMap(({ lines }) => lines).join(' ')}</span>}</summary>
             <div className="mt-2 grid min-w-0 gap-4 sm:grid-cols-2">
               <Labelled label={t('studio.map.change.from')}>{(ids) => <input {...ids} type="date" value={textOf(valid.from)} disabled={busy} onChange={({ target }) => setDay('from', target.value)} className={INPUT} />}</Labelled>
               <Labelled label={t('studio.map.change.until')} hint={t('studio.map.change.untilHint')}>{(ids) => <input {...ids} type="date" value={textOf(valid.until)} disabled={busy} onChange={({ target }) => setDay('until', target.value)} className={INPUT} />}</Labelled>
@@ -202,7 +232,7 @@ export function EntryForm({ kind, id, was, first, names, busy, calls, tryIt, abo
       {!isText && !isAsBefore && (
         <section aria-labelledby={`${place}-says`} className="flex min-w-0 flex-col gap-2 rounded-md border border-border bg-sunken p-3 text-label-sm" data-write-says="">
           <h3 id={`${place}-says`} className={LABEL}>{t('companyMap.write.says')}</h3>
-          {sentences.length > 0 ? <p dir="auto" className="text-label wrap-anywhere" data-write-plain="">{sentences.join(' ')}</p> : <p className="text-secondary">{t('companyMap.write.saysNothing')}</p>}
+          {sentences.length > 0 ? <div className="min-w-0" data-write-plain=""><Sentences kind={kind} of={sentences} /></div> : <p className="text-secondary">{t('companyMap.write.saysNothing')}</p>}
           <div role="status" aria-busy={tried === null || (tried !== 'failed' && tried.isOld) || undefined} className="flex min-w-0 flex-col gap-2" data-write-tried={tried === null ? 'trying' : tried === 'failed' ? 'failed' : problems.length}>
             {tried === null ? <p className="text-secondary">{t('companyMap.write.trying')}</p> : tried === 'failed' ? <p>{t('companyMap.write.notTried')}</p> : (
               <>
@@ -210,7 +240,7 @@ export function EntryForm({ kind, id, was, first, names, busy, calls, tryIt, abo
                   <>
                     <p className="font-medium">{t('companyMap.write.problems', { count: problems.length })}</p>
                     <ul role="list" className="flex list-disc flex-col gap-1 ps-5">
-                      {problems.map(({ path, message }, index) => <li key={index} dir="auto" className="wrap-anywhere" data-write-problem={path.join('.')}>{path[0] !== undefined && <span className="font-medium">{fieldLabel(t, kind, path[0])}: </span>}{written(message)}</li>)}
+                      {problems.map(({ path, message }, index) => <li key={index} dir="auto" className="wrap-anywhere" data-write-problem={path.join('.')}>{problemWords(t, kind, content, { path, message })}</li>)}
                     </ul>
                   </>
                 )}

@@ -62,8 +62,8 @@ export function MapCounts({ orgSlug }: { orgSlug: string }) {
   return (
     <>
       <span className={`${CHIP} bg-fill-hover`} data-map-entries={entries}>{t('companyMap.about.entries', { count: entries, number: formatNumber(entries) })}</span>
-      {waiting > 0 && (may.write || may.approve) && <ShellLink href={mapPath(orgSlug, 'entries', 'state=open')} className={`${CHIP} bg-info-tint text-info hover:underline`} data-map-waiting={waiting}>{t('companyMap.about.waiting', { count: waiting, number: formatNumber(waiting) })}</ShellLink>}
-      {may.write && <ShellLink href={mapPath(orgSlug, 'entries', 'page=new')} className={`${PRIMARY_BUTTON_CLASS} ms-auto`} data-map-new=""><Plus aria-hidden="true" className="size-4" />{t('companyMap.about.new')}</ShellLink>}
+      {waiting > 0 && (may.write || may.approve) && <ShellLink href={mapPath(orgSlug, 'entries', 'state=open')} className={`${CHIP} !rounded-full bg-info-tint text-info hover:underline`} data-map-waiting={waiting}>{t('companyMap.about.waiting', { count: waiting, number: formatNumber(waiting) })}</ShellLink>}
+      {may.write && <ShellLink href={mapPath(orgSlug, 'entries', 'page=new')} className={`${PRIMARY_BUTTON_CLASS} ms-auto gap-1.5`} data-map-new=""><Plus aria-hidden="true" className="size-4" />{t('companyMap.about.new')}</ShellLink>}
     </>
   )
 }
