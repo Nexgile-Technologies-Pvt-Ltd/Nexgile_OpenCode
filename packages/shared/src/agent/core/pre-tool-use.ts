@@ -58,7 +58,7 @@ import { permissionsConfigCache, type PermissionsContext } from '../permissions-
 import { commandShellOf } from '../command-shell.ts';
 import { asksNobody, readCommandsOf } from '../session-limits.ts';
 import type { PrerequisiteCheckResult } from './prerequisite-manager.ts';
-import { getBashRememberKey, getFileWriteRememberKey, getNetworkCommandHosts, type PermissionRemember } from './permission-remember.ts';
+import { getBashRememberKey, getFileWriteRememberKey, getNetworkCommandDomains, type PermissionRemember } from './permission-remember.ts';
 import { rewriteBashWithRtk } from './rtk-rewrite.ts';
 import { withHookEnv } from '../../hooks/env-file.ts';
 import { withoutVariables } from '../extra-env.ts';
@@ -2082,8 +2082,8 @@ export function shouldPromptInAskMode(
       return null;
     }
 
-    // Domain whitelist for a single plain curl/wget call: every host it contacts must be approved.
-    const hosts = getNetworkCommandHosts(command);
+    // Domain whitelist for a single plain curl/wget call: every host it contacts must be approved, for what it does there.
+    const hosts = getNetworkCommandDomains(command);
     if (hosts && hosts.length > 0 && hosts.every(host => permissionManager.isDomainWhitelisted(host))) {
       onDebug?.(`Auto-allowing ${baseCommand} to ${hosts.join(', ')} (domains whitelisted)`);
       return null;
