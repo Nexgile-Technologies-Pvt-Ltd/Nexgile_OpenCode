@@ -777,8 +777,8 @@ test('without a network for a minute the work goes on, and everything is saved w
   await page.clock.install()
   await page.goto(projectPath(org, project, { workflow: 'refund', step: 'invoice' }))
   await expect(form(page, 'invoice')).toBeVisible()
-  const cut = (route: { abort(why: string): Promise<void> }) => route.abort('internetdisconnected')
-  await page.route('**/api/**', cut)
+  // the computer itself has none, and knows it: nothing that it tries meanwhile has reached anybody
+  await page.context().setOffline(true)
   await field(form(page), 'title').getByRole('textbox').fill('Find the invoice')
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-save-state]')).toHaveAttribute('data-save-state', 'waiting')
@@ -795,7 +795,7 @@ test('without a network for a minute the work goes on, and everything is saved w
   // Meanwhile somebody else saves another step
   const flow = example('refund').find(({ path }) => path === FLOW)!.content
   await colleagueSaves(page, org, project, 1, [{ path: FLOW, content: flow.replace('title: No refund', 'title: Not this time') }])
-  await page.unroute('**/api/**', cut)
+  await page.context().setOffline(false)
   await page.clock.fastForward('00:15')
   await isSaved(page)
   await expect(page.locator('[data-waiting]')).toHaveCount(0)
@@ -809,7 +809,8 @@ test('without a network for a minute the work goes on, and everything is saved w
   await expect.poll(async () => (await steps(page)).slice(0, 4)).toEqual(['read-letter', 'invoice', 'decide', 'invoice-2'])
   await expect(page.locator('[data-kept-draft]')).toHaveCount(0)
 
-  // Again, and this time both change the same place: the person chooses, and nothing is saved before
+  // Again, and this time it is only the line to us, and both change the same place: the person chooses, and nothing is saved before
+  const cut = (route: { abort(why: string): Promise<void> }) => route.abort('internetdisconnected')
   await page.route('**/api/**', cut)
   await step(page, 'refused').click()
   await field(form(page, 'refused'), 'title').getByRole('textbox').fill('No money back')

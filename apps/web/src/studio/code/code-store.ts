@@ -317,6 +317,9 @@ export class CodeStore {
   /** Sends a save, and puts what was written since onto the version that it made. */
   private async send(sent: SentSave): Promise<void> {
     const { key, body, base, changes, files } = sent
+    const before = this.snapshot.unanswered
+    // While the computer has no network at all nothing leaves it, so nobody has to ask what became of this one
+    const staysHere = globalThis.navigator?.onLine === false && before?.key !== key
     this.set({ saving: true })
     const params = { orgId: this.deps.orgId, projectId: this.deps.projectId }
     try {
@@ -333,7 +336,7 @@ export class CodeStore {
       // Written further while others saved too: what they wrote is joined with what was written since, and not with what the version has already
       else this.put(further, { version: base.version, files }, made, toDecide)
     } catch (error) {
-      this.set({ unanswered: isRefused(error) ? null : sent })
+      this.set({ unanswered: isRefused(error) ? null : staysHere ? before : sent })
       // A page that is opened again later asks for it too
       if (this.draft) this.timer ??= setTimeout(() => this.keepNow(), KEEP_AFTER_MS)
       throw error
