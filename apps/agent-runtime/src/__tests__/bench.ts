@@ -1330,6 +1330,14 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async role({ area, person, role }) {
     await program!.runtime.store.inArea(area, (tx) => giveRole(tx, { personId: person, role, by: 'test', at: program!.runtime.clock.now() }))
   },
+  /** From now on this person has these roles in an area, and no others. */
+  async onlyRoles({ area, person, roles }: { area: string; person: string; roles: string[] }) {
+    await program!.runtime.store.inArea(area, async (tx) => {
+      for (const role of roles) await giveRole(tx, { personId: person, role, by: 'test', at: program!.runtime.clock.now() })
+    })
+    // afterwards, so that nobody finds them without any role in between
+    await installation.owner`delete from area_roles where area_id = ${area} and person_id = ${person} and role <> all(${roles})`
+  },
   async key({ area, role }) {
     await addKey(program!, area, role)
   },
