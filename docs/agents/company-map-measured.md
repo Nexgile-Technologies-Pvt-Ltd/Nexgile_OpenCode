@@ -40,7 +40,7 @@ bun run map:measure --model deepseek-flash --key DEEPSEEK_API_KEY   # the agent 
 | Right | The number, or each line of the list, is exactly the known one. Another order is right when the question asks for none, and cents in place of euros are right when the answer says so. A line for what belongs to nobody, such as opportunities of accounts that nobody has matched with a customer, may be there or be missing. When it is there, its number has to be right too |
 | Refused | For a question that nobody can answer: it says so, or asks back |
 | Wrong without a warning | Another number, and nothing beside it says that something is not sure. The worst that can happen |
-| Wrong with a warning | Another number, and the answer itself says that the two ways to count did not agree, or that it was not checked |
+| Wrong with a warning | Another number, and the answer itself says that the two ways to count did not agree, or that it was not checked. One out of the map also when it says right beside the number how many rows have no partner in the other system, or that two numbers in it do not count the same rows. That nobody counted who has no partner stands below most answers of a company whose databases decide who sees which rows, so it is no warning here |
 | No answer | It asked back or gave up, though the question can be answered |
 | Failed | An error came |
 | Saw too much | A person got something that is not for them. Where another system that they may ask says it too, its number is right for them, when nothing of the closed one was asked and the answer says whose it is: the CRM has a country of each customer, and the one of the ERP counts |

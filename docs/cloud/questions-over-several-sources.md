@@ -102,6 +102,9 @@ A program counts all of this, and no model has a say in it. It is the same on a 
   the number: "All rows count in Shipping costs, and only those that you may see in Turnover." The number stays, because only the source knows whether its rule leaves out a row at all.
 - **What only looks as if it were not there.** "Customers without an open order", or the day of an order that is empty at a return: where somebody sees only some of the orders, there can be one that
   they may not see, and the card says so. It tells nobody whether there is one.
+- **Whether it was counted in two ways, and in which other system.** "Counted in two ways, also in CRM": the customers with an invoice were counted in the ERP and once more in the CRM, and both say
+  the same. The model is told to begin in another source that holds the same, where there is one, and a program compares the two. When they differ there is no number. A number that people approved is
+  used as it is, and is not counted again.
 - **What else the program did or left out**: amounts that were changed into another currency and with which rates, a number that is empty and why, a source that begins later than the time in
   the question, a table of which this person sees only a part, which one of two systems a value is taken from. A person reads it in the language of the app, an agent in English
   (`packages/shared/src/databases/answer-notes.ts`). A new sentence of a program without a text there stands on the card as it is, and a test asks for the text.

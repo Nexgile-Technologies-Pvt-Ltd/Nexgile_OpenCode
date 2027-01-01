@@ -390,6 +390,26 @@ describe('what the map does not have', () => {
     expect(told(model.asked[1]!)).toContain('The two ways of counting differ')
   })
 
+  test('the second way goes over another source where one holds the same, and the card says which (#2461)', async () => {
+    const counted = { query: 'SELECT count(DISTINCT i.customer_no) AS n FROM invoice i', checked_how: 'the customers of the CRM that have an invoice' }
+    const inCrm = 'SELECT count(*) AS n FROM customer c WHERE EXISTS (SELECT 1 FROM invoice i WHERE i.customer_no = c.customer_no)'
+    model.reset(first([withMap({ ...counted, check_query: inCrm })]))
+    const { answer } = await ask('How many customers have an invoice?')
+    expect(answer!.card).toMatchObject({ kind: 'number', check: { state: 'same', value: answer!.card!.value, sources: ['CRM'] } })
+    expect(answer!.card!.from!.map(({ source }) => source)).toEqual(['ERP'])
+    // the model is told to look there first
+    expect(JSON.stringify(model.asked[0]!)).toContain('over another source where one holds the same')
+    // a second way in the same source says nothing of another one
+    model.reset(first([withMap({ query: 'SELECT sum(amount) AS total FROM invoice', check_query: 'SELECT i.customer_no, sum(i.amount) AS total FROM invoice i GROUP BY i.customer_no', check_column: 'total', checked_how: 'as the sum of the customers' })]))
+    const alone = (await ask('What is the sum of all invoices, by customer in one number?')).answer!.card!
+    expect([alone.check.state, alone.check.sources]).toEqual(['same', undefined])
+    // and where the other source says something else, there is no number
+    model.reset(first([withMap({ ...counted, check_query: `${inCrm} AND c.region = 'North'` })], ['cannot_answer', { reasons: [{ why: 'missing' }], closest: [] }] as never))
+    const differs = await ask('How many customers have an invoice now?')
+    expect(differs.answer).toMatchObject({ result: 'none', card: null, reasons: [{ why: 'unsure' }] })
+    expect(told(model.asked[1]!)).toContain('The two ways of counting differ')
+  })
+
   test('it can look first: tables by their names, and rows through the map', async () => {
     model.reset(first([['read_map', { names: ['complaint', 'nothing_like_it'] }], ['look_with_map', { title: 'The states', query: 'SELECT state, count(*) AS n FROM complaint GROUP BY state' }]], [withMap()]))
     const { answer, steps } = await ask()

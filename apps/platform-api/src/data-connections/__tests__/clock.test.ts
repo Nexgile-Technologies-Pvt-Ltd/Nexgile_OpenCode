@@ -48,6 +48,9 @@ describe('what a chat reads', () => {
     expect(plain(answerInChat('t', card({ ownRows: true }), 'UTC'))).toContain('\n\nOnly the rows that you may see.\n\nCounted in two ways')
     expect([card(), card({ ownRows: true })].map((one) => payloadOf(one).ownRows)).toEqual([undefined, true])
     expect(plain(answerInChat('t', card({ value: '12.5', unit: 'EUR', change: null, period: null, check: { state: 'differs', statement: null, value: '13', how: null, because: null } }), 'UTC'))).toContain('**€12.50**\n\nasked 4 Jan 2027, 07:00 (UTC)\n\nCounted in two ways that differ: the second one gives €13.')
+    // with the name of the other system, when it was counted there (#2461)
+    const elsewhere = (state: 'same' | 'differs', value: string) => plain(answerInChat('t', card({ check: { state, statement: null, value, how: null, because: null, sources: ['CRM', 'Support'] } }), 'UTC'))
+    expect([elsewhere('same', '2847').includes('Counted in two ways, and the second one, in CRM and Support, says the same.'), elsewhere('differs', '2901').includes('Counted in two ways that differ: the second one, in CRM and Support, gives 2,901.')]).toEqual([true, true])
     expect(plain(answerInChat('t', card({ check: { state: 'none', statement: null, value: null, how: null, because: null } }), 'UTC'))).toContain('Counted in one way only.')
     // USE-3: the company map has checked its formula, so it is not called one that was counted in one way, as its card does not call it that
     const ofMap = card({ checkedNumber: 'turnover', check: { state: 'none', statement: null, value: null, how: null, because: null } })

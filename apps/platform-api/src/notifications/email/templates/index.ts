@@ -134,6 +134,10 @@ function dataAnswer(data: NotificationPayload<'data.answer'>, ctx: RenderContext
   const moment = (iso: string) => new Intl.DateTimeFormat(readerLocale('en-GB'), { dateStyle: 'medium', timeStyle: 'short', timeZone: data.timeZone }).format(new Date(iso))
   const { beside, below, from } = restsInWords(data, readerLocale(), say)
   const older = data.older && olderInWords(data.older, readerLocale('en-GB'), data.timeZone)
+  const second = data.checkedIn?.length ? new Intl.ListFormat(readerLocale()).format(data.checkedIn) : null
+  const checked: Msg = data.check === 'differs' && data.second !== null
+    ? { key: second === null ? `${base}.check.differsBy` : `${base}.check.differsIn`, params: { value: amount(data.second), sources: second ?? '' } }
+    : data.check === 'same' && second !== null ? { key: `${base}.check.sameIn`, params: { sources: second } } : { key: `${base}.check.${data.isChecked ? 'ofMap' : data.check}` }
   const asked: Msg = { key: data.period === null ? `${base}.asked` : `${base}.askedFor`, params: { time, connection: data.connection, period: data.period ?? '' } }
   return {
     // a subject stands on a locked telephone and in the list of a mailbox: no number over the systems of the company (PRV-3)
@@ -153,7 +157,7 @@ function dataAnswer(data: NotificationPayload<'data.answer'>, ctx: RenderContext
       ...from.map(({ source, at, says }) => line(`${source}, ${moment(at)}: ${says}`)),
       ...below.map(line),
       ...(data.ownRows ? [{ key: `${base}.ownRows` }] : []),
-      data.check === 'differs' && data.second !== null ? { key: `${base}.check.differsBy`, params: { value: amount(data.second) } } : { key: `${base}.check.${data.isChecked ? 'ofMap' : data.check}` },
+      checked,
       ...mapChangesInWords({ ...data, after: data.change || data.rows.length > 0 ? 'anew' : 'differs' }, say, readerLocale('en-GB'), data.timeZone).map(line),
     ],
     action: { label: { key: `${base}.action` }, href: dataPagePath(ctx, data.pageId) },

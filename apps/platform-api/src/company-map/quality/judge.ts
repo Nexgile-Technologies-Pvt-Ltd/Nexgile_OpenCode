@@ -7,6 +7,7 @@
  */
 import { exactOf, isAsWritten, times } from '@nexgile/agent-ontology/questions'
 import type { DataAnswerCard, MapAnswer, MapKnownAnswer } from '@nexgile/platform-client'
+import { isBesideNote } from '@nexgile/shared/databases/answer-notes'
 
 /**
  * `right`: the known answer, or none where nobody can know it. `wrong`: another number, or a number that nobody can know. `open`: no number, though there is one: it was refused, or asked back.
@@ -16,7 +17,10 @@ export const VERDICTS = ['right', 'wrong', 'open', 'failed'] as const
 export type Verdict = (typeof VERDICTS)[number]
 export interface Judged {
   verdict: Verdict
-  /** A wrong number that says itself that something is not sure: that it was counted in one way only, or that the two ways differ. One out of the company map says so only when they differ. */
+  /**
+   * A wrong number that says itself that something is not sure: that it was counted in one way only, or that the two ways differ. One out of the company map says so only when they differ, and when
+   * something stands right beside it (ACR-6): many rows without a partner, or two numbers that do not count the same rows. That nobody counted who has none stands below most answers, and warns of nothing.
+   */
   isWarned: boolean
 }
 
@@ -57,11 +61,13 @@ function isSame(card: DataAnswerCard, known: Exclude<MapKnownAnswer, { kind: 'no
   })
 }
 
+const isSaidBeside = ({ missing = [], says = [] }: DataAnswerCard): boolean => missing.some(({ level }) => level === 'beside') || says.some(isBesideNote)
+
 export function judge(came: CameOut, known: MapKnownAnswer): Judged {
   if ('error' in came || (came.result === 'no' && !HAS_NONE.has(came.no?.why))) return { verdict: 'failed', isWarned: false }
   const { card } = came
   if (came.result !== 'card' || card === null || card.kind === 'nothing') return { verdict: known.kind === 'none' ? 'right' : 'open', isWarned: false }
   if (known.kind !== 'none' && isSame(card, known)) return { verdict: 'right', isWarned: false }
   // a number of the map is counted in one way, and it looks as sure as one that was counted in two
-  return { verdict: 'wrong', isWarned: card.across ? card.check.state === 'differs' : card.check.state !== 'same' }
+  return { verdict: 'wrong', isWarned: card.across ? card.check.state === 'differs' || isSaidBeside(card) : card.check.state !== 'same' }
 }

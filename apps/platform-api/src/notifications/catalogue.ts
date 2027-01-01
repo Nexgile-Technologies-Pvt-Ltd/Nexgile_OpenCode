@@ -1986,6 +1986,8 @@ export const NOTIFICATION_TYPES = {
       check: z.enum(['same', 'differs', 'none']), second: NumberSaid.nullable(),
       /** A number that the company map has approved: it is not counted in a second way (USE-3). */
       isChecked: z.literal(true).optional(),
+      /** The sources that only the second way asked (ACR-6). */
+      checkedIn: z.array(z.string().max(300)).max(20).optional(),
       /** Only the rows that this person may see were counted (ACR-5). */
       ownRows: z.literal(true).optional(),
       /** ACR-6: the sources with their times and rows, and which rows found no partner in another one. */

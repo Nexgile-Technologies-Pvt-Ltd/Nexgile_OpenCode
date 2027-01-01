@@ -50,6 +50,16 @@ export function sizeInWords(bytes: number, language: string): string {
   return new Intl.NumberFormat(language, { style: 'unit', unit: SIZES[at], unitDisplay: at === 0 ? 'long' : 'short', maximumFractionDigits: 1 }).format(bytes / 1_000 ** at)
 }
 export const priceInWords = (usd: number, language: string): string => new Intl.NumberFormat(language, { style: 'currency', currency: 'USD', maximumSignificantDigits: usd !== 0 && Math.abs(usd) < 0.1 ? 2 : undefined }).format(usd)
+const listed = (sources: readonly string[], language: string): string => new Intl.ListFormat(language).format(sources)
+/** Whether two ways agreed, and which other system said the same. */
+export const checkOf = ({ state, sources = [] }: Pick<AnswerCard['check'], 'state' | 'sources'>, language: string): { key: string; values: Record<string, string> } =>
+  (state === 'same' && sources.length > 0 ? { key: 'dataAnswer.check.sameIn', values: { sources: listed(sources, language) } } : { key: `dataAnswer.check.${state}`, values: {} })
+/** What the second way gives instead. Null: it gives the same, or nobody knows. */
+export function otherOf({ check: { state, value, sources = [] }, unit }: Pick<AnswerCard, 'check' | 'unit'>, language: string): { key: string; values: Record<string, string> } | null {
+  if (state !== 'differs' || value === null) return null
+  const values = { value: numberInWords(value, unit, language) }
+  return sources.length === 0 ? { key: 'dataAnswer.other', values } : { key: 'dataAnswer.otherIn', values: { ...values, sources: listed(sources, language) } }
+}
 /** `W 52` and what stands behind it, or how many points between two percentages. */
 export function changeOf({ change, unit, value }: Pick<AnswerCard, 'change' | 'unit' | 'value'>, language: string): { key: string; values: Record<string, string> } | null {
   if (change === null || value === null) return null

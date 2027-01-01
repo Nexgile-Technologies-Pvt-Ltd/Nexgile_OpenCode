@@ -72,7 +72,7 @@ export const DataAnswerCard = z.strictObject({
   change: z.strictObject({ percent: z.number().nullable(), value: NumberText, label: Text }).nullable(),
   points: z.strictObject({ labels: z.array(Text).max(DATA_PAGE_LIMITS.points), series: z.array(z.strictObject({ name: Text, values: z.array(NumberText.nullable()).max(DATA_PAGE_LIMITS.points) })).max(8), isCut: z.boolean() }).nullable(),
   why: Text.nullable(), statement: z.string().max(DATA_LIMITS.statementChars).nullable(), tables: z.array(z.string().max(600)).max(200), bytes: z.number().min(0).nullable(), usd: z.number().min(0).nullable(),
-  check: z.strictObject({ state: z.enum(['same', 'differs', 'none']), statement: z.string().max(DATA_LIMITS.statementChars).nullable(), value: NumberText.nullable(), how: Text.nullable(), because: Text.nullable() }),
+  check: z.strictObject({ state: z.enum(['same', 'differs', 'none']), statement: z.string().max(DATA_LIMITS.statementChars).nullable(), value: NumberText.nullable(), how: Text.nullable(), because: Text.nullable(), /** The second way asked these, and the first one did not. */ sources: z.array(z.string().max(300)).max(20).optional() }),
   notes: z.array(z.strictObject({ id: Id.optional(), about: Text, note: Text, by: z.string().max(200).nullable(), entry: z.string().max(200).optional() })).max(20), asked: Id.nullable(), checked: Id.nullable(), look: DataAnswerLook.nullable(),
   /** There can be rows that this person may not see, and nothing here counts them (ACR-5). */
   ownRows: z.literal(true).optional(),

@@ -130,7 +130,7 @@ describe('for a program', () => {
     expect(JSON.parse(json(jsonOf(shownOf())))).toEqual({
       answered: true, question: 'turnover of December by country', organisation: 'acme-dev', as: 'Mia Member', value: null, unit: 'EUR', period: 'December 2026',
       lines: [{ of: ['DE'], value: '168200.10' }, { of: ['FR'], value: '104900' }, { of: ['NL'], value: '81400.000' }], is_cut: false, number: { id: 'revenue', title: 'Turnover' }, counted: [{ kind: 'number', id: 'revenue', title: 'Turnover' }],
-      counted_in: 'one way', sources: ['ERP'], notes: [], statements: ['SELECT country, SUM(total) FROM orders GROUP BY country'], asked_at: ASKED_AT, map_at: '2026-12-30T09:00:00.000Z', model_cost_usd: 0.004, id: '0198a1b2-c3d4-7e5f-8a6b-1c2d3e4f5a6b',
+      counted_in: 'one way', counted_also_in: [], sources: ['ERP'], notes: [], statements: ['SELECT country, SUM(total) FROM orders GROUP BY country'], asked_at: ASKED_AT, map_at: '2026-12-30T09:00:00.000Z', model_cost_usd: 0.004, id: '0198a1b2-c3d4-7e5f-8a6b-1c2d3e4f5a6b',
     })
     const two = jsonOf(shownOf({ points: { labels: ['DE', null as never], series: [{ name: 'a', values: ['1', '2'] }, { name: 'b', values: ['3', null] }], isCut: true } }))
     expect(two.lines).toEqual([{ of: ['DE', 'a'], value: '1' }, { of: ['DE', 'b'], value: '3' }, { of: [null, 'a'], value: '2' }, { of: [null, 'b'], value: null }])
