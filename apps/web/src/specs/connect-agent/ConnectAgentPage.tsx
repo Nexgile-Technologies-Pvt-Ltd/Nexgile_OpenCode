@@ -160,7 +160,7 @@ export function ConnectAgentView({ orgSlug, search, mcpUrl, today, now, client, 
           >
             <code>{snippet.text}</code>
           </pre>
-          <p id={`${id}-copied`} role="status" aria-live="polite" className="text-label-sm text-muted-foreground empty:sr-only" data-connect-agent-copied={copied ?? ''}>
+          <p id={`${id}-copied`} role="status" aria-live="polite" data-press-result="" className="text-label-sm text-muted-foreground empty:sr-only" data-connect-agent-copied={copied ?? ''}>
             {copied === 'yes' ? t('specs.connectAgent.copied') : copied === 'no' ? t('specs.connectAgent.copyFailed') : ''}
           </p>
         </div>
