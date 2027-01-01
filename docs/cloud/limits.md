@@ -189,6 +189,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `companyMap.get` (GET /api/v1/orgs/:orgId/company-map/entries/:kind/:entryId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
 | `companyMap.history` (GET /api/v1/orgs/:orgId/company-map/entries/:kind/:entryId/history) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
 | `companyMap.list` (GET /api/v1/orgs/:orgId/company-map) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
+| `companyMap.match.get` (GET /api/v1/orgs/:orgId/company-map/matches/:entryId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | ONE-3 |
+| `companyMap.match.keep` (PUT /api/v1/orgs/:orgId/company-map/matches/:entryId/kept) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | ONE-3 |
+| `companyMap.match.pairs` (GET /api/v1/orgs/:orgId/company-map/matches/:entryId/pairs) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | ONE-3 |
+| `companyMap.match.run` (POST /api/v1/orgs/:orgId/company-map/matches/:entryId/runs) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | ONE-3 |
+| `companyMap.match.stop` (POST /api/v1/orgs/:orgId/company-map/matches/:entryId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | ONE-3 |
 | `companyMap.settings` (PATCH /api/v1/orgs/:orgId/company-map) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
 | `companyMap.try` (POST /api/v1/orgs/:orgId/company-map/try) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
 | `companyMap.tryEntry` (POST /api/v1/orgs/:orgId/company-map/entries/:kind/:entryId/try) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
@@ -4644,6 +4649,18 @@ CMP-1 ([company-map.md](company-map.md)): what the map of an organisation takes,
 | Changes that an open page is told one by one | moment | 100 | — | it is told to read the map again | CMP-1 |
 | The length of a reason, of the name of an area and of a search | request | 1,000, 60 and 200 characters | — | 400 `validation_failed` | CMP-1 |
 | Boxes of the graph that are moved at once | request | 2,000 | — | 400 `validation_failed` | GRF-1 |
+
+## Matches of the company map
+
+ONE-3 ([matching.md](../agents/matching.md)): how large two lists may be that are compared by name, address and phone. Their sources have their own limits, which are kept too.
+
+| What | Per | Limit | Window | Over it | Owner |
+|---|---|---|---|---|---|
+| Records of each list, when its pairs are found anew for each question | match | 50,000 | — | the match ends and says so, with what to do | ONE-3 |
+| Records of each list, when its pairs are kept | match | 200,000 | — | the match ends and says so, with what to do | ONE-3 |
+| Questions to one source for one list | match | 500 | — | the match ends and says so, with what to do | ONE-3 |
+| Pairs on one page | request | 50 | — | the next page has the others | ONE-3 |
+| How long the numbers of a match are kept | match | 90 days | — | they are deleted | ONE-3 |
 
 ## Threads from outside
 

@@ -138,6 +138,23 @@ const HOW: Readonly<Record<string, Lines>> = {
   valid: validLines,
 }
 
+/** A list of a match: the object, and the field that says what is new in it. */
+const listLines: Lines = (value, say) => {
+  const { object, changed } = fieldsOf(value)
+  return [v.plain(object, say), changed === undefined ? '' : say.t('studio.map.match.row.changed', { field: v.plain(changed, say) })]
+}
+/** What a match of the company map says in fields that another kind has too, or that no other kind has. */
+const MATCH_HOW: Readonly<Record<string, Lines>> = {
+  from: listLines,
+  to: listLines,
+  compare: (value, say) => (Array.isArray(value) ? value : []).map((one) => {
+    const { as, from, to } = fieldsOf(one)
+    return say.t('studio.map.match.row.compared', { what: say.t(`studio.map.match.field.${String(as)}`), from: v.names(from, say), to: v.names(to, say) })
+  }),
+  sure: one(v.plain),
+  look: one(v.plain),
+}
+
 /** The fields of each kind in the order in which a person reads them. What is not here comes behind them. */
 const ORDER: Readonly<Record<MapKind, readonly string[]>> = {
   object: ['description', 'questions', 'fields', 'key', 'table'],
@@ -146,6 +163,7 @@ const ORDER: Readonly<Record<MapKind, readonly string[]>> = {
   link: ['description', 'from', 'to', 'many', 'when'],
   thing: ['description', 'in', 'leading', 'leads'],
   word: ['description', 'also', 'avoid', 'language', 'stands_for'],
+  match: ['description', 'from', 'to', 'compare', 'sure', 'look'],
   read: ['description', 'object', 'use', 'input', 'output', 'connection', 'call', 'needs_all'],
   rule: ['description', 'expressions', 'table', 'decided_by', 'input', 'output'],
   action: ['description', 'object', 'effect', 'undo', 'limit', 'approval', 'input', 'check', 'depends_on', 'output', 'key', 'key_sent_as', 'connection', 'call'],
@@ -160,6 +178,7 @@ const TECHNICAL: Readonly<Record<MapKind, ReadonlySet<string>>> = {
   link: new Set(),
   thing: new Set(),
   word: new Set(),
+  match: new Set(),
   read: new Set(['connection', 'call']),
   rule: new Set(),
   variant: new Set(),
@@ -172,6 +191,7 @@ export function fieldLabel(t: TFunction, kind: MapKind, field: string): string {
   if (kind === 'variant') return variantLabel(t, field)
   if (kind === 'number' && (field === 'object' || field === 'thing')) return t('studio.map.field.countedRows')
   if (kind === 'example' && field === 'also') return t('studio.map.field.wordings')
+  if (kind === 'match' && MATCH_HOW[field]) return t(`studio.map.match.row.${field}`)
   const key = `studio.map.field.${field}`
   return i18n.exists(key) ? t(key) : field
 }
@@ -204,7 +224,7 @@ export function rowsOf(t: TFunction, kind: MapKind, content: Readonly<Record<str
   return order.flatMap((field) => {
     const value = all[field]!
     const isTable = kind === 'rule' && field === 'table'
-    const how = isTable ? tableLines : kind === 'object' && field === 'table' ? one(v.plain) : HOW[field]
+    const how = isTable ? tableLines : kind === 'object' && field === 'table' ? one(v.plain) : ((kind === 'match' && MATCH_HOW[field]) || HOW[field])
     const more = isTable ? tableEnd(value, say) : []
     // whoever approves an entry has to see everything that an agent gets
     const lines = [...wordsOr(how, value, say, all), ...more].map((line) => written(line))

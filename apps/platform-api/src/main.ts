@@ -392,6 +392,8 @@ import { registerStudioRegistryJobs } from './studio/registry/jobs.ts'
 import { registerStudioSkillSourceJobs } from './studio/skills/from/jobs.ts'
 import { dataEnv } from './data-connections/env.ts'
 import { registerDataJobs } from './data-connections/jobs.ts'
+import { matchEnv } from './company-map/matches/env.ts'
+import { registerMatchJobs } from './company-map/matches/jobs.ts'
 import { sourcesEnv as companySourcesEnv } from './company-map/sources/env.ts'
 import { registerCompanySourceJobs } from './company-map/sources/jobs.ts'
 import { registerSourcesExportParts } from './company-map/sources/privacy.ts'
@@ -1556,6 +1558,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerDataJobs(registry, () => dataEnv(deps))
     // CMP-3: the databases of Cowork come into the list of sources of the company map
     registerCompanySourceJobs(registry, () => companySourcesEnv(deps))
+    // ONE-3: lists of the company map without a common number are matched, those that somebody keeps each night
+    registerMatchJobs(registry, () => matchEnv(deps))
     // PRQ-4, PRQ-5: the list of pull requests is read from the Git hosts when somebody looks at it, and reviews of people go there; what happens there is noted
     registerAllPullRequestJobs(registry, () => deps)
     const removePullRequestEvents = registerPullRequestEvents({ bus: deps.git.bus, db, now: deps.now, isOn: (orgId) => deps.flags.isEnabled(PULL_REQUESTS_FLAG, { orgId }) })

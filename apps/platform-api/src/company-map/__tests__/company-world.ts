@@ -64,6 +64,8 @@ export const WORDS: Record<CompanyMapKind, (id: string) => Content> = {
   }),
   thing: (id) => ({ title: `Thing ${id}`, description: 'One and the same in several systems.', in: { crm: { object: 'customer', key: 'number' } }, leading: 'crm' }),
   word: (id) => ({ title: `Word ${id}`, description: 'What people say for it.', stands_for: { thing: 'customer' } }),
+  /** Both objects have to say in which database they lie, and that lists may be joined by the name. */
+  match: (id) => ({ title: `Match ${id}`, from: { object: 'client' }, to: { object: 'customer' }, compare: [{ as: 'name', from: ['name'], to: ['name'] }] }),
 }
 export const keyOf = (key: string): { kind: CompanyMapKind; id: string } => ({ kind: key.split('/')[0] as CompanyMapKind, id: key.slice(key.indexOf('/') + 1) })
 export const from = (source: string, place?: string): Content => ({ kind: 'database', ref: source, ...(place && { place }) })

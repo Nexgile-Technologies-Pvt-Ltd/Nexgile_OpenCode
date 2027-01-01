@@ -26,6 +26,7 @@ import type { CompanyFilters } from '../place'
 import { problemWords } from '../problem-words'
 import { fieldsIn, useRead } from '../read'
 import { useSourceName } from '../sources'
+import { MatchFields } from '../matches/MatchFields'
 import { EntryCombo, EntryPicker } from './EntryPicker'
 import { LinkFields } from './LinkFields'
 import { ObjectFields } from './ObjectFields'
@@ -39,6 +40,7 @@ import { WordFields } from './WordFields'
 const AROUND: ReadonlySet<string> = new Set(['id', 'title', 'description', 'valid', 'owner', 'state', 'source', 'approved'])
 const DRAWN: Readonly<Partial<Record<CompanyMapKind, ReadonlySet<string>>>> = {
   number: new Set(['object', 'thing', 'formula', 'where', 'unit', 'day', 'also', 'known']), link: new Set(['from', 'to', 'many', 'when']), thing: new Set(['in', 'leading', 'leads']), word: new Set(['also', 'avoid', 'language', 'stands_for']),
+  match: new Set(['from', 'to', 'compare', 'sure', 'look']),
 }
 const OF_TABLE: ReadonlySet<string> = new Set(['table', 'key', 'fields', 'questions'])
 const NONE: ReadonlySet<string> = new Set()
@@ -98,6 +100,8 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
   const named = useMemo(() => namedIn({ names: [...names, ...picked] }, objects, nameOf), [names, picked, objects, nameOf])
   const sentences = useMemo(() => (text === null ? plainOf(t, { kind, id: id ?? '', title: textOf(content.title) || t('companyMap.write.it'), content }, named) : []), [t, kind, id, content, named, text])
   const draft = useMemo(() => draftOf(kind, id, content, objects), [kind, id, content, objects])
+  // a kind without files in a package is a form as soon as this page draws its fields
+  const hasForm = draft !== null || DRAWN[kind] !== undefined
   const isAsBefore = text === null && JSON.stringify(content) === JSON.stringify(was)
   const tried = useTry(tryIt, kind, id, text === null && !isAsBefore ? cleaned(content) : null)
   // a new entry gets its id from its name, and the rest stands in the form below, which nobody tries
@@ -131,6 +135,7 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
       {kind === 'thing' && <ThingFields content={content} disabled={busy} calls={calls} named={named} read={objects} onPick={pick} onChange={change} />}
       {kind === 'word' && <WordFields content={content} disabled={busy} calls={calls} named={named} onPick={pick} onChange={change} />}
       {kind === 'link' && <LinkFields content={content} disabled={busy} calls={calls} named={named} objects={objects} onPick={(key, title) => pick(key, title)} onChange={change} />}
+      {kind === 'match' && <MatchFields content={content} disabled={busy} calls={calls} named={named} read={objects} onPick={pick} onChange={change} />}
       {isTable && <ObjectFields content={content} source={source} onSource={onSource} keys={sources} disabled={busy} aboutColumn={about?.field?.startsWith('fields.') ? about.field.split('.')[1]! : null} onChange={change} />}
       {kind === 'object' && <button type="button" disabled={busy} onClick={() => setIsByHand(!isByHand)} className={TEXT_BUTTON} data-by-hand={isByHand ? 'yes' : 'no'}>{t(isByHand ? 'companyMap.write.object.byTable' : 'companyMap.write.object.byHand')}</button>}
       {asField && draft && (
@@ -160,7 +165,7 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
 
   // --- As text ------------------------------------------------------------------------------------------------------------------------------
   const file = fileOfText(kind)
-  const isText = text !== null || draft === null
+  const isText = text !== null || !hasForm
   const shownText = text ?? new TextDecoder().decode(bytesOfDraft(file, content))
   const read = (): Record<string, unknown> | null => {
     if (!isText) return content
@@ -261,7 +266,7 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
         <PrimaryButton type="submit" disabled={busy} data-write-save="draft">{t('companyMap.write.save')}</PrimaryButton>
         {mayApprove && <SecondaryButton disabled={busy} onClick={() => save(true)} data-write-save="approve">{t('studio.map.change.saveApprove')}</SecondaryButton>}
         <SecondaryButton disabled={busy} onClick={onCancel} data-write-cancel="">{t('common.cancel')}</SecondaryButton>
-        {draft !== null && (
+        {hasForm && (
           <button
             type="button" disabled={busy} className={`${TEXT_BUTTON} ms-auto`} data-write-as={isText ? 'form' : 'text'}
             onClick={() => {

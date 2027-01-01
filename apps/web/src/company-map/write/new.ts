@@ -5,6 +5,7 @@ import type { Fields } from '../../studio/ontology/questions/form-parts'
 /** What a form of this kind begins with: nothing that counts is chosen for the person. */
 const START: Readonly<Record<CompanyMapKind, Fields>> = {
   number: { title: '', formula: '' }, link: { title: '', from: { object: '', fields: [''] }, to: { object: '', fields: [''] } }, object: { title: '' }, rule: { title: '' }, example: { title: '' }, read: { title: '' }, action: { title: '' }, thing: { title: '' }, word: { title: '' },
+  match: { title: '', from: { object: '' }, to: { object: '' }, compare: [] },
 }
 const dayOf = (now: Date): string => [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, '0')).join('-')
 

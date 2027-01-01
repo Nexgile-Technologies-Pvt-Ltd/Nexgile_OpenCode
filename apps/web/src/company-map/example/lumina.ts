@@ -2,7 +2,7 @@
  * Lumina Lamps, the made-up company that somebody tries the company map with before anything is connected (PRV-5, docs/cloud/company-map-begin.md). Its map lies
  * in this tab: what somebody decides or writes there stays until they begin again, or close or reload the page, nobody else sees it, and no source and no model is asked.
  *
- * `lumina.json` is written by `infra/dev/company/example.ts`, out of the right map of the company and its known answers.
+ * `lumina.json` is written by `example.ts` of the made-up company (docs/agents/made-up-company.md), out of the right map of the company and its known answers.
  */
 import type { EntryContent } from '@nexgile/agent-ontology/entry'
 import { fieldOf, referencesIn } from '@nexgile/agent-ontology/entry'

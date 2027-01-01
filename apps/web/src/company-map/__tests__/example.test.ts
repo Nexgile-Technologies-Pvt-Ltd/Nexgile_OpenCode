@@ -1,4 +1,5 @@
 /** The made-up company that somebody tries the map with (PRV-5): every entry is one that the service would take, and no number is shown that nobody approved. */
+import { GRAPH_KINDS } from '@nexgile/agent-ontology/graph'
 import { describe, expect, test } from 'bun:test'
 import type { CompanyMapEntry, CompanyMapKind } from '@nexgile/platform-client'
 import { COMPANY_MAP_KINDS } from '@nexgile/platform-client'
@@ -35,7 +36,8 @@ describe('the made-up company', () => {
   test('is drawn with the names of its sources', async () => {
     const { company } = begin()
     const { entries } = await company.graph.read(new AbortController().signal)
-    expect(entries.length).toBe(company.memory.rows.size)
+    // the graph has no box and no line for a match
+    expect(entries.length).toBe([...company.memory.rows.values()].filter(({ kind }) => (GRAPH_KINDS as readonly string[]).includes(kind)).length)
     expect(new Set(entries.flatMap(({ sources }) => sources))).toEqual(new Set(['CRM', 'ERP', 'Support', 'Warehouse', 'Salesforce']))
     await company.graph.keep('none', new Map([['thing/customer', { x: 1, y: 2 }]]))
     expect((await company.graph.read(new AbortController().signal)).places.none.get('thing/customer')).toEqual({ x: 1, y: 2 })

@@ -19,7 +19,7 @@ import './rule-pair.css'
 import { filterCount, keyText, MAP_STATES, NO_FILTERS, sameKey, type MapFilters, type MapState } from './place'
 
 /** Kinds that only a map over several sources has. The filter names them where the map has one. */
-const IF_THERE: ReadonlySet<string> = new Set(['thing', 'word'])
+const IF_THERE: ReadonlySet<string> = new Set(['thing', 'word', 'match'])
 
 /** An entry that may be approved together with others: nothing that acts, no rule about money and no guess. */
 export const mayGoTogether = (item: MapItem): boolean => item.alone === null && waits(item) && item.digest !== null

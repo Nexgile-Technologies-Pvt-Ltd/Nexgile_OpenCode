@@ -779,7 +779,7 @@ const FINDING_CHAT = { kind: z.enum(['teams', 'slack', 'webhook']), title: z.str
 const SAMPLE_RELEASE_DIGEST = SAMPLE_MAP_DIGEST.slice('sha256:'.length)
 const MapEntryChanged = z.strictObject({ entry: MapEntryName, digest: MapDigest.nullable(), digestAfter: MapDigest.nullable(), version: Count.nullable() })
 /** An entry of the company map (CMP-1), which has two kinds more: `thing/customer`. */
-const CompanyEntryName = z.string().max(80).regex(/^(?:object|link|number|example|read|rule|action|thing|word)\/.{1,64}$/)
+const CompanyEntryName = z.string().max(80).regex(/^(?:object|link|number|example|read|rule|action|thing|word|match)\/.{1,64}$/)
 const CompanyEntryChanged = z.strictObject({ entry: CompanyEntryName, digest: MapDigest.nullable(), digestAfter: MapDigest.nullable(), version: Count.nullable() })
 const ProgramOfMap = z.string().max(64).regex(/^[a-z0-9][a-z0-9-]*$/)
 

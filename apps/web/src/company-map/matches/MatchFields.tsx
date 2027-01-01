@@ -16,10 +16,8 @@ import type { Named } from '../plain'
 import type { ReadEntries } from '../read'
 import { EntryPicker } from '../write/EntryPicker'
 import { FieldSelect } from '../write/KeyFields'
-import { closedFields, comparedIn, guessCompared, objectOf, SIDES, withCompared, type ComparedField, type Side } from './match-fields'
+import { closedFields, comparedIn, guessCompared, objectOf, SIDES, USUAL, withCompared, type ComparedField, type Side } from './match-fields'
 
-/** As in packages/data-across/src/match/decide.ts: measured with made-up and public lists (docs/agents/matching.md). */
-export const USUAL = { sure: 0.92, look: 0.6 } as const
 const MOST_TOGETHER = 4
 
 export interface MatchFieldsProps {
@@ -55,8 +53,8 @@ export function MatchFields({ content, disabled, calls, named, read, onPick, onC
     <Labelled label={t(`companyMap.match.write.${name}`)} hint={t(`companyMap.match.write.${name}Hint`)}>
       {(ids) => (
         <input
-          {...ids} type="number" inputMode="decimal" min={0.05} max={0.999} step={0.01} placeholder={String(USUAL[name])} value={typeof content[name] === 'number' ? content[name] : ''} disabled={disabled} className={INPUT} data-match-border={name}
-          onChange={({ target }) => onChange(withField(content, name, target.value === '' || Number.isNaN(target.valueAsNumber) ? undefined : target.valueAsNumber))}
+          {...ids} type="text" inputMode="decimal" dir="ltr" maxLength={8} placeholder={String(USUAL[name])} value={textOf(content[name])} disabled={disabled} className={INPUT} data-match-border={name}
+          onChange={({ target }) => onChange(withField(content, name, target.value.trim().replace(',', '.') || undefined))}
         />
       )}
     </Labelled>
@@ -81,7 +79,7 @@ export function MatchFields({ content, disabled, calls, named, read, onPick, onC
         <legend className={`${LABEL} mb-1`}>{t('companyMap.match.write.compare')}</legend>
         {guessed.length > 0 && (
           <div className="flex min-w-0 flex-wrap items-center gap-3 rounded-lg border border-border bg-sunken p-3 text-label-sm" data-match-guess={guessed.length}>
-            <p className="min-w-0 flex-1 basis-64">{t('companyMap.match.write.guess', { fields: formatList(guessed.map(({ as }) => t(`companyMap.match.field.${as}`))) })}</p>
+            <p className="min-w-0 flex-1 basis-64">{t('companyMap.match.write.guess', { fields: formatList(guessed.map(({ as }) => t(`studio.map.match.field.${as}`))) })}</p>
             <button type="button" disabled={disabled} onClick={() => setLines(guessed)} className={TEXT_BUTTON} data-match-take="">{t('companyMap.match.write.take')}</button>
           </div>
         )}
@@ -90,8 +88,8 @@ export function MatchFields({ content, disabled, calls, named, read, onPick, onC
             {lines.map(({ as, ...line }) => (
               <li key={as} className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-background p-3" data-match-line={as}>
                 <div className="flex min-w-0 items-start justify-between gap-2">
-                  <p className="min-w-0 text-label font-medium first-letter:uppercase">{t(`companyMap.match.field.${as}`)}</p>
-                  <button type="button" aria-label={t('companyMap.match.write.remove', { field: t(`companyMap.match.field.${as}`) })} disabled={disabled} onClick={() => setLines(lines.filter((one) => one.as !== as))} className="-m-1 grid size-8 shrink-0 place-items-center rounded-md text-secondary hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-match-remove={as}><X aria-hidden="true" className="size-4" /></button>
+                  <p className="min-w-0 text-label font-medium first-letter:uppercase">{t(`studio.map.match.field.${as}`)}</p>
+                  <button type="button" aria-label={t('companyMap.match.write.remove', { field: t(`studio.map.match.field.${as}`) })} disabled={disabled} onClick={() => setLines(lines.filter((one) => one.as !== as))} className="-m-1 grid size-8 shrink-0 place-items-center rounded-md text-secondary hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-match-remove={as}><X aria-hidden="true" className="size-4" /></button>
                 </div>
                 <div className="grid min-w-0 gap-3 sm:grid-cols-2">
                   {SIDES.map((side, at) => {
@@ -119,7 +117,7 @@ export function MatchFields({ content, disabled, calls, named, read, onPick, onC
             {(ids) => (
               <select {...ids} value="" disabled={disabled} onChange={({ target }) => { const as = free.find((one) => one === target.value); if (as) setLines([...lines, { as, from: [''], to: [''] }]) }} className={INPUT} data-match-add="">
                 <option value="">{t('studio.map.questions.form.choose')}</option>
-                {free.map((as) => <option key={as} value={as}>{t(`companyMap.match.field.${as}`)}</option>)}
+                {free.map((as) => <option key={as} value={as}>{t(`studio.map.match.field.${as}`)}</option>)}
               </select>
             )}
           </Labelled>

@@ -338,6 +338,7 @@ Scopes: `settings_workspaces:read` and `settings_workspaces:write`.
 | Handing a step of the setup to a colleague | It is a message from one person to another. |
 | The sources of the company map: which databases are one and the same, who is responsible for each, and who sees it | That two databases are the same is a judgement: a person looks at both and answers for it. |
 | How many people have to approve an action of the company map that cannot be taken back | Whoever approves in the map answers for what these people approve, and the number is changed where they read what waits for them. |
+| Whether the pairs of a match of the company map are kept | Whoever switches it on lends their own rights to both sources to each night, and answers for what is kept of them. |
 | Exporting all data of the organisation | There is nothing to set, and an owner or admin who has just signed in asks for it. |
 
 <!-- end person -->

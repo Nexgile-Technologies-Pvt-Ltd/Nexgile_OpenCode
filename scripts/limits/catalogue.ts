@@ -23,7 +23,7 @@ import {
   DATA_DEFAULTS,
   COMPANY_SOURCE_LIMITS,
   DATA_LIMITS,
-  COMPANY_MAP_GRAPH_LIMITS, COMPANY_MAP_LIMITS, DATA_NOTE_LIMITS, DATA_PAGE_LIMITS, MAP_ASK_LIMITS,
+  COMPANY_MAP_GRAPH_LIMITS, COMPANY_MAP_LIMITS, DATA_NOTE_LIMITS, DATA_PAGE_LIMITS, MAP_ASK_LIMITS, MAP_MATCH_LIMITS,
   MEMBERSHIP_DAYS_MAX,
   AGENT_CHAT_HELPER_LIMITS,
   AGENT_CHAT_LIMITS,
@@ -326,6 +326,7 @@ import { TURN_WAIT_MS } from '../../apps/platform-api/src/handoff/turns.ts'
 import { WAITING_PER_CALLER, WAITING_PER_PROGRAM } from '../../apps/platform-api/src/cowork/threads/api/follow.ts'
 import { READ_LIMITS as WIKI_READ_LIMITS } from '../../apps/platform-api/src/wiki/choose.ts'
 import { EVENTS_AT_ONCE as COMPANY_MAP_EVENTS_AT_ONCE } from '../../apps/platform-api/src/company-map/events.ts'
+import { MOST_QUESTIONS as MATCH_QUESTIONS } from '../../apps/platform-api/src/company-map/matches/lists.ts'
 import { PERSON_AT_ONCE } from '../../apps/platform-api/src/data-connections/ask.ts'
 import { bytesInWords } from '../../packages/shared/src/databases/index.ts'
 import { AT_ONCE, WAKE_MS } from '../../apps/platform-api/src/data-connections/sessions.ts'
@@ -541,6 +542,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['wiki.*', 'WIS-3'],
   ['companyMap.ask', 'USE-10'],
   ['companyMap.ask.*', 'USE-10'],
+  ['companyMap.match.*', 'ONE-3'],
   ['data.notes', 'WIS-5'],
   ['data.addNote', 'WIS-5'],
   ['data.updateNote', 'WIS-5'],
@@ -2796,6 +2798,24 @@ function companyMapArea(): LimitArea {
   }
 }
 
+/** ONE-3: lists without a common number that are matched (docs/agents/matching.md). */
+function mapMatchArea(): LimitArea {
+  const m = MAP_MATCH_LIMITS
+  const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'ONE-3' })
+  const says = 'the match ends and says so, with what to do'
+  return {
+    title: 'Matches of the company map',
+    intro: 'ONE-3 ([matching.md](../agents/matching.md)): how large two lists may be that are compared by name, address and phone. Their sources have their own limits, which are kept too.',
+    limits: [
+      row('Records of each list, when its pairs are found anew for each question', 'match', num(m.rowsAnew), says),
+      row('Records of each list, when its pairs are kept', 'match', num(m.rowsKept), says),
+      row('Questions to one source for one list', 'match', num(MATCH_QUESTIONS), says),
+      row('Pairs on one page', 'request', num(m.pairs), 'the next page has the others'),
+      row('How long the numbers of a match are kept', 'match', `${num(m.keptDays)} days`, 'they are deleted'),
+    ],
+  }
+}
+
 /** DOR-1 and DOR-2: threads that somebody starts from outside the app. Money and threads at once are those of cloud runs, counted together. */
 function threadsArea(c: PlatformConfig): LimitArea {
   const [t, a, h] = [COWORK_THREAD_LIMITS, COWORK_THREAD_API_LIMITS, c.handoff]
@@ -3685,6 +3705,7 @@ export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), count
     dataArea(),
     sourcesArea(),
     companyMapArea(),
+    mapMatchArea(),
     threadsArea(config),
     studioArea(),
   ]

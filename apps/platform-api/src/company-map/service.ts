@@ -247,7 +247,7 @@ export async function onlyOpen({ tx, open }: Pick<Looking, 'open'> & { tx: OrgTx
   const named = new Set(before ? namesIn(kind, before).map(nameOf) : [])
   for (const key of namesIn(kind, content, known)) if (!known.has(nameOf(key)) && !named.has(nameOf(key))) throw invalid('content', `The map has no ${WORDS[key.kind]} "${key.id}".`)
 }
-const WORDS: Readonly<Record<CompanyMapKind, string>> = { object: 'object', link: 'link', number: 'number', example: 'example', read: 'read', rule: 'rule', action: 'action', thing: 'thing', word: 'word' }
+const WORDS: Readonly<Record<CompanyMapKind, string>> = { object: 'object', link: 'link', number: 'number', example: 'example', read: 'read', rule: 'rule', action: 'action', thing: 'thing', word: 'word', match: 'match' }
 
 /** The content that a person sent, without what only a program writes. */
 function contentFrom(sent: Record<string, unknown>, id: string): EntryContent {

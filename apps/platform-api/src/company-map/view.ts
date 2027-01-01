@@ -11,6 +11,7 @@ import { ApiError } from '../http/errors.ts'
 import { digestOf } from '../studio/ontology/store.ts'
 import { asProblems, problemsIn, type Look } from '../studio/ontology/problems.ts'
 import { changesJson, closedDocuments, earliestToday, neededFor, pointsJson, sourceJson, sourcesIn, withoutQuotes } from '../studio/ontology/view.ts'
+import { matchProblems } from './matches/problems.ts'
 import { isOpen, isOpenName, mayApprove, mayWrite, seesDrafts, type OpenSources, type Viewer } from './access.ts'
 import { asNodes, isGroup, nameOf, namesIn, ownNeeds } from './needs.ts'
 import { withoutClosedParts } from './parts.ts'
@@ -42,7 +43,9 @@ const SAY_IT_THEMSELVES: ReadonlySet<string> = new Set(['number', 'example'])
 /** What keeps a content from being complete. What it names has to be in the map: an end of a link that was taken out leads nowhere. */
 export async function problemsOf(tx: OrgTx, open: OpenSources, { kind, content }: Pick<CompanyEntry, 'kind' | 'content'>): Promise<StudioMapProblem[]> {
   const look = lookIn(tx, open)
-  const problems = await problemsIn(look, asEntry({ kind, content } as CompanyEntry))
+  const problems = kind === 'match'
+    ? asProblems(await matchProblems(content, async (id) => (await look.entries([{ kind: 'object', id }]))[0]?.content ?? null))
+    : await problemsIn(look, asEntry({ kind, content } as CompanyEntry))
   if (problems.length > 0 || SAY_IT_THEMSELVES.has(kind)) return problems
   const named = referencesIn(kind, content).flatMap(([field, to]) => { const id = fieldOf(content, field); return typeof id === 'string' ? [{ field, key: { kind: to, id } }] : [] })
   const there = new Set((await look.entries(named.map(({ key }) => key))).map((other) => `${other.kind}/${other.content.id}`))

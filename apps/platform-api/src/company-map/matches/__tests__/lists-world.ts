@@ -7,7 +7,7 @@ import type { ListOf, Reader } from '../lists.ts'
 import type { MatchOf } from '../run.ts'
 
 type Shop = Awaited<ReturnType<typeof openShop>>
-const COLUMNS = { name: 'name', street: 'street', postalCode: 'postal_code', town: 'town', country: 'country', phone: 'phone', mail: 'mail', born: 'born', number: 'vat' } as const
+export const COLUMNS = { name: 'name', street: 'street', postalCode: 'postal_code', town: 'town', country: 'country', phone: 'phone', mail: 'mail', born: 'born', number: 'vat' } as const
 
 /** The key is a number on the side of Support and a text in the CRM. */
 async function fill({ admin, reader }: Shop, table: string, key: string, rows: readonly MatchRow[]): Promise<void> {
@@ -21,8 +21,20 @@ export async function put({ admin }: Pick<Shop, 'admin'>, table: string, rows: r
     on conflict ("No") do update set ${FIELDS.map((field) => `${COLUMNS[field]} = excluded.${COLUMNS[field]}`).join(', ')}, changed_at = excluded.changed_at`, [JSON.stringify(rows), changedAt])
 }
 
-export async function listsWorld(of: ListsOf) {
-  const [x, support, crm] = await Promise.all([dataWorld(), openShop(), openShop()])
+/** The two lists and their match as entries of the map: each field is called `f_` and its column. */
+const HEAD = { description: 'Made up.', state: 'approved', source: { kind: 'person', ref: 'Adam' }, owner: 'role:support-lead', valid: { from: '2026-12-01', until: null } }
+const field = (more: object = {}) => ({ type: 'string', description: 'A field.', personal: true, agents_may: ['join'], ...more })
+export const objectEntry = (id: string, table: string, connection: string) => ({
+  id, title: id === 'customer' ? 'Customer' : 'Client of Support', ...HEAD, table, key: ['number'], questions: { connection, rows: [] },
+  fields: { number: { type: 'string', description: 'Its number.', column: 'No', agents_may: ['show', 'join'] }, changed_at: { type: 'string', format: 'date-time', description: 'When.', agents_may: ['show'] }, ...Object.fromEntries(FIELDS.map((as) => [`f_${COLUMNS[as]}`, field({ column: COLUMNS[as] })])) },
+})
+export const matchEntry = (more: object = {}) => ({
+  id: 'clients', title: 'Clients of Support with Customer', ...HEAD, from: { object: 'client', changed: 'changed_at' }, to: { object: 'customer' },
+  compare: FIELDS.map((as) => ({ as, from: [`f_${COLUMNS[as]}`], to: [`f_${COLUMNS[as]}`] })), ...more,
+})
+
+export async function listsWorld(of: ListsOf, more: Parameters<typeof dataWorld>[1] = undefined) {
+  const [x, support, crm] = await Promise.all([dataWorld({}, more), openShop(), openShop()])
   const lists = makeLists(of)
   await Promise.all([fill(support, 'clients', 'int', lists.left), fill(crm, 'customers_of_crm', 'text', lists.right)])
   const seen = { seen: { schemas: ['sales'], tables: [] } }

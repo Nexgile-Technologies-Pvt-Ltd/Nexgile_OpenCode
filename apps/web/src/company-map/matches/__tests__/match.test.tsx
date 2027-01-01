@@ -5,8 +5,11 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
 import { MAP_MATCH_FIELDS, MAP_MATCH_REASONS, MapMatch, MapMatchOutcomes, type MapMatchRun } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
+import { changeLines } from '../../../studio/ontology/entry-changes'
+import { rowsOf } from '../../../studio/ontology/entry-words'
 import type { MapEntry } from '../../../studio/ontology/map-entry'
 import { MapWords } from '../../../studio/ontology/map-text'
+import { fieldsOfOthers, namedIn, plainOf } from '../../plain'
 import { COMPANY_WORDS } from '../../words'
 import { MatchAside, MatchChip, MatchNumbers } from '../MatchParts'
 import { pairWords, whyWords } from '../match-words'
@@ -169,4 +172,37 @@ test('it is read again while one is on its way, seldom while it waits for a sour
   expect(readAgainIn(match({ runs: [waiting()] }), now)).toBe(30_000)
   expect(readAgainIn(match({ runs: [waiting({ nextAt: '2027-01-01T09:29:00.000Z' })] }), now)).toBe(1_500)
   expect(readAgainIn(match({ runs: [waiting({ step: { at: 'matching' } })] }), now)).toBe(1_500)
+})
+
+describe('the entry of a match beside the others of the map', () => {
+  const clients = { title: 'Clients of Support with Customer', from: { object: 'client', changed: 'updated_at' }, to: { object: 'customer' }, compare: [{ as: 'name', from: ['company'], to: ['name'] }, { as: 'street', from: ['street', 'house_no'], to: ['street'] }] }
+  const named = namedIn({ names: [{ kind: 'object', id: 'client', title: 'Client of Support', state: 'approved' }, { kind: 'object', id: 'customer', title: 'Customer', state: 'approved' }] }, new Map())
+  const says = (content: Record<string, unknown>) => plainOf(t, { kind: 'match', id: 'it', title: 'It', content }, named)
+
+  test('says in words which lists, what of them, and borders that somebody chose', () => {
+    expect(says(clients)).toEqual(['Each record of “Client of Support” looks for its partner in “Customer”, because the two have no common number. Compared are name and street.'])
+    expect(says({ ...clients, sure: '0.95' })[1]).toBe('From 0.95 on they are the same, from 0.6 on a person looks.')
+    // a draft that says too little says nothing, and nothing wrong
+    for (const broken of [{}, { from: 1, to: [], compare: 'x' }, { ...clients, compare: [] }, { ...clients, compare: [{ as: 'shoe' }] }, { ...clients, to: { object: ' ' } }]) expect(says(broken)).toEqual([])
+    expect(fieldsOfOthers('match', clients)).toEqual(['object/client', 'object/customer'])
+  })
+
+  test('each of its fields is a line that a person can read', () => {
+    expect(rowsOf(t, 'match', { ...clients, sure: '0.95' }).map(({ label, lines }) => [label, ...lines])).toEqual([
+      ['Who looks for a partner', 'client', '“updated_at” says when a record was changed'],
+      ['Where the partners are', 'customer'],
+      ['What is compared', 'name: company with name', 'street: street and house_no with street'],
+      ['Surely the same from', '0.95'],
+    ])
+    // what does not fit is shown as it is
+    expect(rowsOf(t, 'match', { compare: 'everything' }).map(({ lines }) => lines)).toEqual([['everything']])
+  })
+
+  test('a change of it is shown in whole lines', () => {
+    const after = { ...clients, compare: [clients.compare[0]!, { as: 'phone', from: ['tel'], to: ['phone'] }], look: '0.5' }
+    expect(changeLines(t, 'match', { id: 'it', ...clients }, { id: 'it', ...after })).toEqual([
+      { form: 'values', label: 'What is compared', before: 'name: company with name; street: street and house_no with street', after: 'name: company with name; phone: tel with phone' },
+      { form: 'values', label: 'A person looks from', before: null, after: '0.5' },
+    ])
+  })
 })

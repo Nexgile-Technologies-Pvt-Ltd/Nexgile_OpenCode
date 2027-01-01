@@ -87,7 +87,7 @@ export function MatchNumbers({ entry, state, names }: { entry: Pick<MapEntry, 'c
       {!match.why && !done && !isWaiting && last?.state !== 'failed' && <p className="text-label-sm text-secondary" data-match-nothing="">{t('companyMap.match.nothing', { ...names })}</p>}
       <p className="flex min-w-0 flex-wrap gap-x-1 text-label-sm text-secondary wrap-anywhere" data-match-about="">
         {[
-          compared.length > 0 && t('companyMap.match.comparedBy', { fields: formatList(MAP_MATCH_FIELDS.filter((field) => compared.includes(field)).map((field) => t(`companyMap.match.field.${field}`))) }),
+          compared.length > 0 && t('companyMap.match.comparedBy', { fields: formatList(MAP_MATCH_FIELDS.filter((field) => compared.includes(field)).map((field) => t(`studio.map.match.field.${field}`))) }),
           done && t('companyMap.match.among', { count: done.numbers!.rights, number: formatNumber(done.numbers!.rights), list: names.to }),
           left > 0 && t('companyMap.match.leftOut', { count: left, number: formatNumber(left), list: names.from }),
           done && t(done.by === 'night' ? 'companyMap.match.madeAtNight' : done.person?.name ? 'companyMap.match.madeBy' : 'companyMap.match.made', { time: formatDateTime(done.endedAt!), name: done.person?.name }),

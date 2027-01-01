@@ -166,7 +166,7 @@ export class MapInMemory {
     return row
   }
 
-  private problemsOf(kind: CompanyMapKind, content: EntryContent): { path: string[]; message: string }[] {
+  protected problemsOf(kind: CompanyMapKind, content: EntryContent): { path: string[]; message: string }[] {
     const part = partOfKind(kind)
     if (!part) return []
     const read = readPart(PACKAGE_PARTS[part].schema, { source: { kind: 'database', ref: 'crm' }, ...content, state: 'draft' })
@@ -270,7 +270,7 @@ export class MapInMemory {
     const taken = new Set([...this.rows.values()].filter((row) => row.kind === kind).map((row) => row.content.id))
     const asked = typeof content.id === 'string' ? content.id : null
     if (asked && taken.has(asked)) throw new Refused(409, 'conflict', { reason: 'taken', entry: this.entryOf(who, this.row(kind, asked)) } satisfies CompanyMapConflict)
-    const row = this.add(kind, { ...content, id: asked ?? freeId(idFrom(String(content.title), kind as Exclude<CompanyMapKind, 'thing' | 'word'>), taken) }, { writers: [who.id], area: area ?? null, ...(!content.source && { sources: [] }) })
+    const row = this.add(kind, { ...content, id: asked ?? freeId(idFrom(String(content.title), kind as Exclude<CompanyMapKind, 'thing' | 'word' | 'match'>), taken) }, { writers: [who.id], area: area ?? null, ...(!content.source && { sources: [] }) })
     this.wrote(who, row, 'write', '')
     return { entry: this.entryOf(who, row), version: null }
   }

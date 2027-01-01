@@ -3,7 +3,7 @@
  * to read and to decide. It is made of the parts of Studio's business map, with the words and the calls of the company map.
  */
 import { Map as MapIcon } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { formatNumber } from '../format'
 import { PrimaryButton } from '../pages/page-parts'
 import { keptCount, useKeepPlace } from '../shell/kept-place'
@@ -35,6 +35,8 @@ import { useSayFacts } from './facts'
 import { FiltersBar } from './FiltersBar'
 import { useMapEvents, type EventsClient } from './live'
 import { companyMap, isCompanyKind, type MapClient } from './map'
+import { MatchOfEntry } from './matches/MatchOfEntry'
+import type { MatchClient } from './matches/use-match'
 import { ALL, placeOf, queryOf, type CompanyFilters, type EntriesPlace } from './place'
 import { problemWords } from './problem-words'
 import { COMPANY_WORDS } from './words'
@@ -48,6 +50,8 @@ const sourceKey = (source: string): string => source.replace(/^\S+ /, '')
 export interface EntriesTabProps {
   org: CurrentOrg
   client: MapClient & EventsClient & StudioClient
+  /** What compares the lists of a match. The made-up company has none: nothing stands behind its sources. */
+  matches?: MatchClient
   /** The address of this tab with this query. */
   pathOf(query: Record<string, string | null>): string
   /** The made-up company, whose decisions stand in no audit log. */
@@ -58,7 +62,7 @@ export function EntriesTab(props: EntriesTabProps) {
   return <MapWords.Provider value={COMPANY_WORDS}><Entries {...props} /></MapWords.Provider>
 }
 
-function Entries({ org, client, pathOf, isExample = false }: EntriesTabProps) {
+function Entries({ org, client, matches, pathOf, isExample = false }: EntriesTabProps) {
   const t = useMapText()
   const search = useShellSearch()
   const place = useMemo(() => placeOf(search), [search])
@@ -145,7 +149,16 @@ function Entries({ org, client, pathOf, isExample = false }: EntriesTabProps) {
         {openKey && isShown && (
           <EntryView
             ref={heading} isWriting={writes === openText} calls={calls} entry={shown.entry!} was={shown.was} refused={shown.refused} busy={shown.sending !== null} mayDecide={may.approve || may.write} hrefOf={hrefOf}
-            card={(ref) => <EntryCard entry={shown.entry!} calls={calls} heading={ref} hrefOf={hrefOf} area={<AreaFact key={openText} area={shown.entry!.area} areas={areas} busy={shown.sending !== null} onSay={may.write && shown.entry!.state !== 'removed' ? (area) => void decide(shown.entry!, { decision: 'area', revision: shown.entry!.revision, area }) : null} />} {...(may.write && shown.entry!.state !== 'removed' && { onAnswer: (field) => decisions.current?.change(field) })} />}
+            card={(ref) => {
+              const card = (chip: ReactNode = null, below: ReactNode = null) => (
+                <EntryCard
+                  entry={shown.entry!} calls={calls} heading={ref} hrefOf={hrefOf} chip={chip}
+                  area={<AreaFact key={openText} area={shown.entry!.area} areas={areas} busy={shown.sending !== null} onSay={may.write && shown.entry!.state !== 'removed' ? (area) => void decide(shown.entry!, { decision: 'area', revision: shown.entry!.revision, area }) : null} />}
+                  {...(may.write && shown.entry!.state !== 'removed' && { onAnswer: (field) => decisions.current?.change(field) })}
+                >{below}</EntryCard>
+              )
+              return shown.entry!.kind === 'match' && matches ? <MatchOfEntry key={openText} entry={shown.entry!} client={matches} orgId={org.orgId} calls={calls} card={card} /> : card()
+            }}
             uses={<p className="text-secondary">{t('companyMap.uses.notKnown')}</p>} sayProblem={(problem) => problemWords(t, shown.entry!.kind, shown.entry!.content, problem)} keptIn={<AsFile entry={shown.entry!} />}
             onDecide={(body) => void decide(shown.entry!, body)} onSeen={() => { one.seen(); heading.current?.focus() }}
             {...(may.write && shown.entry!.state !== 'removed' && { onAnswer: (field: string | null) => decisions.current?.change(field) })}
@@ -179,7 +192,7 @@ function Entries({ org, client, pathOf, isExample = false }: EntriesTabProps) {
             }}
           />
         )}
-        {page === 'new' && may.write && make === null && <ChooseKind hrefOf={(kind) => path({ page: 'new', make: kind })} />}
+        {page === 'new' && may.write && make === null && <ChooseKind without={matches ? null : 'match'} hrefOf={(kind) => path({ page: 'new', make: kind })} />}
         {page === 'new' && may.write && make !== null && (
           <NewEntry
             key={make} kind={make} calls={calls} client={client} orgId={org.orgId} roles={roles} areas={areas} sources={sources} mayApprove={isAlone && may.approve} hrefOf={hrefOf}

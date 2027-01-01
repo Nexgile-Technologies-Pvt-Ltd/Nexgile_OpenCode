@@ -69,8 +69,11 @@ export const COMPANY_MAP_LIMITS = {
 } as const
 const L = COMPANY_MAP_LIMITS
 
-/** The kinds of a package, and those that go across sources: what a company knows in several of them (`thing`), and what people say (`word`). */
-export const COMPANY_MAP_KINDS = STUDIO_MAP_FILE_KINDS
+/**
+ * The kinds of a package, and those that go across sources: what a company knows in several of them (`thing`), what people say (`word`), and two
+ * lists whose records are matched without a common number (`match`, which no package has: `MatchEntrySchema` of `@nexgile/data-across/match`).
+ */
+export const COMPANY_MAP_KINDS = [...STUDIO_MAP_FILE_KINDS, 'match'] as const
 export type CompanyMapKind = (typeof COMPANY_MAP_KINDS)[number]
 export const COMPANY_MAP_STATES = STUDIO_MAP_STATES
 export type CompanyMapState = (typeof COMPANY_MAP_STATES)[number]

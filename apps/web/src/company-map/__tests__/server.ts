@@ -1,6 +1,8 @@
 /** The map in memory (`example/memory.ts`) for the tests: with four people, every call written down, and any call failing when a test says so. */
 import type { CompanyMapKind } from '@nexgile/platform-client'
 import type { EntryContent } from '@nexgile/agent-ontology/entry'
+import { readPart } from '@nexgile/agent-spec/schema'
+import { MatchEntrySchema } from '../../../../../packages/data-across/src/match/entry.ts'
 import { EXAMPLES } from '../../studio/ontology/__tests__/made-up'
 import { MapInMemory, type Person, type Row } from '../example/memory'
 import { SOURCES, TABLES } from './source-answers'
@@ -29,12 +31,23 @@ export class CompanyServer extends MapInMemory {
     return super.add(kind, content, { ...(!content.source && { sources: ['database crm'] }), ...over })
   }
 
+  /** The form of a match stands in a package that the browser does not load. */
+  protected override problemsOf(kind: CompanyMapKind, content: EntryContent): { path: string[]; message: string }[] {
+    if (kind !== 'match') return super.problemsOf(kind, content)
+    const read = readPart(MatchEntrySchema, { source: { kind: 'database', ref: 'crm' }, ...content, state: 'draft' })
+    return read.ok ? [] : read.problems.map(({ path, message }) => ({ path: path.map(String), message }))
+  }
+
   protected override hears(id: string, input: unknown, who: Person): void {
     this.asked.push({ id, input, by: who.id })
     const fails = this.failing.get(id)
     if (fails !== undefined) { this.failing.delete(id); throw fails }
   }
 }
+
+const CLIENT = { id: 'client', title: 'Client of Support', table: 'support.clients', key: 'no', fields: { no: { column: 'id', type: 'number' }, company: { column: 'company', type: 'text', agents_may: ['show', 'join'] }, phone: { column: 'phone', type: 'text', agents_may: ['join'] } } }
+/** Two lists without a common number (ONE-3). */
+const CLIENTS = { id: 'clients-of-support', title: 'Clients of Support with Customer', from: { object: 'client', changed: 'updated_at' }, to: { object: 'customer' }, compare: [{ as: 'name', from: ['company'], to: ['name'] }, { as: 'phone', from: ['phone'], to: ['phone'] }], sure: '0.95' }
 
 /** A map of a made-up shop: the entries of the examples of the package format, in several areas and states. */
 export function madeUpMap(people: readonly Person[] = PEOPLE): CompanyServer {
@@ -46,5 +59,7 @@ export function madeUpMap(people: readonly Person[] = PEOPLE): CompanyServer {
     server.add(kind, content, { area: areas[at % areas.length]!, state: at % 3 === 0 ? 'draft' : 'approved', sources: [at % 2 === 0 ? 'database crm' : 'database erp'] })
     at++
   }
+  server.add('object', CLIENT, { area: 'Service', state: 'approved', sources: ['database support'] })
+  server.add('match', CLIENTS, { area: 'Service', state: 'approved', sources: ['database support', 'database crm'] })
   return server
 }

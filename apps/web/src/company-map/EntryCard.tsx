@@ -19,7 +19,7 @@ import { numberWords } from '../studio/ontology/questions/asked-words'
 import { CHIP, StateChip } from './Chips'
 import { ownerWord } from './graph/words'
 import { KeyTable } from './KeyTable'
-import { fieldsOfOthers, namedIn, plainOf } from './plain'
+import { fieldsOfOthers, namedIn, plainOf, type Named } from './plain'
 import { useRead } from './read'
 import { useSourceName } from './sources'
 
@@ -37,11 +37,17 @@ function useWrittenBy(entry: MapEntry): string {
   return t(isFound && !wrote ? 'companyMap.card.foundBy' : 'companyMap.card.written', { day: formatDate(wrote?.at ?? entry.updatedAt) })
 }
 
-function useSentences(entry: MapEntry, calls: Pick<MapCalls, 'get'>) {
-  const t = useMapText()
+function useOthers(entry: MapEntry, calls: Pick<MapCalls, 'get'>) {
   const read = useRead(calls, fieldsOfOthers(entry.kind, entry.content))
   const nameOf = useSourceName()
-  const named = useMemo(() => namedIn(entry, read, nameOf), [entry, read, nameOf])
+  return { read, named: useMemo(() => namedIn(entry, read, nameOf), [entry, read, nameOf]) }
+}
+/** What the entries, the fields and the sources are called that this one names. */
+export const useNamed = (entry: MapEntry, calls: Pick<MapCalls, 'get'>): Named => useOthers(entry, calls).named
+
+function useSentences(entry: MapEntry, calls: Pick<MapCalls, 'get'>) {
+  const t = useMapText()
+  const { read, named } = useOthers(entry, calls)
   return { named, read, sentences: useMemo(() => plainOf(t, entry, named), [t, entry, named]) }
 }
 /** Of a thing each place is a line of its own, because somebody compares them. */

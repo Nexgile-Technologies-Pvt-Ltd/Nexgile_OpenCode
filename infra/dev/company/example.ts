@@ -11,7 +11,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SYSTEMS, type SystemName, tablesOf } from './install.ts'
 import { answersOf, inOrder, readQuestions, readUnanswerable } from './questions.ts'
-import { entriesOf, KINDS } from './right-map.ts'
+import { entriesOf, KINDS, readMatches } from './right-map.ts'
 import { type Dialect, typeOf } from './tables.ts'
 import { type Company, makeCompany } from './truth.ts'
 
@@ -82,7 +82,7 @@ const WAITING: Readonly<Record<string, Waiting>> = {
 
 const SOURCE = (ref: string, quote?: string, kind = 'document') => ({ kind, ref, ...(quote !== undefined && { quote }) })
 const VALID = { from: '2027-01-01', until: null }
-/** One entry of each kind that the right map has none of, so that all nine can be seen. */
+/** One entry of each kind that the right map has none of, so that all of them can be seen. */
 const MORE: readonly ExampleEntry[] = [
   {
     kind: 'rule', area: 'Finance', content: {
@@ -137,11 +137,11 @@ export const EXAMPLE_QUESTIONS: Readonly<Record<string, readonly string[]>> = {
   'salaries-2026': [],
 }
 
+const exampleEntry = (kind: string, { state: _state, ...content }: Record<string, unknown> & { id: string }): ExampleEntry =>
+  ({ kind, area: AREAS[String(content.owner)]!, ...WAITING[`${kind}/${content.id}`], content })
 export const exampleEntries = (): ExampleEntry[] => [
-  ...KINDS.flatMap((folder) => [...entriesOf(folder)].map(([id, { state: _state, ...content }]): ExampleEntry => {
-    const kind = folder.slice(0, -1)
-    return { kind, area: AREAS[String(content.owner)]!, ...WAITING[`${kind}/${id}`], content: { id, ...content } }
-  })),
+  ...KINDS.flatMap((folder) => [...entriesOf(folder)].map(([id, entry]) => exampleEntry(folder.slice(0, -1), { id, ...entry }))),
+  ...readMatches().map((match) => exampleEntry('match', match)),
   ...MORE,
 ]
 

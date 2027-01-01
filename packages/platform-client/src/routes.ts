@@ -84,6 +84,7 @@ import { DATA_CONNECTION_ROUTES } from './schemas/data-connections.ts'
 import { DATA_NOTE_ROUTES } from './schemas/data-notes.ts'
 import { DATA_PAGE_ROUTES } from './schemas/data-pages.ts'
 import { MAP_ASK_ROUTES } from './schemas/company-map-ask.ts'
+import { MAP_MATCH_ROUTES } from './schemas/company-map-matches.ts'
 import { PULL_REQUEST_REVIEW_ROUTES } from './schemas/pull-request-review.ts'
 import { PULL_REQUESTS_ROUTES } from './schemas/pull-requests.ts'
 import { HOSTED_CODE_ROUTES } from './schemas/hosted-code-index.ts'
@@ -323,6 +324,7 @@ export const ROUTES = {
   ...DATA_NOTE_ROUTES,
   ...DATA_PAGE_ROUTES,
   ...MAP_ASK_ROUTES,
+  ...MAP_MATCH_ROUTES,
   ...WORKSPACE_ROUTES,
   ...WORKSPACE_LINE_ROUTES,
   ...TASK_START_ROUTES,
