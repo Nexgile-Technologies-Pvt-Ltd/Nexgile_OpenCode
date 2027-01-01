@@ -8,10 +8,11 @@ import { createInterface } from 'node:readline'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
-import { REPO_ROOT, type AppProfile } from './support/app'
+import type { AppProfile } from './support/app'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, E2E_API_KEY, sendPrompt } from './support/setup'
 import { startTestKeychain, type TestKeychain } from './support/os-keychain'
+import { nexgile as runNexgile, programEnv, TERMINAL_PROGRAM } from './support/terminal-program'
 
 const REPLY = 'One chat for both.'
 let llm: FakeLlmServer
@@ -34,24 +35,8 @@ test.afterEach(async () => {
 const hasKeyring = () => process.platform === 'linux' && keychain !== null
 const storeEnv = (): Record<string, string> => (hasKeyring() ? keychain!.env : { NEXGILE_CREDENTIAL_STORE: 'file' })
 
-function programEnv(profile: AppProfile): Record<string, string | undefined> {
-  const { DBUS_SESSION_BUS_ADDRESS: _bus, XDG_RUNTIME_DIR: _run, NEXGILE_ENGINE_IDLE_MS: _idle, ...env } = process.env
-  return { ...env, HOME: profile.home, USERPROFILE: profile.home, NEXGILE_CONFIG_DIR: profile.configDir, NEXGILE_ENGINE_IDLE_MS: '1000', ...storeEnv() }
-}
-
 /** `nexgile …` in a terminal of the same person */
-function nexgile(profile: AppProfile, args: string[], more: Record<string, string> = {}): Promise<{ code: number | null; out: string; err: string }> {
-  const child = spawn('bun', ['run', join(REPO_ROOT, 'apps', 'terminal', 'src', 'main.ts'), ...args], {
-    cwd: profile.home,
-    env: { ...programEnv(profile), ...more },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  })
-  let out = ''
-  let err = ''
-  child.stdout.on('data', (part: Buffer) => { out += part.toString() })
-  child.stderr.on('data', (part: Buffer) => { err += part.toString() })
-  return new Promise((done) => { child.once('close', (code) => done({ code, out, err })) })
-}
+const nexgile = (profile: AppProfile, args: string[], more: Record<string, string> = {}) => runNexgile(profile, args, { ...storeEnv(), ...more })
 
 const engineOf = (profile: AppProfile): { kind: string; pid: number } | null => {
   try {
@@ -78,7 +63,7 @@ function isRunning(pid: number): boolean {
 
 /** `nexgile acp` as another editor starts it, with what is needed of the protocol here (apps/terminal/test/support/acp has a whole editor). */
 function editor(profile: AppProfile) {
-  const child = spawn('bun', ['run', join(REPO_ROOT, 'apps', 'terminal', 'src', 'main.ts'), 'acp'], { cwd: profile.home, env: programEnv(profile), stdio: ['pipe', 'pipe', 'inherit'] })
+  const child = spawn('bun', [...TERMINAL_PROGRAM, 'acp'], { cwd: profile.home, env: programEnv(profile, storeEnv()), stdio: ['pipe', 'pipe', 'inherit'] })
   const waiting = new Map<number, (message: { result?: unknown; error?: { message: string } }) => void>()
   let shown = ''
   createInterface({ input: child.stdout }).on('line', (line) => {
