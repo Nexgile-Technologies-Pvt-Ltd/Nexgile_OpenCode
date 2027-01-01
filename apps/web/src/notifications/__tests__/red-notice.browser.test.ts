@@ -1,5 +1,5 @@
 /**
- * A red notice (`index.css`): each button in it shows that the keyboard stands on it, in light and in dark. On the red, the colour that the line of
+ * A red notice (`notifications/notices.css`): each button in it shows that the keyboard stands on it, in light and in dark. On the red, the colour that the line of
  * the focus has on a page cannot be seen.
  *
  * Needs Chromium (`npx playwright install chromium`); without it the test is skipped with that reason.
@@ -35,7 +35,7 @@ const styles = [
   readFileSync(Bun.resolveSync('sonner/dist/styles.css', SRC), 'utf8'),
   (await compile(`@layer theme, base, components, utilities; ${shared('tokens.css')} ${shared('base.css')}`)).build([]),
   // the web app's own rules for a notice
-  ...(read('index.css').match(/^\[data-sonner-toast\][^{}]*\{[^}]*\}/gm) ?? []),
+  ...(read('notifications/notices.css').match(/^\[data-sonner-toast\][^{}]*\{[^}]*\}/gm) ?? []),
 ].join('\n')
 
 const notice = (theme: string) => `<!doctype html><html class="${theme}" data-theme="${theme}"><head><style>${styles}</style></head><body>
