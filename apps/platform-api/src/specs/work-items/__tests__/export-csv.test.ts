@@ -87,6 +87,12 @@ describe('workItemsCsv', () => {
     expect(parse(workItemsCsv(['key', 'title', 'due', 'updated'], [item(8, { dueDate: '2027-03-20' })], NAMES, undefined, { timeZone: 'America/Los_Angeles' }))).toEqual([['Key', 'Title', 'Due', 'Updated (America/Los_Angeles)'], ['NEX-8', 'Item 8', '2027-03-20', '2027-03-14 01:30:00']])
   })
 
+  test('a key, a phase and a label that a spreadsheet takes for a day or a number stay as they are written', () => {
+    const march = item(1, { key: 'MAR-1', phaseId: PHASE, labels: [{ id: 'l', name: '1.10', colour: '#6b7280' }] })
+    const rows = parse(workItemsCsv(['key', 'phase', 'labels'], [march, item(2)], { phases: new Map([[PHASE, '2.0']]), specs: new Map() }))
+    expect(rows.slice(1)).toEqual([["'MAR-1", "'2.0", "'1.10"], ['NEX-2', '', '']])
+  })
+
   test('each status, priority and type has its words', () => {
     const statuses = ['backlog', 'ready', 'blocked', 'in_progress', 'in_review', 'done', 'canceled'] as const
     expect(statuses.map((s) => exportValue('status', item(1, { status: s }), NAMES, englishWords))).toEqual(['Backlog', 'Ready', 'Blocked', 'In progress', 'In review', 'Done', 'Canceled'])

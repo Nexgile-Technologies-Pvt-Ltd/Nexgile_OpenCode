@@ -25,7 +25,7 @@ import {
   type WorkItemTableColumn,
   type WorkItemType,
 } from '@nexgile/platform-client'
-import { csvFile, type CsvSeparator, csvTimeHead, csvTimes } from '@nexgile/shared/audit/csv'
+import { csvFile, csvName, type CsvSeparator, csvTimeHead, csvTimes } from '@nexgile/shared/audit/csv'
 import { LOCALE_REGISTRY } from '@nexgile/shared/i18n'
 import { ApiError } from '../../http/errors.ts'
 import { pullRequestName } from '../repo-sync/host-pages.ts'
@@ -127,7 +127,7 @@ export function exportFields(columns: readonly WorkItemTableColumn[]): WorkItemQ
 export function exportValue(column: WorkItemTableColumn, item: WorkItemListItem, names: ExportNames, words: Words, timeZone?: string): string | null {
   switch (column) {
     case 'key':
-      return item.key
+      return item.key === undefined ? null : csvName(item.key)
     case 'title':
       return item.title ?? null
     case 'status':
@@ -141,9 +141,9 @@ export function exportValue(column: WorkItemTableColumn, item: WorkItemListItem,
       if (!item.assigneeId) return null
       return item.assigneeFormer ? words(FORMER_MEMBER) : item.assigneeName || words(UNNAMED_MEMBER)
     case 'phase':
-      return item.phaseId ? (names.phases.get(item.phaseId) ?? null) : null
+      return item.phaseId ? csvName(names.phases.get(item.phaseId) ?? '') || null : null
     case 'labels':
-      return (item.labels ?? []).length > 0 ? (item.labels ?? []).map((l) => l.name).join(', ') : null
+      return (item.labels ?? []).length > 0 ? csvName((item.labels ?? []).map((l) => l.name).join(', ')) : null
     case 'start':
       return item.startDate ?? null
     case 'due':

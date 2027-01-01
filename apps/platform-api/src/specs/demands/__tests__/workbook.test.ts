@@ -277,13 +277,13 @@ describe('the CSV of a list', () => {
     const csv = demandsCsv([demand({ state: 'met', answer: 'Ja, 是的 🎉\nsecond line', requirements: [linked({}), linked({ documentKind: 'feature', anchor: '#rules', text: 'Rules', title: 'Payments' })], ownerName: 'Eddie Editor', dueOn: '2027-01-31' })], files)
     expect(csv).toBe(
       '\uFEFFNumber,Demand,Kind,State,Answer,Reason,Requirements,Owner,Due,Section,File,Row\r\n' +
-        '1.1,The system must work,Must,Met,"Ja, 是的 🎉\nsecond line",,"Checkout 1.2\nPayments: Rules",Eddie Editor,2027-01-31,1 Orders > Lists,"Tender, part ""A"".xlsx",4\r\n',
+        '\'1.1,The system must work,Must,Met,"Ja, 是的 🎉\nsecond line",,"Checkout 1.2\nPayments: Rules",Eddie Editor,2027-01-31,1 Orders > Lists,"Tender, part ""A"".xlsx",4\r\n',
     )
   })
 
   test('the controls of a regulation have a title and the state that was worked out', () => {
     const csv = demandsCsv([demand({ title: 'Backups', state: 'open' }), demand({ number: '2', kind: 'information' })], files, { controlWords: (d) => (d.kind === 'information' ? null : 'Covered and proved') })
-    expect(csv.split('\r\n').map((row) => row.split(',').slice(0, 5).join('|'))).toEqual(['\uFEFFNumber|Title|Demand|Kind|State', '1.1|Backups|The system must work|Must|Covered and proved', '2||The system must work|For information|', ''])
+    expect(csv.split('\r\n').map((row) => row.split(',').slice(0, 5).join('|'))).toEqual(['\uFEFFNumber|Title|Demand|Kind|State', "'1.1|Backups|The system must work|Must|Covered and proved", '2||The system must work|For information|', ''])
   })
 
   test('no cell starts a formula, whatever the source or an answer begins with', () => {
@@ -294,7 +294,7 @@ describe('the CSV of a list', () => {
 
   test('a requirement that is only proposed, or gone, is no answer; a file nobody may open has no name', () => {
     const [, row] = demandsCsv([demand({ requirements: [linked({ status: 'proposed' }), linked({ isGone: true })] })], new Map()).split('\r\n')
-    expect(row).toBe('1.1,The system must work,Must,Open,,,,,,1 Orders > Lists,,4')
+    expect(row).toBe("'1.1,The system must work,Must,Open,,,,,,1 Orders > Lists,,4")
   })
 })
 

@@ -63,6 +63,21 @@ export const CSV_BEGIN = '\uFEFF'
 /** A whole table for a spreadsheet. */
 export const csvFile = (rows: readonly (readonly unknown[])[], separator?: CsvSeparator, options?: CsvOptions): string => CSV_BEGIN + csvLines(rows, separator, options)
 
+/** The names of the months in the languages of the app, short and whole. */
+const MONTH = [
+  'jan(?:v|uary|uar|vier|eiro)?|ene(?:ro)?|gen(?:naio)?', 'feb(?:ruary|ruar|rero|braio)?|f[eé]v(?:r|rier|ereiro)?', 'm[aä]r(?:ch|z|s|zo|ço)?|mrz', 'apr(?:il|ile)?|a[bv]r(?:il)?',
+  'ma[iy]|mayo|maio|mag(?:gio)?', 'june?|juni[ho]?|junio|juin|giu(?:gno)?', 'july?|juli[ho]?|julio|juil(?:let)?|lug(?:lio)?', 'aug(?:ust)?|ago(?:sto)?|ao[uû]t',
+  'sept?(?:ember|embre|tiembre)?|set(?:tembre|embro)?', 'o[ck]t(?:ober|obre|ubre)?|ott(?:obre)?|out(?:ubro)?', 'nov(?:ember|embre|iembre|embro)?', 'de[cz](?:ember|embro)?|dic(?:iembre|embre)?|d[eé]c(?:embre)?',
+].join('|')
+/** `5.10` is the number 5.1 to a spreadsheet, `007` the number 7, `3-4` and `1/2` are days, and so are `MAR-1` and `DEC-12`; of 16 digits it keeps 15. */
+const NAME_TAKEN = new RegExp(`^(?:\\d+\\.\\d+|0\\d+|\\d{16,}|\\d+e\\d+|\\d{1,4}[-/]\\d{1,4}(?:[-/]\\d{1,4})?|(?:${MONTH})[- ]?\\d{1,4})$`, 'i')
+
+/**
+ * A name in such a table that looks like a number or a day: a control `5.10`, a release `2.0`, a work item `MAR-1`. A spreadsheet changes it when
+ * it opens the file, and says nothing. With the `'` that a formula gets too it stays as somebody wrote it.
+ */
+export const csvName = (name: string): string => (NAME_TAKEN.test(name) ? `'${name}` : name)
+
 /** A number of such a table as the spreadsheet reads it, also one that came as text ("4.50"): where people write 4,5 Excel takes `4.5` for the 4th of May. */
 export const csvNumber = (value: number | string, separator: CsvSeparator = 'comma'): string => (separator === 'semicolon' ? String(value).replace('.', ',') : String(value))
 

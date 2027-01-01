@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { csvFile, csvLines, csvNumber, csvTimeHead, csvTimes } from '../csv.ts'
+import { csvFile, csvLines, csvName, csvNumber, csvTimeHead, csvTimes } from '../csv.ts'
 
 const text = (rows: unknown[][], separator?: 'comma' | 'semicolon' | 'semicolon_point') => csvFile(rows, separator)
 
@@ -37,6 +37,18 @@ describe('a table for a spreadsheet', () => {
     expect(text([cells], 'semicolon')).toBe("\uFEFF'5.1;'8.10;'1.2.0;'10.12.3;31.12.2026;1.2.3.4;v1.2.0;2026.1;A.5.1\r\n")
     // one point is in a number in Switzerland
     expect(text([cells], 'semicolon_point')).toBe("\uFEFF5.1;8.10;'1.2.0;'10.12.3;31.12.2026;1.2.3.4;v1.2.0;2026.1;A.5.1\r\n")
+  })
+
+  test('a name that a spreadsheet takes for a number or a day stays as somebody wrote it, in every region', () => {
+    const taken = ['5.1', '5.10', '2.0', '12.3', '2026.1', '007', '1234567890123456', '12e3', '3-4', '10-12', '1/2', '1/2/3', '2027-01-04', 'MAR-1', 'DEC-12', 'dez-3', 'SEPT-2027', 'MRZ1', 'Mai 7', 'AOÛT-4', 'ENE-9', 'OUT-31', 'March 2027']
+    for (const name of taken) {
+      expect(csvName(name)).toBe(`'${name}`)
+      for (const separator of ['comma', 'semicolon', 'semicolon_point'] as const) expect(text([[csvName(name)]], separator)).toBe(`\uFEFF'${name}\r\n`)
+    }
+    const names = ['', '7', '41', '0', 'A.5.1', '5.1.2', 'v1.2', 'NEX-12', 'MARKET-1', 'DECK-2', 'MAR-12345', 'MAR', 'MAR-1, MAR-2', 'Sprint 3', '1.1 Sign in', '2027-Q1', '3-4 days', 'e5', 'Größe 5.1']
+    for (const name of names) expect(csvName(name)).toBe(name)
+    // the same guard once, also where the name begins like a formula
+    expect(text([[csvName('-5'), csvName('=1+1')]])).toBe("\uFEFF'-5,'=1+1\r\n")
   })
 
   test('a number is written as the spreadsheet of that region reads it', () => {
