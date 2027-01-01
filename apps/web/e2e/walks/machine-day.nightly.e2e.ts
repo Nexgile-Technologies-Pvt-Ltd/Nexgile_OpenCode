@@ -11,7 +11,9 @@
 import { execFile, execFileSync } from 'node:child_process'
 import { promisify } from 'node:util'
 import type { Page } from '@playwright/test'
+import { PlatformApiError } from '../../../../packages/platform-client/src/errors.ts'
 import type { ThreadMachine } from '../../../../packages/platform-client/src/schemas/thread-machines.ts'
+import type { SideServiceChoice, SideServicesState } from '../../../../packages/protocol/src/side-services.ts'
 import { doesWhatIsWritten } from '../../../cloud-runner/src/__tests__/helpers/does-what-is-written.ts'
 import { autoModeVerdict } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { systemSql } from '../specs/support/chat-turns.ts'
@@ -45,7 +47,7 @@ tar -chf - --exclude=test --exclude=__pycache__ --exclude=site-packages -T names
 
 const SHOP: Record<string, string> = {
   '.gitignore': 'node_modules/\nwalk-*.txt\ntill.log\n',
-  'total.test.js': "if (require('ready') !== 'installed ahead') process.exit(1)\nconsole.log('1 passed')\n",
+  'total.test.cjs': "if (require('ready') !== 'installed ahead') process.exit(1)\nconsole.log('1 passed')\n",
   'till.py': TILL,
   'image.sh': IMAGE,
   'site/index.html': '<title>Shop</title><h1>Shop in a container</h1>\n',
@@ -55,7 +57,7 @@ const SHOP: Record<string, string> = {
 steps:
   - mkdir -p node_modules/ready && echo "module.exports = 'installed ahead'" > node_modules/ready/index.js
   - psql -c "alter table lamps add stock int not null default 5"
-check: node total.test.js
+check: node total.test.cjs
 `,
 }
 
@@ -69,8 +71,8 @@ const THREADS = [
   { name: 'prices', run: database('prices') },
   { name: 'orders', run: database('orders') },
   { name: 'mail', run: `bash image.sh > walk-image.txt 2>&1; ${timed('container', `docker run -d --name web -p 8080:8080 -v "$PWD/site:/site" -w /site shop:test -m http.server 8080 > walk-id.txt && for i in $(seq 150); do curl -sf --noproxy localhost http://localhost:8080 > walk-site.txt && break; sleep 0.2; done; grep -q "Shop in a container" walk-site.txt`)}` },
-  { name: 'till', run: timed('screen', '(python3 till.py & echo $! > walk-pid.txt; for i in $(seq 150); do grep -q "^at " till.log 2> /dev/null && break; sleep 0.2; done; grep -q "^at " till.log; is=$?; kill "$(cat walk-pid.txt)"; exit $is)') },
-  { name: 'cart', run: timed('tests', 'node total.test.js > walk-passed.txt') },
+  { name: 'till', run: timed('screen', '(python3 till.py & echo $! > walk-pid.txt; for i in $(seq 150); do grep -q "^at " till.log 2> /dev/null && break; sleep 0.2; done; grep -q "^at " till.log; is=$?; kill "$(cat walk-pid.txt)"; wait; exit $is)') },
+  { name: 'cart', run: timed('tests', 'node total.test.cjs > walk-passed.txt') },
 ]
 /** What they are asked, in one message. `before`: what each has to do first. */
 const asked = (before = '', threads = THREADS): string =>
@@ -88,9 +90,9 @@ async function written(containers: readonly string[], name: string, count: numbe
   return look()
 }
 
-/** Everything of the runners that Docker has: containers, disks, networks and images. */
+/** Everything of the runners that Docker has: containers, disks, networks and images. A connected machine keeps its own network, `nexgile-machine`, for as long as it is connected. */
 const inDocker = (): Left => {
-  const names = (...args: string[]) => docker(...args).split('\n').filter(name => name.startsWith('nexgile-') && !name.startsWith('nexgile-dev'))
+  const names = (...args: string[]) => docker(...args).split('\n').filter(name => /^nexgile-(?!dev|machine$)/.test(name))
   const snapshots = names('volume', 'ls', '--filter', 'label=nexgile.volume-copy=1', '--format', '{{.Name}}')
   return {
     machines: names('ps', '-a', '--format', '{{.Names}}'),
@@ -103,7 +105,7 @@ const inDocker = (): Left => {
 
 /** The rows of an organisation that still stand for a machine, a disk or a copy, and the work that waits for one. */
 async function rowsOf(org: TestOrg): Promise<string[]> {
-  const count = (name: string, where: string) => `select '${name} ' || id as row from ${name} where org_id = '${org.id}' and ${where}`
+  const count = (name: string, where: string) => `select '${name} ' || id as row from ${name} where org_id = '${org.id}' and (${where})`
   const said = await systemSql([[
     count('workspaces', "state <> 'deleted'"), `select 'workspaces with a disk ' || id from workspaces where org_id = '${org.id}' and volume_ref is not null`,
     count('runner_instances', 'stopped_at is null'), count('workspace_copies', "state not in ('gone', 'failed')"),
@@ -121,7 +123,9 @@ async function say(page: Page, text: string): Promise<void> {
 }
 
 const machinesOf = (org: TestOrg, workspaceId: string): Promise<ThreadMachine[]> => asOwner(org, async client => (await client.call('threadMachines.list', { params: { orgId: org.id, workspaceId } })).items)
+/** One that is deleted is found no more. */
 const stateOf = (org: TestOrg, workspaceId: string) => asOwner(org, async client => (await client.call('workspaces.get', { params: { orgId: org.id, workspaceId } })).workspace.state)
+  .catch((err: unknown) => { if (err instanceof PlatformApiError && err.code === 'not_found') return 'deleted' as const; throw err })
 const until = (org: TestOrg, workspaceId: string, state: string) => expect.poll(() => stateOf(org, workspaceId), { timeout: 120_000, intervals: [200], message: `the workspace is ${state}` }).toBe(state)
 
 /** Tries to reach each of the other machines from this one again and again, until `stop` or its own end. Answers what it reached. */
@@ -146,13 +150,17 @@ async function numbersOfThreads(walk: Walk, containers: readonly string[], rows:
   const asIs = (ms: number) => ms
   await walk.step({ what: 'Database in 2 of them', task: 'MCH-6', goalSeconds: 5 }, async () => {
     const ms = await took('walk-database.txt', 2)
-    // Each has one of its own, filled as the project says
-    expect((await written(containers, 'walk-rows.txt', 2)).map(said => said.split('\n').at(-1)).sort()).toEqual(rows)
+    // Each has one of its own, filled as the project says; the order of large and small letters is the server's
+    expect((await written(containers, 'walk-rows.txt', 2)).map(said => said.split('\n').at(-1)!.split(' ').sort().join(' ')).sort()).toEqual(rows)
     return ms
   }, asIs)
   await walk.step({ what: 'Containers in 1 of them', task: 'MCH-5', goalSeconds: 15 }, () => took('walk-container.txt', 1), asIs)
   await walk.step({ what: 'A desktop program on the screen of 1', task: 'MCH-7', goalSeconds: 15 }, () => took('walk-screen.txt', 1), asIs)
   await walk.step({ what: 'The tests of the project in 1', task: 'MCH-1', goalSeconds: 5 }, () => took('walk-tests.txt', 1), asIs)
+}
+
+interface Databases {
+  sideServices: { state(): Promise<SideServicesState>; set(kind: 'postgres', choice: SideServiceChoice): Promise<unknown> }
 }
 
 interface Story {
@@ -165,7 +173,11 @@ interface Story {
 const builtAhead = (org: TestOrg, repositoryId: string): Promise<string> => asOwner(org, async (client) => {
   const params = { orgId: org.id }
   const { environment } = await client.call('environments.create', { params, body: { repositoryId } })
-  await expect.poll(async () => (await client.call('environments.get', { params: { ...params, environmentId: environment.id } })).environment.used?.number ?? null, { timeout: 300_000, intervals: [500] }).not.toBeNull()
+  const of = { ...params, environmentId: environment.id }
+  // the number of the version that is good, or why the first one is not
+  const made = async () => (await client.call('environments.get', { params: of })).environment.used?.number ?? (await client.call('environments.builds.get', { params: { ...of, number: 1 } })).build.failure
+  await expect.poll(made, { timeout: 300_000, intervals: [500] }).not.toBeNull()
+  expect(await made()).toBe(1)
   return environment.id
 })
 
@@ -177,7 +189,7 @@ async function startedFrom(org: TestOrg, repository: Story['repository'], resour
   return workspace
 }
 const testsPass = (workspaceId: string, repository: Story['repository']) =>
-  expect.poll(async () => containerOf(workspaceId) && inside(containerOf(workspaceId), 'cd "$1" 2> /dev/null && node total.test.js', `/data/workspace/${repository.fullName}`).catch(() => ''), { timeout: 180_000, intervals: [200] }).toBe('1 passed')
+  expect.poll(async () => containerOf(workspaceId) && inside(containerOf(workspaceId), 'cd "$1" 2> /dev/null && node total.test.cjs', `/data/workspace/${repository.fullName}`).catch(() => ''), { timeout: 180_000, intervals: [200] }).toBe('1 passed')
 
 async function day(walk: Walk, page: Page, org: TestOrg, { repository, model, fakeGithub }: Story): Promise<void> {
   walk.begin()
@@ -251,10 +263,12 @@ async function dayWithTroubles(walk: Walk, page: Page, org: TestOrg, { repositor
 
   const workspace = await walk.step({ what: 'The image is away during a start, and the start goes on when it is back', task: 'MCH-3' }, async () => {
     const [image, taken] = [process.env.RUNNER_IMAGE || 'nexgile/cloud-runner:dev', 'nexgile/cloud-runner:walk']
-    await platformScript(['scripts/settings.ts', 'set', 'runner_image', JSON.stringify({ image: taken }), '--by', 'e2e'])
+    await platformScript(['scripts/settings.ts', 'set', 'runner_image', JSON.stringify({ image: taken, canaryPercent: 0 }), '--by', 'e2e'])
     try {
       const made = await asOwner(org, async client => (await client.call('workspaces.create', { params, body: { name: NAME, repositoryIds: [repository.id], resourceClass: 'small' } })).workspace)
-      await expect.poll(async () => (await asOwner(org, client => client.call('workspaces.get', { params: { ...params, workspaceId: made.id } }))).workspace.stateReason, { timeout: 120_000, intervals: [200] }).toMatch(/provider/)
+      // While it is tried again and again, the workspace only says that it starts: what went wrong is counted in its row
+      await expect.poll(async () => JSON.parse(await systemSql([`select provider_errors from workspaces where id = '${made.id}'`]))[0][0].provider_errors, { timeout: 60_000, intervals: [500] }).toBeGreaterThan(0)
+      expect(await stateOf(org, made.id)).toMatch(/provisioning|starting/)
       docker('tag', image, taken)
       if ((await stateOf(org, made.id)) === 'failed') await asOwner(org, client => client.call('workspaces.start', { params: { ...params, workspaceId: made.id } }))
       await testsPass(made.id, repository)
@@ -311,7 +325,13 @@ async function dayOnAConnectedMachine(walk: Walk, page: Page, org: TestOrg, { re
   const address = await opened(page, org, workspace.id, model)
   walk.leaveOut({ what: `${THREADS.length} threads, ${THREADS.length} machines`, task: 'MCH-1' }, 'On a connected machine the threads work in the one workspace.')
   await startThreadsWithoutAsking(page, address.route, { threadsAtOnce: THREADS.length })
-  // What the environment does in our cloud each thread does itself here
+  // What the description of the environment does in our cloud, somebody does here: the database once for the workspace, and the steps in each thread
+  await walk.step({ what: 'A database is turned on for the workspace, filled', task: 'MCH-6', goalSeconds: 60 }, async () => {
+    const filled = () => page.evaluate(async () => (await (window as unknown as { electronAPI: Databases }).electronAPI.sideServices.state()).services.find(({ kind }) => kind === 'postgres')?.filled ?? null)
+    await page.evaluate(() => (window as unknown as { electronAPI: Databases }).electronAPI.sideServices.set('postgres', { isOn: true, version: '17', port: 5432, fill: 'db/seed.sql', variables: [] }))
+    await expect.poll(filled, { timeout: 60_000, intervals: [200] }).toMatchObject({ path: 'db/seed.sql' })
+    expect((await filled())!.error).toBeUndefined()
+  })
   await say(page, asked(`mkdir -p node_modules/ready && echo "module.exports = 'installed ahead'" > node_modules/ready/index.js; psql -qc "alter table lamps add if not exists stock int not null default 5"; `))
   const containers = [containerOf(workspace.id)]
   await numbersOfThreads(walk, containers, ['Moon5 Sun5 orders5', 'Moon5 Sun5 prices5'])
@@ -369,7 +389,8 @@ async function thrownAway(walk: Walk, org: TestOrg, before: Left, doing: () => P
     // The disk of a workspace stays for some days, in case somebody wants it back: those days are over
     await systemSql([`update jobs set run_at = now() where org_id = '${org.id}' and kind = 'runner.volume_delete' and status = 'queued'`])
     const left = async (): Promise<Left> => {
-      await systemSql(["update jobs set run_at = now() where kind = 'environments.clean' and status = 'queued'"])
+      // The platform cleans up every five minutes, and now at once
+      await systemSql(["insert into jobs (id, kind, payload) select gen_random_uuid(), 'environments.clean', '{}' where not exists (select from jobs where kind = 'environments.clean' and status in ('queued', 'running'))"])
       const now = Object.entries(inDocker()).map(([what, names]) => [what, names.filter(name => !before[what]!.includes(name))])
       return { ...Object.fromEntries(now), rows: await rowsOf(org) }
     }
