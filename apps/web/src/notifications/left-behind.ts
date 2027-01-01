@@ -2,7 +2,7 @@
  * Something that a person pressed and did not wait for: they are on another page when the answer says no, and what would say it there is gone. So the corner says it, until
  * they close it, with the way back. What was done needs no word.
  */
-import { addressNow, navigateShell } from '../shell/router'
+import { addressNow, navigateShell, visitNow } from '../shell/router'
 import { withRequestToasts } from './request-toasts'
 
 const told = new WeakSet<object>()
@@ -12,7 +12,8 @@ export function isTold(error: unknown): void {
   if (typeof error === 'object' && error !== null) told.add(error)
 }
 
-/** Where something was pressed. `isMissed`, later and with the error: nobody would hear of it, because the person is on another page and nothing has said it yet. */
+/** Where something was pressed. `isMissed`, later and with the error: nobody would hear of it, because the person has left the page and nothing has said it yet.
+ * Whoever came back has the page anew, without what they pressed. */
 export interface Pressed {
   to: string
   /** The heading of that page. */
@@ -24,11 +25,11 @@ export interface Pressed {
 export function pressedHere(): Pressed {
   // a test of the code alone has no page
   if (typeof document === 'undefined') return { to: '', page: '', isMissed: () => false }
-  const path = window.location.pathname
+  const visit = visitNow()
   return {
     to: addressNow(),
     page: document.querySelector('main h1')?.textContent ?? '',
-    isMissed: (error) => window.location.pathname !== path && !(typeof error === 'object' && error !== null && told.has(error)),
+    isMissed: (error) => visitNow() !== visit && !(typeof error === 'object' && error !== null && told.has(error)),
   }
 }
 

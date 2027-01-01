@@ -3,7 +3,8 @@
  * anything else is the not-found page, and a change of the query alone is not a change of route.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { canonicalChatUrl, currentPath, guardLeaving, keepPlaces, leaving, matchPattern, matchShellRoute, navigateShell, normalisePath, onLeavingPage, onLinkWithin, sharesWorkspaceDocument, trackWorkspaceEntry, wayFromHere, whenWorkspaceActive, workspaceReturnUrl, workspaceVisibility } from '../router'
+import { isTold, pressedHere } from '../../notifications/left-behind'
+import { canonicalChatUrl, currentPath, guardLeaving, keepPlaces, leaving, matchPattern, matchShellRoute, navigateShell, normalisePath, onLeavingPage, onLinkWithin, sharesWorkspaceDocument, trackWorkspaceEntry, wayFromHere, whenWorkspaceActive, workspaceReturnUrl, workspaceVisibility, visitNow } from '../router'
 import { SHELL_ROUTES, type ShellRouteDefinition } from '../routes'
 
 test('old Cowork bookmarks resolve to the same chat without an intermediate page', () => {
@@ -301,10 +302,53 @@ describe('navigateShell', () => {
     go('/o/acme/studio/access', { replace: true })
     go('/o/acme/studio/access', { isGone: true })
     expect(fake.entries).toEqual(['/', '/o/acme/studio/groups/7', '/o/acme/studio/groups/7?find=mia', '/o/acme/specs'])
-    // who is back where they pressed is led on
+    // who is back where they pressed has begun anew there: what was made does not take it away …
     fake.history.back()
     go('/o/acme/studio/access')
+    expect(currentPath()).toBe('/o/acme/studio/groups/7')
+    // … but what is deleted still leads to its list
+    go('/o/acme/studio/access', { isGone: true })
     expect(currentPath()).toBe('/o/acme/studio/access')
+  })
+
+  test('back at what was deleted meanwhile, the list above it is shown, and it counts as a visit only to come to another page', () => {
+    navigateShell('/o/acme/specs/SHOP/tests/cases/1')
+    const [go, visit] = [wayFromHere(), visitNow()]
+    navigateShell('/o/acme/specs/SHOP/tests/cases/1?tab=runs')
+    expect(visitNow()).toBe(visit)
+    navigateShell('/o/acme/specs/SHOP/feedback')
+    expect(visitNow()).toBe(visit + 1)
+    navigateShell('/o/acme/specs/SHOP/tests/cases/1')
+    go('/o/acme/specs/SHOP/items/SHOP-1')
+    expect(currentPath()).toBe('/o/acme/specs/SHOP/tests/cases/1')
+    go('/o/acme/specs/SHOP/tests?view=list')
+    expect(currentPath()).toBe('/o/acme/specs/SHOP/tests')
+  })
+
+  test('a refusal is missed by whoever left the page, also when they are back on it', () => {
+    const here = globalThis as { document?: unknown }
+    const document = here.document
+    here.document = { querySelector: () => ({ textContent: 'Work' }) }
+    try {
+      navigateShell('/o/acme/specs/SHOP/items?view=list')
+      const pressed = pressedHere()
+      expect([pressed.to, pressed.page]).toEqual(['/o/acme/specs/SHOP/items?view=list', 'Work'])
+      const [refused, said] = [new Error('No.'), new Error('No.')]
+      // the form is still there and says it
+      navigateShell('/o/acme/specs/SHOP/items?view=board')
+      expect(pressed.isMissed(refused)).toBe(false)
+      navigateShell('/o/acme/specs/SHOP/feedback')
+      expect(pressed.isMissed(refused)).toBe(true)
+      // the page is drawn anew, without the form
+      fake.history.back()
+      navigateShell('/o/acme/specs/SHOP/items')
+      expect(pressed.isMissed(refused)).toBe(true)
+      isTold(said)
+      expect(pressed.isMissed(said)).toBe(false)
+    } finally {
+      if (document === undefined) delete here.document
+      else here.document = document
+    }
   })
 
   test('moving to the address already shown adds no entry, so Back leaves the page after a double click', () => {

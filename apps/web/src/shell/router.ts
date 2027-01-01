@@ -153,16 +153,23 @@ export function navigateShell(path: string, opts: MoveOptions = {}): void {
   else leaving(go, { to: path, byLink: opts.byLink === true })
 }
 
+/** Grows with each page that the person comes to. With the same number they have not left the page; another query is the same page. */
+let visits = 0
+export const visitNow = (): number => visits
+
 /**
  * For what leads on when an answer comes, such as to what was made or back to the list after a deletion. Called at the press, it gives a `navigateShell` that
- * works only on the page of the press: whoever has gone on to another page by then stays there. Another query is the same page.
+ * works only on the page of the press: whoever has gone on to another page by then stays there. Another query is the same page. Whoever left and came back has
+ * begun anew there, perhaps with the next one, and is led on only from what is gone.
  */
 export function wayFromHere(): typeof navigateShell {
-  const from = currentPath()
+  const [from, visit] = [currentPath(), visits]
   return (path, opts) => {
-    if (currentPath() === from) navigateShell(path, opts)
+    if (currentPath() === from && (visits === visit || isFromGone(from, path, opts))) navigateShell(path, opts)
   }
 }
+/** What was deleted leads to its list, which says so itself or stands above it in the address. */
+const isFromGone = (from: string, path: string, opts?: MoveOptions): boolean => Boolean(opts?.isGone) || from.startsWith(`${normalisePath(path)}/`)
 
 // One workspace host per document. The first page and the two sibling products can share its
 // shell, but switching accounts, organisations or workspace hosts cannot.
@@ -252,6 +259,7 @@ function goBackTo(path: string): void {
   drawn = null
   window.history.replaceState(window.history.state, '', path)
   const late = setTimeout(() => {
+    visits += 1
     drawn = currentPath()
     window.dispatchEvent(new Event(PATH_CHANGE))
   }, BACK_WITHIN_MS)
@@ -280,6 +288,7 @@ function move(path: string, opts: MoveOptions): void {
     window.history.pushState({ ...opts.state, cameFrom: `${pathname}${search}` }, '', path)
     places?.arrive(false)
   }
+  if (next !== here) visits += 1
   drawn = next
   window.dispatchEvent(new Event(PATH_CHANGE))
   if (opts.byLink && next === here) for (const tell of [...onLinks]) tell()
@@ -357,6 +366,7 @@ if (typeof window !== 'undefined') {
       return
     }
     if (drawn !== null && drawn !== currentPath()) tellLeaving(drawn)
+    if (drawn !== currentPath()) visits += 1
     drawn = currentPath()
     workspaceVisibility.rememberLocation()
     places?.arrive(true)
@@ -434,9 +444,10 @@ export function useShellPath(): string {
  */
 export function useWayFromHere(): typeof navigateShell {
   const from = useShellPath()
+  const visit = useSyncExternalStore(subscribe, () => visitNow(), () => 0)
   return useCallback((path: string, opts?: MoveOptions) => {
-    if (currentPath() === from) navigateShell(path, opts)
-  }, [from])
+    if (currentPath() === from && (visits === visit || isFromGone(from, path, opts))) navigateShell(path, opts)
+  }, [from, visit])
 }
 
 const currentSearch = () => window.location.search
