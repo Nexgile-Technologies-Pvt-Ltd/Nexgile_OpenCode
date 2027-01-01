@@ -307,7 +307,7 @@ export type VersionKept = { kind: 'kept'; file: FileRow; isNew: boolean } | { ki
 
 /** The last version of a name in a case. */
 export async function lastWritten(tx: AreaTx, { caseId, name }: { caseId: string; name: string }): Promise<FileRow | null> {
-  const row = one(await sqlOf(tx)<Row>`select ${columnsOf(tx)} from files where area_id = ${tx.area} and case_id = ${caseId} and name = ${name} and version is not null order by version desc limit 1`)
+  const row = one(await sqlOf(tx)<Row>`select ${columnsOf(tx)} from files where area_id = ${tx.area} and case_id = ${caseId} and name = ${name} and version is not null and state <> 'gone' order by version desc limit 1`)
   return row ? fromRow(row) : null
 }
 
@@ -356,7 +356,7 @@ export async function keepPages(tx: AreaTx, { id, pages }: { id: string; pages: 
 
 /** All versions of a name in a case, the oldest first. */
 export async function listWritten(tx: AreaTx, { caseId, name }: { caseId: string; name: string }): Promise<FileRow[]> {
-  return all(await sqlOf(tx)<Row>`select ${columnsOf(tx)} from files where area_id = ${tx.area} and case_id = ${caseId} and name = ${name} and version is not null order by version`).map(fromRow)
+  return all(await sqlOf(tx)<Row>`select ${columnsOf(tx)} from files where area_id = ${tx.area} and case_id = ${caseId} and name = ${name} and version is not null and state <> 'gone' order by version`).map(fromRow)
 }
 
 /** The PDFs that were made of this file, the newest first. */

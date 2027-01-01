@@ -32,6 +32,7 @@ import {
   addSheetVersion,
   addSummary,
   addTurn,
+  addWrittenFile,
   answerTurn,
   askWorkers,
   changeKept,
@@ -171,6 +172,21 @@ async function talk(scope: RunScope, number: number, said: string, answered: str
       body: await texts.closeSummary(scope, key, { points: [{ text: `In short: ${said}`, turns: [number], at: at.toISOString() }], kept: [{ turn: number, by: 'person', words: `${said} INV-1`, values: ['INV-1'], at: at.toISOString() }], acts: [] }),
     })
   })
+}
+
+/** A letter and a list for Ada, and the letter once more: what a step that writes files keeps (FIL-4). */
+async function wroteFiles({ areaId, runId, caseId }: RunScope): Promise<void> {
+  const { store } = w.t
+  for (const [number, name] of [`Letter to ${ADA}.docx`, `Orders of ${ADA}.xlsx`, `Letter to ${ADA}.docx`].entries()) {
+    const [id, bytes] = [`file-${crypto.randomUUID()}`, new TextEncoder().encode(`${ADA} ${number}`)]
+    const part = { name: `written-${id}`, size: bytes.length }
+    await store.objects.put(`${areaId}/files/${id}/${part.name}`, bytes)
+    const kept = await store.inArea(areaId, (tx) => addWrittenFile(tx, {
+      id, name, type: 'application/octet-stream', size: bytes.length, hasPassword: false, lookedBy: null, givenBy: { kind: 'workflow', id: 'refund' }, addedAt: w.clock.now(), digest: sha256(bytes), parts: [part],
+      dataKey: { ciphertext: new Uint8Array(60), keyId: 'test' }, runId, caseId, step: `write-${number}`, requestKey: `write-${number}`, template: null, madeFrom: null, holds: null, told: null,
+    }, { files: 9, bytes: 10_000 }))
+    expect(kept).toMatchObject({ kind: 'kept', isNew: true, file: { version: number === 2 ? 2 : 1 } })
+  }
 }
 
 /** What a judge wrote about a call in a run, and in a round. */
@@ -799,6 +815,16 @@ describe('the personal data of a case', () => {
     }
   })
 
+  test('goes with the files that the program has written itself: several names, each in several versions', async () => {
+    const scope = await fullRun()
+    await wroteFiles(scope)
+    expect(await deletePersonalData(options, 'finance', scope.caseId, by)).toEqual([scope.runId])
+    // a second time there is nothing left to do, and nothing in the way
+    expect(await deletePersonalData(options, 'finance', scope.caseId, by)).toEqual([scope.runId])
+    expect(await w.sql`select 1 from files where case_id = ${scope.caseId} and version is not null`).toHaveLength(0)
+    expect((await readdir(join(w.t.folder, 'finance'), { recursive: true })).filter((name) => /written-/.test(name))).toEqual([])
+  })
+
   test('stays while a run of the case or one of its actions is open', async () => {
     const scope = await w.newRun()
     await w.record.append(finished(scope, 'read', ADA))
@@ -1018,6 +1044,16 @@ describe('the time that records stay', () => {
     const rows = (await w.sql`select key from action_attempts where run_id = ${old.runId}`) as Array<{ key: string }>
     expect(rows.map(({ key }) => key)).toEqual(rows.map(() => expect.stringMatching(/^forgotten:test:[0-9a-f]{64}$/)))
     expect((await ledger.claim({ ...claim, scope: await w.newRun() })).kind).not.toBe('claimed')
+  })
+
+  test('the records of a case go whose files the program has written itself: several names, each in several versions', async () => {
+    await setDays(30)
+    const [old, beside] = [await fullRun(), await fullRun()]
+    await wroteFiles(old)
+    w.clock.at = Date.now()
+    // one case that does not go would hold back every other one of its area
+    expect((await keep()).deletedRuns).toBe(2)
+    for (const scope of [old, beside]) expect((await rowsOf(scope)).run_events).toEqual([])
   })
 
   test('a case stays as long as another run of it does', async () => {
