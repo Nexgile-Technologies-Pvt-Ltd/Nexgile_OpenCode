@@ -47,6 +47,7 @@ export const ruleMeasureRoutes = [
     summary: 'Lets the model of the area judge the next test texts of one rule, for some seconds, and says how far it is. Ask again until `measure.of` is `texts`. It costs what the calls of the model cost.',
     body: z.strictObject({ rule: z.string().min(1).max(400), package: Id.optional(), /** From the start. */ again: z.boolean().optional() }),
     answer: Answer,
+    errors: ['conflict'],
     async handle({ runtime, area, body }) {
       const judged = await rulesHere(runtime, area, body.package)
       const now = judged && (await runtime.ruleMeasures.go(area, judged, body.rule, { again: body.again }))

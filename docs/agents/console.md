@@ -746,4 +746,6 @@ Run it when you change `src/ui/Voice.tsx`, `src/state/voice.ts`, `ReasonDialog`,
 
 The routes and their types are in `src/api/routes.ts`, which `bun run openapi` in `apps/agent-runtime` writes together with the [description of the API](runtime-openapi.json).
 
+The description also says every error that a route answers with, because customers write their programs after it. A new error stands in `errors` of its route. An answer that the description does not have leaves the line `answer_not_described` in the log, with the route and the status.
+
 The document allows no script and no style that is written into it (`style={…}` works, `dangerouslySetInnerHTML` does not), and nothing from another host. `src/__tests__/borders.test.ts` holds this.

@@ -13,6 +13,7 @@ import { authorize, type Caller, hiddenFrom, noSuchArea, notedCaller, onCaller }
 import { hearsBreaks } from './downloads.ts'
 import { errorPage, isOpenedByPerson } from './error-page.ts'
 import { HTTP_ERRORS, HttpError, httpError } from './errors.ts'
+import { isDescribed } from './openapi.ts'
 import { featuresOf, type Route, type RouteTable } from './routes.ts'
 
 /** Says who calls. Throws `not_signed_in` for an access key that does not hold; a session that is over is `nobody`. */
@@ -153,6 +154,8 @@ async function countRefusal({ store, clock, settings, log }: Runtime, caller: Ca
 }
 /** The page looks at the last quarter, beside the four weeks before it. */
 const KEPT_REFUSALS_DAYS = 400
+/** What the log says of an answer that the description of the API does not have. */
+export const NOT_DESCRIBED = 'answer_not_described'
 const NO_PIECES: AsyncIterable<Uint8Array> = { [Symbol.asyncIterator]: async function* () {} }
 
 async function answerRoute(route: Route, request: Request, runtime: Runtime, requestId: string, caller: Caller, rawParams: Record<string, string>, url: URL): Promise<Response> {
@@ -234,6 +237,8 @@ export function requestHandler(runtime: Runtime, table: RouteTable, identify: Id
       if (asked?.errorsAs === 'json-rpc') response = rpcErrorResponse(error, requestId)
       else response = isOpenedByPerson(request) ? errorPage(error, { request, requestId, base, wanted }) : errorResponse(error, requestId)
     }
+    // a defect of ours: the route lacks an error in `errors`. In the tests it is a mistake
+    if (asked !== null && !isDescribed(asked, response.status)) runtime.log.warn(NOT_DESCRIBED, { request: requestId, route: routeId, status: response.status })
     // a health check comes every few seconds, and says itself when it is bad
     if (!routeId.startsWith('health.')) {
       const who = notedCaller(request) ?? caller

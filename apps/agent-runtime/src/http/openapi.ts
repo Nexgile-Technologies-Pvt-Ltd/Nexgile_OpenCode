@@ -76,6 +76,20 @@ function errorsOf(route: Route): HttpErrorCode[] {
   return [...codes, ...(route.errors ?? []), 'internal', 'unavailable']
 }
 
+/** Every status that a route can answer with, as the description of the API says it. */
+function statusesOf(route: Route): ReadonlySet<number> {
+  const { answer } = route
+  const done = answer === null ? [204] : !('own' in answer) ? [route.status ?? 200] : [...(answer.json ? Object.keys(answer.json) : [answer.status ?? 200]), ...Object.keys(answer.or ?? {})]
+  return new Set([...done.map(Number), ...errorsOf(route).map((code) => HTTP_ERRORS[code])])
+}
+const described = new WeakMap<Route, ReadonlySet<number>>()
+/** Whether the description says that a route can answer so. People write programs after it, and a library that is made from it knows no other status. */
+export function isDescribed(route: Route, status: number): boolean {
+  let of = described.get(route)
+  if (!of) described.set(route, (of = statusesOf(route)))
+  return of.has(status)
+}
+
 /** The example of a route is its first answer. Another status with another answer, such as "it is being made", has none. */
 export const answersWithExample = (json: Readonly<Record<string, z.ZodType>>): Array<[status: string, schema: z.ZodType]> => {
   const all = Object.entries(json)
