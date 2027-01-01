@@ -331,14 +331,14 @@ export async function noteChange(tx: OrgTx, trackerId: string, now: Date): Promi
 const HEAR_LOST_MS = 10 * 60_000
 
 /** One at a time from here on: what is read of the row next is what the one before wrote. */
-const lockHearing = (tx: OrgTx, trackerId: string) => tx.named('trackers.hints.lock')`select 1 from tracker_sync where org_id = ${tx.orgId} and tracker_id = ${trackerId} for update`
+export const lockHearing = (tx: OrgTx, trackerId: string) => tx.named('trackers.hints.lock')`select 1 from tracker_sync where org_id = ${tx.orgId} and tracker_id = ${trackerId} for update`
 
 /** This ticket is to be read; true when a job has to be queued that does it. */
 export async function wantRead(tx: OrgTx, trackerId: string, externalId: string, now: Date): Promise<boolean> {
+  await lockHearing(tx, trackerId)
   await tx.named('trackers.hints.add')`
     insert into tracker_hints (org_id, tracker_id, external_id, heard_at) values (${tx.orgId}, ${trackerId}, ${externalId}, ${now})
     on conflict (org_id, tracker_id, external_id) do update set heard_at = greatest(tracker_hints.heard_at, excluded.heard_at)`
-  await lockHearing(tx, trackerId)
   const [row] = await tx.named('trackers.hints.when')<{ hearAt: Date | null }>`select hear_at as "hearAt" from tracker_sync where org_id = ${tx.orgId} and tracker_id = ${trackerId}`
   if (!row || (row.hearAt && row.hearAt.getTime() > now.getTime() - HEAR_LOST_MS)) return false
   await hearNext(tx, trackerId, now)

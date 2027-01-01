@@ -4,7 +4,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { TEST_IMPORT_LIMITS, TestImportMapping, type TestCaseOrigin, type TestImportField, type TestImportTools, type TestStepView } from '@nexgile/platform-client'
-import { textArray, uuidArray } from '../store.ts'
+import { lockCases, textArray, uuidArray } from '../store.ts'
 
 /** Rows one statement writes, and the text it carries: a case can hold 400,000 characters. */
 const CHUNK_ROWS = 250
@@ -29,8 +29,14 @@ export interface KnownCase {
   deleted: boolean
 }
 
-/** The cases that came from the tool under one of these keys, deleted ones too. */
-export async function knownCases(tx: OrgTx, projectId: string, tool: string, keys: readonly string[]): Promise<Map<string, KnownCase>> {
+/** The cases that came from the tool under one of these keys, deleted ones too. `lock`: nobody changes them until the transaction ends. */
+export async function knownCases(tx: OrgTx, projectId: string, tool: string, keys: readonly string[], opts: { lock?: boolean } = {}): Promise<Map<string, KnownCase>> {
+  // locked first and read then: what somebody saves at this moment is theirs, and the import has to see it
+  if (opts.lock) {
+    const rows = await tx.named('tests.import_known_ids')<{ id: string }>`
+      select case_id as id from test_case_origins where org_id = ${tx.orgId} and project_id = ${projectId} and tool = ${tool} and external_key = any(${textArray(keys)}::text[])`
+    await lockCases(tx, rows.map((r) => r.id))
+  }
   const rows = await tx.named('tests.import_known')<KnownCase>`
     select o.case_id as "caseId", c.number, o.external_key as "externalKey", o.tool_name as "toolName", o.folder, o.url, o.refs, o.imported,
       c.title, c.description, c.preconditions, c.steps, c.deleted_at is not null as deleted

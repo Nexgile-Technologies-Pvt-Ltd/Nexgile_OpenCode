@@ -5,6 +5,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { TestCase, WorkItemDetail } from '@nexgile/platform-client'
+import { answeredOrWaiting } from '../../../test/helpers/at-once.ts'
 import { guestInvitationRows, guestRows } from '../../../test/helpers/guests.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { putMember } from '../../specs/store.ts'
@@ -203,6 +204,21 @@ describe('one answer, one bug', () => {
     expect([await count(s, 'work_items'), await count(s, 'test_cases')]).toEqual([1, 1])
     expect(failure(await work(s))).toEqual([409, 'conflict', 'nothing_to_do'])
     expect(await steps(s)).toEqual(['found', 'decided'])
+  })
+
+  test('decided while somebody imports tests into the project, or makes an item of a bug in it: neither waits for the other (#2487)', async () => {
+    const s = await withBasket()
+    let decided: ReturnType<typeof decide>
+    await w.t.admin.begin(async (tx) => {
+      await tx`set local lock_timeout = '500ms'`
+      // the tests of the project, and then the number of an item
+      await tx`select pg_advisory_xact_lock(hashtextextended(${`test_cases:${s.projectId}`}, 0))`
+      decided = decide(s, P.owner, { answer: 'code_wrong' })
+      expect(await answeredOrWaiting(w, decided)).toBe('waiting')
+      await tx`select 1 from spec_projects where id = ${s.projectId} for no key update`
+    })
+    expect(failure(await decided!)).toEqual([200])
+    expect((await one(s)).test).not.toBeNull()
   })
 
   test('taken back at once: the bug is canceled and its draft is gone; decided the same again, the same bug is back', async () => {

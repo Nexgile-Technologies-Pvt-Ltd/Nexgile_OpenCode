@@ -317,25 +317,25 @@ const GIVE_WAY_TIMES = 5
 /**
  * What became of an upload is noted on the object first, and then by its class on what the file belongs to. Whoever deletes that at this moment
  * holds it already and takes the object next, so each would wait for the other until PostgreSQL ends one of them after a second: the person's
- * request as easily as this job. So the job waits less than that, lets go of the object, and begins again.
+ * request as easily as this job. So the job waits less than that, lets go of the object, and begins again. `attemptOnce` is one
+ * whole transaction, which calls `waitBriefly` first.
  */
-async function givingWay<T>(db: Db, orgId: string, run: (tx: OrgTx) => Promise<T>, options: { name: string }): Promise<T> {
+export async function givingWay<T>(attemptOnce: () => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
-      return await db.withOrg(
-        orgId,
-        async (tx) => {
-          await tx.sql`select set_config('lock_timeout', ${String(GIVE_WAY_MS)}, true)`
-          return run(tx)
-        },
-        options,
-      )
+      return await attemptOnce()
     } catch (error) {
       if (sqlState(error) !== '55P03' || attempt === GIVE_WAY_TIMES) throw error
       await new Promise((resolve) => setTimeout(resolve, 100 * attempt))
     }
   }
 }
+
+export const waitBriefly = async (tx: OrgTx | Tx): Promise<void> => {
+  await tx.sql`select set_config('lock_timeout', ${String(GIVE_WAY_MS)}, true)`
+}
+const ofOrgGivingWay = <T>(db: Db, orgId: string, run: (tx: OrgTx) => Promise<T>, options: { name: string }): Promise<T> =>
+  givingWay(() => db.withOrg(orgId, async (tx) => waitBriefly(tx).then(() => run(tx)), options))
 
 export function createObjectsService(options: ObjectsServiceOptions): ObjectsService {
   const { db, store, queue } = options
@@ -682,7 +682,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
 
       const spec = specOf(object.class)
       if (reason === null) {
-        const ready = await givingWay(
+        const ready = await ofOrgGivingWay(
           db,
           orgId,
           async (tx) => {
@@ -710,7 +710,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
         return { state: ready ? 'ready' : ((await db.withOrg(orgId, (tx) => selectObject(tx, { id: objectId, orgId })))?.state ?? null) }
       }
 
-      const rejected = await givingWay(
+      const rejected = await ofOrgGivingWay(
         db,
         orgId,
         async (tx) => {

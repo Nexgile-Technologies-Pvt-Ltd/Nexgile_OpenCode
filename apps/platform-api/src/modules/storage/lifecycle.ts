@@ -8,6 +8,7 @@
  *   and `rejected` row loses its stored object with every version (and the replica's, for the `objects` bucket) and
  *   is removed. A delete that fails leaves its row for the next run, so a crash part-way is repaired by the next
  *   sweep. Expiry is retention, not a person's action: it is logged (`storage_sweep`), not audited per object.
+ *   Whoever deletes what an object belongs to at the same moment goes first (`givingWay`).
  * - `recountUsage` (daily `storage.usage`): recomputes each organisation's counted bytes from `objects`, corrects
  *   `storage_usage` under the organisation's lock and logs `storage_usage_drift` for a difference, sets the
  *   `storage_objects` and `storage_bytes` gauges, and calls every registered `StorageUsageSink` (PLT-11's meter).
@@ -18,7 +19,7 @@ import type { Logger } from '../../observability/logger.ts'
 import type { ObjectClassRegistry, ObjectState } from './classes.ts'
 import type { StorageMetrics } from './metrics.ts'
 import type { BucketName, ObjectStore } from './object-store.ts'
-import { objectFromRow } from './objects-service.ts'
+import { givingWay, objectFromRow, waitBriefly } from './objects-service.ts'
 import { COUNTED_STATES, countingClasses } from './quota.ts'
 
 export const SWEEP_JOB = 'storage.sweep'
@@ -93,9 +94,10 @@ export async function sweepStorage(deps: LifecycleDeps, opts: { now: Date; batch
 
   // 1. Verifications that never finished.
   for (;;) {
-    const timedOut = await deps.db.system(
+    const timedOut = await givingWay(() => deps.db.system(
       'storage.sweep',
       async (tx) => {
+        await waitBriefly(tx)
         const rows = await tx.sql`
           with due as (
             select id from objects where state = 'verifying' and coalesce(verifying_since, created_at) < ${before}
@@ -124,16 +126,17 @@ export async function sweepStorage(deps: LifecycleDeps, opts: { now: Date; batch
         return rows.length
       },
       { name: 'storage.sweep.verify_timeout' },
-    )
+    ))
     result.verifyTimedOut += timedOut
     if (timedOut < batch || Date.now() > deadline) break
   }
 
   // 2. Uploads never completed, and objects past their expiry: deleting, their bytes freed.
   for (;;) {
-    const expired = await deps.db.system(
+    const expired = await givingWay(() => deps.db.system(
       'storage.sweep',
       async (tx) => {
+        await waitBriefly(tx)
         const rows = await tx.sql`
           with due as (
             select id, state from objects where state in ('pending', 'ready') and expires_at <= ${opts.now}
@@ -150,7 +153,7 @@ export async function sweepStorage(deps: LifecycleDeps, opts: { now: Date; batch
         return rows.length
       },
       { name: 'storage.sweep.expire' },
-    )
+    ))
     result.expired += expired
     if (expired < batch || Date.now() > deadline) break
   }

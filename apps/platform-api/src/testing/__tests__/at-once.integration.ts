@@ -7,10 +7,13 @@
  */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { EMPTY_THEME_CASE } from '@nexgile/platform-client'
+import { authHeaders } from '../../../test/helpers/sign-in.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person } from '../../../test/helpers/two-orgs.ts'
 import { mergeThemes } from '../../feedback/agent-changes.ts'
 import { ApiError } from '../../http/errors.ts'
+import { bytesOf, csv } from '../../specs/config-tables/__tests__/made-up-tables.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
+import { ZEPHYR_ROWS } from '../imports/__tests__/made-up-exports.ts'
 
 const CHANCE_MS = Number(process.env.CHANCE_MS ?? 0)
 const AT_ONCE = 14
@@ -76,7 +79,16 @@ async function alarm(s: Pick<Scene, 'alarms'>, names = mixed(ALARMS).slice(0, 3)
   return { status: res.status, text: await res.text() }
 }
 
-/** A project with three test cases, a run of two of them, two bugs, six messages (two sorted, two from alarms), three themes and two work items. */
+const LINE = 'The export has all rows'
+/** The file of another tool, with the names of this time: what came in before is changed. */
+async function bring(s: Pick<Scene, 'projectId'>, who: Person, name: string): Promise<Pick<Answer, 'status' | 'text'>> {
+  const file = bytesOf(csv(ZEPHYR_ROWS.map((row, r) => row.map((cell, i) => (r > 0 && cell !== '' && ZEPHYR_ROWS[0]![i] === 'Name' ? `${name} ${r}` : cell))), ','))
+  const headers = { ...authHeaders(who, new URL(BASE).origin), 'content-type': 'text/csv' }
+  const res = await w.fetch(`${BASE}/api/v1/orgs/${orgId}/spec-projects/${s.projectId}/test-cases/imports?tool=Zephyr`, { method: 'POST', headers, body: file as never })
+  return { status: res.status, text: await res.text() }
+}
+
+/** A project with three test cases and those of another tool, a run of two of them, two bugs, six messages (two sorted, two from alarms), three themes and two work items. */
 async function scene(): Promise<Scene> {
   const letter = (n: number) => String.fromCharCode(65 + (n % 26))
   const key = `O${letter(made)}${letter(Math.floor(made / 26))}${letter(Math.floor(made / 676))}`
@@ -110,7 +122,10 @@ async function scene(): Promise<Scene> {
   if (status >= 300) throw new Error(`the first alarms answered ${status} ${text}`)
   s.messages = (await done(P.owner, 'GET', `/spec-projects/${projectId}/feedback`)).items
   for (const n of [0, 1]) s.messages[n] = (await done(P.owner, 'PATCH', `/feedback/${s.messages[n]!.id}`, { themeId: s.themes[n]!.id, updatedAt: s.messages[n]!.updatedAt })).item
-  for (const n of [1, 2]) s.items.push((await inProject('work-items', { title: `Work ${n}` })))
+  for (const n of [1, 2]) s.items.push((await inProject('work-items', { title: `Work ${n}`, description: { acceptance: [LINE] } })))
+  const brought = await bring(s, P.owner, 'Before')
+  if (brought.status >= 300) throw new Error(`the first import answered ${brought.status} ${brought.text}`)
+  s.cases.push(...(await done(P.owner, 'GET', `/spec-projects/${projectId}/test-cases?q=SHOP-T1`)).items)
   return s
 }
 
@@ -176,6 +191,8 @@ const CHANGES: Record<string, Change> = {
   'case.several': inProject('POST', 'test-cases/bulk', (s) => ({ ids: ids(mixed(s.cases)), labelsAdd: [pick(['one', 'two', 'three'])], defaultAssigneeId: P.editor.userId })),
   'case.deleteSeveral': inProject('POST', 'test-cases/bulk', (s) => ({ ids: ids(mixed(s.cases)).slice(0, 2), delete: true })),
   'case.change': (s, who) => call(who, 'PATCH', `/test-cases/${pick(s.cases).id}`, { version: 1, title: 'Changed', workItems: [pick(s.items).id], labels: ['two', 'five'] }),
+  'case.line': inProject('POST', 'line-tests', (s) => ({ item: pick(s.items).id, line: { criterion: null, text: LINE }, [pick(['add', 'add', 'remove'])]: ids(mixed(s.cases)).slice(0, 2) })),
+  'case.import': (s, who) => bring(s, who, pick(['After', 'Later'])),
   'case.delete': (s, who) => call(who, 'DELETE', `/test-cases/${pick(s.cases).id}`),
   'case.comment': (s, who) => call(who, 'POST', `/test-cases/${pick(s.cases).id}/comments`, { body: 'Seen' }),
   'run.new': inProject('POST', 'test-runs', (s) => ({ name: 'Another', caseIds: ids(mixed(s.cases)), testerId: P.editor.userId })),

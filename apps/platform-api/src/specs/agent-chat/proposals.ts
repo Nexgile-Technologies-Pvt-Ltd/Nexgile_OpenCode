@@ -58,7 +58,7 @@ import { projectWritingStandard } from '../templates.ts'
 import { createBlockSuggestion, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
 import { readBug } from '../../testing/bug-store.ts'
 import { linkBugCase } from '../../testing/regression.ts'
-import { changeLineTests, linesOf } from '../../testing/line-tests.ts'
+import { changeLineTests, linesOf, lockWording } from '../../testing/line-tests.ts'
 import { draftableFeature, ruleName } from '../../testing/rule-drafts.ts'
 import { linkDraftedRules } from '../../testing/rules.ts'
 import { createTestCase, linksNow, setCriteriaWords, updateTestCase, type TestsActor, type TestsEnv } from '../../testing/service.ts'
@@ -895,6 +895,7 @@ async function proposedCases(tx: OrgTx, env: TestsEnv, actor: TestsActor, projec
   }
   const specSlug = slug
   // WRK-3: a line of the item that somebody took out or worded anew since: draft again rather than link to other words
+  if (proposal.item) await lockWording(tx, proposal.item.id)
   const itemRow = proposal.item ? await readItem(tx, proposal.item.id) : null
   if (proposal.item && itemRow?.projectId !== projectId) throw new ApiError('not_found', 'The work item this proposal names is gone.')
   const ownLines = new Set(itemRow?.acceptance.map(wordingKey))

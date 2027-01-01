@@ -14,7 +14,7 @@ import { criterionRef, TEST_LIMITS, TEST_RUN_LIMITS, type AiTestTarget } from '@
 import { countOf, judgeAiTarget, shareOf100, type AiCounts, type AiTarget, type AiTargetKind, type AiVerdict } from '@nexgile/spec-model/ai-behavior'
 import { createTestRun, deleteTestRun, endTestRun, updateTestExecution } from '../runs.ts'
 import { createTestCase, linksNow, updateTestCase, type TestsActor, type TestsEnv } from '../service.ts'
-import { readCase } from '../store.ts'
+import { lockCases, readCase } from '../store.ts'
 import type { AiResultRow, AiSetRow, SpecTargets } from './store.ts'
 
 const cut = (text: string, max: number) => (Array.from(text).length > max ? `${Array.from(text).slice(0, max - 1).join('')}…` : text)
@@ -95,6 +95,7 @@ async function casesFor(tx: OrgTx, env: TestsEnv, actor: TestsActor, set: AiSetR
   await tx.named('tests.ai_sets.target_cases_clear')`
     delete from ai_target_cases t using test_cases c where t.org_id = ${tx.orgId} and t.set_id = ${set.id} and c.org_id = t.org_id and c.id = t.case_id and c.deleted_at is not null`
   const known = await targetCases(tx, set.id)
+  await lockCases(tx, known.map((row) => row.caseId))
   const wanted = documents.flatMap(({ specId, specSlug, targets }) => targets.map(({ criterionId, kind }) => ({ specId, specSlug, criterionId, kind })))
   const of = new Map(known.map((row) => [keyOf(row), row]))
   const wants = new Set(wanted.map(keyOf))
@@ -143,6 +144,7 @@ async function casesFor(tx: OrgTx, env: TestsEnv, actor: TestsActor, set: AiSetR
 }
 
 async function deprecate(tx: OrgTx, env: TestsEnv, actor: TestsActor, cases: readonly TargetCase[]): Promise<void> {
+  await lockCases(tx, cases.map((c) => c.caseId))
   for (const { caseId } of cases) {
     const row = await readCase(tx, caseId)
     if (row && row.status !== 'deprecated') await updateTestCase(tx, env, actor, caseId, { version: row.version, status: 'deprecated' })

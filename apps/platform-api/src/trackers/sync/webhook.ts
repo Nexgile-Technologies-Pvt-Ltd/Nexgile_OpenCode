@@ -25,7 +25,7 @@ import { isObject, numberIdOf } from '../jira/fields.ts'
 import { isOld, LINEAR_SIGNATURE, linearIssueOf } from '../linear/webhooks.ts'
 import { enqueueHear } from './queue.ts'
 import { keepLabeled, labelsPutOn } from './labeled.ts'
-import { hear } from './store.ts'
+import { hear, lockHearing } from './store.ts'
 
 /** What encrypts the secret of a webhook; its id is the other half. */
 export const HOOK_SECRET_LABEL = 'tracker-webhook-secret'
@@ -159,6 +159,8 @@ export async function receiveWebhook(deps: WebhookDeps, message: WebhookMessage)
   await deps.db.withOrg(
     orgId,
     async (tx) => {
+      // before the pair of the ticket, as everybody takes the two (`lockTracker`)
+      await lockHearing(tx, trackerId)
       const put = ticket === null ? null : labelsPutOn[message.from](body)
       // before the ticket is read, so that who it was is known when the label is taken over
       if (ticket !== null && put) await keepLabeled(tx, trackerId, ticket, put, new Date(deps.now()))

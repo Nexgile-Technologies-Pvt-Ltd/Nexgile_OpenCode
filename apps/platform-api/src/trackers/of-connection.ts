@@ -9,7 +9,7 @@ import { stopRuns } from './store.ts'
 
 /** The projects of a connection, locked, with how many tickets each has here. */
 async function lockOf(tx: OrgTx, connectionId: string): Promise<Array<{ id: string; tickets: number }>> {
-  await tx.named('trackers.of_connection_lock')`select 1 from tracker_projects where org_id = ${tx.orgId} and connection_id = ${connectionId} order by id for update`
+  await tx.named('trackers.of_connection_lock')`select 1 from tracker_projects where org_id = ${tx.orgId} and connection_id = ${connectionId} order by id for no key update`
   return tx.named('trackers.of_connection')<{ id: string; tickets: number }>`
     select p.id, (select count(*) from tracker_items i where i.org_id = p.org_id and i.tracker_id = p.id)::int as tickets
     from tracker_projects p where p.org_id = ${tx.orgId} and p.connection_id = ${connectionId} order by p.id`

@@ -37,7 +37,7 @@ import { commentRuleOf } from '../comments.ts'
 import { rowOf, storeTickets } from '../items.ts'
 import { clientOf as productClient, productOf, READ_NOW } from '../products.ts'
 import { connectionProblem, PASSES, waitUntil } from '../read.ts'
-import { copiedFieldsOf, findTracker, heldUntil, isUuid, type TrackerRow } from '../store.ts'
+import { copiedFieldsOf, findTracker, heldUntil, holdTracker, isUuid, type TrackerRow } from '../store.ts'
 import { applySoon, enqueueHear } from '../sync/queue.ts'
 import { sendsOf, type Known } from '../sync/rules.ts'
 import { syncOf, wantRead } from '../sync/store.ts'
@@ -104,6 +104,7 @@ export async function readAgain(db: SendContext['db'], orgId: string, tracker: T
   await db.withOrg(
     orgId,
     async (tx) => {
+      await holdTracker(tx, tracker.id)
       const { added, changed } = await storeTickets(tx, tracker.id, tickets.map((t) => rowOf(t, policy, commentRuleOf(tracker.config))), now())
       if (added + changed > 0) await applySoon(tx, tracker.id)
     },
@@ -228,6 +229,7 @@ export function createSendHandler(deps: SendDeps, options: SendOptions = {}) {
     /** The next pairs whose ticket seems to need something; those that need nothing are settled. Null: none is due any more. */
     async function compared(): Promise<Compared[] | null> {
       return inTx('send_compare', async (tx) => {
+        await holdTracker(tx, tracker.id)
         const pairs = await pairsToSend(tx, tracker.id, { limit: COMPARED, except: [...passed] })
         if (pairs.length === 0) return null
         const wanting: Compared[] = []
@@ -279,7 +281,10 @@ export function createSendHandler(deps: SendDeps, options: SendOptions = {}) {
     async function readBack(reader: TrackerClient, sent: readonly Sent[]): Promise<void> {
       if (sent.length === 0) return
       await readAgain(ctx.db, orgId, tracker, reader, sent.map((s) => s.pair.externalId), policy, ctx.now)
-      await inTx('send_settle', (tx) => settle(tx, deps, ctx, tracker.id, sent, owners, meant))
+      await inTx('send_settle', async (tx) => {
+        await holdTracker(tx, tracker.id)
+        await settle(tx, deps, ctx, tracker.id, sent, owners, meant)
+      })
     }
 
     /** Jira does not show these tickets: the job that reads named tickets finds out whether they are gone. */

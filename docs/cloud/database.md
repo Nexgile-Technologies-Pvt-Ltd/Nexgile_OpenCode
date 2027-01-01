@@ -2849,9 +2849,15 @@ await db.withOrg(orgId, async (tx) => {
   two who wait for each other end as a deadlock, which a person sees as "Something went wrong on our side". `for update` is for a transaction that deletes
   the row or changes its key.
 - Two transactions that hold the same rows take them in the same order, whatever the caller's list looks like: the lock of an order or a number
-  (`pg_advisory_xact_lock`), the project, the spec, its documents and work items, and of several rows of one kind `order by id`. A test run comes before
-  its tests, the work items before the statuses of the board. Three tests try it. Two run fourteen changes of one project in the same moment, chosen by
-  chance. `CHANCE_MS=60000 bun test ./apps/platform-api/src/testing/__tests__/at-once.integration.ts` has test runs, bugs and feedback;
+  (`pg_advisory_xact_lock`), the project, the spec, its documents and work items, and of several rows of one kind `order by id`. More of that order:
+  - the line of all agent jobs (`lockOrgAgentJobs`) and the lock of new test cases (`lockNewCases`), then the project's next number, then its labels;
+  - a work item, the difference that it came from, its bugs, their test cases; a test run before its tests; the work items before the statuses of the board;
+  - an automation before its runs; the connected project of a tracker before its tickets (`lockTracker`).
+
+  A job that cannot keep the order waits for less than a second, lets go and begins again (`givingWay` in `modules/storage/objects-service.ts`).
+  `answeredOrWaiting` in `test/helpers/at-once.ts` is for the test of one such pair: the test holds the first row, the change waits for it, and the test
+  still gets the second. Three more tests try it by chance. Two run fourteen changes of one project in the same moment:
+  `CHANCE_MS=60000 bun test ./apps/platform-api/src/testing/__tests__/at-once.integration.ts` has test runs, bugs and feedback;
   `CHANCE_MS=60000 bun test ./apps/platform-api/src/specs/__tests__/api.integration.ts -t 'chosen by chance'` has the routes of Specs.
   In the third three people work and type in a project while an agent writes in it, and nothing of theirs may go:
   `CHANCE_MS=60000 bun test ./apps/platform-api/src/specs/recovery/__tests__/beside-people.integration.ts`.

@@ -47,7 +47,7 @@ import { clientOf as productClient } from './products.ts'
 import { TRACKER_DUE_JOB, TRACKER_READ_JOB } from './queue.ts'
 import { applySoon } from './sync/queue.ts'
 import { lookAgain } from './sync/store.ts'
-import { copiedFieldsOf, endLost, endRun, goOn, hold, isUuid, moveTo, setNextRead, startRun, StepLost, storeShape, takeStep, type RunEnd, type Step } from './store.ts'
+import { copiedFieldsOf, endLost, endRun, goOn, hold, holdTracker, isUuid, moveTo, setNextRead, startRun, StepLost, storeShape, takeStep, type RunEnd, type Step } from './store.ts'
 
 export const TRACKERS_FLAG = 'specs.trackers'
 /** Tickets of one page, unless an answer with that many is too long. */
@@ -132,9 +132,14 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
     }
     const { step, policy } = taken
     const { tracker } = step
+    const store: InTx = (name, work) =>
+      inTx(name, async (tx) => {
+        await holdTracker(tx, tracker.id)
+        return work(tx)
+      })
 
     const end = async (state: RunEnd, code: string | null, checked = false): Promise<TurnOutcome> => {
-      await inTx('end', async (tx) => {
+      await store('end', async (tx) => {
         await endRun(tx, step, { state, code, checked }, ctx.now())
         // JSY-2.1: what could not be applied is tried again, and new pairs are made, whether a ticket changed or not; what
         // Jira refused (JSY-2.2) once a day, with the run that reads everything
@@ -148,7 +153,7 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
       return state
     }
     const wait = async (code: string, until: Date, failed: boolean): Promise<TurnOutcome> => {
-      await inTx('wait', (tx) => goOn(tx, step, ctx.now(), { code, until, failed }))
+      await store('wait', (tx) => goOn(tx, step, ctx.now(), { code, until, failed }))
       deps.metrics?.waits.inc({ reason: code })
       ctx.log.info('Tracker run waits', { event: 'trackers.run_waiting', org_id: orgId, tracker_id: tracker.id, run_id: runId, step: number, reason: code, wait_ms: until.getTime() - ctx.now().getTime() })
       return 'waiting'
@@ -160,10 +165,10 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
       if (step.heldUntil) return await wait('connection_waits', new Date(step.heldUntil.getTime() + Math.round(random() * WAIT_FIRST_MS)), false)
       const session = await openConnection(deps.connections, orgId, tracker.connectionId, ctx.signal)
       const client = clientOf(tracker.kind, session)
-      const came = await turn(step, client, session, policy, inTx, ctx)
+      const came = await turn(step, client, session, policy, { inTx, store }, ctx)
       if (ctx.signal.aborted) throw new StepLost()
       if (came === 'more') {
-        await inTx('go_on', (tx) => goOn(tx, step, ctx.now()))
+        await store('go_on', (tx) => goOn(tx, step, ctx.now()))
         return 'went_on'
       }
       await noteConnection(deps.connections, orgId, tracker.connectionId, null, MENDED)
@@ -191,7 +196,7 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
   }
 
   /** Reads until the turn is over (`more`) or the run has nothing left to do. */
-  async function turn(step: Step, client: TrackerClient, session: ConnectionSession, policy: PersonalDataPolicy | null, inTx: InTx, ctx: ReadContext): Promise<'more' | 'checked' | 'read'> {
+  async function turn(step: Step, client: TrackerClient, session: ConnectionSession, policy: PersonalDataPolicy | null, { inTx, store }: { inTx: InTx; store: InTx }, ctx: ReadContext): Promise<'more' | 'checked' | 'read'> {
     const until = performance.now() + turnMs
     const over = () => ctx.signal.aborted || performance.now() >= until
     const { tracker } = step
@@ -226,7 +231,7 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
       const [shape, expected] = [await client.shape(tracker.externalId), await client.count(tracker.externalId)]
       if (expected !== null && expected > TRACKER_LIMITS.tickets) throw new TrackerError('too_many_tickets')
       lost()
-      await inTx('shape', async (tx) => {
+      await store('shape', async (tx) => {
         await hold(tx, step)
         await storeShape(tx, step, { project, shape, expected }, ctx.now())
         after = step.after
@@ -255,7 +260,7 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
         read += rows.length
         if (read > TRACKER_LIMITS.tickets * 2) throw new TrackerError('too_many_tickets')
         lost()
-        const { stored, checks } = await inTx('page', async (tx) => {
+        const { stored, checks } = await store('page', async (tx) => {
           const stored = await storeTickets(tx, tracker.id, rows, ctx.now())
           await hold(tx, step, stored)
           if (stored.changed > 0) await applySoon(tx, tracker.id)
@@ -299,7 +304,7 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
         const rows = tickets.map((t) => rowOf(withFormerKeys(t, tracker), policy, rule))
         lost()
         count(
-          await inTx('some', async (tx) => {
+          await store('some', async (tx) => {
             const stored = await storeTickets(tx, tracker.id, rows, ctx.now())
             await hold(tx, step, stored)
             if (stored.changed > 0) await applySoon(tx, tracker.id)
@@ -312,7 +317,7 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
         if (over() && found > 0 && i + size < missing.length) return 'more'
       }
       lost()
-      const gone = await inTx('gone', async (tx) => {
+      const gone = await store('gone', async (tx) => {
         const n = await markGone(tx, tracker.id, { after, until: next, ids, asked }, ctx.now())
         if (n > 0) await noteGone(tx, tracker.id, ctx.now())
         await hold(tx, step, { gone: n, counted: ids.length })
@@ -383,7 +388,7 @@ export async function startDueReads(deps: Pick<TrackerReadDeps, 'enabled' | 'com
       async (tx) => {
         // two instances may run this at once: the row's lock and a second look decide
         const [still] = await tx.named('trackers.due_one')`
-          select 1 from tracker_projects where id = ${id} and org_id = ${orgId} and next_read_at <= ${now} and state = 'active' for update skip locked`
+          select 1 from tracker_projects where id = ${id} and org_id = ${orgId} and next_read_at <= ${now} and state = 'active' for no key update skip locked`
         if (!still) return null
         await setNextRead(tx, id, now)
         return deps.enabled(orgId) ? startRun(tx, id, { now, comments: deps.comments(orgId) }) : null

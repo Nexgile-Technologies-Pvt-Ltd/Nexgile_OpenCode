@@ -289,6 +289,14 @@ const blankStepAt = (steps: ReadonlyArray<{ action: string; expected: string }>)
 }
 
 /**
+ * One create at a time per project: the count of its cases stays exact, and a file that is sent twice at once is imported once. Whoever makes
+ * a work item and a test of it takes this before the item's number, so that no two wait for each other.
+ */
+export async function lockNewCases(tx: OrgTx, projectId: string): Promise<void> {
+  await tx.named('tests.create_lock')`select pg_advisory_xact_lock(hashtextextended(${`test_cases:${projectId}`}, 0))`
+}
+
+/**
  * TST-1's create. `opts.blankSteps` (TST-7's Create regression test only) lets a Draft case keep a step without its
  * action or expected result for the person to fill in; such a case cannot be made Active until they are filled in.
  */
@@ -297,8 +305,7 @@ export async function createTestCase(tx: OrgTx, env: TestsEnv, actor: TestsActor
   // a blank part passes the check as a placeholder: its length and characters are still checked
   const checked = blankOk ? body.steps.map((s) => ({ action: s.action.trim() ? s.action : '-', expected: s.expected.trim() ? s.expected : '-' })) : body.steps
   checkFields({ title: body.title, description: body.description, preconditions: body.preconditions, steps: checked })
-  // one create at a time per project: the count below stays exact under the counter's lock
-  await tx.named('tests.create_lock')`select pg_advisory_xact_lock(hashtextextended(${`test_cases:${projectId}`}, 0))`
+  await lockNewCases(tx, projectId)
   const max = env.limits?.casesPerProject ?? TEST_LIMITS.casesPerProject
   if ((await liveCaseCount(tx, projectId)) >= max) {
     env.logger?.info('Test case limit reached', { event: 'specs.limit_reached', limit: 'cases_per_project' })
