@@ -28,6 +28,8 @@ a yes before it shows the commands.
 - **An account of its own**, `nexgile-agent` on Windows and `nexgile` on a Mac. The program makes it when it is paired. It is no administrator, and the program refuses to work when somebody made it one. So the agent cannot read
   the files of the people of the machine, install anything for the whole machine, or read the key and the certificates of the program.
 - **The firewall of the system.** That account reaches nothing outside of the machine by itself. Each workspace has a small gateway, which lets through what your organisation allows for it, as on Linux.
+- **Every copy of a workspace is made by that account too**: a snapshot, and the files that come back from one. So no link and no second name of a file leads the program, which may do everything, to a file of somebody
+  else. What the account may not read is not in the snapshot, and the log of the program says how many files that were (`snapshot.files_left_out`).
 - **On a Mac the sandbox of the system besides**, which our desktop app uses too: a command of the agent writes only to the folders of its workspace. Windows has none that programs such as MSBuild work in, so there the
   account alone is the wall.
 
@@ -36,6 +38,7 @@ a yes before it shows the commands.
 - **Workspaces from each other.** All workspaces of the machine work as the same account. A program in one can read the files of another.
 - **The machine's strength.** A build can take all processors, all memory and the whole disk.
 - **Names.** Both systems ask for the address of a name through a service of their own. A program in a workspace can ask for a name that it made up, and whoever answers for that name learns it.
+- **Pings of a Mac.** Its firewall knows whose a connection is for TCP and UDP alone. A ping leaves the machine for every program, and has room for some letters.
 
 So use a machine that does nothing else, and give it only to people whom you trust. The platform holds to that: on such a machine **only the people whom an Admin names, and the Owners and Admins, get workspaces**, and this
 cannot be switched off.

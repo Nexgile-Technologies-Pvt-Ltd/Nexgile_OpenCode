@@ -3,7 +3,8 @@
  * its workspace, a port of this machine, which lets through what the organisation allows (../egress.ts says the rules).
  *
  * Names of other machines it can still ask for: on both systems a service of the system does that for every program. So a name that an agent makes up can carry some
- * letters out to whoever answers for that name. The guide says so; a container has no such way.
+ * letters out to whoever answers for that name. And a ping: the firewall of a Mac knows the account of a packet for TCP and UDP alone (`man pf.conf`, "user"). The guide
+ * says so; a container has no such way.
  */
 import { Problem } from '../settings.ts'
 import { run, type Run } from './account.ts'

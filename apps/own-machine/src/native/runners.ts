@@ -5,7 +5,7 @@
  * What a container gives and this does not: no limit of processors and memory for one workspace, no system of its own for it, and no wall between two workspaces of this
  * machine, which work as the same account. So such a machine is for people who are trusted alike, and the platform says so where somebody chooses it.
  */
-import { existsSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, rmSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { MACHINE_PLATFORM_URL } from '../../../platform-api/src/modules/own-machines/wire/messages.ts'
 import { BOOTSTRAP_FILE_NAME, CONTAINER_PREFIX, containerName, volumeName } from '../../../platform-api/src/modules/runners/providers/docker.ts'
@@ -18,7 +18,7 @@ import { TLS } from '../machine.ts'
 import { Refusal } from '../refusal.ts'
 import type { CompanyProxy, Settings } from '../settings.ts'
 import type { RunnerCertificates } from '../tls.ts'
-import type { Account, Command } from './account.ts'
+import { ofTheSystem, type Account, type Command } from './account.ts'
 import type { Disks } from './disks.ts'
 import { endedIn, keeperState, prepareKeeper, startFileIn, stopKeeper, type StartFile } from './keeper.ts'
 import { isId } from './names.ts'
@@ -79,10 +79,8 @@ export class NativeRunners implements RunnerProvider {
     const disk = await this.o.disks.ensure(spec)
     const given = foldersIn(this.o.folder).given(spec.runnerInstanceId)
     rmSync(given, { recursive: true, force: true })
-    await this.o.account.give(given)
     const { certificate, key } = this.o.certificates.issue(spec.runnerInstanceId)
-    for (const [name, text] of Object.entries({ [BOOTSTRAP_FILE_NAME]: spec.bootstrapToken, [TLS.cert]: certificate, [TLS.key]: key })) writeFileSync(join(given, name), text, { mode: 0o600 })
-    await this.o.account.take(given)
+    await this.o.account.put(given, { [BOOTSTRAP_FILE_NAME]: spec.bootstrapToken, [TLS.cert]: certificate, [TLS.key]: key })
     prepareKeeper(folder, {
       workspaceId: spec.workspaceId,
       orgId: spec.orgId,
@@ -243,10 +241,6 @@ export class NativeRunners implements RunnerProvider {
 }
 
 const hasKeeperBegun = (folder: string): boolean => existsSync(join(folder, 'keeper.json'))
-
-/** What every program of the system needs, from the environment of this program: none of its secrets. */
-const OF_THE_SYSTEM = ['SystemRoot', 'SystemDrive', 'windir', 'ComSpec', 'PATHEXT', 'ProgramData', 'ProgramFiles', 'ProgramFiles(x86)', 'ProgramW6432', 'CommonProgramFiles', 'CommonProgramFiles(x86)', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE', 'OS', 'DEVELOPER_DIR', 'JAVA_HOME', 'ANDROID_HOME']
-const ofTheSystem = (): Record<string, string> => Object.fromEntries(OF_THE_SYSTEM.flatMap((name) => (process.env[name] ? [[name, process.env[name]!]] : [])))
 
 /** Where a person who signs in finds programs: on Windows that is what the system says, on macOS `/etc/paths` and the usual folder of Homebrew. */
 function pathOf(system: NativeSystem | null): string[] {

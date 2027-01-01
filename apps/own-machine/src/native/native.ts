@@ -132,7 +132,7 @@ export async function nativeHost({ settings, proxy, way, doors, log }: HostOptio
   const trusted = way.ca ? join(foldersIn(folder).packages, 'trusted.pem') : null
   if (trusted) writeFileSync(trusted, way.ca!.join('\n'), { mode: 0o644 })
   const disks = new Disks(folder, account)
-  const snapshots = new DiskSnapshots(folder, disks)
+  const snapshots = new DiskSnapshots(folder, disks, log)
   snapshots.sweep()
   const packages: Packages = new Packages({ folder, way, system, architecture, own: settings.image, tryOut: (runner) => tryOut(runner, account, system), inUse: () => runners.images(), log }, VERSION)
   const runners = new NativeRunners({ folder, system, settings, proxy, trusted, account, disks, doors, certificates, packageOf: (id) => packages.packageOf(id), startKeeper: (at) => startKeeper(at, account) })
