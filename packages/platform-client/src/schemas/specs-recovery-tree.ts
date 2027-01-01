@@ -513,7 +513,7 @@ export const RecoveryStartRead = z.strictObject({ ...RecoveryTreeRead.shape, lea
 export type RecoveryStartRead = z.infer<typeof RecoveryStartRead>
 export const RecoveryStart = z.strictObject({
   /** The connected repositories, whose code is read; none: a product that nobody built yet (WHL-7). */
-  repositories: z.array(z.strictObject({ id: Id, fullName: z.string(), /** The old system of the project that it is a part of. */ oldSystem: z.strictObject({ id: Id, name: z.string() }).nullable() })),
+  repositories: z.array(z.strictObject({ id: Id, fullName: z.string(), /** The old system of the project that it is a part of. */ oldSystem: z.strictObject({ id: Id, name: z.string() }).nullable(), /** It is no longer in its Git connection, so nothing of it can be read. */ isGone: z.literal(true).optional() })),
   /** What people wrote, first what they wrote for the product and then Knowledge. */
   read: z.array(RecoveryStartRead).max(L.read),
   /** The tickets that are copied from each tracker of the project. Nothing is left out of them: an agent looks up those that belong to what it writes. */

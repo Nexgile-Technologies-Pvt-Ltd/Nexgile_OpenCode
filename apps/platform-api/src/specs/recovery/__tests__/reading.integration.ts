@@ -589,6 +589,13 @@ describe('a project that is there already', () => {
       await w.t.admin`insert into old_systems (id, org_id, project_id, name, created_by) values (${system}, ${A}, ${s.projectId}, 'Order desk', ${P.owner.userId})`
       await w.t.admin`insert into old_system_repositories (id, org_id, project_id, system_id, repository_id) values (${Bun.randomUUIDv7()}, ${A}, ${s.projectId}, ${system}, ${first.start!.repositories[1]!.id})`
       expect((await startOf(s)).start!.repositories.map((r) => r.oldSystem)).toEqual([null, { id: system, name: 'Order desk' }])
+      // one that left its Git connection is said before the press, not after it
+      await w.t.admin`update repositories set removed_at = now() where id = ${git[APP]!}`
+      try {
+        expect((await startOf(s)).start!.repositories.map((r) => r.isGone)).toEqual([true, undefined])
+      } finally {
+        await w.t.admin`update repositories set removed_at = null where id = ${git[APP]!}`
+      }
 
       const id = await readAll(s, { repositoryIds: [first.start!.repositories[0]!.id] })
       ok(await act(s, id, 'stop'), RecoveryRun)

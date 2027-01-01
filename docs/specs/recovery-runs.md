@@ -29,7 +29,7 @@ The page knows what it can find out by itself and asks only the rest (`GET …/r
 
 | | It says | It asks |
 | --- | --- | --- |
-| Code | the repository, when there is one | which of them, when there are several. The code of an [old system](old-systems.md) is not ticked |
+| Code | the repository, when there is one, and which one is no longer in its Git connection. When nothing else is there to read, it does not start and says how to go on | which of them, when there are several. The code of an [old system](old-systems.md) is not ticked |
 | Documents of Knowledge | what cannot be read, and why; what the project says of itself, for a product without code | which of them it leaves out |
 | Tickets that are copied ([Jira](jira.md), [Azure Boards](azure-boards.md), [GitHub and GitLab](github-gitlab-issues.md)) | how many of each tracker. The agents look up those that belong to a page | nothing |
 | Language | the one in which all of it is written, that of the [project's documents](templates.md) | when the files, or what people wrote for the product, are in another one: whether to write in that (**Write in German**), from whoever runs the project only |
@@ -150,7 +150,7 @@ strong the model is and where the sources differ on its right; on a phone they s
 
 A change shows at once and is stored behind it. One that did not arrive stays on the page with **Try again**, nothing is approved until
 then, and who leaves the page is asked first. One that somebody else was faster with is shown beside the tree as it is now, with **Do it
-anyway**. When the amount is too small for everything, the page names the features that it is enough for, offers to write these first, or the
+anyway**. When they did the very same, nothing is said: the tree is as you want it. That holds for **Pause** and **Continue** of a run too. When the amount is too small for everything, the page names the features that it is enough for, offers to write these first, or the
 amount that is enough. Whoever may only read sees the same page without buttons, and who can approve it. Once it is approved, the tree
 stays in the page of the run under **The tree that was approved**.
 

@@ -59,6 +59,13 @@ export function again(change: RecoveryTreeFeatureChange, features: readonly Reco
   return own.do === 'join' ? { ...own, intoVersion: versionOf(own.into, own.intoVersion) } : own
 }
 
+/** Everything that was asked for is so already, because another person did the same. */
+export const isAsAsked = (features: readonly RecoveryFeature[], sent: readonly SentChange[]): boolean =>
+  sent.every(({ key, changes }) => {
+    const next = changed(features, { key, changes: changes.map((change) => again(change, features)) })
+    return next.ok && next.features.length === features.length && next.features.every((f, i) => f === features[i])
+  })
+
 const REFUSAL_KEYS = {
   tree_missing: 'specs.recovery.tree.refused.missing',
   tree_approved: 'specs.recovery.tree.refused.approved',

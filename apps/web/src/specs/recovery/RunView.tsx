@@ -457,7 +457,16 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
   }
   const press = (route: 'specs.recovery.pause' | 'specs.recovery.continue') => {
     turned.current = true
-    void send(async () => show(await client.call(route, { params })))
+    void send(async () => {
+      try {
+        show(await client.call(route, { params }))
+      } catch (error) {
+        // somebody else pressed the same a moment before: it is as this person wants it, so there is nothing to say
+        const now = recoveryProblem(error).stale ? await client.call('specs.recovery.get', { params }).catch(() => null) : null
+        if (now === null || (route === 'specs.recovery.pause' ? now.state !== 'paused' : now.state === 'paused' || isOver(now))) throw error
+        show(now)
+      }
+    })
   }
   const isCheck = isCheckRun(run)
   const { rules, pages } = run

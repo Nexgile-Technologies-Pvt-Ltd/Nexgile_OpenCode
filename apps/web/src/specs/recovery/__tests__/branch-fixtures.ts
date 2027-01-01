@@ -24,6 +24,9 @@ export class BranchService {
   /** What the next change of a branch waits for, or how it is refused. */
   before: () => Promise<void> | void = () => {}
 
+  /** What somebody else made of the run a moment before the next press of Pause or Continue. */
+  faster: Partial<RecoveryRun> | null = null
+
   constructor(private readonly mayPlan = true) {}
 
   get now(): RecoveryRun {
@@ -40,6 +43,11 @@ export class BranchService {
     if (name === 'specs.recovery.areas') return { items: this.areas, next: null }
     if (name === 'specs.recovery.pause' || name === 'specs.recovery.continue') {
       await this.before()
+      if (this.faster) {
+        this.over = this.faster
+        this.faster = null
+        throw refusedWith('conflict', 'recovery_state')
+      }
       this.over = name === 'specs.recovery.pause' ? { state: 'paused', pause: 'person', allowed: ['continue', 'stop'] } : {}
       return this.now
     }
