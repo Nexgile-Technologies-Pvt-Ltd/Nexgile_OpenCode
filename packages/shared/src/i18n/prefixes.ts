@@ -1052,6 +1052,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'companyMap.match.refused.*': 'apps/web/src/company-map/matches/MatchParts.tsx',
   'companyMap.match.step.*': 'apps/web/src/company-map/matches/match-words.ts',
   'companyMap.match.why.*': 'apps/web/src/company-map/matches/match-words.ts',
+  'companyMap.match.write.*': 'apps/web/src/company-map/matches/MatchFields.tsx',
   'companyMap.plain.link.*': 'apps/web/src/company-map/plain.ts',
   'companyMap.risk.*': 'apps/web/src/company-map/EntryCard.tsx',
   'companyMap.state.*': 'apps/web/src/company-map/graph/words.ts',
