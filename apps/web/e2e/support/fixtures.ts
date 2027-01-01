@@ -44,7 +44,7 @@ import { enterTest, leaveTest } from './alone.ts'
 import { withErrorsInWords, withoutSound, withOwnTypes, withPhones } from './firefox.ts'
 import { ConsoleGuard, CspGuard, defaultAllowedOrigins, RequestGuard } from './guards.ts'
 import { rescueCutLoads } from './load.ts'
-import { recordOrg, REPO_ROOT, signedInRequestContext, signInAs, signInNew, STAGING_DIR } from './people.ts'
+import { orgsGoneElsewhere, recordGoneOrg, recordOrg, REPO_ROOT, signedInRequestContext, signInAs, signInNew, STAGING_DIR } from './people.ts'
 import { platformClient } from './platform.ts'
 import { stack } from './stack.ts'
 import { withSizeShown } from './window-size.ts'
@@ -230,6 +230,7 @@ async function json<T>(response: Response, what: string): Promise<T> {
 export async function deleteOrg(org: TestOrg): Promise<void> {
   // Deleting needs a sign-in within the last 5 minutes (PLT-03's requireRecentAuth): a fresh one
   const { request } = await signedInRequestContext(org.owner.email)
+  recordGoneOrg(org.id)
   try {
     await platformClient(request).call('orgs.delete', { params: { orgId: org.id }, body: { confirmSlug: org.slug } })
   } catch (error) {
@@ -516,7 +517,7 @@ export const test = base.extend<Fixtures, { browser: Browser }>({
   }, { auto: true, timeout: 0 }],
 
   consoleGuard: [async ({ page }, use) => {
-    const guard = new ConsoleGuard().attach(page)
+    const guard = new ConsoleGuard(orgsGoneElsewhere).attach(page)
     // A load a runner's network change cut short loads again, however the test opened it (load.ts)
     const stops = [rescueCutLoads(page, { guard })]
     // and so does a tab that the page opens

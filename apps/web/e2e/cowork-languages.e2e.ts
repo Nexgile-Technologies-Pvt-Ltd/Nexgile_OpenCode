@@ -251,12 +251,12 @@ test('dates, numbers and the order of names follow the language', async ({ page,
   await choice(page).selectOption('de')
   await expect(page.locator('html')).toHaveAttribute('lang', 'de')
   await open(page, `/o/${org.slug}/settings/members`)
-  await expect(page.locator('main')).toContainText(new Date().toLocaleDateString('de'))
+  await expect(page.locator('main')).toContainText(new Date().toLocaleDateString('de', { dateStyle: 'medium' }))
   await account(page)
   await choice(page).selectOption('ja')
   await expect(page.locator('html')).toHaveAttribute('lang', 'ja')
   await open(page, `/o/${org.slug}/settings/members`)
-  await expect(page.locator('main')).toContainText(new Date().toLocaleDateString('ja'))
+  await expect(page.locator('main')).toContainText(new Date().toLocaleDateString('ja', { dateStyle: 'medium' }))
 })
 
 test('with the keyboard alone, and nothing serious for a screen reader, in both themes', async ({ page, org }) => {

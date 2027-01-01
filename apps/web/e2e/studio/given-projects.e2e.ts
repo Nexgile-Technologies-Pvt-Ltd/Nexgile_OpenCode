@@ -11,7 +11,7 @@ import type { Browser, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, signInNew, test as base } from '../support/fixtures.ts'
 import { ConsoleGuard } from '../support/guards.ts'
-import { STAGING_DIR } from '../support/people.ts'
+import { orgsGoneElsewhere, STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { approvedVersion, asChecker, CHECKER, givenProject, inOwnStore, otherOrg, saysYes, sendToNexgile, setGiven } from './support/given.ts'
@@ -71,7 +71,7 @@ async function as<T>(browser: Browser, email: string, act: (page: Page) => Promi
   context.setDefaultTimeout(20_000)
   const theirs = await context.newPage()
   // The page of the second person is watched like the first one
-  const guard = new ConsoleGuard().attach(theirs)
+  const guard = new ConsoleGuard(orgsGoneElsewhere).attach(theirs)
   guard.allow(/status of 404/)
   try {
     await (email === CHECKER ? signInNew(theirs, email) : signInAs(theirs, email))
