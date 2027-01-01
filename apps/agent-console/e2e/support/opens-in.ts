@@ -3,9 +3,9 @@ import type { Page } from '@playwright/test'
 /**
  * How many milliseconds a page needs until something stands on it, by its own clock, which begins when somebody asks for it. An assertion looks again only half
  * a second later and would count that in: a page that needs 0.6 seconds would be one that needs 1.3.
+ * From one page straight to the next, which is a new document each time: in Safari's engine, by way of `about:blank`, the next one now and then never comes.
  */
 export async function opensIn(page: Page, address: string, what: string): Promise<number> {
-  await page.goto('about:blank')
   await page.goto(address, { waitUntil: 'commit' })
   const there = await page.waitForFunction((one) => (document.querySelector(one)?.getClientRects().length ?? 0) > 0 && performance.now(), what, { polling: 'raf' })
   return (await there.jsonValue()) as number
