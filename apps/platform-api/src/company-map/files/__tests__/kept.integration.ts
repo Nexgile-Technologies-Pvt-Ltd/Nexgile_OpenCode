@@ -228,9 +228,9 @@ test('a document that is not for the code is not in what it reads, and stays in 
   // the document had to go: nothing of it is left in what the code said either
   await m.w.t.admin`insert into company_map_papers (org_id, ref, file_id, read_version) values (${m.c.orgA.id}, 'handbook.md', ${fileId}, 1) on conflict do nothing`
   await m.inA((tx) => forgetPaper(tx, fileId, { now: new Date(m.w.deps.now()), isGone: true }))
-  const [{ said }] = (await m.w.t.admin`select (about->'inCode')::text as said from company_map_entries where org_id = ${m.c.orgA.id} and entry_id = 'rest'`) as unknown as [{ said: string }]
+  const [{ said, whole }] = (await m.w.t.admin`select (about->'inCode')::text as said, content::text || about::text as whole from company_map_entries where org_id = ${m.c.orgA.id} and entry_id = 'rest'`) as unknown as [{ said: string; whole: string }]
   expect(said).toContain('The rest')
-  expect(said).not.toMatch(/board|handbook/)
+  expect(whole).not.toMatch(/board|handbook/)
   expect(kept(await get('word/rest'))).toMatchObject({ state: 'waits', title: 'The rest' })
 })
 
