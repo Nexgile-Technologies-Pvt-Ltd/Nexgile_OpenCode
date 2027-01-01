@@ -4,17 +4,17 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { LoadingStatus } from '../../shell/LoadingState'
-import { useTranslation } from 'react-i18next'
 import { type StudioMapApproved, type StudioMapEntry, type StudioMapItem, type StudioMapKey } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
-import type { StudioClient } from '../home-store'
 import { usePress } from '../meanwhile'
 import { useKeptBar } from '../kept-bar'
 import { useOnce } from '../once'
 import { useNameInTitle } from '../project/title'
 import { entryName, ownerWords } from './entry-words'
 import { CheckLines, failedChecks, Origin, Says } from './EntryView'
+import type { MapCalls } from './map-calls'
+import { useMapText } from './map-text'
 import { conflictOf, mapProblem } from './map-words'
 import { LINK, Marks, Problem } from './parts'
 import { keyText } from './place'
@@ -24,17 +24,15 @@ const AT_ONCE = 6
 
 export interface TogetherPageProps {
   items: readonly StudioMapItem[]
-  client: StudioClient
-  params: { orgId: string; projectId: string }
+  calls: Pick<MapCalls, 'get' | 'approve'>
   hrefOf(key: StudioMapKey): string
   onTakeOut(items: readonly StudioMapItem[]): void
   onApproved(answer: StudioMapApproved): void
 }
 
-export function TogetherPage({ items, client, params, hrefOf, onTakeOut, onApproved }: TogetherPageProps) {
-  const { t } = useTranslation()
+export function TogetherPage({ items, calls, hrefOf, onTakeOut, onApproved }: TogetherPageProps) {
+  const t = useMapText()
   const barRef = useKeptBar()
-  const { orgId, projectId } = params
   const [read, setRead] = useState<ReadonlyMap<string, StudioMapEntry>>(new Map())
   /** Why nothing was approved, and why an entry could not be read. */
   const [error, setError] = useState<unknown>(null)
@@ -59,7 +57,7 @@ export function TogetherPage({ items, client, params, hrefOf, onTakeOut, onAppro
     const worker = async () => {
       for (let key = left.shift(); key && isOpen.current; key = left.shift()) {
         try {
-          const entry = await client.call('studio.map.get', { params: { orgId, projectId, kind: key.kind, entryId: key.id } })
+          const entry = await calls.get({ kind: key.kind, id: key.id })
           if (isOpen.current) setRead((all) => new Map([...all, [keyText(entry), entry]]))
         } catch (caught) {
           asked.current.delete(keyText(key))
@@ -68,7 +66,7 @@ export function TogetherPage({ items, client, params, hrefOf, onTakeOut, onAppro
       }
     }
     await Promise.all(Array.from({ length: AT_ONCE }, worker))
-  }, [client, orgId, projectId])
+  }, [calls])
   const loadMissing = useCallback(() => {
     setFailed(null)
     void load(items.filter((item) => !asked.current.has(keyText(item))))
@@ -95,7 +93,7 @@ export function TogetherPage({ items, client, params, hrefOf, onTakeOut, onAppro
     setBusy(true)
     setError(null)
     try {
-      onApproved(await once(body, (idempotencyKey) => client.call('studio.map.approve', { params, body }, { idempotencyKey })))
+      onApproved(await once(body, (idempotencyKey) => calls.approve(body, idempotencyKey)))
     } catch (caught) {
       setError(caught)
       setBusy(false)

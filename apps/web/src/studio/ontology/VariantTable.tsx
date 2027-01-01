@@ -3,13 +3,13 @@
  * other, the rows that only it has, and those that it leaves out. The rows that are as in the basis can be shown too.
  */
 import { useMemo, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import { PACKAGE_PARTS, readPart, type Rule } from '@nexgile/agent-spec/schema'
 import { besideBasis, columnsOf, draftOf, partOfId, variantInFile, viewOf, withOnly, type BesideBasis, type TableColumn, type VariantPart } from '@nexgile/agent-spec/tables'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioMapEntry } from '@nexgile/platform-client'
 import { formatList } from '../../format'
 import { isGroup } from '../unsent'
+import { useMapText } from './map-text'
 
 interface Shown {
   columns: readonly TableColumn[]
@@ -36,7 +36,7 @@ export function tableOfVariant({ id, content, rule }: Pick<StudioMapEntry, 'id' 
 }
 
 export function VariantTable({ entry }: { entry: Pick<StudioMapEntry, 'id' | 'title' | 'content' | 'rule'> }) {
-  const { t } = useTranslation()
+  const t = useMapText()
   const table = useMemo(() => tableOfVariant(entry), [entry])
   const [isWhole, setIsWhole] = useState(false)
   if (!table) return null
@@ -82,7 +82,7 @@ export function VariantTable({ entry }: { entry: Pick<StudioMapEntry, 'id' | 'ti
 }
 
 function Cell({ text, beside, index }: { text: string; beside: BesideBasis | undefined; index: number }) {
-  const { t } = useTranslation()
+  const t = useMapText()
   const [basis, was] = [beside?.basis[index] ?? null, beside?.was[index] ?? null]
   const isOwn = beside?.isOwn === true || basis !== null
   const words = (value: string) => (value.trim() === '' ? t('studio.map.variantTable.empty') : written(value))

@@ -3,15 +3,15 @@
  * once, so the person goes on without waiting for the list; the numbers beside the filters follow with the next read.
  */
 import type { StudioMapEntry, StudioMapItem, StudioMapKey, StudioMapList, StudioMapState } from '@nexgile/platform-client'
-import type { StudioClient } from '../home-store'
-import { askFor, keyText, NO_FILTERS, sameKey, type MapFilters, type MapState } from './place'
+import type { MapCalls } from './map-calls'
+import { keyText, NO_FILTERS, sameKey, type MapFilters, type MapState } from './place'
 
-export interface MapSnapshot {
+export interface MapSnapshot<Filters extends MapFilters = MapFilters> {
   /** What the service said last about the whole list. Its own `entries` are the first page only. */
   about: Omit<StudioMapList, 'entries' | 'next'> | null
   entries: readonly StudioMapItem[]
   next: string | null
-  filters: MapFilters
+  filters: Filters
   error: unknown
   reading: boolean
 }
@@ -29,8 +29,9 @@ export const waits = ({ state }: Pick<StudioMapItem, 'state'>): boolean => WAITS
 export const canApprove = ({ state, blocks, digest }: Pick<StudioMapEntry, 'state' | 'blocks' | 'digest'>): boolean => WAITS.includes(state) && blocks.length === 0 && digest !== null
 const inState = (item: StudioMapItem, state: MapState): boolean => state === 'all' || (state === 'open' ? waits(item) : item.state === state)
 
-export class MapStore {
-  private snapshot: MapSnapshot = { about: null, entries: [], next: null, filters: NO_FILTERS, error: null, reading: true }
+/** `Filters`: what this map can be asked for. The company map has more than that of a project. */
+export class MapStore<Filters extends MapFilters = MapFilters> {
+  private snapshot: MapSnapshot<Filters>
   private readonly listeners = new Set<() => void>()
   /** Counts the reads, so that an answer for old filters that comes late changes nothing. */
   private turn = 0
@@ -43,21 +44,23 @@ export class MapStore {
   private readonly passed = new Set<string>()
 
   /** `atFirst`: so many entries are read at first, because the person comes back to them. */
-  constructor(private readonly client: StudioClient, private readonly orgId: string, private readonly projectId: string, private atFirst = 0) {}
+  constructor(private readonly calls: Pick<MapCalls<Filters>, 'list'>, private atFirst = 0, none = NO_FILTERS as Filters) {
+    this.snapshot = { about: null, entries: [], next: null, filters: none, error: null, reading: true }
+  }
 
   readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
   }
 
-  readonly getSnapshot = (): MapSnapshot => this.snapshot
+  readonly getSnapshot = (): MapSnapshot<Filters> => this.snapshot
 
   /** Reads the list with these filters. With the same ones again it keeps what is shown until the answer is there. */
-  read(filters: MapFilters): Promise<void> {
+  read(filters: Filters): Promise<void> {
     return this.last = this.readAll(filters)
   }
 
-  private async readAll(filters: MapFilters): Promise<void> {
+  private async readAll(filters: Filters): Promise<void> {
     const isSame = JSON.stringify(filters) === JSON.stringify(this.snapshot.filters)
     if (!isSame) {
       this.passed.clear()
@@ -147,11 +150,11 @@ export class MapStore {
     else if (next !== null && entries.length - index <= SOON) void this.more()
   }
 
-  private page(filters: MapFilters, after: string | null, limit = PAGE): Promise<StudioMapList> {
-    return this.client.call('studio.map.list', { params: { orgId: this.orgId, projectId: this.projectId }, query: { ...askFor(filters), limit, ...(after !== null && { after }) } })
+  private page(filters: Filters, after: string | null, limit = PAGE): Promise<StudioMapList> {
+    return this.calls.list(filters, { limit, ...(after !== null && { after }) })
   }
 
-  private set(next: MapSnapshot): void {
+  private set(next: MapSnapshot<Filters>): void {
     this.snapshot = next
     for (const listener of [...this.listeners]) listener()
   }

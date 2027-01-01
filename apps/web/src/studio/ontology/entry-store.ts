@@ -3,10 +3,10 @@
  * When it says something else than a moment ago, `was` is what stood there, so that the page can say what changed.
  */
 import type { StudioMapDecide, StudioMapDecided, StudioMapEntry, StudioMapKey } from '@nexgile/platform-client'
-import type { StudioClient } from '../home-store'
 import { reasonOf } from '../../shell/errors'
 import { makeOnce } from '../once'
 import { keepUnsent } from '../unsent'
+import type { MapCalls } from './map-calls'
 import { keyText, sameKey, unsentAbout } from './place'
 
 export interface EntrySnapshot {
@@ -33,7 +33,7 @@ export class EntryStore {
   /** The decisions that are on their way, by their entry: the person may look at another one meanwhile, and decide about that too. */
   private readonly sending = new Map<string, StudioMapDecide['decision']>()
 
-  constructor(private readonly client: StudioClient, private readonly orgId: string, private readonly projectId: string) {}
+  constructor(private readonly calls: Pick<MapCalls, 'name' | 'get' | 'decide'>) {}
 
   readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
@@ -56,7 +56,7 @@ export class EntryStore {
     const turn = ++this.turn
     this.set({ ...this.snapshot, reading: true })
     try {
-      const entry = await this.client.call('studio.map.get', { params: this.params(key) })
+      const entry = await this.calls.get(key)
       if (turn !== this.turn) return
       const { entry: shown, was } = this.snapshot
       // a check that ran meanwhile decided nothing, and changed no word of it
@@ -80,10 +80,10 @@ export class EntryStore {
     this.sending.set(name, body.decision)
     if (isShown()) this.set({ ...this.snapshot, sending: body.decision, refused: null })
     try {
-      const decided = await this.once([key, body], (idempotencyKey) => this.client.call('studio.map.decide', { params: this.params(key), body }, { idempotencyKey }))
+      const decided = await this.once([key, body], (idempotencyKey) => this.calls.decide(key, body, idempotencyKey))
       this.sending.delete(name)
       // before the page shows the new entry, because its form begins with what is kept
-      keepUnsent(unsentAbout(this.projectId, key), null)
+      keepUnsent(unsentAbout(this.calls.name, key), null)
       if (isShown()) {
         // a read of this entry that is still on its way may have what stood there before
         this.turn++
@@ -106,10 +106,6 @@ export class EntryStore {
   /** The person has read what changed, or the reason of a refusal. */
   seen(): void {
     this.set({ ...this.snapshot, was: null, refused: null })
-  }
-
-  private params({ kind, id }: StudioMapKey) {
-    return { orgId: this.orgId, projectId: this.projectId, kind, entryId: id }
   }
 
   private set(next: EntrySnapshot): void {

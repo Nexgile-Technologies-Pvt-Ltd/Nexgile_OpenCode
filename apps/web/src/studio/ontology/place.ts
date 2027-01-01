@@ -48,8 +48,8 @@ export interface MapPlace {
 export const keyText = ({ kind, id }: StudioMapKey): string => `${kind}/${id}`
 export const sameKey = (one: StudioMapKey | null, other: StudioMapKey | null): boolean => one?.kind === other?.kind && one?.id === other?.id
 
-/** Where the words stay that somebody wrote about an entry and did not send (`../unsent.ts`). */
-export const unsentAbout = (projectId: string, key: StudioMapKey): string => `map.${projectId}.${keyText(key)}`
+/** Where the words stay that somebody wrote about an entry of this map (`MapCalls.name`) and did not send (`../unsent.ts`). */
+export const unsentAbout = (map: string, key: StudioMapKey): string => `map.${map}.${keyText(key)}`
 
 function keyOf(text: string | null): StudioMapKey | null {
   const [, kind, id] = /^([a-z]+)\/(.+)$/.exec(text ?? '') ?? []

@@ -1,6 +1,5 @@
 /** Small pieces that the pages of the review share (ONT-6). */
 import { useId, type ReactNode } from 'react'
-import { useTranslation } from 'react-i18next'
 import { Box, Calculator, CircleHelp, Eye, Gavel, Link2, MessageCircleQuestionMark, Split, TriangleAlert, UserRoundCheck, UsersRound, Zap, type LucideIcon } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import { partOfId } from '@nexgile/agent-spec/tables'
@@ -9,6 +8,7 @@ import { RequestError } from '../../notifications/RequestError'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import type { ChangeLine } from './entry-changes'
 import { kindWord } from './entry-words'
+import { useMapText } from './map-text'
 import { mapProblem } from './map-words'
 
 export const KIND_ICON: Readonly<Record<StudioMapKind, LucideIcon>> = { action: Zap, rule: Gavel, variant: Split, link: Link2, read: Eye, object: Box, number: Calculator, example: MessageCircleQuestionMark }
@@ -19,7 +19,7 @@ export const LINK = 'font-medium text-accent hover:text-foreground'
 
 /** The kind, the risk when there is one to look at, and the state when the list holds more than one. */
 export function Marks({ item, withState = true, isWithOthers = false }: { item: StudioMapItem; withState?: boolean; /** Whoever looks has approved it, and somebody else has to do so too. */ isWithOthers?: boolean }) {
-  const { t } = useTranslation()
+  const t = useMapText()
   const Icon = KIND_ICON[item.kind]
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-label-sm text-secondary">
@@ -45,7 +45,7 @@ export function Section({ title, name, children }: { title: string; name: string
 
 /** A refused decision as a notice in the page, and a lost connection as everywhere else. With `onRetry`, for what could not be read, the reason stays too. */
 export function Problem({ error, onRetry, reading = false, problemOf = mapProblem }: { error: unknown; onRetry?: () => void; reading?: boolean; /** The words for what only this page is refused. */ problemOf?: typeof mapProblem }) {
-  const { t } = useTranslation()
+  const t = useMapText()
   if (error === null) return null
   const problem = problemOf(t, error)
   const isRefused = 'text' in problem
@@ -61,7 +61,7 @@ export function Problem({ error, onRetry, reading = false, problemOf = mapProble
 
 /** What changed, one line for each. */
 export function Changes({ lines }: { lines: readonly ChangeLine[] }) {
-  const { t } = useTranslation()
+  const t = useMapText()
   if (lines.length === 0) return <p>{t('studio.map.changes.none')}</p>
   return (
     <ul role="list" className="flex min-w-0 flex-col gap-2" data-map-changes={lines.length}>
@@ -91,7 +91,7 @@ function Below({ below }: { below: NonNullable<Extract<ChangeLine, { form: 'sent
 }
 
 function Sides({ before, after, isData = false }: { before: string | null; after: string | null; isData?: boolean }) {
-  const { t } = useTranslation()
+  const t = useMapText()
   const box = `mt-1 block min-w-0 border-s-2 ps-2 whitespace-pre-wrap wrap-anywhere ${isData ? 'font-mono text-label-sm' : ''}`
   return (
     <>

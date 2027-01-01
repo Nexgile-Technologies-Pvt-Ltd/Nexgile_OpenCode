@@ -1,9 +1,9 @@
 /** Who is responsible for an entry, or for all drafts of a file (ONT-6): a role, or one person who may approve. */
 import { useEffect, useId, useState, type RefObject } from 'react'
-import { useTranslation } from 'react-i18next'
 import { Notice } from '../../pages/page-parts'
 import type { StudioClient } from '../home-store'
 import { isText, isTyped } from '../unsent'
+import { useMapText } from './map-text'
 import { FIELD, LABEL } from './parts'
 
 interface Approver { email: string; name: string | null }
@@ -50,7 +50,7 @@ export interface OwnerChoiceProps {
 }
 
 export function OwnerChoice({ legend, value, onChange, problem, client, orgId, roles, except = null, busy, first }: OwnerChoiceProps) {
-  const { t } = useTranslation()
+  const t = useMapText()
   const id = useId()
   const people = useApprovers(client, orgId)
   const { to, role, person } = value

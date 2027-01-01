@@ -1,8 +1,8 @@
 /** The part of the form of an entry that is about questions (DAT-4): the columns and roles of a table, or what a number is. */
-import { useTranslation } from 'react-i18next'
 import type { StudioAsked, StudioMapKind } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../../pages/page-parts'
-import type { StudioClient } from '../../home-store'
+import type { MapCalls } from '../map-calls'
+import { useMapText } from '../map-text'
 import { fieldsOf, textOf, TEXT_BUTTON, withField, type Fields } from './form-parts'
 import { NumberFields } from './NumberFields'
 import { useTableFields } from './table-fields'
@@ -22,16 +22,15 @@ export interface AskedFormProps {
   content: Fields
   disabled: boolean
   asked: StudioAsked | null
-  client: StudioClient
-  params: { orgId: string; projectId: string }
+  calls: Pick<MapCalls, 'get'>
   aboutColumn?: string | null
   onChange(content: Record<string, unknown>): void
 }
 
-export function AskedForm({ kind, content, disabled, asked, client, params, aboutColumn, onChange }: AskedFormProps) {
-  const { t } = useTranslation()
+export function AskedForm({ kind, content, disabled, asked, calls, aboutColumn, onChange }: AskedFormProps) {
+  const t = useMapText()
   const ofNumber = kind === 'number' ? textOf(content.object) || null : null
-  const fields = useTableFields(client, params, ofNumber)
+  const fields = useTableFields(calls, ofNumber)
   if (kind === 'number') return <NumberFields content={content} disabled={disabled} asked={asked} fields={fields} onChange={onChange} />
   if (kind !== 'object' || textOf(content.table) === '') return null
   if (!isAskedTable(content)) {

@@ -3,8 +3,7 @@
  * any more. Only for who has the right to; everybody else sees the entry without these. What they wrote and did not send is there again when
  * they come back to the entry, also when it says something else by then.
  */
-import { forwardRef, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useTranslation } from 'react-i18next'
+import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState, type ReactNode } from 'react'
 import { STUDIO_MAP_LIMITS, type StudioAsked, type StudioMapDecide, type StudioMapEntry } from '@nexgile/platform-client'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { StudioClient } from '../home-store'
@@ -14,6 +13,8 @@ import { ChangeForm } from './ChangeForm'
 import { isUnsavedChange, type UnsavedChange } from './change-values'
 import { approveWords } from './entry-words'
 import { canApprove, waits } from './map-store'
+import type { MapCalls } from './map-calls'
+import { useMapText } from './map-text'
 import { isChosenOwner, NOBODY, OwnerChoice, ownerOf, type ChosenOwner } from './OwnerChoice'
 import { FIELD, LABEL } from './parts'
 import { unsentAbout } from './place'
@@ -38,9 +39,9 @@ function isUnsent(kept: unknown): kept is Unsent {
 export interface DecisionsProps {
   entry: StudioMapEntry
   sending: StudioMapDecide['decision'] | null
+  calls: Pick<MapCalls, 'name' | 'get'>
   client: StudioClient
   orgId: string
-  projectId: string
   /** Roles that other entries of this map belong to. */
   roles: readonly string[]
   /** The tables and numbers beside it. Missing while that part of Studio is off. */
@@ -54,7 +55,7 @@ export interface DecisionsProps {
 }
 
 function Reason({ id, isAgain, label, hint, value, onChange, isMissing, disabled }: { id: string; /** It is there with its entry, and nobody opened it now: the focus stays with the entry. */ isAgain: boolean; label: string; hint?: ReactNode; value: string; onChange(value: string): void; isMissing?: boolean; disabled: boolean }) {
-  const { t } = useTranslation()
+  const t = useMapText()
   const field = useRef<HTMLTextAreaElement>(null)
   useEffect(() => { if (!isAgain) field.current?.focus() }, [isAgain])
   useEffect(() => { if (isMissing) field.current?.focus() }, [isMissing])
@@ -72,7 +73,7 @@ function Reason({ id, isAgain, label, hint, value, onChange, isMissing, disabled
 const NOT_GIVEN: Given = { to: NOBODY, note: '' }
 
 function Give({ entry, client, orgId, roles, busy, isAgain, first: { to: firstTo, note: firstNote }, onWrite, onGive, onCancel }: { entry: StudioMapEntry; client: StudioClient; orgId: string; roles: readonly string[]; busy: boolean; isAgain: boolean; first: Given; onWrite(given: Given | null): void; onGive(owner: string, note: string): void; onCancel(): void }) {
-  const { t } = useTranslation()
+  const t = useMapText()
   const id = useId()
   const [given, setGiven] = useState<Given>({ to: firstTo, note: firstNote })
   const { to, note } = given
@@ -108,8 +109,8 @@ export interface DecisionsHandle {
   change(field: string | null): void
 }
 
-export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function Decisions({ entry, sending, client, orgId, projectId, roles, asked, hasApprove = false, onDecide, onChange, onLater }, handle) {
-  const { t } = useTranslation()
+export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function Decisions({ entry, sending, calls, client, orgId, roles, asked, hasApprove = false, onDecide, onChange, onLater }, handle) {
+  const t = useMapText()
   const id = useId()
   const { revision, state, rejectMeans } = entry
   /** Its name, for whom it holds, who answers for it and whether it is there is not for whoever decides about this variant alone. */
@@ -118,8 +119,7 @@ export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function De
   const inUse = entry.approved !== null
   const mayStop = inUse && state !== 'outdated'
   const mayNote = canApprove(entry)
-  const place = unsentAbout(projectId, entry)
-  const params = useMemo(() => ({ orgId, projectId }), [orgId, projectId])
+  const place = unsentAbout(calls.name, entry)
   const [unsent, setUnsent] = useState(() => {
     const kept = unsentOf(place, isUnsent)
     // somebody else may have decided meanwhile, so that there is nothing to approve or to stop
@@ -178,7 +178,7 @@ export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function De
       {open === null && buttons}
       {isOlder && open !== null && open !== 'change' && <Notice tone="info"><span data-written-before="">{t('studio.map.decide.older')}</span></Notice>}
       {open === 'change' && (
-        <ChangeForm entry={entry} busy={busy} first={unsent?.open === 'change' ? unsent.change : null} about={about} asked={asked} client={client} params={params} isOlder={isOlder} onWrite={(change) => keep(change && { open, change })} onSave={onChange} onCancel={cancel} />
+        <ChangeForm entry={entry} busy={busy} first={unsent?.open === 'change' ? unsent.change : null} about={about} asked={asked} calls={calls} isOlder={isOlder} onWrite={(change) => keep(change && { open, change })} onSave={onChange} onCancel={cancel} />
       )}
       {open === 'give' && <Give entry={entry} client={client} orgId={orgId} roles={roles} busy={busy} isAgain={unsent !== null} first={unsent?.open === 'give' ? unsent : NOT_GIVEN} onWrite={(given) => keep(given && { open, ...given })} onGive={(owner, words) => onDecide({ decision: 'give', revision, owner, note: words })} onCancel={cancel} />}
       {open === 'note' && (

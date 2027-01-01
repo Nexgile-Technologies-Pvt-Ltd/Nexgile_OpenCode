@@ -1,12 +1,9 @@
 /** Everything about one entry of the map (ONT-6): what it says, where that comes from, what is open, what changed, and who uses it. */
 import { forwardRef, useId, useMemo, useRef, type ReactNode } from 'react'
-import { useTranslation } from 'react-i18next'
-import { Bot, FileText, ListChecks, ShieldCheck, Workflow } from 'lucide-react'
+import { Bot } from 'lucide-react'
 import { SUMMARY } from '../layout'
-import { usesOf, type Use } from '@nexgile/agent-spec/changes'
-import type { PackageModel } from '@nexgile/agent-spec/files'
 import { written } from '@nexgile/agent-spec/signs'
-import { headsOf, partId, partOfId } from '@nexgile/agent-spec/tables'
+import { headsOf, partId } from '@nexgile/agent-spec/tables'
 import type { StudioAsked, StudioMapDecide, StudioMapEntry, StudioMapKey, StudioMapPoint, StudioMapSource } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { formatDate, formatDateTime, formatPercent } from '../../format'
@@ -14,9 +11,10 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useKnownSession } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
 import { useKeptOpen } from '../kept-place'
-import { changeLines, PART, withSide } from './entry-changes'
+import { changeLines, withSide } from './entry-changes'
 import { approveWords, checkWords, entryName, fieldLabel, ownerWords, rowsOf, sourceWords, valueWords, type EntryRow } from './entry-words'
 import { EntryHistory, type EntryHistoryProps } from './EntryHistory'
+import { useMapText } from './map-text'
 import { Changes, LABEL, LINK, Marks, Problem, Section } from './parts'
 import { canApprove, waits } from './map-store'
 import { keyText } from './place'
@@ -30,7 +28,7 @@ const MOST_LINES = 15
 
 /** Every field of the entry. How a program does it is a part of what somebody approves, so it is there too, folded in. */
 export function Says({ entry }: { entry: Pick<StudioMapEntry, 'kind' | 'content'> }) {
-  const { t } = useTranslation()
+  const t = useMapText()
   const rows = useMemo(() => rowsOf(t, entry.kind, entry.content), [t, entry])
   const technical = rows.filter((row) => row.technical)
   return (
@@ -55,7 +53,7 @@ function Rows({ rows }: { rows: readonly EntryRow[] }) {
 }
 
 function Row({ row: { field, label, lines, ordered } }: { row: EntryRow }) {
-  const { t } = useTranslation()
+  const t = useMapText()
   const [isWhole, setIsWhole] = useKeptOpen(`entry.${field}`)
   /** The button goes away with its press: the first of the lines that came gets the focus. */
   const came = useRef<HTMLLIElement>(null)
@@ -81,7 +79,7 @@ function Row({ row: { field, label, lines, ordered } }: { row: EntryRow }) {
 }
 
 export function Origin({ source }: { source: StudioMapSource }) {
-  const { t } = useTranslation()
+  const t = useMapText()
   const { kind, ref, place, quote, access, readAt, foundBy } = source
   const how = !foundBy ? null
     : foundBy.method === 'match' && foundBy.share !== null ? t('studio.map.found.matchShare', { share: formatPercent(foundBy.share) })
@@ -101,7 +99,7 @@ export function Origin({ source }: { source: StudioMapSource }) {
 
 /** What nobody knows yet stands out, because the agent does not guess it. `onAnswer`: where the person can write the answer, at the field that it is about. */
 export function Points({ points, entry, onAnswer }: { points: readonly StudioMapPoint[]; entry: Pick<StudioMapEntry, 'kind'>; onAnswer?: (field: string | null) => void }) {
-  const { t } = useTranslation()
+  const t = useMapText()
   return (
     <ul role="list" className="flex min-w-0 flex-col gap-2">
       {points.map(({ kind, field, text, value, reason, risk }, index) => (
@@ -126,7 +124,7 @@ type CheckResults = NonNullable<StudioMapEntry['checks']>['results']
 export const failedChecks = ({ checks }: Pick<StudioMapEntry, 'checks'>): CheckResults => (checks?.results ?? []).filter(({ outcome }) => outcome === 'failed')
 
 export function CheckLines({ results }: { results: CheckResults }) {
-  const { t } = useTranslation()
+  const t = useMapText()
   return (
     <ul role="list" className="flex min-w-0 flex-col gap-1.5">
       {results.map(({ name, outcome, note }) => (
@@ -139,28 +137,7 @@ export function CheckLines({ results }: { results: CheckResults }) {
   )
 }
 
-/** Who uses it in the package: with what stands between, such as the agent through which a workflow uses a rule. */
-function Uses({ model, entry }: { model: PackageModel; entry: StudioMapEntry }) {
-  const { t } = useTranslation()
-  const uses = useMemo(() => (entry.inPackage ? usesOf(model, { part: PART[entry.kind], id: partOfId(entry.id)?.rule ?? entry.id }) : []), [model, entry])
-  const name = ({ part, id, title }: Pick<Use, 'part' | 'id' | 'title'>) => t(`studio.changes.part.${part}`, { name: title ?? id })
-  if (uses.length === 0) return <p className="text-secondary" data-entry-uses="0">{t('studio.map.uses.none')}</p>
-  return (
-    <ul role="list" className="grid min-w-0 gap-2 text-label-sm @[54rem]:grid-cols-2" data-entry-uses={uses.length}>
-      {uses.map((use) => {
-        const Icon = use.part === 'workflows' ? Workflow : use.part === 'policies' ? ShieldCheck : use.part === 'tests' ? ListChecks : FileText
-        return (
-          <li key={`${use.part}/${use.id}`} className="flex min-w-0 items-start gap-2 rounded-lg border border-border bg-sunken px-3 py-2.5">
-            <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" />
-            <span dir="auto" className="min-w-0 wrap-anywhere">{use.through.length === 0 ? name(use) : t('studio.map.uses.through', { user: name(use), through: use.through.map(name).join(', ') })}</span>
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
-
-export interface EntryViewProps extends Pick<EntryHistoryProps, 'client' | 'params'> {
+export interface EntryViewProps extends Pick<EntryHistoryProps, 'calls'> {
   entry: StudioMapEntry
   /** The entry as the person saw it a moment ago, when somebody else changed it since. */
   was: StudioMapEntry | null
@@ -168,7 +145,10 @@ export interface EntryViewProps extends Pick<EntryHistoryProps, 'client' | 'para
   refused: unknown
   busy: boolean
   mayDecide: boolean
-  model: PackageModel
+  /** Who uses it. */
+  uses: ReactNode
+  /** At the end, where the entry is kept, such as its file. */
+  keptIn?: ReactNode
   hrefOf(key: StudioMapKey): string
   /** Where the table of a rule can be tried and changed. */
   tableHref?: string
@@ -188,8 +168,8 @@ export interface EntryViewProps extends Pick<EntryHistoryProps, 'client' | 'para
 }
 
 /** The reference is its heading, which gets the focus when the entry opens. */
-export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function EntryView({ client, params, entry, was, refused, busy, mayDecide, model, hrefOf, tableHref, textsHref, asked, notRight, checkNow, onDecide, onSeen, onAnswer, children }, heading) {
-  const { t } = useTranslation()
+export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function EntryView({ calls, entry, was, refused, busy, mayDecide, uses, keptIn, hrefOf, tableHref, textsHref, asked, notRight, checkNow, onDecide, onSeen, onAnswer, children }, heading) {
+  const t = useMapText()
   const id = useId()
   const sinceSeen = useMemo(() => (was ? changeLines(t, entry.kind, was.content, entry.content, entry.rule) : null), [t, was, entry])
   const sinceApproval = useMemo(() => (entry.approved && entry.approved.changes.length > 0 ? changeLines(t, entry.kind, withSide(entry.content, entry.approved.changes, 'before'), entry.content, entry.rule) : null), [t, entry])
@@ -346,10 +326,10 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
         )}
         {!hasFailed && checks}
         {isDrawn && checkNow}
-        <Section title={t('studio.map.part.uses')} name="uses"><Uses model={model} entry={entry} /></Section>
+        <Section title={t('studio.map.part.uses')} name="uses">{uses}</Section>
         {textsHref && <p><ShellLink href={textsHref} className={LINK} data-entry-texts="">{t('studio.map.texts.openOne')}</ShellLink></p>}
-        <EntryHistory key={keyText(entry)} client={client} params={params} entry={entry} />
-        <p className="text-label-sm text-secondary wrap-anywhere">{t(entry.inPackage ? 'studio.map.inFile' : 'studio.map.willBeInFile')} <span dir="ltr" className="rounded-md bg-sunken px-1.5 py-0.5 font-mono">{entry.file}</span></p>
+        <EntryHistory key={keyText(entry)} calls={calls} entry={entry} />
+        {keptIn}
         {!mayDecide && <p className="text-secondary" data-entry-read-only="">{t('studio.map.refused.no_right')}</p>}
       </div>
       {children}

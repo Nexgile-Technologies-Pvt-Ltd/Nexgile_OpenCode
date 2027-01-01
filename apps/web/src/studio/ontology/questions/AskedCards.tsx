@@ -3,7 +3,6 @@
  * from its rows, and which rows each role sees. Everything of the entry that is not here stands in the part "As it stands in the file".
  */
 import { useId, useMemo, useRef, type ReactNode, type Ref } from 'react'
-import { useTranslation } from 'react-i18next'
 import { Check, TriangleAlert } from 'lucide-react'
 import { KNOWN_ANSWER } from '@nexgile/agent-ontology/entry'
 import { written } from '@nexgile/agent-spec/signs'
@@ -15,6 +14,7 @@ import { MoreButton } from '../../changes/parts'
 import { useKeptOpen } from '../../kept-place'
 import { CARD, SECTION_TITLE } from '../../layout'
 import { entryName, titlesOfColumns } from '../entry-words'
+import { useMapText } from '../map-text'
 import { LINK } from '../parts'
 import { isWaiting } from './asked-store'
 import { clockWords, columnsOf, numberWords, placeOfTable, rolesOf, rowsWords, wordsTwice, type ColumnRow } from './asked-words'
@@ -37,7 +37,7 @@ export interface CardsProps {
 }
 
 export function TableCards({ entry, asked, heading, hrefOf, beside, onAnswer }: CardsProps) {
-  const { t } = useTranslation()
+  const t = useMapText()
   const id = useId()
   const { table, connection, rows } = placeOfTable(entry)
   const columns = columnsOf(t, entry, asked)
@@ -89,7 +89,7 @@ export function TableCards({ entry, asked, heading, hrefOf, beside, onAnswer }: 
 
 /** Who answers for the table, since when, and by which clock its days begin. A number says it with its other words. */
 function Standing({ content, owner }: Pick<StudioMapEntry, 'content' | 'owner'>) {
-  const { t } = useTranslation()
+  const t = useMapText()
   const { from } = (content.valid ?? {}) as { from?: unknown }
   const clock = clockWords(t, content)
   if (owner === null && typeof from !== 'string' && clock === null) return null
@@ -102,7 +102,7 @@ function Standing({ content, owner }: Pick<StudioMapEntry, 'content' | 'owner'>)
 
 /** Whoever asks for such a word gets one of the two, and the answer does not look wrong. The check of the package says it too, and only once the entries are approved. */
 function TwoMeanings({ entry, asked }: Pick<CardsProps, 'entry' | 'asked'>) {
-  const { t } = useTranslation()
+  const t = useMapText()
   const words = useMemo(() => (asked ? wordsTwice(entry, asked) : []), [entry, asked])
   if (words.length === 0) return null
   return (
@@ -116,14 +116,14 @@ function TwoMeanings({ entry, asked }: Pick<CardsProps, 'entry' | 'asked'>) {
 
 const CHIP = 'inline-flex rounded-full px-2.5 py-0.5 font-medium'
 function Rights({ may }: Pick<ColumnRow, 'may'>) {
-  const { t } = useTranslation()
+  const t = useMapText()
   if (may === null) return <span className={`${CHIP} border border-dashed border-[color:var(--border-control)] text-secondary`} data-may="unsaid">{t('studio.map.questions.may.unsaid')}</span>
   if (may === 'never' || may.length === 0) return <span className={`${CHIP} bg-destructive/10 text-destructive`} data-may="never">{t('studio.map.questions.may.never')}</span>
   return <span className={`${CHIP} bg-success-tint text-success`} data-may={may.join(' ')}>{may.map((one, index) => t(index === 0 ? `studio.map.questions.may.${one}` : `studio.map.questions.mayToo.${one}`)).join(', ')}</span>
 }
 
 function Column({ column: { name, column, title, may, isPersonal, links, says, open }, hrefOf, onAnswer }: { column: ColumnRow } & Pick<CardsProps, 'hrefOf' | 'onAnswer'>) {
-  const { t } = useTranslation()
+  const t = useMapText()
   return (
     <tr className="border-b border-border last:border-b-0" data-asked-column={name}>
       <th scope="row" dir="ltr" className={`${CELL} text-start font-normal wrap-anywhere`}>{column}</th>
@@ -140,7 +140,7 @@ function Column({ column: { name, column, title, may, isPersonal, links, says, o
 }
 
 function Roles({ entry, titles }: { entry: StudioMapEntry; titles: ReadonlyMap<string, string> }) {
-  const { t } = useTranslation()
+  const t = useMapText()
   const id = useId()
   const roles = rolesOf(t, entry.content, titles)
   return (
@@ -160,7 +160,7 @@ function Roles({ entry, titles }: { entry: StudioMapEntry; titles: ReadonlyMap<s
 }
 
 function Numbers({ numbers, titles, table, hrefOf }: { numbers: readonly StudioAskedNumber[]; titles: ReadonlyMap<string, string>; table: string; hrefOf: CardsProps['hrefOf'] }) {
-  const { t } = useTranslation()
+  const t = useMapText()
   const [many, setMany] = useKeptOpen('entry.numbers')
   if (numbers.length === 0) {
     return <section className={CARD} data-asked-numbers="0"><h3 className={SECTION_TITLE}>{t('studio.map.questions.list.numbers')}</h3><p className="text-label-sm text-secondary">{t('studio.map.questions.number.none')}</p></section>
@@ -183,7 +183,7 @@ function Numbers({ numbers, titles, table, hrefOf }: { numbers: readonly StudioA
 }
 
 export function OneMeaning() {
-  const { t } = useTranslation()
+  const t = useMapText()
   return <span className="rounded-full bg-accent-tint px-2.5 py-0.5 text-label-sm font-medium text-accent">{t('studio.map.kind.number')}</span>
 }
 
@@ -194,7 +194,7 @@ const NotRight = ({ text }: { text: string }) => (
 
 /** How a number is worked out, and what else is said about it. */
 function NumberSays({ number, titles, table, isRight = false }: { /** The last check worked the known answer out, and the database gave the same. */ isRight?: boolean;  number: Pick<StudioAskedNumber, 'says' | 'also' | 'owner' | 'checks'>; titles: ReadonlyMap<string, string>; table: string }) {
-  const { t } = useTranslation()
+  const t = useMapText()
   const { formula, where, also, owner, day, known, unit } = numberWords(t, number, titles)
   return (
     <>
@@ -218,7 +218,7 @@ function NumberSays({ number, titles, table, isRight = false }: { /** The last c
 
 /** A number that is open: what the drawing shows beside its table, with the table that it is worked out from. */
 export function NumberCard({ entry, asked, heading, hrefOf, beside }: CardsProps) {
-  const { t } = useTranslation()
+  const t = useMapText()
   const id = useId()
   const { content } = entry
   const object = typeof content.object === 'string' ? content.object : null

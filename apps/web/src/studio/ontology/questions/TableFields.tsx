@@ -1,11 +1,11 @@
 /** The form of a table that agents may ask (DAT-4): what its columns are called and mean, what may be done with them, and which rows each role sees. */
 import { useDeferredValue, useId, useMemo, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import { Trash2 } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import { formatNumber } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { MoreButton } from '../../changes/parts'
+import { useMapText } from '../map-text'
 import { FIELD, LABEL } from '../parts'
 import { COLUMN_RIGHTS, type ColumnRight } from './asked-words'
 import { comparable, ConditionField, fieldsOf, INPUT, itemsOf, Labelled, textOf, TEXT_BUTTON, withField, WordsField, type Fields } from './form-parts'
@@ -22,7 +22,7 @@ export interface AskedFieldsProps {
 const ROWS = 30
 
 export function TableFields({ content, disabled, aboutColumn = null, onChange }: AskedFieldsProps) {
-  const { t } = useTranslation()
+  const t = useMapText()
   const id = useId()
   const [words, setWords] = useState('')
   const [rows, setRows] = useState(ROWS)
@@ -56,7 +56,7 @@ function possible({ type, format }: Fields): ReadonlySet<ColumnRight> {
 }
 
 function ColumnForm({ name, field, disabled, onChange }: { name: string; field: Fields; disabled: boolean; onChange(field: Record<string, unknown>): void }) {
-  const { t } = useTranslation()
+  const t = useMapText()
   const { title, description, column, agents_may: may, also, examples, value_words: valueWords, personal, type, format } = field
   const chosen = new Set(itemsOf(may))
   const can = possible(field)
@@ -113,7 +113,7 @@ function ColumnForm({ name, field, disabled, onChange }: { name: string; field: 
 
 /** "DACH" is DE, AT and CH. */
 function ValueWords({ value, disabled, typed, onChange }: { value: readonly Fields[]; disabled: boolean; typed(words: readonly string[]): (string | number)[]; onChange(value: Fields[]): void }) {
-  const { t } = useTranslation()
+  const t = useMapText()
   const change = (at: number, next: Fields) => onChange(value.map((one, index) => (index === at ? next : one)))
   return (
     <fieldset className="flex min-w-0 flex-col gap-2 sm:col-span-2" data-value-words={value.length}>
@@ -138,7 +138,7 @@ const NO_ROLE = { who: 'role:', where: '' }
 
 /** Which rows each role sees, and what else is said about the table for questions. */
 function RolesForm({ content, disabled, onChange }: AskedFieldsProps) {
-  const { t } = useTranslation()
+  const t = useMapText()
   const id = useId()
   const questions = fieldsOf(content.questions)
   const rows = itemsOf(questions.rows).map(fieldsOf)

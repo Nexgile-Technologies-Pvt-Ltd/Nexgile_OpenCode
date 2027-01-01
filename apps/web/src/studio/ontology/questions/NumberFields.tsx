@@ -1,7 +1,7 @@
 /** The form of a number with one meaning (DAT-4): out of which rows it is worked out and how, what people call it, and an answer that is known to be right. */
 import { useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import type { StudioAsked } from '@nexgile/platform-client'
+import { useMapText } from '../map-text'
 import { FIELD } from '../parts'
 import { formulaText, SIMPLE_FORMULAS, simpleFormula, type SimpleFormula } from './conditions'
 import { AmountField, comparable, ConditionField, fieldsOf, INPUT, itemsOf, Labelled, textOf, TEXT_BUTTON, withField, WordsField, type Fields } from './form-parts'
@@ -14,7 +14,7 @@ export interface NumberFieldsProps extends AskedFieldsProps {
 }
 
 export function NumberFields({ content, disabled, onChange, asked, fields }: NumberFieldsProps) {
-  const { t } = useTranslation()
+  const t = useMapText()
   const { object, formula, where, unit, day, also, known } = content
   const tables = asked?.tables ?? []
   const columns = Object.entries(fieldsOf(fields)).map(([name, value]) => ({ name, ...columnOf(value) }))

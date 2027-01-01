@@ -1,7 +1,6 @@
 /** The list of the review (ONT-6): what waits for a decision, the riskiest first, with its filters and with the choice of several entries. */
 import { LoadingRows } from '../../shell/LoadingState'
 import { useId, type ReactNode } from 'react'
-import { useTranslation } from 'react-i18next'
 import { Check } from 'lucide-react'
 import { STUDIO_MAP_KINDS, STUDIO_MAP_LIMITS, STUDIO_MAP_RISKS, type StudioMapItem, type StudioMapKey } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
@@ -13,6 +12,7 @@ import { ShellLink } from '../../shell/ShellLink'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { entryName, kindWord, ownerWords, sourceWords } from './entry-words'
 import { waits, type MapSnapshot } from './map-store'
+import { useMapText } from './map-text'
 import { FIELD, Marks, Problem } from './parts'
 import './rule-pair.css'
 import { filterCount, keyText, MAP_STATES, NO_FILTERS, sameKey, type MapFilters, type MapState } from './place'
@@ -51,7 +51,7 @@ function Filter<T extends string>({ label, value, none, options, onChange }: { l
 }
 
 export function MapFiltersBar({ snapshot: { about, filters }, onFilters }: Pick<MapListProps, 'snapshot' | 'onFilters'>) {
-  const { t } = useTranslation()
+  const t = useMapText()
   const id = useId()
   const [search, setSearch] = useTypedSearch(filters.search, (next) => onFilters({ ...filters, search: next }))
   const facets = about?.facets
@@ -97,7 +97,7 @@ function Sign({ item }: { item: StudioMapItem }) {
 }
 
 export function MapList({ snapshot, open, hrefOf, onOpen, onFilters, onMore, onRetry, chosen, onChoose, onLookAtChosen }: MapListProps): ReactNode {
-  const { t } = useTranslation()
+  const t = useMapText()
   const barRef = useKeptBar()
   const { about, entries, next, error, reading, filters } = snapshot
   const together = entries.filter(mayGoTogether).slice(0, STUDIO_MAP_LIMITS.together)
