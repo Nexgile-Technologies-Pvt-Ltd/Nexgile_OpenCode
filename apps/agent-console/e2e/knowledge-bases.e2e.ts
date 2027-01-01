@@ -8,6 +8,7 @@ import { expectAccessible } from './support/axe.ts'
 import { BASE_AREA, type GivenBase, handIn, madeBase, rule } from './support/bases.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
+import { opensTwentyTimes } from './support/opens-in.ts'
 import { settled } from './support/settled.ts'
 import { walkTo } from './support/walk.ts'
 
@@ -347,16 +348,10 @@ for (const count of [1_000, 100_000]) {
     await bench.tell('largeBase', { area: AREA, id, count })
     await bench.signInAs(context, 'Ada Admin', { [AREA]: ['administrator'] })
     const rows = main(page).locator('[data-document]')
-    const times: number[] = []
-    for (let i = 0; i < 20; i++) {
-      const from = Date.now()
-      await page.goto(ofBase(bench, id))
-      await expect(rows).toHaveCount(50)
-      await expect(main(page)).toContainText(`${all} documents`)
-      times.push(Date.now() - from)
-    }
-    const p95 = times.toSorted((a, b) => a - b)[18]!
-    console.log(`a base with ${all} documents: p50 ${times.toSorted((a, b) => a - b)[9]} ms, p95 ${p95} ms`)
+    const { p50, p95 } = await opensTwentyTimes(page, ofBase(bench, id), '[data-document]:nth-child(50)')
+    await expect(rows).toHaveCount(50)
+    await expect(main(page)).toContainText(`${all} documents`)
+    console.log(`a base with ${all} documents: p50 ${p50} ms, p95 ${p95} ms`)
     expect(p95).toBeLessThan(1000)
 
     const lookFor = async (search: string, kind: string, found: number): Promise<void> => {

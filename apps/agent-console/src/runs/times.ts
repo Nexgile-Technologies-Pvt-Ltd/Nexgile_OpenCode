@@ -3,7 +3,7 @@
  * when the clock changed while the run was going, each time says how far it is from UTC, and so does a moment in that hour.
  */
 import type { Language } from '../i18n/index.ts'
-import { clearly, dayIn, isOnlyDay } from '../ui/time.ts'
+import { clearly, dayIn, formatOf, isOnlyDay } from '../ui/time.ts'
 import { tagOf } from './lengths.ts'
 
 export interface Times {
@@ -24,8 +24,8 @@ export const isDay = (text: string): boolean => text.length === 10
 
 /** `25–31 Dec 2026`, or `24 Dec 2026, 09:00 – 10:00` for a part of a day, in the time zone of the area. */
 export function spanIn(language: Language, timeZone: string, from: string, to: string): string {
-  if (isDay(from) && isDay(to)) return new Intl.DateTimeFormat(tagOf(language), { dateStyle: 'medium', timeZone: 'UTC' }).formatRange(Date.parse(from), Date.parse(to))
-  const format = new Intl.DateTimeFormat(tagOf(language), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone })
+  if (isDay(from) && isDay(to)) return formatOf(tagOf(language), { dateStyle: 'medium', timeZone: 'UTC' }).formatRange(Date.parse(from), Date.parse(to))
+  const format = formatOf(tagOf(language), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone })
   const [first, last] = [clearly(format, Date.parse(from)), clearly(format, Date.parse(to))]
   return first.endsWith(')') || last.endsWith(')') ? `${first} – ${last}` : format.formatRange(Date.parse(from), Date.parse(to))
 }
@@ -33,7 +33,7 @@ export function spanIn(language: Language, timeZone: string, from: string, to: s
 /** `first` and `last` are the ends of what is shown together. */
 export function timesIn(language: Language, timeZone: string, first: string, last: string): Times {
   const tag = language === 'en' ? 'en-GB' : 'de-DE'
-  const make = (options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat => new Intl.DateTimeFormat(tag, { timeZone, ...options })
+  const make = (options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat => formatOf(tag, { timeZone, ...options })
   const clock = make({ hour: '2-digit', minute: '2-digit' })
   const day = make({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
   const moment = make({ day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })

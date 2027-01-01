@@ -10,7 +10,7 @@ import { designProblem, firstHtml, OPTIONAL_PLACES, placesList } from '../words'
 setupI18n()
 const t = i18n.t.bind(i18n)
 const design: MailDesign = { colours: { header: '#0b3d2e', button: '#1f7a4d' }, texts: { en: { header: 'Acme Purchasing', footer: '' } } }
-const logo = { type: 'image/png', data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkqPpfDwAECQHfYyI2ZQAAAABJRU5ErkJggg==', alt: 'Acme', width: 40 } as const
+const logo = { type: 'image/png', data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mOQr/L9DwADiAHmw1tgUgAAAABJRU5ErkJggg==', alt: 'Acme', width: 40 } as const
 
 describe('a name out of what a person wrote', () => {
   test('is one that a package can hold: small letters without their marks, digits, and one line between them', () => {
