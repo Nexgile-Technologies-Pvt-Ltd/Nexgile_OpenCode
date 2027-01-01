@@ -2867,6 +2867,9 @@
   "data_questions": {
     "optional": true
   },
+  "data_questions_across": {
+    "optional": true
+  },
   "data_schedule_runs": {
     "optional": true
   },

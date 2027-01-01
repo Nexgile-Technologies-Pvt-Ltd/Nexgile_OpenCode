@@ -134,6 +134,7 @@ Every guide for the cloud product — platform-api and the web app — in one pl
 - [Exporting the definitions of a database](database-export.md)
 - [Databases that a chat can ask](data-connections.md)
 - [Questions about data](data-questions.md)
+- [One question over several sources](questions-over-several-sources.md)
 - [Who sees which rows of a database](data-rows.md)
 - [Object storage](object-storage.md)
 

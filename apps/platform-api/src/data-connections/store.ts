@@ -417,7 +417,14 @@ export interface QuestionRow {
   ms: number | null
   /** It read a table of which each person sees only their own rows, so its numbers say nothing to others. */
   ownRows: boolean
+  /** ACR-3: it was asked for a part of a question over several sources. */
+  across: InAcross | null
   at: Date
+}
+/** A question over several sources, and the part of it. */
+export interface InAcross {
+  id: string
+  part: string
 }
 export interface NewQuestion {
   id: string
@@ -438,14 +445,15 @@ export interface NewQuestion {
   /** Of one that runs: so many as it was said to need. */
   calls: number | null
   ownRows: boolean
+  across: InAcross | null
   at: Date
 }
 /** False: there is one with this id. */
 export async function insertQuestion(tx: OrgTx, row: NewQuestion): Promise<boolean> {
   const rows = await tx.named('data.question_in')`
-    insert into data_questions (org_id, id, connection_id, connection_name, user_id, workspace_id, session_id, chat_id, title, statement, state, reason, message, tables, stated_bytes, calls, own_rows, asked_at, seen_at)
+    insert into data_questions (org_id, id, connection_id, connection_name, user_id, workspace_id, session_id, chat_id, title, statement, state, reason, message, tables, stated_bytes, calls, own_rows, across_id, part, asked_at, seen_at)
     values (${tx.orgId}, ${row.id}, ${row.connectionId}, ${row.connectionName}, ${row.userId}, ${row.workspaceId}, ${row.sessionId}, ${row.chatId}, ${row.title}, ${row.statement}, ${row.state}, ${row.reason ?? null}, ${row.message?.slice(0, 2_000) ?? null},
-      ${json(row.tables)}::text::jsonb, ${row.statedBytes}, ${row.calls}, ${row.ownRows}, ${row.at}, ${row.at}) on conflict do nothing returning 1`
+      ${json(row.tables)}::text::jsonb, ${row.statedBytes}, ${row.calls}, ${row.ownRows}, ${row.across?.id ?? null}, ${row.across?.part ?? null}, ${row.at}, ${row.at}) on conflict do nothing returning 1`
   return rows.length > 0
 }
 
@@ -503,7 +511,8 @@ const questionColumns = (tx: OrgTx): SqlFragment => tx.fragment`
   q.id, q.connection_id as "connectionId", q.connection_name as "connectionName", exists (select 1 from data_connections c where c.org_id = q.org_id and c.id = q.connection_id) as "isThere", q.title, q.statement, q.state, q.reason, q.message,
   jsonb_build_object('id', q.user_id, 'name', (select u.display_name from users u where u.id = q.user_id)) as person,
   (select jsonb_build_object('id', w.id, 'name', w.name) from workspaces w where w.org_id = q.org_id and w.id = q.workspace_id) as workspace, q.session_id as "sessionId", q.tables, q.row_count as rows,
-  q.stated_bytes::float8 as "statedBytes", q.read_bytes::float8 as "readBytes", q.usd::float8 as usd, q.calls, q.ms, q.own_rows as "ownRows", q.asked_at as at`
+  q.stated_bytes::float8 as "statedBytes", q.read_bytes::float8 as "readBytes", q.usd::float8 as usd, q.calls, q.ms, q.own_rows as "ownRows",
+  case when q.across_id is not null then jsonb_build_object('id', q.across_id, 'part', q.part) end as across, q.asked_at as at`
 
 export async function questionById(tx: OrgTx, id: string): Promise<QuestionRow | null> {
   const [row] = await tx.named('data.question')<QuestionRow>`select ${questionColumns(tx)} from data_questions q where q.org_id = ${tx.orgId} and q.id = ${id}`

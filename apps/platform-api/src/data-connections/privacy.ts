@@ -1,6 +1,6 @@
 /**
  * The databases that a chat can ask in exports (WIS-4). An organisation gets its connections without their secrets, who may ask them, and the record of the
- * questions, and the notes on tables and words (WIS-5); a person gets the questions that they asked, in `data-questions.json`, and the notes that they wrote or
+ * questions, also of those over several sources (ACR-3), and the notes on tables and words (WIS-5); a person gets the questions that they asked, in `data-questions.json` and `data-questions-across.json`, and the notes that they wrote or
  * their agents proposed, in `data-notes.json`, the pages that they kept with what they have asked by the clock, in `data-pages.json`, and by what the rows of a database
  * are theirs, in `data-person.json` (ACR-5). What is in a database is not in it: that is read there again.
  *
@@ -12,6 +12,7 @@ import { DATA_ORG_COLUMNS } from './export-columns.ts'
 
 export const DATA_EXPORT_PART = 'data_connections'
 const MINE_FILE = 'data-questions.json'
+const ACROSS_FILE = 'data-questions-across.json'
 const NOTES_FILE = 'data-notes.json'
 const PAGES_FILE = 'data-pages.json'
 const PERSON_FILE = 'data-person.json'
@@ -53,8 +54,15 @@ const FILES: Record<string, TableFile> = {
     pageRows: PAGE,
     page: (tx, after, limit) => tx.named('privacy.export_t_data_questions')<Row>`
       select t.id, t.org_id, t.connection_id, t.connection_name, t.user_id, t.workspace_id, t.session_id, t.chat_id, t.own_rows, t.title, t.statement, t.state, t.reason, t.message, t.tables, t.row_count, t.stated_bytes::float8 as stated_bytes,
-        t.read_bytes::float8 as read_bytes, t.usd::float8 as usd, t.ms, t.asked_at
+        t.read_bytes::float8 as read_bytes, t.usd::float8 as usd, t.calls, t.ms, t.asked_at, t.across_id, t.part
       from data_questions t where t.org_id = ${tx.orgId} and (${at(after)}::uuid is null or t.id > ${at(after)}::uuid) order by t.id limit ${limit}`,
+  },
+  data_questions_across: {
+    columns: DATA_ORG_COLUMNS.data_questions_across,
+    pageRows: PAGE,
+    page: (tx, after, limit) => tx.named('privacy.export_t_data_questions_across')<Row>`
+      select t.id, t.org_id, t.user_id, t.workspace_id, t.session_id, t.chat_id, t.title, t.question, t.state, t.reason, t.message, t.map_version_at, t.uses, t.parts, t.together, t.row_count, t.ms, t.asked_at
+      from data_questions_across t where t.org_id = ${tx.orgId} and (${at(after)}::uuid is null or t.id > ${at(after)}::uuid) order by t.id limit ${limit}`,
   },
   data_notes: {
     columns: DATA_ORG_COLUMNS.data_notes,
@@ -102,6 +110,10 @@ interface Asked {
   at: Date
 }
 
+interface AskedAcross extends Omit<Asked, 'connection' | 'statement' | 'tables'> {
+  question: string
+}
+
 interface Noted {
   schema: string | null
   table: string | null
@@ -140,6 +152,7 @@ async function minePart(ctx: ExportPartContext): Promise<void> {
     { name: 'data.export_orgs' },
   )
   const mine: object[] = []
+  const across: object[] = []
   const notes: object[] = []
   const pages: object[] = []
   const person: object[] = []
@@ -187,9 +200,23 @@ async function minePart(ctx: ExportPartContext): Promise<void> {
       if (rows.length < PAGE) break
       after = rows.at(-1)!.id
     }
+    for (let after: string | null = null; ; ) {
+      const rows: AskedAcross[] = await ctx.db.withOrg(
+        orgId,
+        (tx) => tx.named('data_across.export_mine')<AskedAcross>`
+          select id, workspace_id as "workspaceId", title, question, state, reason, message, row_count as rows, asked_at as at
+          from data_questions_across where org_id = ${tx.orgId} and user_id = ${ctx.userId} and (${after}::uuid is null or id > ${after}::uuid) order by id limit ${PAGE}`,
+        { name: 'data_across.export_mine' },
+      )
+      across.push(...rows.map(({ id: _, at: when, ...asked }) => ({ orgId, ...asked, at: when.toISOString() })))
+      if (rows.length < PAGE) break
+      after = rows.at(-1)!.id
+    }
   }
   ctx.archive.addRedactedJson(MINE_FILE, mine)
   ctx.count('dataQuestions', mine.length)
+  ctx.archive.addRedactedJson(ACROSS_FILE, across)
+  ctx.count('dataQuestionsAcross', across.length)
   ctx.archive.addRedactedJson(NOTES_FILE, notes)
   ctx.count('dataNotes', notes.length)
   ctx.archive.addRedactedJson(PAGES_FILE, pages)

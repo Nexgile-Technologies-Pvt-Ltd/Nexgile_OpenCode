@@ -2795,6 +2795,11 @@ The base tables:
   term themselves are not copied and not changed, and the row goes with them. Expand only: a new table.
 - `0808_workspace_systems.sql` (MCH-11, [Windows and macOS machines](own-machines-windows-macos.md)) adds `system` to `workspaces`: `windows` or `macos` for a workspace on such a machine of
   the organisation, null for Linux. A check wants a machine or a pool of the organisation beside another system. Expand only: a column that may be null, and a check that no row of today breaks.
+- `0809_questions_across.sql` (ACR-3, [questions over several sources](questions-over-several-sources.md)) adds `data_questions_across`, on the tenant convention with `guest_limit`: a
+  question as it was written, in the names of the company map, the entries that it rests on, what each source was asked about with the sums of its questions, and what became of it. Never a row
+  of a source, and never a key that went from one source to the next. Kept for 180 days. `data_questions` gets `across_id` and `part`, for the questions that were a part of such a one; they
+  go with it. Expand only: a new table, and two columns that are null.
+- `0810_questions_across_index.sql` (ACR-3) builds the partial index for that reference, without stopping writes.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

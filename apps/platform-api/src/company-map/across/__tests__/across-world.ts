@@ -1,0 +1,149 @@
+/**
+ * Two real databases that know nothing of each other, and a company map that says what belongs together (ACR-3): a CRM with accounts and complaints, and an ERP with debtors and invoices. The
+ * number of a customer is `C-000007` in one and `0000000007` in the other. What a question has to answer is worked out here from the same lists.
+ */
+import { expect } from 'bun:test'
+import type { DataConnection, DataConnectionPatch } from '@nexgile/platform-client'
+import type { Person } from '../../../../test/helpers/two-orgs.ts'
+import { dataWorld, openShop } from '../../../data-connections/__tests__/data-world.ts'
+import type { DataEnv } from '../../../data-connections/env.ts'
+import type { AppDeps } from '../../../http/deps.ts'
+import { companyMapHandlers } from '../../routes.ts'
+import { COMPANY_MAP_FLAG, sourcesEnv } from '../../sources/env.ts'
+import { takeInWhatIsNew } from '../../sources/jobs.ts'
+import { acrossById, type AcrossRow } from '../asked.ts'
+import { askAcross, type AskingAcross, type AskedAcross } from '../ask.ts'
+
+export const CUSTOMERS = 400
+export const accountNo = (n: number): string => `C-${String(n).padStart(6, '0')}`
+export const debtorNo = (n: number): string => String(n).padStart(10, '0')
+/** Every thirteenth customer has an open complaint, and some more have one that is closed. */
+export const COMPLAINTS = Array.from({ length: CUSTOMERS }, (_, at) => at + 1).flatMap((n) => (n % 13 === 0 ? [{ customer: n, state: 'open' }] : n % 7 === 0 ? [{ customer: n, state: 'closed' }] : []))
+/** Three for each customer, in cents, and no two of them are alike. */
+export const INVOICES = Array.from({ length: CUSTOMERS * 3 }, (_, at) => ({ no: at + 1, customer: (at % CUSTOMERS) + 1, cents: 1_001 + at * 7 }))
+export const regionOf = (n: number): string => (n % 2 === 0 ? 'North' : "South's")
+
+export const TURNOVER_OF_OPEN = `select sum(i.amount) as turnover from invoice i join customer c on c.customer_no = i.customer_no where exists (select 1 from complaint t where t.account_no = c.account_no and t.state = 'open')`
+export const BY_REGION = 'select c.region, sum(i.amount) as turnover from invoice i join customer c on c.customer_no = i.customer_no group by c.region order by c.region'
+export const ONE_SOURCE = 'select count(*) as n from invoice'
+/** As a number comes out of the sources: with all its digits and no more. */
+export const euros = (cents: number): string => String(cents / 100)
+export const openTurnover = (): string => { const open = new Set(COMPLAINTS.filter(({ state }) => state === 'open').map(({ customer }) => customer)); return euros(INVOICES.filter(({ customer }) => open.has(customer)).reduce((sum, { cents }) => sum + cents, 0)) }
+
+const HEAD = { description: 'Made up.', source: { kind: 'person', ref: 'Adam' }, owner: 'role:finance-lead', valid: { from: '2026-01-01', until: null } }
+const may = (...agents_may: string[]) => ({ agents_may })
+const TEXT = { type: 'string', description: 'A text.', ...may('show', 'group', 'join') }
+const inSource = (connection: string) => ({ connection, time_zone: 'Europe/Berlin', rows: [{ who: 'role:sales', all: true }] })
+export const ENTRIES: Record<string, Record<string, unknown>> = {
+  'object/account': {
+    title: 'Account', table: 'sales.accounts', key: ['account_no'], questions: inSource('crm'),
+    fields: { account_no: TEXT, name: TEXT, region: TEXT, email: { ...TEXT, title: 'Address' } },
+  },
+  'object/complaint': {
+    title: 'Complaint', table: 'sales.complaints', key: ['id'], questions: inSource('crm'),
+    fields: { id: { type: 'integer', description: 'Its number.', ...may('show', 'group') }, account_no: TEXT, state: TEXT },
+  },
+  'object/debtor': { title: 'Debtor', table: 'sales.debtors', key: ['customer_no'], questions: inSource('erp'), fields: { customer_no: TEXT, limit: { type: 'string', format: 'decimal', currency: 'EUR', description: 'His credit.', ...may('show', 'add_up') } } },
+  'object/invoice': {
+    title: 'Invoice', table: 'sales.invoices', key: ['no'], questions: inSource('erp'),
+    fields: {
+      no: { type: 'integer', description: 'Its number.', ...may('show', 'group') }, customer_no: TEXT, amount: { type: 'string', format: 'decimal', currency: 'EUR', description: 'With tax.', ...may('show', 'add_up') },
+      sent_on: { type: 'string', format: 'date', description: 'When it was sent.', ...may('show', 'group') },
+    },
+  },
+  'thing/customer': {
+    title: 'Customer', in: { crm: { object: 'account', key: 'account_no', strip: 'C-', zeros: 'none' }, erp: { object: 'debtor', key: 'customer_no', zeros: 'none' } }, leading: 'crm',
+    leads: {},
+  },
+  'link/complaint-account': { title: 'is about', from: { object: 'complaint', fields: ['account_no'] }, to: { object: 'account', fields: ['account_no'] }, many: 'from' },
+  'link/invoice-debtor': { title: 'is for', from: { object: 'invoice', fields: ['customer_no'] }, to: { object: 'debtor', fields: ['customer_no'] }, many: 'from' },
+  'number/turnover': { title: 'Turnover', object: 'invoice', formula: 'sum(amount)', unit: 'EUR', day: 'sent_on' },
+}
+
+/** Nobody gets a row of these tables while a test holds them. What a source would read can be asked all the same. */
+const HOLD = `
+  create function sales.waits() returns boolean language plpgsql volatile security definer as $$ begin perform pg_advisory_lock_shared(7); perform pg_advisory_unlock_shared(7); return true; end $$;`
+const heldBack = (reader: string, ...tables: string[]): string => tables.map((table) => `alter table ${table} enable row level security; create policy waits on ${table} for select to ${reader} using (sales.waits());`).join('\n')
+
+export async function acrossWorld() {
+  let deps!: AppDeps
+  const [x, crmShop, erpShop] = await Promise.all([dataWorld({}, (given) => { deps = given; return companyMapHandlers(given) }), openShop(), openShop()])
+  await crmShop.admin.query(`
+    create table sales.accounts (account_no text primary key, name text not null, region text, email text);
+    create table sales.complaints (id int primary key, account_no text, state text);
+    grant select on sales.accounts, sales.complaints to ${crmShop.reader};
+    ${HOLD} ${heldBack(crmShop.reader, 'sales.accounts', 'sales.complaints')}`)
+  await erpShop.admin.query(`
+    create table sales.debtors (customer_no text primary key, "limit" numeric(20, 2));
+    create table sales.invoices (no int primary key, customer_no text, amount numeric(20, 2), sent_on date);
+    grant select on sales.debtors, sales.invoices to ${erpShop.reader};
+    ${HOLD} ${heldBack(erpShop.reader, 'sales.invoices')}`)
+  const all = Array.from({ length: CUSTOMERS }, (_, at) => at + 1)
+  await crmShop.admin.query('insert into sales.accounts select * from unnest($1::text[], $2::text[], $3::text[], $4::text[])', [all.map(accountNo), all.map((n) => `Customer ${n}`), all.map(regionOf), all.map((n) => `hidden-${n}@acme.test`)])
+  await crmShop.admin.query('insert into sales.complaints select * from unnest($1::int[], $2::text[], $3::text[])', [COMPLAINTS.map((_, at) => at + 1), COMPLAINTS.map(({ customer }) => accountNo(customer)), COMPLAINTS.map(({ state }) => state)])
+  await erpShop.admin.query('insert into sales.debtors select no, 1000 from unnest($1::text[]) no', [all.map(debtorNo)])
+  await erpShop.admin.query(`insert into sales.invoices select * from unnest($1::int[], $2::text[], $3::numeric[], $4::date[])`, [INVOICES.map(({ no }) => no), INVOICES.map(({ customer }) => debtorNo(customer)), INVOICES.map(({ cents }) => euros(cents)), INVOICES.map(({ no }) => `2026-${String(1 + (no % 12)).padStart(2, '0')}-15`)])
+  await Promise.all([crmShop.admin.query('analyze'), erpShop.admin.query('analyze')])
+  const crm = await x.connected(crmShop.body({ name: 'CRM' }))
+  const erp = await x.connected(erpShop.body({ name: 'ERP' }))
+  const sql = x.w.t.admin
+  const flag = async (key: string, isOn: boolean) => {
+    await sql`
+      insert into feature_flags (key, rules, updated_at, updated_by) values (${key}, ${{ enabled: isOn, percent: 100 }}::jsonb, now(), 'test')
+      on conflict (key) do update set rules = excluded.rules, updated_at = now()`
+    await x.w.deps.flags.refresh()
+  }
+  await flag(COMPANY_MAP_FLAG, true)
+  await takeInWhatIsNew(sourcesEnv(deps))
+
+  const { editor, admin } = x.P
+  const map = async (who: Person, method: string, rest: string, body?: unknown, status = 200) => {
+    const answer = await x.api.call(who, method, `/api/v1/orgs/${x.A}/company-map${rest}`, body)
+    expect([answer.status, answer.text.slice(0, 1_500)]).toEqual([status, expect.any(String)])
+    return answer.body
+  }
+  const approve = async (key: string) => { const { digest: seen, revision } = await map(admin, 'GET', `/entries/${key}`); await map(admin, 'POST', `/entries/${key}`, { decision: 'approve', seen, revision }) }
+  const write = async (key: string, content: Record<string, unknown>) => { const [kind, id] = key.split('/'); await map(editor, 'POST', '/entries', { kind, content: { id, ...HEAD, ...content } }, 201) }
+  for (const [key, content] of Object.entries(ENTRIES)) { await write(key, content); await approve(key) }
+
+  const world = {
+    x, crmShop, erpShop, crm, erp, sql, flag, editor, admin, owner: x.P.owner, viewer: x.P.viewer, map, write, approve,
+    /** Another text of an entry, which counts from then on. */
+    async change(key: string, content: Record<string, unknown>) {
+      const now = await map(editor, 'GET', `/entries/${key}`)
+      await map(editor, 'PUT', `/entries/${key}`, { revision: now.revision, content: { ...now.content, ...content } })
+      await approve(key)
+    },
+    ask: (question: string, { who = editor, env = {}, signal = new AbortController().signal, ...more }: Partial<AskingAcross> & { who?: Person; env?: Partial<DataEnv>; signal?: AbortSignal } = {}): Promise<AskedAcross> =>
+      askAcross({ ...x.env, ...env }, { orgId: x.A, id: Bun.randomUUIDv7(), userId: who.userId, workspaceId: null, sessionId: null, title: 'A question over two sources', question, ...more }, signal),
+    /** The questions that went to the sources for this one, in their order. */
+    sent: async (id: string) => ((await sql`
+      select part, connection_name as name, state, reason, row_count as rows, statement, title, user_id as "userId" from data_questions where across_id = ${id} order by asked_at, id`) as unknown as Array<{ part: string; name: string; state: string; reason: string | null; rows: number | null; statement: string; title: string; userId: string }>).map((row) => ({ ...row })),
+    /** Its source answers nobody until this is called. */
+    async hold(shop: typeof crmShop): Promise<() => Promise<void>> {
+      await shop.admin.query('select pg_advisory_lock(7)')
+      return async () => { await shop.admin.query('select pg_advisory_unlock_all()') }
+    },
+    /** Waits until a question of it runs in a source. */
+    async runsIn(id: string, name: string): Promise<void> {
+      const until = Date.now() + 15_000
+      while (!(await world.sent(id)).some((one) => one.name === name && one.state === 'running')) { if (Date.now() > until) throw new Error(`nothing runs in ${name}`); await Bun.sleep(20) }
+    },
+    record: async (id: string): Promise<AcrossRow | null> => x.env.db.withOrg(x.A, (tx) => acrossById(tx, id)),
+    limits: async (one: DataConnection, limits: Partial<DataConnection['limits']>) => x.change(one.id, { limits: { ...one.limits, ...limits } }),
+    set: (one: DataConnection, patch: Omit<DataConnectionPatch, 'expectedVersion'>) => x.change(one.id, patch),
+    /** As it was in the beginning, whatever a test left behind. */
+    async reset(): Promise<void> {
+      for (const shop of [crmShop, erpShop]) await shop.admin.query('select pg_advisory_unlock_all()')
+      for (const { id, audience, hidden, limits, rows } of [crm, erp]) {
+        const now = await x.get(id)
+        if (JSON.stringify([now.audience, now.hidden, now.limits, now.rows]) !== JSON.stringify([audience, hidden, limits, rows])) await x.change(id, { audience: { of: 'everyone', people: [] }, hidden, limits, rows })
+      }
+      await sql`delete from data_questions_across`
+      await sql`delete from data_questions`
+    },
+    close: async () => { await x.close(); await crmShop.close(); await erpShop.close() },
+  }
+  return world
+}
+export type AcrossWorld = Awaited<ReturnType<typeof acrossWorld>>

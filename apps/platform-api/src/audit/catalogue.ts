@@ -49,6 +49,8 @@ import {
   COMPANY_NOTE_CHOICES,
   COMPANY_SOURCE_LIMITS,
   DATA_LIMITS,
+  DATA_ACROSS_LIMITS,
+  DATA_ACROSS_REASONS,
   DATA_QUESTION_STATES,
   DATA_REASONS,
   DATA_ROWS_BY,
@@ -8858,6 +8860,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ connection: DataName, question: Uuid, state: z.enum(DATA_QUESTION_STATES), reason: z.enum(DATA_REASONS).nullable(), workspace: Uuid.nullable(), rows: z.number().int().min(0).nullable(), bytes: z.number().min(0).nullable() }),
     description: 'A person asked such a database, in a chat or on a page: what became of it, how many rows it gave and how much it read. The statement is in the record of the connection under the same id, never here; the rows are nowhere.',
     sample: { connection: 'sales', question: '01a2273d-97a2-7000-9e62-918f72541c96', state: 'ok', reason: null, workspace: '01a2273d-97a2-7000-9e62-918f72541c97', rows: 12, bytes: 81_000_000 },
+  },
+  'data.asked_across': {
+    targetType: 'data_question_across',
+    details: z.strictObject({ state: z.enum(DATA_QUESTION_STATES), reason: z.enum(DATA_ACROSS_REASONS).nullable(), connections: z.array(DataName).max(DATA_ACROSS_LIMITS.parts), questions: z.number().int().min(0), workspace: Uuid.nullable(), rows: z.number().int().min(0).nullable() }),
+    description: 'A person asked one question over several sources, with the names of the company map: which databases it was about, how many questions went to them, each with a `data.asked` of its own, and what became of it. What was asked is in the record under the same id, never here; the rows are nowhere.',
+    sample: { state: 'ok', reason: null, connections: ['crm', 'erp'], questions: 2, workspace: '01a2273d-97a2-7000-9e62-918f72541c97', rows: 12 },
   },
   'data.person_fields_changed': {
     targetType: 'user',

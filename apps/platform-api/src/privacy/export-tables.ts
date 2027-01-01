@@ -1005,7 +1005,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     ...ENVIRONMENT_PERSONAL_COLUMNS,
     // wiki-pages.json (WIS-3, wiki/privacy.ts): the parts of a repository's wiki that the person wrote
     ...WIKI_PERSONAL_COLUMNS,
-    // data-questions.json (WIS-4, data-connections/privacy.ts): what the person asked the databases of the organisation
+    // data-questions.json and data-questions-across.json (WIS-4, ACR-3, data-connections/privacy.ts): what the person asked the databases of the organisation, one alone and several with one question
     ...DATA_PERSONAL_COLUMNS,
     // map-questions.json (USE-10): what the person asked the company map
     ...MAP_ASK_PERSONAL_COLUMNS,

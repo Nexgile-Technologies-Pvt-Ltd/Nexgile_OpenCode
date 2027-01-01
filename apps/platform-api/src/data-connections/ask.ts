@@ -60,6 +60,8 @@ export interface Asking {
   rowsOf?: string
   /** So many milliseconds it waits for a place while other questions of this person run. Without it, it says at once that there are too many. */
   waitsForPlaceMs?: number
+  /** ACR-3: it is asked for a part of a question over several sources (company-map/across/ask.ts). */
+  across?: store.InAcross
 }
 export interface Asked {
   question: store.QuestionRow
@@ -276,6 +278,26 @@ export async function rulesOf(tx: OrgTx, row: store.ConnectionRow, statements: r
   return hash.digest('hex')
 }
 
+/**
+ * ACR-3: a digest of what these statements give somebody now: whose rows, over which account, and with whom they read the answer. As long as it is the same, rows that they gave a moment ago may
+ * still be theirs. Null: one of them would not be asked any more.
+ */
+export async function givenNow(tx: OrgTx, row: store.ConnectionRow, statements: readonly string[], asking: Pick<Asking, 'userId' | 'manages' | 'workspaceId' | 'sessionId' | 'chatId' | 'isForOthers'>, at: Date): Promise<string | null> {
+  const who = await whoAsks(tx, row, asking)
+  const hash = createHash('sha256')
+  try {
+    for (const statement of statements) {
+      const read = await readStatement(row, await store.tablesIn(tx, row.id, statement), statement, who)
+      if (await othersSeeLess(tx, read, asking, at)) return null
+      hash.update(JSON.stringify([read.sql, read.own?.id ?? null, read.person, read.theirs.map(({ table, access }) => [table.schema, table.name, access])]))
+    }
+  } catch (error) {
+    if (error instanceof NoAnswer) return null
+    throw error
+  }
+  return hash.digest('hex')
+}
+
 /** Why the answer to one of these cannot go to others than whoever asks, such as a channel. Null: each of its tables has the same rows for everybody. */
 export async function whyNotForOthers(tx: OrgTx, row: store.ConnectionRow, statements: readonly string[]): Promise<string | null> {
   if (row.rowRules.by === 'everyone' || row.cataloguePlace === null) return null
@@ -394,26 +416,42 @@ async function whyGone(env: DataEnv, orgId: string, { row, statement, used, own 
 /** Whoever looks after the connection sees the exact numbers. */
 const saidTo = ({ rowRules }: store.ConnectionRow, manages: boolean): Said => (manages || rowRules.by === 'everyone' ? (bytes) => bytes : inSteps)
 
+type ToEstimate = Pick<Asking, 'orgId' | 'connectionId' | 'userId' | 'manages' | 'statement' | 'workspaceId' | 'sessionId' | 'chatId' | 'isForOthers'>
 /** What a question would read, and whether it would be asked. Nothing is read and nothing is written down. */
-export async function estimate(env: DataEnv, asking: Pick<Asking, 'orgId' | 'connectionId' | 'userId' | 'manages' | 'statement' | 'workspaceId' | 'sessionId' | 'chatId' | 'isForOthers'>, signal: AbortSignal): Promise<DataEstimate> {
+export const estimate = async (env: DataEnv, asking: ToEstimate, signal: AbortSignal): Promise<DataEstimate> => (await lookAhead(env, asking, signal)).estimate
+
+export interface LookedAhead {
+  estimate: DataEstimate
+  /** Why it would not be asked. Null: it would. */
+  no: Pick<store.QuestionRow, 'state' | 'message'> & { reason: DataReason } | null
+  /** As exact as the database says it, for the sum of several. It is for nobody who asks. */
+  bytes: number | null
+}
+/**
+ * The same for one of several questions that belong together (ACR-3): `bytes` the others read there, and it is asked `times` times. A system whose calls are counted is not called for that: each
+ * look would take one of them, and what it needs is looked at when its turn comes.
+ */
+export async function lookAhead(env: DataEnv, asking: ToEstimate, signal: AbortSignal, together?: { bytes: number; times: number }): Promise<LookedAhead> {
   const { orgId, userId } = asking
   const { row, tables, who, today } = await env.db.withOrg(orgId, async (tx) => ({ ...(await load(env, tx, asking)), today: (await store.readToday(tx, [asking.connectionId], userId, new Date(env.now()))).get(asking.connectionId)?.bytes ?? 0 }), { name: 'data.estimate' })
   let read: Read | null = null
   const inWords = saidTo(row, asking.manages)
   const taken = counted(row)
   const at = new Date(env.now())
-  const said = (error: NoAnswer | null, exact: number | null): DataEstimate => {
+  const said = (error: NoAnswer | null, exact: number | null): LookedAhead => {
     const bytes = exact === null ? null : inWords(exact)
-    return { calls: taken?.needs == null ? null : inWords(taken.needs), reason: error?.reason ?? null, message: error?.message.slice(0, 2_000) ?? null, statedBytes: bytes, usd: usdOf({ ...row.price, perHour: null }, bytes, null), tables: read?.names.slice(0, 200) ?? [] }
+    const estimate: DataEstimate = { calls: taken?.needs == null ? null : inWords(taken.needs), reason: error?.reason ?? null, message: error?.message.slice(0, 2_000) ?? null, statedBytes: bytes, usd: usdOf({ ...row.price, perHour: null }, bytes, null), tables: read?.names.slice(0, 200) ?? [] }
+    return { estimate, no: error && { state: error.state, reason: error.reason, message: error.message }, bytes: exact }
   }
   try {
     const found = read = await readStatement(row, tables, asking.statement, who)
     const others = await env.db.withOrg(orgId, (tx) => othersSeeLess(tx, found, asking, new Date(env.now())), { name: 'data.estimate_readers' })
     if (others) return said(others, null)
     const noCalls = overCalls(row, null, store.callsOn(row, at))
-    if (noCalls) return said(noCalls, null)
+    if (noCalls || (taken && together)) return said(noCalls, null)
     const bytes = await stated(env, orgId, read, signal, taken)
-    return said(overQuestion(row, bytes, inWords) ?? overDay(row, today, bytes, inWords) ?? overCalls(row, taken?.needs ?? null, store.callsOn(row, at)), bytes)
+    const all = together && bytes !== null ? bytes * together.times : bytes
+    return said(overQuestion(row, bytes, inWords) ?? overDay(row, today + (together?.bytes ?? 0), all, inWords) ?? overCalls(row, taken?.needs ?? null, store.callsOn(row, at)), all)
   } catch (error) {
     signal.throwIfAborted()
     if (error instanceof MayWrite && !read?.own) await closeForWriting(env, orgId, row)
@@ -454,7 +492,7 @@ export async function ask(env: DataEnv, asking: Asking, signal: AbortSignal): Pr
   const maySee = async (tx: OrgTx): Promise<boolean> => isThere(env, orgId, row) && (await store.mayStillAsk(tx, row, userId)) && (asking.isHere === undefined || (await asking.isHere(tx))) && (read === null || (await isStillTheirs(tx, read)))
   const at = new Date(env.now())
   const entry = (more: Pick<store.NewQuestion, 'state' | 'tables' | 'statedBytes'> & Partial<store.NewQuestion>): store.NewQuestion => ({
-    ownRows: (read?.theirs.length ?? 0) > 0, id: questionId, connectionId: row.id, connectionName: row.name, userId, workspaceId: asking.workspaceId, sessionId: asking.sessionId, chatId: asking.chatId ?? null, title: asking.title, statement: asking.recorded ?? asking.statement, calls: taken?.calls ?? null, at, ...more,
+    across: asking.across ?? null, ownRows: (read?.theirs.length ?? 0) > 0, id: questionId, connectionId: row.id, connectionName: row.name, userId, workspaceId: asking.workspaceId, sessionId: asking.sessionId, chatId: asking.chatId ?? null, title: asking.title, statement: asking.recorded ?? asking.statement, calls: taken?.calls ?? null, at, ...more,
   })
   const entered = async (tx: OrgTx, no: NoAnswer, names: readonly string[]): Promise<Asked> => {
     const isNew = await store.insertQuestion(tx, entry({ state: no.state, reason: no.reason, message: no.message, tables: names, statedBytes: no.statedBytes }))
