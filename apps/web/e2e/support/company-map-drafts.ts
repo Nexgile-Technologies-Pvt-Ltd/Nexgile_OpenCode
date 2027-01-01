@@ -57,6 +57,12 @@ export const NUMBERS = (() => {
   const real = all.filter(({ state }) => state !== 'cancelled')
   return { turnover: sum(({ net }) => net, real), margin: sum(({ net, cost }) => net - cost, real), marginOfAll: sum(({ net, cost }) => net - cost) }
 })()
+/** The turnover of all months in cents, with and without the orders that were cancelled. */
+export const TURNOVER = (() => {
+  const all = Array.from({ length: ORDERS }, (_, n) => order(n))
+  const sum = (rows: typeof all) => rows.reduce((whole, { net }) => whole + net, 0)
+  return { real: sum(all.filter(({ state }) => state !== 'cancelled')), ofAll: sum(all) }
+})()
 export interface TwoSystems { shops: Shop[]; crm: string; erp: string }
 /** What the orders are worth whose customer has an open deal in the CRM, and how many they are, counted without any SQL. */
 export const OF_OPEN_DEALS = (() => {

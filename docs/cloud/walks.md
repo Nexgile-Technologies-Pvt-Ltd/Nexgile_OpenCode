@@ -115,7 +115,7 @@ took longer than its goal and what was left. The page has the look of the one th
 
 ## The company map
 
-Six walks ask whether a company can use the [company map](company-map.md) from the first day to the hundredth. All of it is made up: the companies, their systems and their numbers.
+Seven walks ask whether a company can use the [company map](company-map.md) from the first day to the hundredth. All of it is made up: the companies, their systems and their numbers.
 
 | Walk | As | What has to come out |
 | --- | --- | --- |
@@ -124,11 +124,12 @@ Six walks ask whether a company can use the [company map](company-map.md) from t
 | Turnover gets another meaning | Eddie, Adam, Mia, Olivia | Nobody gets another number before it is approved. Then every place says the new one, whoever uses it hears of it, and one press [goes back](company-map-versions.md#go-back). |
 | Something breaks | Adam, Mia | [A column gets another name](company-map-changes.md), the ERP is away, [an answer is wrong](company-map-wrong-answers.md). Nobody gets a wrong number, and each of them is repaired. |
 | Somebody without rights | Mia, Victor, Grace, Eddie, a guest | Nothing is seen, and nothing is hinted at ([what each person sees](company-map-privacy.md)). Who has one region gets the number of that region in every place, a channel gets the one of the rows that all of its people may see, and a token gets none, because it is no person. |
+| The agent drafts, people decide | Olivia, owner | The agent reads two systems and a handbook, [a dbt model](company-map-models.md) comes in beside it, and nobody writes an entry by hand. The turnover of the dbt model counts cancelled orders. She says that the answer is wrong, takes what the agent proposes, and the next answer is right. |
 | A customer's own house | an agent in a Runtime | The Runtime asks over its own copy of the map, without the internet. |
 
 ```sh
 bun run cloud:dev --detach
-for walk in first-answer places change breaks rights corners; do
+for walk in first-answer drafts places change breaks rights corners; do
   (cd apps/web && NEXGILE_E2E_REUSE_STACK=1 NEXGILE_E2E_PICTURES=/tmp/walk bunx playwright test --config e2e/playwright.config.ts --project=chromium --trace off company-map-walk-$walk)
 done
 bun test ./scripts/company-map/__tests__/places.integration.ts   # 20 questions in every place; needs TEST_DATABASE_URL
@@ -138,7 +139,7 @@ bun scripts/company-map/own-house.ts                              # a customer's
 The last one runs its tests in a container without any network, with PostgreSQL in the same container. So whatever asks for something outside fails there.
 
 `corners` has what comes in between: an update of the platform while somebody types, while the agent drafts and while a question is asked, and only one of the two switches on. The first walk is made in
-German on a phone with the keyboard alone as well, and by one person in a space of their own. [How to go through all of it by hand](../test-scenarios/company-map.md) has its own page.
+German on a phone with the keyboard alone as well, and by one person in a space of their own; `drafts` is made on a phone with the keyboard alone too, and by somebody without the right, for whom nothing of it is there. [How to go through all of it by hand](../test-scenarios/company-map.md) has its own page.
 
 Each walk leaves a page with its steps, their times and a picture of each in `NEXGILE_E2E_PICTURES`. Whoever uses an entry hears of a change when the map has rested for two minutes. The third walk
 moves the clock of its made-up organisation for that, so it takes about three minutes.
