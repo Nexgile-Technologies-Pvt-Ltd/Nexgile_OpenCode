@@ -19,7 +19,8 @@ function isSame(now: unknown, asked: unknown): boolean {
   return now === asked
 }
 
-const isConflict = (error: unknown): error is PlatformApiError => error instanceof PlatformApiError && error.code === 'version_conflict'
+/** Most routes have a code for it, a few say it as the reason of a conflict. */
+const isConflict = (error: unknown): error is PlatformApiError => error instanceof PlatformApiError && (error.code === 'version_conflict' || (error.code === 'conflict' && error.reason === 'changed'))
 /** The record as it is now, when the refusal names it. */
 const currentOf = (error: PlatformApiError): unknown => (isThing(error.details) ? error.details.current : undefined)
 

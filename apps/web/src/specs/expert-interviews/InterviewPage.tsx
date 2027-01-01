@@ -24,6 +24,7 @@ import { EditorsOnlyPage } from '../components/ClosedToRole'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
+import { sendUnlessSo } from '../hooks/already-so'
 import { HeldVersion } from '../hooks/held-version'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useUnsaved } from '../hooks/useUnsaved'
@@ -248,7 +249,13 @@ function Interview({ org, project, client, id }: { org: CurrentOrg; project: Spe
     }
   }
   const save = async (): Promise<ExpertInterview> => {
-    const now = await client.call('specs.expertInterviews.write', { params, body: bodyOf(updatedAt!, expert, questions) })
+    const body = bodyOf(updatedAt!, expert, questions)
+    const now = await sendUnlessSo(
+      { expertId: expert },
+      () => client.call('specs.expertInterviews.write', { params, body }),
+      () => client.call('specs.expertInterviews.get', { params }),
+      (read) => sameDraft(questions, draftOf(read)) && { expertId: read.expert },
+    )
     // what is stored is what the form shows from here on
     set(now)
     setDraft(null)

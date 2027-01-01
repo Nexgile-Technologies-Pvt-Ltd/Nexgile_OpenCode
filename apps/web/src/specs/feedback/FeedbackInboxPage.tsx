@@ -411,6 +411,7 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
     setBulkBusy(true)
     setBulkResult(null)
     const result: BulkResult = { changed: 0, conflicts: 0, failed: 0 }
+    const left = new Set<string>()
     for (const item of list.items.filter((i) => selected.has(i.id))) {
       try {
         await changeItem(client, org.orgId, item, change)
@@ -418,12 +419,16 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
       } catch (error) {
         const problem = feedbackProblem(error)
         if (problem.conflict) result.conflicts++
-        else result.failed++
+        else {
+          result.failed++
+          left.add(item.id)
+        }
       }
     }
     setBulkBusy(false)
     setBulkResult(result)
-    setSelected(new Set())
+    // what is to be tried again stays ticked, and the choice beside it
+    setSelected(left)
     reloadAll()
   }
 
