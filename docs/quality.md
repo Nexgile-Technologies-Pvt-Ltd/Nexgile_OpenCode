@@ -524,8 +524,9 @@ with the Specs area and a guest's pages, and stand right behind the shell's
 whatever was opened before (`apps/web/src/specs/editor/editor-styles.ts`).
 The rules for paper are a stylesheet for `print` alone, those for a contrast
 theme of the system one for `(forced-colors: active)`, and how an open list to
-choose from looks is one of its own (`shell/select-list.css`): the browser loads
-them behind the first page (`apps/web/src/seldom-styles.ts`).
+choose from and a notice look are two of their own (`shell/select-list.css`,
+`notifications/notices.css`): the browser loads them behind the first page
+(`apps/web/src/seldom-styles.ts`).
 
 Tailwind writes every colour with `color-mix()` behind an `@supports` of its
 own. The page asks for a browser that has it, so the build takes these
