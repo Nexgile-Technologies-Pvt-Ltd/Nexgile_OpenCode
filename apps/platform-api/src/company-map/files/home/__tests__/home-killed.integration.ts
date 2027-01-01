@@ -67,7 +67,7 @@ afterAll(async () => {
   await h?.end()
 }, 60_000)
 
-test(`${ROUNDS * 2} kills while both sides change: nothing comes in twice, one pull request for each round, and nothing is lost`, async () => {
+test(`${ROUNDS * 2} kills or more while both sides change: nothing comes in twice, one pull request for each round, and nothing is lost`, async () => {
   const next = numbersFrom(Number(process.env.KILLS_FROM ?? 2473))
   const began = { pulls: h.pulls().length, read: (await h.audits('company_map.home_read')).length, made: (await h.audits('company_map.home_pull_request')).length }
   let busy = 0
@@ -112,19 +112,21 @@ test(`${ROUNDS * 2} kills while both sides change: nothing comes in twice, one p
   // the second one says how long it takes: the first time everything is read from the disk
   await round('calm', null, [0, 0])
   const took = await round('calm again', null, [0, 0])
-  for (let n = 1; n <= ROUNDS; n++) await round(`round ${n}`, (ms) => next() * ms, took)
-  console.info(`[use-9] ${ROUNDS * 2} kills in looks of ${took.map(Math.round).join(' and ')} ms, ${busy} of them in the middle of a look`)
+  // On a busy machine a look can be over before its moment comes: more rounds then, until more than half of the kills that were asked for hit one
+  let rounds = 0
+  while (rounds < ROUNDS || (busy <= ROUNDS && rounds < ROUNDS * 3)) await round(`round ${++rounds}`, (ms) => next() * ms, took)
+  console.info(`[use-9] ${rounds * 2} kills in looks of ${took.map(Math.round).join(' and ')} ms, ${busy} of them in the middle of a look`)
 
   sync()
   const pulls = h.pulls().slice(began.pulls)
-  expect(pulls.map(({ state, merged }) => ({ state, merged }))).toEqual(Array.from({ length: ROUNDS + 2 }, () => ({ state: 'closed', merged: true })))
-  expect((await h.audits('company_map.home_pull_request')).length - began.made).toBe(ROUNDS + 2)
+  expect(pulls.map(({ state, merged }) => ({ state, merged }))).toEqual(Array.from({ length: rounds + 2 }, () => ({ state: 'closed', merged: true })))
+  expect((await h.audits('company_map.home_pull_request')).length - began.made).toBe(rounds + 2)
   const read = (await h.audits('company_map.home_read')).slice(began.read).map(({ commit }) => commit)
   // the push of a person and the merge, in each round
-  expect([read.length, new Set(read).size]).toEqual([(ROUNDS + 2) * 2, (ROUNDS + 2) * 2])
+  expect([read.length, new Set(read).size]).toEqual([(rounds + 2) * 2, (rounds + 2) * 2])
   expect(h.person.git(['for-each-ref', '--format=%(refname:short)', 'refs/heads/nexgile']).split('\n').filter((name) => name.startsWith('nexgile/company-map-'))).toEqual([])
   expect(withoutRemarks(h.folder())).toEqual(withoutRemarks(await h.out()))
   expect(await h.shown()).toMatchObject({ waits: 0, problem: null })
   expect(busy).toBeGreaterThan(ROUNDS)
   expect((await h.w.t.admin`select count(*)::int as n from jobs where kind like 'company_map.home%' and status = 'dead'`)[0]).toEqual({ n: 0 })
-}, 120_000 + KILLS * 60_000)
+}, 120_000 + 3 * KILLS * 60_000)
