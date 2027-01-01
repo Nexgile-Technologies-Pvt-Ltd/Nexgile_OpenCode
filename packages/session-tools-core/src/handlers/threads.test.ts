@@ -1,7 +1,7 @@
 /** THR-03 (#144): the coordinator's start_thread and list_threads handlers. */
 
 import { describe, expect, it } from 'bun:test';
-import { handleAddFolder, handleAskPerson, handleChangeInstructions, handleListThreads, handleMessageThread, handleRemoveFolder, handleResolveThread, handleStopThread, handlePlanThreads, handleProposeThreads, handleReportToProject, handleStartAttempts, handleStartThread, handleTryCommand, handleTryItOut, handleTryResult } from './threads.ts';
+import { handleAddFolder, handleAskPerson, handleChangeInstructions, handleListThreads, handleMessageThread, handleRemoveFolder, handleResolveThread, handleStopThread, handlePlanThreads, handleProposeThreads, handleReportToProject, handleStackThreads, handleStartAttempts, handleStartThread, handleTryCommand, handleTryItOut, handleTryResult } from './threads.ts';
 import { handleAttemptCompletion } from './delegation.ts';
 import type { SessionToolContext, StartThreadToolInput, ThreadsToolCallbacks } from '../context.ts';
 import { getSessionToolDefs, SESSION_TOOL_DEFS } from '../tool-defs.ts';
@@ -140,6 +140,44 @@ describe('threads handlers', () => {
     expect(ask.inputSchema.safeParse({ question: 'Q?', options: [{ label: 'A', consequence: '' }], recommended: 0 }).success).toBe(false);
     const plan = SESSION_TOOL_DEFS.find(d => d.name === 'plan_threads')!;
     expect(plan.inputSchema.safeParse({ operation: 'post', summary: 's', threads: [{ key: 'a', title: 'A', task: 't', waits_for: ['b'] }] }).success).toBe(true);
+  });
+
+  it('PRQ-10: stack_threads passes its input to the coordinator, and says why a stack was refused', async () => {
+    const ctx = { threads: { stackThreads: async (input: { operation: string }) => {
+      if (input.operation === 'look') throw new Error('There is no branch `big` in this repository.');
+      return { cardId: 'c1', message: input.operation };
+    } } } as unknown as SessionToolContext;
+    expect(JSON.parse((await handleStackThreads(ctx, { operation: 'post', parts: [] })).content[0]!.text)).toEqual({ cardId: 'c1', message: 'post' });
+    expect((await handleStackThreads(ctx, { operation: 'look', branch: 'big' })).content[0]!.text).toContain('stack_threads refused: There is no branch `big`');
+    expect((await handleStackThreads({} as SessionToolContext, { operation: 'look' })).isError).toBe(true);
+    const { inputSchema } = SESSION_TOOL_DEFS.find(d => d.name === 'stack_threads')!;
+    expect(inputSchema.safeParse({ operation: 'post', branch: 'big', base: null, parts: [{ key: 'a', title: 'A', task: 't', files: ['src/', 'a.ts#1,3-4'], budget: null }] }).success).toBe(true);
+    expect(inputSchema.safeParse({ operation: 'merge' }).success).toBe(false);
+  });
+
+  it('PRQ-10: stack_threads passes its input to the coordinator, and says why a stack was refused', async () => {
+    const seen: unknown[] = [];
+    const ctx = {
+      threads: {
+        stackThreads: async (input: { operation: string }) => {
+          if (input.operation === 'start') throw new Error('The card was dismissed.');
+          seen.push(input);
+          return { cardId: 's1', message: 'posted' };
+        },
+      },
+    } as unknown as SessionToolContext;
+    const args = { operation: 'post' as const, parts: [{ key: 'a', title: 'Table', task: 'Add the table' }, { key: 'b', title: 'Service', task: 'Add the service' }] };
+    expect(JSON.parse((await handleStackThreads(ctx, args)).content[0]!.text)).toEqual({ cardId: 's1', message: 'posted' });
+    expect(seen).toEqual([args]);
+    const refused = await handleStackThreads(ctx, { operation: 'start', card_id: 's1' });
+    expect(refused.isError).toBe(true);
+    expect(refused.content[0]!.text).toContain('stack_threads refused: The card was dismissed.');
+    expect((await handleStackThreads({} as SessionToolContext, args)).isError).toBe(true);
+
+    const def = SESSION_TOOL_DEFS.find(d => d.name === 'stack_threads')!;
+    expect(def.safeMode).toBe('block');
+    expect(def.inputSchema.safeParse(args).success).toBe(true);
+    expect(def.inputSchema.safeParse({ operation: 'merge' }).success).toBe(false);
   });
 
   it('THR-17: start_attempts passes its input to the coordinator and says why it was refused', async () => {

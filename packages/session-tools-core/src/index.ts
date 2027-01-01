@@ -213,6 +213,8 @@ export type {
   ProposeThreadsToolInput,
   StartAttemptsToolInput,
   PlanThreadsToolInput,
+  StackPartToolInput,
+  StackThreadsToolInput,
   ScheduleTaskToolInput,
   ScheduleTaskToolRow,
   ScheduleTaskToolResult,

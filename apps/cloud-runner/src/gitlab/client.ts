@@ -173,6 +173,16 @@ export class GitLabClient {
     await this.request('mr_update', p.apiBase, 'PUT', `${projectPathOf(p)}/merge_requests/${iidOf(iid)}`, { description }, p.projectPath)
   }
 
+  /** PRQ-10: `PUT /projects/:id/merge_requests/:iid` with `target_branch`. */
+  async setTargetBranch(p: GitLabProjectRef, iid: number, branch: string): Promise<void> {
+    await this.request('mr_update', p.apiBase, 'PUT', `${projectPathOf(p)}/merge_requests/${iidOf(iid)}`, { target_branch: branch }, p.projectPath)
+  }
+
+  /** PRQ-10: the same with `state_event=reopen`. */
+  async reopenMergeRequest(p: GitLabProjectRef, iid: number): Promise<void> {
+    await this.request('mr_update', p.apiBase, 'PUT', `${projectPathOf(p)}/merge_requests/${iidOf(iid)}`, { state_event: 'reopen' }, p.projectPath)
+  }
+
   /** `GET /projects/:id/merge_requests/:iid/approvals`. */
   async approvals(p: GitLabProjectRef, iid: number): Promise<GitLabApprovals> {
     const a = await this.request('mr_approvals', p.apiBase, 'GET', `${projectPathOf(p)}/merge_requests/${iidOf(iid)}/approvals`, undefined, p.projectPath)

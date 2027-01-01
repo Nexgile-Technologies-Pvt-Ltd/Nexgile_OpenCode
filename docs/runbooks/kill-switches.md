@@ -544,6 +544,20 @@ Settings, AI.
 - **How to see that it works**: `look back` in the runner's log for each look back with the state of its words and what it cost, and `workspace.look_back_changed`
   in the audit log for what people decided.
 
+### cloud.stacked_prs
+
+Not a kill switch: the rollout of stacks of pull requests (PRQ-10, [the guide](../cloud/stacked-pull-requests.md)), off by default. While it is on for an
+organisation, the coordinator of a workstream can plan a large change in parts that stand on each other, and a person merges them from below.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.stacked_prs --enabled true --allow-org <slug> …`. Its workspaces need the runner image of
+  this version.
+- **Turn it off when** a pull request shows what is not its own change, a part loses a commit, a request goes into a wrong branch, or a Git host limits us
+  because of it. `bun run admin flags kill cloud.stacked_prs …`, or `--remove-allow-org <slug>` for one organisation.
+- **What stops**: no stack is planned or started, and no branch is moved or brought up to date, from the next heartbeat on (30 seconds). **Merge stack from
+  below** and the other buttons are gone, and their channel answers `FEATURE_DISABLED`. The threads, their branches and pull requests stay as they are and are
+  worked on and merged like any other; by itself no part is merged before the one below it. A move that was cut off goes on when the switch is on again.
+- **How to see that it works**: the chat of the workstream says each move in a line, and each part of the stack shows what it waits for.
+
 ### cloud.rule_sets
 
 Not a kill switch: the rollout of named sets of rules (CTL-6, [the guide](../cloud/rule-sets.md)), off by default. While it is on for an organisation,

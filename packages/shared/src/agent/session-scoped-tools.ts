@@ -40,6 +40,7 @@ import { FEATURE_FLAGS } from '../feature-flags.ts';
 import { getArtifactsPolicyState, getOfficeAddinsEnabled, isBrowserToolAvailable } from '../config/storage.ts';
 import { isCodeGraphOffered } from '../code-graph/index.ts';
 import { isCodeHistoryOffered } from '../code-history/index.ts';
+import { areStacksOffered } from '../threads/stacks-offered.ts';
 import { isRepositoryWikiOffered } from '../repository-wiki/offered.ts';
 import { areComputersOffered } from '../computers/offered.ts';
 import { areDatabasesOffered } from '../databases/offered.ts';
@@ -374,6 +375,8 @@ export function getSessionScopedTools(
       // The nxgraph_* tools while this host keeps code graphs (Settings > App > Code graph).
       includeCodeGraph: isCodeGraphOffered(),
       includeCodeHistory: isCodeHistoryOffered(),
+      // PRQ-10: a coordinator's stacks of pull requests, where they are switched on
+      includeStacks: areStacksOffered(),
       includeRepositoryWiki: isRepositoryWikiOffered(),
       includeDatabases: areDatabasesOffered(),
       includeComputers: areComputersOffered(sessionId),

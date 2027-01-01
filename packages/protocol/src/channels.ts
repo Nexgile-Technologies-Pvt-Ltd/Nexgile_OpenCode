@@ -1540,6 +1540,8 @@ export const RPC_CHANNELS = {
     PR_ACTION: 'threads:prAction',
     /** THR-16: a PR card's switch: Tell the thread about failing checks and review comments, or Merge when ready. */
     SET_PR_SWITCH: 'threads:setPrSwitch',
+    /** PRQ-10: merge a stack of pull requests from below, stop that, or say how a part goes on whose part below was closed. */
+    STACK_ACTION: 'threads:stackAction',
     /** PRQ-8: the lines around the failure of a job that a PR card names. */
     GET_PR_JOB_LOG: 'threads:getPrJobLog',
     /** PRQ-11: what a pull request says, and whether it follows the team's template. */

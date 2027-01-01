@@ -17,11 +17,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1116 channels.
+1117 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 871 | 0 |
+| Served by runner | 872 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 180 | |
@@ -1931,7 +1931,7 @@ Works in the cloud:
 
 ### threads
 
-80 channels: 78 work, 2 not offered.
+81 channels: 79 work, 2 not offered.
 
 Works in the cloud:
 
@@ -1983,6 +1983,7 @@ Works in the cloud:
 | `threads:rememberInsights` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `threads:prAction` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `threads:setPrSwitch` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `threads:stackAction` | Served by runner | editor and up, with `cowork.threads.start` | A stack of pull requests (PRQ-10, `cloud.stacked_prs`): Merge stack from below needs the right to merge; the other actions need the right to start work. |
 | `threads:getPrJobLog` | Served by runner | viewer and up | The lines around the failure of a failed job that a pull request card names, read from the Git host with the workspace's connection, secrets hidden (PRQ-8). |
 | `threads:getPrText` | Served by runner | viewer and up | The description of a pull request on a card, read from the Git host with the workspace's connection, and the template that it follows (PRQ-11). |
 | `threads:answerBudget` | Served by runner | editor and up, with `cowork.approve` | As on the desktop. |

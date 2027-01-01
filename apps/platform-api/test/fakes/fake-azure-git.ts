@@ -497,6 +497,15 @@ function pullRequests(c: GitContext, who: GitCaller, request: SourceRequest, par
     const b = input()
     if (typeof b.description === 'string' && b.description.length > 4_000) return failed(400, 'Invalid argument value. Parameter name: A maximum length of 4000 characters is allowed.', 'InvalidArgumentValueException')
     for (const key of ['title', 'description'] as const) if (typeof b[key] === 'string') pr[key] = b[key]
+    // PRQ-10: an active one goes into another branch, which is one more iteration (`IterationReason.retarget`); an abandoned one is active again
+    if (b.status === 'active' && pr.status === 'abandoned') Object.assign(pr, { status: 'active', closedAt: null })
+    if (typeof b.targetRefName === 'string' && b.targetRefName !== `${HEADS}${pr.target}`) {
+      const target = b.targetRefName.slice(HEADS.length)
+      if (pr.status !== 'active' || !c.git.head(target)) return failed(400, `TF401398: The pull request cannot go into ${b.targetRefName}.`, 'GitPullRequestCannotBeRetargetedException')
+      pr.target = target
+      const head = c.git.head(pr.source)
+      if (head) pr.iterations.push({ head, base: c.git.mergeBase(b.targetRefName, head) ?? head, at: c.now() })
+    }
     if (b.status === 'abandoned') Object.assign(pr, { status: 'abandoned', closedAt: c.now() })
     if (b.status === 'completed') return complete(c, pr, b)
     return { status: 200, body: json(pr) }

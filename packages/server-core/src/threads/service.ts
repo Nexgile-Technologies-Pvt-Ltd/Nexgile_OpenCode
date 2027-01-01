@@ -153,7 +153,8 @@ import { TaskRunEvents, type TaskRunChanged } from './task-run-events'
 import { OutsideThreads, type StartRefusal } from './outside'
 import { hasMessageRules, workstreamChat } from '@nexgile/shared/message-rules'
 import { isRuledOut, type KeptWords, lookAtWords } from '../message-rules/words'
-import { fromField, heldBackRefusal, threadFrom, threadsADay } from './rules'
+import { mergeableParts, partsUpTo, type StackAction } from '@nexgile/shared/threads/stacks'
+import { fromField, heldBackRefusal, mayNotMergeItself, threadFrom, threadsADay } from './rules'
 import { noteRefusedWork } from '@nexgile/shared/rule-sets/refused-work'
 import { OutsideThreadEvents, type OutsideThreadChanged } from './outside-events'
 import { projectOfFolder, realFolder } from './checkout-project'
@@ -189,6 +190,8 @@ export interface ThreadsServiceHost {
     // THR-12: Restore and Edit on a message of a thread's chat
     | 'editCheckpointMessage' | 'previewCheckpointRestore'
   >>
+  /** PRQ-10: whether there are stacks of pull requests here. Absent: there are. */
+  stacks?: { isOn(): boolean }
   /** CWK-7: whether this workspace has a model connection. Absent: as its settings say. */
   hasConnection?: (slug: string) => boolean
   /** THR-24: every workspace's folder, for the Daily cap (new threads of all projects together). */
@@ -430,6 +433,7 @@ export class ThreadsService {
           // THR-24: Daily cap, over every project of every workspace.
           dailyCapRefusal: from => this.dailyCapRefusal(from),
           machinesOffer: () => this.farThreadsOf()?.knownOffer() ?? null,
+          stacks: () => this.runner.stackPlans,
           dailyCapRoom: (from = []) => {
             const cap = Math.min((this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).dailyCap, threadsADay(from)?.most ?? Infinity)
             return { left: cap - this.threadsMadeToday(), cap }
@@ -487,6 +491,7 @@ export class ThreadsService {
           // THR-05: a worktree's setup command runs with the project's variables, secrets and PORT,
           // as Run setup does on the project page.
           setupEnv: setupEnvOf,
+          ...(this.host.stacks ? { stacks: this.host.stacks } : {}),
           ...(this.goals ? { goalMoney: (project, thread) => this.goals!.moneyFor(project, thread), goalStep: (project, thread, usd) => { this.goals!.stepSeen(project, thread, usd) } } : {}),
           // MCH-2: a machine that one thread has does not see which names the threads elsewhere took
           worktrees: this.host.worktrees ?? (guest ? new ThreadWorktrees({ branchEnd: threadIdKey(guest.threadId), log: line => this.host.log?.info(line) }) : undefined),
@@ -539,6 +544,7 @@ export class ThreadsService {
           resolveThread: (workspaceId, projectId, threadId) => this.runner.resolveThread(workspaceId, projectId, threadId, 'coordinator'),
           endMergeGrant: (thread) => this.runner.endMergeGrant(thread.sessionId),
           lookUpPr: (workspaceId, projectId, threadId) => this.runner.lookUpMissedPr(workspaceId, projectId, threadId),
+          keepStacks: { isOn: () => this.runner.stacks.isOn(), now: (workspaceId, project) => this.runner.keepStacks(workspaceId, project) },
           followTemplate: (workspaceId, projectId, threadId, target, base) => this.runner.followTemplate(workspaceId, projectId, threadId, target, base),
           followCode: (workspaceId, projectId, threadId, target, at) => this.runner.followCode(workspaceId, projectId, threadId, target, at),
           notifyFromApp: (workspaceId, projectId, threadId, text) => this.runner.tellFromApp(workspaceId, projectId, threadId, text),
@@ -865,6 +871,7 @@ export class ThreadsService {
       ...(threadAppCommand(config) && this.host.sessions && this.host.devServers?.() ? { appsAvailable: true } : {}),
       folder,
       folderTrusted: folder ? isFolderTrusted(folder) : null,
+      ...(this.runner.stacks.isOn() ? { stacks: true } : {}),
       coordinatorWorking: this.coordinatorInstance?.isWorking(config.id) ?? false,
       ...(since === undefined ? {} : { coordinatorWorkingMs: Math.max(0, Date.now() - since) }),
       ...(index.coordinatorSessionId ? { coordinatorSessionId: index.coordinatorSessionId } : {}),
@@ -1075,6 +1082,37 @@ export class ThreadsService {
     return updateThreads(root, slug, all => {
       for (const th of all) if (woken.includes(th.id)) th.snoozed = undefined
     })
+  }
+
+  /**
+   * PRQ-10: **Merge stack from below** (and no longer) turns Merge when ready on for each open part up to `threadId`, all or none; the watcher then merges each
+   * once it is ready and nothing below it is left. The other two say how a part goes on whose part below was closed.
+   */
+  async stackAction(workspaceId: string, projectIdOrSlug: string, threadId: string, action: StackAction, personId?: string): Promise<void> {
+    if (!this.runner.stacks.isOn()) throw new Error('Stacks of pull requests are switched off here.')
+    const project = this.project(workspaceId, projectIdOrSlug)
+    const { workspaceRootPath: root, config } = project
+    const { threads } = readThreadsIndex(root, config.slug)
+    const parts = partsUpTo(threadId, threads)
+    if (parts.length === 0) throw new Error(`Thread not found: ${threadId}`)
+    if (action === 'take_along' || action === 'go_without') {
+      await this.runner.stacks.letGo(workspaceId, project, threadId, action === 'take_along' ? 'along' : 'without')
+      void this.runner.schedule(workspaceId, config.id)
+      return
+    }
+    const isOn = action === 'merge'
+    const open = isOn ? mergeableParts(parts) : parts.filter(part => part.pr?.mergeWhenReady)
+    if (isOn && open.length === 0) throw new Error('No pull request of this stack can be merged now.')
+    const changes = open.filter(part => !!part.pr!.mergeWhenReady !== isOn)
+    for (const part of isOn ? changes : []) {
+      const refused = mayNotMergeItself([...threadFrom(part), ...(personId ? [`person:${personId}`] : [])])
+      if (refused) throw new Error(refused)
+    }
+    // pressed twice, or by two people: the first one's holds
+    if (changes.length === 0) return
+    // all of them before the first is looked at, so that a person can stop it at once
+    await Promise.all(changes.map(part => this.prWatcher.setMergeWhenReady(workspaceId, config.id, part.id, isOn, personId)))
+    this.runner.sayOfStack(workspaceId, project, parts.at(-1)!.id, { what: isOn ? 'merging' : 'merge_stopped', count: open.length })
   }
 
   /**

@@ -25,7 +25,7 @@ import { clickOpensThread } from './card-click'
 import { ThreadColorStripe, ThreadStateIcon } from './ProjectOverview'
 import { ThreadSetupLine, threadAction, type ThreadAction } from './ThreadSetup'
 import { ReportDoneWhen, ThreadCardChecks } from './ThreadChecks'
-import { cardDecisions, type CardAction, type CardDecision } from '@nexgile/shared/threads/cards'
+import { cardDecisions, cardOutcome, type CardAction, type CardDecision } from '@nexgile/shared/threads/cards'
 import { DecisionCardView, FolderRemovalCardView, SetupCardView,
   InstructionsCardView, PlanCardView, SuggestedThreadsCardView, useProjectCardAction } from './ProjectChatCards'
 import { AttemptKeptLine, AttemptsCardView } from './ProjectAttempts'
@@ -37,6 +37,10 @@ import { parseProjectCommand, type ParsedProjectCommand } from '@nexgile/shared/
 import { ProjectChatMessage } from './ProjectChatMessage'
 import type { ThreadPrButton } from '@nexgile/shared/threads/pull-requests'
 import { PrCard, PrWatchLine, ThreadPrButtons } from './ThreadPrControls'
+import { partsOfStarted, stackByPart, stackHold, stacksIn } from '@nexgile/shared/threads/stacks'
+import { StackNewsLine, StackStartedCard } from './StackCard'
+import { insertInto } from './composer-inserts'
+import { useRightsAllow } from '@/host'
 import { threadPrAction } from './thread-pr-action'
 import { threadStateLabelKey, threadStateLabelValues } from '@nexgile/shared/threads/waits'
 import { ThreadStartedLine } from './ThreadStarted'
@@ -194,22 +198,6 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
   // Follows the newest entry while the person is at the bottom, as a chat does
   const showNewest = useFollowNewest(scrollRef, `${state.chat.length} ${state.coordinatorWorking} ${state.coordinatorSilent}`)
 
-  const threads = new Map(state.threads.map(th => [th.id, th]))
-  const chat = orderProjectChat(state.chat)
-  const decisions = cardDecisions(state.chat)
-  const startedFor = new Map<string, number>()
-  for (const entry of state.chat) if (entry.kind === 'thread_card' && entry.replyTo) startedFor.set(entry.replyTo, (startedFor.get(entry.replyTo) ?? 0) + 1)
-  // THR-09: Retry on the coordinator's latest failed turn, while nothing has answered since.
-  const lastFailed = [...state.chat].reverse().find(e => e.kind === 'event' && e.event === 'coordinator_failed')
-  const answeredSince = lastFailed ? state.chat.slice(state.chat.indexOf(lastFailed) + 1).some(e => e.kind === 'coordinator_message' || e.kind === 'thread_card') : true
-  const retryId = !state.coordinatorWorking && lastFailed && !answeredSince ? lastFailed.id : undefined
-  const retry = async () => {
-    try {
-      await window.electronAPI.threads.retryCoordinator(workspaceId, projectSlug)
-    } catch (err) {
-      toast.error(t('threads.chat.retryFailed'), { description: err instanceof Error ? err.message : String(err) })
-    }
-  }
   const restart = async () => {
     try {
       await window.electronAPI.threads.restartCoordinator(workspaceId, projectSlug)
@@ -234,7 +222,13 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
     setWorkingSince(state.coordinatorWorking ? Date.now() - (workingMs.current ?? 0) : undefined)
   }, [state.coordinatorWorking])
 
-  const newestReports = new Set(new Map(chat.flatMap(entry => (entry.kind === 'thread_report' ? [[entry.threadId, entry.id]] : []))).values())
+  const mayWrite = useRightsAllow('threads:sendMessage')
+  // PRQ-10: the coordinator changes a stack that stands: the person says what, in the box below
+  const changeStack = (first: ThreadRecord) => {
+    if (project) insertInto(window, projectBrowserDockId(workspaceId, project.config.id), t('threads.stack.changeWords', { title: first.title }))
+  }
+  const calls = useRef<ChatCalls>(null!)
+  calls.current = { openThread: onOpenThread, compare: onCompare, openGoal: onOpenGoal, changeStack }
 
   // Reply to a message: the person's own or the coordinator's. Reply puts it above the box; a
   // reply's quote brings the original back into view and rings it for a moment.
@@ -279,7 +273,7 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
         {/* A long path or link breaks where it must: nothing in the column is wider than it, which would
             make the whole project chat scroll sideways (a code block scrolls in its own box) */}
         <div className={cn(CHAT_LAYOUT.maxWidth, 'mx-auto flex min-h-full w-full min-w-0 flex-col gap-3 px-6 py-6 wrap-anywhere')}>
-          {chat.length === 0 ? (
+          {state.chat.length === 0 ? (
             <div className="my-auto flex flex-col items-center gap-2 py-16 text-center" data-testid="project-chat-empty">
               <MessagesSquare className="size-6 text-tertiary" aria-hidden="true" />
               <div className="text-label-lg font-medium text-foreground">{projectName}</div>
@@ -296,29 +290,15 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
               )}
               data-testid="project-chat-entries"
             >
-              {chat.map(entry => (
-                <ChatEntry
-                  key={entry.id}
-                  entry={entry}
-                  thread={'threadId' in entry && entry.threadId ? threads.get(entry.threadId) : undefined}
-                  workspaceId={workspaceId}
-                  projectSlug={projectSlug}
-                  onStop={(threadId) => stopThread(workspaceId, projectSlug, threadId, t)}
-                  onAction={(action, threadId) => threadAction(action, workspaceId, projectSlug, threadId, t)}
-                  threads={threads}
-                  decisions={decisions}
-                  onCardAction={onCardAction}
-                  onOpen={onOpenThread}
-                  onOpenGoal={onOpenGoal}
-                  onCompare={onCompare}
-                  onPrAction={(action, threadId) => threadPrAction(action, workspaceId, projectSlug, threadId, t)}
-                  startedFor={startedFor}
-                  retryable={entry.id === retryId}
-                  onRetry={() => void retry()}
-                  held={resumeHeld(state)}
-                  isNewestReport={newestReports.has(entry.id)}
-                />
-              ))}
+              <ChatEntries
+                workspaceId={workspaceId}
+                projectSlug={projectSlug}
+                state={state}
+                calls={calls}
+                hasGoal={!!onOpenGoal}
+                mayChangeStack={mayWrite && !!project && !state.runningElsewhere}
+                onCardAction={onCardAction}
+              />
             </ol>
           )}
           {/* THR-09: one turn over 5 minutes: Restart (Project settings > General has it too). */}
@@ -384,7 +364,7 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
           replyKey={replyKey}
           browserDockId={project && projectBrowserDockId(workspaceId, project.config.id)}
           coordinatorSessionId={state.coordinatorSessionId}
-          isFirst={!chat.some(entry => entry.kind === 'user_message')}
+          isFirst={!state.chat.some(entry => entry.kind === 'user_message')}
         />
       </div>
     </div>
@@ -409,7 +389,75 @@ const OUTCOME_COLORS: Record<ThreadReport['outcome'], BadgeColor> = {
   stopped: 'default',
 }
 
-function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, onPrAction, threads, decisions, onCardAction, onOpen, onOpenGoal, onCompare, startedFor, retryable, onRetry, held, isNewestReport }: {
+/** What the page around the chat does, as it is at the moment that somebody presses. */
+interface ChatCalls {
+  openThread: (threadId: string, runInsights?: boolean) => void
+  compare: (threadIds: readonly string[]) => void
+  openGoal?: (() => void) | undefined
+  changeStack: (first: ThreadRecord) => void
+}
+
+/** The entries of the chat: drawn again when they, a thread or what a person may do changes, and not because a panel opens beside them. */
+const ChatEntries = React.memo(function ChatEntries({ workspaceId, projectSlug, state, calls, hasGoal, mayChangeStack, onCardAction }: {
+  workspaceId: string
+  projectSlug: string
+  state: ProjectThreadsState
+  calls: React.MutableRefObject<ChatCalls>
+  hasGoal: boolean
+  mayChangeStack: boolean
+  onCardAction: (cardId: string, action: CardAction) => Promise<boolean>
+}) {
+  const { t } = useTranslation()
+  const threads = new Map(state.threads.map(th => [th.id, th]))
+  const chat = orderProjectChat(state.chat)
+  const decisions = cardDecisions(state.chat)
+  const startedFor = new Map<string, number>()
+  for (const entry of state.chat) if (entry.kind === 'thread_card' && entry.replyTo) startedFor.set(entry.replyTo, (startedFor.get(entry.replyTo) ?? 0) + 1)
+  // THR-09: Retry on the coordinator's latest failed turn, while nothing has answered since.
+  const lastFailed = [...state.chat].reverse().find(e => e.kind === 'event' && e.event === 'coordinator_failed')
+  const answeredSince = lastFailed ? state.chat.slice(state.chat.indexOf(lastFailed) + 1).some(e => e.kind === 'coordinator_message' || e.kind === 'thread_card') : true
+  const retryId = !state.coordinatorWorking && lastFailed && !answeredSince ? lastFailed.id : undefined
+  const retry = async () => {
+    try {
+      await window.electronAPI.threads.retryCoordinator(workspaceId, projectSlug)
+    } catch (err) {
+      toast.error(t('threads.chat.retryFailed'), { description: err instanceof Error ? err.message : String(err) })
+    }
+  }
+  const stacks = React.useMemo(() => stackByPart(state.threads), [state.threads])
+  // one list for all cards: each asks which stack it started
+  const started = React.useMemo(() => (state.chat.some(entry => entry.kind === 'plan_card' && entry.stack) ? stacksIn(state.threads) : []), [state.chat, state.threads])
+  const newestReports = new Set(new Map(chat.flatMap(entry => (entry.kind === 'thread_report' ? [[entry.threadId, entry.id]] : []))).values())
+  return chat.map(entry => (
+    <ChatEntry
+      key={entry.id}
+      entry={entry}
+      thread={'threadId' in entry && entry.threadId ? threads.get(entry.threadId) : undefined}
+      workspaceId={workspaceId}
+      projectSlug={projectSlug}
+      onStop={(threadId) => stopThread(workspaceId, projectSlug, threadId, t)}
+      onAction={(action, threadId) => threadAction(action, workspaceId, projectSlug, threadId, t)}
+      threads={threads}
+      state={state}
+      stacks={stacks}
+      started={started}
+      decisions={decisions}
+      onChangeStack={mayChangeStack ? first => calls.current.changeStack(first) : undefined}
+      onCardAction={onCardAction}
+      onOpen={(threadId, runInsights) => calls.current.openThread(threadId, runInsights)}
+      onOpenGoal={hasGoal ? () => calls.current.openGoal?.() : undefined}
+      onCompare={threadIds => calls.current.compare(threadIds)}
+      onPrAction={(action, threadId) => threadPrAction(action, workspaceId, projectSlug, threadId, t)}
+      startedFor={startedFor}
+      retryable={entry.id === retryId}
+      onRetry={() => void retry()}
+      held={resumeHeld(state)}
+      isNewestReport={newestReports.has(entry.id)}
+    />
+  ))
+})
+
+function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, onPrAction, threads, state, stacks, started, decisions, onChangeStack, onCardAction, onOpen, onOpenGoal, onCompare, startedFor, retryable, onRetry, held, isNewestReport }: {
   entry: ProjectChatEntry
   /** THR-23: the project is paused or runs in another window: nothing resumes from here. */
   held: boolean
@@ -429,7 +477,14 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
   onAction: (action: ThreadAction, threadId: string) => void
   onPrAction: (action: ThreadPrButton, threadId: string) => void | Promise<void>
   threads: ReadonlyMap<string, ThreadRecord>
+  state: ProjectThreadsState
+  /** PRQ-10: the stack of each thread that is a part of one. */
+  stacks: ReadonlyMap<string, readonly ThreadRecord[]>
+  /** All stacks, for the cards that started them. */
+  started: readonly ThreadRecord[][]
   decisions: ReadonlyMap<string, CardDecision[]>
+  /** PRQ-10: **Change the plan** of a stack that was started. */
+  onChangeStack?: ((first: ThreadRecord) => void) | undefined
   onCardAction: (cardId: string, action: CardAction) => Promise<boolean>
   /** THR-07: open the thread's pane (and run What went wrong? there). */
   onOpen: (threadId: string, runInsights?: boolean) => void
@@ -441,8 +496,15 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
     // THR-08: the coordinator's cards; what the person did on one shows on it, not as a line.
     case 'suggested_threads':
       return <SuggestedThreadsCardView card={entry} decisions={decisions.get(entry.id) ?? []} threads={threads} onAction={onCardAction} />
-    case 'plan_card':
+    case 'plan_card': {
+      const startedAs = entry.stack && cardOutcome(decisions.get(entry.id))?.threadIds
+      if (startedAs) {
+        const parts = partsOfStarted(startedAs, state.threads, started)
+        const change = onChangeStack && parts[0] ? () => onChangeStack(parts[0]!) : undefined
+        return <StackStartedCard card={entry} parts={parts} state={state} workspaceId={workspaceId} projectSlug={projectSlug} onOpen={onOpen} onChange={change} />
+      }
       return <PlanCardView card={entry} decisions={decisions.get(entry.id) ?? []} threads={threads} onAction={onCardAction} />
+    }
     case 'decision_card':
       return <DecisionCardView card={entry} decisions={decisions.get(entry.id) ?? []} threads={threads} onAction={onCardAction} />
     case 'instructions_card':
@@ -546,12 +608,13 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
     case 'thread_message':
       return <ThreadMessageLine entry={entry} threads={threads} />
     case 'pr_card':
-      return <PrCard entry={entry} thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} onAction={(action) => onPrAction(action, entry.threadId)} />
+      return <PrCard entry={entry} thread={thread} stack={stacks.get(entry.threadId)} hold={thread?.stack && state.stacks ? stackHold(thread, threads) : undefined} onOpen={onOpen} workspaceId={workspaceId} projectSlug={projectSlug} onAction={(action) => onPrAction(action, entry.threadId)} />
     case 'thread_report':
       return <ThreadReportItem entry={entry} thread={isNewestReport ? thread : undefined} workspaceId={workspaceId} projectSlug={projectSlug} />
 
     case 'event':
       if (entry.event === 'pr_watch') return <PrWatchLine entry={entry} thread={thread} />
+      if (entry.event === 'stack') return entry.stack ? <StackNewsLine entry={entry} news={entry.stack} thread={thread} actions={{ workspaceId, projectSlug, isOffered: state.stacks }} /> : null
       if (entry.event === 'folder_answer') return <FolderAnswerLine entry={entry} />
       if (entry.event === 'messaging_loop') {
         // THR-10: two threads keep messaging each other; the coordinator was told.

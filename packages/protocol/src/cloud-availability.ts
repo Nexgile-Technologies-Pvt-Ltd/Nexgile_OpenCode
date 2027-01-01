@@ -1264,6 +1264,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'threads:rememberInsights': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: SAME },
   'threads:prAction': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: SAME },
   'threads:setPrSwitch': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: SAME },
+  'threads:stackAction': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: 'A stack of pull requests (PRQ-10, `cloud.stacked_prs`): Merge stack from below needs the right to merge; the other actions need the right to start work.' },
   'threads:getPrJobLog': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The lines around the failure of a failed job that a pull request card names, read from the Git host with the workspace\'s connection, secrets hidden (PRQ-8).' },
   'threads:getPrText': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The description of a pull request on a card, read from the Git host with the workspace\'s connection, and the template that it follows (PRQ-11).' },
   'threads:getWakeLink': { host: 'none', status: 'available', kind: 'invoke', note: 'A nexgilecode:// wake link only the desktop app opens, for scripts on the person\'s computer; a hosted wake address is not planned.' },

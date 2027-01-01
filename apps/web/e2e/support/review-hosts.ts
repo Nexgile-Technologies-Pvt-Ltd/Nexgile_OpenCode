@@ -41,6 +41,8 @@ export interface Made {
   news?(body: object): Promise<{ id: number | string }>
   /** Takes the right to comment away from the connection; not there where whoever reads may comment. */
   weaken?(): Promise<void>
+  /** Merges as a person does on the page of a host that lets no token merge. */
+  mergeByHand?(n: number): Promise<void>
   /** Takes away what the made-up host would keep for its next start. */
   end?(): Promise<void>
 }
@@ -193,7 +195,8 @@ async function onBitbucket(server: boolean): Promise<Made> {
       const pr = await request(n)
       return (pr.statuses ?? pr.builds ?? []).at(-1)?.state
     },
-    ...(server ? {} : { weaken: () => command<void>('token', { token, target, scopes: ['repository:write'] }) }),
+    // no token merges on a server of Bitbucket (docs/cloud/bitbucket-server.md)
+    ...(server ? { mergeByHand: async (n) => void (await command('pull_request', { ...at, merge: n })) } : { weaken: () => command<void>('token', { token, target, scopes: ['repository:write'] }) }),
   }
 }
 

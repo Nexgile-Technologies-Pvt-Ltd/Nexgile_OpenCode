@@ -94,6 +94,7 @@ describe('the registry', () => {
       ['cloud.workstream_goal', false, '2027-06-28'],
       ['cloud.memory_tidy', false, '2027-06-28'],
       ['cloud.look_back', false, '2027-06-28'],
+      ['cloud.stacked_prs', false, '2027-06-28'],
       // CTL-6: off until the plan "Cowork without gaps" (#2293) is done
       ['cloud.rule_sets', false, '2027-06-28'],
       // MCH-13: off until the owner has tried it with real accounts of the clouds
@@ -1626,6 +1627,7 @@ describe('the registry', () => {
       'threads:getGoal': 'cloud.workstream_goal',
       'threads:sendMessage': 'cloud.tasks.start',
       'threads:setGoal': 'cloud.workstream_goal',
+      'threads:stackAction': 'cloud.stacked_prs',
       'threads:tryGoal': 'cloud.workstream_goal',
       'terminal:open': 'cloud.terminal',
       'terminal:write': 'cloud.terminal',

@@ -740,6 +740,19 @@ export const FLAGS = [
     enforcedIn: 'the channel gates above, and the runner (apps/cloud-runner/src/look-back.ts, through `enabledFeatures` of its heartbeat): nothing is kept of a step, and no chat is looked back at by itself; the web app through useFlag',
   },
   {
+    key: 'cloud.stacked_prs',
+    description:
+      'A large change as a stack of pull requests (PRQ-10): while on for an organisation, the coordinator of a workstream can plan a change in parts, each one the work of an agent whose branch stands on the branch of the part before it and whose pull request goes into that branch, on a card that a person changes and starts. It can take a large branch apart the same way. The app keeps the parts above up to date when one below changes, moves them when one is merged, and **Merge stack from below** merges each pull request when it is ready; only a person with the right to merge presses it. Off: 403 FEATURE_DISABLED for its channel, no stack is offered or moved from the next heartbeat on, and no part is merged by itself before the one below it; its threads and pull requests stay as they are.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    needsAi: true,
+    created: '2027-01-01',
+    expires: '2027-06-28',
+    gates: { rpcChannels: [RPC_CHANNELS.threads.STACK_ACTION] },
+    enforcedIn: 'the channel gate above, and the runner (apps/cloud-runner/src/stacked-prs.ts, through `enabledFeatures` of its heartbeat): the coordinator has no tool for stacks, no stack starts, and nothing is moved; the pages show what the runner says',
+  },
+  {
     key: 'cloud.rule_sets',
     description:
       'Named sets of rules (CTL-6): while on for an organisation, whoever may manage them says in a set what differs from the organisation (models, permission mode, approvals, network, sources, skills, secrets, threads, merging, sharing, size) and gives it to repositories, groups, workspaces, scheduled tasks, automations and the doors for threads from outside. Where several meet, the strictest counts for each rule. Off by default, until the release notes say it. Off: 403 feature_disabled for its routes, no set holds for anybody, and a runner lets go of what it held with its next heartbeat; the sets and where they were given stay stored.',

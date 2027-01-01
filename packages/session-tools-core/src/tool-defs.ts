@@ -70,7 +70,7 @@ import { ReportIncidentSchema } from './incident-report.ts';
 import { MeasureSchema } from './measure.ts';
 import { memoryPolicyAllowsTool, PROJECT_MEMORY_TYPES, type SessionMemoryPolicy } from './memory.ts';
 import { handleUpdateFolderInstructions } from './handlers/folder-instructions.ts';
-import { handleAddFolder, handleAskPerson, handleRecommendSetup, handleChangeInstructions, handleDoneWhenProgress, handleMeasure, handleReportIncident, handleReportStep, handleTryCommand, handleTryItOut, handleTryResult, handleListThreads, handleMessageProject, handleMessageThread, handlePlanThreads, handleProposeThreads, handleRemoveFolder, handleReportToProject, handleRequestFolder, handleResolveThread, handleRunApp, handleScheduleTask, handleStartAttempts, handleStartThread, handleStopThread } from './handlers/threads.ts';
+import { handleAddFolder, handleAskPerson, handleRecommendSetup, handleChangeInstructions, handleDoneWhenProgress, handleMeasure, handleReportIncident, handleReportStep, handleTryCommand, handleTryItOut, handleTryResult, handleListThreads, handleMessageProject, handleMessageThread, handlePlanThreads, handleProposeThreads, handleRemoveFolder, handleReportToProject, handleRequestFolder, handleResolveThread, handleRunApp, handleScheduleTask, handleStackThreads, handleStartAttempts, handleStartThread, handleStopThread } from './handlers/threads.ts';
 import {
   handleListPages,
   handleGetPage,
@@ -848,6 +848,31 @@ export const PlanThreadsSchema = z.object({
   threads: z.array(CardThreadSchema).min(1).max(12).optional().describe('post: the threads in the order they should start, each with the keys it waits for and its Done when lines'),
   message_id: z.string().optional().describe('post: the person\'s message it answers (entry="…"). start: the person\'s message that said go.'),
   card_id: z.string().optional().describe('start: the Plan card\'s id'),
+});
+
+// PRQ-10: a large change as a stack of pull requests.
+export const StackThreadsSchema = z.object({
+  operation: z.enum(['look', 'post', 'start', 'add']).describe('look: what an existing large branch changes, before you propose how to take it apart. post: the card of a stack. start: start the card when the person said go in their own message, after the card. add: one more part on a thread that is there already.'),
+  summary: z.string().max(300).nullable().optional().describe('post: the whole change in one line'),
+  parts: z.array(z.object({
+    key: z.string().min(1).max(40).describe('A short key, unique on the card (such as "table")'),
+    title: z.string().min(1).max(80).describe('A few words saying what this step does (at most 80 characters)'),
+    task: z.string().min(1).describe('The brief of this part in your words: what to do, where, what belongs to a later part, and how to know it is done'),
+    done_when: z.array(z.string().min(1).max(200)).max(10).nullable().optional().describe('How its result is checked, one short line each, only from the person\'s words'),
+    budget: z.union([z.number(), z.string()]).nullable().optional().describe('Its budget in USD, only when the person gave one'),
+    files: z.array(z.string().min(1).max(4096)).max(5_000).nullable().optional().describe('With branch: what of the branch is this part\'s: files, folders with a "/" at the end, or single changes of a file as "src/api.ts#1,3-4" (their numbers come from look with files). What no part names goes to the last part.'),
+  })).min(1).max(12).nullable().optional().describe('post: the parts in their order from below: each one\'s pull request goes into the branch of the part before it. Two or more; one is enough with on.'),
+  branch: z.string().max(300).nullable().optional().describe('look, post: the existing large branch that is taken apart, as the person named it. Leave it out for a change that is still to be written.'),
+  base: z.string().max(300).nullable().optional().describe('look, post with branch: the branch that the large one goes into, only when that is not the workstream\'s base branch'),
+  repositories: z.array(z.string().min(1).max(4096)).max(10).nullable().optional().describe('The repository of the stack, in a workstream whose folder holds several: a path in that folder. A stack stays in one repository.'),
+  files: z.array(z.string().min(1).max(4096)).max(50).nullable().optional().describe('look: show the single changes of these files, each with its number, to divide a file between parts'),
+  on: z.string().nullable().optional().describe('add: the thread that the new part stands on. post: the same for the first part of the card, when the stack goes on from a thread that is there already.'),
+  title: z.string().max(80).nullable().optional().describe('add: a few words saying what the new part does'),
+  task: z.string().nullable().optional().describe('add: the brief of the new part'),
+  done_when: z.array(z.string().min(1).max(200)).max(10).nullable().optional().describe('add: how its result is checked, one short line each, only from the person\'s words'),
+  budget: z.union([z.number(), z.string()]).nullable().optional().describe('add: its budget in USD, only when the person gave one'),
+  message_id: z.string().nullable().optional().describe('post, add: the person\'s message it answers (entry="…"). start: the person\'s message that said go.'),
+  card_id: z.string().nullable().optional().describe('start: the card\'s id'),
 });
 
 // THR-17: several attempts at one task (the Coding Agent's start_attempts).
@@ -1802,6 +1827,13 @@ Until the person allows it you may not use that folder, and you may not read out
 
   start_attempts: `Try several ways: 2 to 4 attempts at the same task, each a thread in its own worktree on its own AI connection (profile) or effort, so the person can compare them side by side and keep one. Use it only when the person asks for attempts ("try three ways", "compare models on this"), or when the project instructions allow attempts for this kind of task; never for ordinary work. Without card_id: posts an attempts card under the person's message with each attempt's profile, model and expected cost; nothing starts until the person taps Start on it. Tell the person the expected costs in your reply. With card_id: starts that card's attempts when the person told you to go in words (pass their message's id); refused until they have written since the card. Attempts need a git folder; they leave their work uncommitted and open no pull request.`,
   plan_threads: `A plan for a big ask: more than three threads for one message (three or fewer start at once with start_thread, even when one waits for another: pass its waits_for). operation "post": a Plan card with a one-line summary and the threads in the order they start, each with its key, title, task, the keys it waits for and its Done when lines. The person can edit it, then Start or Dismiss. operation "start": the person said go in their own message after the card: pass the card's id and that message's id. A plan starts once.`,
+  stack_threads: `A large change as a stack of pull requests that stand on each other, so that people review one step at a time: each part is a thread whose branch starts from the branch of the part before it, and whose pull request goes into that branch. Use it when the person asks for a stack, for steps or several pull requests that build on each other ("first the table, then the route, then the page"), or to take a large branch apart. Work that does not build on each other stays with plan_threads or start_thread, and so does /batch.
+
+A change that is still to be written: operation "post" with a one-line summary and the parts from below, each small enough to be read in one sitting and complete in itself: with what is below it, it builds and its tests pass. The person can change the card (order, words, parts), then Start or Dismiss.
+An existing large branch: first operation "look" with branch: its files and their sizes; then "look" with files for those that two parts would share. Propose two to six parts that each make sense on their own, and post them with branch and with files for each part. Git checks that the parts together are the branch, byte for byte; the branch itself and its pull request stay as they are, and you say so to the person.
+operation "start": the person said go in their own message after the card. operation "add": one more part on a thread of this workstream.
+
+A stack stays in one repository. The app opens nothing and merges nothing by itself here: each thread opens its own pull request, the app keeps bases and branches in order when a part below changes or is merged, and a person presses Merge stack from below.`,
 
   recommend_setup: `Post a Setup recommendations card in the project chat: a folder for a project that has none, threads to start, scheduled tasks to create, the project's setup and run commands and .worktreeinclude lines, each switched on. Nothing is added or started until the person clicks Update setup with the rows they kept; a setup_updated event then tells you what was done. Never recommend what the project already has, and never start a thread you recommended yourself.`,
   ask_person: `Put a choice that changes the goal to the person on a Decision card: one question, two to four options (each with what it leads to) and the one you recommend. Returns at once: their choice arrives later as a card_decided event. Pass thread_id when a thread asked you to put the choice to the person: the option they choose is sent to that thread too.`,
@@ -2117,6 +2149,7 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'resolve_thread', description: TOOL_DESCRIPTIONS.resolve_thread, inputSchema: ResolveThreadSchema, executionMode: 'registry', safeMode: 'block', handler: handleResolveThread },
   { name: 'propose_threads', description: TOOL_DESCRIPTIONS.propose_threads, inputSchema: ProposeThreadsSchema, executionMode: 'registry', safeMode: 'block', handler: handleProposeThreads },
   { name: 'plan_threads', description: TOOL_DESCRIPTIONS.plan_threads, inputSchema: PlanThreadsSchema, executionMode: 'registry', safeMode: 'block', handler: handlePlanThreads },
+  { name: 'stack_threads', description: TOOL_DESCRIPTIONS.stack_threads, inputSchema: StackThreadsSchema, executionMode: 'registry', safeMode: 'block', handler: handleStackThreads },
   { name: 'start_attempts', description: TOOL_DESCRIPTIONS.start_attempts, inputSchema: StartAttemptsSchema, executionMode: 'registry', safeMode: 'block', handler: handleStartAttempts },
   { name: 'ask_person', description: TOOL_DESCRIPTIONS.ask_person, inputSchema: AskPersonSchema, executionMode: 'registry', safeMode: 'block', handler: handleAskPerson },
   { name: 'recommend_setup', description: TOOL_DESCRIPTIONS.recommend_setup, inputSchema: RecommendSetupSchema, executionMode: 'registry', safeMode: 'block', handler: handleRecommendSetup },
@@ -2273,6 +2306,7 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   resolve_thread: 'project',
   propose_threads: 'project',
   plan_threads: 'project',
+  stack_threads: 'project',
   start_attempts: 'project',
   ask_person: 'project',
   recommend_setup: 'project',
@@ -2386,6 +2420,8 @@ export interface SessionToolFilterOptions {
   includeRunSteps?: boolean;
   /** Include `report_incident` (AUT-6), with `includeThreadReport`. Defaults to FALSE: offered only to a thread that looks into an alarm. */
   includeIncident?: boolean;
+  /** Include `stack_threads` (PRQ-10). Defaults to FALSE: offered only where stacks of pull requests are switched on. */
+  includeStacks?: boolean;
   /** Include `measure` (SCN-5), with `includeThreadReport`. Defaults to FALSE: offered only to a thread whose repair is proved by a number. */
   includeMeasure?: boolean;
   /** Include `try_it_out` (CWK-4), with `includeThreadReport`. Defaults to FALSE: offered only to a thread whose change can be tried out here. */
@@ -2569,6 +2605,9 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
       return false;
     }
     if (!options?.includeIncident && def.name === 'report_incident') {
+      return false;
+    }
+    if (!options?.includeStacks && def.name === 'stack_threads') {
       return false;
     }
     if (!options?.includeMeasure && def.name === 'measure') {

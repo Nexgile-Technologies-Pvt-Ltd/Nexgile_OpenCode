@@ -688,7 +688,7 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       if (method !== 'POST') return json({ message: 'Use POST.' }, 405)
       const repo = state.repo(`${seg[2]}/${seg[3]}`)
       if (!repo) return json({ message: `unknown repository ${seg[2]}/${seg[3]}` }, 404)
-      const body = (await req.json().catch(() => ({}))) as { full_name?: unknown; default_branch?: unknown; archived?: unknown }
+      const body = (await req.json().catch(() => ({}))) as { full_name?: unknown; default_branch?: unknown; archived?: unknown; merge_methods?: unknown; delete_branch_on_merge?: unknown }
       const told: string[] = []
       try {
         if (typeof body.full_name === 'string' && body.full_name !== repo.fullName) {
@@ -707,6 +707,9 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         git(['symbolic-ref', 'HEAD', `refs/heads/${body.default_branch}`], { cwd: state.gitDir(repo.fullName) })
         told.push('edited')
       }
+      const methods = Array.isArray(body.merge_methods) ? (['merge', 'squash', 'rebase'] as const).filter(one => (body.merge_methods as unknown[]).includes(one)) : []
+      if (methods.length > 0) repo.mergeMethods = methods
+      if (typeof body.delete_branch_on_merge === 'boolean') repo.deletesBranches = body.delete_branch_on_merge
       if (typeof body.archived === 'boolean' && body.archived !== (repo.archived === true)) {
         repo.archived = body.archived
         told.push(body.archived ? 'archived' : 'unarchived')

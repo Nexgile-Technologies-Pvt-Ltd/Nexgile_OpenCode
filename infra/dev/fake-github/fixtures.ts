@@ -52,6 +52,10 @@ export interface FixtureRepository {
   protectedBranches?: string[]
   /** Everybody can only read it (`POST /_dev/repos/:owner/:repo/change`). */
   archived?: boolean
+  /** How it may be merged, the usual way first (the same route); all three without it. */
+  mergeMethods?: Array<'merge' | 'squash' | 'rebase'>
+  /** "Automatically delete head branches" (the same route). */
+  deletesBranches?: boolean
   /** When it was pushed to last, as its JSON says; a fixed day without it. */
   pushedAt?: string
 }

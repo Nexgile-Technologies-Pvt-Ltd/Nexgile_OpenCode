@@ -1034,6 +1034,7 @@ const EXPECTED_CHANNELS: string[] = [
   'threads:setThreadProfile',
   'threads:setViewing',
   'threads:settingsChanged',
+  'threads:stackAction',
   'threads:startAnyway',
   'threads:startOutsideThread',
   'threads:startWorkItemThread',

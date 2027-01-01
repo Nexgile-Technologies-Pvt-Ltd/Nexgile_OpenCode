@@ -79,6 +79,7 @@ import { useShowSideBySide } from './useShowSideBySide'
 import { compareAttemptsIds } from '@nexgile/shared/threads/attempts'
 import { ProjectPullRequests } from './ProjectPullRequests'
 import { ThreadPrBadgeView } from './ThreadPrControls'
+import { StackPlaceLine, StackView } from './StackCard'
 import { ThreadBudgetLine, ThreadWaitsLine } from './ThreadWaits'
 import { ThreadAsks, ThreadQuestion } from './ThreadAsks'
 import { OVERVIEW_ASKS_SHOWN } from '@nexgile/shared/threads/approvals'
@@ -98,6 +99,7 @@ import { fromLocalInputValue, toLocalInputValue } from '@/components/projects/sc
 import type { ProjectLibraryEntry } from '@nexgile/shared/projects'
 import { THREAD_COLORS, type ProjectThreadsState, type ThreadColor, type ThreadMarksPatch, type ThreadRecord } from '@nexgile/shared/threads/types'
 import { requestListKey } from '@nexgile/shared/threads/pull-requests'
+import { stackPlaces, stacksIn, type StackPlaceRow } from '@nexgile/shared/threads/stacks'
 import { threadState, type ThreadState } from '@nexgile/shared/threads/state'
 import { useThreadEditorPlace } from './thread-editor-place'
 import {
@@ -216,7 +218,7 @@ export interface ProjectChatRow {
 }
 
 type ThreadSort = 'activity' | 'name' | 'created'
-type SectionKey = 'files' | 'waiting' | 'pinned' | 'working' | 'queued' | 'idle' | 'pull_requests' | 'chats' | 'resolved'
+type SectionKey = 'files' | 'waiting' | 'pinned' | 'working' | 'queued' | 'idle' | 'stacks' | 'pull_requests' | 'chats' | 'resolved'
 
 interface ThreadsPanelProps {
   workspaceId: string
@@ -249,7 +251,13 @@ export function ProjectThreadsPanel({ workspaceId, projectSlug, projectName, sta
     const timer = setInterval(() => setNow(hostNow()), 30_000)
     return () => clearInterval(timer)
   }, [])
-  useEffect(() => { setNow(hostNow()) }, [state])
+  // With each change the times are counted anew; the state that the panel opened with already is.
+  const counted = useRef(state)
+  useEffect(() => {
+    if (counted.current === state) return
+    counted.current = state
+    setNow(hostNow())
+  }, [state])
 
   const threads = state.threads
   const q = query.trim().toLowerCase()
@@ -272,6 +280,8 @@ export function ProjectThreadsPanel({ workspaceId, projectSlug, projectName, sta
     .slice()
     .sort(sort === 'name' ? (a, b) => a.name.localeCompare(b.name, shownLocale()) : (a, b) => b.at - a.at)
   const unread = unreadIds(threads, filter, now)
+  const places = React.useMemo(() => stackPlaces(threads), [threads])
+  const stacks = React.useMemo(() => stacksIn(threads).filter(parts => parts.some(part => !part.resolvedAt)), [threads])
   const requestUrls = threads.flatMap(thread => thread.pr ? [thread.pr.url] : [])
   const hasPullRequests = requestUrls.length > 0
 
@@ -309,6 +319,7 @@ export function ProjectThreadsPanel({ workspaceId, projectSlug, projectName, sta
           workspaceId={workspaceId}
           projectSlug={projectSlug}
           threads={threads}
+          place={places.get(thread.id)}
         />
       ))}
     </ul>
@@ -446,8 +457,17 @@ export function ProjectThreadsPanel({ workspaceId, projectSlug, projectName, sta
             {working.length > 0 && section('working', t('threads.state.working'), working.length, rows(working))}
             {queued.length > 0 && section('queued', t('threads.state.queued'), queued.length, rows(queued))}
             {idle.length > 0 && section('idle', t('projectWorkspace.idle'), idle.length, rows(idle))}
+            {stacks.length > 0 && section('stacks', t('threads.stack.stacks'), stacks.length, (
+              <ul className="space-y-2" data-testid="threads-panel-stacks">
+                {stacks.map(parts => (
+                  <li key={parts.at(-1)!.id} className="rounded-md px-3 py-2.5 text-label inset-ring inset-ring-border">
+                    <StackView parts={parts} state={state} workspaceId={workspaceId} projectSlug={projectSlug} onOpen={onOpenThread} />
+                  </li>
+                ))}
+              </ul>
+            ))}
             {hasPullRequests && section('pull_requests', t(requestListKey(requestUrls)), requestUrls.length, (
-              <ProjectPullRequests workspaceId={workspaceId} projectSlug={projectSlug} state={state} />
+              <ProjectPullRequests workspaceId={workspaceId} projectSlug={projectSlug} state={state} places={places} />
             ))}
             {section('chats', t('projectWorkspace.chats'), shownChats.length, shownChats.length > 0 ? (
               <ul className="space-y-0.5" data-testid="threads-panel-chats">
@@ -591,9 +611,10 @@ interface RowProps {
   workspaceId: string
   projectSlug: string
   threads: readonly ThreadRecord[]
+  place: StackPlaceRow | undefined
 }
 
-function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, onExport, workspaceId, projectSlug, threads }: RowProps) {
+function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, onExport, workspaceId, projectSlug, threads, place }: RowProps) {
   const { t } = useTranslation()
   const ago = useAgo()
   const [renaming, setRenaming] = useState(false)
@@ -658,6 +679,8 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, o
               <ThreadPrBadgeView pr={thread.pr} />
             </div>
           )}
+          {/* PRQ-10: which part of a stack it is, and what it waits for. */}
+          <StackPlaceLine row={place} />
           {reason && <div className="line-clamp-2 text-label-sm text-secondary" data-testid="overview-row-reason"><TextWithCode text={reason} /></div>}
           {summary && <div className="line-clamp-2 text-label-sm text-tertiary" data-testid="overview-row-summary"><TextWithCode text={summary} /></div>}
           {/* THR-05: its branch, or why its worktree was kept or that it was removed */}

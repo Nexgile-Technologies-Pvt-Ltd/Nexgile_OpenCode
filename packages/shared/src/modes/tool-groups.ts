@@ -68,7 +68,7 @@ const KEPT_WITHOUT_LISTING: ReadonlySet<string> = new Set([
   'team_message', 'team_tasks', 'report_to_project', 'message_project', 'schedule_check_in', 'run_app',
   'request_folder', 'done_when_progress', 'report_step', 'report_incident', 'measure', 'try_it_out',
   'start_thread', 'message_thread', 'list_threads', 'resolve_thread', 'schedule_task', 'recommend_setup',
-  'plan_threads', 'propose_threads', 'ask_person', 'change_instructions', 'add_folder', 'start_attempts',
+  'plan_threads', 'propose_threads', 'ask_person', 'change_instructions', 'add_folder', 'start_attempts', 'stack_threads',
   'remove_folder', 'stop_thread',
   // ART-13: every mode delivers documents and pages as artifacts, whatever tools it names
   'create_artifact', 'update_artifact', 'read_artifact', 'list_artifacts', 'delete_artifact', 'write_artifact_data',
@@ -88,7 +88,7 @@ const SPEC_ONLY_APP_TOOLS = new Set(['spec_checkpoint']);
  * The project tools of a Threads coordinator (THR-03): offered only in Coordinator mode, the
  * hidden mode a project's coordinator chat runs in, so no other session ever starts a thread.
  */
-export const COORDINATOR_ONLY_APP_TOOLS = new Set(['start_thread', 'list_threads', 'message_thread', 'stop_thread', 'resolve_thread', 'propose_threads', 'plan_threads', 'start_attempts', 'ask_person', 'recommend_setup', 'change_instructions', 'add_folder', 'remove_folder', 'schedule_task']);
+export const COORDINATOR_ONLY_APP_TOOLS = new Set(['start_thread', 'list_threads', 'message_thread', 'stop_thread', 'resolve_thread', 'propose_threads', 'plan_threads', 'start_attempts', 'stack_threads', 'ask_person', 'recommend_setup', 'change_instructions', 'add_folder', 'remove_folder', 'schedule_task']);
 
 /**
  * Every app tool Coordinator mode is offered: its project tools, the code graph (it answers questions

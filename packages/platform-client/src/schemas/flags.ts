@@ -124,6 +124,8 @@ export const FLAG_KEYS = [
   'cloud.memory_tidy',
   // WIS-6: what a chat cost, what went well, and what to do better next time
   'cloud.look_back',
+  // PRQ-10: a large change as a stack of pull requests, each on the branch of the one before
+  'cloud.stacked_prs',
   // CTL-4: the addresses from which an organisation is reached
   'cloud.ip_list',
   // CTL-9: the data of an organisation under a key in its own cloud account
