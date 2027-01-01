@@ -600,6 +600,8 @@ tofu apply -var-file=customers/shop1.tfvars       # with both new digests in tha
 ```
 
 and the files of its web app as in [step 7](#7-the-database-and-the-first-start). Back is the same without the first line: the two digests and the web app of the version before.
+Add the files of the new version to those that are there, and delete none below `assets/`: a page that was open before the update loads the rest of its own code from there. Files of versions that
+you will not go back to can go a day later.
 
 On one machine, unpack the version into the same folder, which changes nothing yet, and say:
 
@@ -607,7 +609,8 @@ On one machine, unpack the version into the same folder, which changes nothing y
 sh update.sh 2027.1.1        # forwards, and in the same way back: sh update.sh 2027.1.0
 ```
 
-The platform answers all the time. The front door is shut once for about half a second, which a page that is open bridges by itself, and the workspaces run on. A message that somebody
+The platform answers all the time. A page that was open before the update works on with its own version: the front door serves the code of the version that lies beside the new one in `versions/` too.
+The front door is shut once for about half a second, which a page that is open bridges by itself, and the workspaces run on. A message that somebody
 sends in that very moment is refused: the page says so, and the words are back in the box.
 
 **Three versions back to today.** The check takes each of the three versions before with its own code, fills a database with it as people would, records the answers of its API, brings the database to

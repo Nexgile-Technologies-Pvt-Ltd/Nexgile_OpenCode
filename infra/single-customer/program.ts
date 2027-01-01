@@ -56,7 +56,7 @@ async function main(command: string | undefined): Promise<number> {
         return 1
       }
       const front = await startFront({
-        web: join(HERE, 'web'), names: names(), tls: { cert: given('site-certificate'), key: given('site-key') },
+        web: join(HERE, 'web'), versions: join(HERE, '..'), names: names(), tls: { cert: given('site-certificate'), key: given('site-key') },
         platform: 'platform:8080', storage: 'storage:8333', port: HTTPS, plainPort: HTTP, log: say,
       })
       await new Promise<void>((resolve) => {
