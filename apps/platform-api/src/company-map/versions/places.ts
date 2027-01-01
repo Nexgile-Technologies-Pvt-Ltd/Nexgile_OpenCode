@@ -7,12 +7,12 @@
 import type { OrgTx } from '@nexgile/db'
 import type { CompanyMapKey, CompanyMapUsePart } from '@nexgile/platform-client'
 import { memberAllows } from '../../authz/policy.ts'
-import { isOpenFor } from '../../data-connections/store.ts'
+import { isPageOpen } from '../../data-connections/pages.ts'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { documentPath } from '../../specs/document-path.ts'
 import { visibleProjectKeys } from '../../specs/project-requests/store.ts'
 import { uuidList } from '../../studio/lists.ts'
-import { askerOf, type Viewer } from '../access.ts'
+import { askerOf, openSources, type Viewer } from '../access.ts'
 import { seenEntries } from '../counting.ts'
 import { nameOf } from '../needs.ts'
 
@@ -56,7 +56,7 @@ const answer: PlacesOf = {
   async seen(tx, viewer, ids) {
     if (!memberAllows(viewer.standing, 'data.ask')) return new Map()
     const rows = await tx.named('company_map.places.answers')<{ id: string; title: string }>`
-      select p.id, p.title from data_pages p join data_connections c on c.org_id = p.org_id and c.id = p.connection_id where p.org_id = ${tx.orgId} and p.id = any(${uuidList(tx, uuids(ids))}) and ${isOpenFor(tx, askerOf(viewer))}`
+      select p.id, p.title from data_pages p where p.org_id = ${tx.orgId} and p.id = any(${uuidList(tx, uuids(ids))}) and ${isPageOpen(tx, { ...askerOf(viewer), map: await openSources(tx, viewer) })}`
     return new Map(rows.map(({ id, title }) => [id, { title, about: null, path: `/agents/data/${id}` }]))
   },
   there: async (tx, ids) => hearing(await tx.named('company_map.there.answers')<Hears>`select p.id, array[p.created_by]::text[] as people from data_pages p where p.org_id = ${tx.orgId} and p.id = any(${uuidList(tx, uuids(ids))})`),

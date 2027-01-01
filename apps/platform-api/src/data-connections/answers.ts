@@ -81,8 +81,8 @@ export async function notesNow(tx: OrgTx, env: Pick<DataEnv, 'mapIsOn' | 'now'>,
  * ACR-5: what the agent said about the numbers of whoever kept a page (where a change comes from, why two ways differ, until when there is data) is about their rows. Whoever gets other rows
  * gets the question without it. `rules`, `keptRules`: the digests of `rulesOf` (ask.ts) for whoever looks, and for whoever kept the numbers.
  */
-export const lookFor = (look: DataAnswerLook, { rowRules, rules, keptRules }: { rowRules: DataRowRules; rules: string | null; keptRules: string }): DataAnswerLook =>
-  rowRules.by === 'everyone' || rules === keptRules ? look : { ...look, why: null, because: null, dataUntil: null }
+export const lookFor = (look: DataAnswerLook, { rowRules, rules, keptRules }: { /** Not there: of several sources. */ rowRules?: DataRowRules; rules: string | null; keptRules: string }): DataAnswerLook =>
+  rowRules?.by === 'everyone' || rules === keptRules ? look : { ...look, why: null, because: null, dataUntil: null }
 
 /** Throws `not_found` when the connection is not open for the person. */
 export async function askForAnswer(env: DataEnv, asking: AskingAnswer, signal: AbortSignal): Promise<Answered> {

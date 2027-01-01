@@ -698,6 +698,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   // WIS-4: the databases that a chat can ask: the fields of each kind with their help and their mistakes, how an account signs in, what became of a question, and what a chat gets of a column.
   'web.data.fields.*': 'apps/web/src/cloud/data/ConnectDialog.tsx',
   'web.data.hints.*': 'apps/web/src/cloud/data/ConnectDialog.tsx',
+  // USE-3: what changed in the company map since the last answer, on a page, in an email and in a message.
+  'web.data.mapChange.*': 'packages/shared/src/databases/answer-words.ts',
   'web.data.ways.*': 'apps/web/src/cloud/data/ConnectDialog.tsx',
   'web.data.wrong.*': 'apps/web/src/cloud/data/words.ts',
   'web.data.reason.*': 'apps/web/src/cloud/data/words.ts',

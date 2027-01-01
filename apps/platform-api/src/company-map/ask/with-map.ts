@@ -18,13 +18,17 @@ import { answerFor } from '../across/runner-routes.ts'
 import { type LooksFor, tellMap, type ToldMap } from '../across/told.ts'
 import { headThatCounts } from '../store.ts'
 import { type MapAt, markOfTried } from '../tried.ts'
+import type { AcrossRow } from '../across/asked.ts'
 import { type Asker, notesMark, type Source } from './sources.ts'
+import { HOW_MANY } from './store.ts'
 
 /** What an answer says it came from, in a follow-up: a name for a model. */
 export const THE_MAP = 'the company map'
 
 export interface AskingMap extends Asker {
   orgId: string
+  /** USE-3: it goes to others than this person, such as a channel. */
+  isForOthers?: boolean | undefined
   /** What counted at this moment, for a measurement of a version that does not count yet. */
   mapAt?: MapAt | undefined
 }
@@ -53,27 +57,28 @@ export interface MapQuestion {
   isCount?: boolean | undefined
   /** What was said of the numbers of before is not said of these. */
   isAgain: boolean
+  /** The ids of both questions, when whoever asks has written them down before. */
+  ids?: { asked: string; checked: string } | undefined
 }
 /** `part`: of which sources only a part was counted. `numbers`: what of the map was used as it is, by its names in a question. `tell`: a model can put it right. */
 export type MapAnswered =
-  | { card: DataAnswerCard; part: RowsPart[]; numbers: string[]; days: string }
-  | { no: DataNoAnswer; isForModel: boolean; isTooMuch?: true; hasChanged?: true }
+  | { card: DataAnswerCard; part: RowsPart[]; numbers: string[]; days: string; /** As it stands in the record. */ question: AcrossRow }
+  | { no: DataNoAnswer; isForModel: boolean; isTooMuch?: true; hasChanged?: true; /** Why a source gave nothing. */ reason?: DataReason | null }
 
 const wayTitle = (title: string): string => `${title.slice(0, DATA_LIMITS.titleChars - 14)} (second way)`
-const HOW_MANY = 'how many'
 const TOO_MANY = `More than ${DATA_LIMITS.rowsMax.toLocaleString('en')} rows come back, or the query has a LIMIT or a CASE, so how many come back says nothing. Let the query give one row for each thing that fits, or count them with count(*).`
 const LOST = 'The question was asked, and its answer was lost on the way. Ask once more.'
 
 /** One small question with the names of the map, whose rows a model looks at. */
-export const lookInMap = (env: DataEnv, { orgId, userId, readers, mapAt, isProgram }: AskingMap, { title, query, isCount = false }: Pick<MapQuestion, 'title' | 'query' | 'isCount'>, signal: AbortSignal): Promise<AskedAcross> =>
-  askAcross(env, { orgId, id: Bun.randomUUIDv7(), userId, workspaceId: null, sessionId: null, title: title.slice(0, DATA_LIMITS.titleChars), question: query, mapAt, isProgram, ...(isCount && { isForCount: true }), ...(readers && { readers }) }, signal)
+export const lookInMap = (env: DataEnv, { orgId, userId, readers, mapAt, isProgram, isForOthers }: AskingMap, { title, query, isCount = false, id = Bun.randomUUIDv7() }: Pick<MapQuestion, 'title' | 'query' | 'isCount'> & { id?: string | undefined }, signal: AbortSignal): Promise<AskedAcross> =>
+  askAcross(env, { orgId, id, userId, isForOthers, workspaceId: null, sessionId: null, title: title.slice(0, DATA_LIMITS.titleChars), question: query, mapAt, isProgram, ...(isCount && { isForCount: true }), ...(readers && { readers }) }, signal)
 
 /** Throws `forbidden` when they may not ask any more. */
-export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, query: said, checkQuery, look, noteIds, isCount: isOfRows = false, isAgain }: MapQuestion, signal: AbortSignal): Promise<MapAnswered> {
+export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, query: said, checkQuery, look, noteIds, isCount: isOfRows = false, isAgain, ids }: MapQuestion, signal: AbortSignal): Promise<MapAnswered> {
   const { query, isCount } = countedIn(said, isOfRows)
   const other = checkQuery === null ? null : countedIn(checkQuery, isOfRows)
   // both end before anything is thrown: a question that goes on alone would be waited for by nobody
-  const [first, second] = await Promise.allSettled([lookInMap(env, asking, { title, query, isCount }, signal), other && lookInMap(env, asking, { title: wayTitle(title), ...other }, signal)])
+  const [first, second] = await Promise.allSettled([lookInMap(env, asking, { title, query, isCount, id: ids?.asked }, signal), other && lookInMap(env, asking, { title: wayTitle(title), ...other, id: ids?.checked }, signal)])
   if (first.status === 'rejected') throw first.reason
   if (second.status === 'rejected') throw second.reason
   const asked = first.value
@@ -94,7 +99,7 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
   const part = partOf(asked)
   // the sources say it with their names before it, and the card says it as of one source (ACR-5)
   const card = { ...made.card, connection: made.card.connection.slice(0, 200), ...(part.length > 0 && { ownRows: true as const }) } as DataAnswerCard
-  return { card, part, numbers: asked.question.uses.flatMap(({ kind, id }) => (kind === 'number' ? [queryName(id)] : [])), days: daysOf(asked.answer) }
+  return { card, part, numbers: asked.question.uses.flatMap(({ kind, id }) => (kind === 'number' ? [queryName(id)] : [])), days: daysOf(asked.answer), question: asked.question }
 }
 
 /**
@@ -122,7 +127,7 @@ function noNumber({ question: { state, reason, message, parts } }: AskedAcross):
       const own = (broken?.reason ?? null) as DataReason | null
       // no part was asked at all: a source does not show any more what the map says of it
       const why = own === null ? (state === 'refused' ? 'changed' : 'away') : own === 'no_column' || own === 'no_table' ? 'changed' : whyNoAnswer(own)
-      return { no: { ...no(why), ...(why === 'away' && broken && { source: broken.name }) }, isForModel: false }
+      return { no: { ...no(why), ...(why === 'away' && broken && { source: broken.name }) }, isForModel: false, reason: own }
     }
     case 'failed': return { no: no('other'), isForModel: false }
     default: return { no: no('away'), isForModel: false }

@@ -8,6 +8,7 @@ import { isAskReady } from '../../../company-map/ask/offered.ts'
 import { isReady } from '../../../company-map/ask/sources.ts'
 import { askedById } from '../../../company-map/ask/store.ts'
 import { countingEntries } from '../../../company-map/counting.ts'
+import { pageAsker } from '../../../company-map/kept/ask.ts'
 import { dataEnv, isThere } from '../../../data-connections/env.ts'
 import { keepNote, kindOf } from '../../../data-connections/notes-handlers.ts'
 import { pageOfPages } from '../../../data-connections/pages.ts'
@@ -44,7 +45,7 @@ export function chatData(deps: AppDeps): ChatData {
     isReady: (tx, person) => isAskReady(tx, deps, tx.orgId, person),
     async namesFor(tx, person, what) {
       const { entries } = await countingEntries(tx, { ...person, isPerson: true }, { now: deps.now(), kinds: what === 'numbers' ? ['number'] : ['thing', 'object', 'word'] })
-      const pages = what === 'numbers' ? await pageOfPages(tx, { asker: askerOf(person), limit: PAGES }) : []
+      const pages = what === 'numbers' ? await pageOfPages(tx, { asker: await pageAsker(env, tx, askerOf(person)), limit: PAGES }) : []
       return [...entries.flatMap(({ content }) => wordsOfEntry(content)), ...pages.map(({ title }) => title)]
     },
     sourcesFor: async (tx, person, readers) => (await sources.connectionsFor(tx, readers ? { userId: person.userId, manages: false, readers } : askerOf(person))).filter(isReady).map(({ id, name }) => ({ id, name })),

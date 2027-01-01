@@ -18,14 +18,19 @@
  *   is read.
  * - `noAi`: how a sentence about agents reads in an organisation that uses no AI (docs/cloud/organisation-ai.md), where nobody can do what it
  *   offers. The web app sets it for the pages of such an organisation (the same file); where a key has a personal variant too, this one is read.
+ * - `severalSources`: how a sentence about the database of an answer reads where the answer comes out of several sources (USE-3). Whoever shows the
+ *   answer passes it with the key.
  */
-export const KEY_CONTEXTS: readonly string[] = ['personalSpace', 'cloudWorkspace', 'noAi']
+export const KEY_CONTEXTS: readonly string[] = ['personalSpace', 'cloudWorkspace', 'noAi', 'severalSources']
 
 /** The context that asks for a personal space's wording (ADR 0014). */
 export const PERSONAL_SPACE_CONTEXT = 'personalSpace'
 
 /** The context that asks for the wording of a cloud workspace. */
 export const CLOUD_WORKSPACE_CONTEXT = 'cloudWorkspace'
+
+/** The context that asks for the wording of an answer over several sources. */
+export const SEVERAL_SOURCES_CONTEXT = 'severalSources'
 
 /** The context that asks for the wording of an organisation that uses no AI. */
 export const NO_AI_CONTEXT = 'noAi'

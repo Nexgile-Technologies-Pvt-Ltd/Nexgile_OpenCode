@@ -494,6 +494,7 @@ async function aDatabase(ctx: TwoOrgContext) {
   await ctx.world.t.admin`
     insert into data_pages (org_id, id, connection_id, title, statement, look, opens_with, kept, kept_rules, kept_at, created_by, created_at, updated_at)
     values (${ctx.orgA.id}, ${page}, ${id}, ${`Secret page ${n}`}, ${`select 1 from ${table}`}, ${JSON.stringify(DATA_LOOK)}::text::jsonb, 'again', '{}'::jsonb, ${'0'.repeat(64)}, ${now}, ${ctx.members.A.admin.userId}, ${now}, ${now})`
+  await ctx.world.t.admin`insert into data_page_changes_read (org_id, page_id, person_id, map_version_at, read_at) values (${ctx.orgA.id}, ${page}, ${ctx.members.A.admin.userId}, ${now}, ${now})`
   await ctx.world.t.admin`
     insert into data_schedules (org_id, id, page_id, person_id, days, minute, time_zone, goes_to, when_away, next_at, created_at, updated_at)
     values (${ctx.orgA.id}, ${schedule}, ${page}, ${ctx.members.A.admin.userId}, ${'{1}'}::smallint[], 480, 'UTC', 'me', 'later', ${new Date(now.getTime() + 86_400_000)}, ${now}, ${now})`
@@ -8201,6 +8202,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'data.updatePage': dataPageFixture(({ page }) => ({ params: { pageId: page }, body: { expectedVersion: 1, title: 'B was here' } })),
   'data.deletePage': dataPageFixture(({ page }) => ({ params: { pageId: page } })),
   'data.openPage': dataPageFixture(({ page }) => ({ params: { pageId: page }, body: {} })),
+  'data.readChanges': dataPageFixture(({ page }) => ({ params: { pageId: page }, body: { upTo: '2027-01-01T08:00:00.000Z' } })),
   'data.places': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aDatabase(ctx)).ids }) },
   'data.addSchedule': dataPageFixture(({ page }) => ({ params: { pageId: page }, body: { id: Bun.randomUUIDv7(), when: { days: [1] }, time: '08:00', timeZone: 'UTC', goesTo: { to: 'me' }, whenAway: 'later' } })),
   'data.updateSchedule': dataPageFixture(({ page, schedule }) => ({ params: { pageId: page, scheduleId: schedule }, body: { expectedVersion: 1, isPaused: true } })),

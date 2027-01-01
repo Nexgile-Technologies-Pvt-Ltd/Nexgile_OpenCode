@@ -129,7 +129,7 @@ describe('the places that use an entry', () => {
   })
 
   test('a part whose places nobody can name yet cannot report one', async () => {
-    for (const part of ['goal', 'watch'] as const) expect(report(part, 'x', ['number/turnover'])).rejects.toThrow('company-map/versions/places.ts')
+    for (const part of ['goal'] as const) await expect(report(part, 'x', ['number/turnover'])).rejects.toThrow('company-map/versions/places.ts')
   })
 
   test('two hundred places at once: all of them are there, and it is fast', async () => {

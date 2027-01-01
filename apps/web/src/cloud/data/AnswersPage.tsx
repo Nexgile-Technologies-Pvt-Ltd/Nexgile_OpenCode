@@ -12,7 +12,7 @@ import { formatDate, formatNumber } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
-import { nameProps, shortName } from '../../shell/display'
+import { nameProps } from '../../shell/display'
 import { FeatureDisabledPage } from '../../shell/FlagGate'
 import { flagsStore } from '../../shell/flags'
 import { LoadingRows } from '../../shell/LoadingState'
@@ -28,7 +28,7 @@ import { KnowledgeGuide } from '../KnowledgeGuide'
 import { CARD, FIELD, GUIDE_LINK } from '../looks'
 import { useRows } from '../use-rows'
 import { dataSettingsPath } from './paths'
-import { type KeptPlace, keptPagesPath, pageOf } from './kept'
+import { databasesOf, type KeptPlace, keptPagesPath, pageOf } from './kept'
 import { OneKeptPage } from './KeptPage'
 import { NotRead } from './parts'
 import { dataProblem } from './words'
@@ -120,13 +120,13 @@ function AnswersList({ place: { client, orgId, slug }, isWrongAddress, onOff }: 
   )
 }
 
-function Entry({ entry: { id, title, connection, createdBy, createdAt, schedules }, href }: { entry: DataPageEntry; href: string }) {
+function Entry({ entry: { id, title, connection, sources, createdBy, createdAt, schedules }, href }: { entry: DataPageEntry; href: string }) {
   const { t } = useTranslation()
   return (
     <li className="relative flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-border px-4 py-3 first:border-t-0 hover:bg-fill-hover" data-page={id}>
       <span className="flex min-w-0 flex-1 basis-60 flex-col gap-0.5">
         <ShellLink href={href} className="text-label font-medium outline-none wrap-anywhere after:absolute after:inset-0 focus-visible:!ring-0 focus-visible:after:ring-2 focus-visible:after:ring-accent focus-visible:after:ring-inset" {...nameProps(title, 120)} />
-        <span className="text-label-sm text-secondary wrap-anywhere">{t(createdBy.name === null ? 'web.data.pages.ofNobody' : 'web.data.pages.of', { database: shortName(connection.name), name: createdBy.name ?? '', date: formatDate(createdAt) })}</span>
+        <span className="text-label-sm text-secondary wrap-anywhere">{t(createdBy.name === null ? 'web.data.pages.ofNobody' : 'web.data.pages.of', { database: databasesOf({ connection, sources }), name: createdBy.name ?? '', date: formatDate(createdAt) })}</span>
       </span>
       {schedules > 0 && <span className="rounded-full bg-accent-tint px-2 py-0.5 text-caption font-medium text-accent">{t('web.data.pages.schedules', { count: schedules, number: formatNumber(schedules) })}</span>}
     </li>

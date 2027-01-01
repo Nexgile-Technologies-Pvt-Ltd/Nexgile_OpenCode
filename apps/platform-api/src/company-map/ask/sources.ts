@@ -113,7 +113,7 @@ export async function offersFor(tx: OrgTx, asker: Asker, sources: ReadonlyArray<
   const isShared = (word: string, own: readonly string[]): boolean => word.length >= 4 && own.some((one) => one === word || (one.length >= 4 && (one.startsWith(word) || word.startsWith(one))))
   const score = (text: string): number => { const own = wordsOf(text); return words.length === 0 ? 0 : words.filter((word) => isShared(word, own)).length }
   const open = new Set(sources.map(({ row }) => row.id))
-  const pages = (await pageOfPages(tx, { asker, limit: 100 })).filter(({ connection }) => open.has(connection.id))
+  const pages = (await pageOfPages(tx, { asker: { ...asker, map: null }, limit: 100 })).flatMap(({ title, connection }) => (connection && open.has(connection.id) ? [{ title, connection }] : []))
   const offers: Offer[] = pages.map(({ title, connection }) => ({ kind: 'page', text: title, connection: connection.name, score: score(title) }))
   for (const { row, notes, tables } of sources) {
     const named = tables.map(({ schema, name, columns }) => ({ table: `${schema}.${name}`, own: wordsOf(name), columns: columns.flatMap((column) => wordsOf(column.name)) }))

@@ -344,6 +344,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `data.putPerson` (PUT /api/v1/orgs/:orgId/data-people/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.question` (GET /api/v1/orgs/:orgId/data-connections/:connectionId/questions/:questionId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.questions` (GET /api/v1/orgs/:orgId/data-connections/:connectionId/questions) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
+| `data.readChanges` (PUT /api/v1/orgs/:orgId/data-pages/:pageId/changes-read) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.sendNow` (POST /api/v1/orgs/:orgId/data-pages/:pageId/schedules/:scheduleId/runs) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.table` (GET /api/v1/orgs/:orgId/data-connections/:connectionId/table) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.tables` (GET /api/v1/orgs/:orgId/data-connections/:connectionId/tables) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |

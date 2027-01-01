@@ -33,6 +33,7 @@ import { usageOf } from '../../cowork/code-questions/answer.ts'
 import { ApiError } from '../../http/errors.ts'
 import { chosenWords } from '../across/chosen.ts'
 import type { ToldMap } from '../across/told.ts'
+import { pageAsker } from '../kept/ask.ts'
 import type { MapAt } from '../tried.ts'
 import { Desk, type EarlierQuestion, ENDS } from './desk.ts'
 import { exampleOf, notesMark, type Offer, offersFor, type Source, sourcesFor, stoppedIn } from './sources.ts'
@@ -268,10 +269,10 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     }
     const own = usable({ connectionId: row.connectionId, plan: row.plan, notes: row.planNotes, at: row.createdAt })
     if (own || q.isMeasured) return own
-    const page = row.follows === null ? await inOrg('page', (tx) => asked.pageFor(tx, asker, row.question)) : null
+    const page = row.follows === null ? await inOrg('page', async (tx) => asked.pageFor(tx, q.readers ? { ...asker, map: null } : await pageAsker(env, tx, asker), row.question)) : null
     const kept = page && usable({ ...page, notes: null, at: null })
     // whoever keeps a page decides how it is counted, and not what stands beside the number of somebody else
-    if (kept) return { ...kept, plan: { ...kept.plan, look: ownWords(kept.plan, row.question) } }
+    if (kept && (kept.source !== null || mark !== null)) return { ...kept, plan: { ...kept.plan, look: ownWords(kept.plan, row.question) } }
     // what this person was told alone is no beginning for what others are told
     if (q.readers) return null
     const [same] = await inOrg('same', (tx) => asked.samePlans(tx, userId, row.questionKey))

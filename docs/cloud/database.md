@@ -2859,6 +2859,10 @@ The base tables:
   number in `company_map_number_hears`. Expand only.
 - `0838_company_map_watch_rule.sql` (USE-6, [watched numbers](company-map-watched-numbers.md)) adds `company_map_number_watches.rule_at`: since when a watch has its limit and its days, so that what it found
   before is not read as if it had been judged by them. Null where it has always had them. Expand only: one column that is empty at first.
+- `0839_data_pages_of_the_map.sql` (USE-3, [a page over the company map](data-questions.md#a-page-over-the-company-map)) lets `data_pages.connection_id` be null for a page that asks with the names of
+  the company map, and adds `source_ids` (the connections that it reached), `kept_asked` (what each of them was asked for the kept numbers, without keys and rows) and `map_version_at`. `data_schedules`
+  gets `map_told_at`, up to which version its person was told what changed, and `data_schedule_runs` gets `away_source`, the source that did not answer at first. New is `data_page_changes_read`, on the
+  tenant convention with `guest_limit`: up to which version somebody has read what changed on such a page. Expand only: a column that may be null, new ones with a default or null, and a new table.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

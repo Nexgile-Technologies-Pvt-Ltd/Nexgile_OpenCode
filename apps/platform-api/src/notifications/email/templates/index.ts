@@ -6,7 +6,7 @@
  * checked to be on `PLATFORM_PUBLIC_URL` like every link).
  */
 import { ARRIVING_MEETING_LIMITS, WORKSPACE_FAILURE_REASONS, type ChangeRequestOutcome, type RecoveryPause, type SetupHandoverStepName } from '@nexgile/platform-client'
-import { changeOf, exactInWords, heldInWords, numberInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
+import { changeOf, exactInWords, heldInWords, mapChangesInWords, numberInWords, olderInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
 import { restsInWords } from '@nexgile/shared/databases/missing'
 import { sayableName } from '@nexgile/spec-model/feedback-live'
 import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationPayload, type NotificationType } from '../../catalogue.ts'
@@ -133,20 +133,28 @@ function dataAnswer(data: NotificationPayload<'data.answer'>, ctx: RenderContext
   const line = (text: string): Msg => ({ key: `${base}.line`, params: { text } })
   const moment = (iso: string) => new Intl.DateTimeFormat(readerLocale('en-GB'), { dateStyle: 'medium', timeStyle: 'short', timeZone: data.timeZone }).format(new Date(iso))
   const { beside, below, from } = restsInWords(data, readerLocale(), say)
+  const older = data.older && olderInWords(data.older, readerLocale('en-GB'), data.timeZone)
+  const asked: Msg = { key: data.period === null ? `${base}.asked` : `${base}.askedFor`, params: { time, connection: data.connection, period: data.period ?? '' } }
   return {
-    subject: value === null ? { key: `${base}.subjectRows`, params: { title } } : { key: `${base}.subject`, params: { title, value: amount(value) } },
+    // a subject stands on a locked telephone and in the list of a mailbox: no number over the systems of the company (PRV-3)
+    subject: value === null || data.ofMap ? { key: `${base}.subjectRows`, params: { title } } : { key: `${base}.subject`, params: { title, value: amount(value) } },
     heading: { key: `${base}.heading`, params: { title } },
+    isFirstAlone: data.ofMap,
     paragraphs: [
+      // the first words stand there too
+      ...(data.ofMap ? [asked] : []),
       ...(value === null ? [] : [line([amount(value), change && say(change.key, change.values)].filter(Boolean).join(', '))]),
       ...beside.map(line),
       ...data.rows.map((row) => line(`${row.label}: ${row.value === null ? say(`${base}.nothing`, {}) : amount(row.value)}`)),
       ...(data.moreRows > 0 ? [{ key: `${base}.more`, params: { count: data.moreRows } }] : []),
-      { key: data.period === null ? `${base}.asked` : `${base}.askedFor`, params: { time, connection: data.connection, period: data.period ?? '' } },
+      ...(data.ofMap ? [] : [asked]),
+      ...(older ? [{ key: older.key, params: older.values }] : []),
       ...(from.length > 0 ? [{ key: 'dataAnswer.from.title' }] : []),
       ...from.map(({ source, at, says }) => line(`${source}, ${moment(at)}: ${says}`)),
       ...below.map(line),
       ...(data.ownRows ? [{ key: `${base}.ownRows` }] : []),
       data.check === 'differs' && data.second !== null ? { key: `${base}.check.differsBy`, params: { value: amount(data.second) } } : { key: `${base}.check.${data.check}` },
+      ...mapChangesInWords({ ...data, after: data.change || data.rows.length > 0 ? 'anew' : 'differs' }, say, readerLocale('en-GB'), data.timeZone).map(line),
     ],
     action: { label: { key: `${base}.action` }, href: dataPagePath(ctx, data.pageId) },
     reason: reason(ctx),
@@ -735,7 +743,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
     return {
       subject,
       heading: subject,
-      paragraphs: [{ key: isShort && data.why === 'failed' ? `${P}.data.answer_missing.minimal.failed` : `${P}.data.answer_missing.${data.why}.body` }, ...(data.message && data.why === 'failed' && !isShort ? [{ key: `${P}.data.answer.line`, params: { text: data.message } }] : [])],
+      paragraphs: [{ key: isShort && data.why === 'failed' ? `${P}.data.answer_missing.minimal.failed` : `${P}.data.answer_missing.${data.why}.body${data.source !== undefined && !isShort && (data.why === 'later' || data.why === 'left_out') ? 'Of' : ''}`, ...(data.source !== undefined && { params: { source: data.source } }) }, ...(data.message && data.why === 'failed' && !isShort ? [{ key: `${P}.data.answer.line`, params: { text: data.message } }] : [])],
       action: { label: { key: `${P}.data.answer.action` }, href: dataPagePath(ctx, data.pageId) },
       reason: reason(ctx),
     }

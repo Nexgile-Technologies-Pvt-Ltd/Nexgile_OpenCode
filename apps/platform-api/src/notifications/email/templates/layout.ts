@@ -65,6 +65,8 @@ export interface EmailBody {
   subject: Msg
   heading: Msg
   paragraphs: Msg[]
+  /** A list of emails and a locked phone show the first paragraph and nothing that follows it: a number stands there. */
+  isFirstAlone?: boolean
   /** What it is about, for a digest's line, where the subject alone does not say it. */
   about?: Msg | null
   /** A digest's lines, each with the page it is about. */
@@ -158,6 +160,8 @@ const STYLE = {
 
 /** Seen in the list of emails and nowhere else: neither on the page, nor by whoever listens to it. */
 const FIRST = 'display:none;max-height:0;overflow:hidden;mso-hide:all;'
+/** A program that lists emails reads on behind the first words until its line is full: so many signs that nobody sees fill it. */
+const FILLS_THE_LINE = safe('&#847;&zwnj;&nbsp;'.repeat(150))
 
 /** The subject, the text part and the HTML part of `body`. */
 export function renderBody(body: EmailBody, ctx: RenderContext): RenderedEmail {
@@ -180,7 +184,7 @@ export function renderBody(body: EmailBody, ctx: RenderContext): RenderedEmail {
 <html lang="${ctx.language ?? 'en'}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${subject}</title></head>
 <body style="${STYLE.body}">
-${first === null ? '' : html`<div style="${FIRST}">${first}</div>\n`}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f4f5" style="${STYLE.page}"><tr><td align="center" style="padding:24px 0;">
+${first === null ? '' : html`<div style="${FIRST}">${first}${body.isFirstAlone ? FILLS_THE_LINE : ''}</div>\n`}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f4f5" style="${STYLE.page}"><tr><td align="center" style="padding:24px 0;">
 ${safe(inMailWidth(560, html`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;">
 <tr><td bgcolor="#ffffff" style="${STYLE.card}">
 <p style="${STYLE.brand}">${htmlOf(ctx, body.from ?? BRAND)}</p>

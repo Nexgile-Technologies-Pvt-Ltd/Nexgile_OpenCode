@@ -1456,6 +1456,7 @@ describe('the registry', () => {
       'data.putPerson',
       'data.question',
       'data.questions',
+      'data.readChanges',
       'data.sendNow',
       'data.table',
       'data.tables',

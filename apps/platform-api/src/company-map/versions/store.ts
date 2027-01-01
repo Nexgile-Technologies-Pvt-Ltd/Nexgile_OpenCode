@@ -230,6 +230,10 @@ export async function usesOf(tx: OrgTx, names: readonly string[]): Promise<UseRo
   }))
 }
 
+/** The entries with which one place works. */
+export const usedBy = async (tx: OrgTx, part: CompanyMapUsePart, id: string): Promise<CompanyMapKey[]> =>
+  [...(await tx.named('company_map.used_by')<CompanyMapKey>`select u.kind, u.entry_id as id from company_map_uses u where u.org_id = ${tx.orgId} and u.part = ${part} and u.target_id = ${id} order by u.kind, u.entry_id`)].map((row) => ({ ...row }))
+
 /** Which version this place works with, by its id. For a page of the place that says so. */
 export async function usedVersions(tx: OrgTx, part: CompanyMapUsePart, ids: readonly string[]): Promise<Map<string, string>> {
   const rows = ids.length === 0 ? [] : await tx.named('company_map.used_versions')<{ id: string; version: Date }>`

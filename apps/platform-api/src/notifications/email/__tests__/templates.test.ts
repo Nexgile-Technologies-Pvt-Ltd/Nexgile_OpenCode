@@ -402,6 +402,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
     one('data.answer', { ...answer, ownRows: true }, { ...ctx, detail })
     for (const moreRows of [0, 1, 30]) one('data.answer', { ...answer, value: null, change: null, rows: [{ label: 'North', value: '12' }, { label: 'South', value: null }], moreRows }, { ...ctx, detail })
     for (const why of ['later', 'left_out', 'no_rows', 'no_value', 'failed', 'no_right', 'no_place'] as const) one('data.answer_missing', { ...SAMPLE_PAYLOADS['data.answer_missing'], why, message: why === 'failed' ? 'There is no table "orders" here.' : null }, { ...ctx, detail })
+    for (const why of ['later', 'left_out'] as const) one('data.answer_missing', { ...SAMPLE_PAYLOADS['data.answer_missing'], why, source: 'ERP' }, { ...ctx, detail })
+    for (const became of ['changed', 'gone', 'outdated']) for (const kind of ['number', 'thing']) for (const number of [32, null]) one('data.answer', { ...answer, ofMap: true, change: number === null ? null : answer.change, changes: [{ kind, title: 'Turnover', became, number, at: '2027-01-01T09:00:00.000Z', note: number === null ? null : 'Cancelled orders no longer count.' }], moreChanges: number ?? 1 }, { ...ctx, detail })
   }
   digest([{ type: 'thread.finished', data: SAMPLE_PAYLOADS['thread.finished'] }], ctx)
   digest(Array.from({ length: 25 }, () => ({ type: 'thread.finished' as const, data: SAMPLE_PAYLOADS['thread.finished'] })), ctx)
@@ -548,6 +550,31 @@ describe('an answer from a database (WIS-5)', () => {
     expect(text('data.answer', { ...answer, check: 'differs', second: '2850' }).said).toContain('2,850')
     expect([answer, { ...answer, ownRows: true as const }].map((one) => text('data.answer', one).said.includes('It counts only what you may see'))).toEqual([false, true])
     expect(text('data.answer', { ...answer, value: null, change: null, rows: [{ label: 'North <b>', value: '12' }], moreRows: 3 }).html).toContain('North &lt;b&gt;: 12 customers')
+  })
+  test('of an answer over the company map: no number in the subject, and what changed since the last one, with the day where the reader is', () => {
+    const over = { ...answer, title: 'Turnover of the regions', connection: 'CRM and ERP', ofMap: true as const }
+    const plain = text('data.answer', over)
+    expect(plain.subject).toBe('Turnover of the regions: the answer is here')
+    expect(plain.said).not.toContain('company map')
+    // a list of emails and a locked phone show the subject and the first words, in both parts of the email
+    expect(plain.html).toMatch(/<div style="display:none[^>]*>For W 1, asked of “CRM and ERP” on [^<]*(&#847;&zwnj;&nbsp;){150}<\/div>/)
+    expect(plain.said.slice(0, 100)).not.toContain('2,847')
+    expect(plain.said).toContain('2,847 customers, 11% less than W 52')
+    // of one database they stay what they were
+    expect(text('data.answer', answer).html).toContain('mso-hide:all;">2,847 customers')
+    const change = { kind: 'number', title: 'Turnover <b>', became: 'changed', number: 32, at: '2026-12-31T23:30:00.000Z', note: 'Cancelled orders\n no longer count.' }
+    const { said, html } = text('data.answer', { ...over, changes: [change], moreChanges: 2 })
+    expect(said.replace(/\s+/g, ' ')).toContain('The number “Turnover <b>” changed in version 32 of the company map on 1 January 2027: Cancelled orders no longer count.')
+    for (const words of ['2 more entries of the map that it goes by changed too.', 'Older values were worked out anew.']) expect(said).toContain(words)
+    expect(html).toContain('Turnover &lt;b&gt;')
+    expect(text('data.answer', { ...over, change: null, changes: [change] }).said).toContain('So this number can differ from those of before.')
+    const short = text('data.answer', { ...over, changes: [change], moreChanges: 2 }, 'minimal')
+    for (const secret of ['Turnover', 'Cancelled', '2,847', 'CRM']) expect(`${short.subject}${short.said}${short.html}`).not.toContain(secret)
+  })
+  test('of several sources, a mail about one that does not answer names it, except where names stay out of emails', () => {
+    const missing = { ...SAMPLE_PAYLOADS['data.answer_missing'], source: 'ERP' }
+    expect([text('data.answer_missing', missing).said, text('data.answer_missing', { ...missing, why: 'left_out' }).said].map((one) => one.includes('ERP'))).toEqual([true, true])
+    expect(Object.values(text('data.answer_missing', missing, 'minimal')).join('')).not.toContain('ERP')
   })
   test('says no name where there is none to say', () => {
     for (const detail of ['full', 'minimal'] as const) for (const why of ['later', 'left_out', 'no_rows', 'no_value', 'failed', 'no_right', 'no_place'] as const) {

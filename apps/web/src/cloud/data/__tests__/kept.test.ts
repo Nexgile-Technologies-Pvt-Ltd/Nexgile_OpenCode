@@ -4,7 +4,7 @@ import { PlatformApiError } from '@nexgile/platform-client'
 import { makeAnswer } from '@nexgile/shared/databases/answer'
 import i18next from 'i18next'
 import en from '../../../../../../packages/shared/src/i18n/locales/en.json'
-import { canBeAsked, dayName, keptPagesPath, keptProblem, noAnswerWords, pageIdOf, pageOf, placeWords, runWords, scheduleState, whenWords } from '../kept'
+import { canBeAsked, databasesOf, dayName, keptPagesPath, keptProblem, noAnswerWords, pageIdOf, pageOf, placeWords, runWords, scheduleState, whenWords, wordingOf } from '../kept'
 import { tableFrom } from '../NotesCard'
 import { titleOf } from '../AnswerActions'
 
@@ -74,6 +74,25 @@ describe('words', () => {
       expect(t(key, values)).not.toContain('{{')
     }
   })
+  test('a page over several sources says so, and names them and the one that did not answer', () => {
+    const page = { connection: null, sources: [{ id: ONE, name: 'Support' }, { id: OTHER, name: 'ERP' }] }
+    expect([databasesOf(page), databasesOf({ connection: { id: ONE, name: 'sales' } })]).toEqual(['Support and ERP', 'sales'])
+    for (const key of ['web.data.clock.stopped.no_right', 'web.data.page.opens.again', 'web.data.answer.kept', 'web.data.clock.run.no_right', 'web.data.clock.away.laterShort']) {
+      expect([t(key, wordingOf(true)), t(key, wordingOf(false))]).toEqual([en[`${key}_severalSources` as keyof typeof en], en[key as keyof typeof en]])
+      expect(t(key, wordingOf(true))).not.toMatch(/database/)
+    }
+    // what is the same for both stays the same
+    expect(t('web.data.clock.run.left_out.late', wordingOf(true))).toBe(en['web.data.clock.run.left_out.late'])
+    const run = (state: 'waiting' | 'sent' | 'left_out' | 'failed', reason: string | null, endedAt: string | null, nextTryAt: string | null = null) => ({ id: ONE, dueAt: '2027-01-04T08:00:00.000Z', state, reason, message: null, endedAt, nextTryAt, awaySource: 'Support' })
+    const said = (...of: Parameters<typeof run>) => { const { key, values } = runWords(run(...of), t); return t(key, values).replace(/\u202f/g, ' ') }
+    expect(said('sent', null, '2027-01-04T08:20:00.000Z')).toMatch(/^Support did not answer\. Tried again at \d?\d:20( [AP]M)?, then sent whole\.$/)
+    // on another day the day stands beside it
+    expect(said('sent', null, '2027-01-06T08:20:00.000Z')).toMatch(/Jan 2027, |Jan \d, 2027/)
+    expect(said('waiting', 'away', null, '2027-01-04T08:20:00.000Z')).toMatch(/^Support does not answer\. The next try is on /)
+    expect(said('left_out', 'away', '2027-01-04T20:00:00.000Z')).toBe('Left out, because Support did not answer')
+    // sent without a number, and stopped for another reason: that is what counts
+    expect([said('sent', 'no_rows', '2027-01-04T08:20:00.000Z'), said('left_out', 'late', null)]).toEqual([en['web.data.clock.run.noNumber'], en['web.data.clock.run.left_out.late']])
+  })
   test('why there is no number: what the database said stands beside it only where it helps', () => {
     expect(noAnswerWords({ why: 'away', message: 'connect ECONNREFUSED 10.0.0.1:5432' }, t).more).toBeNull()
     // of several sources it says which one, and not what the network said
@@ -95,11 +114,11 @@ describe('what was refused', () => {
   })
 })
 
-test('a card can be kept and asked again when its questions went to one database, and not yet when they went over several sources (ACR-3, USE-3)', () => {
+test('a card can be kept and asked again when its questions went to a database, and also when they went over several sources (ACR-3, USE-3)', () => {
   const card = makeAnswer({
     look: { question: 'q', unit: null, period: null, dataUntil: null, why: null, valueColumn: null, labelColumn: null, seriesColumn: null, row: 'last', checkColumn: null, checkedHow: null, because: 'one way' },
     asked: { id: '01890000-0000-7000-8000-00000000abcd', connection: 'sales', statement: 'select 1', at: '2027-01-01T08:00:00.000Z', tables: [], bytes: null, usd: null, rows: { columns: [{ name: 'n', kind: 'integer' }], rows: [['1']], isCut: false } }, checked: null, notes: [],
   })
   if ('problem' in card) throw new Error(card.problem)
-  expect([canBeAsked(card.card), canBeAsked({ ...card.card, across: { id: 'x' } }), canBeAsked({ ...card.card, look: null })]).toEqual([true, false, false])
+  expect([canBeAsked(card.card), canBeAsked({ ...card.card, across: { id: 'x' } }), canBeAsked({ ...card.card, look: null })]).toEqual([true, true, false])
 })

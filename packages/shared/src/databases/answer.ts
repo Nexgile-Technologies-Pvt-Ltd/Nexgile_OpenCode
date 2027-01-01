@@ -154,6 +154,8 @@ export interface AnswerCard extends AnswerRests {
   checkedNumber?: string;
   /** Approved numbers that the question names and that were not taken. `why`: what the agent says about it. */
   notTaken?: { numbers: Array<{ id: string; title: string }>; why: string | null };
+  /** USE-3: the sources do not have all rows of these times any more, and their numbers are from then (`withOlder`). */
+  older?: { labels: string[]; at: string };
   /** The app did not write this card, or it cannot tell: nothing on it was checked. Whoever reads the file through the app gets this, and nobody writes it. */
   notOurs?: true;
 }
@@ -403,6 +405,7 @@ export function cardOf(value: unknown): AnswerCard | null {
   if ((value.checkedNumber !== undefined && !isText(value.checkedNumber)) || (value.mapAt !== undefined && !isText(value.mapAt))) return null;
   if (value.counted !== undefined && !(Array.isArray(value.counted) && value.counted.every((one) => isObject(one) && isText(one.kind) && isText(one.id) && isText(one.title) && (one.approvedAt === undefined || isText(one.approvedAt)) && (one.sources === undefined || typeof one.sources === 'number') && (one.isNew === undefined || one.isNew === true)))) return null;
   if (value.notTaken !== undefined && !(isObject(value.notTaken) && isTextOrNull(value.notTaken.why) && Array.isArray(value.notTaken.numbers) && value.notTaken.numbers.every((one) => isObject(one) && isText(one.id) && isText(one.title)))) return null;
+  if (value.older !== undefined && !(isObject(value.older) && isText(value.older.at) && Array.isArray(value.older.labels) && value.older.labels.length > 0 && value.older.labels.every(isText))) return null;
   if (value.across !== undefined && !(isObject(value.across) && isText(value.across.id))) return null;
   if (!Array.isArray(tables) || !tables.every(isText) || !Array.isArray(notes) || !notes.every((one) => isObject(one) && isText(one.about) && isText(one.note) && isTextOrNull(one.by) && (one.id === undefined || isText(one.id)) && (one.entry === undefined || isText(one.entry)))) return null;
   return value as unknown as AnswerCard;

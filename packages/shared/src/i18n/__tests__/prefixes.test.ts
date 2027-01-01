@@ -292,6 +292,7 @@ describe("prefix registry", () => {
       "web.notifications.unsubscribe.question.*": "apps/web/src/notifications/unsubscribe.ts",
       "web.data.fields.*": "apps/web/src/cloud/data/ConnectDialog.tsx",
       "web.data.hints.*": "apps/web/src/cloud/data/ConnectDialog.tsx",
+      "web.data.mapChange.*": "packages/shared/src/databases/answer-words.ts",
       "web.data.ways.*": "apps/web/src/cloud/data/ConnectDialog.tsx",
       "web.data.wrong.*": "apps/web/src/cloud/data/words.ts",
       "web.data.reason.*": "apps/web/src/cloud/data/words.ts",

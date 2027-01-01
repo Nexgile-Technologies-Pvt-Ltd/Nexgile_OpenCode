@@ -73,6 +73,26 @@ describe('the chart', () => {
 
 describe('the card', () => {
   const html = (card: AnswerCard, more: object = {}) => renderToStaticMarkup(<DataAnswerCard card={card} {...more} />)
+  it('marks the day on which a number began to mean something else, in each kind of chart, with the sentence below it and at its number', () => {
+    // without a browser nothing is as wide as a chart: the sentence stands there all the same
+    const text = 'The number changed on 1 January'
+    const said = html(made(), { marks: [{ at: 3, side: 'start', text }] })
+    expect(said).toContain('data-answer-marks')
+    expect(said).toContain(text)
+    expect(html(made())).not.toContain('data-answer-marks')
+    const spec = { kind: 'line' as const, title: 't', labels: ['a', 'b', 'c'], series: [{ name: 'x', values: [1, 2, 3] }] }
+    const [box, style] = [{ x: 0, y: 0, w: 300, h: 200 }, { fontFamily: 'Arial', fontSize: 12, textColor: '#000000', gridColor: '#cccccc', palette: ['#123456'] }]
+    const at = (marks?: Array<{ at: number; side: 'start' | 'end' }>) => [...renderChartSvg(spec, box, style, { marks }).svg.matchAll(/<line x1="([\d.]+)"[^>]*stroke-dasharray="4 3"/g)].map(([, x]) => Number(x))
+    expect([at(), at([])]).toEqual([[], []])
+    const [start] = at([{ at: 1, side: 'start' }])
+    // behind the one before is the same place
+    expect(at([{ at: 0, side: 'end' }, { at: 2, side: 'end' }])).toEqual([start!, expect.any(Number)])
+    expect(at([{ at: 2, side: 'end' }])[0]!).toBeGreaterThan(start!)
+  })
+  it('says which numbers are older than the others', () => {
+    expect(html({ ...made(), older: { labels: ['2026-07', '2026-08'], at: '2026-11-03T08:00:00.000Z' } })).toMatch(/data-answer-older="2"[^>]*>dataAnswer\.older\.several</)
+    expect(html(made())).not.toContain('data-answer-older')
+  })
   it('says that it was counted as the company map says it (CMP-6)', () => {
     const notes = [{ about: 'active customer', note: 'has paid', by: 'Olivia Owner', entry: 'word/active-customer' }, { about: 'margin', note: 'without tax', by: null, entry: 'word/margin' }, { about: 'bundle', note: 'in one box', by: null }]
     expect(html(nothingSaid({ question: 'Why?', connection: 'sales', why: 'No table has the reason.', asked: null, notes })).match(/dataAnswer\.note\w*/g)).toEqual(['dataAnswer.noteOfMap', 'dataAnswer.noteOfMap', 'dataAnswer.noteOfNobody'])

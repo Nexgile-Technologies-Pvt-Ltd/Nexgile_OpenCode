@@ -137,6 +137,9 @@ export async function isOpenNow(tx: OrgTx, id: string, asker: Asker): Promise<bo
   return rows.length > 0
 }
 
+export const namesOf = async (tx: OrgTx, ids: readonly string[]): Promise<Array<{ id: string; name: string }>> =>
+  [...(await tx.named('data.names')<{ id: string; name: string }>`select id, name from data_connections where org_id = ${tx.orgId} and id = any(${textArray(ids)}::uuid[]) order by lower(name), id`)].map((row) => ({ ...row }))
+
 /** By its name, for a chat. */
 export async function connectionNamed(tx: OrgTx, name: string, asker: Asker): Promise<ConnectionRow | null> {
   const [row] = await tx.named('data.by_name')<ConnectionRow>`select ${columns(tx)}, ${counts(tx)} from data_connections c where c.org_id = ${tx.orgId} and lower(c.name) = lower(${name}) and ${isOpenFor(tx, asker)}`
@@ -240,7 +243,14 @@ export async function hasRowRules(tx: OrgTx): Promise<boolean> {
 }
 
 export async function deleteConnection(tx: OrgTx, id: string): Promise<boolean> {
-  return (await tx.named('data.delete')<{ id: string }>`delete from data_connections where org_id = ${tx.orgId} and id = ${id} returning id`).length > 0
+  if ((await tx.named('data.delete')`delete from data_connections where org_id = ${tx.orgId} and id = ${id} returning id`).length === 0) return false
+  // its own pages go with it. Of one over the company map (USE-3) the question stays as long as another source of it is there, without the numbers that came out of this one too
+  await tx.named('data.delete_pages_of_map')`
+    delete from data_pages p where p.org_id = ${tx.orgId} and p.connection_id is null and ${id}::uuid = any(p.source_ids) and not exists (select 1 from data_connections c where c.org_id = p.org_id and c.id = any(p.source_ids))`
+  await tx.named('data.delete_numbers')`
+    update data_pages set kept = jsonb_set((kept || '{"kind": "nothing", "value": null, "change": null, "points": null}') - array['from', 'missing', 'notCounted', 'differs', 'older'], '{check,value}', 'null', false), kept_rules = repeat('0', 64), kept_asked = '{}'
+    where org_id = ${tx.orgId} and connection_id is null and ${id}::uuid = any(source_ids)`
+  return true
 }
 
 // ── the check ────────────────────────────────────────────────────────────────
@@ -548,6 +558,13 @@ const questionColumns = (tx: OrgTx): SqlFragment => tx.fragment`
 export async function questionById(tx: OrgTx, id: string): Promise<QuestionRow | null> {
   const [row] = await tx.named('data.question')<QuestionRow>`select ${questionColumns(tx)} from data_questions q where q.org_id = ${tx.orgId} and q.id = ${id}`
   return row ? { ...row } : null
+}
+
+/** What each source was asked for a question over several of them, without the keys and values that went with it, by the id of its connection. */
+export async function statementsAcross(tx: OrgTx, acrossId: string): Promise<Record<string, string[]>> {
+  const rows = await tx.named('data.statements_across')<{ id: string; statements: string[] }>`
+    select connection_id as id, jsonb_agg(distinct statement) as statements from data_questions where org_id = ${tx.orgId} and across_id = ${acrossId} and state = 'ok' group by connection_id`
+  return Object.fromEntries(rows.map(({ id, statements }) => [id, statements]))
 }
 
 export interface QuestionPage {

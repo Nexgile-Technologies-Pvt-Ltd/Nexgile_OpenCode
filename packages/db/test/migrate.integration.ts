@@ -227,6 +227,7 @@ describe('bun run db:migrate', () => {
       'data_connections',
       'data_exports',
       'data_notes',
+      'data_page_changes_read',
       'data_pages',
       'data_people',
       'data_person_accounts',

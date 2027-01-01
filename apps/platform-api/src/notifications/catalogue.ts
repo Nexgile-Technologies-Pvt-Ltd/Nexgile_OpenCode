@@ -1967,6 +1967,12 @@ export const NOTIFICATION_TYPES = {
       from: z.array(AnswerFrom).max(20).optional(),
       missing: z.array(AnswerMissing).max(20).optional(),
       notCounted: z.array(AnswerNotCounted).max(20).optional(),
+      /** USE-3: the first and the last of the rows that the sources do not have whole any more, and from when those numbers are. */
+      older: z.strictObject({ labels: z.array(Display).min(1).max(2), at: Moment }).optional(),
+      /** It was asked over the company map (USE-3): the subject of its email has no number. */
+      ofMap: z.literal(true).optional(),
+      /** What the answer goes by and that says something else since this person heard of it last. Said once. */
+      changes: z.array(z.strictObject({ kind: z.string().max(40), title: z.string().max(400), became: z.string().max(40), number: z.number().int().nullable(), at: Moment, note: z.string().max(300).nullable() })).max(3).optional(), moreChanges: Counted.optional(),
     }),
     defaults: { inApp: true, email: true },
     sensitive: true,
@@ -1976,7 +1982,7 @@ export const NOTIFICATION_TYPES = {
     push: 'finished',
     category: 'agents',
     owner: 'WIS-5',
-    payload: z.strictObject({ pageId: Id, title: Display, why: z.enum(['later', 'left_out', 'no_rows', 'no_value', 'failed', 'no_right', 'no_place']), message: z.string().max(500).nullable() }),
+    payload: z.strictObject({ pageId: Id, title: Display, why: z.enum(['later', 'left_out', 'no_rows', 'no_value', 'failed', 'no_right', 'no_place']), message: z.string().max(500).nullable(), /** Which one of several sources is away (USE-3). */ source: Display.optional() }),
     defaults: { inApp: true, email: true },
   },
   // CMP-7: an entry of the company map that somebody uses gives other numbers now, or none any more (docs/cloud/company-map-versions.md). `title`: what it is called, `more`: how many others changed

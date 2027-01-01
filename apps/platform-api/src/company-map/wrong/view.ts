@@ -16,9 +16,10 @@ import { ApiError } from '../../http/errors.ts'
 import { changesJson } from '../../studio/ontology/view.ts'
 import { askerOf, isOpen, mayApprove, mayWrite, openSources, type OpenSources, seesDrafts, type Viewer } from '../access.ts'
 import { acrossById } from '../across/asked.ts'
-import { askedById, keyOf, type Plan } from '../ask/store.ts'
+import { askedById, HOW_MANY, keyOf, type Plan } from '../ask/store.ts'
 import { countingEntries } from '../counting.ts'
 import { putFinds } from '../drafts.ts'
+import { pageAsker } from '../kept/ask.ts'
 import { nameOf } from '../needs.ts'
 import * as quality from '../quality/store.ts'
 import type { Audit } from '../quality/view.ts'
@@ -70,9 +71,10 @@ async function aboutIt(env: WrongEnv, tx: OrgTx, { viewer, open }: Looking, { ki
     return row.plan.isMap ? ofMap(question, row.plan) : row.connectionId === null ? Promise.reject(noAnswer()) : ofSource(question, row.connectionId, row.plan)
   }
   if (kind === 'page') {
-    const page = await pageById(tx, id, askerOf(viewer))
+    const page = await pageById(tx, id, await pageAsker(env, tx, askerOf(viewer)))
     if (!page) throw noAnswer()
     const { statement, checkStatement, look, noteIds } = page
+    if (page.connection === null) return ofMap(page.title, { statement, checkStatement, look, noteIds, isMap: true, ...(look.valueColumn === HOW_MANY && { isCount: true as const }) })
     return ofSource(page.title, page.connection.id, { statement, checkStatement, look, noteIds })
   }
   if (kind === 'across') {

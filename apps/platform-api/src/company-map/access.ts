@@ -83,6 +83,11 @@ export const closedNeeds = (tx: OrgTx, open: OpenSources, table: MapTable): SqlF
 export const isVisibleHere = (tx: OrgTx, open: OpenSources, needs: SqlFragment): SqlFragment =>
   open.all ? tx.fragment`true` : tx.fragment`not exists (select 1 from unnest(${needs}) condition where not (string_to_array(condition, '|') && ${textList(tx, [...open.keys])}))`
 
+/** The condition that a place of the product (versions/uses.ts) goes by no entry of today that is closed for this person. `target`: the place, as a text. */
+export const isUseOpen = (tx: OrgTx, open: OpenSources, part: string, target: SqlFragment): SqlFragment => (open.all ? tx.fragment`true` : tx.fragment`not exists (
+  select 1 from company_map_uses u join company_map_texts x on x.org_id = u.org_id and x.kind = u.kind and x.entry_id = u.entry_id and x.to_version is null
+  where u.org_id = ${tx.orgId} and u.part = ${part} and u.target_id = ${target} and not ${isVisibleHere(tx, open, tx.fragment`x.needs`)})`)
+
 /** `database erp`, `document prices.pdf`: a source of an entry by the name that the list and its filter have for it. */
 export const DATABASE = 'database '
 export const DOCUMENT = 'document '

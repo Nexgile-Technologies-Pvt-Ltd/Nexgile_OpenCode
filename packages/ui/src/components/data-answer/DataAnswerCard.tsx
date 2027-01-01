@@ -16,8 +16,8 @@ import { csvFileText } from '../charts/chart-spec'
 import { tableToCsv, tableXlsxBytes, type ExportColumn } from '../markdown/table-export'
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem } from '../ui/StyledDropdown'
 import { DataAnswerEntryContext } from './actions'
-import { AnswerChart } from './AnswerChart'
-import { changeOf, isSafe, numberInWords, priceInWords, sizeInWords, unitBeside } from './answer-format'
+import { AnswerChart, type AnswerMark } from './AnswerChart'
+import { changeOf, isSafe, numberInWords, olderInWords, priceInWords, sizeInWords, unitBeside } from './answer-format'
 import { Missing, WhereFrom } from './WhereFrom'
 
 /** The look of the buttons of the card. The first thing to do is `strong`. */
@@ -30,6 +30,10 @@ export interface DataAnswerCardProps {
   actions?: React.ReactNode
   /** Beside the pill, such as "kept on 3 January". */
   said?: React.ReactNode
+  /** In the chart, each with a sentence below it. */
+  marks?: readonly AnswerMark[]
+  /** Below the chart, such as what it was asked of and what changed since. */
+  beside?: React.ReactNode
   /** A page of its own shows the question as its title. */
   hasTitle?: boolean
   /** The statement is there for whoever opens it. */
@@ -41,7 +45,7 @@ const CHECKS = { same: 'bg-success-tint text-success', differs: 'bg-info-tint te
 /** Longer ones are closed at first. */
 const OPEN_LINES = 12
 
-export function DataAnswerCard({ card, actions, said, hasTitle = false, isStatementClosed = false, className }: DataAnswerCardProps) {
+export function DataAnswerCard({ card, actions, said, marks, beside: below, hasTitle = false, isStatementClosed = false, className }: DataAnswerCardProps) {
   const { t, i18n } = useTranslation()
   const language = i18n.resolvedLanguage ?? i18n.language
   const { kind, value, unit, check, points, why } = card
@@ -51,6 +55,7 @@ export function DataAnswerCard({ card, actions, said, hasTitle = false, isStatem
   const row = card.look?.row ?? 'all'
   const change = changeOf(card, language)
   const beside = unitBeside(unit)
+  const older = card.older && olderInWords(card.older, language)
   const time = [card.period, card.dataUntil && t('dataAnswer.asOf', { time: card.dataUntil })].filter(Boolean).join(', ')
   const many = card.missing?.filter(isBeside) ?? []
   // the sources say by themselves which tables they were asked about, and when
@@ -83,7 +88,9 @@ export function DataAnswerCard({ card, actions, said, hasTitle = false, isStatem
         {card.notTaken && <NotTaken notTaken={card.notTaken} />}
         {card.ownRows && <div className="text-label text-secondary wrap-anywhere" data-answer-own-rows="">{t('dataAnswer.ownRows')}</div>}
         {card.differs && card.differs.length > 0 && <ul className="m-0 flex list-none flex-col gap-1 p-0 text-label text-secondary wrap-anywhere" data-answer-systems="">{card.differs.map((one) => <li key={one}>{one}</li>)}</ul>}
-        {points && <AnswerChart points={points} unit={unit} row={row} language={language} title={card.question} />}
+        {points && <AnswerChart points={points} unit={unit} row={row} language={language} title={card.question} marks={marks} />}
+        {older && <div className="text-label text-secondary wrap-anywhere" data-answer-older={card.older!.labels.length}>{t(older.key, older.values)}</div>}
+        {below}
         {why !== null && <div className="text-body wrap-anywhere" data-answer-why="">{why}</div>}
         {check.state === 'differs' && check.value !== null && <div className="text-label text-secondary wrap-anywhere" data-answer-differs="">{t('dataAnswer.other', { value: numberInWords(check.value, unit, language) })}{check.because !== null && ` ${check.because}`}</div>}
         {(check.state === 'none' || (check.state === 'differs' && check.value === null)) && check.because !== null && <div className="text-label text-secondary wrap-anywhere" data-answer-because="">{check.because}</div>}

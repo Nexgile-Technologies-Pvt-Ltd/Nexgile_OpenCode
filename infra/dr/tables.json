@@ -2912,6 +2912,9 @@
   "data_notes": {
     "optional": true
   },
+  "data_page_changes_read": {
+    "optional": true
+  },
   "data_pages": {
     "optional": true
   },

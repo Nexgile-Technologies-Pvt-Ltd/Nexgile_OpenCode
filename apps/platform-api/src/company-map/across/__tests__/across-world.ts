@@ -69,9 +69,10 @@ const heldBack = (reader: string, ...tables: string[]): string => tables.map((ta
 
 type Shop = Awaited<ReturnType<typeof openShop>>
 /** `more`: other tables in the two databases, before Cowork knows them. `routes`: further ones, such as those that a token uses. */
-export async function acrossWorld(more: (shops: { crmShop: Shop; erpShop: Shop }) => Promise<void> = async () => undefined, routes: (deps: AppDeps, env: DataEnv) => object = () => ({})) {
+export async function acrossWorld(more: (shops: { crmShop: Shop; erpShop: Shop }) => Promise<void> = async () => undefined, routes: (deps: AppDeps, env: DataEnv) => object = () => ({}), /** Its map is written and approved at this time. Else: now. */ { at }: { at?: string } = {}) {
   let deps!: AppDeps
   const [x, crmShop, erpShop] = await Promise.all([dataWorld({}, (given, env) => { deps = given; return { ...companyMapHandlers(given), ...acrossRunnerHandlers(given, env), ...acrossHandlers(given, env), ...routes(given, env) } }), openShop(), openShop()])
+  if (at !== undefined) x.w.clock.now = Date.parse(at)
   await crmShop.admin.query(`
     create table sales.accounts (account_no text primary key, name text not null, region text, email text);
     create table sales.complaints (id int primary key, account_no text, state text);
