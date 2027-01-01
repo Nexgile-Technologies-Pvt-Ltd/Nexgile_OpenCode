@@ -13,6 +13,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { TEST_CASE_RULES_FLAG } from '../../testing/rule-tests.ts'
+import { lockNewCases } from '../../testing/service.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { apiCallersEnv } from '../api-callers/routes.ts'
 import { impactApis } from '../api-callers/spec.ts'
@@ -200,7 +201,8 @@ export function impactHandlers(deps: AppDeps): Handlers<typeof SPECS_IMPACT_ROUT
           orgId,
           async (tx) => {
             // one after the other for a spec: a rule is held once, also when two people press at the same time. The project before
-            // it, as whoever makes a spec takes them: the items made here have their numbers from the project
+            // it, as whoever makes a spec takes them: the items made here have their numbers from the project. New test cases before both
+            if (body.rules.some((r) => r.byHand)) await lockNewCases(tx, read.spec.projectId)
             await getProject(tx, read.spec.projectId, { forUpdate: true })
             const spec = await getSpecRow(tx, specId, { forUpdate: true })
             if (!spec) throw new ApiError('not_found')

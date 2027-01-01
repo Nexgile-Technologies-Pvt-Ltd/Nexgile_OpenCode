@@ -13,7 +13,7 @@ import type { OrgTx } from '@nexgile/db'
 import { criterionRef, TEST_LIMITS, TEST_RUN_LIMITS, type AiTestTarget } from '@nexgile/platform-client'
 import { countOf, judgeAiTarget, shareOf100, type AiCounts, type AiTarget, type AiTargetKind, type AiVerdict } from '@nexgile/spec-model/ai-behavior'
 import { createTestRun, deleteTestRun, endTestRun, updateTestExecution } from '../runs.ts'
-import { createTestCase, linksNow, updateTestCase, type TestsActor, type TestsEnv } from '../service.ts'
+import { createTestCase, linksNow, lockNewCases, updateTestCase, type TestsActor, type TestsEnv } from '../service.ts'
 import { lockCases, readCase } from '../store.ts'
 import type { AiResultRow, AiSetRow, SpecTargets } from './store.ts'
 
@@ -95,6 +95,8 @@ async function casesFor(tx: OrgTx, env: TestsEnv, actor: TestsActor, set: AiSetR
   await tx.named('tests.ai_sets.target_cases_clear')`
     delete from ai_target_cases t using test_cases c where t.org_id = ${tx.orgId} and t.set_id = ${set.id} and c.org_id = t.org_id and c.id = t.case_id and c.deleted_at is not null`
   const known = await targetCases(tx, set.id)
+  // a target can need a new case: before the cases, as an import of tests takes them
+  await lockNewCases(tx, set.projectId)
   await lockCases(tx, known.map((row) => row.caseId))
   const wanted = documents.flatMap(({ specId, specSlug, targets }) => targets.map(({ criterionId, kind }) => ({ specId, specSlug, criterionId, kind })))
   const of = new Map(known.map((row) => [keyOf(row), row]))

@@ -17,7 +17,7 @@ import { readOnlyRow } from '../../specs/authz.ts'
 import type { DifferencesEnv } from './env.ts'
 import { replaceWhoLeft } from './people.ts'
 import { DIFFERENCES_TELL_JOB } from './queue.ts'
-import { firstSql, waitsForSql, waitsSql } from './store.ts'
+import { firstSql, lockDifferences, waitsForSql, waitsSql } from './store.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
@@ -51,8 +51,12 @@ async function elsewhere(tx: OrgTx, person: string, projectId: string): Promise<
   return ids
 }
 
-/** Before a message, and before those who left are replaced: an answer that is on its way comes first. All rows at once, in the order of their ids. */
+/**
+ * Before a message, and before those who left are replaced: an answer that is on its way comes first. All rows at once, in the order of their ids,
+ * and after the project's lock: whoever chooses another person for a page has the page first and its differences next, and here it is the other way round.
+ */
 export async function lockAnswers(tx: OrgTx, projectId: string): Promise<void> {
+  await lockDifferences(tx, projectId)
   await tx.named('drift.differences.tell_rows')`
     select d.id from drift_differences d where d.org_id = ${tx.orgId} and d.project_id = ${projectId}
       and (d.state in ('open', 'asked', 'code_wrong', 'text_wrong') or exists (select 1 from drift_difference_asks a where a.org_id = d.org_id and a.difference_id = d.id))
