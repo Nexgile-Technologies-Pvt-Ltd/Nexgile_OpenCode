@@ -505,7 +505,7 @@ const ofEntry = z.strictObject({ orgId: Id, projectId: Id, kind: z.enum(STUDIO_M
 
 export const STUDIO_MAP_ROUTES = {
   'studio.map.list': defineRoute({ ...studioRead, id: 'studio.map.list', ...STUDIO_PACKAGE_WORK, method: 'GET', path: MAP, params: ofProject, query: StudioMapQuery, response: StudioMapList }),
-  'studio.map.settings': defineRoute({ ...studioPeople('approve_rule'), id: 'studio.map.settings', ...STUDIO_PACKAGE_WORK, method: 'PATCH', path: MAP, params: ofProject, body: StudioMapSettings, response: StudioMapSettings }),
+  'studio.map.settings': defineRoute({ ...studioPeople('approve_rule'), id: 'studio.map.settings', ...STUDIO_PACKAGE_WORK, method: 'PATCH', repeatable: true, path: MAP, params: ofProject, body: StudioMapSettings, response: StudioMapSettings }),
   'studio.map.reviewers': defineRoute({ ...studioRead, id: 'studio.map.reviewers', method: 'GET', path: `${MAP}/reviewers`, params: ofProject, response: StudioMapReviewers }),
   'studio.map.get': defineRoute({ ...studioRead, id: 'studio.map.get', ...STUDIO_PACKAGE_WORK, method: 'GET', path: ENTRY, params: ofEntry, response: StudioMapEntry }),
   /** `before`: the last decision that the caller has. */
@@ -515,8 +515,8 @@ export const STUDIO_MAP_ROUTES = {
   }),
   'studio.map.approve': defineRoute({ ...studioPeople('approve_rule'), id: 'studio.map.approve', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${MAP}/approvals`, params: ofProject, body: StudioMapApprove, response: StudioMapApproved, idempotency: 'supported' }),
   'studio.map.drafts': defineRoute({ ...studioWrite, id: 'studio.map.drafts', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${MAP}/drafts`, params: ofProject, body: StudioMapDrafts, response: StudioMapDrafted, idempotency: 'supported', maxBodyBytes: L.draftBytes }),
-  'studio.map.compare': defineRoute({ ...studioWrite, id: 'studio.map.compare', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${MAP}/drafts/compare`, params: ofProject, body: StudioMapCompare, response: StudioMapCompared, maxBodyBytes: L.draftBytes }),
+  'studio.map.compare': defineRoute({ ...studioWrite, id: 'studio.map.compare', ...STUDIO_PACKAGE_WORK, method: 'POST', repeatable: true, path: `${MAP}/drafts/compare`, params: ofProject, body: StudioMapCompare, response: StudioMapCompared, maxBodyBytes: L.draftBytes }),
   'studio.map.source': defineRoute({ ...studioRead, id: 'studio.map.source', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${MAP}/source`, params: ofProject, query: StudioMapSourceQuery, response: StudioMapSourceEntries }),
-  'studio.map.serviceFile': defineRoute({ ...studioWrite, id: 'studio.map.serviceFile', answerSeconds: L.serviceFileSeconds + 5, method: 'POST', path: `${MAP}/service-file`, params: ofProject, body: StudioServiceFileRead, response: StudioServiceFile }),
+  'studio.map.serviceFile': defineRoute({ ...studioWrite, id: 'studio.map.serviceFile', answerSeconds: L.serviceFileSeconds + 5, method: 'POST', repeatable: true, path: `${MAP}/service-file`, params: ofProject, body: StudioServiceFileRead, response: StudioServiceFile }),
   'studio.map.checks': defineRoute({ ...studioWrite, id: 'studio.map.checks', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${MAP}/checks`, params: ofProject, body: StudioMapChecks, response: StudioMapChecked, idempotency: 'supported', maxBodyBytes: L.draftBytes }),
 } as const

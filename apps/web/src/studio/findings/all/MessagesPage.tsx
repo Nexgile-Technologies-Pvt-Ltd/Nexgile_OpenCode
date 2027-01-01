@@ -28,7 +28,7 @@ import { studioFindingsPath } from '../../paths'
 import { useOnce } from '../../once'
 import { useStep } from '../../release/parts'
 import { useSeen } from '../../seen'
-import { untilGone } from '../../studio-errors'
+import { isUnanswered, untilGone } from '../../studio-errors'
 import { useKeptFresh } from '../../tests/use-kept'
 import { useWhileOn } from '../../while-on'
 import { ChatDialog, HourSelect } from './ChatDialog'
@@ -114,6 +114,8 @@ function ForMe({ client, orgId, told, onTold }: PartProps) {
     setSaved(true)
     onTold(next)
   })
+  // no answer came, and what was read after that says that it is done
+  const isThere = typed !== null && !isChanged && isUnanswered(error)
   const digestOn = now.digest.email || now.digest.inApp || fixed.digest.email || fixed.digest.inApp
   return (
     <section aria-labelledby={`${id}-title`} className={CARD} data-messages="mine">
@@ -137,8 +139,8 @@ function ForMe({ client, orgId, told, onTold }: PartProps) {
           ))}
         </fieldset>
         <SaveRow name="mine" isChanged={isChanged} busy={busy !== null} onCancel={() => setTyped(null)} />
-        <Refused error={error} />
-        <SaidHere>{isSaved && <p className="text-label-sm" data-saved="mine">{t('studio.findings.watch.did.saved')}</p>}</SaidHere>
+        <Refused error={isThere ? null : error} />
+        <SaidHere>{(isSaved || isThere) && <p className="text-label-sm" data-saved="mine">{t('studio.findings.watch.did.saved')}</p>}</SaidHere>
       </form>
       <p className="text-label-sm text-secondary">{t('studio.findings.told.noWords')}</p>
     </section>
@@ -154,6 +156,7 @@ function Fixed({ client, orgId, told, onTold }: PartProps) {
   const { busy, error, run } = useStep(() => onTold(null), findingsProblem)
   const now = typed ?? told.fixed
   const isChanged = JSON.stringify(now) !== JSON.stringify(told.fixed)
+  const isThere = typed !== null && !isChanged && isUnanswered(error)
   const save = () => void run('fixed', async () => {
     const next = await once(now, (idempotencyKey) => client.call('studio.findings.fixTold', { params: { orgId }, body: now }, { idempotencyKey }))
     setTyped(null)
@@ -167,8 +170,8 @@ function Fixed({ client, orgId, told, onTold }: PartProps) {
       <form noValidate className="flex min-w-0 flex-col gap-4" onSubmit={(event) => { event.preventDefault(); if (isChanged && !busy) save() }}>
         <Grid name="fixed" label={t('studio.findings.told.everybody')} isOn={(news, way) => now[news][way]} disabled={busy !== null} onChange={(news, way, isOn) => { setSaved(false); setTyped({ ...now, [news]: { ...now[news], [way]: isOn } }) }} />
         <SaveRow name="fixed" isChanged={isChanged} busy={busy !== null} onCancel={() => setTyped(null)} />
-        <Refused error={error} />
-        <SaidHere>{isSaved && <p className="text-label-sm" data-saved="fixed">{t('studio.findings.watch.did.saved')}</p>}</SaidHere>
+        <Refused error={isThere ? null : error} />
+        <SaidHere>{(isSaved || isThere) && <p className="text-label-sm" data-saved="fixed">{t('studio.findings.watch.did.saved')}</p>}</SaidHere>
       </form>
     </section>
   )

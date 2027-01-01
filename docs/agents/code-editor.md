@@ -118,7 +118,7 @@ The key in the browser holds the id of the person, so somebody else who signs in
 | What happens | What the person sees |
 | --- | --- |
 | A page or a part of it cannot be read, because the service is away or starts again | why, beside **Retry**, for as long as that is so. A try, the releases and the connected Runtimes look again by themselves, the other pages with **Retry** |
-| The answer to a press gets lost once | nothing: the browser sends the same request again by itself, and the service knows it by its `Idempotency-Key` |
+| The answer to a press gets lost once | nothing: the browser sends the same request again by itself, and the service does nothing twice |
 | The answers get lost for longer | that the server cannot be reached, and everything that was typed is still there. The same press once more finishes what it began, and nothing happens twice (`apps/web/src/studio/once.ts`) |
 | Something was deleted and the answer got lost, or somebody else deleted it | the next press says that it is deleted |
 | Somebody else really was faster | what is true now, and that it was somebody else |

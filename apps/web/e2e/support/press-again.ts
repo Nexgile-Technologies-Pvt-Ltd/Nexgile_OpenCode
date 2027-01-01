@@ -48,7 +48,7 @@ export const ASKS = Object.values<{ id: string; method: string; path: string; sc
 function pressEachAgain({ how, mark, asks }: { how: PressAgain; mark: string; asks: string[] }): void {
   /** What was pressed a moment ago, and sends something only now. */
   const MOMENT_MS = 250
-  /** The client asks by itself twice more when a request has a key, after 200 ms and a second. */
+  /** The client asks by itself twice more, after 200 ms and a second, when a request has a key or its route is `repeatable`. */
   const GIVES_UP_MS = 1600
   // kept now: a test may stop the page's clock later (`page.clock`)
   const [later, real] = [window.setTimeout.bind(window), window.fetch.bind(window)]
@@ -85,8 +85,8 @@ function pressEachAgain({ how, mark, asks }: { how: PressAgain; mark: string; as
     for (const end = now() + 4_000; how === 'lost' && now() < end && standsNow(on) === 'locked';) await wait(50)
     const before = how === 'lost' ? says() : []
     const words = press.saves ? 'Ctrl+S' : (on.getAttribute('aria-label') ?? on.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)
-    // the canvas: what a person does there stands on the page already, and the page sends it again
-    const isByItself = how === 'lost' && press.first!.route.endsWith('/versions') && document.querySelector('[data-save-state]') !== null
+    // the canvas: what a person does there stands on the page already, and the page sends it again. A switch that is pressed once more is as it was before
+    const isByItself = how === 'lost' && ((press.first!.route.endsWith('/versions') && document.querySelector('[data-save-state]') !== null) || on.matches('[role=switch], input[type=checkbox], label:has(input[type=checkbox])'))
     const stands = isByItself ? 'itself' : standsNow(on)
     press.isAgain = true
     if (stands === 'pressed') {
@@ -125,11 +125,11 @@ function pressEachAgain({ how, mark, asks }: { how: PressAgain; mark: string; as
       }, 30)
       const [answer] = await Promise.all([real(input, init).catch((error: unknown) => { if (how === 'twice') throw error }), wait(MOMENT_MS)])
       if (answer && how === 'twice') return answer
-      later(() => void pressOnceMore(press), sent.key === null ? 500 : GIVES_UP_MS)
+      later(() => void pressOnceMore(press), GIVES_UP_MS)
       throw new TypeError('Failed to fetch')
     }
-    // the client asks again by itself, which it does only with a key: it finds nobody
-    if (how === 'lost' && !press.isAgain && sent.route === press.first.route && sent.key !== null) throw new TypeError('Failed to fetch')
+    // the client asks again by itself: it finds nobody
+    if (how === 'lost' && !press.isAgain && sent.route === press.first.route) throw new TypeError('Failed to fetch')
     if (press.isAgain) press.second.push(sent)
     const answer = await real(input, init)
     sent.status = answer.status

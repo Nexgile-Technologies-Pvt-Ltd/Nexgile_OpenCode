@@ -19,6 +19,7 @@ import { useOnce } from '../once'
 import { useStep } from '../release/parts'
 import { nameOr } from '../release/words'
 import { useSeen } from '../seen'
+import { isUnanswered } from '../studio-errors'
 import { agentName, amounts, nextLookWords, PROPOSE_FROM, PROPOSES, rhythmKey, rhythms, rhythmWords, WATCH_PROBLEMS } from './words'
 
 interface Set extends Pick<StudioWatch, 'every' | 'afterLow' | 'monthUsd' | 'proposeFrom'> {
@@ -52,6 +53,9 @@ export function WatchCard({ client, params, watch, mayEdit, level = 2, onChanged
   const { busy, error, run } = useStep(onChanged, findingsProblem)
   const now = { ...setOf(watch), ...typed }
   const isChanged = !isSame(now, setOf(watch))
+  // no answer came, and what was read after that says that it is done
+  const isThere = typed !== null && !isChanged && isUnanswered(error)
+  const told = said ?? (isThere ? 'saved' : null)
   const change = (over: Partial<Set>) => {
     setSaid(null)
     setTyped({ ...typed, ...over })
@@ -119,8 +123,8 @@ export function WatchCard({ client, params, watch, mayEdit, level = 2, onChanged
               {!watch.isOn && <span className="min-w-0 flex-1 basis-40 text-label-sm text-secondary">{t('studio.findings.watch.isOff')}</span>}
             </div>
           )}
-          <Refused error={error} />
-          <SaidHere>{said && <p className="text-label-sm" data-watch-said={said}>{t(said === 'on' ? 'studio.findings.watch.did.on' : said === 'off' ? 'studio.findings.watch.did.off' : 'studio.findings.watch.did.saved')}</p>}</SaidHere>
+          <Refused error={isThere ? null : error} />
+          <SaidHere>{told && <p className="text-label-sm" data-watch-said={told}>{t(told === 'on' ? 'studio.findings.watch.did.on' : told === 'off' ? 'studio.findings.watch.did.off' : 'studio.findings.watch.did.saved')}</p>}</SaidHere>
         </>
       ) : (
         <>

@@ -227,19 +227,19 @@ export const STUDIO_CONTENT_RULES_ROUTES = {
   'studio.contentRules.version': defineRoute({ id: 'studio.contentRules.version', method: 'GET', path: `${RULES}/versions/:number`, params: ofVersion, response: StudioContentRulesAt, ...studioRead }),
   /** The file holds every word of every list, so it is for those who may write or approve the rules. */
   'studio.contentRules.file': defineRoute({ id: 'studio.contentRules.file', method: 'GET', path: `${RULES}/versions/:number/file`, params: ofVersion, response: { kind: 'stream', contentTypes: ['application/json'] }, ...studioPeople('settings') }),
-  'studio.contentRules.save': defineRoute({ id: 'studio.contentRules.save', method: 'PUT', path: DRAFT, body: StudioContentRulesSave, ...step, maxBodyBytes: L.requestBytes, ...studioPeople('settings') }),
-  'studio.contentRules.goBack': defineRoute({ id: 'studio.contentRules.goBack', method: 'POST', path: `${DRAFT}/back`, body: z.strictObject({ to: RulesNumber }), ...step, ...studioPeople('settings') }),
-  'studio.contentRules.discard': defineRoute({ id: 'studio.contentRules.discard', method: 'POST', path: `${DRAFT}/discard`, body: SeenDraft, ...step, ...studioPeople('settings') }),
-  'studio.contentRules.ask': defineRoute({ id: 'studio.contentRules.ask', method: 'POST', path: `${DRAFT}/ask`, body: z.strictObject({ ...seen, words: Words }), ...step, ...studioPeople('settings') }),
-  'studio.contentRules.withdraw': defineRoute({ id: 'studio.contentRules.withdraw', method: 'POST', path: `${DRAFT}/withdraw`, body: SeenDraft, ...step, ...studioPeople('settings') }),
-  'studio.contentRules.approve': defineRoute({ id: 'studio.contentRules.approve', method: 'POST', path: `${DRAFT}/approve`,
+  'studio.contentRules.save': defineRoute({ id: 'studio.contentRules.save', method: 'PUT', repeatable: true, path: DRAFT, body: StudioContentRulesSave, ...step, maxBodyBytes: L.requestBytes, ...studioPeople('settings') }),
+  'studio.contentRules.goBack': defineRoute({ id: 'studio.contentRules.goBack', method: 'POST', repeatable: true, path: `${DRAFT}/back`, body: z.strictObject({ to: RulesNumber }), ...step, ...studioPeople('settings') }),
+  'studio.contentRules.discard': defineRoute({ id: 'studio.contentRules.discard', method: 'POST', repeatable: true, path: `${DRAFT}/discard`, body: SeenDraft, ...step, ...studioPeople('settings') }),
+  'studio.contentRules.ask': defineRoute({ id: 'studio.contentRules.ask', method: 'POST', repeatable: true, path: `${DRAFT}/ask`, body: z.strictObject({ ...seen, words: Words }), ...step, ...studioPeople('settings') }),
+  'studio.contentRules.withdraw': defineRoute({ id: 'studio.contentRules.withdraw', method: 'POST', repeatable: true, path: `${DRAFT}/withdraw`, body: SeenDraft, ...step, ...studioPeople('settings') }),
+  'studio.contentRules.approve': defineRoute({ id: 'studio.contentRules.approve', method: 'POST', repeatable: true, path: `${DRAFT}/approve`,
     /** `despite`: why it holds though an example is broken. */
     body: z.strictObject({ ...seen, words: Words, despite: Words.optional() }), ...step, answerSeconds: 100, ...studioPeople('approve_release'),
   }),
-  'studio.contentRules.refuse': defineRoute({ id: 'studio.contentRules.refuse', method: 'POST', path: `${DRAFT}/refuse`, body: z.strictObject({ ...seen, words: Words }), ...step, ...studioPeople('approve_release') }),
+  'studio.contentRules.refuse': defineRoute({ id: 'studio.contentRules.refuse', method: 'POST', repeatable: true, path: `${DRAFT}/refuse`, body: z.strictObject({ ...seen, words: Words }), ...step, ...studioPeople('approve_release') }),
   'studio.contentRules.statement': defineRoute({ id: 'studio.contentRules.statement', method: 'GET', path: `${DRAFT}/statement`, params: ofOrg, response: StudioContentRulesStatement, ...studioPeople('approve_release') }),
   'studio.contentRules.sign': defineRoute({
-    id: 'studio.contentRules.sign', method: 'POST', path: `${DRAFT}/sign`,
+    id: 'studio.contentRules.sign', method: 'POST', repeatable: true, path: `${DRAFT}/sign`,
     /** `id`: the version. `keyId`: the key that the person saw. `signature`: 64 bytes, only for a key that stays with the customer. */
     body: z.strictObject({ id: Id, keyId: Id, signature: Signature.optional() }), ...step, ...studioPeople('approve_release'),
   }),

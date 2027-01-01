@@ -234,9 +234,9 @@ const nothing = z.strictObject({})
 export const STUDIO_TRIAL_ROUTES = {
   'studio.trial.get': defineRoute({ id: 'studio.trial.get', method: 'GET', path: PATH, params: OrgParams, response: StudioTrialLook, ...studioRead }),
   'studio.trial.create': defineRoute({ id: 'studio.trial.create', method: 'POST', path: PATH, params: OrgParams, body: nothing, response: StudioTrialLook, status: 201, idempotency: 'supported', ...studioPeople('runtimes') }),
-  'studio.trial.wake': defineRoute({ id: 'studio.trial.wake', method: 'POST', path: `${PATH}/wake`, params: OrgParams, body: nothing, response: StudioTrialLook, ...studioPeople('runtimes') }),
+  'studio.trial.wake': defineRoute({ id: 'studio.trial.wake', method: 'POST', repeatable: true, path: `${PATH}/wake`, params: OrgParams, body: nothing, response: StudioTrialLook, ...studioPeople('runtimes') }),
   /** `trialId`: which one is meant, so that a page of yesterday does not end the one of today. */
-  'studio.trial.end': defineRoute({ id: 'studio.trial.end', method: 'POST', path: `${PATH}/end`, params: OrgParams, body: z.strictObject({ trialId: Id }), response: StudioTrialLook, ...studioPeople('runtimes') }),
+  'studio.trial.end': defineRoute({ id: 'studio.trial.end', method: 'POST', repeatable: true, path: `${PATH}/end`, params: OrgParams, body: z.strictObject({ trialId: Id }), response: StudioTrialLook, ...studioPeople('runtimes') }),
   'studio.trial.enter': defineRoute({ id: 'studio.trial.enter', method: 'GET', path: `${PATH}/enter`, params: OrgParams, query: z.strictObject({ to: StudioTrialPath.default('/') }), response: { kind: 'redirect' }, status: 303, ...studioPeople('runtimes') }),
   'studio.trial.release': defineRoute({ id: 'studio.trial.release', ...STUDIO_PACKAGE_WORK, method: 'GET', path: RELEASE, params: ReleaseParams, response: StudioTrialOffer, ...studioRead }),
   /** Pressed twice it is sent once. After a problem it goes on from there. */

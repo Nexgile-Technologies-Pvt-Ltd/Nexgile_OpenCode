@@ -162790,7 +162790,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/content-rules/measures": {
@@ -167347,7 +167348,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/content-rules/try/file": {
@@ -171008,7 +171010,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       },
       "get": {
         "operationId": "studio.decisionTables.get",
@@ -172482,7 +172485,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/decision-tables/{tableId}/versions": {
@@ -187085,7 +187089,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       },
       "get": {
         "operationId": "studio.judges.get",
@@ -189372,7 +189377,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       },
       "get": {
         "operationId": "studio.judges.answer",
@@ -194745,7 +194751,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       },
       "get": {
         "operationId": "studio.projects.get",
@@ -195814,7 +195821,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/agents/{agent}/model": {
@@ -199584,7 +199592,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/answers/not-right": {
@@ -201412,7 +201421,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       },
       "patch": {
         "operationId": "studio.branches.rename",
@@ -201899,7 +201909,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/branches/{branchId}/bring-back": {
@@ -203356,7 +203367,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/classes": {
@@ -205061,7 +205073,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/classes/{workflow}/{step}/measure": {
@@ -205584,7 +205597,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/classes/{workflow}/{step}/take": {
@@ -210071,7 +210085,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/improve": {
@@ -215931,7 +215946,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/improve/watches": {
@@ -218051,7 +218067,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/judges/propose": {
@@ -219434,7 +219451,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/judges/take": {
@@ -220843,7 +220861,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/judges/use": {
@@ -224609,7 +224628,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/map/drafts": {
@@ -225292,7 +225312,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/map/entries/{kind}/{entryId}": {
@@ -227436,7 +227457,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/map/source": {
@@ -233443,7 +233465,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/promotions/files": {
@@ -233720,7 +233743,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/promotions/look": {
@@ -234611,7 +234635,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/protect/try": {
@@ -247901,7 +247926,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/rounds/{roundId}/talks/{place}": {
@@ -250155,7 +250181,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/test-reports": {
@@ -255872,7 +255899,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/tests": {
@@ -258366,7 +258394,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/tests/proposals/{proposalId}/take": {
@@ -258622,7 +258651,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/tests/saved": {
@@ -259200,7 +259230,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/tests/sets": {
@@ -261396,7 +261427,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       },
       "get": {
         "operationId": "studio.tests.change",
@@ -262327,7 +262359,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/tests/sets/{setId}/file": {
@@ -263351,7 +263384,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/tests/sets/{setId}/release": {
@@ -266562,7 +266596,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/tries/chats": {
@@ -268486,7 +268521,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/try-files/{fileId}/text": {
@@ -269107,7 +269143,8 @@
             }
           }
         },
-        "x-idempotency": "refused"
+        "x-idempotency": "refused",
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/try-pins/{pinId}": {
@@ -269193,7 +269230,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/versions": {
@@ -280281,7 +280319,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/registry/csv": {
@@ -281390,7 +281429,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       },
       "patch": {
         "operationId": "studio.registry.renameFolder",
@@ -281511,7 +281551,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/registry/notes": {
@@ -282911,7 +282952,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       },
       "get": {
         "operationId": "studio.registry.outside",
@@ -284881,7 +284923,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/registry/outside/{outsideId}/notes": {
@@ -286150,7 +286193,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/registry/views": {
@@ -288114,7 +288158,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/runtimes": {
@@ -295168,7 +295213,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/studio/skills/{textId}/look": {
@@ -296590,7 +296636,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/skills/{textId}/newer": {
@@ -302902,7 +302949,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/skills/take": {
@@ -306446,7 +306494,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/store/{entryId}/versions/{number}/package": {
@@ -307920,7 +307969,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       },
       "get": {
         "operationId": "studio.texts.get",
@@ -309075,7 +309125,8 @@
               }
             }
           }
-        }
+        },
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/trial": {

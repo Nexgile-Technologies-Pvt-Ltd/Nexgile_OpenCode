@@ -56,7 +56,7 @@ function Newer({ client, now, next, onAgain }: { client: StudioClient; now: Stud
     back()
   })
   const leave = () => void run('leave', async () => {
-    await client.call('studio.skills.change', { params, body: { source: { do: 'leave', commit } } })
+    await once(['leave', commit], (idempotencyKey) => client.call('studio.skills.change', { params, body: { source: { do: 'leave', commit } } }, { idempotencyKey }))
     back()
   })
   const pairs = pairsOf(files)

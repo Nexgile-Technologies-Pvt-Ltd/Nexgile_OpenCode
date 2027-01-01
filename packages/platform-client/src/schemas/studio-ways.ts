@@ -242,13 +242,13 @@ const Seen = z.strictObject({ version: z.coerce.number().pipe(Version) })
 export const STUDIO_WAY_ROUTES = {
   'studio.ways.list': defineRoute({ ...studioRead, id: 'studio.ways.list', method: 'GET', path: WAYS, params: ofOrg, response: StudioWays }),
   'studio.ways.create': defineRoute({ ...studioPeople('settings'), id: 'studio.ways.create', method: 'POST', path: WAYS, params: ofOrg, body: StudioWayWrite, response: StudioWay, status: 201, idempotency: 'supported' }),
-  'studio.ways.change': defineRoute({ ...studioPeople('settings'), id: 'studio.ways.change', method: 'PUT', path: WAY, params: ofWay, query: Seen, body: StudioWayWrite, response: StudioWay }),
-  'studio.ways.delete': defineRoute({ ...studioPeople('settings'), id: 'studio.ways.delete', method: 'DELETE', path: WAY, params: ofWay, query: Seen, response: z.undefined(), status: 204 }),
+  'studio.ways.change': defineRoute({ ...studioPeople('settings'), id: 'studio.ways.change', method: 'PUT', repeatable: true, path: WAY, params: ofWay, query: Seen, body: StudioWayWrite, response: StudioWay }),
+  'studio.ways.delete': defineRoute({ ...studioPeople('settings'), id: 'studio.ways.delete', method: 'DELETE', repeatable: true, path: WAY, params: ofWay, query: Seen, response: z.undefined(), status: 204 }),
   'studio.ways.get': defineRoute({ ...studioRead, id: 'studio.ways.get', method: 'GET', path: OF_PROJECT, params: ofProject, response: StudioProjectWay }),
-  'studio.ways.choose': defineRoute({ ...studioPeople('git'), id: 'studio.ways.choose', method: 'PUT', path: OF_PROJECT, params: ofProject, body: StudioWayChoice, response: StudioProjectWay }),
+  'studio.ways.choose': defineRoute({ ...studioPeople('git'), id: 'studio.ways.choose', method: 'PUT', repeatable: true, path: OF_PROJECT, params: ofProject, body: StudioWayChoice, response: StudioProjectWay }),
   'studio.ways.values': defineRoute({ ...studioRead, ...STUDIO_PACKAGE_WORK, id: 'studio.ways.values', method: 'GET', path: VALUES, params: ofProject, response: StudioStepValues }),
   'studio.ways.settings': defineRoute({ ...studioRead, ...STUDIO_PACKAGE_WORK, id: 'studio.ways.settings', method: 'GET', path: `${OF_PROJECT}/settings`, params: ofProject, query: StudioStepSettingsQuery, response: StudioStepSettings }),
   'studio.ways.addValue': defineRoute({ ...studioPeople('git'), ...STUDIO_PACKAGE_WORK, id: 'studio.ways.addValue', method: 'POST', path: VALUES, params: ofProject, body: StudioStepValueAdd, response: StudioStepValues, idempotency: 'supported' }),
-  'studio.ways.putValue': defineRoute({ ...studioPeople('git'), ...STUDIO_PACKAGE_WORK, id: 'studio.ways.putValue', method: 'PUT', path: VALUE, params: ofValue, body: StudioStepValuePut, response: StudioStepValues }),
-  'studio.ways.removeValue': defineRoute({ ...studioPeople('git'), id: 'studio.ways.removeValue', method: 'DELETE', path: VALUE, params: ofValue, response: z.undefined(), status: 204 }),
+  'studio.ways.putValue': defineRoute({ ...studioPeople('git'), ...STUDIO_PACKAGE_WORK, id: 'studio.ways.putValue', method: 'PUT', repeatable: true, path: VALUE, params: ofValue, body: StudioStepValuePut, response: StudioStepValues }),
+  'studio.ways.removeValue': defineRoute({ ...studioPeople('git'), id: 'studio.ways.removeValue', method: 'DELETE', repeatable: true, path: VALUE, params: ofValue, response: z.undefined(), status: 204 }),
 } as const

@@ -285,5 +285,5 @@ export const STUDIO_TRIES_ROUTES = {
   'studio.tries.say': defineRoute({
     id: 'studio.tries.say', method: 'POST', path: `${PATH}/:tryId/say`, params: TryParams, body: z.strictObject({ what: Told }), response: z.strictObject({ number: z.number().int().min(1) }), status: 201, maxBodyBytes: L.sayBytes, idempotency: 'supported', ...studioWrite,
   }),
-  'studio.tries.stop': defineRoute({ id: 'studio.tries.stop', method: 'POST', path: `${PATH}/:tryId/stop`, params: TryParams, response: StudioTry, ...studioWrite }),
+  'studio.tries.stop': defineRoute({ id: 'studio.tries.stop', method: 'POST', repeatable: true, path: `${PATH}/:tryId/stop`, params: TryParams, response: StudioTry, ...studioWrite }),
 } as const

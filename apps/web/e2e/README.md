@@ -103,7 +103,9 @@ whether it was sent with a key, and what the second press did. `locked`, `gone` 
 `says` is what the page told after the lost answer, and `saysThen` what it told after the second press was refused: nobody else was
 there, so a page that blames somebody else is wrong.
 
-The canvas saves by itself, so there only the answer gets lost and nothing is pressed again (`itself`). Requests that only ask
+The canvas saves by itself, so there only the answer gets lost and nothing is pressed again (`itself`). A switch and a checkbox are
+not pressed again either: they would be as they were before. The client asks by itself twice more where a request has a key or its
+route is `repeatable`; with `lost` these get no answer either, as with a network that is away for some seconds. Requests that only ask
 something are left alone.
 
 A test that counts requests, or that holds or refuses an answer itself, can fail with it, and that says nothing.

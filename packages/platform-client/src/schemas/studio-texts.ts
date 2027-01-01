@@ -168,7 +168,7 @@ export const STUDIO_TEXT_ROUTES = {
   'studio.texts.get': defineRoute({ ...studioRead, id: 'studio.texts.get', method: 'GET', path: TEXT, params: ofText, response: StudioText }),
   'studio.texts.write': defineRoute({ ...studioWrite, id: 'studio.texts.write', method: 'POST', path: `${TEXT}/versions`, params: ofText, body: StudioTextWrite, response: StudioText, idempotency: 'supported' }),
   'studio.texts.version': defineRoute({ ...studioRead, id: 'studio.texts.version', method: 'GET', path: `${TEXT}/versions/:version`, params: z.strictObject({ orgId: Id, textId: Id, version: z.coerce.number().int().min(1).max(L.versionNumber) }), response: StudioTextAt }),
-  'studio.texts.delete': defineRoute({ ...studioWrite, id: 'studio.texts.delete', method: 'DELETE', path: TEXT, params: ofText, response: z.undefined(), status: 204 }),
+  'studio.texts.delete': defineRoute({ ...studioWrite, id: 'studio.texts.delete', method: 'DELETE', repeatable: true, path: TEXT, params: ofText, response: z.undefined(), status: 204 }),
   'studio.texts.ofProject': defineRoute({ ...studioRead, id: 'studio.texts.ofProject', method: 'GET', path: OF_PROJECT, params: ofProject, response: StudioProjectTexts }),
   'studio.texts.take': defineRoute({ ...studioWrite, id: 'studio.texts.take', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${OF_PROJECT}/take`, params: ofProject, body: StudioTextTake, response: StudioSaved, idempotency: 'supported' }),
 } as const

@@ -39,7 +39,7 @@ import {
 } from './program-draft'
 import { ProgramValues } from './ProgramValues'
 import { TryProgram } from './TryProgram'
-import { judgesProblem, testsWords } from './words'
+import { judgesProblem, testsWords, type JudgesProblem } from './words'
 
 export interface ProgramPageProps {
   client: StudioClient
@@ -83,6 +83,8 @@ export const hasUnsavedProgram = (projectId: string, name: string): boolean => u
 const NOTHING_REFUSED: ReadonlyMap<string, string> = new Map()
 const NO_ROLES: readonly string[] = []
 const NO_VALUES = {}
+/** Somebody else was faster in these files. The page has their files a moment later, and asks then which words stay. */
+const saveProblem: typeof judgesProblem = (t, error): JudgesProblem => (placesOf(error) ? { key: 'studio.judges.program.moved', isRefusal: true } : judgesProblem(t, error))
 
 export function ProgramPage(props: ProgramPageProps) {
   const { client, org: { orgId }, project, version, files, model, findings, name, own, library, taken, mayEdit, heading, backHref, hrefOfJudge, hrefOfTry, onMove, onReload, onSaved, onProposed } = props
@@ -124,7 +126,7 @@ export function ProgramPage(props: ProgramPageProps) {
   const [isWanted, setWanted] = useState(true)
   const [asked, setAsked] = useState<BeginningId | null>(null)
   const once = useOnce()
-  const { busy, error, run } = useStep(undefined, judgesProblem)
+  const { busy, error, run } = useStep(undefined, saveProblem)
   const isLocked = !mayEdit || busy !== null
   // somebody saved another one, or took it away, since these words were begun
   const isMoved = isChanged && busy === null && (kept.was.judge !== was.judge || kept.was.code !== was.code)
@@ -262,7 +264,7 @@ export function ProgramPage(props: ProgramPageProps) {
               </div>
             </Notice>
           )}
-          {!isMoved && <Refused error={error} />}
+          {!isMoved && <Refused error={error} problemOf={saveProblem} />}
           {mayEdit && isNew && (
             <label className="flex min-h-8 min-w-0 items-center gap-2 text-label-sm">
               <input type="checkbox" checked={isWanted} disabled={busy !== null} onChange={(event) => setWanted(event.target.checked)} className="size-4 shrink-0 accent-[var(--accent-solid)]" data-judge-wanted="" />

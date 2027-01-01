@@ -116,7 +116,7 @@ export function RunRow({ client, params, one, number, choices, main, mayDecide, 
     setBusy('lock')
     setError(null)
     try {
-      await client.call('studio.tests.lock', { params, body: { cases: [one.id], locked: !one.locked } })
+      await once(['lock', !one.locked], (idempotencyKey) => client.call('studio.tests.lock', { params, body: { cases: [one.id], locked: !one.locked } }, { idempotencyKey }))
       onChanged({ ...one, locked: !one.locked, revision: one.revision + 1 }, t(one.locked ? 'studio.tests.done.oneOpened' : 'studio.tests.done.oneLocked'))
     } catch (caught) {
       setError(caught)

@@ -101,6 +101,6 @@ const ofPart = z.strictObject({ orgId: Id, part: z.enum(STUDIO_GAPS_GROUPS) })
 export const STUDIO_PART_ROUTES = {
   'studio.parts.list': defineRoute({ ...studioRead, id: 'studio.parts.list', method: 'GET', path: PATH, params: z.strictObject({ orgId: Id }), response: StudioParts }),
   'studio.parts.stops': defineRoute({ ...studioPeople('settings'), id: 'studio.parts.stops', method: 'GET', path: `${PATH}/:part/stops`, params: ofPart, response: StudioPartStops }),
-  'studio.parts.turn': defineRoute({ ...studioPeople('settings'), id: 'studio.parts.turn', method: 'PUT', path: `${PATH}/:part`, params: ofPart, body: StudioPartTurn, response: StudioPart }),
+  'studio.parts.turn': defineRoute({ ...studioPeople('settings'), id: 'studio.parts.turn', method: 'PUT', repeatable: true, path: `${PATH}/:part`, params: ofPart, body: StudioPartTurn, response: StudioPart }),
   'studio.parts.ask': defineRoute({ ...studioPeople('settings'), id: 'studio.parts.ask', method: 'POST', path: `${PATH}/:part/ask`, params: ofPart, body: StudioPartAsk, response: StudioPart, idempotency: 'supported' }),
 } as const

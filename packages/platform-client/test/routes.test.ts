@@ -143,6 +143,8 @@ describe('each rule fires and names the route', () => {
       route({ id: 'tokens.create', method: 'POST', path: '/api/v1/me/tokens', status: 201, idempotency: { refuse: ' ' } }),
       route({ id: 'tokens.rotate', method: 'POST', path: '/api/v1/me/tokens/rotate', status: 201, idempotency: 'refuse' as never }),
     ]
+    expect(problems(table(route({ id: 'things.change', method: 'PUT', path: '/api/v1/me/things', idempotency: 'supported', repeatable: true }), route({ id: 'things.list', path: '/api/v1/me/things', repeatable: true })))).toEqual(['things.change [idempotency]', 'things.list [idempotency]'])
+    expect(problems(table(route({ id: 'things.change', method: 'PUT', path: '/api/v1/me/things', repeatable: true })))).toEqual([])
     expect(problems(table(...bad))).toEqual(['things.list [idempotency]', 'files.upload [idempotency]', 'tokens.create [idempotency]', 'tokens.rotate [idempotency]'])
     // PATCH and PUT may support it.
     for (const method of ['PATCH', 'PUT'] as const) expect(problems(table(route({ id: 'things.update', method, path: '/api/v1/me/things', idempotency: 'supported' })))).toEqual([])
@@ -150,6 +152,27 @@ describe('each rule fires and names the route', () => {
     expect(problems(table(route({ id: 'webhooks.thing', method: 'POST', path: '/api/v1/webhooks/thing', auth: 'webhook', scope: 'none', status: 202, idempotency: { byHandler: 'deduplicated by the delivery id' } })))).toEqual([])
     expect(problems(table(route({ id: 'things.create', method: 'POST', path: '/api/v1/me/things', status: 201, idempotency: { byHandler: 'x y' } })))).toEqual(['things.create [idempotency]'])
     expect(problems(table(route({ id: 'webhooks.other', method: 'POST', path: '/api/v1/webhooks/other', auth: 'webhook', scope: 'none', status: 202, idempotency: { byHandler: ' ' } })))).toEqual(['webhooks.other [idempotency]'])
+  })
+
+  test('each change in Studio can be asked for again when no answer comes, or says why not', () => {
+    const twice: Readonly<Record<string, string>> = {
+      'studio.runtimes.create': 'each has a code of its own, which is shown once',
+      'studio.runtimes.newCode': 'each is another code, which is shown once',
+      'studio.assistant.addDocument': 'the same file twice is two files',
+      'studio.tryFiles.add': 'the same file twice is two files',
+      'studio.rulePapers.addFile': 'the same file twice is two files',
+      'studio.documents.read': 'a whole file is sent, and nothing of it is kept',
+      'studio.contentRules.tryFile': 'a whole file is sent, and nothing of it is kept',
+      'studio.pipeline.check': 'programs send it as a form, without this client',
+      'studio.findings.tryChat': 'each sends a message',
+      'studio.hosted.tryTold': 'each sends a message',
+      'studio.protect.try': 'each asks a service that costs something',
+      'studio.contentRules.tryInRuntime': 'each asks a model',
+      'studio.contentRules.measure': 'each asks a model',
+      'studio.contentRules.compare': 'each asks a service that costs something',
+    }
+    const open = Object.entries<AnyRouteDef>(ROUTES).filter(([id, { method, idempotency, repeatable }]) => id.startsWith('studio.') && method !== 'GET' && idempotency !== 'supported' && !repeatable)
+    expect(open.map(([id]) => id).sort()).toEqual(Object.keys(twice).sort())
   })
 
   test('no answer that is kept for a second press holds a secret', () => {

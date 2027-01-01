@@ -14,7 +14,8 @@
  * - `GET` is retried at most twice on network errors and 502, 503 and 504 (about 200 ms, then 1 s, with jitter;
  *   `retry: false` makes one attempt).
  *   `POST`, `PUT`, `PATCH` and `DELETE` are retried only with an `idempotencyKey`, sent as `Idempotency-Key` on every
- *   attempt (a 409 `idempotency_in_progress` is then waited out too). Timeouts are not retried.
+ *   attempt (a 409 `idempotency_in_progress` is then waited out too), or when the route is `repeatable`: then a `DELETE` that
+ *   finds nothing any more, after an attempt without an answer, is done. Timeouts are not retried.
  * - With `samePress` (the web app) every request that makes or starts something (201, 202) has a key, and one that nobody
  *   answered keeps it: the same request again within three minutes is somebody who presses the button once more, and makes
  *   nothing twice, whatever became of the first. Any other change in between ends that: a thing that was made, deleted and is
@@ -527,11 +528,14 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
     // A raw body may take as long as its route allows to send (a 10 MB skill tar: 60 s), and an answer that long to come
     const limitMs = Math.max(timeoutMs, (route.rawBody?.timeoutSeconds ?? 0) * 1000, route.answerSeconds ? (route.answerSeconds + 5) * 1000 : 0)
     const unsafe = UNSAFE_METHODS.includes(route.method)
-    const retryable = opts.retry !== false && (!unsafe || opts.idempotencyKey !== undefined)
+    const retryable = opts.retry !== false && (!unsafe || opts.idempotencyKey !== undefined || route.repeatable === true)
     const credentials: NonNullable<RequestInit['credentials']> = options.auth.type === 'cookie' ? 'include' : 'omit'
     let csrfRefreshed = false
+    /** An earlier attempt of this call may have been carried out. */
+    let isMaybeDone = false
     /** Nobody said what became of this press. */
     const noAnswer = () => {
+      isMaybeDone = true
       if (press) unanswered.set(press, { key: key!, until: Date.now() + SAME_PRESS_MS })
     }
 
@@ -560,6 +564,11 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
       if (isBusy || RETRY_STATUSES.has(res.status)) noAnswer()
       else if (unsafe) unanswered.clear()
       if (!error) return success(route, res, text)
+      if (isMaybeDone && route.repeatable && route.method === 'DELETE' && error.code === 'not_found') {
+        // where a deletion answers with something, that is an empty object
+        if (route.status === 204) return undefined
+        if ((route.response as z.ZodType).safeParse({}).success) return {}
+      }
       if (canRetry && RETRY_STATUSES.has(res.status)) {
         await sleep(jitter(delays[tryNo] as number), opts.signal)
         continue

@@ -179,7 +179,7 @@ export const STUDIO_ROUND_ROUTES = {
   'studio.rounds.list': defineRoute({ ...studioRead, id: 'studio.rounds.list', method: 'GET', path: ROUNDS, params: ofProject, query: z.strictObject({ before: Id.optional() }), response: StudioRoundList }),
   'studio.rounds.start': defineRoute({ ...studioWrite, id: 'studio.rounds.start', ...STUDIO_PACKAGE_WORK, method: 'POST', path: ROUNDS, params: ofProject, body: StudioRoundNew, response: StudioRound, status: 201, idempotency: 'supported' }),
   'studio.rounds.get': defineRoute({ ...studioRead, id: 'studio.rounds.get', method: 'GET', path: `${ROUNDS}/:roundId`, params: ofRound, response: StudioRoundLook }),
-  'studio.rounds.stop': defineRoute({ ...studioWrite, id: 'studio.rounds.stop', method: 'POST', path: `${ROUNDS}/:roundId/stop`, params: ofRound, response: StudioRound }),
+  'studio.rounds.stop': defineRoute({ ...studioWrite, id: 'studio.rounds.stop', method: 'POST', repeatable: true, path: `${ROUNDS}/:roundId/stop`, params: ofRound, response: StudioRound }),
   'studio.rounds.talk': defineRoute({ ...studioRead, id: 'studio.rounds.talk', method: 'GET', path: `${ROUNDS}/:roundId/talks/:place`, params: ofTalk, response: StudioRoundTalk }),
-  'studio.rounds.judge': defineRoute({ ...studioPeople('marks'), id: 'studio.rounds.judge', method: 'PUT', path: `${ROUNDS}/:roundId/talks/:place/verdict`, params: ofTalk, body: StudioRoundVerdict, response: StudioRoundTalk }),
+  'studio.rounds.judge': defineRoute({ ...studioPeople('marks'), id: 'studio.rounds.judge', method: 'PUT', repeatable: true, path: `${ROUNDS}/:roundId/talks/:place/verdict`, params: ofTalk, body: StudioRoundVerdict, response: StudioRoundTalk }),
 } as const

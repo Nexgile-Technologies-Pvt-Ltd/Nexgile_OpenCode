@@ -9,10 +9,9 @@ import { useTranslation } from 'react-i18next'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { isTold } from '../notifications/left-behind'
 import { withRequestToasts } from '../notifications/request-toasts'
-import { codeOf } from '../shell/errors'
 import { navigateShell, wayFromHere } from '../shell/router'
 import { matchStudioRoute } from './paths'
-import { studioProblem, type StudioProblem } from './studio-errors'
+import { isUnanswered, studioProblem, type StudioProblem } from './studio-errors'
 
 /** Takes the focus to `place`, unless the person uses another field or button by now. */
 export type TakeFocus = (place: HTMLElement | null | undefined) => void
@@ -56,9 +55,6 @@ function nameOfPage(t: TFunction, address: string): string {
   const route = matchStudioRoute(/^\/o\/[^/]+\/studio\/?([^?]*)/.exec(address)?.[1] ?? '')
   return t(route.page === 'project' ? `studio.project.views.${route.view}` : PAGE_TITLES[route.page] ?? 'studio.home.title')
 }
-
-/** Nobody answered. What was asked for may have been done: only its page says whether. */
-const isUnanswered = (error: unknown): boolean => ['network', 'timeout'].includes(codeOf(error) ?? '')
 
 /** Says on whatever page the person is that something they did before did not work, or that nobody knows. It stays until they close it: nothing else says it. */
 export function tellElsewhere(t: TFunction, error: unknown, { what, to, problemOf = () => studioProblem(error) }: { /** What they did it with. */ what?: string; /** Where they did it. */ to: string; problemOf?: ProblemOf }): void {

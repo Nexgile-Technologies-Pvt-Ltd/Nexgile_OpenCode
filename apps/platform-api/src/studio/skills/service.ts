@@ -10,6 +10,7 @@
  *
  * Every change writes its audit row in its own transaction. No row and no log line holds a text, a path or an address.
  */
+import { isDeepStrictEqual } from 'node:util'
 import { bytesOfWords } from '@nexgile/agent-spec/files'
 import { idProblem } from '@nexgile/agent-spec/schema'
 import { isMarked, lookAtSkill, SKILL_TEXT, type FoundSkill, type SkillNotice } from '@nexgile/agent-spec/skills'
@@ -207,6 +208,7 @@ export async function changeSkill(env: StudioEnv, tx: OrgTx, by: Caller, id: str
   const held = await texts.lockText(tx, id, 'change')
   if (!held) throw noText()
   await requireIn(tx, by, held.unitId, 'change', 'studio.package.edit')
+  const before = await getSkill(tx, by, id)
   if (owner !== undefined) await db.setOwner(tx, id, await ownerFrom(tx, owner))
   if (projects !== undefined) {
     const seen = await db.projectsAmong(tx, projects)
@@ -221,9 +223,12 @@ export async function changeSkill(env: StudioEnv, tx: OrgTx, by: Caller, id: str
   if (proposed && held.proposed === null && (await db.countProposed(tx)) >= L.proposed) throw new ApiError('limit_reached', `At most ${L.proposed} skills can be proposed for new projects.`, { details: { limit: 'studio_proposed_texts', max: L.proposed } })
   if (proposed !== undefined) await db.setProposed(tx, id, proposed)
   if (source !== undefined) await changeSource(env, tx, id, source)
+  const after = await getSkill(tx, by, id)
+  // a request that was sent a second time changes nothing, and the record says it once
+  if (source === undefined && isDeepStrictEqual(before, after)) return after
   await record(env, tx, by, 'studio.skill.shared', id, {
     ...(owner !== undefined && { owner: owner === null ? 'nobody' as const : 'role' in owner ? 'role' as const : 'person' as const }), ...(audience !== undefined && { audience }), ...(projects !== undefined && { projects: new Set(projects).size }),
     ...(proposed !== undefined && { proposed: proposed ?? 'no' as const }), ...(source !== undefined && { source: source.do }),
   })
-  return getSkill(tx, by, id)
+  return after
 }

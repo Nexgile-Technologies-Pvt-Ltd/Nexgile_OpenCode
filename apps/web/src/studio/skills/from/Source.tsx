@@ -13,6 +13,7 @@ import { useRead } from '../../changes/use-read'
 import type { StudioClient } from '../../home-store'
 import { CARD, SECTION_TITLE } from '../../layout'
 import { usePress } from '../../meanwhile'
+import { useOnce } from '../../once'
 import { studioSkillPath } from '../../paths'
 import { useStep } from '../../release/parts'
 import { Badge, Refused } from '../parts'
@@ -46,9 +47,10 @@ export function Source({ client, of: { skill, shown, mayChange }, follows, onCha
   const press = usePress(skillProblem)
   const { busy, error, run } = useStep(() => onChanged(null, null), skillProblem)
   const params = { orgId, textId: skill.id }
+  const once = useOnce()
   const { repository, url, isConnected, ref, folder, lookedAt, newer, problem } = follows
   const licence = shown.source.kind === 'git' ? shown.source.licence : undefined
-  const tell = (source: NonNullable<StudioSkillChange['source']>) => client.call('studio.skills.change', { params, body: { source } })
+  const tell = (source: NonNullable<StudioSkillChange['source']>) => once(source, (idempotencyKey) => client.call('studio.skills.change', { params, body: { source } }, { idempotencyKey }))
   const lookNow = () => { setSaid(null); void run('look', async () => { onChanged(null, await client.call('studio.skills.lookAgain', { params })); setSaid(t('studio.skills.from.source.looked')) }) }
   const move = () => { setSaid(null); void run('move', async () => { onChanged(null, await tell({ do: 'move' })); setSaid(t('studio.skills.from.source.moved', { name: placeName(problem?.to ?? '') })) }) }
   const values = { repository: written(repository), ref: refWords(t, ref), folder: written(folder) }

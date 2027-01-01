@@ -12,6 +12,7 @@ import { OwnerFields, ownerInput, useOrgPeople, type OwnerDraft } from '../agent
 import { FOCUS, Problem, Reading } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
+import { useOnce } from '../once'
 import { FIELD, LABEL, useStep } from '../release/parts'
 import { useUnits } from '../units/Belongs'
 import { inUnit } from '../units/UnitFilter'
@@ -92,6 +93,7 @@ export function ShareDialog({ client, of, onClose, onShared }: { client: StudioC
   const [projects, setProjects] = useState<Project[]>(of.shares)
   const [proposed, setProposed] = useState<StudioTextRead | null>(skill.proposed ?? null)
   const id = useId()
+  const once = useOnce()
   const { busy, error, run } = useStep(undefined, skillProblem)
   const send = () => {
     const said = ownerInput(owner)
@@ -107,7 +109,7 @@ export function ShareDialog({ client, of, onClose, onShared }: { client: StudioC
         ...(!isSameOwner && { owner: said === null ? null : said.kind === 'person' ? { personId: said.id } : { role: said.name } }),
         ...sharingChange(sharing(opened), wanted, now),
       }
-      if (Object.keys(body).length > 0) await client.call('studio.skills.change', { params, body })
+      if (Object.keys(body).length > 0) await once(body, (idempotencyKey) => client.call('studio.skills.change', { params, body }, { idempotencyKey }))
       onShared()
     })
   }

@@ -49,6 +49,9 @@ export const unitProblem = (error: unknown): StudioProblem | null => {
   return key === undefined ? null : { key }
 }
 
+/** Nobody answered. What was asked for may have been done: only what is there now says whether. */
+export const isUnanswered = (error: unknown): boolean => ['network', 'timeout'].includes(codeOf(error) ?? '')
+
 /** The service was not there or had too much to do. The same can work a moment later. */
 export const isPassing = (error: unknown): boolean => {
   const [code, status] = [codeOf(error), statusOf(error)]
@@ -58,9 +61,15 @@ export const isPassing = (error: unknown): boolean => {
 /** The lock that keeps a project, or a file of it, as it is (ORG-4). Null: something else was refused. */
 export const lockedOf = (error: unknown): StudioLocked | null => (reasonOf(error) === 'locked' ? (detailsOf(error) as unknown as StudioLocked) : null)
 
-/** For what deletes: when it is not there any more, because the answer to an earlier press got lost or somebody else was faster, it is done. */
-export const untilGone = (deleting: Promise<unknown>): Promise<void> =>
-  deleting.then(() => {}, (error: unknown) => {
+/**
+ * For what deletes: when it is not there any more, because the answer to an earlier press got lost or somebody else was faster, it is done. `read`: for a
+ * dialog about the thing itself, which would say that somebody else deleted it. When nobody answers, it looks at once whether the thing is still there.
+ */
+export const untilGone = (deleting: Promise<unknown>, read?: () => Promise<unknown>): Promise<void> =>
+  deleting.catch(async (error: unknown) => {
+    if (read && isUnanswered(error)) await read()
+    throw error
+  }).then(() => {}, (error: unknown) => {
     if (codeOf(error) !== 'not_found') throw error
   })
 

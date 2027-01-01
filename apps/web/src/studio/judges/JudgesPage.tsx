@@ -149,7 +149,8 @@ export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, hea
     let isSaved = false
     await severity.run('severity', async () => {
       try {
-        await orTold(client.call('studio.judges.setSeverity', { params: { orgId, projectId }, body: { base: seen!.version, judges: [...changes], message: t('studio.judges.message.severity') } }))
+        const body = { base: seen!.version, judges: [...changes], message: t('studio.judges.message.severity') }
+        await orTold(once(['severity', changes], (idempotencyKey, asFirst) => client.call('studio.judges.setSeverity', { params: { orgId, projectId }, body: asFirst }, { idempotencyKey }), body))
       } catch (caught) {
         await isOutdated(caught)
         throw caught

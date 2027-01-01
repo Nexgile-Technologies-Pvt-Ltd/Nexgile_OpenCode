@@ -100,6 +100,11 @@ test('what is not there any more is deleted, and nothing else counts as that', a
   expect(await untilGone(Promise.resolve(undefined))).toBeUndefined()
   expect(await untilGone(Promise.reject({ code: 'not_found', status: 404 }))).toBeUndefined()
   for (const error of [lost, { code: 'forbidden', status: 403 }, { code: 'conflict', status: 409 }]) await expect(untilGone(Promise.reject(error))).rejects.toBe(error)
+  // a dialog about the thing itself looks when nobody answers, and only then
+  const gone = { code: 'not_found', status: 404 }
+  expect(await untilGone(Promise.reject(lost), () => Promise.reject(gone))).toBeUndefined()
+  await expect(untilGone(Promise.reject(lost), () => Promise.resolve('there'))).rejects.toBe(lost)
+  await expect(untilGone(Promise.reject({ code: 'forbidden', status: 403 }), () => Promise.reject(gone))).rejects.toEqual({ code: 'forbidden', status: 403 })
 })
 
 /** The text between the bracket before `at` and the one that closes it. */

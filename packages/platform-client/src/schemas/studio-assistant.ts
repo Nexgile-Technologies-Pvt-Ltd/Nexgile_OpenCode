@@ -295,7 +295,7 @@ export const STUDIO_ASSISTANT_ROUTES = {
     rawBody: { contentTypes: Object.values(STUDIO_DOCUMENT_TYPES), timeoutSeconds: 100 },
   }),
   /** Only one that no message took yet. The others go with their chat. */
-  'studio.assistant.removeDocument': defineRoute({ ...studioPeople('assistant'), id: 'studio.assistant.removeDocument', method: 'DELETE', path: `${ASSISTANT}/documents/:documentId`, params: ofDocument, response: z.undefined(), status: 204 }),
+  'studio.assistant.removeDocument': defineRoute({ ...studioPeople('assistant'), id: 'studio.assistant.removeDocument', method: 'DELETE', repeatable: true, path: `${ASSISTANT}/documents/:documentId`, params: ofDocument, response: z.undefined(), status: 204 }),
   'studio.assistant.chat': defineRoute({ ...studioPeople('assistant'), id: 'studio.assistant.chat', method: 'GET', path: CHAT, params: ofChat, response: StudioChat }),
   'studio.assistant.send': defineRoute({
     ...studioPeople('assistant'), id: 'studio.assistant.send', method: 'POST', path: `${CHAT}/messages`, params: ofChat, body: StudioChatSend, response: StudioChatSent, status: 201, idempotency: 'supported', maxBodyBytes,
@@ -303,8 +303,8 @@ export const STUDIO_ASSISTANT_ROUTES = {
   'studio.assistant.events': defineRoute({
     ...studioPeople('assistant'), id: 'studio.assistant.events', method: 'GET', path: `${CHAT}/events`, params: ofChat, query: z.strictObject({ lastEventId: z.string().regex(/^[0-9a-fA-F-]{36}:[0-9]{1,9}$/).optional() }), response: { kind: 'sse' },
   }),
-  'studio.assistant.stop': defineRoute({ ...studioPeople('assistant'), id: 'studio.assistant.stop', method: 'POST', path: `${CHAT}/stop`, params: ofChat, response: StudioChatStopped }),
-  'studio.assistant.delete': defineRoute({ ...studioPeople('assistant'), id: 'studio.assistant.delete', method: 'DELETE', path: CHAT, params: ofChat, response: z.undefined(), status: 204 }),
+  'studio.assistant.stop': defineRoute({ ...studioPeople('assistant'), id: 'studio.assistant.stop', method: 'POST', repeatable: true, path: `${CHAT}/stop`, params: ofChat, response: StudioChatStopped }),
+  'studio.assistant.delete': defineRoute({ ...studioPeople('assistant'), id: 'studio.assistant.delete', method: 'DELETE', repeatable: true, path: CHAT, params: ofChat, response: z.undefined(), status: 204 }),
   'studio.assistant.draft': defineRoute({ ...studioPeople('assistant'), id: 'studio.assistant.draft', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${CHAT}/draft`, params: ofChat, response: StudioDraftAnswer }),
   'studio.assistant.accept': defineRoute({ ...studioPeople('assistant'), id: 'studio.assistant.accept', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${CHAT}/draft/accept`, params: ofChat, body: StudioDraftAccept, response: StudioDraftAccepted, idempotency: 'supported', maxBodyBytes }),
   'studio.assistant.refuse': defineRoute({ ...studioPeople('assistant'), id: 'studio.assistant.refuse', method: 'POST', path: `${CHAT}/draft/refuse`, params: ofChat, body: StudioDraftRefuse, response: StudioDraftRefused, idempotency: 'supported', maxBodyBytes }),

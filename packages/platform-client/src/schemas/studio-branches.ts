@@ -202,9 +202,9 @@ const ofBranch = z.strictObject({ orgId: Id, projectId: Id, branchId: Id })
 export const STUDIO_BRANCH_ROUTES = {
   'studio.branches.list': defineRoute({ ...studioRead, id: 'studio.branches.list', method: 'GET', path: BRANCHES, params: ofProject, response: StudioBranches }),
   'studio.branches.make': defineRoute({ ...studioWrite, ...STUDIO_PACKAGE_WORK, id: 'studio.branches.make', method: 'POST', path: BRANCHES, params: ofProject, body: StudioBranchMake, response: StudioBranch, status: 201, idempotency: 'supported' }),
-  'studio.branches.rename': defineRoute({ ...studioWrite, id: 'studio.branches.rename', method: 'PATCH', path: BRANCH, params: ofBranch, body: StudioBranchRename, response: StudioBranch }),
-  'studio.branches.rules': defineRoute({ ...studioPeople('members'), id: 'studio.branches.rules', method: 'PUT', path: `${BRANCH}/rules`, params: ofBranch, body: StudioBranchRules, response: StudioBranch }),
-  'studio.branches.delete': defineRoute({ ...studioWrite, id: 'studio.branches.delete', method: 'DELETE', path: BRANCH, params: ofBranch, query: StudioBranchDeleteQuery, response: z.undefined(), status: 204 }),
+  'studio.branches.rename': defineRoute({ ...studioWrite, id: 'studio.branches.rename', method: 'PATCH', repeatable: true, path: BRANCH, params: ofBranch, body: StudioBranchRename, response: StudioBranch }),
+  'studio.branches.rules': defineRoute({ ...studioPeople('members'), id: 'studio.branches.rules', method: 'PUT', repeatable: true, path: `${BRANCH}/rules`, params: ofBranch, body: StudioBranchRules, response: StudioBranch }),
+  'studio.branches.delete': defineRoute({ ...studioWrite, id: 'studio.branches.delete', method: 'DELETE', repeatable: true, path: BRANCH, params: ofBranch, query: StudioBranchDeleteQuery, response: z.undefined(), status: 204 }),
   'studio.branches.takeIn': defineRoute({ ...studioWrite, ...STUDIO_PACKAGE_WORK, id: 'studio.branches.takeIn', method: 'POST', path: `${BRANCHES}/take-in`, params: ofProject, body: StudioBranchTakeIn, response: StudioBranch, status: 201, idempotency: 'supported' }),
   'studio.branches.bringBack': defineRoute({ ...studioWrite, id: 'studio.branches.bringBack', method: 'POST', path: `${BRANCH}/bring-back`, params: ofBranch, response: StudioBranch, idempotency: 'supported' }),
 } as const

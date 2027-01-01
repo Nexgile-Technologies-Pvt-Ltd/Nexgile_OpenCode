@@ -10,6 +10,7 @@ import { isFound } from '../laws'
 import { ChangeDialog } from '../parts'
 import type { Line } from './model'
 import type { Steps } from './PapersPage'
+import { sendsFiles, useTicks } from './ticks'
 import { papersProblem } from './words'
 
 /** Lines of a list in a dialog. Whoever has more looks for a name. */
@@ -21,12 +22,13 @@ export function FilesDialog({ line: { id, key, title }, client, orgId, set, pape
   const { t } = useTranslation()
   const name = useId()
   const [files, setFiles] = useState<File[]>([])
-  const [taken, setTaken] = useState<ReadonlySet<string>>(() => new Set(papers.files.filter(({ points }) => points.includes(key)).map((file) => file.id)))
+  const shows = (file: string) => papers.files.some((one) => one.id === file && one.points.includes(key))
+  const taken = useTicks(shows)
+  const [send] = useState(() => sendsFiles({ client, orgId, set }, key))
   const [typed, setTyped] = useState('')
   const [wrong, setWrong] = useState<string | null>(null)
   const found = papers.files.filter((file) => isFound(typed, [file.name]))
   const params = { orgId, set }
-  const turn = (file: string) => setTaken((was) => { const next = new Set(was); if (!next.delete(file)) next.add(file); return next })
   return (
     <ChangeDialog<Chosen>
       name="papers-files" title={t('studio.contentRules.papers.filesTitle', { point: id })} about={<p>{title}</p>} press={t('common.save')} problemOf={papersProblem} onClose={onClose}
@@ -44,8 +46,7 @@ export function FilesDialog({ line: { id, key, title }, client, orgId, set, pape
           }
           // one after the other: what has arrived stays when a later one is refused
           for (const file of added) {
-            const bytes = new Uint8Array(await file.arrayBuffer())
-            await client.call('studio.rulePapers.addFile', { params, query: { name: startOf(file.name.trim(), L.name).toWellFormed(), point: key } }, { rawBody: { contentType: 'application/octet-stream', bytes } })
+            await send(file, startOf(file.name.trim(), L.name).toWellFormed())
             setFiles((was) => was.filter((one) => one !== file))
           }
         } catch (error) {
@@ -73,7 +74,7 @@ export function FilesDialog({ line: { id, key, title }, client, orgId, set, pape
             {found.slice(0, SHOWN).map((file) => (
               <li key={file.id} className="min-w-0">
                 <label className="flex min-h-9 min-w-0 cursor-pointer items-center gap-2 rounded-md px-1 text-label-sm hover:bg-fill-hover has-focus-visible:ring-2 has-focus-visible:ring-inset has-focus-visible:ring-accent max-md:min-h-11">
-                  <input type="checkbox" checked={taken.has(file.id)} onChange={() => turn(file.id)} className="size-4 shrink-0 accent-[var(--accent-solid)] outline-none" data-papers-take={file.id} />
+                  <input type="checkbox" checked={taken.has(file.id)} onChange={() => taken.turn(file.id)} className="size-4 shrink-0 accent-[var(--accent-solid)] outline-none" data-papers-take={file.id} />
                   <span dir="auto" className="min-w-0 flex-1 wrap-anywhere">{file.name}</span><span className="shrink-0 text-secondary tabular-nums">{formatBytes(file.bytes)}</span>
                 </label>
               </li>

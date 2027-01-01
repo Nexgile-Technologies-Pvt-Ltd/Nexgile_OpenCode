@@ -67,6 +67,6 @@ export const STUDIO_TRY_FILE_ROUTES = {
     // whatever the browser takes it for: its name says the kind, and the Runtime looks into it
     rawBody: { contentTypes: ['application/octet-stream'], timeoutSeconds: 100 }, maxBodyBytes: L.fileBytes, idempotency: { refuse: 'the same file twice is two files, and each can be deleted' }, ...studioWrite,
   }),
-  'studio.tryFiles.delete': defineRoute({ id: 'studio.tryFiles.delete', method: 'DELETE', path: `${PATH}/:fileId`, params: FileParams, response: z.strictObject({}), ...studioWrite }),
+  'studio.tryFiles.delete': defineRoute({ id: 'studio.tryFiles.delete', method: 'DELETE', repeatable: true, path: `${PATH}/:fileId`, params: FileParams, response: z.strictObject({}), ...studioWrite }),
   'studio.tryFiles.text': defineRoute({ id: 'studio.tryFiles.text', method: 'GET', path: `${PATH}/:fileId/text`, params: FileParams, response: z.strictObject({ name: z.string(), text: z.string() }), answerSeconds: 100, ...studioWrite }),
 } as const

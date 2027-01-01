@@ -249,10 +249,10 @@ const ofProject = z.strictObject({ orgId: Id, projectId: Id })
 
 export const STUDIO_GIT_ROUTES = {
   'studio.git.get': defineRoute({ ...studioRead, params: ofProject, id: 'studio.git.get', method: 'GET', path: GIT, response: StudioGit }),
-  'studio.git.connect': defineRoute({ ...studioPeople('git'), params: ofProject, id: 'studio.git.connect', method: 'PUT', path: GIT, body: StudioGitConnect, response: StudioGit }),
-  'studio.git.disconnect': defineRoute({ ...studioPeople('git'), params: ofProject, id: 'studio.git.disconnect', method: 'DELETE', path: GIT, response: z.undefined(), status: 204 }),
-  'studio.git.look': defineRoute({ ...studioWrite, params: ofProject, id: 'studio.git.look', method: 'POST', path: `${GIT}/look`, response: StudioGit }),
+  'studio.git.connect': defineRoute({ ...studioPeople('git'), params: ofProject, id: 'studio.git.connect', method: 'PUT', repeatable: true, path: GIT, body: StudioGitConnect, response: StudioGit }),
+  'studio.git.disconnect': defineRoute({ ...studioPeople('git'), params: ofProject, id: 'studio.git.disconnect', method: 'DELETE', repeatable: true, path: GIT, response: z.undefined(), status: 204 }),
+  'studio.git.look': defineRoute({ ...studioWrite, params: ofProject, id: 'studio.git.look', method: 'POST', repeatable: true, path: `${GIT}/look`, response: StudioGit }),
   'studio.git.decide': defineRoute({ ...studioPeople('git'), params: ofProject, id: 'studio.git.decide', method: 'POST', path: `${GIT}/decide`, body: StudioGitDecide, response: StudioGit, idempotency: 'supported' }),
   'studio.git.owners': defineRoute({ ...studioPeople('git'), params: ofProject, id: 'studio.git.owners', method: 'GET', path: `${GIT}/owners`, response: StudioGitOwners }),
-  'studio.git.make': defineRoute({ ...studioPeople('git'), params: ofProject, id: 'studio.git.make', method: 'POST', path: `${GIT}/repository`, body: StudioGitMake, response: StudioGit, status: 201, idempotency: { refuse: 'the same repository for the same project is made once: the second request answers with the connection of the first' } }),
+  'studio.git.make': defineRoute({ ...studioPeople('git'), params: ofProject, id: 'studio.git.make', method: 'POST', repeatable: true, path: `${GIT}/repository`, body: StudioGitMake, response: StudioGit, status: 201, idempotency: { refuse: 'the same repository for the same project is made once: the second request answers with the connection of the first' } }),
 } as const

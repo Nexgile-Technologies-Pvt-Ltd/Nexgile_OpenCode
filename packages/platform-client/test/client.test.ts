@@ -380,6 +380,39 @@ describe('retries', () => {
     expect(calls).toHaveLength(1)
   })
 
+  test('a change that the service knows again is asked for again without a key, and what is gone after that was deleted', async () => {
+    const at = { params: { orgId: ORG, thingId: 't' } }
+    const rename = (c: PlatformClient<typeof TEST_ROUTES>, retry?: boolean) => c.call('things.rename', { ...at, body: { name: 'two', was: 'one' } }, { retry })
+    const lost = client((_, n) => (n === 0 ? 'network' : json(THING)))
+    expect(await rename(lost.c)).toEqual(THING)
+    expect(lost.calls).toHaveLength(2)
+    expect([...lost.calls[1]!.headers]).toEqual([...lost.calls[0]!.headers])
+    expect(lost.calls[1]!.headers.has('idempotency-key')).toBe(false)
+    expect(lost.calls[1]!.body).toEqual(lost.calls[0]!.body)
+    const away = client(() => 'network')
+    expect((await failure(rename(away.c))).code).toBe('network')
+    expect(away.calls).toHaveLength(3)
+    const once = client(() => 'network')
+    expect((await failure(rename(once.c, false))).code).toBe('network')
+    expect(once.calls).toHaveLength(1)
+    // what is said the second time counts: somebody else can have been faster
+    const faster = client((_, n) => (n === 0 ? 'network' : apiError('conflict', 409)))
+    expect((await failure(rename(faster.c))).code).toBe('conflict')
+
+    const gone = client((_, n) => (n === 0 ? 'network' : apiError('not_found', 404)))
+    expect(await gone.c.call('things.forget', at)).toBeUndefined()
+    const unpinned = client((_, n) => (n === 0 ? 'network' : apiError('not_found', 404)))
+    expect(await unpinned.c.call('things.unpin', at)).toEqual({})
+    const never = client(() => apiError('not_found', 404))
+    expect((await failure(never.c.call('things.forget', at))).code).toBe('not_found')
+    const other = client((_, n) => (n === 0 ? 'network' : apiError('not_found', 404)))
+    expect((await failure(rename(other.c))).code).toBe('not_found')
+    // a route that does not say so is asked once
+    const plain = client(() => 'network')
+    expect((await failure(plain.c.call('things.delete', at))).code).toBe('network')
+    expect(plain.calls).toHaveLength(1)
+  })
+
   test('with an idempotency key a POST is retried with the same Idempotency-Key, also through 409 idempotency_in_progress', async () => {
     const key = createIdempotencyKey()
     const answers = [json({}, 503), apiError('conflict', 409, { details: { reason: 'idempotency_in_progress' }, headers: { 'Retry-After': '0' } }), json(THING, 201)]

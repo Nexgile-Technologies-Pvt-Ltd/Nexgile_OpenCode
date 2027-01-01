@@ -136,11 +136,11 @@ const ofSkill = z.strictObject({ orgId: Id, textId: Id })
 
 export const STUDIO_SKILL_SOURCE_ROUTES = {
   'studio.skills.addresses': defineRoute({ ...studioRead, id: 'studio.skills.addresses', method: 'GET', path: `${STUDIO}/skill-addresses`, params: ofOrg, response: StudioSkillAddresses }),
-  'studio.skills.allow': defineRoute({ ...studioPeople('settings'), id: 'studio.skills.allow', method: 'PUT', path: `${STUDIO}/skill-addresses`, params: ofOrg, body: StudioSkillAddressesNew, response: StudioSkillAddresses }),
+  'studio.skills.allow': defineRoute({ ...studioPeople('settings'), id: 'studio.skills.allow', method: 'PUT', repeatable: true, path: `${STUDIO}/skill-addresses`, params: ofOrg, body: StudioSkillAddressesNew, response: StudioSkillAddresses }),
   'studio.skills.take': defineRoute({ ...studioWrite, id: 'studio.skills.take', method: 'POST', path: `${STUDIO}/skills/take`, params: ofOrg, body: StudioSkillsTake, response: StudioSkillsTaken, idempotency: 'supported' }),
   'studio.skills.decideAll': defineRoute({ ...studioPeople('skills'), id: 'studio.skills.decideAll', method: 'POST', path: `${STUDIO}/skills/decide`, params: ofOrg, body: StudioSkillsDecide, response: StudioSkillsDecided, idempotency: 'supported' }),
   'studio.skills.together': defineRoute({ ...studioRead, id: 'studio.skills.together', method: 'GET', path: `${SKILL}/together`, params: ofSkill, response: StudioSkillsTogether }),
-  'studio.skills.lookAgain': defineRoute({ ...studioWrite, id: 'studio.skills.lookAgain', method: 'POST', path: `${SKILL}/look`, params: ofSkill, response: StudioSkill }),
+  'studio.skills.lookAgain': defineRoute({ ...studioWrite, id: 'studio.skills.lookAgain', method: 'POST', repeatable: true, path: `${SKILL}/look`, params: ofSkill, response: StudioSkill }),
   'studio.skills.newer': defineRoute({ ...studioWrite, id: 'studio.skills.newer', method: 'GET', path: `${SKILL}/newer`, params: ofSkill, response: StudioSkillNewer }),
   'studio.skills.takeNewer': defineRoute({ ...studioWrite, id: 'studio.skills.takeNewer', method: 'POST', path: `${SKILL}/newer`, params: ofSkill, body: StudioSkillTakeNewer, response: StudioSkill, idempotency: 'supported' }),
 } as const

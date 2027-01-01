@@ -605,9 +605,9 @@ export const STUDIO_PROJECT_ROUTES = {
     ...studioWrite, id: 'studio.projects.create', ...STUDIO_PACKAGE_WORK, method: 'POST', path: PROJECTS, params: ofOrg, body: StudioProjectCreate, response: StudioProject, status: 201, idempotency: 'supported', maxBodyBytes: L.requestBytes,
   }),
   'studio.projects.get': defineRoute({ ...studioRead, id: 'studio.projects.get', method: 'GET', path: PROJECT, params: ofProject, response: StudioProject }),
-  'studio.projects.update': defineRoute({ ...studioWrite, id: 'studio.projects.update', method: 'PATCH', path: PROJECT, params: ofProject, body: StudioProjectUpdate, response: StudioProject }),
-  'studio.projects.delete': defineRoute({ ...studioWrite, id: 'studio.projects.delete', method: 'DELETE', path: PROJECT, params: ofProject, response: z.undefined(), status: 204 }),
-  'studio.projects.bringBack': defineRoute({ ...studioWrite, id: 'studio.projects.bringBack', method: 'POST', path: `${PROJECT}/bring-back`, params: ofProject, response: StudioProject }),
+  'studio.projects.update': defineRoute({ ...studioWrite, id: 'studio.projects.update', method: 'PATCH', repeatable: true, path: PROJECT, params: ofProject, body: StudioProjectUpdate, response: StudioProject }),
+  'studio.projects.delete': defineRoute({ ...studioWrite, id: 'studio.projects.delete', method: 'DELETE', repeatable: true, path: PROJECT, params: ofProject, response: z.undefined(), status: 204 }),
+  'studio.projects.bringBack': defineRoute({ ...studioWrite, id: 'studio.projects.bringBack', method: 'POST', repeatable: true, path: `${PROJECT}/bring-back`, params: ofProject, response: StudioProject }),
   'studio.versions.list': defineRoute({ ...studioRead, id: 'studio.versions.list', method: 'GET', path: `${PROJECT}/versions`, params: ofProject, query: StudioVersionsQuery, response: StudioVersionList }),
   'studio.versions.sittings': defineRoute({ ...studioRead, id: 'studio.versions.sittings', method: 'GET', path: `${PROJECT}/sittings`, params: ofProject, query: StudioSittingsQuery, response: StudioSittingList }),
   'studio.versions.save': defineRoute({

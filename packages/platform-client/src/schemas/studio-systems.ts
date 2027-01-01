@@ -109,5 +109,5 @@ export const STUDIO_SYSTEMS_ROUTES = {
   'studio.systems.places': defineRoute({ ...studioRead, id: 'studio.systems.places', method: 'GET', path: SYSTEMS, params: ofProject, response: StudioSystemsPlaces }),
   'studio.systems.ask': defineRoute({ ...studioWrite, id: 'studio.systems.ask', method: 'POST', path: WORK, params: ofProject, body: StudioSystemsAsk, response: StudioSystemsWork, status: 201, idempotency: 'supported' }),
   'studio.systems.work': defineRoute({ ...studioRead, id: 'studio.systems.work', method: 'GET', path: `${WORK}/:workId`, params: ofWork, response: StudioSystemsWork }),
-  'studio.systems.stop': defineRoute({ ...studioWrite, id: 'studio.systems.stop', method: 'POST', path: `${WORK}/:workId/stop`, params: ofWork, response: StudioSystemsWork }),
+  'studio.systems.stop': defineRoute({ ...studioWrite, id: 'studio.systems.stop', method: 'POST', repeatable: true, path: `${WORK}/:workId/stop`, params: ofWork, response: StudioSystemsWork }),
 } as const

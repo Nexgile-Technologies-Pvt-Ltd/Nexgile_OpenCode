@@ -138,5 +138,5 @@ const params = z.strictObject({ orgId: Id, place: z.union([Id, z.literal(STUDIO_
 
 export const STUDIO_UNIT_RULE_ROUTES = {
   'studio.units.rules': defineRoute({ ...studioPeople('members'), id: 'studio.units.rules', method: 'GET', path: PATH, params, response: StudioUnitRules }),
-  'studio.units.setRules': defineRoute({ ...studioPeople('members'), id: 'studio.units.setRules', method: 'PUT', path: PATH, params, body: StudioUnitRulesWrite, response: StudioUnitRules }),
+  'studio.units.setRules': defineRoute({ ...studioPeople('members'), id: 'studio.units.setRules', method: 'PUT', repeatable: true, path: PATH, params, body: StudioUnitRulesWrite, response: StudioUnitRules }),
 } as const

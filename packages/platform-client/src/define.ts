@@ -84,6 +84,11 @@ export interface RouteDef<P = unknown, Q = unknown, B = unknown, R = unknown> {
   scope: RouteScope
   /** `Idempotency-Key` support: required on every `POST` answering 201 or 202. */
   idempotency?: RouteIdempotency
+  /**
+   * The same request at once again, from the same person, changes nothing more and gets the same answer (a `DELETE`: 204, or 404 `not_found`). When no
+   * answer comes, the client then asks again by itself, as it does for a `GET`. A route that needs a key for that has `idempotency: 'supported'`.
+   */
+  repeatable?: true
   /** API token scopes (PLT-14) of a `session_or_token` route, or OAuth scopes (HND-06) of an `oauth` route or a `session_or_token` one. */
   scopes?: readonly string[]
   /** Why no API token reaches a `session` route of Studio: one of `STUDIO_PEOPLE_ONLY` (schemas/studio-rights.ts, OPN-1). */

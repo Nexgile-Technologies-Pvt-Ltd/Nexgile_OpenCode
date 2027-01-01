@@ -227,7 +227,7 @@ const ofOrg = z.strictObject({ orgId: Id })
 const ofExample = z.strictObject({ orgId: Id, exampleId: Id })
 
 export const STUDIO_RULE_TRY_ROUTES = {
-  'studio.contentRules.try': defineRoute({ id: 'studio.contentRules.try', method: 'POST', path: `${RULES}/try`, params: ofOrg, body: StudioRuleTry, response: StudioRuleTried, maxBodyBytes: L.requestBytes, answerSeconds: 60, ...studioRead }),
+  'studio.contentRules.try': defineRoute({ id: 'studio.contentRules.try', method: 'POST', repeatable: true, path: `${RULES}/try`, params: ofOrg, body: StudioRuleTry, response: StudioRuleTried, maxBodyBytes: L.requestBytes, answerSeconds: 60, ...studioRead }),
   'studio.contentRules.tryFile': defineRoute({
     id: 'studio.contentRules.tryFile', method: 'POST', path: `${RULES}/try/file`, params: ofOrg, query: z.strictObject({ name: z.string().min(1).max(300), /** Says in `starts` where each page begins. */ pages: z.literal('true').optional() }),
     response: z.strictObject({ name: z.string(), text: Text, starts: z.array(Count).optional() }),
@@ -245,18 +245,18 @@ export const STUDIO_RULE_TRY_ROUTES = {
   }),
   'studio.contentRules.examples': defineRoute({ id: 'studio.contentRules.examples', method: 'GET', path: `${RULES}/examples`, params: ofOrg, response: StudioRuleExamples, ...studioRead }),
   'studio.contentRules.addExample': defineRoute({
-    id: 'studio.contentRules.addExample', method: 'POST', path: `${RULES}/examples`, params: ofOrg, body: StudioRuleExampleText, response: StudioRuleExample, status: 201,
+    id: 'studio.contentRules.addExample', method: 'POST', repeatable: true, path: `${RULES}/examples`, params: ofOrg, body: StudioRuleExampleText, response: StudioRuleExample, status: 201,
     idempotency: { refuse: 'the same text for the same place is there once: the second request answers with the first example' }, ...studioPeople('settings'),
   }),
   'studio.contentRules.changeExample': defineRoute({
-    id: 'studio.contentRules.changeExample', method: 'PUT', path: `${RULES}/examples/:exampleId`, params: ofExample, body: z.strictObject({ revision: Revision, example: StudioRuleExampleText }), response: StudioRuleExample, ...studioPeople('settings'),
+    id: 'studio.contentRules.changeExample', method: 'PUT', repeatable: true, path: `${RULES}/examples/:exampleId`, params: ofExample, body: z.strictObject({ revision: Revision, example: StudioRuleExampleText }), response: StudioRuleExample, ...studioPeople('settings'),
   }),
-  'studio.contentRules.deleteExample': defineRoute({ id: 'studio.contentRules.deleteExample', method: 'DELETE', path: `${RULES}/examples/:exampleId`, params: ofExample, response: z.strictObject({}), ...studioPeople('settings') }),
+  'studio.contentRules.deleteExample': defineRoute({ id: 'studio.contentRules.deleteExample', method: 'DELETE', repeatable: true, path: `${RULES}/examples/:exampleId`, params: ofExample, response: z.strictObject({}), ...studioPeople('settings') }),
   'studio.contentRules.runExamples': defineRoute({
-    id: 'studio.contentRules.runExamples', method: 'POST', path: `${RULES}/examples/run`, params: ofOrg, body: z.strictObject({ rules: Which, after: Id.nullable() }), response: StudioRuleExampleRuns, answerSeconds: 60, ...studioRead,
+    id: 'studio.contentRules.runExamples', method: 'POST', repeatable: true, path: `${RULES}/examples/run`, params: ofOrg, body: z.strictObject({ rules: Which, after: Id.nullable() }), response: StudioRuleExampleRuns, answerSeconds: 60, ...studioRead,
   }),
   'studio.contentRules.begin': defineRoute({
-    id: 'studio.contentRules.begin', method: 'POST', path: `${RULES}/beginnings/:beginning`, params: z.strictObject({ orgId: Id, beginning: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/) }), body: StudioContentRulesSeen, response: StudioContentRulesPage,
+    id: 'studio.contentRules.begin', method: 'POST', repeatable: true, path: `${RULES}/beginnings/:beginning`, params: z.strictObject({ orgId: Id, beginning: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/) }), body: StudioContentRulesSeen, response: StudioContentRulesPage,
     ...studioPeople('settings'),
   }),
 } as const

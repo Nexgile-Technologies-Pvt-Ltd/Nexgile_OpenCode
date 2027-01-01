@@ -120,5 +120,5 @@ const PATH = '/api/v1/orgs/:orgId/studio/builders'
 export const STUDIO_BUILDERS_ROUTES = {
   'studio.builders.get': defineRoute({ ...studioRead, id: 'studio.builders.get', method: 'GET', path: PATH, params: ofOrg, query: StudioBuildersQuery, response: StudioBuildersReport }),
   'studio.builders.file': defineRoute({ ...studioRead, id: 'studio.builders.file', method: 'GET', path: `${PATH}/file`, params: ofOrg, query: StudioBuildersFileQuery, response: { kind: 'stream', contentTypes: ['text/csv', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'] } }),
-  'studio.builders.setPeople': defineRoute({ ...studioPeople('settings'), id: 'studio.builders.setPeople', method: 'PUT', path: `${PATH}/people`, params: ofOrg, body: StudioShowsPeople, response: StudioShowsPeople }),
+  'studio.builders.setPeople': defineRoute({ ...studioPeople('settings'), id: 'studio.builders.setPeople', method: 'PUT', repeatable: true, path: `${PATH}/people`, params: ofOrg, body: StudioShowsPeople, response: StudioShowsPeople }),
 } as const

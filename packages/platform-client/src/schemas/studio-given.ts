@@ -291,7 +291,7 @@ export const STUDIO_GIVEN_ROUTES = {
   'studio.given.package': defineRoute({ ...studioRead, id: 'studio.given.package', method: 'GET', path: `${GIVEN}/:givenId/versions/:number/package`, params: ofGiven.extend({ number: AskedNumber }), response: z.strictObject({ number: Number_, files: Files }) }),
   'studio.given.report': defineRoute({ ...studioPeople('store'), id: 'studio.given.report', method: 'POST', path: `${GIVEN}/:givenId/reports`, params: ofGiven, body: StudioGivenReport, response: StudioGivenReported, status: 201, idempotency: 'supported' }),
   'studio.giving.get': defineRoute({ ...studioRead, id: 'studio.giving.get', method: 'GET', path: GIVING, params: ofOrg, response: StudioGiving }),
-  'studio.giving.allow': defineRoute({ ...studioPeople('store'), id: 'studio.giving.allow', method: 'PUT', path: GIVING, params: ofOrg, body: z.strictObject({ allowed: z.boolean() }), response: StudioGiving }),
+  'studio.giving.allow': defineRoute({ ...studioPeople('store'), id: 'studio.giving.allow', method: 'PUT', repeatable: true, path: GIVING, params: ofOrg, body: z.strictObject({ allowed: z.boolean() }), response: StudioGiving }),
   'studio.giving.send': defineRoute({ ...studioPeople('store'), id: 'studio.giving.send', ...STUDIO_PACKAGE_WORK, method: 'POST', path: GIVING, params: ofOrg, body: StudioGivingSend, response: StudioGivingProject, status: 201, idempotency: 'supported' }),
   'studio.giving.takeBack': defineRoute({ ...studioPeople('store'), id: 'studio.giving.takeBack', method: 'POST', path: `${GIVING}/:givenId/take-back`, params: ofGiven, body: StudioGivingTakeBack, response: StudioGiving, idempotency: 'supported' }),
 } as const

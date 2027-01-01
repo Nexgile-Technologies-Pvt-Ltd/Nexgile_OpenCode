@@ -63,13 +63,14 @@ export function MarkAnswer({ client, orgId, judge, scale, answer, mayEdit, nextO
   useEffect(() => { if (isThere && (document.activeElement === start.current || isFocusLost())) first.current?.focus() }, [isThere])
   const counts = { kind: kindOfScale(scale) }
   const send = (next: number) => run('mark', async () => {
-    await client.call('studio.judges.mark', { params: { orgId, judgeId: judge.id, answerId: answer.id }, body: { mark: next, was: shown.mark, version: judge.version } })
+    // also when no answer comes: the list behind the dialog is read again
     setIsChanged(true)
+    await client.call('studio.judges.mark', { params: { orgId, judgeId: judge.id, answerId: answer.id }, body: { mark: next, was: shown.mark, version: judge.version } })
     if (nextOf.length > 0) onNext(nextOf[0]!)
     else onMarked()
   })
   const remove = () => run('delete', async () => {
-    await untilGone(client.call('studio.judges.deleteAnswer', { params: { orgId, judgeId: judge.id, answerId: answer.id } }))
+    await untilGone(client.call('studio.judges.deleteAnswer', { params: { orgId, judgeId: judge.id, answerId: answer.id } }), () => read(AbortSignal.timeout(10_000)))
     onClose(true)
   })
   const isWaiting = nextOf.length > 0

@@ -226,9 +226,9 @@ export const STUDIO_IMPROVE_ROUTES = {
   'studio.improve.look': defineRoute({ ...studioWrite, id: 'studio.improve.look', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${IMPROVE}/looks`, params: ofProject, body: StudioWrongLookNew, response: StudioWrongLook, status: 201, idempotency: 'supported' }),
   'studio.improve.start': defineRoute({ ...studioWrite, id: 'studio.improve.start', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${IMPROVE}/changes`, params: ofProject, body: StudioImproveChangeNew, response: StudioImproveChange, status: 201, idempotency: 'supported' }),
   'studio.improve.get': defineRoute({ ...studioRead, id: 'studio.improve.get', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${IMPROVE}/changes/:changeId`, params: ofChange, response: StudioImproveChangeLook }),
-  'studio.improve.stop': defineRoute({ ...studioWrite, id: 'studio.improve.stop', method: 'POST', path: `${IMPROVE}/orders/:orderId/stop`, params: ofProject.extend({ orderId: Id }), response: z.undefined(), status: 204 }),
+  'studio.improve.stop': defineRoute({ ...studioWrite, id: 'studio.improve.stop', method: 'POST', repeatable: true, path: `${IMPROVE}/orders/:orderId/stop`, params: ofProject.extend({ orderId: Id }), response: z.undefined(), status: 204 }),
   'studio.improve.take': defineRoute({
-    ...studioPeople('assistant'), id: 'studio.improve.take', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${IMPROVE}/changes/:changeId/take`, params: ofChange,
+    ...studioPeople('assistant'), id: 'studio.improve.take', ...STUDIO_PACKAGE_WORK, method: 'POST', repeatable: true, path: `${IMPROVE}/changes/:changeId/take`, params: ofChange,
     /** The newest version that the person sees. When there is a newer one, the answer is 409 `changed`. */
     body: z.strictObject({
       newestVersion: Version,
@@ -237,8 +237,8 @@ export const STUDIO_IMPROVE_ROUTES = {
     }), response: StudioImproveDecision,
   }),
   'studio.improve.refuse': defineRoute({
-    ...studioPeople('assistant'), id: 'studio.improve.refuse', method: 'POST', path: `${IMPROVE}/changes/:changeId/refuse`, params: ofChange,
+    ...studioPeople('assistant'), id: 'studio.improve.refuse', method: 'POST', repeatable: true, path: `${IMPROVE}/changes/:changeId/refuse`, params: ofChange,
     body: z.strictObject({ why: z.string().trim().min(1).max(L.why).refine(noBidiControls, BIDI_CONTROLS_MESSAGE) }), response: StudioImproveDecision,
   }),
-  'studio.improve.allow': defineRoute({ ...studioPeople('assistant'), id: 'studio.improve.allow', method: 'DELETE', path: `${IMPROVE}/decisions/:decisionId`, params: ofProject.extend({ decisionId: Id }), response: z.undefined(), status: 204 }),
+  'studio.improve.allow': defineRoute({ ...studioPeople('assistant'), id: 'studio.improve.allow', method: 'DELETE', repeatable: true, path: `${IMPROVE}/decisions/:decisionId`, params: ofProject.extend({ decisionId: Id }), response: z.undefined(), status: 204 }),
 } as const
