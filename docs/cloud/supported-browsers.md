@@ -71,6 +71,14 @@ platform names (`packages/ui/src/lib/server-clock.ts`). So is what a page works 
 token. A computer that is some minutes, or a day, off shows the same as every other one. Dates and times are shown in the
 time zone that the computer is set to. The Console of the Runtime does the same with the clock of the Runtime.
 
+## A page that is left open
+
+A page reads what others have changed again by itself, as often as people at work need it: an open project of Studio
+every three seconds. Once nobody has moved the mouse, touched the screen or pressed a key for ten minutes, it does so
+every 30 seconds at most, and at once with the first sign of somebody (`packages/ui/src/lib/last-use.ts`,
+`usePeriodicRefresh`). A tab behind another one reads nothing until somebody looks at it. The Console of the Runtime does
+the same.
+
 ## Printing
 
 Ctrl+P (⌘P), or "Save as PDF" in the browser's print window, puts a page of Specs or of the settings on paper as a whole:

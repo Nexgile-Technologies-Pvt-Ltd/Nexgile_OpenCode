@@ -75,7 +75,7 @@ export interface ClientOptions {
   fetch?: (url: string, init: RequestInit) => Promise<Response>
   /** For whom the page is drawn. When somebody else has signed in in another window of the browser, the Runtime says that this session is over, and does nothing in the wrong name. */
   person?(): string | null
-  /** So many seconds ago somebody did something on the page (`state/last-use.ts`). */
+  /** So many seconds ago somebody did something on the page (`@nexgile/ui/last-use`). */
   idleSeconds?(): number
   /** Longer than that nobody waits. */
   timeoutMs?: number

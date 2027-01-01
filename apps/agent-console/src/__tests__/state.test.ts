@@ -434,6 +434,21 @@ describe('what the Runtime answered last', () => {
     await third
     expect(answers.isComing(key)).toBe(false)
   })
+  test('of several parts that show the same answer again and again one asks, also after its answer is there, but not for what was so before a change', async () => {
+    let now = 0
+    const answers = new Answers((async () => 'page') as unknown as Client, Date.now, false, undefined, () => now)
+    const key = Answers.key('runs.list', undefined)
+    expect(answers.wasAsked(key, 30_000)).toBe(false)
+    await answers.ask('runs.list', undefined)
+    now = 29_999
+    expect([answers.wasAsked(key, 30_000), answers.wasAsked(key, 1_500), answers.wasAsked(Answers.key('inbox.list', undefined), 30_000)]).toEqual([true, false, false])
+    now = 30_000
+    expect(answers.wasAsked(key, 30_000)).toBe(false)
+    await answers.ask('runs.list', undefined)
+    now = 30_001
+    answers.changed()
+    expect(answers.wasAsked(key, 30_000)).toBe(false)
+  })
   test('a part that waits longer than others takes the answer that is on its way when that one waits as long', async () => {
     const { answers, open, key } = asked()
     const short = answers.ask('me.get', undefined)

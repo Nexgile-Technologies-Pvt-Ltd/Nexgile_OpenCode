@@ -12,6 +12,7 @@ import { ArrowLeft, Lock } from 'lucide-react'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { memberAllows, type StudioProgress } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
+import { lookEvery } from '../../last-use'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { FeatureDisabledPage } from '../../shell/FlagGate'
@@ -223,12 +224,9 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
   useEffect(() => void load().catch(() => undefined), [load])
   const [asked, setAsked] = useState<DialogAction | null>(null)
   const once = useOnce()
-  useEffect(() => {
-    const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') void store.look(isLive === true)
-    }, isLive ? LOOK_MS : RIGHTS_MS)
-    return () => clearInterval(timer)
-  }, [store, isLive])
+  useEffect(() => lookEvery(isLive ? LOOK_MS : RIGHTS_MS, () => {
+    if (document.visibilityState === 'visible') void store.look(isLive === true)
+  }), [store, isLive])
 
   const problem = error === null ? null : studioProblem(error)
   const switchedOff = problem?.switchedOff === true

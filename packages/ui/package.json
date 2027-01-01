@@ -78,6 +78,7 @@
     "./stray-files": "./src/lib/stray-files.ts",
     "./number-wheel": "./src/lib/number-wheel.ts",
     "./second-click": "./src/lib/second-click.ts",
+    "./last-use": "./src/lib/last-use.ts",
     "./server-clock": "./src/lib/server-clock.ts",
     "./older-browsers": "./src/lib/older-browsers.ts",
     "./paste-instead": "./src/lib/paste-instead.ts",

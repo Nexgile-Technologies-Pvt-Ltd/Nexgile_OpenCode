@@ -65,8 +65,8 @@ test('somebody sets the clock right while a page waits to hear whether something
 })
 
 test('no page asks the computer what time it is', async () => {
-  // how far the person is from UTC; how long a page for visitors waits and keeps something; and how long nobody has touched the page: all of it begins and ends on the same computer
-  const own = ['ui/time.ts', 'window/page.ts', 'window/visitor.ts', 'state/last-use.ts', 'state/console.tsx']
+  // how far the person is from UTC, and how long a page for visitors waits and keeps something: all of it begins and ends on the same computer
+  const own = ['ui/time.ts', 'window/page.ts', 'window/visitor.ts', 'state/console.tsx']
   const src = join(import.meta.dir, '..')
   const found: string[] = []
   for await (const name of new Bun.Glob('**/*.{ts,tsx}').scan(src)) {

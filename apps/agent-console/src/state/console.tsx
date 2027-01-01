@@ -1,4 +1,5 @@
 /** What every page of the Console works with: the Runtime, the address, the language. Made once in `main.tsx`, and by tests for themselves. */
+import { LEFT_EVERY_MS, watchUse, type LastUse } from '@nexgile/ui/last-use'
 import { Leaving, type LeavingWindow } from '@nexgile/ui/leaving'
 import { serverNow, serverTime } from '@nexgile/ui/server-clock'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
@@ -11,7 +12,6 @@ import { Connection, type ConnectionOptions, type ConnectionState } from './conn
 import { LeftBehind } from './left-behind.ts'
 import { createMemory, languageCookie, type Memory } from './storage.ts'
 import { Voice } from './voice.ts'
-import { watchUse } from './last-use.ts'
 
 export interface Console {
   client: Client
@@ -26,6 +26,7 @@ export interface Console {
   left: LeftBehind
   memory: Memory
   voice: Voice
+  lastUse: LastUse
 }
 
 export interface ConsoleOptions {
@@ -44,7 +45,8 @@ export function createConsole({ base, build, memory = createMemory(), ...options
   const isStranger = address.get().kind === 'outside'
   /** The first one that the Runtime named: this page is theirs until it is loaded anew. */
   let person: string | null = null
-  const asks: Omit<ClientOptions, 'timeoutMs'> = { base, fetch: options.fetch, person: () => person, idleSeconds: watchUse(), onAnswer: (answer) => connection.heard(isStranger ? { ...answer, signedOut: false } : answer) }
+  const lastUse = watchUse()
+  const asks: Omit<ClientOptions, 'timeoutMs'> = { base, fetch: options.fetch, person: () => person, idleSeconds: lastUse.idleSeconds, onAnswer: (answer) => connection.heard(isStranger ? { ...answer, signedOut: false } : answer) }
   const send = createClient(asks)
   const ask: Client = async (id, ...rest) => {
     const answer = await send(id, ...rest)
@@ -69,7 +71,7 @@ export function createConsole({ base, build, memory = createMemory(), ...options
   const connection = new Connection({ build, probe: () => client('me.get'), isLeaving: () => leaving.isNow, ...options.connection })
   const voice = new Voice()
   const answers = new Answers(client, options.connection?.now, isStranger, () => voice.hold())
-  return { client, openStream: createOpenStream(asks), fetchFile: createFetchFile(asks), connection, leaving, answers, address, left, memory, voice }
+  return { client, openStream: createOpenStream(asks), fetchFile: createFetchFile(asks), connection, leaving, answers, address, left, memory, voice, lastUse }
 }
 
 /** The one that somebody has chosen in this browser, else that of the browser. */
@@ -191,6 +193,8 @@ const FRESH_MS = 2000
 /** Several parts of a page that show the same answer hear the same news one after the other: the first of them asks for all. */
 const SAME_MOMENT_MS = 50
 export const EVERY_MS = 30_000
+/** A timer that comes a little early still asks. */
+const NEARLY = 0.9
 
 export interface Shown<T> extends Known<T> {
   /** Asks now, for example after a change. It never rejects: how it went is in `error` and in the state of the connection. */
@@ -201,9 +205,12 @@ export interface Shown<T> extends Known<T> {
  * What a route answers, asked again every 30 seconds while somebody looks at the page, and at once when the Runtime answers again. While it
  * does not answer, `data` stays with its age in `at`. For what changes something, call `useConsole().client`. `every`: how often instead, also by what
  * the last answer says. `waits`: something else has to be known first, and until then nobody asks.
+ *
+ * However many parts of a page show the same answer, one of them asks. A page that nobody has touched for ten minutes asks every 30 seconds at most, and
+ * at once when somebody is there again: screens are left open for days, and hundreds of them would ask as much as people at work.
  */
 export function useAnswer<Id extends RouteId>(id: Id, input?: CallInput<Id>, options: { every?: number | ((last: Answer<Id> | undefined) => number); timeoutMs?: number; waits?: boolean } = {}): Shown<Answer<Id>> {
-  const { answers, connection } = useConsole()
+  const { answers, connection, lastUse } = useConsole()
   const { timeoutMs, waits = false } = options
   const key = Answers.key(id, input)
   const ask = useCallback(() => answers.ask(id, input, timeoutMs), [answers, key, timeoutMs]) // `key` has the route and the input in it
@@ -223,7 +230,8 @@ export function useAnswer<Id extends RouteId>(id: Id, input?: CallInput<Id>, opt
     const timer = setInterval(() => {
       const { awaySince, signedOut } = connection.get()
       // an answer that takes longer than the time between two questions would never count, because the next question is there already
-      if (document.visibilityState === 'visible' && awaySince === null && !signedOut && !answers.isAsked(key)) void ask()
+      if (document.visibilityState !== 'visible' || awaySince !== null || signedOut || answers.isAsked(key)) return
+      if (!answers.wasAsked(key, NEARLY * (lastUse.isLeft() ? Math.max(every, LEFT_EVERY_MS) : every))) void ask()
     }, every)
     const seen = () => {
       const last = answers.get(key).at
@@ -231,12 +239,14 @@ export function useAnswer<Id extends RouteId>(id: Id, input?: CallInput<Id>, opt
     }
     document.addEventListener('visibilitychange', seen)
     const off = connection.onBack(askForAll)
+    const offReturn = lastUse.onReturn(seen)
     return () => {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', seen)
       off()
+      offReturn()
     }
-  }, [answers, connection, key, ask, every, waits])
+  }, [answers, connection, lastUse, key, ask, every, waits])
   return { ...known, refresh: ask }
 }
 
