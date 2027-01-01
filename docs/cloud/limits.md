@@ -2871,6 +2871,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studioLink.progress` (POST /api/v1/studio-link/orders/:orderId/progress) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.proofs` (POST /api/v1/studio-link/proofs) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.release` (GET /api/v1/studio-link/releases/:digest) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
+| `studioLink.sourceTables` (POST /api/v1/studio-link/source-tables) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
+| `studioLink.sources` (POST /api/v1/studio-link/sources) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.tests` (POST /api/v1/studio-link/tests) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.use` (POST /api/v1/studio-link/use) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `talk.beat` (POST /api/v1/orgs/:orgId/talk/calls/:talkId/beat) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVR-4 |
@@ -3342,6 +3344,8 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `studioLink.pair` | request | 4 KiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `studioLink.progress` | request | 9 MiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `studioLink.proofs` | request | 2 MiB | — | 413 `payload_too_large` | STU-12 |
+| A request body of `studioLink.sourceTables` | request | 8 MiB | — | 413 `payload_too_large` | STU-12 |
+| A request body of `studioLink.sources` | request | 2 MiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `studioLink.tests` | request | 4 KiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `studioLink.use` | request | 16 MiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `talk.beat` | request | 1 KiB | — | 413 `payload_too_large` | EVR-4 |

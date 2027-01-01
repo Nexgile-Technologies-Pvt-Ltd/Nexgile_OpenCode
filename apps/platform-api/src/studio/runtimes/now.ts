@@ -4,6 +4,7 @@
  */
 import { STUDIO_LINK_DAY_NUMBERS, type StudioLinkNow, type StudioLinkNumber } from '@nexgile/agent-spec/studio-link'
 import type { OrgTx } from '@nexgile/db'
+import { forgetSources } from '../../company-map/sources/from-runtime.ts'
 import { textList } from '../lists.ts'
 import { knownFacts } from './proof-days.ts'
 import { forgetUse } from './use-days.ts'
@@ -37,6 +38,7 @@ export async function storeNow(tx: OrgTx, runtimeId: string, { keepsBack, areas,
   if (keepsBack.includes('agents')) await tx.named('studio.runtimes.forget_agents')`delete from studio_runtime_agents where org_id = ${tx.orgId} and runtime_id = ${runtimeId}`
 
   await forgetUse(tx, runtimeId, { areas, keepsBack })
+  await forgetSources(tx, tx.orgId, runtimeId, areas.flatMap(({ id, sources }) => (sources ? [id] : [])))
 
   // the last one of an id that was sent twice holds, as one statement cannot write a line twice
   const tellsProofs = !keepsBack.includes('proofs')

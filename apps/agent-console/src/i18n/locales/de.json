@@ -18644,6 +18644,7 @@
   "setting.runQuestions": "Fragen zu Läufen: das Modell und das Geld für einen Tag",
   "setting.schedules": "Zeitplan „{{key}}“",
   "setting.secrets": "Geheimnis „{{key}}“",
+  "setting.tellsSources": "Studio darf die Datenbanken dieses Bereichs kennen",
   "setting.tellsUse": "Was Studio über die Nutzung erfährt",
   "setting.tellsWhoChanged": "Studio darf wissen, wer eine Einstellung geändert hat",
   "setting.testsFromCases": "Tests aus echten Fällen gehen an Studio",

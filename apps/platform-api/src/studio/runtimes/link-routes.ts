@@ -6,7 +6,7 @@
  *
  * How often one may call is counted for its address before the signature is looked at, and for the Runtime after it.
  */
-import { OrderProgress, StudioLinkAgents, StudioLinkAnswer, StudioLinkAsk, StudioLinkCase, StudioLinkCaseSet, StudioLinkNow, StudioLinkNumbers, StudioLinkPair, StudioLinkUse, StudioLinkProofDays, StudioLinkTestsWanted } from '@nexgile/agent-spec/studio-link'
+import { OrderProgress, StudioLinkAgents, StudioLinkAnswer, StudioLinkAsk, StudioLinkCase, StudioLinkCaseSet, StudioLinkNow, StudioLinkNumbers, StudioLinkPair, StudioLinkSources, StudioLinkSourceTables, StudioLinkUse, StudioLinkProofDays, StudioLinkTestsWanted } from '@nexgile/agent-spec/studio-link'
 import type { STUDIO_LINK_ROUTES } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import type { Handlers } from '../../http/bind-routes.ts'
@@ -97,6 +97,20 @@ export function studioLinkHandlers(deps: AppDeps): Handlers<typeof STUDIO_LINK_R
       async handle(ctx, { bodyStream }) {
         const me = await signedIn(ctx, 'POST', '/use')
         return { ...(await link.use(me, await bodyOf(me, bodyStream, StudioLinkUse))) }
+      },
+    },
+    'studioLink.sources': {
+      ...signed,
+      async handle(ctx, { bodyStream }) {
+        const me = await signedIn(ctx, 'POST', '/sources')
+        return { ...(await link.sources(me, await bodyOf(me, bodyStream, StudioLinkSources))) }
+      },
+    },
+    'studioLink.sourceTables': {
+      ...signed,
+      async handle(ctx, { bodyStream }) {
+        const me = await signedIn(ctx, 'POST', '/source-tables')
+        return { ...(await link.sourceTables(me, await bodyOf(me, bodyStream, StudioLinkSourceTables))) }
       },
     },
     'studioLink.cases': {

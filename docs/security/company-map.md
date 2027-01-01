@@ -355,7 +355,7 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 - **Who and how:** A8 reports connections that it does not have, names with orders in them, the same system as the ERP of Cowork, ten thousand of them; it wants entries of the map, and the keys of another source.
 - **What holds it back:** a Runtime says what it has and asks for nothing: it gets entries only in a signed release. What it reports is a proposal until a person says yes, is a text and not an order, and has limits. Its answers never go into an answer of Cowork without the person knowing which way was taken.
 - **Built by:** CMP-3 (#2435), ACR-4 (#2459), CMP-5 (#2437), CMP-8 (#2440)
-- **Test:** waits for #2435
+- **Test:** [from-runtime](../../apps/platform-api/src/company-map/sources/__tests__/from-runtime.integration.ts) "says that it has the ERP of Cowork: a proposal, and nothing of the source changes until a person says yes", [from-runtime](../../apps/platform-api/src/company-map/sources/__tests__/from-runtime.integration.ts) "says that it has one that Cowork gets later: this one is a source at once all the same, and the Runtime waits for a word", [from-runtime](../../apps/platform-api/src/company-map/sources/__tests__/from-runtime.integration.ts) "tells of ten thousand databases: refused as a whole, and what it told before stays", [from-runtime](../../apps/platform-api/src/company-map/sources/__tests__/from-runtime.integration.ts) "their names, keys and references stand in the source as they came, and orders in them are text"; the rest waits for #2459
 - **Left:** who owns the Runtime of a customer has what this Runtime may ask.
 
 #### D3. An entry leaves the circle of those who may see it

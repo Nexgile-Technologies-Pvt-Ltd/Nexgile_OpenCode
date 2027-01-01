@@ -129,9 +129,12 @@ export async function findSources(env: SourcesEnv, tx: OrgTx): Promise<Found[]> 
   return found.toSorted((a, b) => kind(a) - kind(b) || a.name.localeCompare(b.name, 'en') || JSON.stringify(a.side).localeCompare(JSON.stringify(b.side)))
 }
 
-/** Databases of Cowork that are in no source and fit nothing that is known: each is a source of its own, and nobody has to say so. */
+/**
+ * Databases of Cowork that are in no source and fit none that is there: each is a source of its own, and nobody has to say so. What a Runtime tells holds none of
+ * them back as long as nobody took it in: it can tell anything, and then waits as the second way of the new source.
+ */
 export async function newOfCowork(env: SourcesEnv, tx: OrgTx): Promise<ConnectionRow[]> {
   const { around: all, listed, unlisted, apart } = await allSides(env, tx)
-  const others = new ByMarks([...listed, ...unlisted.runtime])
-  return unlisted.cowork.filter((one) => !bestFor(one, others, apart)).map(({ side }) => all.connections.get((side as { connectionId: string }).connectionId)!)
+  const inList = new ByMarks(listed)
+  return unlisted.cowork.filter((one) => !bestFor(one, inList, apart)).map(({ side }) => all.connections.get((side as { connectionId: string }).connectionId)!)
 }

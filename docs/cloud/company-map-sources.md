@@ -8,7 +8,7 @@ It belongs to the company map (#2424) and stands behind its switch, `cloud.compa
 
 **What is in the list by itself.** Every database of Cowork is a source, from the minute that somebody connects it. Its name, its sentence and who may ask it come from there.
 
-**What waits for you.** A Runtime tells which connections its areas have, if the administrator of the area lets it. None of them is a source until you say so, because a Runtime in a house of its own can tell anything. You take one in, or you say that it is the same system as a source that is there.
+**What waits for you.** A Runtime tells which databases its areas have, if [the administrators of the area let it](../agents/connect-studio.md#the-databases-of-an-area). None of them is a source until you say so, because a Runtime in a house of its own can tell anything. You take one in, or you say that it is the same system as a source that is there.
 
 **"These may be one".** Two connections lead to the same system when the kind of system, the machine and the database have the same names. *Sure* means: the names are the same in full. *Maybe* means: one machine is called by its short name, or the address is one that each network gives out for itself, so that two houses can have it. Nothing is joined without you.
 
@@ -39,7 +39,9 @@ Two names of one machine are not noticed (a second name, or an address on one si
 
 A source is **ready** when all its ways are, **partly** ready when one is, and else not ready.
 
-A database that stops to answer is noticed by the first question that does not get through: it is checked at once, so the source says it within a minute, and says it again when one gets through. Without a question it is noticed by the check of the day. We do not call a warehouse every minute to see whether it is there, because it would wake up each time, and that costs the customer money.
+A database of Cowork that stops to answer is noticed by the first question that does not get through: it is checked at once, so the source says it within a minute, and says it again when one gets through. Without a question it is noticed by the check of the day. We do not call a warehouse every minute to see whether it is there, because it would wake up each time, and that costs the customer money.
+
+A Runtime asks its databases every 30 seconds whether they are there, and tells it with its next message, so a source says within a minute that one of them went away or came back. Here too no warehouse in the cloud is woken up.
 
 ## For who builds on it
 
@@ -62,9 +64,18 @@ Each connection has marks: HMAC-SHA-256 over the kind of system, the machine, it
 
 Left out of them: the user, because two accounts of one database are one system; and `localhost` and its like, because each machine calls itself so.
 
+### What a Runtime tells
+
+Two messages of the [signed line](../agents/connect-studio.md) (`packages/agent-spec/src/studio-link/sources.ts`, kept by `from-runtime.ts`):
+
+- `POST /api/v1/studio-link/sources` has all databases of all areas that tell, each time as a whole. What is not in it is gone here. The answer names those whose tables we want to know anew: never read, or read more than a day ago.
+- `POST /api/v1/studio-link/source-tables` has up to 200 tables of one of them. The pages with one digest belong together and take the place of the tables before when the last one is there. A page that came twice changes nothing, and after one that got lost the tables before stay until all have come.
+
+All of it is text from elsewhere. It has limits (500 databases, 10,000 tables of one and 50,000 of a Runtime), it makes no source, it changes none, and it keeps no database of Cowork out of the list. A Runtime that was paired anew begins with nothing. Where `cloud.company_map` is off nothing of it is kept.
+
 ### The rows
 
-Migration `0777_company_sources.sql`: `company_sources` with its people, keys and ways, what was said not to be the same, the secret of the marks, and what Runtimes told. A source that was joined keeps its row, so it can go back as it was. Everything goes with the organisation, and what a Runtime told goes with the Runtime.
+Migrations `0777_company_sources.sql` and `0782_company_source_paused.sql`: `company_sources` with its people, keys and ways, what was said not to be the same, the secret of the marks, and what Runtimes told. A source that was joined keeps its row, so it can go back as it was. Everything goes with the organisation, and what a Runtime told goes with the Runtime.
 
 The job `company_sources.due` takes in once a minute what was connected while the switch was off. It writes nothing for an organisation whose switch is off.
 

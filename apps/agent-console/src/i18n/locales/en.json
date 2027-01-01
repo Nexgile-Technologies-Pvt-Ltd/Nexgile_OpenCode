@@ -18644,6 +18644,7 @@
   "setting.runQuestions": "Questions about runs: the model and the money for a day",
   "setting.schedules": "Schedule “{{key}}”",
   "setting.secrets": "Secret “{{key}}”",
+  "setting.tellsSources": "Studio may know the databases of this area",
   "setting.tellsUse": "What Studio gets to know of the use",
   "setting.tellsWhoChanged": "Studio may know who changed a setting",
   "setting.testsFromCases": "Tests of real cases go to Studio",

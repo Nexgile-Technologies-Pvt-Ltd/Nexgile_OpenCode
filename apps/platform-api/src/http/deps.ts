@@ -496,6 +496,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
           ? (tx, runtimeId, wanted) => runTestsFor({ audit: auditSink, now, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value), triesPrograms: (org) => judgesPrograms(flags, { orgId: org }) }, tx, runtimeId, wanted)
           : null,
       takesCases: (orgId) => flags.isEnabled('studio.gaps.qua', { orgId }),
+      takesSources: (orgId) => flags.isEnabled('cloud.company_map', { orgId }),
       releases: RELEASES,
       rules: rulesOfUnits, limits: limitDesk(rulesOfUnits),
       ...(config.hosted && { hosted: hostedHeard(createJobQueue(db)) }),

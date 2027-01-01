@@ -8,7 +8,7 @@ import type { GroupsProgress, ImproveProgress } from '@nexgile/agent-spec/improv
 import { readDesignFile } from '@nexgile/agent-spec/mail-designs'
 import { packPackage } from '@nexgile/agent-spec/release'
 import type { RoundProgress } from '@nexgile/agent-spec/simulate'
-import { digestOfDesigns, STUDIO_LINK_LIMITS, StudioLinkUse, type StudioLinkUseDay, type StudioLinkMailDesign, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, StudioLinkCaseSet, type StudioLinkDay, type StudioLinkNow, type StudioLinkOrder, type StudioLinkProofDay, type StudioLinkProofDays, type StudioLinkTestsTaken, type StudioLinkTestsWanted, type StudioLinkReleases, type StudioLinkRules, type StudioLinkShare, takesOrder, TryProgress, type TrySaid } from '@nexgile/agent-spec/studio-link'
+import { digestOfDesigns, STUDIO_LINK_LIMITS, StudioLinkSources, StudioLinkSourceTables, type StudioLinkSourceTable, StudioLinkUse, type StudioLinkUseDay, type StudioLinkMailDesign, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, StudioLinkCaseSet, type StudioLinkDay, type StudioLinkNow, type StudioLinkOrder, type StudioLinkProofDay, type StudioLinkProofDays, type StudioLinkTestsTaken, type StudioLinkTestsWanted, type StudioLinkReleases, type StudioLinkRules, type StudioLinkShare, takesOrder, TryProgress, type TrySaid } from '@nexgile/agent-spec/studio-link'
 import type { Clock } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
 
@@ -68,6 +68,14 @@ export class MadeUpStudio {
   readonly useDays = new Map<string, StudioLinkUseDay>()
   /** False: it is older than that message. */
   knowsUse = true
+  /** The databases of each Runtime as it told them last (CMP-3), and the tables of each when all its pages were here. */
+  readonly sources = new Map<string, StudioLinkSources>()
+  readonly sourceTables = new Map<string, { digest: string; isCut: boolean; tables: StudioLinkSourceTable[] }>()
+  knowsSources = true
+  sourcesSecret = { id: 'first', key: Buffer.alloc(32, 7).toString('base64url') }
+  /** Whose tables it asks for with the next message. */
+  wantsTables: Array<{ area: string; connection: string }> = []
+  private readonly pagesOfSources = new Map<string, StudioLinkSourceTable[]>()
   /** A budget of a unit counts what the models cost in every Runtime. */
   countsCost = false
   /** False: it is older than the message about agents. */
@@ -274,6 +282,22 @@ export class MadeUpStudio {
       if (!said.success) return refuse(400, 'validation_failed')
       for (const day of said.data.days) this.useDays.set(`${day.day} ${day.area}`, day)
       return new Response(null, { status: 204 })
+    }
+    if (path === `${LINK}/sources` && this.knowsSources) {
+      const said = StudioLinkSources.parse(JSON.parse(body))
+      if (said.areas.length > 0 && said.secret !== this.sourcesSecret.id) return Response.json({ secret: this.sourcesSecret })
+      this.sources.set(id, said)
+      return Response.json(this.wantsTables.length > 0 ? { wants: this.wantsTables } : {})
+    }
+    if (path === `${LINK}/source-tables` && this.knowsSources) {
+      const { area, connection, digest, from, of, isCut, tables } = StudioLinkSourceTables.parse(JSON.parse(body))
+      const key = `${area} ${connection}`
+      if (this.sourceTables.get(key)?.digest === digest) return Response.json({ goOn: false })
+      const all = [...(from === 0 ? [] : (this.pagesOfSources.get(key) ?? [])), ...tables]
+      this.pagesOfSources.set(key, all)
+      if (from + tables.length < of) return Response.json({ goOn: true })
+      if (all.length === of) this.sourceTables.set(key, { digest, isCut, tables: all })
+      return Response.json({ goOn: false })
     }
     if (path === `${LINK}/cases` && this.saysToCases !== 'older') {
       this.cases.push(JSON.parse(body) as StudioLinkCase)
