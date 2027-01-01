@@ -6,7 +6,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { CHAT_DATA_LIMITS, DATA_NOTE_LIMITS } from '@nexgile/platform-client'
-import { askedInChat, withoutTaskSign } from '@nexgile/shared/databases/asks-numbers'
+import { askedInChat, couldAskOfThings, QUESTION_CHARS, withoutTaskSign } from '@nexgile/shared/databases/asks-numbers'
 import { memberAllows } from '../../../authz/policy.ts'
 import { isApiError } from '../../../http/errors.ts'
 import { hasEnded, readThreadRow } from '../../threads/store.ts'
@@ -47,7 +47,8 @@ export async function askedForNumber(tx: OrgTx, d: Desk, { account, who, convers
   const person = { userId: account.userId, standing: who }
   const of = { isBelowAnswer, canOnlyAsk: !memberAllows(who, 'cowork.threads.start') }
   let question = askedInChat(text, of)
-  if (question === null && text.length <= CHAT_DATA_LIMITS.nameChars) question = askedInChat(text, { ...of, names: await env.data.namesFor(tx, person) })
+  if (question === null && text.length <= QUESTION_CHARS) question = askedInChat(text, { ...of, names: await env.data.namesFor(tx, person, 'numbers') })
+  if (question === null && couldAskOfThings(text)) question = askedInChat(text, { ...of, things: await env.data.namesFor(tx, person, 'things') })
   if (question === null) return false
   if (!(await env.data.isReady(tx, person))) {
     // without a source for them it is a task like any other, as it was before there was a map. Who wrote "data:" meant no task

@@ -362,6 +362,27 @@ export function chatDataSuite<F extends ChatFake>(tag: string, make: (now: () =>
       expect(last(at).text).toContain(BOTH)
     })
 
+    test('a word of the company map in a question with a time makes it a question for a number, from the moment that the map has it', async () => {
+      const text = 'What did buyers bring us in 2026?'
+      const map = async (person: Person, method: string, rest: string, body?: unknown) => { const got = await X.app.call(person, method, `/api/v1/orgs/${X.A}/company-map${rest}`, body); expect([got.status, got.text.slice(0, 300)]).toEqual([method === 'POST' && rest === '/entries' ? 201 : 200, expect.any(String)]); return got.body }
+      const { room } = await asRoom('dana')
+      counts()
+      const isAsked = async (words: string): Promise<boolean> => {
+        const [at, before] = [thread(room), X.model.asked.length]
+        await says(who.dana, at, words)
+        return X.model.asked.length > before && last(at).text.includes(BOTH)
+      }
+      expect(await isAsked(text)).toBe(false)
+      const word = { id: 'buyer', title: 'Buyer', description: 'Who buys from us.', source: { kind: 'person', ref: 'Adam' }, owner: 'role:sales', valid: { from: '2026-01-01', until: null } }
+      await map(X.P.editor, 'POST', '/entries', { kind: 'word', content: word })
+      expect(await isAsked(text)).toBe(false)
+      const { digest: seen, revision } = await map(X.P.admin, 'GET', '/entries/word/buyer')
+      await map(X.P.admin, 'POST', '/entries/word/buyer', { decision: 'approve', seen, revision })
+      expect([await isAsked(text), await isAsked('What happens when a buyer signs in twice?'), await isAsked('Repair the list of buyers of 2026')]).toEqual([true, false, false])
+      await map(X.P.admin, 'POST', '/entries/word/buyer', { decision: 'take_out', revision: (await map(X.P.admin, 'GET', '/entries/word/buyer')).revision, note: '' })
+      expect(await isAsked(text)).toBe(false)
+    })
+
     test('below the work of a thread everything is for that work, also a question for a number; only "data:" is not', async () => {
       const { at, id, room } = await asRoom('dana')
       const { version } = await W.room(room)

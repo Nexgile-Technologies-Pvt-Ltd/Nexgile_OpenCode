@@ -23,7 +23,7 @@ const ORDER = ['^(?:please |can you |could you )?(?:write|draft|summari[sz]e|tra
 /** What something costs or weighs stands in no source of the organisation. */
 const PRICE = ['how much (?:does|do|is|are|would|will|did) [^.?!]{0,60}(?:costs?|weigh|charge)', 'wie ?viel (?:kostet|kosten|wiegt)']
 /** Longer texts are a task with its background, and no question for a number. */
-const QUESTION_CHARS = 300
+export const QUESTION_CHARS = 300
 
 /** How many of these stand in a text that is `plain`. */
 export const hits = (text: string, words: readonly string[]): number =>
@@ -54,15 +54,28 @@ const ASKS_AT_END = /[?？]$|か。?$/u
 
 /** Whether it is written as a question, or names something and asks for nothing to be done. */
 const isQuestion = (text: string): boolean => ASKS_AT_END.test(text) || hits(text, ASKS) > 0
-const isWorkOnSoftware = (text: string): boolean => hits(text, CODE) > 0 || hits(text, ABOUT_SOFTWARE.map((word) => word.toLowerCase())) > 0
+/** What a company splits its numbers by, and what customers have, is no part of the software: "claims by branch", "what did each branch buy". */
+const SPLIT_BY = /(?<![\p{L}\p{N}])(?:by|per|each|every) (?:branch|class|form)(?:es|s)?(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])(?:branch|class)(?:es)? of (?:the |our )?(?:customer|client|product)s?(?![\p{L}\p{N}])/gu
+const isWorkOnSoftware = (text: string): boolean => hits(text, CODE) > 0 || hits(text.replace(SPLIT_BY, ' '), ABOUT_SOFTWARE.map((word) => word.toLowerCase())) > 0
 
 /** "compare with November", "show it by region", "and in France?": below an answer this goes on with it. */
 const GOES_ON = ['^(?:and|now|only|but|or|compare|(?:show|split|group|break) (?:it|this|that|them|me|these)|per|by|in|for|with|without|und|nur|jetzt|vergleich\\p{L}*|zeig\\p{L}*|pro|nach|ohne|mit|y|et|e|con|avec|par|por)']
 const GOES_ON_CHARS = 120
 
+/** A time or money, in the languages of the app: a question about a thing of the company that names one wants something counted. */
+const TIME_OR_MONEY = [
+  '(?:19|20)\\d\\d', 'worth', 'euros?', 'dollars?', 'francs?', 'eur', 'usd', 'chf', 'gbp', 'wert', '(?:last|this|a|an|per|each|every|the) (?:day|week|month|quarter|year)s?', '\\d+ (?:days?|weeks?|months?|tagen?|wochen|monaten?)',
+  'quartal', '(?:letzte[nrs]?|diese[nrms]?|pro|im) (?:tag|woche|monat|quartal|jahr)', '(?:mois|trimestre|année|año|mes|mese|anno|mês|ano)',
+]
+
+/** Whether the names of things can make a question for a number of it, so that nobody reads them for any other message. */
+export const couldAskOfThings = (typed: string): boolean => { const text = plain(typed); return isQuestion(text) && hits(text, TIME_OR_MONEY) > 0 && !isWorkOnSoftware(text) }
+
 export interface AskedOfChat {
   /** Names of numbers and words that the organisation has explained, as this person may see them. */
   names?: readonly string[]
+  /** What the things and tables of the company map are called. Customers and orders stand in the work on a program too, so such a name alone makes no question for a number. */
+  things?: readonly string[]
   /** It stands below an answer that the bot counted. */
   isBelowAnswer?: boolean
   /** This person can start no work here, so a question is nothing else. */
@@ -77,13 +90,16 @@ export const withoutTaskSign = (typed: string): string => typed.replace(TASK, ''
  * The question for a number in a message to the bot of a chat program, without the "data:" that somebody may have written before it. Null: it is work, or something else. There nobody presses
  * another button when it is taken for the wrong one, so it is stricter than `isAboutNumbers`: a text about a part of the software is work, however many it says.
  */
-export function askedInChat(typed: string, { names = [], isBelowAnswer = false, canOnlyAsk = false }: AskedOfChat = {}): string | null {
+export function askedInChat(typed: string, { names = [], things = [], isBelowAnswer = false, canOnlyAsk = false }: AskedOfChat = {}): string | null {
   const question = typed.trim()
   if (FORCED.test(question)) return question.replace(FORCED, '').trim() || null
   const text = plain(question)
   if (text === '' || TASK.test(question) || question.length > QUESTION_CHARS || isWorkOnSoftware(text) || (hits(text, CHANGE) > 0 && !(isBelowAnswer && hits(text, GOES_ON) > 0))) return null
   if (isAboutNumbers(question) || (canOnlyAsk && isQuestion(text))) return question
   if (isBelowAnswer && text.length <= GOES_ON_CHARS && (isQuestion(text) || hits(text, GOES_ON) > 0)) return question
-  if (text.length > NAME_CHARS || hits(text, ORDER) > 0) return null
-  return names.some((name) => { const own = plain(name); return own.length >= 2 && (text.startsWith(own) || isQuestion(text)) && hits(text, [own.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')]) > 0 }) ? question : null
+  const isAsked = isQuestion(text)
+  if ((!isAsked && text.length > NAME_CHARS) || hits(text, ORDER) > 0) return null
+  const isNamed = (own: string, endings = ''): boolean => own.length >= 2 && hits(text, [own.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + endings]) > 0
+  if (names.some((name) => { const own = plain(name); return (text.startsWith(own) || isAsked) && isNamed(own) })) return question
+  return couldAskOfThings(question) && things.some((name) => isNamed(plain(name).replace(/s$/, ''), '(?:s|es|n|en|e|r|er)?')) ? question : null
 }

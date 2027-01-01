@@ -24,8 +24,8 @@ export interface ChatData {
   isOn(orgId: string): boolean
   /** This person may ask, a source is open for them, and a model answers. */
   isReady(tx: OrgTx, person: Person): Promise<boolean>
-  /** What the numbers of the organisation are called, and the answers that somebody kept, as far as this person may see them. */
-  namesFor(tx: OrgTx, person: Person): Promise<string[]>
+  /** What the numbers of the organisation are called, and the answers that somebody kept. Or what its things, tables and words are called. As far as this person may see them. */
+  namesFor(tx: OrgTx, person: Person, what: 'numbers' | 'things'): Promise<string[]>
   /** The sources that are open. `readers`: for each of them. */
   sourcesFor(tx: OrgTx, person: Person, readers?: readonly string[]): Promise<Array<{ id: string; name: string }>>
   ask(q: MapAsking): Promise<void>
@@ -42,9 +42,9 @@ export function chatData(deps: AppDeps): ChatData {
   return {
     isOn: (orgId) => env.isOn(orgId) && env.mapIsOn(orgId),
     isReady: (tx, person) => isAskReady(tx, deps, tx.orgId, person),
-    async namesFor(tx, person) {
-      const { entries } = await countingEntries(tx, { ...person, isPerson: true }, { now: deps.now(), kinds: ['number'] })
-      const pages = await pageOfPages(tx, { asker: askerOf(person), limit: PAGES })
+    async namesFor(tx, person, what) {
+      const { entries } = await countingEntries(tx, { ...person, isPerson: true }, { now: deps.now(), kinds: what === 'numbers' ? ['number'] : ['thing', 'object', 'word'] })
+      const pages = what === 'numbers' ? await pageOfPages(tx, { asker: askerOf(person), limit: PAGES }) : []
       return [...entries.flatMap(({ content }) => wordsOfEntry(content)), ...pages.map(({ title }) => title)]
     },
     sourcesFor: async (tx, person, readers) => (await sources.connectionsFor(tx, readers ? { userId: person.userId, manages: false, readers } : askerOf(person))).filter(isReady).map(({ id, name }) => ({ id, name })),
