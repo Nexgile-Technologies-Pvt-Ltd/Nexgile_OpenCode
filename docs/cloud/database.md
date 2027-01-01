@@ -3179,6 +3179,8 @@ server has none, and fail in CI if they would be.
   by the clock of a program; when that one differs from the database's by more than 5 seconds, the difference is taken out of
   it. The periods of the recurring kinds are the database's too: a worker asks for its time once a minute and counts itself in between. So a
   machine whose clock is wrong for a while leaves no job behind that waits for a time to come.
+- A worker takes a job with a `runAt` only when its own clock has reached that time too (#2506), since the job looks at that clock whether its time
+  has come: on a machine that is half a second behind it would find "not yet" and end. Not by more than 5 seconds: such a clock does not count.
 - Kinds are registered in `apps/platform-api/src/jobs/registry.ts` with
   `registerJobKind(kind, { handler: (payload, ctx) => Promise<void>, samplePayload, schedule?, maxAttempts? })`.
   Payloads hold ids, never secrets. `registry.test.ts` passes each sample payload through `redactSensitiveValues` and
