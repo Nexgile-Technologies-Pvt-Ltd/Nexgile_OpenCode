@@ -13,7 +13,7 @@ import { markdown } from '../screen/markdown'
 import { readSmall } from '../screen/read-small'
 import { chatFor } from '../print/run'
 import { goodbye, talkOf } from '../screen/run'
-import { clean, plain, type Line } from '../screen/text'
+import { clean, harmless, plain, type Line } from '../screen/text'
 import { submit, type Face } from '../talk/commands'
 import { withMentions } from '../talk/files'
 import { dollars } from '../talk/money'
@@ -95,7 +95,7 @@ export async function runPlain(here: Here, args: Args, message: string): Promise
   const cards = new Map<object, string>()
   const { promise: left, resolve: leave } = Promise.withResolvers<null>()
   const quit = (how: ExitCode = EXIT.done) => { code = how; isOver = true; leave(null) }
-  const write = (lines: string[]) => { if (lines.length) prompter.write(lines.join('\n')) }
+  const write = (lines: string[]) => { if (lines.length) prompter.write(harmless(lines.join('\n'))) }
 
   const face: Face = {
     quit: () => quit(),
@@ -149,7 +149,7 @@ export async function runPlain(here: Here, args: Args, message: string): Promise
 
   while (!isOver) {
     const { reply } = talk
-    const line = await Promise.race([prompter.line(reply ? `${reply.prompt}: ` : '> ', { isSecret: reply?.isSecret === true }), left])
+    const line = await Promise.race([prompter.line(reply ? `${harmless(reply.prompt)}: ` : '> ', { isSecret: reply?.isSecret === true }), left])
     if (isOver) break
     if (line === null) {
       // The input is at its end: what was asked for is still done
@@ -176,11 +176,11 @@ export async function runPlain(here: Here, args: Args, message: string): Promise
   prompter.close()
   for (const signal of ['SIGTERM', 'SIGHUP'] as const) process.off(signal, onSignal)
   if (failure !== undefined) {
-    if (talk.unsent.length) process.stdout.write(`Not sent:\n${talk.unsent.join('\n')}\n`)
+    if (talk.unsent.length) process.stdout.write(`Not sent:\n${harmless(talk.unsent.join('\n'))}\n`)
     throw failure
   }
   await talk.leave('')
-  process.stdout.write(goodbye(talk, CELLS).slice(-1).map((one) => `${plain(one)}\n`).join(''))
+  process.stdout.write(goodbye(talk, CELLS).slice(-1).map((one) => `${harmless(plain(one))}\n`).join(''))
   return code
 }
 

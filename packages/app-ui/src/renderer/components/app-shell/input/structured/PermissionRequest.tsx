@@ -9,6 +9,7 @@ import { approvalReason } from '@nexgile/shared/threads/approvals'
 import type { PermissionRequest as PermissionRequestType } from '../../../../../shared/types'
 import type { PermissionResponse } from './types'
 import { permissionToolName } from '@nexgile/ui'
+import { writtenOut } from '@nexgile/shared/utils/written-out'
 import { getDismissibleLayerBridge } from '@/lib/dismissible-layer-bridge'
 import { workspaceScreenAtom } from '@/atoms/workspace-screen'
 import { cn } from '@/lib/utils'
@@ -69,7 +70,7 @@ export function PermissionRequest({ request, onResponse, unstyled = false, onSto
   // Computer use asks per app: "Allow" lasts for the session, "Always Allow" saves the app in Settings.
   const isComputerUse = request.type === COMPUTER_USE_PERMISSION_TYPE
   const onWorkspaceScreen = useAtomValue(workspaceScreenAtom) !== null
-  const reason = approvalReason(request.description, request.toolName, request.command)
+  const reason = writtenOut(approvalReason(request.description, request.toolName, request.command))
   const title = !isComputerUse
     ? t('chat.permissionRequired')
     : request.appName === ENTIRE_SCREEN_APP
@@ -97,13 +98,13 @@ export function PermissionRequest({ request, onResponse, unstyled = false, onSto
   }
   // "Yes, and don't ask again for: <rule>": the rule as Claude Code words it (`npm test *`, `domain:example.com`)
   const allowRule = request.allowRule
-  const allowRuleText = !allowRule
+  const allowRuleText = writtenOut(!allowRule
     ? ''
     : allowRule.capability === 'web'
       ? `domain:${allowRule.match}`
       : allowRule.source
         ? `${allowRule.source} · ${allowRule.match}`
-        : allowRule.match
+        : allowRule.match)
 
   // Computer use: Escape denies, like closing the prompt. The prompt is a dismissible layer, so the
   // app's own Escape handling (a double Escape stops the turn) leaves the first Escape to it.
@@ -156,7 +157,7 @@ export function PermissionRequest({ request, onResponse, unstyled = false, onSto
 
           {/* Command preview; a connector's tool sends its own name, which stands above already */}
           {request.command && request.command !== request.toolName && (
-            <DecisionPreview>{request.command}</DecisionPreview>
+            <DecisionPreview>{writtenOut(request.command)}</DecisionPreview>
           )}
           {/* What the tool would be called with */}
           {request.arguments && <PermissionArguments list={request.arguments} />}

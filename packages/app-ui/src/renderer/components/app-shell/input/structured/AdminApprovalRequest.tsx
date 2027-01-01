@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { Trans, useTranslation } from 'react-i18next'
+import { writtenOut } from '@nexgile/shared/utils/written-out'
 import { ShieldAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -62,7 +63,7 @@ export function AdminApprovalRequest({
             <Trans i18nKey="adminApproval.installing" values={{ app: request.appName }} components={{ app: <span className="font-medium text-foreground" /> }} />
             {request.requiresSystemPrompt ? ` ${t('adminApproval.systemPrompt')}` : ''}
             <br />
-            <span className="font-medium text-foreground">{t('adminApproval.why')}</span> {request.reason}
+            <span className="font-medium text-foreground">{t('adminApproval.why')}</span> {writtenOut(request.reason)}
             {request.impact && (
               <>
                 <br />
@@ -71,7 +72,7 @@ export function AdminApprovalRequest({
             )}
           </p>
 
-          <DecisionPreview>{request.command}</DecisionPreview>
+          <DecisionPreview>{writtenOut(request.command)}</DecisionPreview>
         </DecisionDetails>
       </DecisionBody>
 

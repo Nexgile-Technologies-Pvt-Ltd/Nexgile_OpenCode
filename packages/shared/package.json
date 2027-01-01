@@ -381,6 +381,7 @@
     "./utils/front-matter-safety": "./src/utils/front-matter-safety.ts",
     "./utils/redaction": "./src/utils/redaction.ts",
     "./utils/program-files": "./src/utils/program-files.ts",
+    "./utils/written-out": "./src/utils/written-out.ts",
     "./utils/redaction-in-markdown": "./src/utils/redaction-in-markdown.ts",
     "./utils/logo": "./src/utils/logo.ts",
     "./utils/mermaid-source": "./src/utils/mermaid-source.ts",
