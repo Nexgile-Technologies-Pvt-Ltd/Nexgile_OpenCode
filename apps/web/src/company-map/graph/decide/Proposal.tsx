@@ -2,7 +2,7 @@
  * The proposal that is open beside the graph (GRF-3): what it says, what it rests on, and the decision. It is made of the parts of the page of an entry, with what decides about a proposal
  * and no more: there is room for a column. Everything else stands on the page of the entry. Loaded with the first proposal that is opened.
  */
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { type GraphEntry, graphKey } from '@nexgile/agent-ontology/graph'
 import type { CompanyMapEntry } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../../format'
@@ -74,6 +74,9 @@ export default function Proposal({ entry, ahead, editing, mayAsk, mayApprove, so
   const [values, setValues] = useState<ValuesSeen | null>(null)
   const isShown = shown !== null && sameKey(shown, at) && shown.kind === entry.kind && shown.id === entry.id
   const isSecondHalf = useSecondHalf(isShown ? key : null)
+  // since when somebody can read it: a key that comes sooner was pressed before they saw it
+  const card = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => { if (isShown && card.current) card.current.dataset.since = String(performance.now()) }, [isShown, key])
   useEffect(() => {
     if (!isRejecting || !isShown) return
     decisions.current?.reject()
@@ -90,7 +93,7 @@ export default function Proposal({ entry, ahead, editing, mayAsk, mayApprove, so
   const { along, apart } = belonging
   const mayTogether = mayApprove && along.length > 0 && shown.blocks.length === 0 && waits(entry)
   return (
-    <div className="flex min-w-0 flex-col gap-3 text-label-sm" data-proposal={key} data-proposal-revision={shown.revision} onClickCapture={isSecondHalf}>
+    <div ref={card} className="flex min-w-0 flex-col gap-3 text-label-sm" data-proposal={key} data-proposal-revision={shown.revision} onClickCapture={isSecondHalf}>
       <News entry={shown} was={was} refused={refused} onSeen={() => one.seen()} />
       <WhatItSays entry={shown} calls={calls} isShort />
       <Evidence entry={shown} calls={calls} sourceOf={sourceOf} />

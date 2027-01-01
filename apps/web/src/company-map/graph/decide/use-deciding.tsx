@@ -181,12 +181,14 @@ export function useDeciding(deciding: GraphDeciding | undefined, at: DecidingAt)
       const letter = letterOf(event)
       const entry = letter === 'a' || letter === 'r' ? byKey.get(key) : undefined
       if (!isOn || !entry || !waits(entry)) return false
-      const isTwice = event.repeat || event.timeStamp - pressed.current < TWICE_MS
+      const line = event.target instanceof Element ? event.target.closest('[data-proposal-line]') : null
+      const card = document.querySelector<HTMLElement>(`[data-proposal="${CSS.escape(key)}"]`)
+      // what it rests on may take long to come: whoever presses again meanwhile has not read it
+      const since = Math.max(pressed.current, line ? 0 : Number(card?.dataset.since ?? 0))
+      const isTwice = event.repeat || event.timeStamp - since < TWICE_MS
       pressed.current = event.timeStamp
       if (isTwice) return true
       const isRejecting = letter === 'r'
-      const line = event.target instanceof Element ? event.target.closest('[data-proposal-line]') : null
-      const card = document.querySelector(`[data-proposal="${CSS.escape(key)}"]`)
       const button = (line ?? card)?.querySelector<HTMLButtonElement>(line ? `[data-line-${isRejecting ? 'reject' : 'approve'}]` : isRejecting ? '[data-open="reject"]' : '[data-decide="approve"]')
       if (button) button.click()
       // what it rests on comes first. Where it is open already, the page says why there is no button

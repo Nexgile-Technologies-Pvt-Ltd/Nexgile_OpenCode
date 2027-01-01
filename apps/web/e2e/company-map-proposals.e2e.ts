@@ -213,6 +213,9 @@ test('two people at the same one, an answer that fails, and two presses', async 
 /** What has the focus. */
 const isLost = (page: Page) => page.evaluate(() => document.activeElement === document.body)
 test('proposals are decided with A and R, and a second press decides nothing', async ({ page, org }) => {
+  let comes = () => {}
+  const held = new Promise<void>((done) => { comes = done })
+  await page.route('**/company-map/entries/thing/customer**', async (route) => { await held; await route.continue().catch(() => {}) })
   await openProposals(page, org)
   const { keyboard } = page
   const left = async () => Number(await list(page).getAttribute('data-proposals'))
@@ -233,9 +236,18 @@ test('proposals are decided with A and R, and a second press decides nothing', a
   await test.step('A in the picture opens it with what it rests on, and the next A approves it', async () => {
     await aMoment()
     await box(page, 'thing/customer').focus()
+    // what it rests on takes long to come. Whoever presses on meanwhile, and in the moment in which it comes, has not read it
+    await page.evaluate(() => {
+      const press = () => document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', code: 'KeyA', bubbles: true, cancelable: true }))
+      new MutationObserver((_, seen) => { if (!document.querySelector('[data-proposal="thing/customer"] [data-decide="approve"]:not([disabled])')) return; seen.disconnect(); setTimeout(press, 50) }).observe(document.body, { childList: true, subtree: true, attributes: true })
+    })
     await keyboard.press('a')
+    await keyboard.press('a')
+    await aMoment()
+    await keyboard.press('a')
+    await aMoment()
+    comes()
     await expect(proposal(page, 'thing/customer').locator('[data-decide="approve"]')).toBeEnabled()
-    await keyboard.press('a')
     await aMoment()
     expect(await stateOf(page, org, 'thing/customer')).toBe('draft')
     await keyboard.press('a')
