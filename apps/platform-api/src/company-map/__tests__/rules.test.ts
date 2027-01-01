@@ -166,6 +166,7 @@ const READERS: Record<string, string> = {
   'company-map/across/map.ts': 'no place: a question of a chat, and the entries of its answer stand in its own record',
   'company-map/ask/sources.ts': 'no place: the first examples of the page Ask, looked up each time that somebody opens it',
   'company-map/drafting/numbers/map.ts': 'no place: the numbers of a draft are tried in a copy of the map, and nothing of it is kept',
+  'company-map/kept/number.ts': 'no place: a page is offered a number, and when somebody takes it the page says so (company-map/kept/ask.ts)',
   'company-map/leads/thing.ts': 'no place: the page of a thing shows which system leads today',
   'company-map/leads/view.ts': 'no place: the page of a thing shows its fields and systems as they are today',
   'company-map/notes/decide.ts': 'no place: the decision about a note names an entry, which tells its own writers',
