@@ -34,7 +34,7 @@ import {
   type Scalar,
   type SheetErrorCode,
 } from '@nexgile/sheet-cells'
-import { spreadsheetText } from '../../audit/csv.ts'
+import { csvLines, csvNumber, type CsvSeparator } from '../../audit/csv.ts'
 import { currencyFormatCode, DEFAULT_CURRENCY, formatMoney, parseMoney, parseTypedNumber } from '../../utils/currency.ts'
 
 // ── Content ──────────────────────────────────────────────────────────────────
@@ -549,13 +549,13 @@ export function mergeSheetContents(base: SheetContent, mine: SheetContent, their
 
 // ── CSV ──────────────────────────────────────────────────────────────────────
 
-/** One sheet as CSV (RFC 4180): computed values in each cell's format, CRLF line ends. */
-export function sheetToCsv(content: SheetContent, sheetIndex: number, computed?: Map<string, ComputedSheet>): string {
+/** One sheet as CSV (RFC 4180): computed values in each cell's format, CRLF line ends. `separator`: for the spreadsheet of a person, `separatorOf(navigator.language)`. */
+export function sheetToCsv(content: SheetContent, sheetIndex: number, separator?: CsvSeparator): string {
   const sheet = content.sheets[sheetIndex]
   if (!sheet) return ''
-  const values = (computed ?? computeSheetContent(content)).get(sheet.name)
+  const values = computeSheetContent(content).get(sheet.name)
   const { rows, cols } = sheetExtent(sheet)
-  const lines: string[] = []
+  const lines: string[][] = []
   for (let r = 0; r < rows; r++) {
     const fields: string[] = []
     for (let c = 0; c < cols; c++) {
@@ -563,13 +563,12 @@ export function sheetToCsv(content: SheetContent, sheetIndex: number, computed?:
       const cell = sheet.cells[key]
       const v = values?.get(key)
       // Numbers stay plain (no grouping) so the CSV reads back as numbers; dates as ISO.
-      const text = typeof v === 'number' && cell?.fmt !== 'date' ? formatGeneralNumber(v) : formatCellValue(v, cell?.fmt === 'date' ? 'date' : 'general')
-      // a word that a spreadsheet would calculate stays a word there
-      fields.push(quoteDelimited(typeof v === 'string' ? spreadsheetText(text) : text, ','))
+      fields.push(typeof v === 'number' && cell?.fmt !== 'date' ? csvNumber(formatGeneralNumber(v), separator) : formatCellValue(v, cell?.fmt === 'date' ? 'date' : 'general'))
     }
-    lines.push(fields.join(','))
+    lines.push(fields)
   }
-  return `${lines.join('\r\n')}\r\n`
+  // a word that a spreadsheet would calculate stays a word there
+  return csvLines(lines, separator, { keepsNumbers: true })
 }
 
 /** A file name for a sheet's CSV: the artifact's title and the sheet's name. */

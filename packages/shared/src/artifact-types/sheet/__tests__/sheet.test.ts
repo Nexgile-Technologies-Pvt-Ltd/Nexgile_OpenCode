@@ -214,6 +214,11 @@ describe('exports and agent edits', () => {
     const cells = { A1: { v: '=HYPERLINK("http://a.example")' }, B1: { v: -12.5 }, C1: { v: '+49 30 1234' }, D1: { f: '1-3' }, A2: { v: 'two\rlines' }, B2: { v: '-7' } }
     expect(sheetToCsv({ sheets: [{ name: 'S', cells }] }, 0)).toBe(`"'=HYPERLINK(""http://a.example"")",-12.5,'+49 30 1234,-2\r\n"two\rlines",-7,,\r\n`)
   })
+  it('a CSV for a spreadsheet of a region that writes 4,5 has semicolons and its numbers', () => {
+    const content: SheetContent = { sheets: [{ name: 'S', cells: { A1: { v: 'a; b' }, B1: { v: 12.5 }, A2: { v: '5.1' }, B2: { f: 'B1*3' } } }] }
+    expect(sheetToCsv(content, 0, 'semicolon')).toBe(`"a; b";"12,5"\r\n'5.1;"37,5"\r\n`)
+    expect(sheetToCsv(content, 0, 'semicolon_point')).toBe('"a; b";12.5\r\n5.1;37.5\r\n')
+  })
   it('edits address cells and update totals', () => {
     const result = applySheetCellEdits(budget, [{ path: 'cells.B3', cell: { v: 500, fmt: 'currency' } }])
     expect(result.ok).toBe(true)

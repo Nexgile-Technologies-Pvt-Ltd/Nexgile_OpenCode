@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { csvAmount, csvCell, csvFile, csvLines, csvName, csvNumber, csvText, csvTimeHead, csvTimes, csvWords } from '../csv.ts'
+import { csvAmount, csvCell, csvFile, csvLines, csvName, csvNumber, csvText, csvTimeHead, csvTimes, separatorOf, csvWords } from '../csv.ts'
 
 const text = (rows: unknown[][], separator?: 'comma' | 'semicolon' | 'semicolon_point') => csvFile(rows, separator)
 
@@ -87,6 +87,12 @@ describe('a table for a spreadsheet', () => {
     expect(text([cells])).toBe('\uFEFF12.5,570.75,-12.5,-3,0,1e-7,30.25\r\n')
     expect(text([cells], 'semicolon')).toBe('\uFEFF"12,5";"570,75";"-12,5";-3;0;1e-7;"30,25"\r\n')
     expect(text([cells], 'semicolon_point')).toBe('\uFEFF12.5;570.75;-12.5;-3;0;1e-7;30.25\r\n')
+  })
+
+  test('the language of the browser says what stands between the cells; one that nobody knows is read as English', () => {
+    expect(['de-DE', 'fr-CA', 'pt-BR', 'pl'].map(separatorOf)).toEqual(Array.from({ length: 4 }, () => 'semicolon'))
+    expect(['de-CH', 'it-CH', 'de-LI'].map(separatorOf)).toEqual(Array.from({ length: 3 }, () => 'semicolon_point'))
+    expect(['en-US', 'en', 'ja-JP', 'ar-EG', '', '-', 'xx_YY'].map(separatorOf)).toEqual(Array.from({ length: 7 }, () => 'comma'))
   })
 
   test('a time is one that a spreadsheet can sort, by the clock of whoever saves the file; for a program it stays as it is', () => {

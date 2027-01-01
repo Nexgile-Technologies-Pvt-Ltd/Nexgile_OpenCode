@@ -58,6 +58,19 @@ export function csvText(cell: string): string {
  */
 export type CsvSeparator = 'comma' | 'semicolon' | 'semicolon_point'
 
+/** Where a number is written 1.5 and a list has semicolons all the same. */
+const POINT_AND_SEMICOLON = /-(?:CH|LI)\b/i
+
+/** What stands there for somebody whose browser has this language: a page cannot read the region of the computer. A language that nobody knows is read as English. */
+export function separatorOf(language: string): CsvSeparator {
+  if (POINT_AND_SEMICOLON.test(language)) return 'semicolon_point'
+  try {
+    return new Intl.NumberFormat(language).format(1.5).includes(',') ? 'semicolon' : 'comma'
+  } catch {
+    return 'comma'
+  }
+}
+
 /**
  * What a spreadsheet takes for a day where people write 1.2.2026: a control `5.1` becomes the 5th of January, and a release `1.2.0` the 1st of
  * February 2000. A day that somebody wrote with its whole year is one. A number has a comma there (`csvNumber`), or in Switzerland one point.

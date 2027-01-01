@@ -7,6 +7,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { BadgeCheck, ChevronRight, Download, FileSpreadsheet, FileText } from 'lucide-react'
+import { separatorOf } from '@nexgile/shared/audit/csv'
 import type { AnswerCard, CountedOnCard } from '@nexgile/shared/databases/answer'
 import { isBeside } from '@nexgile/shared/databases/missing'
 import { cn } from '../../lib/utils'
@@ -198,7 +199,7 @@ function AsFile({ card }: { card: AnswerCard }) {
   const save = (kind: 'xlsx' | 'csv') => {
     const { columns, rows } = rowsForFile(card)
     if (kind === 'xlsx') downloadBytes(tableXlsxBytes(columns, rows), `${stem}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    else downloadBytes(csvFileText(tableToCsv(columns, rows)), `${stem}.csv`, 'text/csv')
+    else downloadBytes(csvFileText(tableToCsv(columns, rows, separatorOf(navigator.language))), `${stem}.csv`, 'text/csv')
   }
   return (
     <DropdownMenu>
