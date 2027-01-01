@@ -15,6 +15,7 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { hasToSignInThere } from '../../authz/authorize.ts'
+import { isOrgOpen } from '../../authz/halted.ts'
 import { registerOnMemberRemoved, registerOnMemberRoleChanged, registerOnRightsLost } from '../../modules/orgs/hooks.ts'
 import { documentAccess } from '../authz.ts'
 import type { RoomRights } from './room.ts'
@@ -65,6 +66,8 @@ export async function readRoomRights(db: Db, orgId: string, documentId: string, 
         from spec_documents d left join specs s on s.id = d.spec_id
         where d.id = ${documentId} and d.org_id = ${tx.orgId}`
       if (!doc || doc.gone) return { gone: true, lock: 'none', access: new Map() }
+      // every request is refused in an organisation that was suspended or deleted, or whose own key was taken away
+      if (!(await isOrgOpen(tx))) return { gone: false, lock: doc.lock, access: new Map(userIds.map((userId) => [userId, 'none'])) }
       const access = new Map<string, 'write' | 'read' | 'none'>()
       // a share of the document counts (EDT-7): removing it closes that person's connection like a lost role
       for (const userId of new Set(userIds)) access.set(userId, await documentAccess(tx, { userId }, documentId, { shares: true }))
@@ -72,12 +75,6 @@ export async function readRoomRights(db: Db, orgId: string, documentId: string, 
     },
     { name: 'specs.collab.rights.check', privateAreas: 'platform' },
   )
-}
-
-/** Whether a session is neither signed out nor taken back: a ticket opens nothing for a session that ended since. */
-export async function isStillSignedIn(db: Db, userId: string, sessionId: string): Promise<boolean> {
-  const rows = await db.withUser(userId, (tx) => tx.named('specs.collab.session_check')`select 1 from user_sessions where id = ${sessionId} and revoked_at is null`, { name: 'specs.collab.session_check' })
-  return rows.length > 0
 }
 
 /** LST-3: whether the organisation turned its own sign-in on meanwhile, and this session came in elsewhere. */

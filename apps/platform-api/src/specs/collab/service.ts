@@ -27,6 +27,7 @@ import { encodeAwarenessUpdate } from 'y-protocols/awareness'
 import { SPECS_COLLAB_CLOSE_CODES } from '@nexgile/platform-client'
 import type { SpecsCollabConfig } from '../../config.ts'
 import { ApiError } from '../../http/errors.ts'
+import { isStillSignedIn, revokedSession } from '../../modules/identity/still-signed-in.ts'
 import { SESSION_REVOKED_CHANNEL } from '../../modules/identity/store.ts'
 import { MEMBERSHIP_CHANGED_CHANNEL, parseMembershipChange } from '../../modules/orgs/store.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -44,7 +45,7 @@ import {
 import { ConnectionCounts } from './limits.ts'
 import { runMaterializedHandlers } from './materialize.ts'
 import { latestStoredIds, loadDocument, type LoadedDocument } from './persistence.ts'
-import { COLLAB_RIGHTS_CHANNEL, hasToSignInElsewhere, isStillSignedIn, parseRightsPayload, readRoomRights, RIGHTS_SETTLE_MS } from './rights.ts'
+import { COLLAB_RIGHTS_CHANNEL, hasToSignInElsewhere, parseRightsPayload, readRoomRights, RIGHTS_SETTLE_MS } from './rights.ts'
 import { dbRoomStorage, Room, UnreadableStateError, type CollabConnection, type CollabMetricsSink, type RoomHost, type RoomRights, type RoomStorage, type ServerChangeMutate, type ServerChangeSource } from './room.ts'
 import type { DocumentVersionKind } from './versions.ts'
 
@@ -199,16 +200,14 @@ export class CollabService {
   async start(): Promise<void> {
     await Promise.all([
       this.listenTo(SESSION_REVOKED_CHANNEL, (payload) => {
-        try {
-          const { session_id: sessionId } = JSON.parse(payload) as { session_id?: string }
-          if (typeof sessionId === 'string') this.closeSession(sessionId)
-        } catch {
-          // not ours to read
-        }
+        const sessionId = revokedSession(payload)
+        if (sessionId !== null) this.closeSession(sessionId)
       }),
       this.listenTo(MEMBERSHIP_CHANGED_CHANNEL, (payload) => {
         const of = parseMembershipChange(payload)
         if (of?.userId) void this.lookAtSignIns(of.orgId, of.userId)
+        // the whole organisation was suspended, deleted, or its own key taken away
+        else if (of) this.rightsChanged(`org:${of.orgId}`)
       }),
       this.listenTo(COLLAB_UPDATES_CHANNEL, (payload) => this.onUpdatesNotification(payload), () => this.onFanoutSubscribed()),
       this.listenTo(COLLAB_AWARENESS_CHANNEL, (payload) => this.onAwarenessNotification(payload)),
@@ -260,6 +259,26 @@ export class CollabService {
     for (const p of [...this.rooms.values()]) {
       const room = await p.catch(() => null)
       if (room && !room.closing) this.checkSoon(room.projectId)
+    }
+    await this.lookAtSessions()
+  }
+
+  /** The same for who signed out meanwhile, or has to sign in through the organisation by now: one after the other, each session once. */
+  private async lookAtSessions(): Promise<void> {
+    const asked = new Map<string, { code: number; reason: string } | null>()
+    for (const [conn, { orgId }] of [...this.attached]) {
+      if (conn.closed) continue
+      const key = `${orgId}:${conn.sessionId}`
+      try {
+        if (!asked.has(key)) {
+          const over = !(await this.isSignedIn(conn)) ? { code: CLOSE.ticket, reason: 'session ended' } : (await this.hasToSignIn(orgId, conn)) ? { code: CLOSE.accessLost, reason: 'sso_required' } : null
+          asked.set(key, over)
+        }
+        const over = asked.get(key)
+        if (over) this.closeLoose(conn, over.code, over.reason)
+      } catch (err) {
+        this.log.warn('Whether the session of an open connection goes on could not be read', { event: 'specs.collab.session_check_failed', org_id: orgId, user_id: conn.userId, err })
+      }
     }
   }
 
@@ -461,13 +480,14 @@ export class CollabService {
     const loading = this.roomFor(orgId, documentId)
     try {
       // `open` attached the connection already, so a session that ends from here on closes it (`closeSession`)
-      const [room, signedIn, first] = await Promise.all([loading, this.isSignedIn(conn), read()])
+      const [room, signedIn, hasToSignIn, first] = await Promise.all([loading, this.isSignedIn(conn), this.hasToSignIn(orgId, conn), read()])
       let now = first
       // rights that changed while they were read, or while the document was loaded: a check of the room does not know this
       // connection yet, so they are read again. Between the last look at `rightsSeen` and `join` nothing else runs
       for (let reads = 1; now.seen !== this.rightsSeen && reads < RIGHTS_READS_PER_CHECK; reads++) now = await read()
       if (conn.closed || !this.attached.has(conn)) return
       if (!signedIn) return this.closeLoose(conn, CLOSE.ticket, 'session ended')
+      if (hasToSignIn) return this.closeLoose(conn, CLOSE.accessLost, 'sso_required')
       if (!room || now.rights.gone) return this.closeLoose(conn, CLOSE.documentGone, 'document gone')
       const access = now.rights.access.get(conn.userId) ?? 'none'
       if (access !== conn.access) {
@@ -489,6 +509,11 @@ export class CollabService {
 
   private isSignedIn(conn: CollabConnection): Promise<boolean> {
     return this.deps.signedIn ? this.deps.signedIn(conn.userId, conn.sessionId) : isStillSignedIn(this.deps.db, conn.userId, conn.sessionId)
+  }
+
+  /** Whether they have to sign in through the organisation's provider by now, and did not (LST-3). */
+  private hasToSignIn(orgId: string, { sessionId, userId }: CollabConnection): Promise<boolean> {
+    return this.deps.hasToSignIn ? this.deps.hasToSignIn(orgId, userId, sessionId) : hasToSignInElsewhere(this.deps.db, orgId, userId, sessionId)
   }
 
   /**
@@ -552,7 +577,7 @@ export class CollabService {
     const asked = new Map<string, Promise<boolean>>()
     for (const conn of theirs) {
       const { sessionId } = conn
-      if (!asked.has(sessionId)) asked.set(sessionId, this.deps.hasToSignIn ? this.deps.hasToSignIn(orgId, userId, sessionId) : hasToSignInElsewhere(this.deps.db, orgId, userId, sessionId))
+      if (!asked.has(sessionId)) asked.set(sessionId, this.hasToSignIn(orgId, conn))
       try {
         if (await asked.get(sessionId)) this.closeLoose(conn, CLOSE.accessLost, 'sso_required')
       } catch (err) {

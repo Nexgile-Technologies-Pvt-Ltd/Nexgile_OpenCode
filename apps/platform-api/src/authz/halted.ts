@@ -25,13 +25,14 @@ export async function mustNotBeHalted(tx: OrgTx): Promise<void> {
 export const isOpenOrg = (tx: Pick<Tx, 'fragment'>, orgId: SqlFragment): SqlFragment =>
   tx.fragment`exists (select 1 from organizations open_org where open_org.id = ${orgId} and open_org.deleted_at is null and open_org.suspended_at is null and open_org.key_locked_at is null)`
 
-const openNow = async (tx: OrgTx): Promise<boolean> => (await tx.named('jobs.org_is_open')<{ is: boolean }>`select ${isOpenOrg(tx, tx.fragment`${tx.orgId}::uuid`)} as is`)[0]!.is
+/** Whether the transaction's organisation is neither halted nor deleted. */
+export const isOrgOpen = async (tx: OrgTx): Promise<boolean> => (await tx.named('jobs.org_is_open')<{ is: boolean }>`select ${isOpenOrg(tx, tx.fragment`${tx.orgId}::uuid`)} as is`)[0]!.is
 
 /**
  * For a job by which the platform works for an organisation by itself: what was ordered before the organisation was halted or deleted does nothing. The next
  * look at the clock hands it on again when the organisation goes on.
  */
 export const unlessHalted = (handler: JobHandler): JobHandler => async (payload, ctx) => {
-  if (ctx.orgId && !(await ctx.db.withOrg(ctx.orgId, openNow, { name: 'jobs.org_is_open' }))) return
+  if (ctx.orgId && !(await ctx.db.withOrg(ctx.orgId, isOrgOpen, { name: 'jobs.org_is_open' }))) return
   await handler(payload, ctx)
 }
