@@ -14,7 +14,6 @@
  * a Bedrock key): it is told their names in `COMMAND_ENV_DENY_ENV`, and its sandboxed Bash removes them
  * (`stripDeniedCommandEnv`).
  */
-import { delimiter } from 'node:path'
 
 export type CommandEnvRule = (name: string) => boolean
 
@@ -80,6 +79,7 @@ export function stripDeniedCommandEnv(env: Readonly<Record<string, string | unde
     if (value !== undefined && !denied.has(name)) out[name] = value
   }
   const search = env[AGENT_SEARCH_ENV]
-  if (search && out.PATH) out.PATH = out.PATH.split(delimiter).filter(folder => folder !== search).join(delimiter)
+  // Only a runner has it, so the folders of PATH stand between `:`. The pages read this module too, and have no `node:path`
+  if (search && out.PATH) out.PATH = out.PATH.split(':').filter(folder => folder !== search).join(':')
   return out
 }
