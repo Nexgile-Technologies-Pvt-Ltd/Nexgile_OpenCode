@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
 import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { signRelease, type Release } from '../../platform-api/src/modules/own-machines/wire/release.ts'
@@ -107,6 +107,33 @@ const lookOnce = async (w: World, byHand = false) => {
 }
 beforeEach(() => Object.assign(served, { release: '', signature: '', files: {}, cuts: [], asked: [] }))
 
+/** A file to which nothing can be written, as on a disk that is full. */
+function fullDisk(): { to: string; away(): void } {
+  if (existsSync('/dev/full')) {
+    // every write to it is answered as by a full disk
+    const to = join(root, 'no-room')
+    symlinkSync('/dev/full', to)
+    return { to, away: () => {} }
+  }
+  // A Mac has nothing of the kind, but makes a small disk of a file, and that one is filled
+  const [image, disk] = [join(root, 'small.dmg'), join(root, 'small')]
+  const hdiutil = (...words: string[]) => {
+    const { success, stderr } = Bun.spawnSync(['hdiutil', ...words], { stdout: 'ignore' })
+    if (!success) throw new Error(`hdiutil ${words[0]}: ${stderr.toString()}`)
+  }
+  mkdirSync(disk)
+  hdiutil('create', '-size', '1m', '-fs', 'HFS+', '-volname', 'small', image)
+  hdiutil('attach', '-nobrowse', '-mountpoint', disk, image)
+  for (const size of [65_536, 4096, 1]) {
+    try {
+      for (;;) appendFileSync(join(disk, 'rest'), new Uint8Array(size))
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOSPC') throw err
+    }
+  }
+  return { to: join(disk, 'no-room'), away: () => hdiutil('detach', '-force', disk) }
+}
+
 describe('a file of a release', () => {
   const signal = new AbortController().signal
   const way = { server: platform.url.origin, proxy: null, ca: null }
@@ -134,12 +161,14 @@ describe('a file of a release', () => {
   })
   test('the disk is full in the middle of it: said as such, and the program goes on', async () => {
     serve(NEXT)
-    const to = join(root, 'no-room')
-    // every write to it is answered as by a full disk
-    symlinkSync('/dev/full', to)
-    expect(fetchFile(way, JSON.parse(served.release) as Release, 'nexgile-runner-linux-x64.tar.gz', to, signal)).rejects.toMatchObject({ code: 'no_space' })
-    await Bun.sleep(100)
-  })
+    const { to, away } = fullDisk()
+    try {
+      expect(fetchFile(way, JSON.parse(served.release) as Release, 'nexgile-runner-linux-x64.tar.gz', to, signal, () => 1e9)).rejects.toMatchObject({ code: 'no_space' })
+      await Bun.sleep(100)
+    } finally {
+      away()
+    }
+  }, 30_000)
   test('is not begun when the disk has no room for it, with what it is unpacked', async () => {
     serve(NEXT)
     const release = JSON.parse(served.release) as Release

@@ -16,6 +16,7 @@ import { join } from 'node:path'
 import { keepBunChildPipes } from '../packages/browser-host/src/bun-child-pipes.ts'
 import { keepAppBuildWorkers } from '../packages/server-core/src/artifacts/app-build-keep.ts'
 import { compareLengthsInToEqual, compareTimesInToMatchObject } from './test-matchers.ts'
+import { sayTimesAsElsewhere } from './test-times.ts'
 
 // Bun 1.3.10 closes an ended child's extra pipe numbers (fd 3 and up, as Playwright's Chromium has) a second time
 // when it collects the child, and by then a number may belong to a pipe or socket of a later test file. The
@@ -32,6 +33,9 @@ keepAppBuildWorkers()
 compareTimesInToMatchObject()
 // Nor does it see that a list has more entries than expected in `toEqual`, when these are `undefined`.
 compareLengthsInToEqual()
+
+// Apple's words for a time differ from those of every other system, and of Chromium on a Mac
+if (process.platform === 'darwin') sayTimesAsElsewhere()
 
 const testConfigDir = mkdtempSync(join(tmpdir(), 'nexgile-test-config-'))
 process.env.NEXGILE_CONFIG_DIR = testConfigDir

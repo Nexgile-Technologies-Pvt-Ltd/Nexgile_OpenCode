@@ -12,7 +12,7 @@
 import { checkDashboard, compileDataArtifact, dashboardCheckText } from '@nexgile/shared/artifacts/data'
 import { existsSync } from 'node:fs'
 import { readFile, realpath, stat } from 'node:fs/promises'
-import { isAbsolute, join, relative, resolve } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import {
   ARTIFACT_LIMITS,
   type ArtifactConfig,
@@ -210,9 +210,14 @@ export function checkSlidesContent(content: string): { ok: true } | { ok: false;
   return { ok: true }
 }
 
-/** `path` with its links followed, or as it is when it cannot be resolved. */
+/** `path` with its links followed. Of a file that is not there, those of the folders above it: it is still inside them when they are reached by a link. */
 async function realPathOf(path: string): Promise<string> {
-  return realpath(path).catch(() => resolve(path))
+  const whole = resolve(path)
+  for (let there = whole; ; there = dirname(there)) {
+    const real = await realpath(there).catch(() => null)
+    if (real !== null) return join(real, relative(there, whole))
+    if (dirname(there) === there) return whole
+  }
 }
 
 function isInside(path: string, folder: string): boolean {
