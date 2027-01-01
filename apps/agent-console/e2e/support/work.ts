@@ -1,6 +1,7 @@
 /** The pages for employees (`/work`, #1986), open in a browser, in one of the areas of `apps/agent-runtime/src/__tests__/talk-desk.ts`. */
 import type { BrowserContext, Page } from '@playwright/test'
 import { type Bench, expect } from './bench.ts'
+import { expectRoomForThumbs } from './thumbs.ts'
 
 /** Wide as the picture of the plan, and as a phone. */
 export const WIDTHS = [1440, 390] as const
@@ -39,7 +40,10 @@ export async function atWork(bench: Bench, context: BrowserContext, { area = 'de
   }
 }
 
-export const fits = async (page: Page): Promise<void> => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+export const fits = async (page: Page): Promise<void> => {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await expectRoomForThumbs(page)
+}
 
 /** Where the page leads, by its links. A page for employees leads to the others, to files of its own, and nowhere into the Console, of which it does not speak either. */
 export async function leadsOnlyToWork(page: Page, bench: Bench): Promise<string[]> {
