@@ -309492,7 +309492,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/test-executions/{executionId}/attachments": {
