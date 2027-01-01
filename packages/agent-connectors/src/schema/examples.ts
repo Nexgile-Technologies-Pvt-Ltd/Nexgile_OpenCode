@@ -42,6 +42,8 @@ const EXCHANGE = {
   answer: wire.optional(),
   /** Nobody sees anything of this request (`prepares` in the function). */
   prepares: z.literal(true).optional(),
+  /** Beside `prepares`: it stands there for everybody already, so when its answer is lost, nobody says that nothing happened (`preparedOnce`). */
+  stays: z.literal(true).optional(),
   /** It goes again by itself when no answer comes (`mayRepeat`). */
   repeats: z.literal(true).optional(),
   /** A GET for whose answer the system takes money, so it goes once (`costs`). */

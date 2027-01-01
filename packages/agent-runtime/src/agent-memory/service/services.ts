@@ -77,7 +77,7 @@ export interface Standing {
 
 export class MemoryServices {
   /** When somebody who waits may ask again, by area. */
-  private readonly alone = new Map<string, number>()
+  private readonly alone = new Map<string, { since: number; until: number }>()
 
   private readonly identities: ServiceIdentities
 
@@ -213,14 +213,14 @@ export class MemoryServices {
     return this.within(areaId, undefined, ask)
   }
 
-  /** The service answers again: whoever waits may ask it. */
-  answers(areaId: string): void {
-    this.alone.delete(areaId)
+  /** The service answers: whoever waits may ask it. `askedAt`: when it was asked. An answer from before it fell silent says nothing of now. */
+  answers(areaId: string, askedAt: Date): void {
+    if ((this.alone.get(areaId)?.since ?? 0) <= askedAt.getTime()) this.alone.delete(areaId)
   }
 
   private async within<T>(areaId: string, signal: AbortSignal | undefined, ask: (over: AbortSignal) => Promise<T>): Promise<T | 'service_away'> {
     const { clock, onAway } = this.parts
-    if ((this.alone.get(areaId) ?? 0) > clock.now().getTime()) return 'service_away'
+    if ((this.alone.get(areaId)?.until ?? 0) > clock.now().getTime()) return 'service_away'
     const over = new AbortController()
     const either = signal ? AbortSignal.any([signal, over.signal]) : over.signal
     try {
@@ -232,7 +232,8 @@ export class MemoryServices {
     } catch (error) {
       signal?.throwIfAborted()
       if (!(error instanceof ServiceProblem)) throw error
-      this.alone.set(areaId, clock.now().getTime() + Math.max(LEFT_ALONE_MS, error.waitMs ?? 0))
+      const since = clock.now().getTime()
+      this.alone.set(areaId, { since, until: since + Math.max(LEFT_ALONE_MS, error.waitMs ?? 0) })
       onAway?.(areaId, error.message)
       return 'service_away'
     } finally {
