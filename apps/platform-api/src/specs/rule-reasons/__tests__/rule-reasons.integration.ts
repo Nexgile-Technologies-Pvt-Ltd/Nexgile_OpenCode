@@ -433,6 +433,18 @@ describe('what people say', () => {
     expect(answered(await r.decide(s, 'keep', [{ ruleId: Bun.randomUUIDv7(), wishId: Bun.randomUUIDv7() }]))).toEqual([404, 'not_found', null])
   })
 
+  test('kept and taken back by two people at the same moment: the source is there exactly when the reason is kept', async () => {
+    const { s, pair } = await scene()
+    for (let n = 0; n < 15; n++) {
+      const all = await Promise.all([r.decide(s, 'keep', [pair('SHP-77')]), r.decide(s, n % 2 ? 'refuse' : 'take_back', [pair('SHP-77')], r.P.second), ...(n % 3 ? [] : [r.decide(s, 'keep', [pair('SHP-77')], r.P.second)])])
+      expect(all.map((o) => o.status)).toEqual(all.map(() => 200))
+      const [now] = await r.w.t.admin<{ decision: string | null; source: string | null; live: number }[]>`
+        select p.decision, p.source_id as source, (select count(*)::int from requirement_sources x where x.document_id = ${s.documentId} and x.removed_at is null) as live
+        from rule_reason_pairs p where p.rule_id = ${pair('SHP-77').ruleId} and p.wish_id = ${pair('SHP-77').wishId}`
+      expect({ round: n, live: now!.live, isWritten: now!.source !== null }).toEqual({ round: n, live: now!.decision === 'kept' ? 1 : 0, isWritten: now!.decision === 'kept' })
+    }
+  })
+
   test('the reason is a change or an entry of a file: its sentence is written down with where it comes from', async () => {
     const work = workOf('Resellers bought everything: at most 20 of one product', ['src/basket/limit.ts'])
     r.works[SHOP] = [work]
