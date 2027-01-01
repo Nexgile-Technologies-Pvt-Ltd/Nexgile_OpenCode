@@ -2,7 +2,6 @@
 import { readFileSync } from 'node:fs'
 import type { Download, Locator, Page } from '@playwright/test'
 import { strFromU8, unzipSync } from 'fflate'
-import { savedAt } from '../../support/downloads'
 import { savedAt } from '../../support/downloads.ts'
 import { pdfFile } from '../../../../platform-api/src/doc-files/__tests__/pdf-files.ts'
 import { expect } from './specs-fixtures.ts'
