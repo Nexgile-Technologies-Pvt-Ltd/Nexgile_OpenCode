@@ -206,7 +206,8 @@ describe('gotoReady', () => {
     const cutModule = (p: EventEmitter) => { p.emit('requestfailed', failed('http://localhost:5180/assets/AccountLayout-BDlM2LzR.js', NETWORK_CHANGED)) }
     const goneModule = (p: EventEmitter) => { p.emit('requestfailed', failed('http://localhost:5180/assets/ProfileTab-B-NALWWW.js', 'net::ERR_SOCKET_NOT_CONNECTED')) }
     const cutAnswer = (p: EventEmitter) => { p.emit('requestfailed', failed('http://localhost:5180/api/v1/me', NETWORK_CHANGED, 'fetch')) }
-    for (const [loads, visits] of [[[cutModule], 2], [[cutModule, cutModule, cutModule, cutModule], 3], [[cutAnswer], 1], [[goneModule], 2]] as const) {
+    const cutStyles = (p: EventEmitter) => { p.emit('requestfailed', failed('http://localhost:5180/assets/ProfileTab-B-NALWWW.css', NETWORK_CHANGED, 'stylesheet')) }
+    for (const [loads, visits] of [[[cutModule], 2], [[cutModule, cutModule, cutModule, cutModule], 3], [[cutAnswer], 1], [[goneModule], 2], [[cutStyles], 2]] as const) {
       const { page, emitter, visited } = standIn([...loads])
       const allowed: RegExp[] = []
       const stop = rescueCutLoads(page, { guard: { allow: (pattern: RegExp) => { allowed.push(pattern) } }, log })
@@ -536,6 +537,24 @@ describe('rescueCutLoads', () => {
       emitter.emit('console', message)
       await settle()
       expect(seen.reloads).toBe(reloads)
+      stop()
+    }
+  })
+
+  it('the same when it was the style sheet of a part that was cut: a built app asks for it before the module, and the part does not open', async () => {
+    const sheet = 'http://localhost:5180/assets/renderer-DHLWiugA.css'
+    const threw = { type: () => 'error', text: () => `Error: Unable to preload CSS for ${sheet}\n    at HTMLLinkElement.r (http://localhost:5180/assets/preload-helper-CcJL2XWe.js:1:1290)` }
+    for (const leaves of [false, true]) {
+      const { page: p, emitter, seen } = page({ started: true })
+      const g = guard()
+      const stop = rescueCutLoads(p, { ...fast, guard: g })
+      emitter.emit('requestfailed', request(sheet, { type: 'stylesheet' }))
+      emitter.emit('console', threw)
+      // the test opens the next page before this one is loaded again: its error is still in the console
+      if (leaves) emitter.emit('framenavigated', MAIN)
+      await settle()
+      expect(seen.reloads).toBe(leaves ? 0 : 1)
+      expect(g.allowed).toEqual([CUT_IMPORT])
       stop()
     }
   })
