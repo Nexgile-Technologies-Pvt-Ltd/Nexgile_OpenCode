@@ -210,7 +210,9 @@ afterAll(() => {
   it('a script that does not read what it gets is no error of the process that runs it', async () => {
     const uncaught: unknown[] = [];
     const note = (error: unknown) => void uncaught.push(error);
-    process.on('uncaughtException', note);
+    // Bun's types know only its own event here
+    const program: NodeJS.EventEmitter = process;
+    program.on('uncaughtException', note);
     try {
       const host = { ...ctx(), launchScript: async (request: ScriptLaunchRequest) => ({ command: request.command, args: request.args, env: request.env }) };
       for (const stdin of ['a word', 'x'.repeat(2_000_000)]) {
@@ -223,7 +225,7 @@ afterAll(() => {
       await Bun.sleep(20);
       expect(uncaught).toEqual([]);
     } finally {
-      process.off('uncaughtException', note);
+      program.off('uncaughtException', note);
     }
   });
 
