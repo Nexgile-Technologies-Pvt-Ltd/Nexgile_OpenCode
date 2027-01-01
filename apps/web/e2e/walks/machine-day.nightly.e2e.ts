@@ -4,7 +4,7 @@
  * workspace sleeps meanwhile and is woken, and everything is thrown away. Each start is measured against the goal of its task, no machine reaches
  * another one during the whole walk, and at the end nothing is left: no machine, no disk, no copy, no network, no image, no row.
  *
- *   NEXGILE_DEV_RUNNERS=provider NEXGILE_WALK_ROUNDS=3 bun run test:e2e:web -- machine-day --project=chromium
+ *   NEXGILE_DEV_RUNNERS=provider NEXGILE_WALK_ROUNDS=3 bun run test:walk machine-day      (in apps/web)
  *
  * It counts what Docker has, so nothing else may start workspaces on this machine meanwhile.
  */

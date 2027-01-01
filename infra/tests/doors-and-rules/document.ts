@@ -61,7 +61,7 @@ It needs the [local stack](../cloud/local-stack.md) with a runner image of today
 
 \`\`\`sh
 NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --web=dist --detach --gitlab=fake
-(cd apps/web && bun run test:walk)
+(cd apps/web && bun run test:walk strict-company)
 \`\`\`
 
 \`WALK_RULES=merge,budget\` takes some rules only, \`WALK_DOORS=page,terminal\` some doors, \`WALK_WAYS=pages\` one way of setting them, and \`WALK_HAND=0\` leaves the clicks out.
