@@ -460,6 +460,11 @@ test('with the keyboard alone, and what is wrong is said: a line that is gone, a
   await expect(card(page, /^Turnover by month/)).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(sheet.getByRole('heading')).toBeFocused()
+  // the card of an open sheet has a line around it, and another one when it has the focus
+  const lineOf = () => card(page, /^Turnover by month/).evaluate((one) => getComputedStyle(one).outlineWidth)
+  expect(await lineOf()).toBe('1px')
+  await card(page, /^Turnover by month/).focus()
+  expect(await lineOf()).toBe('2px')
   // Escape closes what was opened last: the list, the field of a cell, and then the sheet
   const save = sheet.locator('[data-sheet-save] > summary')
   await save.focus()

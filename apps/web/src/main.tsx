@@ -31,6 +31,7 @@ import { matchShellRoute } from './shell/router'
 import { SHELL_ROUTES } from './shell/routes'
 import { ShellApp } from './shell/ShellApp'
 import { startSpecsCode } from './shell/routes'
+import { installFrameFocus } from '@nexgile/ui/frame-focus'
 import { installTranslatedPage } from '@nexgile/ui/translated-page'
 import { installViewportRoot } from './viewport'
 import { installOneLinePaste } from '@nexgile/ui/one-line-paste'
@@ -87,6 +88,7 @@ const cleanupFinger = installFinger()
 const cleanupRoom = installRoomWhileTyping(root)
 const cleanupSteadyPlaces = installSteadyPlaces()
 const cleanupTranslated = installTranslatedPage()
+const cleanupFrameFocus = installFrameFocus()
 const cleanupInputMethod = installInputMethodKeys()
 const cleanupUsualDigits = installUsualDigits()
 const cleanupWholeNames = installWholeNames()
@@ -104,6 +106,7 @@ if (import.meta.hot) import.meta.hot.dispose(cleanupPressFocus)
 if (import.meta.hot) import.meta.hot.dispose(cleanupRoom)
 if (import.meta.hot) import.meta.hot.dispose(cleanupSteadyPlaces)
 if (import.meta.hot) import.meta.hot.dispose(cleanupTranslated)
+if (import.meta.hot) import.meta.hot.dispose(cleanupFrameFocus)
 if (import.meta.hot) import.meta.hot.dispose(cleanupInputMethod)
 if (import.meta.hot) import.meta.hot.dispose(cleanupUsualDigits)
 if (import.meta.hot) import.meta.hot.dispose(cleanupWholeNames)

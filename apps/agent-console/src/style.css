@@ -84,7 +84,8 @@
   }
 
   /* An area that scrolls takes the focus too, in Firefox each of them, and what lies around it would cut off a line outside */
-  :where(nav, aside, section, article, ul, ol, pre, div:not([role]), [role="group"], [role="region"]):focus-visible {
+  :where(nav, aside, section, article, ul, ol, pre, div:not([role]), [role="group"], [role="region"]):focus-visible,
+  iframe[data-focus] {
     outline-offset: -2px;
   }
 
