@@ -11,7 +11,7 @@ import { Ask, Refusal } from '../../cloud/data/kept-parts'
 import { LINK } from '../../cloud/looks'
 import { useAnswer } from '../../cloud/use-answer'
 import { useStep } from '../../cloud/use-step'
-import { kindWord } from '../../studio/ontology/entry-words'
+import { kindWord } from '../../studio/ontology/entry-name'
 import { useMapText } from '../../studio/ontology/map-text'
 
 export interface ChosenWordsProps {

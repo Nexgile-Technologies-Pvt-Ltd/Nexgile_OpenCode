@@ -7,7 +7,7 @@
  * written for whoever may see all that went into it, and both in a conversation for the person who talks. Everybody else is not told that it exists.
  */
 import { eventOfFile, whyRefused } from '@nexgile/agent-runtime/files'
-import { mayDecide } from '@nexgile/agent-runtime/people'
+import { mayDecide, namesOf } from '@nexgile/agent-runtime/people'
 import {
   type FileRow, getApproval, getFile, getFiles, getPersonInArea, getQuestion, getQuestionFile, getQuestionFiles, listApprovalsWithFile, listAskedWithFile, listDecisions, listGivenFilesOfCase, listNamingFile, listQuestionFilesOfCase, runsForTalksOf,
 } from '@nexgile/agent-runtime/store'
@@ -222,7 +222,7 @@ async function decidesAbout(runtime: Runtime, area: string, personId: string, { 
   const theirs = await runtime.store.inArea(area, async (tx) => {
     const person = await getPersonInArea(tx, personId)
     if (person === null) return null
-    const [behind, naming] = [await listApprovalsWithFile(tx, { id, runId }), await listNamingFile(tx, { id, caseId, questionId: '' })]
+    const [behind, naming] = [await listApprovalsWithFile(tx, { id, runId }, namesOf(person)), await listNamingFile(tx, { id, caseId, questionId: '' }, namesOf(person))]
     const decides = async (approvalId: string): Promise<boolean> => {
       const row = await getApproval(tx, approvalId)
       return row !== null && (mayDecideNow(row, person).may || (await listDecisions(tx, approvalId)).some((one) => one.person === personId))
@@ -254,7 +254,10 @@ async function decidesWith(runtime: Runtime, area: string, personId: string, fil
 
 /** Whether this person is asked something that names the file. */
 const isNamedFor = async (runtime: Runtime, area: string, personId: string, file: { id: string; caseId: string; questionId: string }): Promise<boolean> =>
-  await isNamedIn(runtime, area, personId, file.id, await runtime.store.inArea(area, (tx) => listNamingFile(tx, file), 'inbox.file'))
+  await isNamedIn(runtime, area, personId, file.id, await runtime.store.inArea(area, async (tx) => {
+    const person = await getPersonInArea(tx, personId)
+    return person === null ? { approvals: [], questions: [] } : await listNamingFile(tx, file, namesOf(person))
+  }, 'inbox.file'))
 
 async function isNamedIn(runtime: Runtime, area: string, personId: string, id: string, naming: Awaited<ReturnType<typeof listNamingFile>>): Promise<boolean> {
   for (const approval of naming.approvals) {

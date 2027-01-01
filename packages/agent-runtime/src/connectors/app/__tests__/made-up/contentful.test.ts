@@ -126,6 +126,7 @@ describe('Contentful', () => {
       await bad('shop', { value: 'Berlin' }, /such as {"lat"/)
       await bad('shop', { value: '{"lat":52.52}' }, /takes a place, such as {"lat"/)
       await bad('extra', { value: '{' }, /takes JSON/)
+      await bad('extra', { value: '{"order":1234567890123456789}' }, /has the number 1234567890123456789 in it, and that is more digits than a number can hold/)
       await bad('place', { list: ['3'] }, /takes one value, so give it in "value"/)
       await bad('picture', { value: FRONT, list: [FRONT] }, /either "value" or "list" for "Picture", and not both/)
       await bad('colour', { value: 'red' }, /"Page" has no field "colour"\. It has "title"/)

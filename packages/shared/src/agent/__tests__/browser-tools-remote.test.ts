@@ -23,6 +23,7 @@ const EXPECTED: Record<string, string> = {
   BROWSER_INSTANCE_NOT_OWNED: 'belong to this session',
   BROWSER_REMOTE_UPLOAD_NOT_SUPPORTED: 'File upload from a remote agent',
   BROWSER_REMOTE_EVALUATE_BLOCKED: 'JavaScript evaluation from a remote agent',
+  BROWSER_REMOTE_FILE_BLOCKED: 'a remote agent cannot open the files there',
 }
 
 describe('pi-agent browser_tool error mapping (contract)', () => {

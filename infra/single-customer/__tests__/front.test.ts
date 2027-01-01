@@ -15,7 +15,9 @@ const NAMES = { app: 'cowork.acme.test', frames: 'cowork.acme-frames.test', stor
 const PREVIEW = `brave-otter-41.${NAMES.previews}`
 const CERTIFIED = [...Object.values(NAMES), PREVIEW] as [string, ...string[]]
 const authority = newAuthority('Example company')
-const folder = mkdtempSync(join(tmpdir(), 'front-'))
+const versions = mkdtempSync(join(tmpdir(), 'front-'))
+const folder = join(versions, '2027.1.1', 'web')
+const before = join(versions, '2027.1.0', 'web')
 const LONG = `const app = "https://${BUILT.app}"; ${'// long enough to be packed\n'.repeat(80)}`
 const COMMON = { 'X-Content-Type-Options': 'nosniff' }
 
@@ -48,6 +50,16 @@ beforeAll(async () => {
     mkdirSync(join(folder, name, '..'), { recursive: true })
     writeFileSync(join(folder, name), text)
   }
+  for (const [name, text] of Object.entries({
+    'app/_headers.json': JSON.stringify({ '/*': { ...COMMON, 'X-Version': 'before' } }), 'app/index.html': 'before', 'app/only-before.txt': 'before', 'app/assets/long.js': 'never', 'app/assets/long-before.js': LONG,
+    'app/assets/plain-before.css': 'a{}', 'app/assets/code.js.map': '{}', 'frames/_headers.json': JSON.stringify({ '/*': COMMON }), 'frames/assets/frame-before.js': `for ${BUILT.app}`,
+  })) {
+    mkdirSync(join(before, name, '..'), { recursive: true })
+    writeFileSync(join(before, name), text)
+  }
+  // one that is being unpacked, and what lies beside them
+  mkdirSync(join(versions, '2027.1.2', 'web'), { recursive: true })
+  writeFileSync(join(versions, 'notes.txt'), 'x')
   platform = createServer((req, res) => {
     if (req.url === '/readyz') return void res.writeHead(isReady ? 200 : 503).end()
     const parts: Buffer[] = []
@@ -73,7 +85,7 @@ beforeAll(async () => {
     req.on('data', (part: Buffer) => { size += part.length }).on('end', () => void res.end(`${req.headers.host} ${req.method} ${req.url} ${size}`))
   })
   front = await startFront({
-    web: folder, names: NAMES, tls: certificateFor(authority, CERTIFIED), platform: `localhost:${await listening(platform)}`, storage: `localhost:${await listening(storage)}`,
+    web: folder, versions, names: NAMES, tls: certificateFor(authority, CERTIFIED), platform: `localhost:${await listening(platform)}`, storage: `localhost:${await listening(storage)}`,
     hostname: '127.0.0.1', port: 0, plainPort: 0,
   })
   for (let i = 0; i < 50 && (await ask(NAMES.app, '/api/v1/x')).status !== 418; i++) await Bun.sleep(50)
@@ -84,7 +96,7 @@ afterAll(async () => {
   platform.closeAllConnections()
   platform.close()
   storage.close()
-  rmSync(folder, { recursive: true, force: true })
+  rmSync(versions, { recursive: true, force: true })
 })
 
 describe('the web app', () => {
@@ -113,6 +125,22 @@ describe('the web app', () => {
     expect(plain.body.toString()).toBe(real)
     const head = await ask(NAMES.app, '/assets/long.js', { method: 'HEAD' })
     expect([head.status, head.body.length]).toEqual([200, 0])
+  })
+
+  test('a page that was opened before the update still gets the code of its version, and nothing else of that version', async () => {
+    const code = await ask(NAMES.app, '/assets/long-before.js', { headers: { 'accept-encoding': 'gzip' } })
+    expect([code.status, code.headers['x-version'], code.headers['content-type']]).toEqual([200, 'before', expect.stringContaining('javascript')])
+    expect(Buffer.from(Bun.gunzipSync(new Uint8Array(code.body))).toString()).toBe(LONG.replace(BUILT.app, NAMES.app))
+    expect((await ask(NAMES.app, '/assets/plain-before.css')).body.toString()).toBe('a{}')
+    expect((await ask(NAMES.frames, '/assets/frame-before.js')).body.toString()).toBe(`for ${NAMES.app}`)
+    expect((await ask(NAMES.app, '/assets/long-before.js', { method: 'HEAD' })).status).toBe(200)
+    // what both have is that of the version which runs
+    expect((await ask(NAMES.app, '/assets/long.js')).body.toString()).not.toBe('never')
+    expect((await ask(NAMES.app, '/')).body.toString()).not.toBe('before')
+    for (const path of ['/only-before.txt', '/assets/code.js.map', '/assets/../only-before.txt', '/assets/%2e%2e/only-before.txt', '/assets/%2e%2e%2fonly-before.txt', '/assets/frame-before.js', '/assets/']) {
+      expect((await ask(NAMES.app, path)).status, path).toBe(404)
+    }
+    expect((await ask(NAMES.app, '/assets/long-before.js', { method: 'POST', body: 'x' })).status).toBe(405)
   })
 
   test('another name is not answered for, and writing to a file is refused', async () => {

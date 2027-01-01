@@ -47,7 +47,7 @@ import { budgetEndText } from '../sessions/session-manager/budget-end'
 import { BudgetTimers, endOfBudget, THREAD_LOOKS_MS } from './budget-waits'
 import { loadArtifactConfig, setArtifactVersionReference } from '@nexgile/shared/artifacts/store'
 import { isArtifactId } from '@nexgile/shared/artifacts/validation'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from '@nexgile/shared/utils/guarded-fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve as resolvePath } from 'node:path'
 import { expandPath, LONG_RESPONSES_DIR } from '@nexgile/shared/utils'
@@ -232,6 +232,7 @@ import {
   accessibilityAsked,
   type ThreadAppStatus,
 } from '@nexgile/shared/threads/apps'
+import { readProjectText } from '@nexgile/shared/agent/project-files'
 
 /** What the runner needs of the session manager. */
 export type ThreadRunnerSessions = Pick<
@@ -3868,7 +3869,7 @@ export class ThreadRunner {
     if (!cwd || !app?.running) return
     let scripts: Record<string, unknown> = {}
     try {
-      scripts = (JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8')) as { scripts?: Record<string, unknown> }).scripts ?? {}
+      scripts = (JSON.parse(readProjectText(join(cwd, 'package.json'))) as { scripts?: Record<string, unknown> }).scripts ?? {}
     } catch {
       // no package.json, or none that can be read
     }

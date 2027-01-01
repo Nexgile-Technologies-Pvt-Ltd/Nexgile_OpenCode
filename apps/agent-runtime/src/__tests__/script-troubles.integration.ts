@@ -113,6 +113,7 @@ let outside: Bun.Server<undefined>
 let t: TestInstallation
 let operator: TestCaller
 let lead: TestCaller
+let administrator: TestCaller
 
 beforeAll(async () => {
   boxes = await answeringBoxes((asked) => programs.run(asked))
@@ -149,7 +150,7 @@ beforeAll(async () => {
   const program = await t.start({ env: t.env, fetch: undefined })
   operator = await addPerson(program, 'Olga', { finance: ['operator'] })
   lead = await addPerson(program, 'Lea', { finance: ['purchasing-lead'] })
-  const administrator = await addPerson(program, 'Ada', { finance: ['administrator'] })
+  administrator = await addPerson(program, 'Ada', { finance: ['administrator'] })
   expect((await callProgram(program, administrator, 'PUT', `${AREA}/box`, { isOn: true, reason: 'The scripts were read' })).status).toBe(200)
   const release = await installedRelease(program, { files: packageFiles(), version: '1.0.1' })
   await program.stop()
@@ -209,6 +210,43 @@ test(`${RUNS} cases with scripts and a program that is killed at a random moment
   }
   await killProcess(program)
   console.log(`${RUNS} cases, killed ${naps.length} times, ${interrupted} times a case was in the middle, ${programs.seen.length} programs for ${RUNS * 3} steps`)
+})
+
+test('the key of the service is changed while claims are written: nothing waits when it takes both, and a run whose key is refused goes on by itself with the right one', async () => {
+  const [OLD, NEW] = [boxes.env.BOXES_KEY!, 'newer-key-of-a-test-0123456789abcdef']
+  const withKey = (key: string) => startProcess({ ...t, env: { ...t.env, BOXES_KEY: key } }, settings)
+  const isDone = async (program: OwnProcess, runId: string) => {
+    await until(`${runId} is over`, async () => ['done', 'failed', 'canceled'].includes((await fine(program, operator, 'GET', `${AREA}/runs/${runId}`)).state), 60_000)
+    const { state, error = null } = await fine(program, operator, 'GET', `${AREA}/runs/${runId}`)
+    expect([state, error]).toEqual(['done', null])
+  }
+  let program = await withKey(OLD)
+  try {
+    // the service first, then the programs of the Runtime, and at the end the old one goes
+    await boxes.takes(NEW, OLD)
+    await isDone(program, await start(program, 61))
+    await killProcess(program)
+    program = await withKey(NEW)
+    await isDone(program, await start(program, 62))
+    await boxes.takes(NEW)
+    await isDone(program, await start(program, 63))
+    await killProcess(program)
+
+    // a program that was forgotten
+    program = await withKey(OLD)
+    const waiting = await start(program, 64)
+    const why = 'The service of the sealed boxes does not take the key of this Runtime.'
+    await until('the page says why', async () => JSON.stringify(await fine(program, administrator, 'GET', `${AREA}/box`)).includes(why), 30_000)
+    await Bun.sleep(3_000)
+    expect([(await fine(program, operator, 'GET', `${AREA}/runs/${waiting}`)).state, claimsOf(64)]).toEqual([expect.not.stringMatching(/^(?:done|failed|canceled)$/), []])
+    await killProcess(program)
+    program = await withKey(NEW)
+    await isDone(program, waiting)
+    expect([61, 62, 63, 64].map((delivery) => claimsOf(delivery).map(({ times }) => times))).toEqual([[1], [1], [1], [1]])
+  } finally {
+    await killProcess(program)
+    await boxes.takes(OLD)
+  }
 })
 
 test('what a script wrote passes the gateway as everything else: the shape, the content checks, the approval and the limit', async () => {

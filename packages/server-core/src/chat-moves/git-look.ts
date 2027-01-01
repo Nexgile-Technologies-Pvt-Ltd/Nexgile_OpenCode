@@ -2,13 +2,13 @@
  * What stands in a folder of Git, read without writing anything there (CLI-5): the commit, the branch, what is staged,
  * what is changed, what is ignored. `git-pack.ts` puts it into the file that travels, `git-apply.ts` makes it again.
  */
-import { createReadStream } from 'node:fs'
 import { lstat, mkdtemp, readFile, readlink, rm, mkdir, writeFile, copyFile } from 'node:fs/promises'
 import { devNull, tmpdir } from 'node:os'
 import { basename, isAbsolute, join, resolve } from 'node:path'
 import type { PackedIndexEntry } from '@nexgile/shared/chat-moves/types'
 import { gitProgramOf, gitRestsText } from '@nexgile/shared/git/own-programs'
 import { git, gitLine, gitSays, MoveGitError, nameOf, zeroEnded } from './git-call'
+import { readProjectFile, readProjectPieces } from '@nexgile/shared/agent/project-files'
 
 /** A folder that Git does not know: no commit and no index, and `git status` of an empty repository names its files. */
 export interface GitPlace {
@@ -373,8 +373,7 @@ export class ContentElsewhere {
 async function holdsWindowsLineEnds(path: string): Promise<boolean> {
   let last = 0
   try {
-    for await (const chunk of createReadStream(path)) {
-      const bytes = chunk as Buffer
+    for await (const bytes of readProjectPieces(path)) {
       if (last === 13 && bytes[0] === 10) return true
       if (bytes.includes('\r\n')) return true
       last = bytes.at(-1) ?? 0
@@ -388,7 +387,7 @@ export async function linkTarget(root: string, path: string): Promise<string | n
   const at = inFolder(root, path)
   const stat = await lstat(at).catch(() => null)
   // Without the right to make links Windows writes where it leads into a plain file
-  return stat?.isSymbolicLink() ? readlink(at) : stat ? readFile(at, 'utf8') : null
+  return stat?.isSymbolicLink() ? readlink(at) : stat ? (await readProjectFile(at)).toString('utf8') : null
 }
 
 /** Addresses of the Git hosts, without a name or a password in them. */

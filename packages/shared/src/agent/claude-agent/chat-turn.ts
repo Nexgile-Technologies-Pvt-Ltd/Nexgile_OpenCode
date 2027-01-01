@@ -78,6 +78,7 @@ import { loadPluginAgentDefinitions } from '../../plugins/agents.ts'
 import type { ClaudeAgent } from '../claude-agent.ts'
 import { buildHooksJsonSdkHooks, claudeFlagSettings } from './hooks-json-sdk.ts'
 import { ASKED_FOR_SECONDS, messageRulesOf } from '../../message-rules/index.ts'
+import { throughAgentView } from '../../sandbox/agent-view.ts'
 import { lookAtFailure, withEditorTerminal, withModelsCommand, withOwnValues, withPictureThatFits } from './turn-control.ts'
 
 export async function* chatTurn(
@@ -998,6 +999,13 @@ export async function* chatTurn(
     // auto-discovery via node_modules). Used by the ENOENT classifier to tell
     // "binary missing" apart from "cwd missing" — both surface as ENOENT from spawn().
     const resolvedBinaryPath = options.pathToClaudeCodeExecutable;
+
+    // In a cloud workspace the program, whose file tools open what was asked about a moment before, does not see what the runner keeps for others (#2305)
+    const seen = throughAgentView(resolvedBinaryPath, sessionId);
+    if (seen) {
+      options.pathToClaudeCodeExecutable = seen.program;
+      options.env = { ...options.env, ...seen.env };
+    }
 
     // Track whether we're trying to resume a session (for error handling)
     // Also covers branch fork attempts where sessionId is null but branchFromSdkSessionId is set

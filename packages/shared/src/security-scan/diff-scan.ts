@@ -15,12 +15,13 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, lstatSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { programOnPath } from '@nexgile/session-tools-core/program-on-path';
 import { gitProgramOf, gitRestsText } from '../git/own-programs.ts';
 import { scanCodeText } from './code-scan.ts';
 import { SCAN_SEVERITIES, type ScanSeverity } from './types.ts';
+import { readProjectBytes } from '../agent/core/project-files.ts';
 
 export { SECURITY_SCAN_MAX_CALLS_PER_TASK } from '../slash-commands/reference/security-scan-limits.ts';
 
@@ -243,7 +244,7 @@ export function runDiffSecurityScan(root: string, args: SecurityScanArgs, git: G
       const stat = lstatSync(full);
       if (stat.isSymbolicLink()) { skipped.push({ path: file, reason: 'symlink', detail: file }); continue; }
       if (stat.size > MAX_FILE_BYTES) { skipped.push({ path: file, reason: 'too_large' }); continue; }
-      const buffer = readFileSync(full);
+      const buffer = readProjectBytes(full);
       if (buffer.includes(0)) { skipped.push({ path: file, reason: 'binary' }); continue; }
       text = buffer.toString('utf-8');
     } catch {

@@ -93,7 +93,7 @@ export const usePlannedRoutes = [
       const { times, sends, failing, readers } = await store.inArea(area, async (tx) => ({
         times: await listUseReportTimes(tx),
         sends: Map.groupBy(await listLastUseSends(tx), ({ report }) => report),
-        failing: new Set((await listTroubles(tx, { limit: 200 })).filter(({ code }) => code === REPORT_NOT_SENT).map(({ about }) => about.report)),
+        failing: new Set((await listTroubles(tx, { codes: [REPORT_NOT_SENT] })).map(({ about }) => about.report)),
         readers: new Map(await Promise.all(Object.entries(rules).map(async ([name, { to }]) => [name, to.by === 'email' ? await listPeopleFor(tx, { roles: to.roles ?? [], people: to.people ?? [] }) : []] as const))),
       }), 'usage.planned')
       const hasPages = hasFeature(settings, area, 'settings')

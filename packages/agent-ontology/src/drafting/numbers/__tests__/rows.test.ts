@@ -83,7 +83,9 @@ describe('what the map knows then', () => {
   })
   test('a table that is in no thing becomes one, and one that lost the column none', () => {
     const alone = withRows({ ...map, things: {} }, [{ object: 'reader', kind: 'moved', field: 'NEU' }])
-    expect(alone.things.get('reader')).toMatchObject({ isNew: true, thing: { title: 'Reader', in: { library: { object: 'reader', key: 'no', moved_to: 'NEU' } } } })
+    expect(alone.things.get('reader-as-one')).toMatchObject({ isNew: true, thing: { title: 'Reader', in: { library: { object: 'reader', key: 'no', moved_to: 'NEU' } } } })
+    // `reader` is the table in a question, so the thing of it is called otherwise
+    expect(alone.things.size).toBe(1)
     // a draft may have a name for the thing already, and then a name that the map has stays
     const named = withRows({ ...map, things: {} }, [{ object: 'reader', kind: 'moved', field: 'NEU' }, { object: 'complaint', kind: 'first', key: 'case_no', by: 'sent_on', title: 'Case' }], ({ id }) => (id === 'reader' ? 'Person who reads' : null))
     expect([...named.things].map(([id, { thing }]) => [id, thing.title])).toEqual([['person-who-reads', 'Person who reads'], ['case', 'Case']])

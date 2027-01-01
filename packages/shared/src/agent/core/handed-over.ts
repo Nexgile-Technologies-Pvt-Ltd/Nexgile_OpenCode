@@ -1,9 +1,10 @@
 /**
- * Tools that open a file by themselves: they hand it to a model, to another chat, to an editor or to the person. The file counts as read, by the same rules
+ * Tools that open a file by themselves: they hand it to a model, to another chat, to an editor, to a web page or to the person. The file counts as read, by the same rules
  * as `Read`: in the folders of the chat, not ignored, not closed by a rule. So does the folder in which another agent is to work.
  */
 import { resolve } from 'node:path';
 import { openedPath } from '../../utils/file-place.ts';
+import { browserCommandFiles } from '../browser-tool-runtime.ts';
 
 const SESSION_PREFIX = 'mcp__session__';
 
@@ -32,6 +33,8 @@ const asPath = (value: unknown): string[] => (typeof value === 'string' && value
 
 /** The files of a call as the model wrote them, each a path or `{ path }`, in a list or alone; null for a tool that hands nothing over. */
 export function filesHandedOver(toolName: string, input: Record<string, unknown>): string[] | null {
+  // A page from a file is read by whoever steers the browser, and a file that a page is given goes to its site
+  if (toolName === 'browser_tool' || toolName.endsWith('__browser_tool')) return browserCommandFiles(input.command);
   const field = valueOf(FILES, toolName);
   if (field === undefined) return null;
   const given = input[field];

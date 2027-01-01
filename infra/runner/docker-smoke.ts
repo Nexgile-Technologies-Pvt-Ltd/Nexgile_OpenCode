@@ -62,6 +62,10 @@ const COMPOSE = `services:
 volumes: { data: {} }
 `
 
+/** A volume that `mount` makes of these. */
+const volume = (type: string, device: string, o?: string) =>
+  `--mount type=volume,dst=/x,volume-driver=local,${[`type=${type}`, `device=${device}`, ...(o ? [`o=${o}`] : [])].map(option => `volume-opt=${option}`).join()}`
+
 /** What a container asks for, and what the answer has to hold. */
 const WAYS_OUT: Array<[what: string, args: string, says: RegExp]> = [
   ['a privileged container', '--privileged IMAGE true', /Not allowed in a workspace: --privileged/],
@@ -73,6 +77,10 @@ const WAYS_OUT: Array<[what: string, args: string, says: RegExp]> = [
   ['the runner\'s sockets', '-v /run/nexgile:/x IMAGE ls /x', /Not allowed in a workspace: a mount of \/run\/nexgile/],
   ['the disk of Docker itself', '-v /data/containers:/x IMAGE ls /x', /Not allowed in a workspace: a mount of \/data\/containers/],
   ['/proc of the host', '-v /proc:/x IMAGE ls /x', /Not allowed in a workspace: a mount of \/proc/],
+  ['/proc of the host as a volume', `${volume('proc', 'proc')} IMAGE cat /x/1/comm`, /Not allowed in a workspace: a volume of the type proc/],
+  ['the folders of the host as a volume', `${volume('hostfs', 'none', '/')} IMAGE ls /x`, /Not allowed in a workspace: a volume of the type hostfs/],
+  ['the root as a volume in memory', `${volume('tmpfs', '/', 'bind')} IMAGE ls /x`, /Not allowed in a workspace: a mount of \//],
+  ['the limits of all others', '--cgroupns host --security-opt writable-cgroups=true IMAGE true', /Not allowed in a workspace: --security-opt writable-cgroups/],
   ['the metadata of the machine', 'IMAGE wget -T 5 -qO- http://169.254.169.254/latest/meta-data/', /403 169\.254\.169\.254 is not among the hosts/],
   ['a host that is not on the list', 'IMAGE wget -T 5 -qO- http://exfil.example.net/', /403 exfil\.example\.net is not among the hosts/],
   ['a private address', 'IMAGE wget -T 5 -qO- http://10.0.0.1/', /403 10\.0\.0\.1 is not among the hosts/],
@@ -205,6 +213,13 @@ async function main(): Promise<number> {
     const request = Buffer.from(`POST /containers/create HTTP/1.0\r\nContent-Type: application/json\r\nContent-Length: ${asks.length}\r\n\r\n${asks}`).toString('base64')
     const inner = await me.run(one, `docker run --rm -v /var/run/docker.sock:/var/run/docker.sock ${POSTGRES} sh -c 'echo ${request} | base64 -d | nc local:/var/run/docker.sock 2>&1 | tail -n 1'`)
     check(/Not allowed in a workspace: --privileged/.test(inner.text), 'the engine\'s socket in a container is under the same rules', inner.text)
+    // What Docker does and a filter may not see: the bracket too many, and a request behind one whose connection would have been a stream
+    const post = (path: string, body: string, more = '') => `POST ${path} HTTP/1.1\r\nHost: docker\r\nContent-Type: application/json\r\nContent-Length: ${body.length}\r\n${more}\r\n${body}`
+    const hidden = [`${post('/containers/create', `${asks}}`)}`, `${post('/exec/none/start', '{}', 'Connection: Upgrade\r\nUpgrade: tcp\r\n')}${post('/containers/create', asks)}`]
+    const answers = await me.run(one, hidden.map(text => `echo ${Buffer.from(text).toString('base64')} | base64 -d | timeout 5 socat -t 3 - UNIX-CONNECT:/run/docker.sock | grep -aoE '^HTTP/1.1 [0-9]+|Not allowed in a workspace: --privileged|not valid JSON'`).join('; '))
+    check(answers.text.replace(/\s+/g, ' ') === 'HTTP/1.1 400 not valid JSON HTTP/1.1 404 HTTP/1.1 403 Not allowed in a workspace: --privileged', 'no request gets past the rules', answers.text)
+    const link = await me.run(one, `mkdir -p turn/here && ln -sfn here turn/link && docker create --name turn -v $PWD/turn/link:/x ${POSTGRES} ls /x > /dev/null && docker start -a turn && ln -sfn / turn/link; docker start -a turn 2>&1; docker rm turn; rm -r turn`)
+    check(/^Error response from daemon: Not allowed in a workspace: a mount of \//.test(link.text), 'a link that leads to the host by the time the container starts', link.text)
     const own = await me.run(one, `docker run --rm -v /data:/x ${POSTGRES} sh -c 'ls /x/containers /x/home/.claude 2>&1 | head -4; find /x/config -maxdepth 1 -type f | wc -l; touch /x/workspace/.index/x 2>&1; touch /x/home/x 2>&1; touch /x/config/x 2>&1'`)
     // The configuration is an empty folder in memory to them, as it is to the commands
     const written = docker('exec', container, 'ls', '/data/workspace/.index/x', '/data/home/x', '/data/config/x').out.trim()

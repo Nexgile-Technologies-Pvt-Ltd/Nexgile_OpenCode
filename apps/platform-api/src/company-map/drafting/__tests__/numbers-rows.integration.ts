@@ -89,7 +89,7 @@ test('whoever is in charge is asked whether it is so, and what was found about t
   w.model.says = finds(BOTH)
   await drafted()
   const points = async (kind: string, id: string): Promise<string[]> => ((await w.w.t.admin`select about -> 'open' as open from company_map_entries where kind = ${kind} and entry_id = ${id}`)[0] as { open: { code: string }[] | null }).open?.map(({ code }) => code) ?? []
-  expect([await points('thing', 'case'), await points('thing', 'member')]).toEqual([['guessed_rows'], ['guessed_rows']])
+  expect([await points('thing', 'case'), await points('thing', 'member-as-one')]).toEqual([['guessed_rows'], ['guessed_rows']])
   const without = async (): Promise<string[]> => { await w.empty(); w.model.says = finds(() => ({ moved: [], first: [] }), 'letters'); await drafted(); return points('object', 'letter') }
   const before = await points('object', 'letter')
   expect(before).toEqual(await without())

@@ -51,7 +51,7 @@ docker: Error response from daemon: Not allowed in a workspace: --privileged. â€
 ```
 
 That is so for `--privileged`, more capabilities, devices, the processes of the others (`--pid=host`), and mounts outside of the
-project. `--network host` works: the "host" is the small machine that holds the containers, and not the one of the workspace. The engine's socket can be
+project. A volume is one of Docker's own, of the type `tmpfs`, or a folder of the project (`type=none`, `o=bind`). `--network host` works: the "host" is the small machine that holds the containers, and not the one of the workspace. The engine's socket can be
 given to a container (`-v /var/run/docker.sock:/var/run/docker.sock`), and the same rules hold there.
 
 ### The network

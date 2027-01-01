@@ -81,12 +81,12 @@ export async function deleteTrouble(tx: AreaTx, { code, about, before }: Pick<Ne
 }
 
 /** Those that nobody took note of, or also the others; the newest first. `severities`: only those that a rule rates so. `by: 'severity'`: the worst first, and those without one last. */
-export async function listTroubles(tx: AreaTx, page: { withNoted?: boolean; severities?: readonly Severity[] | undefined; by?: 'time' | 'severity' | undefined; limit?: number } = {}): Promise<TroubleRow[]> {
+export async function listTroubles(tx: AreaTx, page: { withNoted?: boolean; /** Only these, and then all of them without a `limit`. */ codes?: readonly string[] | undefined; severities?: readonly Severity[] | undefined; by?: 'time' | 'severity' | undefined; limit?: number } = {}): Promise<TroubleRow[]> {
   const part = partOf(tx)
   const rows = await sqlOf(tx)<Omit<TroubleRow, 'about'> & { about: string }>`
     select id, code, about::text as about, message, first_at as "firstAt", last_at as "lastAt", times, severity, noted_by as "notedBy", noted_at as "notedAt"
-    from troubles where area_id = ${tx.area} and (${page.withNoted ?? false} or noted_at is null) ${page.severities ? part`and severity = any(${`{${page.severities.join(',')}}`}::text[])` : part``}
-    order by ${page.by === 'severity' ? part`coalesce(array_position(${SEVERITIES_IN_ORDER}::text[], severity), 0) desc,` : part``} last_at desc, id limit ${pageSize(page.limit)}`
+    from troubles where area_id = ${tx.area} and (${page.withNoted ?? false} or noted_at is null) ${page.codes ? part`and code = any(${`{${page.codes.join(',')}}`}::text[])` : part``} ${page.severities ? part`and severity = any(${`{${page.severities.join(',')}}`}::text[])` : part``}
+    order by ${page.by === 'severity' ? part`coalesce(array_position(${SEVERITIES_IN_ORDER}::text[], severity), 0) desc,` : part``} last_at desc, id ${page.codes && page.limit === undefined ? part`` : part`limit ${pageSize(page.limit)}`}`
   return all(rows).map((row) => ({ ...row, about: JSON.parse(row.about) as TroubleRow['about'] }))
 }
 

@@ -10,6 +10,7 @@ import { ExternalLink, MapPin, X } from 'lucide-react'
 import type { DesignMap, DesignMapBox, MapAbout, MapFeature } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
+import { WaitsBeside } from '../../shell/LoadingState'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { openSheet } from '../components/sheet-address'
 import { featurePath } from '../paths'
@@ -56,6 +57,8 @@ export function useCardFocus() {
   return { focus: useMemo((): CardFocus => ({ asked, round }), [round]), pressed, leadsToCard }
 }
 
+const isFirstRead = ({ about, problem }: ReadAbout): boolean => about === null && problem === null
+
 interface CardProps {
   /** Each press by the keyboard leads into the card. */
   focus: CardFocus
@@ -65,8 +68,10 @@ interface CardProps {
   title: ReactNode
   children: ReactNode
   ways: ReactNode
+  /** The numbers in `ways` are still asked for: on a phone they need one more line. */
+  waits: boolean
 }
-function Card({ focus, onClose, closes, is, title, children, ways }: CardProps) {
+function Card({ focus, onClose, closes, is, title, children, ways, waits }: CardProps) {
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     if (focus.asked.current === 'focus') heading.current?.focus()
@@ -87,9 +92,11 @@ function Card({ focus, onClose, closes, is, title, children, ways }: CardProps) 
     >
       <div className="map-card-head">
         <h2 ref={heading} id="map-card-name" tabIndex={-1} dir="auto">{title}</h2>
+        {waits && <WaitsBeside />}
         {ways}
         <button type="button" className="map-card-close" aria-label={closes} title={closes} onClick={onClose} data-map-card-close=""><X aria-hidden="true" /></button>
       </div>
+      {waits && <div className="absolute size-0" data-answer-waits="" />}
       {children}
     </section>
   )
@@ -124,6 +131,7 @@ export function PartCard({ system, box, index, read, tabs, focus, onClose }: Par
       focus={focus}
       onClose={onClose}
       closes={t('specs.designMap.features.closeCard')}
+      waits={isFirstRead(read)}
       is="part"
       title={<>{box.name}{state && <span className="map-row-state" data-state={state.is}>{state.words}</span>}</>}
       ways={<Ways name={box.name} ways={tabs.map((id) => (words[id] === undefined ? null : { id, words: words[id] }))} open={(tab, from) => openSheet(boxSheet(box.id, tab), { from })} />}
@@ -171,6 +179,7 @@ export function FeatureCard({ system, feature, index, at, read, locale, focus, o
       focus={focus}
       onClose={onClose}
       closes={t('specs.designMap.features.showAll')}
+      waits={isFirstRead(read)}
       is="feature"
       title={<>{feature.title}<span className="map-row-state" data-state={hasOpen(feature) ? 'differs' : undefined}>{openWords(t, feature)}</span></>}
       ways={

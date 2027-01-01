@@ -3,7 +3,7 @@
  * plugin is used, so it is remembered for as long as no file of the folder has changed: another size, time or number of a file asks for reading it again.
  */
 import { createHash } from 'crypto';
-import { lstatSync, readFileSync, readdirSync, readlinkSync, type BigIntStats } from 'fs';
+import { lstatSync, readFileSync, readdirSync, readlinkSync, type BigIntStats } from '../utils/guarded-fs.ts';
 import { join, relative } from 'path';
 
 /** Never copied from where a plugin comes from, and no part of what it is */

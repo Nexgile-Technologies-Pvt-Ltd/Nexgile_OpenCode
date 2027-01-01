@@ -23,7 +23,7 @@ The page of an entry says, from the top:
 1. **What it means**, in the words of a person, and below it how it is counted, with the names that people use and not with those of the tables.
 2. Who is responsible, the area, the source with its table, and in how many places it is used.
 3. **What it builds on:** the other entries that it names. Each one opens with a press.
-4. **What is missing or wrong:** questions, guesses and warnings of whoever found it, and what the entry still needs. An approved number over a table that nobody has approved says so at the top, because nobody gets an answer out of it until then. A draft shows it under **What it builds on**, with the state of each. Programs hold an entry against the whole map too, and warn of two things: another entry has the same name and means something else, or a thing or a link finds its rows by a column that may not bring tables together, so every question that goes this way would be refused.
+4. **What is missing or wrong:** questions, guesses and warnings of whoever found it, and what the entry still needs. An approved number over a table that nobody has approved says so at the top, because nobody gets an answer out of it until then. A draft shows it under **What it builds on**, with the state of each. Programs hold an entry against the whole map too, and warn of three things: another entry has the same name and means something else; a thing or a link finds its rows by a column that may not bring tables together, so every question that goes this way would be refused; or a thing that came from a file has the same id as a table, and a question with this name means the table.
 5. **Everything it says, field by field**, and where somebody proposed a change, what stood there before. **As a file** has the same as text, for people who want to copy it or put it in Git.
 6. **Where it comes from**, with the [notes and terms](company-map-notes.md#when-two-say-something-else) that people wrote about it and the number of those that say something else, what it was tried against and when (**Automatic checks**), **Who uses it**, and **What was decided**.
 
@@ -59,6 +59,7 @@ Nobody has to write all of it: **Let the agent draft** has the agent read the so
 | Object | Order | its source and its table. The columns come with it, and you say what each one is called and what agents may do with it |
 | Thing | Customer | which objects are this thing, and by which key one of them is found in each |
 | Link | Order belongs to customer | the two ends, and the column by which they find each other |
+| Match | Clients of Support with Customer | two lists that have no common number, and the fields by which they are compared: name, address, phone and a few more |
 | Number | Turnover | what is counted or added up, of which rows, in which unit, by which day |
 | Word | Takings | what it stands for, and the words that nobody should use for it |
 | Rule | Free delivery | the cases: when this holds, then that |
@@ -71,6 +72,31 @@ Nobody has to write all of it: **Let the agent draft** has the agent read the so
 - **Save as a draft** works too when something is missing. It can be approved when nothing is.
 - **Write all of it as text** shows the same as a file. You never need it.
 - A name that is taken is said while you type. Press **Save as a draft** all the same, and a link leads to the entry that has it.
+
+## One thing in several systems
+
+A customer is a row in the CRM and a row in the ERP, with a number of its own in each. The page of the thing has two cards for that, and a match has a page of its own.
+
+**Where it lies, and how its key is read** says for each system by which key a record is found, and what is taken off the key first, such as zeros in front. Press **Try the rules** and type the key that one customer has in two systems: the page says whether they are found as one. Nothing is asked there.
+
+**Which system leads for a field** says for each field that several systems have whose value counts, and in how many records they differ.
+
+1. **See the records** reads them now, with what each system says.
+2. **Decide** lets one of them lead, or **Nobody yet**. The program proposes one and says why. It is a change like every other one: somebody else approves it. The page stays here, so that you can go on with the next field.
+3. Read what stands below a system before you choose it. When the map keeps the field out of every answer there, nobody gets an answer about it any more.
+4. **Count again** brings new numbers. They also come by themselves, when the map changes and once a week.
+
+An answer then has the value of the system that leads, and about single records it says what the others have. Where nobody has decided, it says that too, and who can.
+
+**When one of the systems does not know the number of the other one**, write a match: **New entry**, then Match.
+
+1. Choose the two lists. The form proposes what to compare. Each of these fields has to allow at its object that lists are joined by it, and the form names those that do not.
+2. **Match now** compares them and says how many are surely the same, how many somebody should look at, and how many have no partner.
+3. When somebody has approved the match, questions use it. With **Keep pairs of this match** the two keys of each pair are kept, encrypted, and no name or address. Without it the lists are compared anew for each question.
+4. **Look at them** shows the doubtful pairs one after the other: **The same**, **Two things** or **Later**, or the keys Y, N and S. After 20 answers the program works out again from where on a pair is sure.
+5. Under **What people said** each answer can be taken back.
+
+How it is counted and compared stands in the guides for [who counts](../agents/who-counts.md) and for [matches](../agents/matching.md).
 
 ## What you typed stays
 

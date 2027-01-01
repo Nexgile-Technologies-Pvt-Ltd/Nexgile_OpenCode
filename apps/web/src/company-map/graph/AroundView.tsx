@@ -8,6 +8,7 @@ import { ArrowDown, ArrowUp, RotateCw } from 'lucide-react'
 import type { Graph, GraphBox, GraphLine } from '@nexgile/agent-ontology/graph'
 import type { MapMark } from '@nexgile/agent-picture/map'
 import { type Direction, nextIn, type Point } from '@nexgile/agent-picture/stage'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { SecondaryButton } from '../../pages/page-parts'
 import { hueColour } from './areas'
 import { aroundOf, type Neighbour } from './around'
@@ -58,9 +59,9 @@ export default function AroundView({ handle, graph, middle, chosen, names, hues,
   const [columns, setColumns] = useState<1 | 2>(2)
   const [at, setAt] = useState<string | null>(null)
   const [said, setSaid] = useState('')
-  const [most, setMost] = useState(MOST)
+  const [most, setMost] = useMoreLines(MOST)
   const around = useMemo(() => aroundOf(graph, middle), [graph, middle])
-  useLayoutEffect(() => setMost(MOST), [middle])
+  useLayoutEffect(() => setMost(MOST), [middle, setMost])
   useLayoutEffect(() => {
     const { current: own } = room
     if (!own) return

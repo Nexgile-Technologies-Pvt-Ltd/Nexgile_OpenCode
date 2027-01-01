@@ -25,7 +25,7 @@
  * `permissionMode` (= permissions.mode).
  */
 
-import { existsSync, readFileSync } from 'fs';
+import { existsSync, readFileSync } from '../utils/guarded-fs.ts';
 import { basename, dirname, extname, isAbsolute, resolve } from 'path';
 import matter, { type FrontMatterFile } from '@nexgile/session-tools-core/front-matter';
 import { placeOutsideProject } from '../config/project-boundary.ts';

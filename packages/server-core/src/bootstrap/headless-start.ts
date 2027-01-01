@@ -1,5 +1,6 @@
 import { writeFileSync, readFileSync, unlinkSync, existsSync, readlinkSync, renameSync, linkSync, rmSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
+import { createHash, timingSafeEqual } from 'node:crypto'
 import { uptime as osUptime } from 'node:os'
 import { join, basename } from 'node:path'
 import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
@@ -130,6 +131,12 @@ function validateTokenEntropy(token: string): { ok: boolean; warning?: string; e
   }
 
   return { ok: true }
+}
+
+/** Compared in a time that tells nothing about the token: not where the first wrong letter stands, nor how long it is. */
+function isSameToken(given: string, token: string): boolean {
+  const mark = (text: string) => createHash('sha256').update(text).digest()
+  return timingSafeEqual(mark(given), mark(token))
 }
 
 /**
@@ -515,7 +522,7 @@ export async function bootstrapServer<TSessionManager, THandlerDeps>(
     requireAuth: true,
     ...(options.authenticateToken
       ? { authenticateToken: options.authenticateToken }
-      : { validateToken: async (t: string) => t === serverToken }),
+      : { validateToken: async (t: string) => isSameToken(t, serverToken!) }),
     validateSessionCookie: options.validateSessionCookie,
     verifyUpgrade: options.verifyUpgrade,
     maxClients: options.maxClients,

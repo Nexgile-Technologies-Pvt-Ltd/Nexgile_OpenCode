@@ -7,7 +7,7 @@
  */
 import type { ColumnDescription, TableDescription } from '../from-sql/describe.ts'
 import type { KeyRow } from './keys.ts'
-import { isSame, markOf, type Mark } from './marks.ts'
+import { isSame, isSameText, markOf, type Mark } from './marks.ts'
 import { keyBy, type SideRule } from './rule.ts'
 import { sameField } from './words.ts'
 
@@ -28,6 +28,8 @@ export interface FieldPair {
   /** Rows with a value on both sides, and how many of them say the same. */
   rows: number
   same: number
+  /** So many of them have most of the words in common and not all, as `info@lamp.test` and `office@lamp.test`. */
+  nearly: number
   /** The share of rows that say the same although they do not belong together. */
   byChance: number
   /** `words`: each value of the one side stands for one of the other, as `North` for `1`. */
@@ -81,14 +83,15 @@ const [mine, theirs] = [variety(filled.map(([a]) => a)), variety(filled.map(([, 
     if (named >= 0.5 && Math.min(mine, theirs) > 1 / size) compared = 'same_names'
     else if (Math.min(mine, theirs) >= 0.3) compared ??= 'others'
     const pair = { lead: lead.columns[at]!, other: other.columns[to]!, rows: size, named }
-    found.push({ ...pair, same: Math.round(same * size), byChance, how: 'same', lift: same - byChance })
+    const nearly = filled.filter(([a, b]) => isSame(a, b) && !isSameText(a, b)).length
+    found.push({ ...pair, same: Math.round(same * size), nearly, byChance, how: 'same', lift: same - byChance })
     const words = same - byChance < SAYS_THE_SAME ? wordsOfBoth(filled) : null
     const stands = words ? (words.same - words.byChance) / (1 - words.byChance) : 0
-    if (words && stands >= STANDS_FOR) found.push({ ...pair, same: Math.round(words.same * size), byChance: words.byChance, how: 'words', lift: 0.5 * stands })
+    if (words && stands >= STANDS_FOR) found.push({ ...pair, same: Math.round(words.same * size), nearly: 0, byChance: words.byChance, how: 'words', lift: 0.5 * stands })
   }
 
   const [taken, fields] = [new Set<string>(), [] as FieldPair[]]
-  const plain = ({ lead: from, other: to, rows, same, byChance, how }: FieldPair): FieldPair => ({ lead: from, other: to, rows, same, byChance, how })
+  const plain = ({ lead: from, other: to, rows, same, nearly, byChance, how }: FieldPair): FieldPair => ({ lead: from, other: to, rows, same, nearly, byChance, how })
   for (const one of found.filter(({ lift }) => lift >= SAYS_THE_SAME).sort((a, b) => b.lift + b.named * 0.3 - (a.lift + a.named * 0.3))) {
     const names = [`lead ${one.lead}`, `other ${one.other}`]
     if (names.some((name) => taken.has(name))) continue

@@ -12,15 +12,7 @@
  * - downloads/ (binary files downloaded from API sources: PDFs, images, archives, etc.)
  */
 
-import {
-  existsSync,
-  mkdirSync,
-  writeFileSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  unlinkSync,
-} from 'fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync, unlinkSync } from 'fs';
 import { readdir } from 'fs/promises';
 import { join, basename } from 'path';
 import { getWorkspaceSessionsPath } from '../workspaces/storage.ts';
@@ -44,7 +36,7 @@ import { readSessionHeader, readSessionHeaderAsync, readSessionJsonl, settleSess
 import { mapWithConcurrency } from '../utils/async.ts';
 import { removeFolderNow } from '../utils/remove-folder.ts';
 import { sessionPersistenceQueue } from './persistence-queue.ts';
-import { readProjectText } from '../agent/core/project-files.ts';
+import { readProjectText, writeProjectFile } from '../agent/core/project-files.ts';
 
 // Re-export types for convenience
 export type { SessionConfig } from './types.ts';
@@ -1089,7 +1081,7 @@ export function savePlanToFile(
   const filePath = join(plansDir, `${name}.md`);
   const content = formatPlanAsMarkdown(plan);
 
-  writeFileSync(filePath, content, 'utf-8');
+  writeProjectFile(filePath, content);
   return filePath;
 }
 

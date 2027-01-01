@@ -313,6 +313,17 @@ describe('where they can run', () => {
     expect((await r.page(id)).tests.last).toBeNull()
   })
 
+  test('in every area for tests of a Runtime that has sixty of them, and the page names them all', async () => {
+    const id = await r.approved()
+    const many = await connected('With many areas')
+    many.areas = [...Array.from({ length: 60 }, (_, n) => ({ ...TEST_AREA, id: `try-${String(n + 1).padStart(2, '0')}` })), REAL_AREA]
+    await many.news()
+    const places = (await r.page(id)).tests.places.filter(({ runtimeId }) => runtimeId === many.id)
+    expect([places.length, places[0]!.area, places.at(-1)!.area]).toEqual([60, 'try-01', 'try-60'])
+    expect((await startIt(id, { runtimeId: many.id, area: 'try-60' })).status).toBe(201)
+    expect((await r.m.w.call(A.owner, 'POST', `/api/v1/orgs/${r.m.c.orgA.id}/studio/runtimes/${many.id}/take-back`)).status).toBe(200)
+  })
+
   test('the test Runtime of ours, which every organisation may try its drafts in, is no place for tests, also when its settings take them', async () => {
     const id = await r.approved()
     const ours = await connected('Of ours', ['releases', 'try', 'tests'], 'B')

@@ -26,6 +26,7 @@ export const PRELOAD_BRIDGE_CHANNELS = {
   OPEN_PATH: '__shell:openPath',
   SHOW_ITEM_IN_FOLDER: '__shell:showItemInFolder',
   CALLBACK_START: '__oauth:callback:start',
+  CALLBACK_EXPECT: '__oauth:callback:expect',
   CALLBACK_WAIT: '__oauth:callback:wait',
   CALLBACK_CLOSE: '__oauth:callback:close',
 } as const
@@ -96,6 +97,13 @@ export function registerPreloadBridge(deps: PreloadBridgeDeps): void {
     // Keep the promise from rejecting unobserved when nobody waits on it
     server.promise.catch(() => {})
     return { id, url: server.url }
+  }))
+
+  ipcMain.handle(PRELOAD_BRIDGE_CHANNELS.CALLBACK_EXPECT, guard((event, id: unknown, state: unknown) => {
+    const entry = typeof id === 'string' ? callbackServers.get(id) : undefined
+    if (!entry || entry.ownerId !== event.sender.id) throw new Error('Unknown callback server')
+    if (typeof state !== 'string' || !state) throw new Error('state must be a string')
+    entry.server.expectState(state)
   }))
 
   ipcMain.handle(PRELOAD_BRIDGE_CHANNELS.CALLBACK_WAIT, guard(async (event, id: unknown) => {

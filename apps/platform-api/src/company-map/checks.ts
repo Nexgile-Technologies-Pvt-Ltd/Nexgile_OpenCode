@@ -26,7 +26,7 @@ import { engineOf, isCutAt } from './watch/look.ts'
 import { needsOfEntries } from './watch/needs.ts'
 
 /** The names of the results: the page has a sentence for each. The last two are said only when something is wrong. */
-export const CHECKS = { complete: 'complete', names: 'names', tables: 'tables', days: 'days', oneName: 'one name', joins: 'joins' } as const
+export const CHECKS = { complete: 'complete', names: 'names', tables: 'tables', days: 'days', oneName: 'one name', joins: 'joins', leads: 'leads' } as const
 
 /** The tables of these sources, as this person may ask them, with their columns. None of a source that nobody has read yet. */
 async function sourcesRead(tx: OrgTx, now: number, asker: Asker, keys: ReadonlySet<string>): Promise<Map<string, SourceNow>> {
@@ -75,8 +75,8 @@ export async function lookAt(tx: OrgTx, { open, asker, now, lacks = [] }: { open
       : unread.size > 0 ? { name: CHECKS.tables, outcome: 'not_run', note: `The tables of ${[...unread].join(', ')} were not read yet.`.slice(0, L.checkNote) } : { name: CHECKS.tables, outcome: 'passed', note: null })
   }
   const warnings = await warningsOf(tx, open, entry, rows.flatMap(({ removed, entry: other }) => (removed ? [] : [other])))
-  for (const [name, code] of [[CHECKS.oneName, 'same_name'], [CHECKS.joins, 'not_joined']] as const) {
-    const said = warnings.filter((one) => one.code === code)
+  for (const [name, codes] of [[CHECKS.oneName, ['same_name', 'same_id']], [CHECKS.joins, ['not_joined']], [CHECKS.leads, ['leads_kept']]] as const) {
+    const said = warnings.filter(({ code }) => (codes as readonly string[]).includes(code))
     if (said.length > 0) results.push({ name, outcome: 'failed', note: said.map(({ text }) => text).join(' ').slice(0, L.checkNote) })
   }
   const until = isGroup(entry.content.valid) ? entry.content.valid.until : undefined

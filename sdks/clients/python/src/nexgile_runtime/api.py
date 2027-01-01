@@ -1615,6 +1615,7 @@ class RunInfoBudget(_RunInfoBudgetAlways, _RunInfoBudget):
 
 class _RunInfo(TypedDict, total=False):
     connections: list[RunInfoConnections]
+    moreChildren: int
     others: RunInfoOthers
     hasTries: bool
     throughKey: RunInfoThroughKey

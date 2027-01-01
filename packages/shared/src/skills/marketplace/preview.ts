@@ -11,7 +11,7 @@
  * installs exactly the previewed files.
  */
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from '../../utils/guarded-fs.ts';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import {

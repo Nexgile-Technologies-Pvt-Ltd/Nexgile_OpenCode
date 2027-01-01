@@ -139,14 +139,15 @@ describe('what a turn finds', () => {
   })
 
   test('turned off, everything goes at once; on again, everything is there with the next turn', async () => {
-    const { signIns, world, root, folder } = made()
+    const { signIns, world, folder } = made()
     world.allowed = [at('amazon', AWS)]
     signIns.onHeartbeat('v1')
     await signIns.turnBegins('s1')
     signIns.onHeartbeat(undefined)
     expect(existsSync(join(folder('s1'), 'tokens'))).toBe(false)
     expect(signIns.commandEnv('s1')).toEqual({})
-    await until(() => readdirSync(root).length === 0)
+    // the chat's agent, which may run for hours, has the folder itself in view
+    await until(() => readdirSync(folder('s1')).length === 0)
     signIns.onHeartbeat('v1')
     expect((await signIns.turnBegins('s1')).length).toBe(1)
   })
@@ -181,7 +182,7 @@ describe('what a turn finds', () => {
   })
 
   test('each chat, and the shells of each chat, have their own; a shell is also the work of whoever sits there', async () => {
-    const { signIns, world, seen, token } = made()
+    const { signIns, world, seen, token, folder } = made()
     world.allowed = [at('amazon', AWS)]
     world.people = ['b']
     signIns.onHeartbeat('v1')
@@ -194,6 +195,7 @@ describe('what a turn finds', () => {
     expect(seen[3]!.from).toEqual(['person:a', 'person:b', 'person:c'])
     signIns.forget('s1')
     expect([signIns.commandEnv('s1'), signIns.commandEnv(shellOf('s1')), Object.keys(signIns.commandEnv('s2')).length > 0]).toEqual([{}, {}, true])
+    await until(() => !existsSync(folder('s1')) && !existsSync(folder(shellOf('s1'))) && existsSync(folder('s2')))
   })
 
   test('a turn that finds what is right asks nothing; a different work, or a change by an administrator, does', async () => {
@@ -291,7 +293,7 @@ describe('as long as the work goes on', () => {
   })
 
   test('an hour after the last command its tokens go; as long as something runs there they stay', async () => {
-    const { signIns, world, root } = made({ timeScale: 1 / 10_000 })
+    const { signIns, world, root, folder } = made({ timeScale: 1 / 10_000 })
     world.allowed = [at('amazon', AWS)]
     world.runs = true
     signIns.onHeartbeat('v1')
@@ -301,7 +303,7 @@ describe('as long as the work goes on', () => {
     await Bun.sleep(100)
     expect(readdirSync(root).length).toBe(1)
     world.runs = false
-    await until(() => readdirSync(root).length === 0)
+    await until(() => readdirSync(folder('s1')).length === 0)
   })
 
   test('a turn does not wait longer than a moment for a platform that hangs, and an answer that comes later counts', async () => {

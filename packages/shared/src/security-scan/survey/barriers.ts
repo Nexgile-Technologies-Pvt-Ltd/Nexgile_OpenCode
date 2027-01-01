@@ -81,14 +81,14 @@ function saysNothing(inside: string): boolean {
   return !/[\p{L}\p{N}]/u.test(words) && !/\{[^}]*[A-Za-z]/.test(words) && (names.length > 0 || /[^\s\w]/.test(words))
 }
 
-const NEWS = /\{\s*!?\(?\s*[\w.?!]*(?:error|message|success|saved|saving|loading|pending|notice|toast|status|failed|warning)[\w.]*\s*(?:(?:!==?|===?|>)\s*[\w'"]*\s*)?(?:&&|\?)\s*\(?\s*<|\bv-(?:if|show)\s*=\s*["'][^"']*(?:error|message|success|saved|loading|notice|status)|\*ngIf\s*=\s*["'][^"']*(?:error|message|success|loading|status)|\{[#%]-?\s*if\s+[\w.]*(?:error|message|success|loading)/i
+const NEWS = /\{\s*(?:(?:!\(?|\()\s*)?[\w.?!]{0,80}(?:error|message|success|saved|saving|loading|pending|notice|toast|status|failed|warning)[\w.]{0,80}\s*(?:(?:!==?|===?|>)\s*(?:[\w'"]+\s*)?)?(?:&&|\?)\s*(?:\(\s*)?<|\bv-(?:if|show)\s*=\s*["'][^"']*(?:error|message|success|saved|loading|notice|status)|\*ngIf\s*=\s*["'][^"']*(?:error|message|success|loading|status)|\{[#%]-?\s*if\s+[\w.]*(?:error|message|success|loading)/i
 const SPOKEN = /\brole\s*=\s*(?:["'{]*)(?:alert|status|log|progressbar)|\baria-live\b|<output\b/
 
 /** Colours that are too light on white, or text that is made pale. */
 const PALE = /(?:^|[^-\w])color\s*:\s*(?:#(?:9|a|b|c|d|e)[\da-f]{2}\b|#(?:9|a|b|c|d|e)[\da-f](?:9|a|b|c|d|e)[\da-f](?:9|a|b|c|d|e)[\da-f]\b|(?:light|silver|dark)gr[ae]y|silver)|\btext-(?:gray|slate|zinc|neutral|stone)-(?:200|300|400)\b|\bplaceholder-(?:gray|slate)-(?:200|300)\b/i
 const NO_RING = /\boutline\s*:\s*(?:none|0)\b|(?<![\w-:])outline-none\b/
 const RING = /focus(?:-visible|-within)?\s*[:{]|:focus|\bring\b|box-shadow|border-color/i
-const BY_COLOUR = /\bclass(?:Name)?\s*=\s*\{[^}]*\?[^}]*(?:text|bg|border)-(?:red|green|yellow|amber|emerald|rose)-\d+|\bcolor\s*:\s*\w+[^;,}]*\?\s*['"](?:red|green|orange)['"]/
+const BY_COLOUR = /\bclass(?:Name)?\s*=\s*\{(?=([^}?]*\?))\1[^}]*(?:text|bg|border)-(?:red|green|yellow|amber|emerald|rose)-\d+|\bcolor\s*:\s*\w+[^;,}]*\?\s*['"](?:red|green|orange)['"]/
 
 /** `null`: no page and no style, so nothing of it is seen. */
 export type PageKind = 'page' | 'script' | 'style' | null

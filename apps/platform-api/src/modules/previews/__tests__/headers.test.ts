@@ -113,6 +113,9 @@ describe('to the visitor', () => {
     expect(cookie('domain=shop; Path=/')).toBe('domain=shop; Path=/')
     for (const name of [PASS, 'nexgile_preview', '__Secure-nexgile_preview', '__secure-nexgile_preview', ` ${PASS} `]) expect(cookie(`${name}=x; Path=/`)).toBeNull()
     expect(cookie(`${PASS}`)).toBeNull()
+    // without a name of its own, its value alone comes back
+    for (const line of [`=${PASS}=x`, ` = ${PASS}=x; Path=/`, '==nexgile_preview=x']) expect([line, cookie(line)]).toEqual([line, null])
+    expect(cookie('=plain; Path=/')).toBe('=plain; Path=/')
     const both = visitor([['set-cookie', 'a=1; Domain=x'], ['set-cookie', `${PASS}=forged`], ['set-cookie', 'b=2']])
     expect(both.getSetCookie()).toEqual(['a=1', 'b=2'])
   })

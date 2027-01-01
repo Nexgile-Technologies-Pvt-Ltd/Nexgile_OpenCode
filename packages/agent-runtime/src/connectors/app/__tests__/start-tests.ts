@@ -211,6 +211,14 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
         expect(found.found).toEqual([{ trigger: 'p.w.t', entry: entries[0]! }])
       })
 
+      if (!event.tells_only) test.concurrent('a number of 19 digits comes out with all of them', async () => {
+        const read = async (text: string) => JSON.stringify(((await events().read('office', 'mine', await signed(text), [waiting])) as Partial<Extract<EventFound, { kind: 'proven' }>>).found ?? [])
+        const before = await read(body)
+        for (const number of new Set(body.match(/(?<=[:,[])\d{3,}(?=[,}\]])/g))) {
+          if (before.includes(`"${number}"`)) expect(await read(body.replaceAll(new RegExp(`(?<=[:,[])${number}(?=[,}\\]])`, 'g'), '1234567890123456789'))).not.toContain('1234567890123456800')
+        }
+      })
+
       if (event.list) test.concurrent('a list of events starts what one of them means, once for the same thing', async () => {
         const [one] = eventsIn(event, told)
         const read = async (list: Json[]) => events().read('office', 'mine', await signed(JSON.stringify(event.list === true ? list : withAt(told, event.list!, list))), [waiting])

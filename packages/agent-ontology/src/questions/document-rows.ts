@@ -175,8 +175,10 @@ export class DocumentRows {
     }
   }
   private anyCase(field: DocumentField, text: string, where: 'whole' | 'begin' | 'inside'): Part {
-    const pattern = `${where === 'inside' ? '' : '^'}${patternOf(text)}${where === 'whole' ? '\\z' : ''}`
-    return { $regexMatch: { input: this.asLetters(field), regex: fixed(this.texts.beside(text, 'pattern', pattern)), options: 'i' } }
+    return { $regexMatch: { input: this.asLetters(field), regex: fixed(this.pattern(text, where)), options: 'i' } }
+  }
+  pattern(text: string, where: 'whole' | 'begin' | 'inside'): Beside {
+    return this.texts.beside(text, 'pattern', `${where === 'inside' ? '' : '^'}${patternOf(text)}${where === 'whole' ? '\\z' : ''}`)
   }
   /** A field whose values are all texts. An operator for texts fails at another value. */
   private asLetters(field: DocumentField): Part {
@@ -366,7 +368,7 @@ export const beginAt = (day: string, clock: string): Beside => moment(beginOf(da
 
 /** `a and b and c` as three parts. */
 export const partsOf = (expr: Expr, op: 'and' | 'or'): Expr[] => (expr.kind === 'logic' && expr.op === op ? [...partsOf(expr.left, op), ...partsOf(expr.right, op)] : [expr])
-const nameOf = (expr: Expr): string => {
+export const nameOf = (expr: Expr): string => {
   const name = columnOf(expr)
   if (name === null) throw new NotWritten('Only a column can stand here.')
   return name

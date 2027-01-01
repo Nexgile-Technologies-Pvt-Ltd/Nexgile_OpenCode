@@ -637,7 +637,7 @@ What a finding means and the deadline to fix it are in
 |---|---|---|---|---|
 | `sast` | Semgrep, registry rules `p/typescript` | only findings new since the base commit (`--baseline-commit`) | the whole tree | an `ERROR` (high or critical) finding |
 | `custom-rules` | Semgrep, the rules in [`security/semgrep/`](../security/semgrep/) | the rule tests, then the whole tree | the same | any finding, or a rule test that fails |
-| `dependencies` | `bun audit` and OSV-Scanner, then `scripts/security/audit-deployables.ts` | only findings the base commit does not have (the base is installed and scanned too) | every finding | a high or critical advisory with a fixed version in a production dependency of `apps/platform-api`, `apps/cloud-runner` or `apps/web` |
+| `dependencies` | `bun audit` and OSV-Scanner, then `scripts/security/audit-deployables.ts` | only findings the base commit does not have (the base is installed and scanned too) | every finding | a high or critical advisory with a fixed version in a production dependency of a program that others run (`DEFAULT_ENTRIES`), in a Go program of ours, or in the artifact kit |
 | `secrets` | gitleaks with [`.gitleaks.toml`](../.gitleaks.toml) | the pull request's commits | the tree and the commits of the last 8 days | any finding not allowed there |
 | `workflows` | `scripts/security/check-workflows.ts` (the rules of [CI guards](#ci-guards)) | the same | the same | any problem |
 | `iac` | `trivy config infra/` with the checks built into the pinned Trivy | the same | the same | HIGH or CRITICAL not waived in `infra/tofu/.trivyignore.yaml` (each waiver names its files) |
@@ -660,6 +660,12 @@ On 2026-11-29 `bun audit` alone found 82 of them on `main` (one critical), so
 a pull request fails only for findings it adds; the nightly issue lists the rest until they are
 fixed or have an exception in `security/dependency-exceptions.json` (owner,
 reason, Aryan's approval, expiry at most 90 days ahead).
+
+**What stands in none of their lists.** The Go programs (the provider for Terraform and OpenTofu, the engine for containers in a workspace, the
+example for gRPC) have a `go.mod` of their own, which `scan-dependencies.sh` gives to OSV-Scanner as well. Go's own database gives most of its
+entries no severity, so for these programs an entry without one counts too. The libraries that travel as files inside the pages which the agent makes
+are development dependencies in `bun.lock`; `audit-deployables.ts` reads their names and versions from the manifest of the artifact kit. A new Go
+program belongs in `GO_MODULES` and in the script, and a test says so when it is missing.
 
 **What neither of them sees.** A package that `bun.lock` names as a packed file in
 the repository has no entry in their lists. There are two: our own code graph

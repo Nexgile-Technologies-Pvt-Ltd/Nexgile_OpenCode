@@ -253,6 +253,39 @@ describe('a call that hands a file over', () => {
   });
 });
 
+describe('the files of a browser that an agent steers', () => {
+  const address = (path: string) => pathToFileURL(path).href;
+  const WITH: [what: string, command: (path: string) => string | string[]][] = [
+    ['a page', path => `navigate ${address(path)}`],
+    ['a page, as a list', path => ['navigate', address(path)]],
+    ['a page, as a list in a text', path => JSON.stringify(['Navigate', `  ${address(path).replace('file:', 'FILE:')}`])],
+    ['a page on a phone', path => `navigate ${address(path)} --device phone`],
+    ['a page after others', path => `snapshot; navigate ${address(path)}`],
+    ['a file for a field', path => `upload @e3 "${path}"`],
+    ['the second file for a field', path => ['upload', '@e3', own('a.txt'), path]],
+    ['the file that a page asks for', path => `upload ${path}`],
+    ['a file dropped on a page', path => `drop @e4 --data text/plain=x --path ${path}`],
+  ];
+  it.each(WITH)('asks before %s from outside of the folder of the chat, and refuses an ignored one', (_, command) => {
+    for (const tool of ['browser_tool', 'mcp__session__browser_tool']) {
+      for (const mode of ['allow-all', 'guarded', 'accept-edits', 'ask', 'safe'] as const) {
+        const asked = judge(tool, { command: command(secret('key.txt')) }, mode);
+        expect([tool, mode, asked.type]).toEqual([tool, mode, 'prompt']);
+        if (asked.type === 'prompt') expect(asked.description).toContain(secret('key.txt'));
+      }
+      expect(judge(tool, { command: command(own('hidden.key')) })).toMatchObject({ type: 'block', reason: expect.stringContaining('hidden.key') });
+      expect(judge(tool, { command: command(own('a.txt')) }).type).toBe('allow');
+    }
+  });
+  it.skipIf(isWindows)('looks behind a link', () => {
+    for (const [, command] of WITH) expect(judge('browser_tool', { command: command(own('link', 'key.txt')) }).type).toBe('prompt');
+  });
+  it('asks nothing about pages of the web, and about words that only look like a file', () => {
+    for (const command of ['navigate https://example.com/file:///etc/passwd', `type ${secret('key.txt')}`, `fill @e1 file://${secret('key.txt')}`, 'upload --cancel', 'upload @e3', 'drop @e4 --data text/plain=x',
+      'navigate file:///x --device watch', 'snapshot', '', ['evaluate', `"navigate ${secret('key.txt')}"`]]) expect([command, judge('browser_tool', { command }).type]).toEqual([command, 'allow']);
+  });
+});
+
 describe('the folder of another agent', () => {
   it.each([['spawn_session', 'workingDirectory'], ['spawn_session', 'worktreePath'], ['create_task', 'workingDirectory']])('%s (%s) asks for one that is not of this chat', (tool, field) => {
     const call = (folder: string, more: Partial<PreToolUseInput> = {}) => judge(`mcp__session__${tool}`, { prompt: 'x', title: 'x', [field]: folder }, 'allow-all', more);

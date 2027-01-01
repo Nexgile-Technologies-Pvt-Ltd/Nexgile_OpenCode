@@ -262,6 +262,8 @@ export const runRoutes = [
       parentRunId: Id.nullable(),
       /** `step`: the key of the step of this run that started it, or that of the call of an agent, as the events have it. Null for a run of long ago. */
       children: z.array(z.object({ id: Id, package: z.string(), workflow: z.string(), subject: RunNames.subject, state: State, step: z.string().nullable() })),
+      /** So many more has it started that are not in `children`: it has the first 200, and of more those that are not done before the others. Left out: none. */
+      moreChildren: z.int().optional(),
       /** The other packages that it uses, and the one that has started it. Left out: none. */
       others: OthersOfRun.optional(),
       /** The code and the step alone: the words can quote what came in, and stand in the events. */
@@ -340,6 +342,7 @@ export const runRoutes = [
         release: facts.release,
         parentRunId: run.parentRunId,
         children: facts.children,
+        ...(facts.moreChildren > 0 && { moreChildren: facts.moreChildren }),
         error: run.error && { code: run.error.code, step: run.error.step ?? null },
         ...(await goingOn(runtime, area, run)),
         repeats: run.repeats && { run: run.repeats.runId, from: run.repeats.from },

@@ -116,6 +116,15 @@ describe('Google Drive', () => {
     expect((await look(SETTINGS, account.keyFile)).warnings).toEqual(['Google does not say who may open the documents of "Laptops", so they stay closed. The service account has to be "Contributor" there.'])
   })
 
+  test('of twelve shared drives it says how many it has looked at', async () => {
+    const account = docs.google.account('of-many')
+    for (let n = 1; n <= 12; n++) docs.google.drive(`Drive ${n}`).member(account, 'organizer')
+    expect(await look(SETTINGS, account.keyFile)).toMatchObject({
+      ok: true, message: '12 shared drives can be read. Who may open their documents was looked at in the first 10.',
+      warnings: ['The service account could delete or manage something in "Drive 1", "Drive 2", "Drive 3", "Drive 4", "Drive 5" and 7 more. "Contributor" is enough.'],
+    })
+  })
+
   test('says which step fails', async () => {
     const { google } = docs
     const account = google.account('reader')

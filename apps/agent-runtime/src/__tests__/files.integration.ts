@@ -294,6 +294,13 @@ describe('a start that brings its files itself', () => {
     expect(sha256(new Uint8Array(await (await open(olga, invoice)).arrayBuffer()))).toBe(sha256(pdf('Größe „1“.pdf')))
   })
 
+  test('keeps each digit of a long number in its input', async () => {
+    const { status, body } = await form(shop, [['input', '{"order":1234567890123456789}'], ['invoice', paper('long.pdf')]])
+    expect(status).toBe(201)
+    await isDone(body.runId)
+    expect((await eventsOf(body.runId))[0]!.event).toMatchObject({ input: { order: '1234567890123456789' } })
+  })
+
   test('as curl writes it', async () => {
     const file = join(t.folder, 'invoice from curl.pdf')
     await Bun.write(file, pdf('curl'))

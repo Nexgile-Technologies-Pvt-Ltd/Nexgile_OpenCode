@@ -1,6 +1,6 @@
 /** The fields of an object that hold the key by which another source knows the same one (CMP-4). Mostly it is one field. */
 import { Plus, X } from 'lucide-react'
-import { entryName } from '../../studio/ontology/entry-words'
+import { entryName } from '../../studio/ontology/entry-name'
 import { useMapText } from '../../studio/ontology/map-text'
 import { fieldsOf, INPUT, itemsOf, Labelled, TEXT_BUTTON, textOf, type Fields } from '../../studio/ontology/questions/form-parts'
 

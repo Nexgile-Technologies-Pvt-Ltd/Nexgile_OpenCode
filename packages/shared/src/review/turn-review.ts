@@ -14,14 +14,14 @@
  *   Rejecting a whole file restores it (or deletes it if the turn created it).
  */
 
-import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
+import { readFile } from '../utils/guarded-fs-promises.ts'
 import { dirname, join } from 'node:path'
 import { isInRemovedWorktree } from '../config/worktree-checkout.ts'
 import { missingCharacters, readTextBytes, UTF8, writeTextBytes, type TextForm } from '../utils/text-file.ts'
 import { readFileBaseline, toolCallIdToFileName, type FileBaseline } from './file-baselines.ts'
 import { acceptHunk, computeHunks, hunkStats, revertHunk, type ReviewHunk } from './line-diff.ts'
 import { seenReview, type SeenReview } from './seen.ts'
-import { mustNotLeadOut, readProjectFile } from '../agent/core/project-files.ts'
+import { makeProjectFolder, readProjectFile, removeProjectFile, writeProjectFile } from '../agent/core/project-files.ts'
 
 export type ReviewFileStatus = 'added' | 'modified' | 'deleted' | 'unchanged'
 
@@ -103,9 +103,8 @@ async function readReviewState(path: string): Promise<ReviewStateFile> {
 }
 
 async function writeReviewState(path: string, state: ReviewStateFile): Promise<void> {
-  mustNotLeadOut(path)
-  await mkdir(dirname(path), { recursive: true })
-  await writeFile(path, JSON.stringify(state), 'utf-8')
+  makeProjectFolder(dirname(path))
+  writeProjectFile(path, JSON.stringify(state))
 }
 
 export interface CurrentFile {
@@ -231,15 +230,9 @@ function formAfter(file: ReviewFile, content: string): TextForm {
 }
 
 async function restoreFile(file: ReviewFile, content: string, existed: boolean, form: TextForm = UTF8): Promise<void> {
-  mustNotLeadOut(file.filePath)
-  if (!existed) {
-    await unlink(file.filePath).catch((error: NodeJS.ErrnoException) => {
-      if (error?.code !== 'ENOENT') throw error
-    })
-    return
-  }
-  await mkdir(dirname(file.filePath), { recursive: true })
-  await writeFile(file.filePath, writeTextBytes(content, form))
+  if (!existed) return removeProjectFile(file.filePath)
+  makeProjectFolder(dirname(file.filePath))
+  writeProjectFile(file.filePath, writeTextBytes(content, form))
 }
 
 /**

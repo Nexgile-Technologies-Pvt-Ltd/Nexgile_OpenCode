@@ -11,7 +11,7 @@
 
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, } from 'node:fs'
+import { existsSync, } from '@nexgile/shared/utils/guarded-fs'
 import { join } from 'node:path'
 import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import { readVerifierReply, type VerifierCall } from '@nexgile/shared/hooks/verifier-calls'

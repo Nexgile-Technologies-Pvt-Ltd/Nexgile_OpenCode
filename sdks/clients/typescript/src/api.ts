@@ -1470,6 +1470,7 @@ export interface RunInfo {
   release: RunInfoRelease
   parentRunId: string | null
   children: Array<RunInfoChildren>
+  moreChildren?: number
   others?: RunInfoOthers
   error: RunInfoError | null
   goesOnFrom: RunInfoGoesOnFrom | null

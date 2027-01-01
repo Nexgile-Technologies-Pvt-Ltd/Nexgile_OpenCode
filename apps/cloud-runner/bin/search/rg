@@ -1,0 +1,13 @@
+#!/bin/sh
+# The search of an agent's file tools (#2305): the folder of this file is the first on the PATH of an agent's own process alone. What a search finds while a command
+# swaps folders for links is not what the tool was asked about, so the next `rg` on the PATH runs in `agent-view`.
+here="$(cd -- "$(dirname -- "$0")" && pwd -P)"
+IFS=:
+for folder in $PATH; do
+  if [ "$folder" != "$here" ] && [ -x "$folder/rg" ]; then
+    unset IFS
+    exec "$here/../agent-view" "$folder/rg" "$@"
+  fi
+done
+echo "rg: not found" >&2
+exit 127

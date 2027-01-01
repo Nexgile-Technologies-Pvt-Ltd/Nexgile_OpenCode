@@ -305,6 +305,7 @@ describe.each(REVIEWED_HOSTS)('%s', (name, connect) => {
 
   test('is away while it is asked: one approval when it answers again', async () => {
     await approving({}, h.fullName)
+    world.beforeALook()
     const n = await small()
     await world.settle()
     h.fail(/reviews$|approve$|reviewers\/|participants\//, 503, { times: 3 })
@@ -318,6 +319,7 @@ describe.each(REVIEWED_HOSTS)('%s', (name, connect) => {
   if (!isGitHub)
     test('with an account that may not approve the record says so, and nothing is asked again and again', async () => {
       await approving({}, h.fullName)
+      world.beforeALook()
       const n = await small()
       await world.settle()
       expect(given(n)).toEqual([])

@@ -15,8 +15,10 @@ const Count = z.number()
 const Box = z.object({
   /** Whether code may run in this area. Null: nobody has ever allowed it. */
   switch: z.object({ isOn: z.boolean(), reason: z.string(), by: ChangedBy, at: Time }).nullable(),
-  /** `none`: the settings of the Runtime name no service that makes boxes. `silent`: it does not answer now. In both cases code is refused. */
+  /** `none`: the settings of the Runtime name no service that makes boxes. `silent`: nobody can say now how it is. In both cases code is refused. */
   service: z.enum(['there', 'none', 'silent']),
+  /** With `silent`: what is wrong, such as that the service does not take the key of this Runtime. Null: it does not answer. */
+  why: z.string().nullable(),
   /** How the service is. Null when nobody can say. It is the same for all areas. */
   state: z
     .object({
@@ -41,11 +43,12 @@ const Box = z.object({
 })
 
 async function boxOf(runtime: Runtime, area: string): Promise<z.input<typeof Box>> {
-  const { switch: found, service, brokenOff }: AreaCode = await runtime.code.look(area)
+  const { switch: found, service, why, brokenOff }: AreaCode = await runtime.code.look(area)
   const names = await namesIn(runtime, area, found ? [found.by] : [])
   return {
     switch: found && { isOn: found.isOn, reason: found.reason, by: { id: found.by, name: names.get(found.by) ?? null }, at: found.at },
     service: typeof service === 'string' ? service : 'there',
+    why,
     state: typeof service === 'string' ? null : service,
     brokenOff,
   }

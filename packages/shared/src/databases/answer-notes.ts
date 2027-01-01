@@ -3,7 +3,7 @@
  * programs that work an answer out say it in English for an agent ("Say so."). Whoever reads the card gets the same in the language of the app. Browser-safe: no Node imports.
  */
 
-import { lengthInWords } from './answer-words.ts';
+import { lengthInWords, numberInWords } from './answer-words.ts';
 
 type Values = Record<string, string | number>;
 type Read = (found: readonly string[], language: string) => Values;
@@ -13,6 +13,11 @@ const listed = (text: string, language: string): string => new Intl.ListFormat(l
 /** `"ERP" and "CRM"`, without the quotation marks. */
 const quotedList = (text: string, language: string): string => new Intl.ListFormat(language).format(text.slice(1, -1).split(/", "|" and "/));
 const dayOf = (day: string, language: string): string => new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));
+/** `"Turnover" 1200.5 EUR and "Orders" 3`, each number as the language writes it. */
+const numbersIn = (text: string, language: string): string => {
+  const all = text.split(/, (?=")| and (?=")/).map((one) => /^"(.+)" (-?\d+(?:\.\d+)?)(?: (.+))?$/.exec(one));
+  return all.some((one) => one === null) ? text : new Intl.ListFormat(language).format(all.map((one) => `${one![1]} ${numberInWords(one![2]!, one![3] ?? null, language)}`));
+};
 /** What one source says of itself begins with its name. */
 const whereOf = (source: string | undefined, table: string): string => (source === undefined ? table : `${source}, ${table}`);
 /** Why something has no number: what is said where it is the only line, and where it is some of many. */
@@ -63,7 +68,7 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     read: ([, of, , count, lines], language) => ({ of: of!, ...(count !== undefined && { count: number(count, language), lines: number(lines!, language) }) }),
   },
   { key: 'dataAnswer.says.onlyOne', isBeside: true, is: /^Only "(.+)" stands here\. Ask for this by itself: (".+")\.$/, read: ([, shown, others], language) => ({ shown: shown!, others: quotedList(others!, language) }) },
-  { key: 'dataAnswer.says.nobodys', is: /^What belongs to no (.+) is in none of these lines: (.+)\.$/, read: ([, of, values]) => ({ of: of!, values: values! }) },
+  { key: 'dataAnswer.says.nobodys', is: /^What belongs to no (.+) is in none of these lines: (.+)\.$/, read: ([, of, values], language) => ({ of: quotedList(of!, language), values: numbersIn(values!, language) }) },
   { key: 'dataAnswer.says.onlyRowsOf', is: /^"(.+)" stands here only for the rows of "(.+)" that the person who asks may see\.$/, read: ([, table, of]) => ({ table: table!, of: of! }) },
   { key: 'dataAnswer.says.partOf', is: /^What "(.+)" says about (.+) stands here only for the rows that the person who asks may see there\. For the others it is empty\.$/, read: ([, part, of]) => ({ part: part!, of: of! }) },
   { key: 'dataAnswer.says.hidden', is: /^(?:(.{1,200}?): )?Hidden in (.+?): (.+)\.$/, read: ([, source, table, columns]) => ({ table: whereOf(source, table!), columns: columns! }) },

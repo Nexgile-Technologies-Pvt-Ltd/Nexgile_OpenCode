@@ -303,6 +303,7 @@ function Head({ area, me, run, schedule, times, began, hasLength, isShort }: { /
                 <StateMark state={child.state} />
               </li>
             ))}
+            {(run.moreChildren ?? 0) > 0 && <li className="text-secondary" data-more-runs>{t('runs.head.children.more', { count: run.moreChildren! })}</li>}
           </ul>,
         ],
   ]

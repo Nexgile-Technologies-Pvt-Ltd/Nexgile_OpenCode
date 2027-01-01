@@ -6,6 +6,7 @@
  */
 import { proposeLeading } from '@nexgile/agent-ontology/across'
 import type { AskableTable } from '@nexgile/agent-spec/asked'
+import { isKept } from '@nexgile/agent-spec/meanings'
 import type { FieldDiffers } from '@nexgile/data-across/differ'
 import type { OrgTx } from '@nexgile/db'
 import type { MAP_LEADS_ROUTES, MapFieldDifferences, MapSystem, MapThingField, MapThingFields } from '@nexgile/platform-client'
@@ -83,9 +84,11 @@ function fieldView(table: AskableTable, here: Readable, field: string, found: Fi
   const leading = state === 'decided' ? first : null
   const numbers = found && state !== 'elsewhere' && isBeside(found, leading) && readsField(table, here, field, Object.keys(found.parts)) ? found : null
   const written = waits?.[field] ?? null
+  const kept = (shared[field] ?? []).flatMap(({ part, field: name }) => (isKept(parts.find((one) => one.name === part)!.table.fields[name]) ? [part] : []))
   return {
     field, title: table.fields[field]?.title ?? field, parts: [first, ...all.filter((part) => part !== first)], state,
     ...(waits !== null && all.length > 1 && state !== 'elsewhere' && written !== leading && { waits: written }),
+    ...(state !== 'elsewhere' && kept.length > 0 && kept.length < all.length && { kept }),
     numbers: numbers && { compared: numbers.compared, differ: numbers.differ, spelling: numbers.spelling, apart: numbers.apart, empty: numbers.parts[first]?.missing ?? 0 },
     proposal: state === 'open' || state === 'decided' ? proposeLeading({ parts: all, leading: parts[0]!.name }, numbers) : null,
   }

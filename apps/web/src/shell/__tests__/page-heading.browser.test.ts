@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { browserPage } from './fixtures/browser-page'
 
 const fixture = await browserPage(join(import.meta.dir, 'fixtures/page-heading-entry.tsx'))
-type Shown = 'page' | 'late' | 'sheet'
+type Shown = 'page' | 'late' | 'slow' | 'sheet'
 
 /** Who has the focus once the heading is there; `from` had it before, since the page before (`left`) or since this one was asked for. */
 async function after(from: string, shown: Shown, left = false): Promise<string> {
@@ -31,6 +31,16 @@ describe.skipIf(fixture.isMissing)('the heading of a page', () => {
 
   test('it takes the focus from the entry of a menu or the link of an answer that led to it, and from the agent’s button of the page before', async () => {
     expect(await Promise.all(['entry', 'cited', 'agent'].map((from) => after(from, 'late', true)))).toEqual(['late', 'late', 'late'])
+  }, 60_000)
+
+  test('the page begins at it also where it had the focus already in place of what went, as on a page that is slow to draw', async () => {
+    let marked: unknown
+    await fixture.open(async (page) => {
+      await page.locator('#button').waitFor()
+      await page.evaluate(() => (window as unknown as { show(what: string): void }).show('slow'))
+      marked = await page.evaluate(() => [document.activeElement!.id, document.activeElement!.hasAttribute('data-stand-in')])
+    })
+    expect(marked).toEqual(['slow', false])
   }, 60_000)
 
   test('it takes the focus inside the sheet that it stands in', async () => {

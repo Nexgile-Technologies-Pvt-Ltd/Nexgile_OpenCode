@@ -203,7 +203,7 @@ export const alertRoutes = [
         store.inArea(area, async (tx) => ({
           lasts: await listLastAlerts(tx),
           connections: new Set((await listConnections(tx)).map(({ name }) => name)),
-          failing: new Set((await listTroubles(tx, { limit: 200 })).filter(({ code }) => code === NOT_SENT).map(({ about }) => about.alert)),
+          failing: new Set((await listTroubles(tx, { codes: [NOT_SENT] })).map(({ about }) => about.alert)),
           roles: all ? await countRoles(tx) : [],
         }), 'alerts.list'),
         packagesForTitles(runtime, area),

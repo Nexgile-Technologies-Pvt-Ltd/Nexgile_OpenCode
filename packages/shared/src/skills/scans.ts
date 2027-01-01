@@ -3,7 +3,7 @@
  * {workspace}/skills/.security-scans.json by skill slug.
  */
 
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from '../utils/guarded-fs.ts';
 import { dirname, join } from 'path';
 import { getWorkspaceSkillsPath } from '../workspaces/storage.ts';
 import type { SecurityScanReport } from '../security-scan/types.ts';

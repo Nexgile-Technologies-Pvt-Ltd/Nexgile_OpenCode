@@ -1,5 +1,5 @@
 import { isMap, parseDocument } from 'yaml';
-import { readFileSync, realpathSync } from 'node:fs';
+import { readFileSync, realpathSync } from '../utils/guarded-fs.ts';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 
 /** Validate complete YAML report writes before either backend changes a file.

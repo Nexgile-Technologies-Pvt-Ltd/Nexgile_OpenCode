@@ -1,4 +1,5 @@
 /** The checks of the content for a program in a sealed box: what it prints and writes comes from outside, and with sites, what it knows can leave. */
+import { isRawJson, parseJson, rawJson } from '@nexgile/agent-spec/json-text'
 import { type ContentNote, keptNote, saysSomething } from '../content-checks/note.ts'
 import { isTooDeep } from '../content-checks/depth.ts'
 import type { BoxCall, BoxFile, ContentChecks, ContentPlace, Json, RunScope } from '../contracts/index.ts'
@@ -23,7 +24,7 @@ function valueOf({ name, bytes }: BoxFile): Json {
   const text = textOf(bytes)
   if (text === null || !name.endsWith('.json')) return text
   try {
-    const value = JSON.parse(text) as Json
+    const value = parseJson(text)
     return typeof value === 'object' && value !== null && !isTooDeep(value) ? value : text
   } catch {
     return text
@@ -35,8 +36,21 @@ const withValues = (files: readonly BoxFile[], before: readonly Json[], now: Rea
   files.map(({ bytes }, index) => {
     const { name, value } = now[index]!
     if (value === null || JSON.stringify(value) === JSON.stringify(before[index]!)) return { name, bytes }
-    return { name, bytes: new TextEncoder().encode(typeof value === 'string' ? value : JSON.stringify(value)) }
+    return { name, bytes: new TextEncoder().encode(typeof value === 'string' ? value : JSON.stringify(withNumbers(value, textOf(bytes)!))) }
   })
+
+/** A number with more digits than JavaScript holds was looked at as a text. In the file, it is the number that the program wrote. */
+function withNumbers(value: Json, file: string): unknown {
+  const put = (now: unknown, was: unknown): unknown => {
+    if (isRawJson(was)) return now === was.rawJSON ? was : now
+    if (Array.isArray(now) && Array.isArray(was)) return now.map((one, index) => put(one, was[index]))
+    if (typeof now !== 'object' || now === null || typeof was !== 'object' || was === null) return now
+    // by their places, because the name of a field can be hidden too
+    const before = Object.values(was)
+    return Object.fromEntries(Object.entries(now).map(([name, one], index) => [name, put(one, before[index])]))
+  }
+  return put(value, parseJson(file, (digits) => rawJson(digits)))
+}
 
 /** What a step hands to its program, and what it makes of the answer before anything of it is kept. */
 export interface KnownFiles {

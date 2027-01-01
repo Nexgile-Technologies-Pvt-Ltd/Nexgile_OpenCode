@@ -26,6 +26,7 @@ import { navigate, navigateFromHere, routes } from '@/lib/navigate'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useSharedWorkspace, useRoleCheck } from '@/host'
 import { canHookTriggerBlock, canHookTriggerConfirm, hookRunRecordOutcome, type HookRunOutcome, type HookRunRecord } from '@nexgile/shared/hooks/types'
+import { writtenOut } from '@nexgile/shared/utils/written-out'
 import type { HookDetailResult, HookScope } from '../../shared/types'
 
 interface HookInfoPageProps {
@@ -339,7 +340,7 @@ export default function HookInfoPage({ scope, hookId, workspaceId, workingDirect
                 {def.action.type === 'shell' ? (
                   <>
                     <Info_Table.Row label={t('hooks.detail.command')}>
-                      <span className="font-mono text-mono-ui [overflow-wrap:anywhere]">{def.action.command}</span>
+                      <span className="font-mono text-mono-ui [overflow-wrap:anywhere]">{writtenOut(def.action.command)}</span>
                     </Info_Table.Row>
                     <Info_Table.Row label={t('hooks.detail.cwd')}>
                       <span className="font-mono text-mono-ui [overflow-wrap:anywhere]">{def.action.cwd ?? detail.projectRoot}</span>

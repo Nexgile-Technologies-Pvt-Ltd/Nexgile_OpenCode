@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { REPOSITORY_EVENT_TYPES, triggerFields } from '@nexgile/platform-client'
 import { eventOfRepository } from '../look.ts'
-import { newsOfChecks, newsOfComments, newsOfDeployments, newsOfIssues, newsOfPulls, newsOfReleases, PULLS_SEEN_MAX, type PullsSeen } from '../news.ts'
+import { isOfWriter, newsOfChecks, newsOfComments, newsOfDeployments, newsOfIssues, newsOfPulls, newsOfReleases, PULLS_SEEN_MAX, type PullsSeen } from '../news.ts'
 import type { CheckNow, CommentNow, IssueNow, NewsHost, NewsPerson, PullNow, ReviewNow } from '../shape.ts'
 import { newestOf } from '../try.ts'
 
@@ -21,7 +21,7 @@ const typesOf = (o: Parameters<typeof newsOfPulls>[0]) => newsOfPulls(o).events.
 describe('pull requests', () => {
   test('the first look tells what has a time of its own, and remembers the rest', () => {
     const { events, seen } = newsOfPulls({ pulls: [pull({ isDraft: true })], before: null })
-    expect(events).toEqual([expect.objectContaining({ type: 'pr_opened', key: 'pr_opened:7', at: at(0), title: 'Fix the total', by: mia, isByWriter: true })])
+    expect(events).toEqual([expect.objectContaining({ type: 'pr_opened', key: 'pr_opened:7', at: at(0), title: 'Fix the total', by: mia, isByWriter: 'unless_told' })])
     expect(events[0]!.values).toEqual({ author: 'mia', title: 'Fix the total', text: 'It was wrong', base: 'main', head: 'fix/total', labels: ['bug', 'Shop'], draft: 'yes' })
     expect(events[0]!.fields).toEqual({ title: 'Fix the total', number: 7, author: 'mia', text: 'It was wrong', head: 'fix/total', base: 'main', commit: A, labels: 'bug, Shop', draft: true, link: 'https://git.example/7' })
     expect(seen).toEqual({ 7: { s: A, d: true } })
@@ -45,6 +45,15 @@ describe('pull requests', () => {
     expect(merged.events.map((e) => [e.type, e.key, e.at, e.isByWriter])).toEqual([['pr_opened', 'pr_opened:7', at(0), false], ['pr_merged', 'pr_merged:7', at(20), true]])
     expect(merged.seen).toEqual({})
     expect(typesOf({ pulls: [pull({ state: 'closed', openedAt: null, isDraft: true })], before: before({ 7: { s: B, d: false } }) })).toEqual([])
+  })
+  test('a pull request between two branches of the repository counts as of a writer, unless the host says that whoever asks for it may only read', () => {
+    const of = (more: Partial<PullNow>) => newsOfPulls({ pulls: [pull({ sha: B, isDraft: true, ...more })], before: before({ 7: { s: A, d: false } }) }).events
+    const counts = (more: Partial<PullNow>) => of(more).map((e) => [e.type, ...[true, false, null].map((told) => isOfWriter(e, told))])
+    expect(counts({ author: eve })).toEqual([['pr_opened', true, false, true], ['pr_updated', true, false, true], ['pr_draft', true, false, true]])
+    expect(counts({ author: eve, isFromFork: true })).toEqual([['pr_opened', true, false, false], ['pr_updated', true, false, false], ['pr_draft', true, false, false]])
+    // a program that keeps the versions new pushed the branch itself
+    expect(of({ author: bot }).map((e) => e.isByWriter)).toEqual([true, true, true])
+    expect(of({ author: bot, isFromFork: true }).map((e) => e.isByWriter)).toEqual([false, false, false])
   })
   test('what the branches of our own threads do is no news; the same name in a fork is somebody else', () => {
     const ours = pull({ head: 'nexgile/thread-1', sha: B, isDraft: true, state: 'open' })
@@ -123,6 +132,8 @@ describe('the others', () => {
     expect(one({ by: bot }).subject).toBe('ci:main')
     expect(one({ branch: 'fix' }).subject).toBe('ci:fix')
     expect(one({ isOfFork: true }).isByWriter).toBe(false)
+    // everybody can begin it with a comment: then the host is asked, but not about a program, which only who may write lets in
+    expect([one({ isOfAnybody: true }), one({ isOfAnybody: true, by: bot }), one({ isOfAnybody: true, by: bot, isOfFork: true }), one({ isOfAnybody: true, by: null })].map((e) => e.isByWriter)).toEqual([false, true, false, false])
     const without = one({ branch: null, result: 'stopped' })
     expect([without.title, 'branch' in without.values, without.subject]).toEqual([`Tests: was stopped (${A.slice(0, 12)})`, false, `ci:${A.slice(0, 12)}`])
     expect(one({ branch: null, sha: null }).title).toBe('Tests: failed')

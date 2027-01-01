@@ -244,6 +244,7 @@ message Run {
   ThroughKey through_key = 36;
   repeated Connection connections = 37;
   map<string, string> bases = 38;
+  optional int64 more_children = 39;
 
   message Connection {
     string name = 1;

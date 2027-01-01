@@ -12,6 +12,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { useLinesShown } from '@nexgile/ui/page-search'
 import { LISTS } from '../steady-place'
 import { keepPlaces } from './router'
 
@@ -84,23 +85,34 @@ function likeOf(one: Element): string {
   for (let at = 0; at < words.length && at < 400; at++) sum = (sum * 31 + words.charCodeAt(at)) | 0
   return `${one.tagName} ${sum}`
 }
+/** The part of a list that `one` belongs to and that stays at the edge while the rest scrolls, such as the choice of a page on a phone, or the head of a table. */
+function staying(list: HTMLElement, one: Element): Element | null {
+  for (let up: Element | null = one; up && up !== list; up = up.parentElement) if (/^(?:sticky|fixed)$/.test(getComputedStyle(up).position)) return up
+  return null
+}
 function spotOf(list: HTMLElement): Spot {
   const { top: edge, left, width } = list.getBoundingClientRect()
   const top = Math.round(list.scrollTop)
   const aside = list.scrollLeft === 0 ? {} : { left: Math.round(list.scrollLeft) }
-  const at = top === 0 ? null : document.elementFromPoint(left + width / 2, edge + 1)
+  // What stays says nothing about how far down the list was: the line that comes out below it does
+  let from = edge
+  const hit = () => document.elementFromPoint(left + width / 2, from + 1)
+  let at = top === 0 ? null : hit()
+  for (let stays = at && staying(list, at); stays; stays = at && staying(list, at)) {
+    const { bottom } = stays.getBoundingClientRect()
+    at = bottom > from ? (from = bottom, hit()) : null
+  }
   if (!at || at === list || !list.contains(at)) return { top, ...aside, path: [], off: 0, like: '' }
   // Between two rows the point hits what is around them: down to the smallest thing that the edge goes through, or that begins just below it
   let one = at
-  const offOf = () => one.getBoundingClientRect().top - edge
-  while (offOf() < 0) {
-    const inside = [...one.children].find((child) => child.getBoundingClientRect().bottom > edge + 1)
+  while (one.getBoundingClientRect().top < from) {
+    const inside = [...one.children].find((child) => child.getBoundingClientRect().bottom > from + 1)
     if (!inside) break
     one = inside
   }
   const path: number[] = []
   for (let up = one; up !== list; up = up.parentElement!) path.unshift([...up.parentElement!.children].indexOf(up))
-  return { top, ...aside, path, off: offOf(), like: likeOf(one) }
+  return { top, ...aside, path, off: one.getBoundingClientRect().top - edge, like: likeOf(one) }
 }
 /** How far a list still is from where it was. */
 function missing(list: HTMLElement, { top, path, off, like }: Spot): number {
@@ -295,12 +307,15 @@ export function useKeepPlace(name: string, value: unknown): void {
   }, [name])
 }
 
-/** How many lines of a list are shown that grows with a button: as many as there were for whoever comes back. Another question (`of`) begins with `first` again. */
-export function useKeptMost(name: string, first: number, of = ''): [most: number, setMost: (next: number) => void] {
+/**
+ * How many lines of a list are shown that grows with a button: as many as there were for whoever comes back. Another question (`of`) begins with `first`
+ * again. `isRead`: the lines are read from the service, as many as that. Without it all of them are at hand, and are there once somebody searches the page (Ctrl+F).
+ */
+export function useKeptMost(name: string, first: number, of = '', isRead = false): [most: number, setMost: (next: number) => void] {
   const [now, setNow] = useState(() => ({ of, most: Math.max(first, keptCount(name)) }))
   const most = now.of === of ? now.most : first
   useKeepPlace(name, most > first ? most : undefined)
-  return [most, useCallback((next: number) => setNow({ of, most: next }), [of])]
+  return [useLinesShown(most, !isRead), useCallback((next: number) => setNow({ of, most: next }), [of])]
 }
 
 /** For a list that reads itself again as long as it is: so many lines are wanted, as many as there were for whoever comes back. `count`: null before the first answer. */

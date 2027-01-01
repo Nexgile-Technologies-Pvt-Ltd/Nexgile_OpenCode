@@ -13,7 +13,7 @@ import { DndContext, DragOverlay, pointerWithin, rectIntersection, useDraggable,
 import type { ScopeImportance } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
-import { usePrinting } from '../../printing'
+import { useWhole } from '../../printing'
 import { useKeptMost } from '../../shell/kept-place'
 import { useBoardSensors } from '../components/board-pointer'
 import { ShellLink } from '../components/parts'
@@ -130,7 +130,7 @@ function Column({ column, props }: { column: ScopeColumnView; props: ScopeColumn
   const { t } = useTranslation()
   const drop = useDroppable({ id: `column:${column.id}`, data: { column: column.id }, disabled: !props.editable })
   const [asked, setShown] = useKeptMost(`scope-${column.id}`, CARDS_SHOWN)
-  const shown = usePrinting() ? Infinity : asked
+  const shown = useWhole() ? Infinity : asked
   const count = column.cards.length + column.apart.length
   const name = t(COLUMN_KEYS[column.id])
   const seen = columnFound(column, props.found ?? null)

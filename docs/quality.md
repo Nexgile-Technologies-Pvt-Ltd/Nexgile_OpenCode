@@ -372,7 +372,13 @@ Conventions for web pages, on top of the desktop's above:
 - **The first files of a page may get lost**: a laptop changes the network, or a proxy restarts, while a page begins. A few lines in the document
   itself (`firstFiles()` of `@nexgile/ui/first-files`, a plugin of each Vite config) then load the page again once its address answers, with longer and
   longer waits, and say what is wrong from the third time on. A style sheet alone is asked for without that. The Runtime lets these lines in by their
-  sum, as the web app's policy does; any other script in a document stays refused. What is lost later is for `fetchCode` and `OpenPage`.
+  sum, as the web app's policy does; any other script in a document stays refused. What is lost later is for the next point.
+- **So may the files of a part that is loaded later**, and then Chrome (153 does, 159 does not) and Safari answer every further `import()` that needs
+  the file with the loss, until the page is loaded again. So nothing runs before all its files are there: `lateFiles()` of `@nexgile/ui/late-files`, a
+  plugin of each Vite config, puts `packages/ui/src/lib/fetched-first.ts` around every `import()` of a build. It asks once more for what was lost, and a
+  part that did not come all the same comes the next time in every browser. The code needs nothing for it: `fetchCode`, `lazyPart` and `OpenPage` ask
+  again and say what is missing, and a button that loads a library asks again when it is pressed again. Chromium is newer on some machines than on
+  GitHub: `NEXGILE_BROWSER_AT` of `late-files.browser.test.ts` takes one that runs elsewhere.
 - **A field that changes what somebody types**, such as into capitals, waits until an input method is done: `afterComposing()` of
   `@nexgile/ui/after-composing`. A comma that means a point is read as one, and stays in the field as it was typed.
 - **Ctrl+Z brings a person's own words back after a press that wrote over them.** A browser forgets what was typed in a field as soon as the page writes
@@ -404,6 +410,14 @@ Conventions for web pages, on top of the desktop's above:
   edge it opens upwards, it is never higher than its room, and the choice at which
   the arrow keys are stays in sight, for which the browser does nothing where the
   focus stays in the field (`scripts/__tests__/choice-in-sight.test.ts`).
+- **The browser's own search (Ctrl+F) finds what a list has.** It finds only what is
+  drawn. A list that draws the rows in view, or the next ones when somebody comes near
+  its end, draws all of them as soon as the keys of the search are pressed: `useWhole()`
+  of `apps/web/src/printing.ts` (on paper too), elsewhere `usePageSearch()` of
+  `@nexgile/ui/page-search`. A list with "Show more" counts its lines with
+  `useMoreLines(20)` of the same file, or with `useKeptMost` in the web app
+  (`scripts/__tests__/page-search.test.ts`). The element of a
+  row stays the same while the page scrolls to it, or the mark of the browser goes away.
 - **What has no words can be seen** (WCAG 1.4.11, 3 to 1): the edge of a field, a
   box to tick, a switch, the sign on a button, a bar, a dot and the line of the
   focus. axe looks only at words, so the same two tests ask each page, and

@@ -19,7 +19,7 @@ import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test } from './support/fixtures.ts'
 import { freshOwner } from './support/notifications.ts'
-import { CLIENT_ORIGIN, consentPath, decide, ISSUER, pkce, REDIRECT, registerClient, token } from './support/oauth-client.ts'
+import { CLIENT_ORIGIN, consentPath, decide, exchange, ISSUER, opens, OUR_PROGRAM, pkce, REDIRECT, registerClient, token } from './support/oauth-client.ts'
 import { en } from './support/session-checks.ts'
 
 test.use({ orgOwner: freshOwner('oauth') })
@@ -101,6 +101,25 @@ test('Allow read only gives the client specs:read alone', async ({ page, signInA
   expect([exchanged.status, exchanged.body.scope]).toEqual([200, 'specs:read'])
   await page.goto('/account/connected-apps')
   await expect(page.locator(`[data-connected-app="${client.clientId}"] [data-connected-app-scope]`)).toHaveText([en('web.oauth.scope.specsRead')])
+})
+
+test('our own program is asked about each time: whoever listens on this computer in its name gets nothing without a press', async ({ page, signInAs, org, requestGuard }) => {
+  const first = await opens(page, signInAs, org.owner.email, 'specs:read specs:write', OUR_PROGRAM)
+  await expect(page.locator('[data-oauth-client-verified]')).toHaveText(en('web.oauth.consent.verified'))
+  await expect(page.getByText(en('web.oauth.consent.loopbackWarning'))).toBeVisible()
+  await exchange(await decide(page, requestGuard, '[data-oauth-allow]'), first.tool, first.verifier)
+
+  // All of it is allowed now. A page that a command of an agent opens says so, and waits
+  const left: string[] = []
+  page.on('request', request => { if (request.url().startsWith(CLIENT_ORIGIN)) left.push(request.url()) })
+  const { challenge } = pkce()
+  await page.goto(await consentPath(OUR_PROGRAM, challenge, 'another'))
+  await expect(page.locator('[data-oauth-scope]')).toHaveText([en('web.oauth.scope.specsRead'), en('web.oauth.scope.specsWrite')].map(one => `${one} ${en('web.oauth.consent.alreadyAllowed')}`))
+  await expect(page.locator('[data-oauth-allow]')).toBeEnabled()
+  await shot(page, 'consent-own-program-again')
+  const back = await decide(page, requestGuard, '[data-oauth-cancel]')
+  expect([back.searchParams.get('error'), back.searchParams.get('code')]).toEqual(['access_denied', null])
+  expect(left).toHaveLength(1)
 })
 
 test('a client that is not known here gets the error page, which sends nothing to the client', async ({ page }) => {

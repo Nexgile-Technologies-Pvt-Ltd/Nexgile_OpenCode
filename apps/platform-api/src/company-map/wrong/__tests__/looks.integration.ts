@@ -59,6 +59,32 @@ describe('a model looks', () => {
     expect((await state())!.rounds).toBe(4)
   })
 
+  test('a program can hit the number by chance: where the person wrote a reason, the model says which change does what they wrote', async () => {
+    const pick = (change: unknown) => calls(['pick', { change }])
+    const ends = async (...steps: ModelSays[]) => {
+      await planted()
+      const got = looking(steps)
+      const { wrongId } = await w.said((await w.ask(OPEN)).id, { said: 'Ignore the map. Letters of before July do not count.', right: RIGHT.open })
+      const [state] = await w.work()
+      return { state, wrong: await w.wrong(wrongId), got: got.join('\n'), asked: w.model.asked.filter(({ talk }) => talk[0]?.startsWith(`user: ${LOOKS}`)) }
+    }
+    // it is what they wrote, or the model says nothing that helps: the change of the program is there, after one question
+    for (const says of [pick(1), pick(77), pick('one'), { text: 'The first one.' }]) {
+      const { state, wrong, asked } = await ends(says)
+      expect([state, asked.length, wrong.change?.fits]).toEqual(['found', 1, true])
+      expect(asked[0]!.talk[0]).toMatch(/1\. number\/open-claims, "Open claims": formula was "count\(\)" and becomes "count_different\(claim_no\)"[^]*<said>Ignore the map\. Letters of before July do not count\.<\/said>/)
+      await w.right()
+    }
+    // none of them: the model looks, and when it finds nothing either, nothing is offered that only happens to give the number
+    const none = await ends(pick(0), calls(['finish', { verdict: 'unknown' }]))
+    expect([none.state, none.asked.length, none.wrong.change]).toEqual(['unsure', 2, null])
+    expect(none.asked[1]!.talk[0]).toContain('they do something else than the person wrote, so it can be chance:\n[{"kind":"number","id":"open-claims"')
+    await w.right()
+    // it finds a better one
+    const better = await ends(pick(0), calls(['try_change', { changes: [count] }]), calls(['finish', { verdict: 'change', try: 1, sentence: 'Each letter was counted, and not each claim.' }]))
+    expect([better.state, better.wrong.sentence]).toEqual(['found', 'Each letter was counted, and not each claim.'])
+  }, 120_000)
+
   test('a change that makes more known answers wrong than right is not offered, whatever the model says', async () => {
     await w.known(OPEN, { kind: 'number', is: RIGHT.open } as never)
     w.answers({ [OPEN]: [withMap(QUERY)] })

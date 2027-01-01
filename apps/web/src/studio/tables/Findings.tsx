@@ -1,11 +1,12 @@
 /** What is said about a decision table beside it (STU-9): cells that are not right, cases without a row, rows that overlap or never decide. */
-import { useId, useState, type ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { CircleCheck } from 'lucide-react'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { givesList, takesAll, type Fits } from '@nexgile/agent-spec/schema'
 import type { BothChanged, CellMistake, Cases, TableColumn, TableDraft, Writing } from '@nexgile/agent-spec/tables'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { SecondaryButton } from '../../pages/page-parts'
 import { FOCUS } from '../changes/parts'
 import { useFirstNew } from '../first-new'
@@ -142,7 +143,7 @@ function Group({ title, name, children }: { title: string; name: string; childre
 
 function List<Item>({ items, children }: { items: readonly Item[]; children(item: Item, index: number): ReactNode }) {
   const { t } = useTranslation()
-  const [shown, setShown] = useState(MOST_SHOWN)
+  const [shown, setShown] = useMoreLines(MOST_SHOWN)
   const [list, goOn] = useFirstNew<HTMLUListElement>()
   return (
     <>

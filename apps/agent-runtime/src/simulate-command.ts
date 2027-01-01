@@ -7,6 +7,7 @@ import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { NoRound, RoundMoney, runRound } from '@nexgile/agent-runtime/simulate'
+import { parseJson } from '@nexgile/agent-spec/json-text'
 import { type RoundOrder, RoundOrderSchema, type RoundReport, type TalkReport } from '@nexgile/agent-spec/simulate'
 import { jsonLog } from './log.ts'
 import type { Output } from './main.ts'
@@ -83,7 +84,7 @@ async function readRound(path: string): Promise<RoundOrder | { problem: string }
   if (text instanceof Error) return { problem: `cannot be read (${text.code})` }
   let given: unknown
   try {
-    given = JSON.parse(text)
+    given = parseJson(text)
   } catch {
     return { problem: 'is no JSON' }
   }

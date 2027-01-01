@@ -1,5 +1,5 @@
 /** The OpenAPI document (PLT-14 step 13): generation, the routes it lists, the snapshot. */
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { ROUTES, SETTINGS_KIND_NAMES, settingsScopes } from '@nexgile/platform-client'
 import { settingsKind } from '@nexgile/platform-client/schemas/settings-kinds'
@@ -88,5 +88,26 @@ describe('OpenAPI document', () => {
     expect(res.status).toBe(200)
     expect(res.headers.get('cache-control')).toBe('public, max-age=300')
     expect(await res.json()).toEqual(JSON.parse(openApiSnapshotText()))
+  })
+
+  test('is written out and packed once, however many ask: nobody without an account keeps the service busy with it', async () => {
+    const t = buildTestApp({})
+    const ask = (path: string, takes?: string) => t.request(path, takes === undefined ? {} : { headers: { 'accept-encoding': takes } })
+    const [plain, packed, refuses, studio] = [await ask('/api/v1/openapi.json'), await ask('/api/v1/openapi.json', 'br, gzip'), await ask('/api/v1/openapi.json', 'gzip;q=0'), await ask('/api/v1/openapi.json?area=studio', 'gzip')]
+    expect([plain, packed, refuses, studio].map((res) => [res.status, res.headers.get('content-encoding'), res.headers.get('vary')])).toEqual([[200, null, 'Accept-Encoding'], [200, 'gzip', 'Accept-Encoding'], [200, null, 'Accept-Encoding'], [200, 'gzip', 'Accept-Encoding']])
+    const [text, bytes] = [await plain.text(), new Uint8Array(await packed.arrayBuffer())]
+    expect(new TextDecoder().decode(Bun.gunzipSync(bytes))).toBe(text)
+    expect(await refuses.text()).toBe(text)
+    expect(bytes.byteLength).toBeLessThan(text.length / 10)
+    expect(Object.keys(JSON.parse(new TextDecoder().decode(Bun.gunzipSync(new Uint8Array(await studio.arrayBuffer())))).paths).every((path) => path.startsWith('/api/v1/'))).toBe(true)
+    const stringify = spyOn(JSON, 'stringify')
+    const gzip = spyOn(Bun, 'gzipSync')
+    try {
+      for (const takes of ['gzip', '']) expect((await ask('/api/v1/openapi.json', takes)).status).toBe(200)
+      expect([gzip.mock.calls.length, stringify.mock.results.filter(({ value }) => String(value).length > 1_000_000).length]).toEqual([0, 0])
+    } finally {
+      stringify.mockRestore()
+      gzip.mockRestore()
+    }
   })
 })

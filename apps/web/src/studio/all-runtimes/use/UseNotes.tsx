@@ -50,6 +50,7 @@ export function TellsLess({ tellsLess, moreTellsLess }: Pick<StudioUseReport, 't
           {old.length > 0 && <li data-less="old">{t('studio.use.less.old', { places: placesOf(old) })}</li>}
           {numbers.length > 0 && <li data-less="numbers">{t('studio.use.less.numbers', { places: placesOf(numbers) })}</li>}
           {keeping.slice(0, NAMES).map((one) => <li key={placeOf(one)} data-less="kept">{t('studio.use.less.keepsBack', { place: placeOf(one), what: formatList(one.keepsBack.map((word) => t(KEPT[word]))) })}</li>)}
+          {keeping.length > NAMES && <li data-less="more">{t('studio.asFile.more', { count: keeping.length - NAMES, number: formatNumber(keeping.length - NAMES) })}</li>}
         </ul>
       </div>
     </details>

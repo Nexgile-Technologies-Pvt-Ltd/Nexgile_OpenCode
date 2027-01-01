@@ -4,7 +4,7 @@
  * Each change is planned first and kept in the workspace's file (`state.ts`), then done. `finish` looks at what stands there, so a program that ended between the
  * two does it at the next start, once; and what somebody wrote there meanwhile stays.
  */
-import { existsSync, mkdirSync, readdirSync, rmdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, rmdirSync, rmSync } from '../utils/guarded-fs.ts'
 import { dirname, join } from 'node:path'
 import type { SideServiceKind } from '@nexgile/protocol/side-services'
 import { isMap, isSeq, parseDocument, YAMLSeq } from 'yaml'

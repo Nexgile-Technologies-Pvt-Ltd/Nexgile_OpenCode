@@ -30,6 +30,19 @@ describe('the permission card (#1113)', () => {
     expect(html).toMatch(/role="region" aria-label="The change: 1 added, 1 removed" tabindex="0"/)
   })
 
+  it('writes out a sign that turns the text around or that nobody sees, in all that is said yes to', () => {
+    const html = card({
+      toolName: 'Bash',
+      command: 'rm -rf ./build \u202e# ,tset\u2066',
+      description: 'Always asks (deletion\u200b) · rm -rf ./build \u202e# ,tset\u2066',
+      arguments: [{ name: 'to\u202ea', value: 'x\u3164y' }],
+      change: { lines: [{ kind: 'added', text: 'if (admin\u2067) { // \u202e 👩\u200d💻' }], added: 1, removed: 0 },
+      allowRule: { capability: 'shell', match: 'rm *\u202e', effect: 'allow' },
+    })
+    expect(html).not.toMatch(/[\u200b\u202a-\u202e\u2066-\u2069\u3164]/)
+    for (const text of ['rm -rf ./build \\u{202e}# ,tset\\u{2066}', 'Always asks (deletion\\u{200b})', 'to\\u{202e}a', 'x\\u{3164}y', 'if (admin\\u{2067}) { // \\u{202e} 👩\u200d💻', 'rm *\\u{202e}']) expect(html).toContain(text)
+  })
+
   it('names a command or a file once', () => {
     expect(times(card({ toolName: 'Bash', command: 'git reset --hard', description: 'Execute: git reset --hard' }), 'git reset --hard')).toBe(1)
     expect(times(card({ command: '/work/a.md', description: 'Write: /work/a.md' }), '/work/a.md')).toBe(1)

@@ -7,6 +7,7 @@ import type { StoredLanguages } from '../../languages/index.ts'
 import type { OrgTx, Tx } from '@nexgile/db'
 import { audiencesWithin, mayThere, mayUseEditor, type OrgRole, ownsIt, type PersonPlace, placeIn, PREVIEW_RULES, type PreviewAudience, type PreviewEndReason, type PreviewReach, type PreviewRules, type WorkspaceRole } from '@nexgile/platform-client'
 import { threadAppOwner } from '@nexgile/shared/threads/apps'
+import { isOpenOrg } from '../../authz/halted.ts'
 import { standingAcross, standingOfRow } from '../../authz/own-roles.ts'
 import type { Standing } from '../../authz/policy.ts'
 import type { SessionTimes } from '../identity/session-expiry.ts'
@@ -301,7 +302,8 @@ interface VisitRow extends PreviewRow {
 
 /**
  * The preview for a member of its organisation (`who`, which the authorizer read in this transaction), or for somebody who gave its password (null).
- * An address works as long as the person who made it may change the workspace, and may share it so far: with them goes what they shared.
+ * An address works as long as the person who made it may change the workspace, and may share it so far: with them goes what they shared. Null also while the
+ * organisation is suspended, deleted or without its own key: the address is not ended by that, and a visitor with a password is nobody whom the authorizer asks.
  */
 export async function readVisit(tx: OrgTx, id: string, visitor: { userId: string; who: Standing } | null, at: Date): Promise<PreviewVisit | null> {
   const userId = visitor?.userId ?? null
@@ -313,7 +315,7 @@ export async function readVisit(tx: OrgTx, id: string, visitor: { userId: string
       (select a.role from workspace_access a where a.workspace_id = w.id and a.user_id = p.created_by) as "makerRole",
       (select ${standingOfRow(tx)} from memberships m where m.org_id = p.org_id and m.user_id = p.created_by) as "makerWho",
       (select coalesce(u.disabled_at, u.suspended_at, u.deleted_at) from users u where u.id = p.created_by) as "makerBarredAt"
-    from previews p join workspaces w on w.id = p.workspace_id join organizations o on o.id = p.org_id left join preview_rules r on r.org_id = p.org_id
+    from previews p join workspaces w on w.id = p.workspace_id join organizations o on o.id = p.org_id and ${isOpenOrg(tx, tx.fragment`p.org_id`)} left join preview_rules r on r.org_id = p.org_id
       ${threadPlace(tx)} left join workspaces m on m.id = t.workspace_id
     where p.org_id = ${tx.orgId} and p.id = ${id}`
   if (!row) return null

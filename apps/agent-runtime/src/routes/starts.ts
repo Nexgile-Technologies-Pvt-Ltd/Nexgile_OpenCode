@@ -12,6 +12,7 @@ import { SIGN_FORMS } from '@nexgile/agent-runtime/event-addresses'
 import { CALL_PACKAGE } from '@nexgile/agent-runtime/schedules'
 import { type EventFromSender, listStarts, noSuchStart, noSuchWorkflow, type StartRefusal, type StartRefused, type StartToSee } from '@nexgile/agent-runtime/triggers'
 import { INFORMATION_CLASSES, type InformationClass } from '@nexgile/agent-spec/classes'
+import { parseJson } from '@nexgile/agent-spec/json-text'
 import { z } from 'zod'
 import { addressOfEvents } from '../event-secrets.ts'
 import { MAX_BODY, MOST_OF_ANY_BODY } from '../http/body.ts'
@@ -251,7 +252,7 @@ async function formOf(pieces: AsyncIterable<Uint8Array>, contentType: string | n
     const text = texts.get(field)
     if (text === undefined) return undefined
     try {
-      return JSON.parse(text)
+      return parseJson(text)
     } catch {
       throw wrong(field, 'is not JSON')
     }

@@ -13,6 +13,7 @@ import * as v from '../changes/values'
 import type { Phrase, Speaker } from '../changes/values'
 import { limitLines, objectLines, shapeLines, speakerOf } from '../data-words'
 import { mailWords } from '../words'
+import { kindWord } from './entry-name'
 import type { MapEntry, MapKind } from './map-entry'
 import { variantFields, variantsLines } from './variant-words'
 
@@ -279,7 +280,6 @@ function tableEnd(value: Json, say: Speaker): string[] {
   return [...(otherwise === undefined ? [] : [say.t('studio.map.say.otherwise', { value: v.any(otherwise, say).replace(/\.$/, '') })]), v.word('fits')(fits ?? 'one', say), ...(order === undefined ? [] : [say.t('studio.map.say.importance', { value: v.importance(order, say) })])]
 }
 
-export const kindWord = (t: TFunction, kind: MapKind): string => t(`studio.map.kind.${kind}`)
 /** `role:finance-lead` as "the role finance-lead", and a person by their address. Null is nobody. */
 export const ownerWords = (t: TFunction, owner: string | null): string => (owner === null ? t('studio.map.noOwner') : written(v.who(owner, speaker(t))))
 /** `database orders` as "the database orders". */
@@ -288,9 +288,6 @@ export function sourceWords(t: TFunction, source: string): string {
   return written(kind && ref ? v.sources({ kind, ref }, speaker(t)) : source)
 }
 export const valueWords = (t: TFunction, value: unknown): string => written(v.any(value as Json | undefined, speaker(t)))
-
-/** What people call it, or else its id. */
-export const entryName = ({ title, id }: { title: string | null; id: string }): string => written(title?.trim() || id)
 
 /** The button of an approval, with its number where one person is not enough. */
 export const approveWords = (t: TFunction, { approvals: { needed, given } }: Pick<MapEntry, 'approvals'>): string => (needed > 1 ? t('studio.map.decide.approveOf', { at: given.length + 1, of: needed }) : t('studio.map.decide.approve'))
@@ -301,7 +298,7 @@ export const CHECK_WORDS = {
   read: 'read', answer: 'answer', action: 'action', check: 'check', call: 'call', records: 'records', source: 'source', formula: 'formula', 'known answer': 'knownAnswer', 'second way': 'secondWay', query: 'query',
   'common key': 'commonKey', partners: 'partners',
   // what the company map tries of each entry (docs/cloud/company-map.md)
-  complete: 'complete', names: 'names', tables: 'tables', days: 'days', 'one name': 'oneName', joins: 'joins',
+  complete: 'complete', names: 'names', tables: 'tables', days: 'days', 'one name': 'oneName', joins: 'joins', leads: 'leads',
 } as const
 const isKnownCheck = (name: string): name is keyof typeof CHECK_WORDS => Object.hasOwn(CHECK_WORDS, name)
 /** What a check has looked at. One that only a newer program knows has its name. */

@@ -127,6 +127,8 @@ const OVER_ALL_AREAS: Record<string, string> = {
   listOrganizationRules: 'as lookAtOrganizationRules',
   addOrganizationRules: 'as lookAtOrganizationRules',
   listRulesForRecord: 'as lookAtOrganizationRules',
+  takeSealedRules: 'as lookAtOrganizationRules',
+  putRulesSeal: 'as lookAtOrganizationRules',
   listMailDesigns: 'the designs of the organisation for emails are there for every area',
   getMailDesignFile: 'as listMailDesigns',
   lockMailDesigns: 'as listMailDesigns',
@@ -688,8 +690,9 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   setFileClass: { call: (tx) => store.setFileClass(tx, 'file-1', { class: 'protected', rank: 3, from: 'text' }), answer: false },
   classesOfFiles: { call: (tx) => store.classesOfFiles(tx, ['file-1']), answer: [] },
   classesOfShelves: { call: (tx) => store.classesOfShelves(tx, 'base', 'rules'), answer: [] },
-  classFile: { call: (tx) => store.classFile(tx, 'file-1', { class: 'protected', rank: 3, from: 'text', prints: ['a'] }), answer: undefined },
-  putClassPrints: { call: (tx) => store.putClassPrints(tx, 'file-1', { class: 'protected', rank: 3 }, ['b']), answer: undefined },
+  classFile: { call: (tx) => store.classFile(tx, 'file-1', { class: 'protected', rank: 3, from: 'text', prints: [{ key: 'k', print: 'a' }] }), answer: undefined },
+  putClassPrints: { call: (tx) => store.putClassPrints(tx, 'file-1', { class: 'protected', rank: 3 }, [{ key: 'k', print: 'b' }]), answer: undefined },
+  leavePrintsTo: { call: (tx) => store.leavePrintsTo(tx, { key: 'next', keys: ['k'] }), answer: undefined },
   findClassPrint: { call: (tx) => store.findClassPrint(tx, ['said']), answer: null },
   documentsToClass: { call: (tx) => store.documentsToClass(tx, { known: ['protected'] }), answer: [] },
   setDocumentClass: { call: (tx) => store.setDocumentClass(tx, HANDBOOK, 'secret'), answer: undefined },
@@ -747,6 +750,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listRestsOfSteps: { call: (tx, ids) => store.listRestsOfSteps(tx, ids.runId), answer: { rests: new Map(), tooLarge: [] } },
   listAskedRequests: { call: (tx, ids) => store.listAskedRequests(tx, [ids.runId]), answer: [] },
   startOfRun: { call: (tx, ids) => store.startOfRun(tx, ids.runId), answer: null },
+  listStartedOf: { call: (tx, ids) => store.listStartedOf(tx, ids.runId, [ids.runId]), answer: new Set() },
   listStartsOfRuns: { call: (tx, ids) => store.listStartsOfRuns(tx, ids.runId), answer: [] },
   inputOfStep: { call: (tx, ids) => store.inputOfStep(tx, ids.runId, 'read'), answer: { actionId: null, input: undefined, taken: null, hasLeft: false } },
   getStep: { call: (tx, ids) => store.getStep(tx, ids.runId, { key: 'read', attempt: 1 }), answer: null },
@@ -2152,7 +2156,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   addScheduleCall: { call: (tx, ids) => store.addScheduleCall(tx, { id: 'new', runId: ids.runId, at, tookMs: 1, status: 200, problem: null, begins: null, isCut: false }), answer: null },
   listScheduleCalls: { call: (tx, ids) => store.listScheduleCalls(tx, [ids.runId]), answer: new Map() },
   deleteOldScheduleCalls: { call: (tx) => store.deleteOldScheduleCalls(tx, new Date('2030-01-01')), answer: 0 },
-  listCallsWrong: { call: (tx) => store.listCallsWrong(tx, { usual: 3, package: 'refunds' }), answer: [] },
+  listCallsWrong: { call: (tx) => store.listCallsWrong(tx, { usual: 3, package: 'refunds', from: at }), answer: [] },
   pauseSchedule: { call: (tx) => store.pauseSchedule(tx, 'daily', { by: 'other', at }), answer: false },
   goOnWithSchedule: { call: (tx) => store.goOnWithSchedule(tx, 'daily', at), answer: false },
   // the schedule and the run are of `sales`: the first is not found, and without a run the row would be one of this area
@@ -2611,9 +2615,9 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   putPage: { call: (tx) => store.putPage(tx, { fileId: FILE.given, page: 1 }, { state: 'blank', at }), answer: undefined },
   correctPage: { call: (tx) => store.correctPage(tx, { fileId: FILE.given, page: 2, version: 1 }, { words: 1, unsure: 0, certainty: 100, content: new Uint8Array([9]) }), answer: false },
   listAsksForFiles: { call: (tx, ids) => store.listAsksForFiles(tx, { caseId: ids.caseId, files: ['a'] }), answer: [] },
-  listNamingFile: { call: (tx, ids) => store.listNamingFile(tx, { id: 'letter', caseId: ids.caseId, questionId: 'none' }), answer: { approvals: [], questions: [] } },
+  listNamingFile: { call: (tx, ids) => store.listNamingFile(tx, { id: 'letter', caseId: ids.caseId, questionId: 'none' }, ['approver']), answer: { approvals: [], questions: [] } },
   listAskedWithFile: { call: (tx, ids) => store.listAskedWithFile(tx, { id: FILE.given, runId: ids.runId }, at), answer: [] },
-  listApprovalsWithFile: { call: (tx, ids) => store.listApprovalsWithFile(tx, { id: FILE.given, runId: ids.runId }), answer: [] },
+  listApprovalsWithFile: { call: (tx, ids) => store.listApprovalsWithFile(tx, { id: FILE.given, runId: ids.runId }, ['approver']), answer: [] },
   addDecision: { call: (tx) => store.addDecision(tx, decisionOn('approval', 'new', 'no')), answer: 'refused' },
   listVotes: { call: (tx) => store.listVotes(tx, ['given']), answer: [] },
   listDecisionsOfRun: { call: (tx, ids) => store.listDecisionsOfRun(tx, ids.runId), answer: [] },
@@ -2775,6 +2779,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   endAttempt: { call: (tx, ids) => store.endAttempt(tx, { id: ids.attemptId, runId: ids.runId }, { state: 'failed', at, settledBy: 'check', lookAt: null }), answer: null },
   contradictAttempt: { call: (tx, ids) => store.contradictAttempt(tx, ids.attemptId, { kind: 'x' }), answer: null },
   noteAttempt: { call: (tx, ids) => store.noteAttempt(tx, ids.attemptId, 'p', at), answer: false },
+  countAttemptsForPeople: { call: (tx) => store.countAttemptsForPeople(tx), answer: 0 },
   listAttempts: {
     call: async (tx, ids) => {
       const later = new Date(at.getTime() + 86_400_000)
@@ -3042,7 +3047,7 @@ beforeAll(async () => {
     const ofRun = (await store.classOfRun(tx, runId))!.caseId
     await store.addOutsideSession(tx, { id: OUTSIDE_SESSION, place: 'e2b', settings: {}, holdSeconds: 600, seconds: 3600 })
     await store.raiseClass(tx, ofRun, { mark: 'a', class: 'protected', rank: 3, source: 'file', sourceId: 'file-1' }, at)
-    await store.putClassPrints(tx, 'file-1', { class: 'protected', rank: 3 }, ['said'])
+    await store.putClassPrints(tx, 'file-1', { class: 'protected', rank: 3 }, [{ key: 'k', print: 'said' }])
     await store.askLowerClass(tx, { id: 'change', of: { caseId: ofRun }, runId, from: 'protected', to: null, reason: 'x', askedBy: PERSON, at })
     await store.takeOutsideComputer(tx, { ...OUTSIDE_COMPUTER, place: 'browserbase', holdSeconds: 600 })
     await store.askOutsideAct(tx, { ...OUTSIDE_ACT, key: 'open', ask: SEALED })
@@ -3817,7 +3822,7 @@ describe('no function reaches a row of another area', () => {
       await store.noteOutsideWord(tx, { id: 'jonas', runId: ids.runId }, { said: 'no', answer: { inline: 'theirs' } })
       expect(await store.listOutsideWords(tx, 'question', 'question', ids.runId)).toMatchObject([{ id: 'jonas', said: 'no', answer: { inline: 'theirs' } }])
       expect(await Promise.all((['files', 'releases', 'runs'] as const).map(async (of) => (await store.listNamedObjects(tx, { of, after: '' }, 20)).named.length))).toEqual([10, 2, 2])
-      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k', use: 'event_message', count: 1 }, { keyId: 'k', use: 'secret', count: 1 }, { keyId: 'k1', use: 'account', count: 3 }, { keyId: 'k1', use: 'channel_text', count: 5 }, { keyId: 'k1', use: 'connection_check', count: 1 }, { keyId: 'k1', use: 'document_record', count: 3 }, { keyId: 'k1', use: 'file', count: 11 }, { keyId: 'k1', use: 'guard_map', count: 1 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'outside_link', count: 1 }, { keyId: 'k1', use: 'person_request', count: 2 }, { keyId: 'k1', use: 'run_file', count: 1 }, { keyId: 'k1', use: 'run_question', count: 1 }, { keyId: 'k1', use: 'secret', count: 9 }, { keyId: 'k1', use: 'setting', count: 1 }, { keyId: 'k1', use: 'source_marker', count: 3 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
+      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k', use: 'class_print', count: 1 }, { keyId: 'k', use: 'event_message', count: 1 }, { keyId: 'k', use: 'secret', count: 1 }, { keyId: 'k1', use: 'account', count: 3 }, { keyId: 'k1', use: 'channel_text', count: 5 }, { keyId: 'k1', use: 'connection_check', count: 1 }, { keyId: 'k1', use: 'document_record', count: 3 }, { keyId: 'k1', use: 'file', count: 11 }, { keyId: 'k1', use: 'guard_map', count: 1 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'outside_link', count: 1 }, { keyId: 'k1', use: 'person_request', count: 2 }, { keyId: 'k1', use: 'run_file', count: 1 }, { keyId: 'k1', use: 'run_question', count: 1 }, { keyId: 'k1', use: 'secret', count: 9 }, { keyId: 'k1', use: 'setting', count: 1 }, { keyId: 'k1', use: 'source_marker', count: 3 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
       expect(await store.readStudioArea(tx)).toEqual({ open: 2, active: [{ package: 'refunds', version: '1.0.0', digest: expect.any(String) }], troubles: { 'model.gone': 1 } })
       expect(await store.countCallsAtWork(tx, ids.runId)).toEqual({ calls: 1, unsaid: 1 })
       // nobody but a person can look at this server, so its age says nothing
@@ -3850,7 +3855,7 @@ describe('no function reaches a row of another area', () => {
       expect(await store.pageMoneyOf(tx, '2026-12-05')).toEqual({ usd: '0.5', pages: 1 })
       expect(await store.listReadingTests(tx, 10)).toMatchObject([{ id: READING_TEST.id, state: 'running', done: 0, costUsd: '0' }])
       expect(await store.listAskedWithFile(tx, { id: FILE.given, runId: ids.runId }, at)).toContainEqual({ role: 'operator', standIn: null, isStandInAsked: false })
-      expect((await store.listApprovalsWithFile(tx, { id: FILE.given, runId: ids.runId })).length).toBeGreaterThan(0)
+      expect((await store.listApprovalsWithFile(tx, { id: FILE.given, runId: ids.runId }, ['approver'])).length).toBeGreaterThan(0)
       expect((await store.getPersonAccess(tx, 'service-desk', PERSON))?.sealed).toEqual(SEALED)
       expect(await store.listAreaAccess(tx)).toMatchObject([{ connection: ACCESS.connection, state: 'ready', agreedBy: PERSON }])
       expect((await store.getAreaAccess(tx, ACCESS.connection))?.sealed).toEqual(SEALED)

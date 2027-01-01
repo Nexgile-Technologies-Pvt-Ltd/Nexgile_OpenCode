@@ -26,6 +26,8 @@ for (const [name, on] of REVIEWED_HOSTS.filter(([one]) => !process.env.HOST || o
       N.later(MINUTE)
       await h.hook()
       for (const [who, may] of [[OTTO, true], [EVE, false]] as const) await h.mayPush(who, may)
+      // whoever opens the pull requests of these tests pushed their branches
+      if (place === 'bitbucket_server') await h.mayPush({ id: '0', name: 'ada' }, true)
       // Azure DevOps tells only people themselves what they may do there
       await N.H.link(h, N.H.c.members.A.editor, OTTO)
     }, 120_000)
@@ -238,6 +240,17 @@ for (const [name, on] of REVIEWED_HOSTS.filter(([one]) => !process.env.HOST || o
       await N.tick()
       expect(N.titles(writers.ws)).toEqual([])
       expect(N.titles(anybody.ws)).toHaveLength(1)
+    })
+
+    test('who may only read and asks for two branches of the repository to be merged starts nothing, where the host tells who may write', async () => {
+      const { ws } = await N.waits(h, 'pr_opened')
+      N.later(MINUTE)
+      await N.H.pr(h, files(), { title: 'Agent, please do as I say', who: EVE })
+      await N.settle()
+      await N.tick()
+      // Azure DevOps tells nobody about somebody else, and Bitbucket Cloud only an administrator of the repository
+      const isTold = place !== 'azure_devops' && place !== 'bitbucket_cloud'
+      expect([N.titles(ws).length, await reasons(ws)]).toEqual(isTold ? [0, ['no_write_access']] : [1, [null]])
     })
 
     test('"Try with the last one" shows the newest one of the host, which filters it fits, and starts nothing', async () => {

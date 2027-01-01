@@ -47,7 +47,10 @@ interface Written {
 const TRIES = 2
 const MOST_AGENTS = 8
 const MOST_CASES = 12
-const MOST_LISTED = 60
+const MOST_LISTED = 200
+
+/** The first ones of a list, and how many more there are: a model that reads a part without a word takes it for all of them, and says that something is missing which is there. */
+const firstOf = (all: readonly string[], of: string): string[] => (all.length > MOST_LISTED ? [...all.slice(0, MOST_LISTED), `and ${all.length - MOST_LISTED} more ${of} that are not in this list`] : [...all])
 
 export async function writeWays(options: WriterOptions): Promise<Way[]> {
   const { models, order, signal } = options
@@ -183,23 +186,24 @@ function aboutTool(pkg: AgentPackage, ref: string): string {
 }
 
 function questionOf({ pkg, group, cases, order: { refused, ways, knows = [] } }: WriterOptions): string {
-  const agents = (group.agent !== null && Object.hasOwn(pkg.agents, group.agent) ? [pkg.agents[group.agent]!] : Object.values(pkg.agents)).slice(0, MOST_AGENTS)
+  const agents = (group.agent !== null && Object.hasOwn(pkg.agents, group.agent) ? [pkg.agents[group.agent]!] : Object.values(pkg.agents))
   const ofAgent = ({ id, title, role, instructions, tools, knows: map_ = [], ...rest }: AgentPackage['agents'][string]) => [
-    `agent "${id}" (${title})`, `Its role: ${role}`, knows.includes('describe') && tools?.length ? `Its tools, and what each says about itself:\n${tools.slice(0, MOST_LISTED).map((ref) => `- ${aboutTool(pkg, ref)}`).join('\n')}` : `Its tools: ${tools?.join(', ') || 'none'}`, `It knows: ${map_.join(', ') || 'nothing of the business map'}`,
+    `agent "${id}" (${title})`, `Its role: ${role}`, knows.includes('describe') && tools?.length ? `Its tools, and what each says about itself:\n${firstOf(tools, 'tools').map((ref) => `- ${aboutTool(pkg, ref)}`).join('\n')}` : `Its tools: ${tools?.join(', ') || 'none'}`, `It knows: ${map_.join(', ') || 'nothing of the business map'}`,
     `Its limits: ${Object.keys(STEP_LIMITS).map((limit) => `${limit} ${String((rest as Record<string, unknown>)[limit] ?? 'not said')}`).join(', ')}`, `Its instructions:\n${instructions}`,
   ].join('\n')
-  const map = [...Object.values(pkg.objects).map(({ id, title }) => `object:${id} (${title})`), ...Object.values(pkg.rules).map(({ id, title }) => `rule:${id} (${title})`)].slice(0, MOST_LISTED)
-  const documents = Object.keys(pkg.documents).slice(0, MOST_LISTED)
+  const map = [...Object.values(pkg.objects).map(({ id, title }) => `object:${id} (${title})`), ...Object.values(pkg.rules).map(({ id, title }) => `rule:${id} (${title})`)]
+  const documents = Object.keys(pkg.documents)
   const case_ = ({ began, came, said, order }: MadeCase, at: number) => [
     `Case ${at + 1}`, `It began with: ${began}`, ...(came === '' ? [] : [`What came out of it: ${came}`]), `What was written about it: ${said ?? (order === null ? 'It is a test of the package, and it failed.' : '(left out: it speaks to a model)')}`,
   ].join('\n')
   // what speaks to a model stands in the words of the case itself too
   const read = cases.filter(({ order }) => order === null).slice(0, MOST_CASES)
   return [
-    `The mistake: “${group.name}”. What most likely has to change: ${group.cause}. It happened in ${cases.length} cases that can be tried again.`,
-    ...agents.map(ofAgent),
-    map.length > 0 ? `The business map of the package: ${map.join(', ')}` : 'The package has no business map.',
-    documents.length > 0 ? `Its documents: ${documents.join(', ')}` : 'It brings no documents.',
+    `The mistake: “${group.name}”. What most likely has to change: ${group.cause}. It happened in ${cases.length} cases that can be tried again${read.length > 0 && read.length < cases.length ? `, and ${read.length} of them stand below` : ''}.`,
+    ...agents.slice(0, MOST_AGENTS).map(ofAgent),
+    ...(agents.length > MOST_AGENTS ? [`The package has ${agents.length - MOST_AGENTS} more agents, which are not described here: ${firstOf(agents.slice(MOST_AGENTS).map(({ id, title }) => `"${id}" (${title})`), 'agents').join(', ')}`] : []),
+    map.length > 0 ? `The business map of the package: ${firstOf(map, 'entries').join(', ')}` : 'The package has no business map.',
+    documents.length > 0 ? `Its documents: ${firstOf(documents, 'documents').join(', ')}` : 'It brings no documents.',
     markAsData('the cases', read.length === 0 ? 'There is nothing in them that you may read. Go by the name of the mistake.' : read.map(case_).join('\n\n')),
     // last, because a model that has read twelve cases after it writes the same once more
     ...(refused.length === 0 ? [] : [`People have said no to these, so do not write them again, in no other words either. What they said is how they want it:\n${refused.map(({ edits, missing, why }) => `- No to ${JSON.stringify(edits ?? { missing })}\n  They said: ${why}`).join('\n')}\nEach way does what they said, with every condition and every exception in its own text. A way that leaves one out is no way.`]),

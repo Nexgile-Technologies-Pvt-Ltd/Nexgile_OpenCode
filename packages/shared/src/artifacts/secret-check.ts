@@ -58,7 +58,8 @@ export interface ArtifactSecretFinding {
 
 const MAX_EMBEDDED = 200;
 const MAX_EMBEDDED_BYTES = 32 * 1024 * 1024;
-const EMBEDDED_DATA = /data:[a-z0-9.+-]*(?:\/[a-z0-9.+-]*)?(?:;[a-z0-9.=_+-]+)*;base64,([A-Za-z0-9+/]+={0,2})/gi;
+// Every part has an end: a stranger's text may say `data:` and then the same letter for a megabyte
+const EMBEDDED_DATA = /data:[a-z0-9.+-]{0,127}(?:\/[a-z0-9.+-]{0,127})?(?:;[a-z0-9.=_+-]{1,200}){0,10};base64,([A-Za-z0-9+/]+={0,2})/gi;
 
 /** Each rule once per text, at its first line. */
 function findIn(text: string, place: ArtifactSecretPlace, withLines: boolean): ArtifactSecretFinding[] {

@@ -26,7 +26,10 @@ export type Turn = {
   code?: CoworkCodeSaid
   depth?: CoworkCodeDepth
   steps?: CoworkCodeStep[]
-  /** Ask of the company map answers it (USE-10): the id of its question there, and of the one before it in this chat. The answer itself is not kept in the browser. */
+  /**
+   * Ask of the company map answers it (USE-10): the id of its question there, and of the one before it in this chat. The answer itself is not kept in the browser, except where
+   * somebody went on from it (`begin`): then `answer` holds it in words, for the model and for a workspace; the chat shows the card.
+   */
   asked?: { id: string; follows: string | null }
 }
 /** `looksIn`: the repositories that the person chose for the questions of this chat; left out: all. */
@@ -81,28 +84,30 @@ export function allowAnswersInWorkspace(owner: string) {
   try { localStorage.setItem(workspaceKey(owner), '1') } catch { /* Asked again next time. */ }
 }
 
-/** What a model is told of an answer that stands on a card: that it is there. Its number was counted after the model had ended, so the model cannot repeat it. */
+/** What a model is told of an answer that stands on a card: that it is there. Its number was counted after the model had ended, so the model cannot repeat it. Where the chat went on from an answer, it gets the words of that one. */
 const ON_A_CARD = 'The app answered this with a card from the sources of the organisation, which you cannot see: the number, or why there is none.'
 
 /** The API validates the same turn limits. Never send tools, links or system instructions from history. */
 export function contextFor(thread?: Thread) {
-  const turns: { question: string; answer: string }[] = []
+  const turns: { question: string; answer: string; byMap?: true }[] = []
   let remaining = MAX_CONTEXT
   for (const turn of (thread?.turns ?? []).slice(-20).reverse()) {
-    const answer = turn.asked ? ON_A_CARD : turn.answer
+    const answer = turn.asked ? turn.answer || ON_A_CARD : turn.answer
     if (!answer || (turn.scope && !turn.session)) continue
     remaining -= turn.question.length + answer.length
     if (remaining < 0) break
-    turns.unshift({ question: turn.question, answer })
+    turns.unshift({ question: turn.question, answer, ...(turn.asked && { byMap: true as const }) })
   }
   return turns
 }
 
-/** The same for a workspace that goes on: with the places in the code that the answers found (WIS-2). */
+/** Who gave the answer, as the agent in a workspace reads it. */
+const BY_THE_MAP = 'the company map, which counted it in the sources of the organisation'
+/** The same for a workspace that goes on: with the places in the code that the answers found (WIS-2), and with what no model said (USE-10). */
 export const contextForWorkspace = (thread?: Thread) =>
-  contextFor(thread).slice(-4).map(turn => {
+  contextFor(thread).slice(-4).map(({ byMap, ...turn }) => {
     const code = thread?.turns.findLast(one => one.question === turn.question && one.answer === turn.answer)?.code
-    return code && code.places.length > 0 ? { ...turn, found: foundFor(code) } : turn
+    return { ...turn, ...(byMap && { answeredBy: BY_THE_MAP }), ...(code && code.places.length > 0 && { found: foundFor(code) }) }
   })
 
 export function supportsDocuments(files: readonly File[]) {
@@ -351,7 +356,7 @@ export class ChatBook {
   }
 
   /** A chat that begins with what was asked and answered elsewhere (Ask of the company map, USE-10). What stands in the box of Cowork stays there. */
-  async begin(turn: Pick<Turn, 'question' | 'answer'>) {
+  async begin(turn: Pick<Turn, 'question' | 'answer' | 'asked'>) {
     await this.ready
     // what is being answered there now ends, and its words are in the box again
     if (this.controller) this.stop()

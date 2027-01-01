@@ -47,7 +47,7 @@
 import { tmpdir, homedir } from 'node:os'
 import { realpath } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path'
-import type { HandlerDeps } from '@nexgile/server-core/handlers'
+import { type HandlerDeps, realPathOf } from '@nexgile/server-core/handlers'
 import { getEditorFileDirs, getWorkbenchAllowedDirs } from '@nexgile/server-core/handlers/rpc/workbench'
 import { WORKSPACE_UPLOADS_DIR } from '@nexgile/server-core/handlers/rpc/files-upload'
 import type { RequestContext } from '@nexgile/server-core/transport'
@@ -79,14 +79,6 @@ async function realOrNull(path: string): Promise<string | null> {
   } catch {
     return null
   }
-}
-
-/** The real path of a file that may not exist yet: its nearest existing folder's, plus the rest. */
-async function realPathOf(path: string): Promise<string> {
-  const real = await realOrNull(path)
-  if (real) return real
-  const parent = dirname(path)
-  return parent === path ? path : join(await realPathOf(parent), basename(path))
 }
 
 function pathRefused(ctx: RequestContext, channel: string): void {
@@ -241,6 +233,10 @@ export const CONFINED_PATH_CHANNELS: Readonly<Record<string, PathsOf>> = {
   [RPC_CHANNELS.skills.CREATE]: field(1, 'workingDirectory'),
   [RPC_CHANNELS.skills.DELETE_AT]: field(1, 'workingDirectory'),
   [RPC_CHANNELS.skills.SET_MODES]: field(1, 'workingDirectory'),
+  [RPC_CHANNELS.skills.MARKETPLACE_SEARCH]: field(1, 'workingDirectory'),
+  [RPC_CHANNELS.skills.MARKETPLACE_INSTALL]: field(1, 'workingDirectory'),
+  [RPC_CHANNELS.skills.MARKETPLACE_UPDATE]: field(1, 'workingDirectory'),
+  [RPC_CHANNELS.skills.MARKETPLACE_UNINSTALL]: field(1, 'workingDirectory'),
   [RPC_CHANNELS.skills.MARKETPLACE_DETAIL]: arg(1),
   [RPC_CHANNELS.skills.MARKETPLACE_INSTALLED]: field(1, 'workingDirectory'),
   [RPC_CHANNELS.specs.LIST]: arg(1),
@@ -540,6 +536,8 @@ export const WORKING_FOLDER_CHANNELS: Readonly<Record<string, PathsOf>> = {
   // DOR-1: and so does a thread from outside the app
   [RPC_CHANNELS.threads.START_OUTSIDE_THREAD]: args => folderValue(record(args[1]).folder),
   [RPC_CHANNELS.projects.UPDATE]: args => folderValue(record(args[2]).workingDirectory),
+  // The chat that writes the plan of a task works there
+  [RPC_CHANNELS.tasks.GENERATE]: args => folderValue(record(args[1]).cwd),
   [RPC_CHANNELS.workspace.SETTINGS_UPDATE]: args => (args[1] === 'workingDirectory' ? folderValue(args[2]) : []),
   // A task's `cwd` (task.yaml); a file that does not parse is refused by core's own validation
   [RPC_CHANNELS.tasks.CREATE]: args => {

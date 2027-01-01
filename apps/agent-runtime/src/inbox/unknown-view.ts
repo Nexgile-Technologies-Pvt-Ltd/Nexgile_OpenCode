@@ -65,18 +65,23 @@ export const UnknownView = z.object({
 })
 export type UnknownView = z.input<typeof UnknownView>
 
+/** So many lines stand on one page. When a system was away for an hour, there can be thousands. */
+export const MOST_UNKNOWN = 200
+
 /** What waits for a person: the loud entries first, then what nobody knows, the oldest first in both. */
 async function waiting({ ledger }: Runtime, area: string): Promise<LedgerAttempt[]> {
-  const [unknown, loud] = await Promise.all([ledger.unknown(area), ledger.loud(area)])
-  return [...loud, ...unknown.filter(({ attemptId }) => !loud.some((one) => one.attemptId === attemptId))]
+  const [unknown, loud] = await Promise.all([ledger.unknown(area, MOST_UNKNOWN), ledger.loud(area, MOST_UNKNOWN)])
+  const known = new Set(loud.map(({ attemptId }) => attemptId))
+  return [...loud, ...unknown.filter(({ attemptId }) => !known.has(attemptId))].slice(0, MOST_UNKNOWN)
 }
 
-export const countUnknown = async (runtime: Runtime, area: string): Promise<number> => (await waiting(runtime, area)).length
+/** All of them, also those for which a page has no room. */
+export const countUnknown = (runtime: Runtime, area: string): Promise<number> => runtime.ledger.forPeople(area)
 
 export async function unknownLines(runtime: Runtime, area: string): Promise<UnknownLine[]> {
   const all = await waiting(runtime, area)
   const { runs, releases } = await runtime.store.inArea(area, async (tx) => {
-    const found = await listRuns(tx, { ids: [...new Set(all.map(({ scope }) => scope.runId))], limit: 200 })
+    const found = await listRuns(tx, { ids: [...new Set(all.map(({ scope }) => scope.runId))] })
     return { runs: new Map(found.map((run) => [run.id, run])), releases: (await Promise.all([...new Set(found.map(({ releaseId }) => releaseId))].map((id) => getRelease(tx, id)))).flatMap((one) => one ?? []) }
   }, 'inbox.unknown')
   const packages = new Map(await Promise.all(releases.map(async ({ id, digest }) => [id, await packageOf(runtime, area, digest)] as const)))

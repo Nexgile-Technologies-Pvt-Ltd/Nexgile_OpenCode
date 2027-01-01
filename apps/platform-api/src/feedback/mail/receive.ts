@@ -80,7 +80,7 @@ export async function receiveFeedbackMail(deps: FeedbackMailDeps, mail: Incoming
   const digest = createHash('sha256').update('feedback:').update(sender.messageId ?? mail.raw).digest()
 
   const read = await PostalMime.parse(mail.raw, { attachmentEncoding: 'arraybuffer', maxNestingDepth: 50 })
-  const text = read.text?.trim() || (read.html ? convertHtml(read.html.slice(0, PAGE_MAX_CHARS), { mail: true }).markdown : '')
+  const text = read.text?.trim() || (read.html ? convertHtml(read.html.slice(0, PAGE_MAX_CHARS), { mail: true, isQuick: true }).markdown : '')
   const words = wordsOfMail(read.subject ?? '', text)
   if (!words) return answer('no_words', place)
   const { files, leftOut } = filesOf(read.attachments)

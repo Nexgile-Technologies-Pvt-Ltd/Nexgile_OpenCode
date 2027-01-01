@@ -12,7 +12,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import {
-  ANSWERED_BY_A_LOOK, approve, contentText, dropDraft, freeId, idFrom, keepsAlone, markOutdated, newEntry, riskOf, aloneBecause, takeProposal, turnDown, type EntryContent, type MapEntry,
+  ANSWERED_BY_A_LOOK, approve, contentText, dropDraft, freeId, idFrom, keepsAlone, markOutdated, newEntry, riskOf, sharedIds, aloneBecause, takeProposal, turnDown, type EntryContent, type MapEntry,
 } from '@nexgile/agent-ontology/entry'
 import { withIds } from '@nexgile/agent-ontology/edit'
 import { idProblem, OwnerSchema } from '@nexgile/agent-spec/schema'
@@ -743,6 +743,9 @@ export async function decideMany(env: MapEnv, tx: OrgTx, act: Decider, body: Dec
   return { decided: keys, version: madeBy(now, version) }
 }
 
+/** Whoever says which id an entry gets has it, also beside a table or a thing with the same one: where that is in the way of questions it is said at the thing (view.ts). Two tools of an agent never share one. */
+const asTool = (kind: CompanyMapKind): readonly CompanyMapKind[] => (kind === 'read' || kind === 'action' ? sharedIds(kind) : [kind])
+
 /** An entry by hand. It is a draft: somebody else approves it. */
 export async function createEntry(env: MapEnv, tx: OrgTx, act: Decider, { kind, content: sent, area = null, note }: z.output<typeof CompanyMapCreate>): Promise<CompanyMapDecided> {
   const now = await begin(env, tx, act)
@@ -757,7 +760,7 @@ export async function createEntry(env: MapEnv, tx: OrgTx, act: Decider, { kind, 
   const there = await entryFor(tx, now, { kind, id: wanted })
   if (there) throw new MapRefused('taken', { reason: 'taken', entry: there })
   // an id that is taken by something that they do not see is not told: they get the next one
-  const id = freeId(wanted, await idsOf(tx, kind, wanted.slice(0, 59).replace(/-+$/, '')))
+  const id = freeId(wanted, await idsOf(tx, typeof sent.id === 'string' ? asTool(kind) : sharedIds(kind), wanted.slice(0, 59).replace(/-+$/, '')))
   content = { ...content, id }
   await onlyOpen(now, kind, content)
   const version = await settle(act.person, now, 'write', [await made(now, kind, content, area, note)], note)
@@ -820,7 +823,7 @@ async function idsFor({ tx, open }: Situation, made: readonly SaveOf<'make'>[]):
   for (const { kind, id, place } of made) {
     const problem = idProblem(id)
     if (problem) throw new ApiError('validation_failed', undefined, { details: [{ path: `body.entries.${place}.id`, message: problem }] })
-    const taken = await idsOf(tx, kind, id.slice(0, 59).replace(/-+$/, ''))
+    const taken = await idsOf(tx, asTool(kind), id.slice(0, 59).replace(/-+$/, ''))
     if (!taken.has(id)) continue
     const others = given.filter((name) => name.startsWith(`${kind}/`)).map((name) => name.slice(kind.length + 1))
     const free = freeId(id, new Set([...taken, ...others, ...ids.values()]))

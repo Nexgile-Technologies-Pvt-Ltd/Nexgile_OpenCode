@@ -149,6 +149,23 @@ describe('who', () => {
     expect(await list('in_charge')).toMatchObject({ all: 0, items: [], why: { reason: 'nothing' } })
     await w.a.set(w.a.erp, { hidden: [] })
   })
+  test('a field that the map keeps from every question in one system alone: whoever decides hears where', async () => {
+    const said = async () => (await view()).fields.flatMap((one) => (one.kept ? [[one.field, one.kept]] : []))
+    const keep = async (key: 'object/crm-client' | 'object/erp-client', isKept: boolean) => {
+      const now = await w.a.map(w.a.editor, 'GET', `/entries/${key}`)
+      await w.a.map(w.a.editor, 'PUT', `/entries/${key}`, { revision: now.revision, content: { ...now.content, fields: { ...now.content.fields, in_charge: { ...now.content.fields.in_charge, agents_may: isKept ? 'never' : ['show', 'group', 'join'] } } } })
+      await w.a.approve(key)
+    }
+    expect(await said()).toEqual([])
+    await keep('object/erp-client', true)
+    expect(await said()).toEqual([['in_charge', ['erp']]])
+    // in both of them: no decision opens it
+    await keep('object/crm-client', true)
+    expect(await said()).toEqual([])
+    await keep('object/crm-client', false)
+    await keep('object/erp-client', false)
+    expect(await said()).toEqual([])
+  })
   test('with the switch off every route says so', async () => {
     await w.a.flag('cloud.company_map', false)
     for (const [method, rest] of [['GET', ''], ['POST', '/count'], ['POST', '/name/differences']] as const) {

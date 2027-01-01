@@ -4,8 +4,9 @@
  * tickets become work items. Presentation only: `SyncPage.tsx` reads and saves. A person who may not change it reads the
  * same rows with the choice as words. Names come from the tracker: they are shown as text.
  */
-import { useId, useMemo, useState } from 'react'
+import { useId, useMemo } from 'react'
 import { trackerOwnersOf, WORK_ITEM_PRIORITIES, WORK_ITEM_STATUSES, WORK_ITEM_TICKET_FIELDS, type TrackerFieldOwner, type TrackerSync, type WorkItemPriority, type WorkItemTicketField } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatList, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
@@ -91,7 +92,7 @@ export function SyncOwners({ view, draft, busy, onChange }: Pick<SyncFormProps, 
 
 export function SyncForm({ view, draft, members, busy, locale, onChange }: SyncFormProps) {
   const { t } = useTrackerWords(view.tracker.kind)
-  const [shown, setShown] = useState(PEOPLE_STEP)
+  const [shown, setShown] = useMoreLines(PEOPLE_STEP)
   const editable = isEditable(view)
   const tickets = (count: number) => t('specs.trackers.tickets', { count, number: formatNumber(count, { locale }) })
   const choice = (label: string, value: string, options: ReadonlyArray<readonly [value: string, label: string]>, pick: (value: string) => void) =>

@@ -255,7 +255,7 @@ export async function listApprovalsAlike(tx: AreaTx, approvalId: string, limit =
     select a.id from this join approvals a on a.area_id = ${tx.area} and a.state = 'open' and a.goes_at is null and a.role = this.role and a.rule = this.rule and a.effect = this.effect
     -- the run of each open one, and not all runs of the workflow to find the open ones among them
     where (select r.package = this.package and r.workflow = this.workflow from runs r where r.area_id = a.area_id and r.id = a.run_id)
-    order by a.due_at, a.id limit ${limit}`
+    order by a.id <> ${approvalId}, a.due_at, a.id limit ${limit}`
   const place = new Map(rows.map((row, index) => [row.id, index]))
   return (await listApprovalsById(tx, [...place.keys()])).sort((a, b) => place.get(a.id)! - place.get(b.id)!)
 }
@@ -583,20 +583,24 @@ async function answerFiles(tx: AreaTx, which: ReturnType<ReturnType<typeof partO
 }
 
 /**
- * The approvals and the questions of a case whose words or values name this file, the 100 newest. One whose words are so many that they lie in
- * the object store comes too, because nobody has read them here.
+ * The approvals and the questions of a case whose words or values name this file, 100 of them: first those that ask one of `names` (`namesOf` a person), and of these
+ * the open ones and then the newest. A case of a thousand approvals of one list names it in each of them, and whoever decides about the first ones has to read it too.
+ * One whose words are so many that they lie in the object store comes too, because nobody has read them here.
  */
-export async function listNamingFile(tx: AreaTx, file: { id: string; caseId: string; questionId: string }): Promise<{ approvals: string[]; questions: string[] }> {
+export async function listNamingFile(tx: AreaTx, file: { id: string; caseId: string; questionId: string }, names: readonly string[]): Promise<{ approvals: string[]; questions: string[] }> {
   const rows = await sqlOf(tx)<{ kind: 'approval' | 'question'; id: string }>`
     with runs_of as materialized (select id from runs where area_id = ${tx.area} and case_id = ${file.caseId}), named as (
-      select 'approval' as kind, a.id, a.created_at from runs_of r join approvals a on a.area_id = ${tx.area} and a.run_id = r.id where a.request is null or strpos(a.request::text, ${file.id}) > 0
+      select 'approval' as kind, a.id, a.created_at, a.role, a.stand_in_role, a.state from runs_of r join approvals a on a.area_id = ${tx.area} and a.run_id = r.id where a.request is null or strpos(a.request::text, ${file.id}) > 0
       union all
-      select 'question', q.id, q.created_at from runs_of r join questions q on q.area_id = ${tx.area} and q.run_id = r.id
+      select 'question', q.id, q.created_at, q.role, q.stand_in_role, q.state from runs_of r join questions q on q.area_id = ${tx.area} and q.run_id = r.id
       where q.id <> ${file.questionId} and (q.request is null or strpos(q.request::text, ${file.id}) > 0))
-    select kind, id from named order by created_at desc, id desc limit 100`
+    select kind, id from named order by ${asksOneOf(tx, names)} desc, state = 'open' desc, created_at desc, id desc limit 100`
   const of = (kind: string) => rows.filter(row => row.kind === kind).map(({ id }) => id)
   return { approvals: of('approval'), questions: of('question') }
 }
+
+/** Whether an approval or a question asks one of these names, or has one of them as its stand-in. */
+const asksOneOf = (tx: AreaTx, names: readonly string[]) => partOf(tx)`coalesce(role = any(array(select jsonb_array_elements_text(${JSON.stringify(names)}::text::jsonb))) or stand_in_role = any(array(select jsonb_array_elements_text(${JSON.stringify(names)}::text::jsonb))), false)`
 
 /** The approvals of a case that somebody still has to give and that name one of these files, the oldest first. One whose values lie in the object store names none. */
 export async function listAsksForFiles(tx: AreaTx, { caseId, files }: { caseId: string; files: readonly string[] }): Promise<Array<{ id: string; role: string; file: string }>> {
@@ -606,12 +610,12 @@ export async function listAsksForFiles(tx: AreaTx, { caseId, files }: { caseId: 
     where r.area_id = ${tx.area} and r.case_id = ${caseId} and strpos(a.request::text, f.id) > 0 order by a.created_at, a.id, f.id limit 100`)
 }
 
-/** The approvals that show this file (`listFilesBehind`), the 100 newest. `runId`: the run that began with it, or has made it. */
-export async function listApprovalsWithFile(tx: AreaTx, { id, runId }: { id: string; runId: string }): Promise<string[]> {
+/** The approvals that show this file (`listFilesBehind`), 100 of them in the same order. `runId`: the run that began with it, or has made it. */
+export async function listApprovalsWithFile(tx: AreaTx, { id, runId }: { id: string; runId: string }, names: readonly string[]): Promise<string[]> {
   const rows = await sqlOf(tx)<{ id: string }>`
     with recursive ${runFamily(tx, runId)}
     select a.id from family f join runs r on r.area_id = ${tx.area} and r.id = f.id join approvals a on a.area_id = ${tx.area} and a.run_id = r.id
-    where r.parent_run_id is null or strpos(r.input::text, ${id}) > 0 order by a.created_at desc, a.id desc limit 100`
+    where r.parent_run_id is null or strpos(r.input::text, ${id}) > 0 order by ${asksOneOf(tx, names)} desc, a.state = 'open' desc, a.created_at desc, a.id desc limit 100`
   return rows.map(({ id }) => id)
 }
 

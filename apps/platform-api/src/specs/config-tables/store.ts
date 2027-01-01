@@ -223,6 +223,20 @@ export async function insertSourceCell(tx: OrgTx, sourceId: string, projectId: s
   if (found) await followSources(tx, found, await contentOf(tx, found), now, sourceId)
 }
 
+/** These sources count again after a while in which an import may have passed them by: each is held against its table as it is now. */
+export async function followCellsAgain(tx: OrgTx, projectId: string, sourceIds: readonly string[], now: Date): Promise<void> {
+  // an import that runs now is waited for
+  const rows = await tx.named('specs.config_tables.cells_again')<{ id: string; tableId: string }>`
+    select s.source_id as id, t.id as "tableId" from requirement_source_config_rows s join config_tables t on t.org_id = s.org_id and t.id = s.table_id
+    where s.org_id = ${tx.orgId} and s.source_id = any(${uuidArray(sourceIds)}::uuid[]) and t.removed_at is null and t.version <> coalesce(s.now_version, s.version) order by t.id, s.source_id for share of t`
+  for (const [tableId, group] of Map.groupBy(rows, (r) => r.tableId)) {
+    const table = await findTable(tx, projectId, { id: tableId })
+    if (!table) continue
+    const content = await contentOf(tx, table)
+    for (const { id } of group) await followSources(tx, table, content, now, id)
+  }
+}
+
 interface SourceState {
   id: string
   key: NamedCell['key']

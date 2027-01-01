@@ -73,12 +73,12 @@ function NotLoaded({ again }: { again(): Promise<boolean> }) {
   const { client, connection, leaving } = useConsole()
   const { awaySince } = useConnection()
   useEffect(() => {
-    // Its answer, or that there is none, says which of the two it is
-    client('me.get').catch(() => undefined)
     let isGone = false
+    // Its answer, or that there is none, says which of the two it is. Where it answers, what got lost on the way comes now
+    client('me.get').then(() => { if (!isGone) void again() }, () => undefined)
     let forget: (() => void) | undefined
     const off = connection.onBack(async () => {
-      // Safari does not ask a second time for a file that failed
+      // The Runtime is back with another version
       if ((await again()) || isGone) return
       forget?.()
       forget = leaving.whenHere(() => location.reload())

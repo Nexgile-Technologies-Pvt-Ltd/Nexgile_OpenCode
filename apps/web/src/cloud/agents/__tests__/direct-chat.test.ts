@@ -331,7 +331,7 @@ describe('a question for a number, which the company map answers (USE-10)', () =
     expect(book.isNewlyAsked(turn!.asked!.id)).toBe(true)
     expect(book.snapshot()).toMatchObject({ pending: null, error: null, draft: { text: '' } })
     await book.ask(draft('Thank you'))
-    expect(calls[1]!.turns).toEqual([{ question: 'How many customers do we have?', answer: expect.stringContaining('which you cannot see') }])
+    expect(calls[1]!.turns).toEqual([{ question: 'How many customers do we have?', answer: expect.stringContaining('which you cannot see'), byMap: true }])
     // a later one goes on from the last one that the map answered
     await book.ask(draft('And in France?'))
     expect(book.current()!.turns.at(-1)!.asked!.follows).toBe(turn!.asked!.id)
@@ -364,11 +364,22 @@ describe('a question for a number, which the company map answers (USE-10)', () =
     const book = mayAsk(async input => { calls.push(input); return ok() })
     await book.ask(draft('Hello'))
     book.edit(draft('half a sent'))
-    await book.begin({ question: 'How many customers?', answer: '**200 customers**' })
+    const begun = { question: 'How many customers?', answer: '**200 customers**', asked: { id: 'in-ask', follows: null } }
+    await book.begin(begun)
     expect(book.snapshot().threads).toHaveLength(2)
-    expect(book.current()!.turns).toEqual([{ question: 'How many customers?', answer: '**200 customers**' }])
+    expect(book.current()!.turns).toEqual([begun])
+    // the card of Ask stands there; it is not asked once more
+    expect(book.isNewlyAsked('in-ask')).toBe(false)
     expect(book.snapshot().draft.text).toBe('half a sent')
     await book.ask(draft('Why?'))
-    expect(calls.at(-1)).toMatchObject({ turns: [{ question: 'How many customers?', answer: '**200 customers**' }] })
+    // the model gets its words, and that they are none of its own
+    expect(calls.at(-1)).toMatchObject({ turns: [{ question: 'How many customers?', answer: '**200 customers**', byMap: true }] })
+    expect(contextForWorkspace(book.current())[0]).toEqual({ question: 'How many customers?', answer: '**200 customers**', answeredBy: expect.stringContaining('company map') })
+  })
+  test('the next question for a number goes on from the one of Ask', async () => {
+    const book = mayAsk(async () => forMap())
+    await book.begin({ question: 'How many customers?', answer: '**200 customers**', asked: { id: 'in-ask', follows: null } })
+    await book.ask(draft('And in France?'))
+    expect(book.current()!.turns.at(-1)).toEqual({ question: 'And in France?', answer: '', asked: { id: expect.any(String), follows: 'in-ask' } })
   })
 })

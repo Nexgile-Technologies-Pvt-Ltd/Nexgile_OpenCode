@@ -7,7 +7,7 @@
  * This is the foundation for session dispatch (move/fork), backup, and sharing.
  */
 
-import { existsSync, readFileSync } from 'fs'
+import { existsSync } from 'fs'
 import type { SessionHeader, StoredMessage, SessionConfig } from './types.ts'
 import type { StoredSession } from './types.ts'
 import { readSessionJsonl } from './jsonl.ts'
@@ -18,6 +18,7 @@ import {
   MAX_BUNDLE_SIZE_BYTES,
   collectDirectoryFiles,
 } from '../utils/bundle-files.ts'
+import { readOwnText } from '../sandbox/own-files.ts'
 
 // Re-export BundleFile and MAX_BUNDLE_SIZE_BYTES for backward compatibility
 export { type BundleFile, MAX_BUNDLE_SIZE_BYTES } from '../utils/bundle-files.ts'
@@ -117,7 +118,7 @@ export function serializeSession(
 
   // Build header from stored session (re-use the header creation from JSONL)
   // We read the raw header from the JSONL to preserve pre-computed fields
-  const rawContent = readFileSync(sessionFile, 'utf-8')
+  const rawContent = readOwnText(sessionFile)
   const firstLine = rawContent.split('\n')[0]
   if (!firstLine) return null
 

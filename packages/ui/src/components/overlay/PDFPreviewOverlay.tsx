@@ -173,11 +173,12 @@ export function PDFPreviewOverlay({
             <PdfPages
               count={numPages}
               size={pageSize}
-              renderPage={(page, onSize) => (
+              renderPage={(page, onSize, isText) => (
                 <Page
                   pageNumber={page}
                   renderTextLayer={true}
-                  renderAnnotationLayer={true}
+                  renderAnnotationLayer={!isText}
+                  renderMode={isText ? 'none' : 'canvas'}
                   onLoadSuccess={({ width, height }) => onSize({ width, height })}
                   className="pdf-page"
                 />

@@ -4,7 +4,7 @@
  * folders, plus the agent-maintained folder instructions file.
  */
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'fs';
+import { existsSync, readFileSync, readdirSync, rmSync, statSync } from '../utils/guarded-fs.ts';
 import { basename, dirname, join, resolve, sep } from 'path';
 import { homedir } from 'os';
 import { getGlobalNexgileDir, getGlobalSteeringDir, getProjectSteeringDir } from '../nexgile-project/paths.ts';
@@ -30,7 +30,7 @@ import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { readInside } from '../utils/read-inside.ts';
 import { isWindowsDeviceName } from '../slash-commands/command-names.ts';
 import type { ManagedSettings } from '../managed-settings/types.ts';
-import { mustNotLeadOut, readProjectText } from '../agent/core/project-files.ts';
+import { makeProjectFolder, readProjectText, replaceProjectFile } from '../agent/core/project-files.ts';
 
 export {
   MAX_STEERING_FILE_BYTES,
@@ -224,11 +224,8 @@ export function findSteeringFile(dirs: SteeringDirs, scope: SteeringScope, name:
 }
 
 function writeFileAtomic(path: string, content: string): void {
-  mustNotLeadOut(path);
-  mkdirSync(dirname(path), { recursive: true });
-  const tmp = `${path}.${process.pid}.${Date.now()}.tmp`;
-  writeFileSync(tmp, content, 'utf-8');
-  renameSync(tmp, path);
+  makeProjectFolder(dirname(path));
+  replaceProjectFile(path, content);
 }
 
 function validateInput(input: SteeringFileInput): void {
@@ -330,7 +327,7 @@ export function updateFolderInstructions(projectRoot: string, update: FolderInst
 
   // Locate `## section` (case-insensitive) and its extent (up to the next `## ` heading)
   const lines = body.split('\n');
-  const headingRe = /^##\s+(.*?)\s*$/;
+  const headingRe = /^##\s+(?!\s)((?:\S(?:.*\S)?)?)\s*$/;
   let start = -1;
   let heading = section;
   for (let i = 0; i < lines.length; i++) {

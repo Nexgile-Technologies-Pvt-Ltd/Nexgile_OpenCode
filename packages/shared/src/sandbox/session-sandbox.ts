@@ -33,6 +33,7 @@ import { ownLocalPorts, ownSystem } from './own-system.ts';
 import { databaseOf } from './side-services.ts';
 import { SandboxSystems } from './systems.ts';
 import { SANDBOX_SYSTEM_ENV, systemTree, type SystemTree } from './system-tree.ts';
+import { WORK_FOLDERS, workFolder } from './work-folders.ts';
 
 export interface SandboxStatus {
   /** The user's setting. */
@@ -393,6 +394,8 @@ export function removeAbandonedFolders(root: string): void {
   }
 }
 
+const foldersIn = (root: string): string[] => readdirSync(root, { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => join(root, entry.name));
+
 function processRuns(pid: number): boolean {
   try {
     process.kill(pid, 0);
@@ -546,8 +549,9 @@ export class SessionSandbox {
     if (this.baseDir && existsSync(this.baseDir)) return this.baseDir;
     const safeId = this.options.sessionId.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40) || 'session';
     // Short base path: Unix socket paths are limited to ~100 bytes
-    const root = this.platform === 'win32' ? tmpdir() : (existsSync('/tmp') ? '/tmp' : tmpdir());
-    removeAbandonedFolders(root);
+    const isApart = this.platform === 'linux' && isSandboxForced();
+    const root = this.platform === 'win32' ? tmpdir() : isApart ? workFolder(this.options.sessionId) : (existsSync('/tmp') ? '/tmp' : tmpdir());
+    for (const folder of isApart ? foldersIn(WORK_FOLDERS) : [root]) removeAbandonedFolders(folder);
     this.baseDir = mkdtempSync(join(root, `${FOLDER_PREFIX}${safeId.slice(0, 12)}-`));
     writeFileSync(join(this.baseDir, OWNER_FILE), String(process.pid));
     mkdirSync(join(this.baseDir, 'tmp'), { recursive: true });

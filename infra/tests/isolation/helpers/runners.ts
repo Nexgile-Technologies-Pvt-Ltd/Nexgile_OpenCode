@@ -70,13 +70,13 @@ export function runnerPlatformUrl(endpoint: RunnerEndpoint): URL | null {
 export const PROBE_LEFTOVERS = ['iso-fill', 'iso-control.txt', 'iso-h', 'iso-b']
 
 /**
- * Deletes what an interrupted probe left in the runner's sandboxes (each session's `/tmp/nxsbx-<id>/tmp`, on the runner's 1 GiB tmpfs):
+ * Deletes what an interrupted probe left in the runner's sandboxes (each session's `/tmp/.nexgile-work/<chat>/nxsbx-<id>/tmp`, on the runner's 1 GiB tmpfs):
  * a stress case cut off before its cleanup leaves `/tmp` full, and every later sandboxed command of that runner fails
  * with ENOSPC. Answers the files it removed.
  */
 export function clearProbeLeftovers(endpoint: RunnerEndpoint): string[] {
   const names = PROBE_LEFTOVERS.map((n) => `-name '${n}'`).join(' -o ')
-  const r = spawnSync('docker', ['exec', endpoint.container, 'sh', '-c', `find /tmp -maxdepth 4 -type f \\( ${names} \\) -print -delete 2>/dev/null; true`], { encoding: 'utf8', timeout: 30_000 })
+  const r = spawnSync('docker', ['exec', endpoint.container, 'sh', '-c', `find /tmp -maxdepth 6 -type f \\( ${names} \\) -print -delete 2>/dev/null; true`], { encoding: 'utf8', timeout: 30_000 })
   return (r.stdout ?? '').split('\n').filter(Boolean)
 }
 

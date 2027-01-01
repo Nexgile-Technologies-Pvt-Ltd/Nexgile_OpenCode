@@ -131,6 +131,15 @@ export async function takeToPlace(tx: OrgTx, runId: string, at: Date, limit: num
   return verdictsByIds(tx, ids.map((r) => r.id))
 }
 
+/** Of these rules, those that whoever took them on at `at` still has. Without a lock: whoever creates the document has the answer first, and then the rules. */
+export async function stillToPlace(tx: OrgTx, rows: readonly VerdictRow[], at: Date): Promise<VerdictRow[]> {
+  if (rows.length === 0) return []
+  const mine = await tx.named('specs.rule_verdicts.still_to_place')<{ id: string }>`
+    select id from rule_verdicts where org_id = ${tx.orgId} and id = any(${uuidArray(rows.map((r) => r.id))}::uuid[]) and placing_at = ${at}`
+  const ids = new Set(mine.map((r) => r.id))
+  return rows.filter((r) => ids.has(r.id))
+}
+
 /**
  * Where a rule of a run is as people see it, for the list and for the numbers: agents may still work on it; one whose open point is decided
  * is `decided`; new words that wait in its document are `to_accept`, and when nobody took them over, that was a decision too. Somebody who

@@ -129,7 +129,7 @@ export interface GitRules {
   whyNotChange(change: SeenChange): GitRefusal | null
 }
 export interface BranchesOfServer { kind: 'branches'; main: string | null; tips: ReadonlyMap<string, string> }
-export interface PullRequestNow { kind: 'pull_request'; request: PullRequest | null; checks: CheckOfServer[]; comments: CommentOfServer[] }
+export interface PullRequestNow { kind: 'pull_request'; request: PullRequest | null; checks: CheckOfServer[]; comments: CommentOfServer[]; /** There are more comments before these. */ hasOlder: boolean }
 
 export interface GitRepositories {
   /**

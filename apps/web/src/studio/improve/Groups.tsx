@@ -43,6 +43,7 @@ export function Groups({ value, now, before, open, mayEdit, busy, orgSlug, headi
   const canLook = mayEdit && places.length > 0 && value.package !== null
   const numbers = (count: number) => ({ count, number: formatNumber(count) })
   const rest: ReactNode[] = report === null ? [] : [
+    (report.moreGroups ?? 0) > 0 && t('studio.improve.look.moreGroups', numbers(report.moreGroups!)),
     report.alone > 0 && t('studio.improve.look.alone', numbers(report.alone)),
     report.unreadable > 0 && t('studio.improve.look.unreadable', numbers(report.unreadable)),
   ].filter(Boolean)

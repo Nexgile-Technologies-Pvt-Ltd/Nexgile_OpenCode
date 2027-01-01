@@ -68,9 +68,10 @@ describe('what comes out of it', () => {
   })
   test('between two sources the one that is named becomes a thing, with the rule that was found for its key', () => {
     const { put } = step(true, foundOf(ends(SIDES), tried({ rule: { zeros: 'none' } })))
-    expect(put.map(keyOf)).toEqual(['thing/client', 'link/was-placed-by'])
+    // `client` is the table in a question already, and with the same id no question would find the thing (#2427)
+    expect(put.map(keyOf)).toEqual(['thing/client-2', 'link/was-placed-by'])
     expect(put[0]).toMatchObject({ area: 'Sales', content: { title: 'Client', in: { desk: { object: 'client', key: 'no', strip: 'C-', zeros: 'none' } } } })
-    expect(put[1]!.content).toMatchObject({ from: { object: 'order', fields: ['client'], key_rule: { zeros: 'none' } }, to: { thing: 'client' } })
+    expect(put[1]!.content).toMatchObject({ from: { object: 'order', fields: ['client'], key_rule: { zeros: 'none' } }, to: { thing: 'client-2' } })
   })
   test('a link that says the same is found, and another one between the two is named, also when it leads to an object of the thing', () => {
     const { put: [link] } = step(false, { holds: 'from', place: 0, fields: ['order'], rule: {}, keyRule: {}, many: 'from' }, map(), { from: 'object/parcel', to: 'object/order' })

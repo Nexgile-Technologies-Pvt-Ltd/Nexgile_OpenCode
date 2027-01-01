@@ -24,7 +24,7 @@
  */
 
 import { TOOL_SCRIPT_SERVER } from '../tool-script/names.ts';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from '../../utils/guarded-fs.ts';
 import { createHash } from 'node:crypto';
 import { isAbsolute, join, resolve } from 'node:path';
 import { expandPath } from '../../utils/paths.ts';
@@ -55,6 +55,7 @@ import {
   matchesAllowedWritePath,
   type PermissionMode,
 } from '../mode-manager.ts';
+import { apiCallOf, apiSourceOf } from '../../sources/api-call.ts';
 import { evaluateApiEndpointPolicy, evaluateMcpToolPolicy } from '../source-policy.ts';
 import { permissionsConfigCache, type PermissionsContext } from '../permissions-config.ts';
 import { commandShellOf } from '../command-shell.ts';
@@ -1092,7 +1093,7 @@ function fileOperands(words: readonly string[]): string[] | undefined {
 }
 
 /** One `s` command with ordinary flags; `w`/`e` flags write a file or run a command. */
-const SED_SUBSTITUTION = /^s(.)(?:\\.|(?!\1).)*\1(?:\\.|(?!\1).)*\1[gGiIpPmM0-9]*$/s;
+const SED_SUBSTITUTION = /^s(.)(?:\\.|(?!\1)[^\\])*\1(?:\\.|(?!\1)[^\\])*\1[gGiIpPmM0-9]*$/s;
 
 /**
  * The files an in-place `sed` edits, when its script only substitutes (`sed -i 's/a/b/g' f`).
@@ -1147,16 +1148,15 @@ export function forceHookPermissionPrompt(result: PreToolUseCheckResult, toolNam
 function rulePromptType(toolName: string): 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' {
   if (toolName === 'Bash' || toolName === 'Monitor') return 'bash';
   if (FILE_WRITE_TOOLS.has(toolName)) return 'file_write';
-  if (toolName.startsWith('api_')) return 'api_mutation';
-  return 'mcp_mutation';
+  return apiSourceOf(toolName) === null ? 'mcp_mutation' : 'api_mutation';
 }
 
 function ruleCallDetail(toolName: string, input: Record<string, unknown>): string {
   if (typeof input.command === 'string') return input.command;
   const path = input.file_path ?? input.notebook_path;
   if (typeof path === 'string') return `${toolName}: ${path}`;
-  if (toolName.startsWith('api_')) return `${String(input.method ?? 'GET').toUpperCase()} ${String(input.path ?? '/')}`;
-  return toolName;
+  const api = apiCallOf(toolName, input);
+  return api ? `${api.source} ${api.method} ${api.path}` : toolName;
 }
 
 /**
@@ -2252,6 +2252,31 @@ export function shouldPromptInAskMode(
     return { promptType: 'mcp_mutation', description: `Web search: ${query}`, command: query, remember: { kind: 'command', key: 'WebSearch' } };
   }
 
+  // --- API mutations (`mcp__stripe__api_stripe`): judged by the method and the path, as the person sees them on the card ---
+  const api = apiCallOf(toolName, input);
+  if (api) {
+    // Freestanding policy: GET / allowlisted endpoints (shared with the Pages action bridge)
+    const policy = evaluateApiEndpointPolicy(api.method, api.path, permissionsContext, api.source);
+    if (policy.decision === 'allow') {
+      if (policy.reason === 'endpoint-allowlisted') {
+        onDebug?.(`Auto-allowing API "${api.method} ${api.path}" (whitelisted in permissions.json)`);
+      }
+      return null;
+    }
+    // A yes is about this method, this path and this source
+    const key = `api:${api.source} ${policy.description}`;
+    if (permissionManager.isCommandWhitelisted(key)) {
+      onDebug?.(`Auto-allowing API "${policy.description}" of ${api.source} (previously approved)`);
+      return null;
+    }
+    return {
+      promptType: 'api_mutation',
+      description: `API: ${api.source} ${policy.description}`,
+      command: policy.description,
+      remember: { kind: 'command', key },
+    };
+  }
+
   // --- MCP mutations ---
   if (toolName.startsWith('mcp__')) {
     // Freestanding policy: blocked-in-safe-mode = mutation (shared with the Pages action bridge)
@@ -2272,36 +2297,6 @@ export function shouldPromptInAskMode(
       description: policy.description,
       command: toolName,
       remember: { kind: 'command', key: toolName },
-    };
-  }
-
-  // --- API mutations ---
-  if (toolName.startsWith('api_')) {
-    const method = ((input?.method as string) || 'GET').toUpperCase();
-    const path = input?.path as string | undefined;
-
-    // Freestanding policy: GET / allowlisted endpoints (shared with the Pages action bridge)
-    const policy = evaluateApiEndpointPolicy(method, path, permissionsContext);
-    if (policy.decision === 'allow') {
-      if (policy.reason === 'endpoint-allowlisted') {
-        onDebug?.(`Auto-allowing API "${method} ${path || ''}" (whitelisted in permissions.json)`);
-      }
-      return null;
-    }
-
-    const apiDescription = policy.description;
-
-    // Check session whitelist
-    if (permissionManager.isCommandWhitelisted(apiDescription)) {
-      onDebug?.(`Auto-allowing API "${apiDescription}" (previously approved)`);
-      return null;
-    }
-
-    return {
-      promptType: 'api_mutation',
-      description: `API: ${apiDescription}`,
-      command: apiDescription,
-      remember: { kind: 'command', key: apiDescription },
     };
   }
 

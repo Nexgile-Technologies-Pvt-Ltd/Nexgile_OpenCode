@@ -225,7 +225,7 @@ export function requestHandler(runtime: Runtime, table: RouteTable, identify: Id
       wanted = `${path}${url.search}`
       const method = request.method === 'HEAD' ? 'GET' : request.method
       const found = table.find(method, path)
-      const page = found === null && method === 'GET' ? (consoleFiles?.answer(request, path) ?? null) : null
+      const page = found === null && method === 'GET' ? (consoleFiles?.answer(request, path) ?? (await consoleFiles?.answerOfOther(request, path)) ?? null) : null
       if (page) return finish(page, runtime, requestId, null)
       if (!found) throw nothingHere()
       if ('allow' in found) throw new HttpError('method_not_allowed', `This address takes ${found.allow.join(', ')}.`, { headers: { allow: found.allow.join(', ') } })

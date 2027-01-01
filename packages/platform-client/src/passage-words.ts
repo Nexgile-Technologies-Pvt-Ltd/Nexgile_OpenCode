@@ -9,7 +9,7 @@ export const plainPassage = (name: string, text: string): string =>
     : text
         // the line under the head of a table, then the lines around its rows
         .replace(/^[ \t]*\|?(?:[ \t]*:?-{3,}:?[ \t]*\|)+(?:[ \t]*:?-{3,}:?)?[ \t]*(?:\n|$)/gm, '')
-        .replace(/^[ \t]*\|[ \t]*(.*?)[ \t]*(?<!\\)\|[ \t]*$/gm, '$1')
+        .replace(/^[ \t]*\|[ \t]*(?:(?![ \t])(.*?)(?<![ \t]))??[ \t]*(?<!\\)\|[ \t]*$/gm, '$1')
         .replace(/^#{1,6}[ \t]+/gm, '')
         .replace(/(?<![\\*])\*\*(?=\S)(.+?)(?<=[^\s\\])\*\*/g, '$1')
         .replace(/\\([!-/:-@[-`{-~])/g, '$1')

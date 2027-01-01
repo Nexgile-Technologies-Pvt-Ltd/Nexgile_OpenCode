@@ -1520,6 +1520,12 @@ The same `overrides` leave out what a package asks for and never uses: `incr-reg
 editors that brings the whole of ESLint 7 along. It gets a small package that is there anyway (`"eslint_d": "npm:once@1.4.0"`), so
 more than 80 packages fewer are in each image of Studio.
 
+Who shows screens names what they are made of. `@nexgile/ui` is also in the images of Studio, for a few modules that have no screen (the pictures
+and the export of an artifact), so it names React, its editors and the rest of its screens under `devDependencies`, and `@nexgile/app-ui`, the web app
+and the desktop app name them as `dependencies`. bun installs what stands under `peerDependencies` too, even when it is optional, so that is no place
+for them. The root `package.json` names only what programs on a server load as well. `infra/__tests__/images-without-screens.test.ts` fails when a
+part of a screen gets into one of the images.
+
 ### The web app, the images and the site (OPS-14)
 
 | Deployable | Notices | The list's packages |

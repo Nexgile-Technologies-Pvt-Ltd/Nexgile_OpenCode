@@ -1,4 +1,4 @@
-import * as fs from "fs"
+import * as fs from "../utils/guarded-fs.ts"
 import * as path from "path"
 
 import { DESIGN_SYSTEM_ASSETS_DIR, type DesignSystem, type DesignSystemLookup } from "./types"

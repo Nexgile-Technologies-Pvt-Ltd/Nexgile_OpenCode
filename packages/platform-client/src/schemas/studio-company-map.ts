@@ -221,6 +221,8 @@ export const StudioGivenEntry = StudioSharedKey.extend({
   chosen: z.boolean(),
   /** What is different from what the map says. */
   changes: z.array(StudioMapChange).max(L.changes),
+  /** Left out: these are all. */
+  moreChanges: Count.optional(),
 })
 export type StudioGivenEntry = z.infer<typeof StudioGivenEntry>
 export const StudioGiveEffect = z.strictObject({

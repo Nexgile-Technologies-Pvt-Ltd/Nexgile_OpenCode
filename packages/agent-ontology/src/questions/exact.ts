@@ -7,8 +7,32 @@ export interface Exact {
 
 const WRITTEN = /^\s*(?!\s)([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d{1,3}))?\s*$/
 
+/** 1, 10, 100, … up to more digits than a database gives. */
+const TENS: readonly bigint[] = Array.from({ length: 78 }, (_, digits) => 10n ** BigInt(digits))
+const DIGITS_OF: ReadonlyMap<bigint, number> = new Map(TENS.map((ten, digits) => [ten, digits]))
+
 /** `4812330.10`, and `-.5` or `1.2E+3` as some databases write a number. Null for a text that is none. */
 export function exactOf(text: string): Exact | null {
+  return shortOf(text) ?? anyOf(text)
+}
+
+/** The same for `-4812330.10`, as nearly each number of a row is written: a question over several sources reads hundreds of thousands of them. Null: it is written in another way. */
+function shortOf(text: string): Exact | null {
+  // so many digits a number of this program holds without a mistake
+  if (text.length > 15) return null
+  const begin = text.charCodeAt(0) === 45 ? 1 : 0
+  let whole = 0
+  let point = -1
+  for (let at = begin; at < text.length; at++) {
+    const sign = text.charCodeAt(at)
+    if (sign >= 48 && sign <= 57) whole = whole * 10 + sign - 48
+    else if (sign === 46 && point < 0) point = at
+    else return null
+  }
+  const places = point < 0 ? 0 : text.length - point - 1
+  return text.length - begin - (point < 0 ? 0 : 1) === 0 ? null : { over: BigInt(begin === 1 ? -whole : whole), under: TENS[places]! }
+}
+function anyOf(text: string): Exact | null {
   const [, sign, whole = '', fraction = '', power = '0'] = WRITTEN.exec(text) ?? []
   if (sign === undefined || whole + fraction === '') return null
   const digits = BigInt(whole + fraction) * (sign === '-' ? -1n : 1n)
@@ -32,8 +56,8 @@ const size = (value: bigint): bigint => (value < 0n ? -value : value)
 
 /** With so many digits behind the point. A half goes away from zero. */
 export function writtenWith(value: Exact, digits: number): string {
-  const scaled = size(value.over) * 10n ** BigInt(digits)
-  const rounded = (scaled * 2n + value.under) / (value.under * 2n)
+  const ten = TENS[digits] ?? 10n ** BigInt(digits)
+  const rounded = value.under === ten ? size(value.over) : (size(value.over) * ten * 2n + value.under) / (value.under * 2n)
   const text = rounded.toString().padStart(digits + 1, '0')
   const sign = value.over < 0n && rounded > 0n ? '-' : ''
   return digits === 0 ? `${sign}${text}` : `${sign}${text.slice(0, -digits)}.${text.slice(-digits)}`
@@ -43,10 +67,9 @@ export function writtenWith(value: Exact, digits: number): string {
 export function written(value: Exact, most: number): string {
   // nearly each number of a row is whole or has the digits of an amount, and there are hundreds of thousands of them
   if (value.under === 1n) return value.over.toString()
-  const under = value.under.toString()
-  const digits = /^10+$/.test(under) ? Math.min(most, under.length - 1) : most
+  const digits = Math.min(most, DIGITS_OF.get(value.under) ?? most)
   const text = writtenWith(value, digits)
-  return digits === 0 ? text : text.replace(/\.?0+$/, '')
+  return digits === 0 || !text.endsWith('0') ? text : text.replace(/\.?0+$/, '')
 }
 
 /** Whether a number is the one that somebody wrote, up to the digits that they wrote. A half can have been rounded in both directions. */

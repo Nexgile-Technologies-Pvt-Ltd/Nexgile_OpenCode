@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -66,9 +67,9 @@ export async function handleScriptSandbox(
   if (!existsSync(sandboxScriptDir)) {
     mkdirSync(sandboxScriptDir, { recursive: true });
   }
-  const tempScript = join(sandboxScriptDir, `craft-sandbox-${ctx.sessionId}-${Date.now()}${ext}`);
+  const tempScript = join(sandboxScriptDir, `craft-sandbox-${ctx.sessionId}-${randomUUID()}${ext}`);
 
-  writeFileSync(tempScript, args.script, 'utf-8');
+  writeFileSync(tempScript, args.script, { encoding: 'utf-8', flag: 'wx' });
 
   try {
     const runtime = resolveScriptRuntime(args.language);

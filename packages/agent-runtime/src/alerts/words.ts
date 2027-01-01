@@ -109,7 +109,7 @@ export function titleOf(when: AlertWhen, { about, found }: Pick<AlertTimeRow, 'a
       if (about.try !== undefined) return `${name} failed at ${about.try === '1' ? 'the first run' : `try ${about.try}`} and is tried again`
       return found.state === 'asks' ? `${name} failed, and somebody has to go on with it` : `${name} did not go well${triesOf(found).length > 1 ? `, ${triesOf(found).length} times` : ''}`
     }
-    case 'calls_wrong': return about.what === 'slow' ? `The call "${text('title')}" took ${tookOf(found)}, which is too long` : `The call "${text('title')}" went wrong ${number('times') === 1 ? '' : `${number('times')} times one after the other`}`.trimEnd()
+    case 'calls_wrong': return about.what === 'slow' ? `The call "${text('title')}" took ${tookOf(found)}, which is too long` : `The call "${text('title')}" went wrong ${number('times') === 1 ? '' : `${found.isMore === true ? 'at least ' : ''}${number('times').toLocaleString('en-US')} times one after the other`}`.trimEnd()
   }
 }
 

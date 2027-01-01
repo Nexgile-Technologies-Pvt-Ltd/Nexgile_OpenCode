@@ -6,6 +6,7 @@
  */
 import type { Socket } from 'node:net'
 import { SQLSERVER_TIMEOUT, SqlFailed, sqlServerFailure } from '@nexgile/agent-ontology/from-sql'
+import { isRawJson, rawJson } from '@nexgile/agent-spec/json-text'
 import type { Connection, Request } from 'tedious'
 import { isAlwaysThere, MAX_ANSWER_BYTES, MAX_CHANGE_MS, MAX_READ_MS, type AccountReport, type Around, type Column, type Condition, type Question, type RawAnswer, type ReadRequest, type Scalar, type Session, type TablePath } from './driver.ts'
 import { SqlFailure } from './failure.ts'
@@ -613,8 +614,6 @@ const columnOf = (name: string, { type, collation }: Described): ReadColumn => (
   isPadded: PADDED.has(baseOf(type)),
   ...(collation !== null && { compared: comparedBy(collation) }),
 })
-
-const { rawJSON: rawJson, isRawJSON: isRawJson } = JSON as unknown as { rawJSON(text: string): { rawJSON: string }; isRawJSON(value: unknown): value is { rawJSON: string } }
 
 /** A cell as the text that the server wrote. */
 function textOf(cell: unknown, isPadded: boolean): string | null {

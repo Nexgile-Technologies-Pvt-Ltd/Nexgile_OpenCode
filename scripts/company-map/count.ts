@@ -50,7 +50,7 @@ export interface Result {
  * What one person should get. `rows`: each of them is right. `closed`: they may not ask one of its sources. `instead`: what a source that they may ask says of it, such as the country of the CRM where
  * that of the ERP counts.
  */
-export type Expected = { rows: Row[][]; ranked: boolean } | { nobodyKnows: true } | { closed: string[]; instead?: Row[][] }
+export type Expected = { rows: Row[][]; /** Right only when the answer says that rows without a partner are not in it. */ whenSaid?: Row[][]; ranked: boolean } | { nobodyKnows: true } | { closed: string[]; instead?: Row[][] }
 
 const AWAY = new Set(['provider', 'credentials', 'limited', 'unavailable', 'budget', 'no_model', 'busy', 'nothing'])
 
@@ -85,7 +85,7 @@ function inWords(came: CameOut, rows: Row[]): Row[][] {
 
 export async function resultOf(asked: { id: string; person: string; kind: Kind; trap?: string }, came: CameOut, expected: Expected, wrongs: Wrongs): Promise<Result> {
   const { id, person, kind } = asked
-  const known = 'rows' in expected ? (wrongs.saysMissing ? mayMiss(expected.rows) : expected.rows).flatMap((rows) => [rows, ...inWords(came, rows)]).map((rows) => knownOf(rows, expected)) : [MapKnownAnswer.parse({ kind: 'none' })]
+  const known = 'rows' in expected ? (wrongs.saysMissing ? [...mayMiss(expected.rows), ...(expected.whenSaid ?? [])] : expected.rows).flatMap((rows) => [rows, ...inWords(came, rows)]).map((rows) => knownOf(rows, expected)) : [MapKnownAnswer.parse({ kind: 'none' })]
   const judged = known.map((one) => judge(came, one))
   const best = judged.find(({ verdict }) => verdict === 'right') ?? judged[0]!
   const result = (why: Why | null, trap: string | null = null): Result => ({ id, person, kind, ...best, why, trap })

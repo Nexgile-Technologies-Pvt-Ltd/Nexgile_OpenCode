@@ -24,6 +24,7 @@ import { useRegisterModal } from '@/context/ModalContext'
 import { useRoleAllows } from '@/host'
 import { cn } from '@/lib/utils'
 import { SKILL_MCP_STATE_ORDER, type SkillMcpServerEntry, type SkillMcpServerState } from '@nexgile/shared/skills/skill-mcp-types'
+import { writtenOut } from '@nexgile/shared/utils/written-out'
 
 /** What a server's state is called, here and beside its skill in Settings → Skills. */
 export const SKILL_MCP_STATE_LABEL_KEYS: Record<SkillMcpServerState, string> = {
@@ -98,7 +99,7 @@ function ServerTarget({ entry }: { entry: SkillMcpServerEntry }) {
         {local ? <Terminal className="size-3.5" aria-hidden /> : <Globe className="size-3.5" aria-hidden />}
         {local ? t('mcpInstall.localRuns') : t('mcpInstall.remoteConnects')}
       </div>
-      <code className="mt-1 block break-all font-mono text-mono-ui text-foreground" data-skill-mcp-command>{entry.commandLine}</code>
+      <code className="mt-1 block break-all font-mono text-mono-ui text-foreground" data-skill-mcp-command>{writtenOut(entry.commandLine)}</code>
       {entry.env.length > 0 && (
         <p className="mt-1 text-label-sm text-muted-foreground">{t('mcpInstall.env', { names: entry.env.join(', ') })}</p>
       )}

@@ -30,6 +30,21 @@ describe('what the model reads', () => {
     expect(heard.inside[0]).toContain(FIX)
     expect(heard.inside[0]).not.toContain('Karla')
   })
+
+  test('says what of a large package, and of many cases, is not in it', async () => {
+    writes(one([say(FIX)]))
+    const agents = Object.fromEntries([pkg.agents.writer!, ...Array.from({ length: 11 }, (_, n) => ({ ...pkg.agents.writer!, id: `helper-${n + 1}`, title: `Helper ${n + 1}` }))].map((agent) => [agent.id, agent]))
+    const document = Object.values(pkg.documents)[0]!
+    const documents = Object.fromEntries(Array.from({ length: 212 }, (_, n) => [`documents/${n + 1}.md`, document]))
+    await write({ pkg: { ...pkg, agents, documents }, group: { ...GROUP, agent: null }, cases: Array.from({ length: 20 }, (_, n) => made(n + 1)) })
+    const text = textOf(heard.ways[0]!)
+    for (const part of ['in 20 cases that can be tried again, and 12 of them stand below.', 'agent "helper-7"', 'The package has 4 more agents, which are not described here: "helper-8" (Helper 8)', 'documents/200.md, and 12 more documents that are not in this list']) expect(text).toContain(part)
+    for (const part of ['agent "helper-8"', 'documents/201.md', 'Case 13']) expect(text).not.toContain(part)
+    forget()
+    writes(one([say(FIX)]))
+    await write()
+    expect(textOf(heard.ways[0]!)).not.toMatch(/ more |stand below/)
+  })
 })
 
 describe('a way that goes on', () => {

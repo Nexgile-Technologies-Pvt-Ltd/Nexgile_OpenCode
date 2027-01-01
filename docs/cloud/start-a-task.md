@@ -236,6 +236,10 @@ What a host does not have is grey in the form, with the reason. **Code is pushed
   the right **Write**, at GitLab the role **Developer**. Azure DevOps, and Bitbucket Cloud where the token may not ask for the rights of others, tell nobody about somebody else: there the
   person's own account has to be linked in Nexgile (**Account**, **Git accounts**). Whoever nobody can say it of does not count. A program does not count, and neither does the pull request of a
   fork. **What came in** says so once an hour for each person who tried. Leave it on in a public repository: everybody can write a comment there, and the agent reads it.
+  - **A pull request between two branches of the repository** counts, because somebody who may write made the branch. But whoever may only read can open one at some hosts, with words of
+    their own. So the host is asked about them too, and its no counts. What a program opened there counts.
+  - **Checks at GitHub:** a workflow that a comment, an issue or a pull request began counts for whoever wrote that. A check of another program counts when GitHub names its branch, and a
+    status of a commit when that is the newest one of a branch: of every other one nobody can say that it is no commit of a fork.
 - **What our own agents do starts nothing:** pull requests and checks of branches that begin with `nexgile/`, and comments that Nexgile wrote.
 - **A command in a comment** (`/nexgile` and a task, [how](pull-request-commands.md)) is work by itself, and starts no task that waits for comments.
 

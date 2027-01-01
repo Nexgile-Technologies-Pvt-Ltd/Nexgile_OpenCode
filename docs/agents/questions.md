@@ -561,6 +561,10 @@ is a text in 12, "shippedAt" is missing in 204." Without a model the names of th
 - **No text of the model is a field, a step or an operator.** A text of the question is a value: `"$gt"` and `"$name"` are looked for as these letters.
 - **A first step that an index can help** takes the documents that can matter, by the days, the values and the rows that the person may see. Then each value is read as the map says, and all
   conditions are held against it exactly.
+- **An address is found in an index in whatever capitals it is written.** With "each person sees their own rows" it stands in every question of this person. An index of MongoDB tells `Mia@acme.test` from
+  `mia@acme.test`, so the program looks at each way to write the first letters, 64 of them at most, and then at the whole address. Make an index on the field with the address. Without it
+  each question reads the whole collection, and a large one is refused. The same way finds a name that somebody looks for in small letters, and a beginning (`like 'Mül%'`). A part in the middle
+  (`like '%ler%'`) stands nowhere in an index.
 - **Several tables of one document** are read together: orders with their lines cost one look at the orders. That needs a key that no two documents have alike, `_id` or a field with a
   unique index.
 - **Another collection is found by an index.** When no index of it begins with the field that joins the two, and it has more than 1,000 documents, the question is refused with the field that needs

@@ -209,8 +209,12 @@ export class ProgramsWithSystems extends FallingPrograms {
   /** For the work of `fallWhile`: some moment between the first fall and the last one, also on a computer that needs ten times as long for each start. */
   async amongTheFalls(kills: number): Promise<void> {
     const at = Math.random() * kills
-    while (this.falls < Math.floor(at)) await Bun.sleep(20)
+    await this.untilSoManyFell(Math.floor(at))
     await Bun.sleep((at % 1) * 550)
+  }
+  /** For the work of `fallWhile` too. */
+  async untilSoManyFell(falls: number): Promise<void> {
+    while (this.falls < falls) await Bun.sleep(20)
   }
 
   /** One program does the work, and its database goes away for so long while something is on its way to a system. The program, which goes on with it afterwards. */

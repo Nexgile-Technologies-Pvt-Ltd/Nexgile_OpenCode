@@ -8,8 +8,8 @@
  * outside it that Settings opens (`editor-own-dirs.ts`).
  */
 
-import { writeFile, stat, mkdir } from 'fs/promises'
-import { existsSync, watch, type FSWatcher } from 'fs'
+import { stat, mkdir } from 'fs/promises'
+import { constants, existsSync, watch, type FSWatcher } from 'fs'
 import { spawn } from 'child_process'
 import { dirname } from 'path'
 import { StringDecoder } from 'string_decoder'
@@ -27,7 +27,8 @@ import {
 } from '@nexgile/shared/protocol'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import { pushTyped } from '@nexgile/server-core/transport'
-import { getWorkspaceAllowedDirs, validateFilePath } from '../utils'
+import { judgeForPage, makeJudged, openJudged, overwrite } from '../allowed-files'
+import { getWorkspaceAllowedDirs, type PlaceJudge, validateFilePath } from '../utils'
 import { carryProjectMcpApproval, projectRootOfMcpFile, readProjectMcpState } from '@nexgile/shared/mcp-config/project-files'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { globalEditorDirs, readOnlyEditorDirs } from './editor-own-dirs'
@@ -36,7 +37,6 @@ import { getExplorerStatus, readExplorerDirectory } from '../../services/explore
 import { formLabel, missingCharacters, readTextBytes, UTF8, writeTextBytes } from '@nexgile/shared/utils/text-file'
 import type { HandlerDeps } from '../handler-deps'
 import type { RequestContext as HandlerContext } from '../../transport/types'
-import { readProjectFile } from '@nexgile/shared/agent/project-files'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.workbench.READ_TEXT_FILE,
@@ -107,23 +107,34 @@ export function encodeTextForEol(content: string, eol: 'LF' | 'CRLF' | undefined
 }
 
 /**
- * Saves the editor's text over the file (inside the caller's folders already), or says why not. The file keeps its
- * character set, its byte order mark and its line ends; a new one is plain UTF-8. Exported for tests.
+ * Saves the editor's text over the file (inside the caller's folders already; `judge` says it of the open file again), or says why not.
+ * The file keeps its character set, its byte order mark and its line ends; a new one is plain UTF-8. Exported for tests.
  */
-export async function writeWorkbenchTextFile(path: string, content: string, eol?: 'LF' | 'CRLF', options?: WorkbenchWriteOptions): Promise<WorkbenchWriteResult> {
-  const current = await stat(path).catch(() => null)
-  // A file that changed on disk after the editor loaded it: don't overwrite silently.
-  if (options?.expectedMtimeMs != null && !options.force && current && Math.abs(current.mtimeMs - options.expectedMtimeMs) > 1) {
-    return { ok: false, conflict: true, mtimeMs: current.mtimeMs }
+export async function writeWorkbenchTextFile(path: string, content: string, eol?: 'LF' | 'CRLF', options?: WorkbenchWriteOptions, judge: PlaceJudge = () => {}): Promise<WorkbenchWriteResult> {
+  let file = await openJudged(path, judge, constants.O_RDWR).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return null
+    throw error
+  })
+  try {
+    const current = await file?.stat()
+    // A file that changed on disk after the editor loaded it: don't overwrite silently.
+    if (options?.expectedMtimeMs != null && !options.force && current && Math.abs(current.mtimeMs - options.expectedMtimeMs) > 1) {
+      return { ok: false, conflict: true, mtimeMs: current.mtimeMs }
+    }
+    const before = file ? readTextBytes(await file.readFile()) : null
+    const form = before?.form ?? UTF8
+    const characters = missingCharacters(content, form)
+    if (characters.length > 0 || before?.exact === false) return { ok: false, conflict: false, charset: formLabel(form) ?? 'UTF-8', characters }
+    if (!file) {
+      await mkdir(dirname(path), { recursive: true })
+      file = await makeJudged(path, judge)
+    }
+    await overwrite(file, writeTextBytes(encodeTextForEol(content, eol), form))
+    const info = await file.stat()
+    return { ok: true, mtimeMs: info.mtimeMs, size: info.size }
+  } finally {
+    await file?.close()
   }
-  const before = current ? readTextBytes(await readProjectFile(path)) : null
-  const form = before?.form ?? UTF8
-  const characters = missingCharacters(content, form)
-  if (characters.length > 0 || before?.exact === false) return { ok: false, conflict: false, charset: formLabel(form) ?? 'UTF-8', characters }
-  await mkdir(dirname(path), { recursive: true })
-  await writeFile(path, writeTextBytes(encodeTextForEol(content, eol), form))
-  const info = await stat(path)
-  return { ok: true, mtimeMs: info.mtimeMs, size: info.size }
 }
 
 export interface ListFilesOptions {
@@ -233,24 +244,30 @@ export function registerWorkbenchHandlers(server: RpcServer, deps: HandlerDeps):
 
   server.handle(RPC_CHANNELS.workbench.READ_TEXT_FILE, async (ctx, path: string): Promise<WorkbenchTextFile> => {
     const dirs = getEditorFileDirs(deps, callerWorkspaceId(ctx, deps), 'read')
-    const safePath = await validateFilePath(path, isNamedFile(path) ? [...dirs, dirname(path)] : dirs)
-    const info = await stat(safePath)
-    if (!info.isFile()) throw new Error(`Not a file: ${path}`)
-    if (info.size > WORKBENCH_MAX_TEXT_BYTES) {
-      return { path: safePath, content: '', mtimeMs: info.mtimeMs, size: info.size, tooLarge: true, eol: 'LF' }
+    const allowed = isNamedFile(path) ? [...dirs, dirname(path)] : dirs
+    const safePath = await validateFilePath(path, allowed)
+    const file = await openJudged(safePath, await judgeForPage(allowed))
+    try {
+      const info = await file.stat()
+      if (!info.isFile()) throw new Error(`Not a file: ${path}`)
+      if (info.size > WORKBENCH_MAX_TEXT_BYTES) {
+        return { path: safePath, content: '', mtimeMs: info.mtimeMs, size: info.size, tooLarge: true, eol: 'LF' }
+      }
+      return decodeTextFile(safePath, await file.readFile(), info.mtimeMs)
+    } finally {
+      await file.close()
     }
-    const buffer = await readProjectFile(safePath)
-    return decodeTextFile(safePath, buffer, info.mtimeMs)
   })
 
   server.handle(
     RPC_CHANNELS.workbench.WRITE_TEXT_FILE,
     async (ctx, path: string, content: string, eol?: 'LF' | 'CRLF', options?: WorkbenchWriteOptions): Promise<WorkbenchWriteResult> => {
-      const safePath = await validateFilePath(path, getEditorFileDirs(deps, callerWorkspaceId(ctx, deps), 'write'))
+      const allowed = getEditorFileDirs(deps, callerWorkspaceId(ctx, deps), 'write')
+      const safePath = await validateFilePath(path, allowed)
       // The user's own edit of a project's .nexgile/mcp.json keeps its approval (MCP-03).
       const mcpProjectRoot = projectRootOfMcpFile(safePath)
       const mcpBefore = mcpProjectRoot ? readProjectMcpState(mcpProjectRoot) : null
-      const saved = await writeWorkbenchTextFile(safePath, content, eol, options)
+      const saved = await writeWorkbenchTextFile(safePath, content, eol, options, await judgeForPage(allowed))
       if (!saved.ok) return saved
       log.info('[workbench] saved', safePath)
       if (mcpProjectRoot && mcpBefore) {

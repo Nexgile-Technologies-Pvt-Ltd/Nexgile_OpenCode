@@ -65,6 +65,20 @@ describe.skipIf(fixture.isMissing)('the place of a page', () => {
     })
   }, 60_000)
 
+  test('what stays at the edge while the rest scrolls, such as the choice of a page on a phone: the row below it is where it was', async () => {
+    for (const style of ['main > h1 { position: sticky; top: 0; height: 40px; margin: 0; background: white }', 'main > h1 { position: sticky; top: 8px; height: 30px; margin: 0; background: white } #more { position: sticky; top: 30px; height: 30px; background: white }']) {
+      await atList(async (page) => {
+        await page.addStyleTag({ content: style })
+        await page.locator('main').evaluate((main) => { main.scrollTop = 1210 })
+        await follow(page, 30)
+        await page.goBack()
+        await page.locator('#row-59').waitFor()
+        await wait(page)
+        expect(await down(page), style).toBe(1210)
+      })
+    }
+  }, 60_000)
+
   test('a sheet that opens and closes beside the list moves nothing, wherever the list was meanwhile', async () => {
     await atList(async (page) => {
       await page.locator('#row-30 button').click()

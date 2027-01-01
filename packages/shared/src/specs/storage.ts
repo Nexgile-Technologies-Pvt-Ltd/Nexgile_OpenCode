@@ -3,7 +3,7 @@
  * `.nexgile/specs/` folder. See ./types.ts for the folder layout.
  */
 
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from '../utils/guarded-fs.ts';
 import { join, resolve, sep } from 'path';
 import { getProjectSpecsDir } from '../nexgile-project/paths.ts';
 import {

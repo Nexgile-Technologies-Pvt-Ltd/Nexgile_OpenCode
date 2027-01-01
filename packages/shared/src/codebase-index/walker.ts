@@ -10,13 +10,14 @@
  * repository's, whatever a `.gitignore` says, and platform-api counts the same files from the host's list.
  */
 
-import { readdir, readFile, stat } from 'node:fs/promises'
+import { readdir, readFile, stat } from '../utils/guarded-fs-promises.ts'
 import { join } from 'node:path'
 import ignore from 'ignore'
 import { byArea } from './areas.ts'
 import { ALWAYS_SKIPPED_DIRS, canBeMember } from './file-rules.ts'
 import type { Members } from './members.ts'
 import { NO_CODE_RULES, RepositoryRules, RULE_FILE_MAX_BYTES, ruleFilesOf, type CodeRules, type RuleFile } from './repository-rules.ts'
+import { readProjectFile } from '../agent/core/project-files.ts'
 
 export { ALWAYS_SKIPPED_DIRS, INDEXED_FILE_MAX_BYTES, isAlwaysSkippedDir, isIndexableFileName, isIndexedPath } from './file-rules.ts'
 
@@ -89,7 +90,7 @@ export class IgnoreRules {
     const abs = dirRel ? join(this.root, dirRel) : this.root
     for (const name of LOCAL_IGNORE_FILES) {
       try {
-        contents.push(await readFile(join(abs, name), 'utf8'))
+        contents.push((await readProjectFile(join(abs, name))).toString('utf8'))
       } catch {
         // no such file
       }
@@ -191,7 +192,7 @@ async function readRuleFiles(root: string, files: readonly string[]): Promise<Ru
   const out: RuleFile[] = []
   for (const path of ruleFilesOf(files)) {
     try {
-      const bytes = await readFile(join(root, path))
+      const bytes = await readProjectFile(join(root, path))
       if (bytes.length <= RULE_FILE_MAX_BYTES) out.push({ path, text: bytes.toString('utf8') })
     } catch {
       // vanished meanwhile

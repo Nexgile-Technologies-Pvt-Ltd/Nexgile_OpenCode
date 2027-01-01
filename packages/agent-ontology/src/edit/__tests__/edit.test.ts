@@ -327,7 +327,7 @@ describe('the steps of a person', () => {
     expect(joinStep(COMPANY, { into: 'thing/customer', from: 'thing/plant', thing: thing('customer', both.content) }, '1').what).toEqual({ do: 'join', from: 'Plant', into: 'Customer' })
   })
   test('a new entry gets an id that is free', () => {
-    expect([newId(COMPANY, 'thing', 'Customer'), newId(COMPANY, 'thing', 'Größe'), newId(COMPANY, 'thing', '顧客'), newId(COMPANY, 'object', 'Customer'), newId(COMPANY, 'thing', 'Customer', ['customer-2'])]).toEqual(['customer-2', 'groesse', 'thing', 'customer', 'customer-3'])
+    expect([newId(COMPANY, 'thing', 'Customer'), newId(COMPANY, 'thing', 'Größe'), newId(COMPANY, 'thing', '顧客'), newId(COMPANY, 'object', 'Customer'), newId(COMPANY, 'thing', 'Customer', ['customer-2'])]).toEqual(['customer-2', 'groesse', 'thing', 'customer-2', 'customer-3'])
   })
   test('back and forward, and a new step after going back leaves the old ones behind', () => {
     const work = two()

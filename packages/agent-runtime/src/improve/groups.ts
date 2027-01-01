@@ -86,25 +86,31 @@ export class WrongGroupsDesk {
     const end = await round.run(money.around(models))
     return store.inArea(areaId, async (tx) => {
       const [{ from, waiting, unreadable }, all] = [await countWrong(tx, work), await listWrongGroups(tx, work, 10_000)]
-      const { groups, more, rest } = signs ? await this.withMore(tx, work, all) : { groups: all.filter(({ cases }) => cases > 1).slice(0, L.groups), more: null, rest: {} }
-      const shown = new Set(groups.map(({ id }) => id))
-      await addAreaEvent(tx, clock, { type: 'improve.looked', v: 1, actor: { kind: 'system' }, details: { package: order.package, days: order.days, cases: Object.values(from).reduce((sum, n) => sum + n, 0), groups: groups.length, costUsd: money.spentUsd, for: 'studio' } })
+      const { groups, hidden, more, rest } = signs ? await this.withMore(tx, work, all) : { ...placesFor(all.filter(({ cases }) => cases > 1)), more: null, rest: {} }
+      await addAreaEvent(tx, clock, { type: 'improve.looked', v: 1, actor: { kind: 'system' }, details: { package: order.package, days: order.days, cases: Object.values(from).reduce((sum, n) => sum + n, 0), groups: groups.length + hidden, costUsd: money.spentUsd, for: 'studio' } })
       return {
-        end, looked: from, alone: all.filter(({ id, cases }) => cases === 1 && !shown.has(id)).length, waiting, unreadable, costUsd: money.spentUsd, model,
+        end, looked: from, alone: all.length - groups.length - hidden, waiting, unreadable, costUsd: money.spentUsd, model,
         groups: groups.map(({ since, isNew, kind: _, ...group }) => ({ ...group, since: since === null ? null : { version: since, isNew }, ...(more && { more: more.get(group.id) ?? null }) })),
+        ...(hidden > 0 && { moreGroups: hidden }),
         ...rest,
       }
     }, 'improve.report')
   }
 
   /** What findings are made of. A single case is one, too, when a judge says that it is bad: nobody waits for a second leaked number. */
-  private async withMore(tx: AreaTx, work: WrongWork, all: readonly WrongGroupRow[]): Promise<{ groups: WrongGroupRow[]; more: Map<string, MoreOfGroup>; rest: Pick<GroupsReport, 'runs' | 'joined'> }> {
+  private async withMore(tx: AreaTx, work: WrongWork, all: readonly WrongGroupRow[]): Promise<{ groups: WrongGroupRow[]; hidden: number; more: Map<string, MoreOfGroup>; rest: Pick<GroupsReport, 'runs' | 'joined'> }> {
     const more = await moreOfGroups(tx, work, all.map(({ id }) => id))
     const isBad = ({ id }: WrongGroupRow) => ['critical', 'high'].includes(more.get(id)?.worst ?? '')
-    const groups = all.filter((group) => group.cases > 1 || isBad(group)).slice(0, L.groups)
+    const { groups, hidden } = placesFor(all.filter((group) => group.cases > 1 || isBad(group)), isBad)
     const agents = [...new Set([...(work.agent === undefined ? [] : [work.agent]), ...groups.flatMap(({ agent }) => agent ?? [])])]
-    return { groups, more, rest: { runs: await listRunDaysOfAgents(tx, work, agents, L.runDays), joined: await listGroupJoins(tx, work.package, L.known) } }
+    return { groups, hidden, more, rest: { runs: await listRunDaysOfAgents(tx, work, agents, L.runDays), joined: await listGroupJoins(tx, work.package, L.known) } }
   }
+}
+
+/** A report has room for so many. Of more, the bad ones have a place first, however small they are, and then the largest. */
+function placesFor(all: readonly WrongGroupRow[], isBad: (group: WrongGroupRow) => boolean = () => false): { groups: WrongGroupRow[]; hidden: number } {
+  const ids = new Set([...all.filter(isBad), ...all.filter((group) => !isBad(group))].slice(0, L.groups).map(({ id }) => id))
+  return { groups: all.filter(({ id }) => ids.has(id)), hidden: all.length - ids.size }
 }
 
 class Look {

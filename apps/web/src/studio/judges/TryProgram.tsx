@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { StudioJudgeTry, StudioJudgeTryFrom, StudioJudgeTryNew, StudioRuntime } from '@nexgile/platform-client'
+import { parseJson, rawJson } from '@nexgile/agent-spec/json-text'
 import { written } from '@nexgile/agent-spec/signs'
 import { formatDateTime, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -206,7 +207,7 @@ function Seen({ title, seen, printed }: { title: string; seen: string; printed: 
 /** Its beginning alone is no whole JSON, and stands as it came. */
 function pretty(text: string): string {
   try {
-    return JSON.stringify(JSON.parse(text), null, 2)
+    return JSON.stringify(parseJson(text, (digits) => rawJson?.(digits) ?? digits), null, 2)
   } catch {
     return text
   }

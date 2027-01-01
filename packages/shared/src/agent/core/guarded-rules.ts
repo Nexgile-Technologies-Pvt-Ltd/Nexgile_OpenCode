@@ -21,7 +21,9 @@
 
 import { homedir, tmpdir } from 'node:os';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { apiCallOf, readsByMethod, spellingsOfApiPath } from '../../sources/api-call.ts';
 import { sedScriptArguments } from '../bash-validator.ts';
+import { mcpToolNameWords } from '../mcp-tool-names.ts';
 import { symlinkTargets } from './folder-scope.ts';
 import type { GuardedModeCall, GuardedModeRisk } from './guarded-mode.ts';
 import { collectShellCommands, commandBaseName, isDeviceTarget, optionLength, plainCommand, shellPathToNative, unwrapCommand, type ShellCommand } from './shell-commands.ts';
@@ -89,6 +91,8 @@ const FORGE_MUTATIONS = /^(pr|mr|issue|release|repo|gist|label|secret|variable|w
 
 /** MCP tool names (the tool part) that permanently remove data. */
 const MCP_DESTRUCTIVE = /(?:^|[-_.:])(?:delete|del|remove|rm|destroy|purge|drop|wipe|erase|trash|truncate|terminate|revoke|unlink|uninstall|kill|cancel|archive|clear|reset|overwrite)(?:$|[-_.:])/i;
+/** Words of an API's path that take something away. */
+const API_DESTRUCTIVE = /(?:^|_)(?:delete|remove|destroy|purge)(?:$|_)/;
 /** MCP tool names that send or publish to other people or services. */
 const MCP_EXTERNAL = /(?:^|[-_.:])(?:send|post|publish|email|mail|message|reply|respond|comment|tweet|share|invite|notify|pay|charge|refund|transfer|deploy|merge|push|submit|broadcast|announce|forward|schedule|book|order|purchase|sign|approve|release|upload|dm|chat|call|sms)(?:$|[-_.:])/i;
 
@@ -346,21 +350,25 @@ export function screenShellCommand(command: string, workingDirectory?: string, a
 /** Rule-based risks of an MCP tool (by its name) or an API call (by method and path). */
 export function screenToolCall(toolName: string, args: Record<string, unknown> | undefined): Risk[] {
   const risks = new Set<Risk>();
+  const api = apiCallOf(toolName, args);
+  if (api) {
+    if (api.method === 'DELETE') risks.add('irreversible');
+    if (!readsByMethod(api.method)) {
+      const words = mcpToolNameWords(spellingsOfApiPath(api.path).at(-1)!).join('_');
+      if (MCP_EXTERNAL.test(words)) risks.add('external');
+      if (API_DESTRUCTIVE.test(words)) risks.add('irreversible');
+    }
+    return ordered(risks);
+  }
   if (toolName.startsWith('mcp__')) {
     const [, server, ...rest] = toolName.split('__');
     // Built-in session tools manage the app itself (plans, labels, sub-sessions), nothing outside it.
     if (server === 'session') return [];
-    const tool = rest.join('__');
+    // `deleteIssue` says the same as `delete_issue`
+    const tool = mcpToolNameWords(rest.join('__')).join('_');
     if (MCP_DESTRUCTIVE.test(tool)) risks.add('irreversible');
     if (MCP_EXTERNAL.test(tool)) risks.add('external');
     return ordered(risks);
-  }
-  if (toolName.startsWith('api_')) {
-    const method = typeof args?.method === 'string' ? args.method.toUpperCase() : 'GET';
-    const path = typeof args?.path === 'string' ? args.path : '';
-    if (method === 'DELETE') risks.add('irreversible');
-    if (method !== 'GET' && method !== 'HEAD' && MCP_EXTERNAL.test(path.replace(/[/?&=]/g, '_'))) risks.add('external');
-    if (method !== 'GET' && method !== 'HEAD' && /(?:^|[/_-])(?:delete|remove|destroy|purge)(?:$|[/_-])/i.test(path)) risks.add('irreversible');
   }
   return ordered(risks);
 }

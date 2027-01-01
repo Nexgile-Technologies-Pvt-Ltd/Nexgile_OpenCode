@@ -288,6 +288,13 @@ test('DFT-3: three questions, each answered in another way, with Next; what was 
   await expect(page.locator('[data-difference-reason]')).toBeFocused()
   await expectNoSeriousViolations(page)
   await page.locator('[data-difference-reason]').fill('The test shop has one device.')
+  // a look at the one before, and back: the reason is there again
+  await page.locator('[data-difference-go="before"]').click()
+  await expect(page.getByRole('heading', { level: 1 })).not.toHaveText(DEVICES)
+  await page.goBack()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(DEVICES)
+  await page.locator('[data-difference-way="not"]').click()
+  await expect(page.locator('[data-difference-reason]')).toHaveValue('The test shop has one device.')
   await page.locator('[data-difference-not-send]').click()
   await expect(result(page)).toContainText('It is not a difference')
   await expect(result(page)).toContainText('The test shop has one device.')

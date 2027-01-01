@@ -375,6 +375,23 @@ describe('twelve projects use one requirement', () => {
     good(await answer(one.documentId, await theSource(one.documentId), { answer: 'different', reason: 'the till signs out itself' }, P.owner))
   })
 
+  test('the new words are taken and, a version later, that is undone: the place hears of the version of now', async () => {
+    const s = await aShared()
+    const u = await aUse(s)
+    await nextVersion(s, 14)
+    await work()
+    const [first] = await waiting(u.documentId)
+    good(await decide(first!.id, 'accept'))
+    await nextVersion(s, 16)
+    await work()
+    const [second] = await waiting(u.documentId)
+    good(await decide(second!.id, 'reject'))
+    expect(good<{ undone: Array<{ id: string }> }>(await w.call(P.editor, 'POST', `/api/v1/orgs/${A}/documents/${u.documentId}/suggestions/undo`, { ids: [first!.id] })).undone).toMatchObject([{ id: first!.id }])
+    expect((await theSource(u.documentId)).shared).toMatchObject({ state: 'changed', version: 1, now: { version: 3 } })
+    await work()
+    expect((await waiting(u.documentId)).map((m) => [m.before, m.after, m.ref])).toEqual([['12', '16', { sharedRequirement: `${s.key} 2: Session timeout (v3)` }]])
+  })
+
   test('a rejected suggestion leaves the entry open; a person can ask for the words again', async () => {
     const s = await aShared()
     const u = await aUse(s)

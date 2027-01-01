@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, Search } from 'lucide-react'
 import type { SharedChatHides, SharedChatLook, SharedChatLookItem } from '@nexgile/platform-client'
+import { usePageSearch } from '@nexgile/ui/page-search'
 import { SecondaryButton } from '../../pages/page-parts'
 import { formatList } from '../../format'
 import { SettingsSwitch } from '../../settings/components/SettingsSwitch'
@@ -106,7 +107,8 @@ export function LookCard({ chatId, isWorking, hides: kept, revision, onHides, is
 function Looked({ look, rows, hides, choose, isAskable }: { look: SharedChatLook; rows: LookRow[]; hides: SharedChatHides; choose(hides: SharedChatHides | null): void; isAskable: boolean }) {
   const { t } = useTranslation()
   const [isAll, setAll] = useState(false)
-  const [isFoundOpen, setFoundOpen] = useState(false)
+  const [isAsked, setFoundOpen] = useState(false)
+  const isFoundOpen = usePageSearch() || isAsked
   const { items } = look
   const shown = rows.filter(({ whyNot }) => whyNot === null).length
   const isPastShared = items.length === 0 || hides.until !== items.at(-1)?.id

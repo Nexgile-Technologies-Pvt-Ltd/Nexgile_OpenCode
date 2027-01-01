@@ -486,7 +486,7 @@ export function registerPagesHandlers(server: RpcServer, deps: HandlerDeps): voi
     const config = loadPageConfig(workspace.rootPath, pageSlug)
     if (!config || !isThumbnailFresh(config)) return null
     const path = getPageThumbnailPath(workspace.rootPath, pageSlug)
-    const { readFileSync, existsSync } = await import('node:fs')
+    const { readFileSync, existsSync } = await import('@nexgile/shared/utils/guarded-fs')
     if (!existsSync(path)) return null
     try {
       const b64 = readFileSync(path).toString('base64')

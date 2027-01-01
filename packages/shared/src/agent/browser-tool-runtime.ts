@@ -54,7 +54,7 @@ import {
 import { BROWSER_EVALUATE_ANSWERS_REFUSAL, browserEvaluateAnswersRequests } from '@nexgile/protocol/browser-mocks';
 import type { PageEditCheck } from '@nexgile/protocol/page-edits';
 import { PASSWORD_FILL_MARKER, PASSWORD_TEXT_MARKER, splitBatchCommands, tokenizeCommand } from './browser-command-line.ts';
-import { PARITY_COMMANDS, PARITY_HELP_LINES, executeParityCommand } from './browser-tool-parity.ts';
+import { PARITY_COMMANDS, PARITY_HELP_LINES, executeParityCommand, repeatedFlag } from './browser-tool-parity.ts';
 
 export interface BrowserCommandImage {
   data: string;
@@ -943,14 +943,45 @@ export function normalizeBrowserCommand(command: unknown): string | string[] {
  * batch part, or the array's first element (array mode). For the mode and permission checks.
  */
 export function browserCommandNames(input: unknown): string[] {
+  return browserCommandParts(input).map(parts => (parts[0] ?? '').toLowerCase()).filter(Boolean);
+}
+
+/** Each command of a call as the words the runtime reads: one list for each batch part, or the array (array mode). */
+function browserCommandParts(input: unknown): string[][] {
   const command = normalizeBrowserCommand(input);
-  if (Array.isArray(command)) return command.length > 0 ? [String(command[0]).trim().toLowerCase()] : [];
-  if (typeof command !== 'string' || !command.trim()) return [];
+  if (Array.isArray(command)) return command.length > 0 ? [[command[0]!.trim(), ...command.slice(1)]] : [];
+  if (!command.trim()) return [];
   try {
-    return splitBatchCommands(command.trim()).map(part => (tokenizeCommand(part.trim())[0] ?? '').toLowerCase()).filter(Boolean);
+    return splitBatchCommands(command.trim()).map(part => tokenizeCommand(part.trim()));
   } catch {
     // An unclosed quote: the call fails to parse anyway; its first word still names a command
-    return [command.trim().split(/\s+/)[0]!.toLowerCase()];
+    return [[command.trim().split(/\s+/)[0]!]];
+  }
+}
+
+/** The files of this computer that a call opens as a page or gives to a page, as the agent wrote them. */
+export function browserCommandFiles(input: unknown): string[] {
+  return browserCommandParts(input).flatMap(([name = '', ...rest]) => {
+    switch (name.toLowerCase()) {
+      case 'navigate':
+        return [takeDevice(rest).join(' ').trim()].filter(address => /^file:/i.test(address));
+      case 'upload':
+        return rest[0] === '--cancel' ? [] : rest.slice(rest[0]?.startsWith('@') ? 1 : 0);
+      case 'drop':
+        return repeatedFlag(rest, '--path');
+      default:
+        return [];
+    }
+  });
+}
+
+/** The words of `navigate` that are its address. */
+function takeDevice(words: string[]): string[] {
+  try {
+    return takeDeviceFlag(words).rest;
+  } catch {
+    // A device that there is none of: the command fails before it opens anything
+    return [];
   }
 }
 

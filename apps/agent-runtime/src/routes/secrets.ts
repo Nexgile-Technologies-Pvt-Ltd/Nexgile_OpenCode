@@ -7,7 +7,7 @@ import { dayOf } from '@nexgile/agent-runtime/ledger'
 import { isPlaceName, OUTSIDE_PLACES } from '@nexgile/agent-runtime/outside-places'
 import { pageServiceKind } from '@nexgile/agent-runtime/recognition'
 import { daysUntil, DEFAULT_KEEP_HOURS, type Looks, MOST_KEEP_HOURS, type NamedRefusal, type PlaceOfNamed, RENEW_NOTICE_DAYS, SECRET_NAME, type SecretSetting } from '@nexgile/agent-runtime/secrets'
-import { type ConnectionEventRow, listAccessKeys, ROLES } from '@nexgile/agent-runtime/store'
+import { type ConnectionEventRow, namesOfIds, ROLES } from '@nexgile/agent-runtime/store'
 import { KEY_PURPOSES, PROTECT_WAYS } from '@nexgile/agent-spec/protect'
 import { lookedFor } from '@nexgile/agent-spec/signs'
 import { NEW_KEYS } from '@nexgile/protect'
@@ -147,8 +147,9 @@ const zoneOf = ({ settings }: Runtime, area: string): string => settings.areas.f
 /** Who the actors of rows and events are: `key:` and its id, `system`, or the id of a person. */
 async function whoOf(runtime: Runtime, area: string, ids: readonly string[]): Promise<(id: string) => z.input<typeof Who>> {
   const names = await namesIn(runtime, area, ids.filter((id) => !id.startsWith('key:') && id !== 'system'))
-  const keys = ids.some((id) => id.startsWith('key:')) ? new Map((await runtime.store.inArea(area, (tx) => listAccessKeys(tx, { limit: 500 }), 'secrets.keys')).map(({ id, name }) => [`key:${id}`, name])) : new Map<string, string>()
-  return (id) => (id === 'system' ? { kind: 'system', name: null } : id.startsWith('key:') ? { kind: 'key', name: keys.get(id) ?? null } : { kind: 'person', name: names.get(id) ?? null })
+  const keyIds = ids.flatMap((id) => (id.startsWith('key:') ? [id.slice(4)] : []))
+  const keys = keyIds.length === 0 ? {} : (await runtime.store.inArea(area, (tx) => namesOfIds(tx, { keys: keyIds }), 'secrets.keys')).keys
+  return (id) => (id === 'system' ? { kind: 'system', name: null } : id.startsWith('key:') ? { kind: 'key', name: keys[id.slice(4)] ?? null } : { kind: 'person', name: names.get(id) ?? null })
 }
 const actorsOf = (all: readonly SecretToSee[]): string[] => [...new Set(all.flatMap(({ value, next }) => [...(value ? [value.by] : []), ...(next ? [next.by] : [])]))]
 

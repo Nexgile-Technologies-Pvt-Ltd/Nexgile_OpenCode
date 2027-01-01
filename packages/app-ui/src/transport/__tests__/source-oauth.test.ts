@@ -20,14 +20,15 @@ function deferred<T>() {
 }
 
 describe('the address that the server of a source names as its sign-in', () => {
-  const signIn = async (authUrl: unknown) => {
+  const signIn = async (authUrl: unknown, query: Record<string, string> = { code: 'c', state: 's' }) => {
     const calls: string[] = []
     const opened: string[] = []
+    let awaited: string | undefined
     let isClosed = false
     const { performOAuth } = createLocalSourceSignIn({
       invoke: async (channel: string) => { calls.push(channel); return channel === 'oauth:start' ? { authUrl, state: 's', flowId: 'f' } : { success: true } },
-      openPage: async (url: string) => { opened.push(url) },
-      createCallbackServer: async () => ({ url: 'http://localhost:1', promise: Promise.resolve({ query: { code: 'c', state: 's' } }), close: () => { isClosed = true } }) as never,
+      openPage: async (url: string) => { expect(awaited).toBe('s'); opened.push(url) },
+      createCallbackServer: async () => ({ url: 'http://localhost:1', promise: Promise.resolve({ query }), expectState: (state: string) => { awaited = state }, close: () => { isClosed = true } }),
     })
     return { result: await performOAuth({ sourceSlug: 'shop' }), calls, opened, isClosed }
   }
@@ -38,6 +39,36 @@ describe('the address that the server of a source names as its sign-in', () => {
     for (const url of ['search-ms:query=a', 'file:///tmp/a.desktop', 'obsidian://a', undefined]) {
       expect(await signIn(url)).toEqual({ result: NO_SIGN_IN_PAGE, calls: ['oauth:start', 'oauth:cancel'], opened: [], isClosed: true })
     }
+  })
+})
+
+describe('the answer that a page sends to the address on the computer', () => {
+  const run = (answer: { redirect?: Record<string, string>; paste?: string }) => {
+    const completed: unknown[] = []
+    const signIn = createLocalSourceSignIn({
+      invoke: async (channel: string, args: unknown) => {
+        if (channel === 'oauth:start') return { authUrl: 'https://example.test/authorize', state: 's', flowId: 'f' }
+        if (channel === 'oauth:complete') completed.push(args)
+        return { success: true }
+      },
+      openPage: async () => { if (answer.paste) await signIn.submitOAuthCode({ sourceSlug: 'shop', code: answer.paste }) },
+      createCallbackServer: async () => ({
+        url: 'http://localhost:1',
+        promise: answer.redirect ? Promise.resolve({ query: answer.redirect }) : new Promise<never>(() => {}),
+        expectState: () => {},
+        close: () => {},
+      }),
+    })
+    return signIn.performOAuth({ sourceSlug: 'shop' }).then((result) => ({ success: result.success, completed }))
+  }
+  it('without a state, or with another one, connects nothing', async () => {
+    expect(await run({ redirect: { code: 'theirs' } })).toEqual({ success: false, completed: [] })
+    expect(await run({ redirect: { code: 'theirs', state: 'other' } })).toEqual({ success: false, completed: [] })
+    expect(await run({ redirect: { code: 'mine', state: 's' } })).toEqual({ success: true, completed: [{ flowId: 'f', code: 'mine', state: 's' }] })
+  })
+  it('a code alone is taken when the person pasted it, and an address only with the right state', async () => {
+    expect(await run({ paste: 'mine' })).toEqual({ success: true, completed: [{ flowId: 'f', code: 'mine', state: 's' }] })
+    expect((await run({ paste: 'http://localhost:1/callback?code=theirs&state=other' })).completed).toEqual([])
   })
 })
 

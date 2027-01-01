@@ -83,7 +83,9 @@ test('the fields with their numbers, the records and their file, a decision that
   await expect(list).toHaveCount(0)
   await expect(row(page, 'country').locator('[data-leading-list]')).toBeFocused()
 
-  // the program proposes, and a person decides
+  // the program proposes, and a person decides. Something else waits in the map, and it does not open by itself: there are more fields to decide here
+  await platformClient(page.request).call('companyMap.create', { params: { orgId: org.id }, body: { kind: 'word', content: { title: 'Waits for somebody', means: 'Made up.' } } as never })
+  await page.reload()
   await row(page, 'in_charge').locator('[data-leading-decide]').click()
   const decide = dialog(page, 'map-leads')
   await expect(decide.locator('[data-lead-choice="crm"]')).toContainText(words('dialog.proposed'))
@@ -98,6 +100,8 @@ test('the fields with their numbers, the records and their file, a decision that
   await expect(row(page, 'in_charge').locator('[data-leading-waits="crm"]')).toBeVisible()
   await expect(row(page, 'in_charge')).toContainText(words('nobody'))
   await expect(page.locator('[data-decide="approve"]')).toHaveCount(0)
+  await expect(page).toHaveURL(new RegExp(`entry=thing(/|%2F)${THING}$`))
+  await expect(row(page, 'in_charge').locator('[data-leading-decide]')).toBeFocused()
   await shot(page, 'waits')
 
   await signInAs(page, org.owner.email, pathOf(org))

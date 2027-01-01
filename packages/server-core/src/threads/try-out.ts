@@ -19,7 +19,7 @@
  * - A try takes the memory of an application, a browser and one more agent. On a small machine a second one beside it waits until there is room (`room`).
  */
 import { execFile } from 'node:child_process'
-import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from '@nexgile/shared/utils/guarded-fs'
 import { randomBytes } from 'node:crypto'
 import { dirname, join, relative, sep } from 'node:path'
 import { programOnPath } from '@nexgile/session-tools-core/program-on-path'

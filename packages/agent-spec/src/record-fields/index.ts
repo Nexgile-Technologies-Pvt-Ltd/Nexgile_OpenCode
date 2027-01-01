@@ -29,6 +29,8 @@ const TOGETHER: Partial<Record<RecordField, readonly (readonly string[])[]>> = {
   name: [['first name', 'last name'], ['vorname', 'nachname'], ['vorname', 'name'], ['firstname', 'lastname'], ['given name', 'family name'], ['prenom', 'nom'], ['imie', 'nazwisko'], ['name 1', 'name 2'], ['name1', 'name2']],
   street: [['street', 'house number'], ['strasse', 'hausnummer'], ['straße', 'hausnummer'], ['street', 'number']],
 }
+/** What they say hangs on the word before them: the number of a house is none of a customer. They count only where they stand alone. */
+const ALONE: ReadonlySet<string> = new Set(['number'])
 /** `BillingStreet` and `billing_street` are two words each. */
 const wordsOf = (name: string): string => name.replace(/(\p{Ll}|\d)(\p{Lu})/gu, '$1 $2').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 
@@ -39,7 +41,7 @@ export function guessFields(object: { key?: unknown; fields?: unknown }): Partia
   const taken = new Set<string>()
   const find = (wanted: string): string | undefined => {
     const free = fields.filter(({ name }) => !taken.has(name) && !key.has(name))
-    return (free.find(({ said }) => said.includes(wanted)) ?? free.find(({ said }) => said.some((one) => one.endsWith(` ${wanted}`))))?.name
+    return (free.find(({ said }) => said.includes(wanted)) ?? (ALONE.has(wanted) ? undefined : free.find(({ said }) => said.some((one) => one.endsWith(` ${wanted}`)))))?.name
   }
   const found: Partial<Record<RecordField, string[]>> = {}
   // a mail address is no address of a house, so what has a word of its own goes first

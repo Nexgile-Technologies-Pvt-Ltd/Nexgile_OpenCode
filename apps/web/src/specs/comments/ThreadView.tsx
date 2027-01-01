@@ -646,7 +646,7 @@ export function ThreadView(props: ThreadViewProps) {
           <div>
             <NotAProblemButton name={props.finding.name} isOpen={isDismissing} onOpen={setIsDismissing} />
           </div>
-          {isDismissing && <NotAProblemForm name={props.finding.name} onOpen={setIsDismissing} onReason={props.finding.onNotAProblem} />}
+          {isDismissing && <NotAProblemForm key={thread.id} id={thread.id} name={props.finding.name} onOpen={setIsDismissing} onReason={props.finding.onNotAProblem} />}
         </div>
       )}
       <div ref={statusRow} className="flex flex-wrap gap-1.5">
@@ -668,7 +668,7 @@ export function ThreadView(props: ThreadViewProps) {
         </SecondaryButton>
         {props.onAudience && canStatus && <AudienceButton key={thread.id} membersOnly={thread.membersOnly === true} busy={props.busy} onAudience={props.onAudience} />}
       </div>
-      <p role="status" className={props.copied === 'byHand' ? 'text-label-sm text-foreground/70' : 'sr-only'} data-comment-link-copied={props.copied ? String(props.copied) : undefined}>
+      <p role="status" data-press-result={props.copied === 'byHand' ? '' : undefined} className={props.copied === 'byHand' ? 'text-label-sm text-foreground/70' : 'sr-only'} data-comment-link-copied={props.copied ? String(props.copied) : undefined}>
         {props.copied === 'byHand' ? t('cloud.common.copyFailed') : props.copied ? t('specs.comments.thread.linkCopied') : ''}
       </p>
     </section>

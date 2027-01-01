@@ -739,6 +739,13 @@ test('the owner rejects a suggestion and says why, and accepts one that takes an
   await owner.keyboard.type(reason.split('\n')[0]!)
   await owner.keyboard.press('Enter')
   await owner.keyboard.type(reason.split('\n')[1]!)
+  // a look at what somebody else suggested takes the form away: the reason is there again
+  const author = panel.locator('#spec-suggestions-author')
+  await author.selectOption(whole.authorUserId!)
+  await expect(form).toHaveCount(0)
+  await author.selectOption('')
+  await open.click()
+  await expect(form.getByLabel(en('specs.suggestions.panel.whyNot'))).toHaveValue(reason)
   await form.locator('[data-suggestion-reject-why]').click()
   await expect(item(minutes.id)).toHaveCount(0, { timeout: 10_000 })
   const decided = (page: Page, id: string) => page.locator(`[data-suggestions-decided] > [data-suggestion-id="${id}"]`)

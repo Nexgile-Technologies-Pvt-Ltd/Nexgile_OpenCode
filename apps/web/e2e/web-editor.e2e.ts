@@ -20,7 +20,7 @@ import { askedBy, cardState, startThreadsWithoutAsking, threadCard } from './sup
 import { en } from './support/session-checks.ts'
 import { allowFakeOAuth as allowStackHost, grant } from './support/sources.ts'
 import { openAs } from './support/ticket-desk.ts'
-import { allowTrouble, closePane, code, command, commit, editorOn, goTo, install, openFile, openInBrowser, pane, SHOP, shot, storeAnswers, textOf, untilOpen, w } from './support/vs-code.ts'
+import { allowItsOwnWords, allowTrouble, closePane, code, command, commit, editorOn, goTo, install, openFile, openInBrowser, pane, SHOP, shot, storeAnswers, textOf, untilOpen, untilStarted, w } from './support/vs-code.ts'
 import { asOwner, createAndOpen, createReadyWorkspace, deleteWorkspaces, runnerCall } from './support/workspace.ts'
 
 const at = (org: TestOrg, workspaceId: string, route: string) => `/o/${org.slug}/agents/w/${workspaceId}?route=${encodeURIComponent(route)}`
@@ -35,12 +35,15 @@ test.describe('VS Code in the browser (SHW-6)', () => {
     await allowStackHost(org)
     await storeAnswers('ok')
   })
+  // Safari's engine keeps no secure cookie of the local stack, which has no HTTPS: there VS Code opens in its own tab, which is the last test
+  const onlyInTheTab = (browserName: string) => test.skip(browserName === 'webkit', 'the local stack has no HTTPS, so this browser shows VS Code in its own tab only')
   test.afterEach(async ({ org }) => {
     await storeAnswers('ok')
     await deleteWorkspaces(org)
   })
 
-  test('the normal way: from a file to its line, an extension, a change, a commit, and all of it again after it was closed and in the next workspace', async ({ page, org, fakeGithub, fakeModel, consoleGuard, requestGuard }) => {
+  test('the normal way: from a file to its line, an extension, a change, a commit, and all of it again after it was closed and in the next workspace', async ({ page, browserName, org, fakeGithub, fakeModel, consoleGuard, requestGuard }) => {
+    onlyInTheTab(browserName)
     const guards = { consoleGuard, requestGuard }
     await page.setViewportSize({ width: 1440, height: 900 })
     const { installed } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel, guard: consoleGuard }, { files: SHOP })
@@ -95,7 +98,8 @@ test.describe('VS Code in the browser (SHW-6)', () => {
     await closePane(page)
   })
 
-  test('from a finished thread: its own copy of the project, a breakpoint that stops, a change, its tests, and a commit of the person', async ({ page, org, fakeGithub, scriptedModel, consoleGuard, requestGuard }) => {
+  test('from a finished thread: its own copy of the project, a breakpoint that stops, a change, its tests, and a commit of the person', async ({ page, browserName, org, fakeGithub, scriptedModel, consoleGuard, requestGuard }) => {
+    onlyInTheTab(browserName)
     const guards = { consoleGuard, requestGuard }
     await page.setViewportSize({ width: 1440, height: 900 })
     const model = await scriptedModel(body => (askedBy(body) === 'reviewer' ? { content: autoModeVerdict('allow') } : doesWhatIsWritten(body)), { reply: 'Ready.' })
@@ -155,7 +159,8 @@ test.describe('VS Code in the browser (SHW-6)', () => {
     await closePane(page)
   })
 
-  test('two people: each has their own settings, a change of both is not lost in silence, and who may only look gets nothing', async ({ page, browser, org, fakeGithub, fakeModel, addMember, consoleGuard, requestGuard }) => {
+  test('two people: each has their own settings, a change of both is not lost in silence, and who may only look gets nothing', async ({ page, browserName, browser, org, fakeGithub, fakeModel, addMember, consoleGuard, requestGuard }) => {
+    onlyInTheTab(browserName)
     const guards = { consoleGuard, requestGuard }
     await page.setViewportSize({ width: 1440, height: 900 })
     const { workspace, route } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel, guard: consoleGuard }, { files: SHOP })
@@ -212,7 +217,8 @@ test.describe('VS Code in the browser (SHW-6)', () => {
     await eddie.context.close()
   })
 
-  test('trouble: the store away, a workspace that is stopped, and one whose runner is killed', async ({ page, org, fakeGithub, fakeModel, consoleGuard, requestGuard }) => {
+  test('trouble: the store away, a workspace that is stopped, and one whose runner is killed', async ({ page, browserName, org, fakeGithub, fakeModel, consoleGuard, requestGuard }) => {
+    onlyInTheTab(browserName)
     const guards = { consoleGuard, requestGuard }
     await page.setViewportSize({ width: 1440, height: 900 })
     const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel, guard: consoleGuard }, { files: SHOP })
@@ -273,7 +279,8 @@ test.describe('VS Code in the browser (SHW-6)', () => {
     await expect(line).toContainText('// is saved', { timeout: 60_000 })
   })
 
-  test('an extension reaches the files of the project and the hosts of the list, and nothing of the runner or of another person', async ({ page, browser, org, fakeGithub, fakeModel, addMember, consoleGuard, requestGuard }) => {
+  test('an extension reaches the files of the project and the hosts of the list, and nothing of the runner or of another person', async ({ page, browserName, browser, org, fakeGithub, fakeModel, addMember, consoleGuard, requestGuard }) => {
+    onlyInTheTab(browserName)
     const guards = { consoleGuard, requestGuard }
     await page.setViewportSize({ width: 1440, height: 900 })
     const { workspace, route } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel, guard: consoleGuard }, { files: SHOP })
@@ -314,7 +321,8 @@ test.describe('VS Code in the browser (SHW-6)', () => {
     await eddie.context.close()
   })
 
-  test('how it looks: what it needs before the start in a small workspace, light and dark, a phone, and the keyboard', async ({ page, org, fakeGithub, fakeModel, consoleGuard, requestGuard }) => {
+  test('how it looks: what it needs before the start in a small workspace, light and dark, a phone, and the keyboard', async ({ page, browserName, org, fakeGithub, fakeModel, consoleGuard, requestGuard }) => {
+    onlyInTheTab(browserName)
     const guards = { consoleGuard, requestGuard }
     await page.setViewportSize({ width: 1280, height: 900 })
     await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel, guard: consoleGuard }, { files: SHOP, resourceClass: 'small' })
@@ -358,5 +366,40 @@ test.describe('VS Code in the browser (SHW-6)', () => {
       await expectNoSeriousViolations(page, { include: '[data-web-editor]' })
       await shot(page, `4-${width}`)
     }
+    // Closed before the workspace goes: VS Code writes to the console when its line ends
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await closePane(page)
+  })
+
+  test('in a tab of its own, also in a browser that does not show it inside the page: at the line, and what is saved there is in the project', async ({ page, browserName, org, fakeGithub, fakeModel, consoleGuard, requestGuard }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel, guard: consoleGuard }, { files: SHOP })
+    await openFile(page, 'total.go', 15)
+    const framed = page.waitForRequest((request) => /\.previews\./.test(new URL(request.url()).hostname), { timeout: 300_000 })
+    await page.getByTestId('open-this-file-in').getByRole('button', { name: en('workbench.vsCode.inBrowser') }).click()
+    allowItsOwnWords(consoleGuard)
+    await untilStarted(page)
+    requestGuard.allow(new URL((await framed).url()).origin)
+    await expect(pane(page)).toHaveAttribute('data-face', browserName === 'webkit' ? 'apart' : 'shows')
+    if (browserName === 'webkit') {
+      // The door says so with a 403: its cookie did not come back
+      consoleGuard.allow(/\/\.nexgile\/entered\?/)
+      await expect(pane(page)).toContainText(w('apart.text'))
+      await expectNoSeriousViolations(page, { include: '[data-web-editor]' })
+      await shot(page, '1-apart')
+    }
+    const opened = page.waitForEvent('popup')
+    await pane(page).getByRole('button', { name: w('ownTab') }).click()
+    const tab = await opened
+    await expect(tab.locator('.statusbar')).toContainText('Ln 15, Col 1', { timeout: 120_000 })
+    await tab.locator('.view-line', { hasText: 'rest := sum - voucher' }).click()
+    await tab.keyboard.press('End')
+    await tab.keyboard.type(' // what is left')
+    await tab.keyboard.press('Control+s')
+    await expect.poll(() => textOf(page, 'cart/total.go'), { timeout: 15_000 }).toContain('rest := sum - voucher // what is left\n')
+    await shot(tab, '2-own-tab')
+    // It has no hold on the page that opened it
+    expect(await tab.evaluate(() => window.opener)).toBeNull()
+    await tab.close()
   })
 })

@@ -195,6 +195,7 @@ The program finds `prices.csv` in its folder. What it prints comes to the termin
 | --- | --- | --- |
 | `listen` | no | Address and port (`127.0.0.1:4160`) |
 | `key` | yes, secret | The Runtime sends it with each call. At least 32 random characters |
+| `oldKey` | no, secret | The one before. It counts as well, [while the key is changed](change-secrets.md#the-keys-of-the-services-beside-the-runtime) |
 | `image` | yes | The image of the box, with its digest |
 | `docker.address` | no | The Docker Engine (`unix:///var/run/docker.sock`). `http://` only for one that nobody else reaches |
 | `docker.gvisor` | no | The name of gVisor among the runtimes of Docker (`runsc`). `false`: containers without rights, for code of your own people alone |
@@ -237,6 +238,8 @@ While these 50 programs took all processors, the Runtime on the same machine ans
 | The service says | What helps |
 | --- | --- |
 | `Docker does not answer at …` | Is Docker running, and may the user of the service open its socket? It looks again every 15 seconds |
+| `The service of the sealed boxes does not take the key of this Runtime` | `boxes.key` of the Runtime and `key` of the service are not the same. To [change the key](change-secrets.md#the-keys-of-the-services-beside-the-runtime) the service takes both for a while |
+| `The service of the sealed boxes gave no answer that makes sense` | Take the Runtime and the service from the same release, and look whether something else answers at that address, such as a proxy |
 | `Docker has no runtime "runsc"` | Install gVisor, or name its runtime in `docker.gvisor` |
 | `The image of the box is not there and cannot be loaded` | Load it by hand with `docker pull`, and look at what that says. A registry of your own may need a login |
 | `The disk of Docker is full` | Make room, for example with `docker system prune`. The service looks again every 15 seconds and goes on by itself |

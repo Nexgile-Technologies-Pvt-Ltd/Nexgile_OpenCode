@@ -12,7 +12,7 @@ import { openHere } from '../here'
 import type { Output } from '../output'
 import { Prompter } from '../plain/prompt'
 import { hasInput, readInput } from '../print/input'
-import { clean } from '../screen/text'
+import { clean, harmless } from '../screen/text'
 import { t } from '../words'
 import { dataHelp, parseDataArgs } from './args'
 import { openMap, type MapClient } from './client'
@@ -232,6 +232,6 @@ function asking(waiting: Waiting): NonNullable<Ask['asking']> {
   }
   return {
     choose: (title, options) => ask((prompter) => prompter.choose(title, options)),
-    confirm: (question) => ask(async (prompter) => /^(?:y|yes)$/i.test((await prompter.line(`${question} [y/N] `))?.trim() ?? '')),
+    confirm: (question) => ask(async (prompter) => /^(?:y|yes)$/i.test((await prompter.line(`${harmless(question)} [y/N] `))?.trim() ?? '')),
   }
 }

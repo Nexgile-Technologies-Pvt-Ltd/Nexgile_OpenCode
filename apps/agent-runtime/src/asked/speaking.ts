@@ -2,13 +2,14 @@
  * How an address of ours speaks A2A 1.0 (OPN-4): JSON-RPC at it, and HTTP below it. What stands behind it is one of two: an agent for programs that
  * sign in (`routes/a2a.ts`), or an agent that is opened for everybody (`routes/a2a-visitors.ts`).
  */
+import { rawJson } from '@nexgile/agent-spec/json-text'
 import { type Places, readJson } from '../http/body.ts'
 import { isOpenedByPerson } from '../http/error-page.ts'
 import { HTTP_ERRORS, HttpError, httpError, type HttpErrorCode } from '../http/errors.ts'
 import type { RouteContext } from '../http/routes.ts'
 import { theirNumbers } from '../http/their-number.ts'
 import { errorWords } from '../log.ts'
-import { AskedError, assertVersion, isObject, MEDIA_TYPE, type Operation, type StreamEvent } from './protocol.ts'
+import { AskedError, assertVersion, isObject, MEDIA_TYPE, type Operation, type RpcId, type StreamEvent } from './protocol.ts'
 
 export type SpokenTo = Pick<RouteContext, 'runtime' | 'request' | 'requestId' | 'params'>
 /** What an operation gives: one value, or a line that stays open. */
@@ -81,11 +82,16 @@ export function speaking<Asking, Known extends object>({ enter, methods, largest
     async rpc(ctx) {
       const known: Partial<Known> = {}
       const places: Places = []
-      let id: string | number | null = null
+      let id: RpcId | null = null
       try {
         const asking = await enter(ctx, known)
-        const body = await readJson(ctx.request, largest(asking), places, ['application/json', MEDIA_TYPE])
-        if (isObject(body) && (typeof body.id === 'string' || Number.isInteger(body.id))) id = body.id as string | number
+        // a caller knows its question by the id, so one with 19 digits goes back with all of them
+        const longIds = new Set<unknown>()
+        const body = await readJson(ctx.request, largest(asking), places, ['application/json', MEDIA_TYPE], (digits, name) => {
+          if (name === 'id' && /^-?\d+$/.test(digits)) longIds.add(digits)
+          return digits
+        })
+        if (isObject(body) && (typeof body.id === 'string' || Number.isInteger(body.id))) id = longIds.has(body.id) ? rawJson(body.id as string) : (body.id as string | number)
         if (!isObject(body) || body.jsonrpc !== '2.0' || typeof body.method !== 'string' || id === null || (body.params !== undefined && body.params !== null && !isObject(body.params))) {
           throw new AskedError('INVALID_REQUEST', 'A request has "jsonrpc": "2.0", an "id" that is a text or a whole number, a "method", and "params" that are an object. One request comes at a time.')
         }

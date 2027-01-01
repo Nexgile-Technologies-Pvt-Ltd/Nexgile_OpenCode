@@ -1,5 +1,5 @@
-import { existsSync, watch } from 'fs'
-import { writeFile, stat } from 'fs/promises'
+import { existsSync, watch } from '@nexgile/shared/utils/guarded-fs'
+import { stat } from '@nexgile/shared/utils/guarded-fs-promises'
 import { join } from 'path'
 import { CodedError, RPC_CHANNELS, type FileAttachment, type SendMessageOptions, type SessionEvent } from '@nexgile/shared/protocol'
 import type { StoredAttachment } from '@nexgile/core/types'
@@ -21,7 +21,7 @@ import { getThreadsService, threadsServiceStarted } from '../../threads/service'
 import { SENT_MEANWHILE } from '../../sessions/session-manager/checkpoints'
 import { projectMoveDestination, projectMoveSelection, projectRestoreStates } from '../../sessions/project-move'
 import { loadExportArtifacts } from '../../artifacts/export-cards'
-import { mustNotLeadOut, readProjectFile } from '@nexgile/shared/agent/project-files'
+import { readProjectFile, writeProjectFile } from '@nexgile/shared/agent/project-files'
 
 /** The versions a chat's artifact cards show, for its export (ART-21); none when its workspace is unknown. */
 async function exportArtifactsFor(session: { workspaceId?: string; messages: Array<{ artifact?: { id: string; version: number; action: string } }> }) {
@@ -223,7 +223,7 @@ const APP_FOLDERS: ReadonlySet<string> = new Set(['checkpoints', 'editor-texts',
 // `session.jsonl.tmp` and moves it over `session.jsonl`, so the copy can be listed and gone a moment later. That
 // emptied the chat's Session files list on GitHub's Windows runner (editor.e2e.ts, Tests run 48861475829).
 async function scanSessionDirectory(dirPath: string, top = true): Promise<import('@nexgile/shared/protocol').SessionFile[]> {
-  const { readdir, stat } = await import('fs/promises')
+  const { readdir, stat } = await import('@nexgile/shared/utils/guarded-fs-promises')
   let entries: import('fs').Dirent[]
   try {
     entries = await readdir(dirPath, { withFileTypes: true })
@@ -899,8 +899,7 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
 
     try {
       const notesPath = join(sessionPath, 'notes.md')
-      mustNotLeadOut(notesPath)
-      await writeFile(notesPath, content, 'utf-8')
+      writeProjectFile(notesPath, content)
     } catch (error) {
       log.error('Failed to save session notes:', error)
       throw error

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { Columns } from '@nexgile/agent-spec/meanings'
 import { askableOf, checkQuestion, rowsFor } from '@nexgile/agent-spec/asked'
 import type { TableDescription } from '../../from-sql/index.ts'
-import { type Among, Beside, namedWay, NotAllowed, NotWritten, onlyAsks, pipelineText, writePipeline, type Part, type QuestionTable, type Stage, type WrittenPipeline } from '../index.ts'
+import { type Among, beginningsOf, Beside, namedWay, NotAllowed, NotWritten, onlyAsks, pipelineText, writePipeline, type Part, type QuestionTable, type Stage, type WrittenPipeline } from '../index.ts'
 
 const TODAY = '2027-06-01'
 const field = (type: string, column: string, more: object = {}) => ({ type, column, nullable: true, agents_may: ['show', 'group', 'join'], ...more })
@@ -13,7 +13,7 @@ const OBJECTS = {
   order: {
     title: 'Order', table: 'orders', key: ['no'],
     fields: { no: field('string', 'no'), day: field('string', 'days.ordered', { format: 'date' }), at: field('string', 'at', { format: 'date-time' }), country: field('string', 'ship to.country'), customer: field('string', 'customer.no'), total: amount('total') },
-    questions: { connection: 'orders-db', time_zone: 'Europe/Berlin', rows: [{ who: 'all', all: true }, { who: 'sales-at', where: "country == 'AT'" }] },
+    questions: { connection: 'orders-db', time_zone: 'Europe/Berlin', rows: [{ who: 'all', all: true }, { who: 'sales-at', where: "country == 'AT'" }, { who: 'sales-person', where: 'customer == ${person.email}' }] },
   },
   'order-line': {
     title: 'Order line', table: 'orders.lines[]', key: ['no', 'sku'],
@@ -119,6 +119,33 @@ describe('the pipeline of a question', () => {
     expect(write('select sum(l.pieces) from order_line l join order o on l.no = o.no', { roles: ['sales-at'] }).values).toEqual(['AT'])
   })
 
+  test('an address and a text in which capitals do not count are looked for in front too, by the beginnings that an index has', () => {
+    const own = write('select count(*) from order', { roles: ['sales-person'] })
+    const beside = (kind: string, text = 'mia@acme.test') => expect.objectContaining({ kind, text, at: 0 })
+    const numbers = { $type: ['int', 'long', 'double', 'decimal', 'objectId', 'date', 'bool'] }
+    const path = Object.keys((own.stages[0] as { $match: { $or: [object] } }).$match.$or[0])[0]!
+    expect(own.stages[0]).toEqual({ $match: { $or: [{ [path]: { $in: beside('begins'), $regex: beside('pattern', '^mia\\@acme\\.test\\z'), $options: 'i' } }, { [path]: numbers }] } })
+    expect(own.values).toEqual(['mia@acme.test'])
+    // who reads how it was asked sees the address once, beside it
+    expect(pipelineText(own.collection, own.stages)).toContain('{ $in: begins(:1), $regex: pattern(:1), $options: "i" }')
+    expect(JSON.stringify(write("select count(*) from order where lower(country) = 'at'").stages[0])).toContain('"begins"')
+    expect(JSON.stringify(write("select count(*) from order where country like 'At%'").stages[0])).toContain('"begins"')
+    // a part in the middle stands nowhere in an index, and of "or" with such a part nothing can be said in front
+    for (const where of ["country like '%a%'", "country like '%a%' or lower(country) = 'at'"]) expect([where, JSON.stringify(write(`select count(*) from order where ${where}`).stages)]).toEqual([where, expect.not.stringContaining('"begins"')])
+  })
+
+  test('each way to write a text begins as one of its beginnings does, and they are never too many', () => {
+    const begins = (text: string, one: string) => beginningsOf(text).some((pattern) => new RegExp(pattern.replaceAll(/\\([^a-zA-Z0-9])/g, (_, sign: string) => (/[\\^$.*+?()[\]{}|/]/.test(sign) ? `\\${sign}` : sign))).test(one))
+    for (const text of ['mia@acme.test', 'Anna-Lena.Kirsch@acme.test', 'kkssks', '4711', 'a', 'K', "o'neil*(x)", 'zoë@acme.test', 'straße', 'übel', '-', '你好']) {
+      expect(beginningsOf(text).length).toBeLessThanOrEqual(64)
+      for (const one of [text, text.toUpperCase(), text.toLowerCase(), [...text].map((sign, at) => (at % 2 ? sign.toUpperCase() : sign.toLowerCase())).join(''), text.replace(/k/gi, '\u212a').replace(/s/gi, '\u017f')]) expect([text, one, begins(text, one)]).toEqual([text, one, true])
+      // and something that begins in another way does not, when a letter of a keyboard stands first
+      if (/^[a-z]/i.test(text)) expect([text, begins(text, `x${text}`)]).toEqual([text, false])
+    }
+    expect(beginningsOf('mia@acme.test')).toHaveLength(64)
+    expect(beginningsOf('übel')).toEqual(['^'])
+  })
+
   test('looks into one other collection over the index of its key, and is not asked without one', () => {
     const query = 'select c.segment, count(*) from order o join customer c on o.customer = c.no group by c.segment'
     const written = write(query)
@@ -198,7 +225,8 @@ describe('the last look at a pipeline', () => {
     const no: Stage[] = [
       { $out: 'orders' }, { $merge: { into: 'orders' } }, { $unionWith: 'hidden' }, { $graphLookup: { from: 'hidden' } }, { $facet: { a: [{ $out: 'x' }] } }, { $collStats: {} }, { $currentOp: {} }, { $listSessions: {} }, { $documents: [] }, { $replaceRoot: { newRoot: '$$ROOT' } },
       { $lookup: { from: 'hidden', localField: 'a', foreignField: 'b', as: 'c' } }, { $lookup: { from: 'customers', pipeline: [{ $out: 'x' }], as: 'c' } }, { $lookup: { from: 'customers', localField: '$a', foreignField: 'b', as: 'c' } },
-      { $match: { $where: 'sleep(1000)' } }, { $match: { a: { $regex: '^a' } } }, { $match: { $expr: { $function: { body: 'x', args: [], lang: 'js' } } } }, { $match: { $jsonSchema: {} } }, { $match: { a: { $not: { $where: 'x' } } } },
+      { $match: { $where: 'sleep(1000)' } }, { $match: { a: { $regex: '^a' } } }, { $match: { a: { $regex: '^a', $options: 'i', $in: ['a'] } } }, { $match: { a: { $regex: new Beside('text', '.*'), $options: 'i', $in: new Beside('begins', 'a') } } },
+      { $match: { a: { $regex: new Beside('pattern', '^a'), $options: 'i' } } }, { $match: { a: { $regex: new Beside('pattern', '^a'), $options: 'ix', $in: new Beside('begins', 'a') } } }, { $match: { $expr: { $function: { body: 'x', args: [], lang: 'js' } } } }, { $match: { $jsonSchema: {} } }, { $match: { a: { $not: { $where: 'x' } } } },
       { $project: { a: { $function: {} } } }, { $group: { _id: null, a: { $accumulator: {} } } }, { $project: { a: '$$ROOT' } }, { $project: { a: '$$USER_ROLES' } }, { $set: { a: { $rand: {} } } }, { $project: { a: { $getField: 'x' } } },
       { $sort: { $a: 1 } }, { $sort: { a: { $meta: 'textScore' } as never } }, { $limit: 0 }, { $limit: 1.5 }, { $unwind: '$$ROOT' }, { $unwind: { path: '$a', includeArrayIndex: 'b' } }, { $match: {}, $out: 'x' },
     ]

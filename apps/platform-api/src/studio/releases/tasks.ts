@@ -177,7 +177,7 @@ export function showReport(report: TestReportFile, now: number, rows: ReadonlyMa
     comparedWith: main.before ? { version: main.before.version, digest: main.before.digest } : null,
     oneAgent: oneAgentJson(report),
     judges: judgesOf(main.cases).slice(0, L.judges).map(({ judge: _, cost, average, ...one }) => ({ ...one, average: rounded(average), costUsd: cost === null ? null : cost.toFixed(6) })),
-    notGood: notGoodOf(main.cases),
+    ...notGoodOf(main.cases),
     beside: besideJson(main),
     compared: comparedJson(main.cases),
     ranIn: `${report.program.name} ${report.program.version}`,
@@ -190,11 +190,12 @@ function variantsJson(one: Pick<ReportCase, 'runs'>): StudioTestReport['notPasse
 }
 
 /** What the judges did not find good, with the reason. What nobody could judge comes last. A locked case has none of it in the report. */
-function notGoodOf(cases: readonly ReportCase[]): ShownReport['notGood'] {
+function notGoodOf(cases: readonly ReportCase[]): Pick<ShownReport, 'notGood' | 'allNotGood'> {
   const all = cases.flatMap(({ id: caseId, title, runs }) => runs.flatMap(({ judges = [] }) => judges.map((one) => ({ caseId, caseTitle: title ?? caseId, one }))))
   const share = ({ one: { result, least, most } }: (typeof all)[number]): number => (result === null ? 2 : (result - least) / Math.max(1, most - least))
-  return all.filter(({ one: { result, good_from } }) => result === null || result < good_from).sort((a, b) => share(a) - share(b)).slice(0, L.notGood)
-    .map(({ one: { title: judge, result, least, most, reason }, ...of }) => ({ ...of, judge, result, least, most, reason }))
+  const low = all.filter(({ one: { result, good_from } }) => result === null || result < good_from).sort((a, b) => share(a) - share(b))
+  const notGood = low.slice(0, L.notGood).map(({ one: { title: judge, result, least, most, reason }, ...of }) => ({ ...of, judge, result, least, most, reason }))
+  return { notGood, ...(low.length > notGood.length && { allNotGood: low.length }) }
 }
 
 const rounded = (average: number | null): number | null => (average === null ? null : Math.round(average * 100) / 100)

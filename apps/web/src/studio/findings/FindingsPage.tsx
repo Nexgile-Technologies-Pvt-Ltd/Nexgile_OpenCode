@@ -150,7 +150,7 @@ function OpenFindings({ client }: { client: StudioClient }) {
   const facts = useAgentLine(client, orgId, project, agent)
   const line = facts.value
   const key = askedPath(slug, asked)
-  const [count, setCount] = useKeptMost('findings', SHOWN, key)
+  const [count, setCount] = useKeptMost('findings', SHOWN, key, true)
   const { value, error, reading, again } = useKeptFresh(useCallback(async (signal: AbortSignal) => {
     const params = { orgId }
     const [, search = ''] = key.split('?')

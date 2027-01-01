@@ -10,7 +10,7 @@
  * decisions and reuses recorded node outputs (it never re-runs a node body).
  */
 import { requireFolderName } from '../utils/folder-name.ts';
-import { existsSync, mkdirSync, readdirSync, readFileSync } from 'fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync } from '../utils/guarded-fs.ts';
 import { join } from 'path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { appendLinesSync } from '../utils/append-lines.ts';

@@ -2,7 +2,7 @@
 import { SQL } from 'bun'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import {
-  addAccessKey, addAttempt, addDecision, addQuestion, addRun, addApproval, addStart, appendRunEvent, beginTalk, destroyCaseKey, endApproval, endStep, getRun, getRunFacts, listRuns, listWaitsFor, moveApproval, moveRun, moveStep, namesOfIds, putEventWait, putPage, putPageWait, putPerson, searchRuns, setReleaseState, startStep, takeCase, takePage,
+  addAccessKey, addAttempt, addDecision, addQuestion, addRun, addApproval, addStart, appendRunEvent, beginTalk, destroyCaseKey, endApproval, endStep, getRun, getRunFacts, listRuns, listStartedOf, listWaitsFor, moveApproval, moveRun, moveStep, namesOfIds, putEventWait, putPage, putPageWait, putPerson, searchRuns, setReleaseState, startStep, takeCase, takePage,
   type InboxTimes, type RunSearch, talkBecame, waitForTalk,
 } from '../index.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../testing/index.ts'
@@ -241,14 +241,30 @@ test('what is known of a run before its events: its release, how many there are,
   const facts = (id: string) => t.store.inArea('finance', (tx) => getRunFacts(tx, id))
   const release = { version: '1.0.0', digest: expect.stringMatching(/^[0-9a-f]{64}$/), state: 'installed' }
   const children = [{ id: 'child 1', package: 'refunds', workflow: 'refund', subject: null, state: 'running', step: null }, { id: 'child 2', package: 'refunds', workflow: 'letters', subject: 'L-2', state: 'running', step: null }]
-  expect(await facts('mother')).toEqual({ release, events: 0, lastEventAt: null, valuesDeleted: false, recordDeleted: false, children } as never)
+  expect(await facts('mother')).toEqual({ release, events: 0, lastEventAt: null, valuesDeleted: false, recordDeleted: false, children, moreChildren: 0 } as never)
   await t.store.inArea('finance', async (tx) => {
     await appendRunEvent(tx, 'mother', 'start', () => ({ at: minute(5), type: 'run.started', v: 1, actor: { kind: 'system' }, releaseDigest: 'x', digest: 'a'.repeat(64) }))
     await destroyCaseKey(tx, (await getRun(tx, 'mother'))!.caseId, at)
     await setReleaseState(tx, releaseId, 'revoked', 'it books twice')
   })
-  expect(await facts('mother')).toEqual({ release: { ...release, state: 'revoked' }, events: 1, lastEventAt: minute(5), valuesDeleted: true, recordDeleted: false, children } as never)
+  expect(await facts('mother')).toEqual({ release: { ...release, state: 'revoked' }, events: 1, lastEventAt: minute(5), valuesDeleted: true, recordDeleted: false, children, moreChildren: 0 } as never)
   expect(await facts('nobody')).toBeNull()
+})
+
+test('of 5,000 runs that one has started, those that are not done are there first, and it says how many more there are', async () => {
+  await run('crowd', 'crowd')
+  await owner`insert into cases (area_id, id, package, workflow, key, run_id, key_until, created_at)
+    select 'finance', 'of-crowd-' || i, 'refunds', 'refund', 'CROWD-' || i, 'of-crowd-' || i, now(), ${at}::timestamptz + i * interval '1 second' from generate_series(1, 5000) i`
+  await owner`insert into runs (area_id, id, case_id, release_id, package, workflow, state, started_by_kind, started_by, input, created_at, started_at, ended_at, parent_run_id)
+    select area_id, run_id, id, ${releaseId}, 'refunds', 'refund', case when key in ('CROWD-4711', 'CROWD-4999') then 'failed' else 'done' end, 'workflow', 'crowd', '{}', created_at, created_at, created_at, 'crowd' from cases where id like 'of-crowd-%'`
+  const { children, moreChildren } = (await t.store.inArea('finance', (tx) => getRunFacts(tx, 'crowd')))!
+  expect([children.length, moreChildren]).toEqual([200, 4_800])
+  expect(children.slice(0, 4).map(({ id, state }) => [id, state])).toEqual([['of-crowd-4711', 'failed'], ['of-crowd-4999', 'failed'], ['of-crowd-1', 'done'], ['of-crowd-2', 'done']])
+  // the picture of a run leads from each of its steps to the run that it has started, also to the last one
+  expect(await t.store.inArea('finance', (tx) => listStartedOf(tx, 'crowd', ['of-crowd-5000', 'of-crowd-1', 'child 1', 'nobody']))).toEqual(new Set(['of-crowd-1', 'of-crowd-5000']))
+  await owner`delete from run_facts where run_id like 'of-crowd-%'`
+  await owner`delete from runs where parent_run_id = 'crowd'`
+  await owner`delete from cases where id like 'of-crowd-%'`
 })
 
 test('names of people and of access keys, and nothing for those that are gone', async () => {

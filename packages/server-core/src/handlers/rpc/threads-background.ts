@@ -17,7 +17,7 @@
  * - `localTimeZone` and `runScheduleTool`: the zone the coordinator's `schedule_task` stores and the tool itself
  *   (the runner's time zone check).
  */
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from '@nexgile/shared/utils/guarded-fs'
 import { join } from 'node:path'
 import { loadAutomationsConfigLenient, resolveAutomationsConfigPath } from '@nexgile/shared/automations'
 import { getThreadsSettings, getWorkspaces } from '@nexgile/shared/config'

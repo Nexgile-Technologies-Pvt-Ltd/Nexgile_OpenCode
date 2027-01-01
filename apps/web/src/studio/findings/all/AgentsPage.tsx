@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Eye, FileChartColumn, ListFilter, Search, ShieldCheck } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import {
-  memberAllows, ownerKey, STUDIO_FINDING_KINDS, STUDIO_FINDINGS_ONLY, STUDIO_SEVERITIES, type StudioAgentOfFindings, type StudioFindingKind, type StudioFindingsAgents, type StudioFindingsOnly, type StudioSeverity,
+  memberAllows, ownerKey, STUDIO_ALL_FINDINGS_LIMITS as L, STUDIO_FINDING_KINDS, STUDIO_FINDINGS_ONLY, STUDIO_SEVERITIES, type StudioAgentOfFindings, type StudioFindingKind, type StudioFindingsAgents, type StudioFindingsOnly, type StudioSeverity,
 } from '@nexgile/platform-client'
 import { lazyPart } from '@nexgile/ui/lazy-part'
 import { LookFor } from '@nexgile/ui/look-for'
@@ -150,7 +150,7 @@ function AgentsView({ client, asked, onAsked, list }: AgentsViewProps) {
                   <LookFor dir="auto" aria-label={t('studio.findings.all.find')} placeholder={t('studio.findings.all.find')} maxLength={200} value={words} onLook={setWords} className={`${FIELD} h-9 w-56 max-w-full ps-8 text-label-sm max-sm:h-11 max-sm:w-full`} data-agents-find="" />
                 </div>
                 {menus.map(({ name, label, options }) => (
-                  <FilterMenu key={name} name={name} label={label} options={options} now={asked[name] ?? undefined} onChoose={(key) => onAsked({ ...asked, [name]: (key ?? null) as StudioSeverity & StudioFindingKind })} />
+                  <FilterMenu key={name} name={name} label={label} options={options} most={L.choices} now={asked[name] ?? undefined} onChoose={(key) => onAsked({ ...asked, [name]: (key ?? null) as StudioSeverity & StudioFindingKind })} />
                 ))}
               </div>
             </div>

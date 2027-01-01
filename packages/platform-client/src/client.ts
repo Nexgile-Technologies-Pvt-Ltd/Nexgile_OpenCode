@@ -50,6 +50,8 @@ export const IDEMPOTENCY_KEY_PATTERN = /^[\x21-\x7e]{1,255}$/
 /** Where cookie mode refreshes its CSRF token (PLT-03: `GET /api/v1/me` answers `{ …, csrfToken }`). */
 export const CSRF_TOKEN_SOURCE = { routeId: 'me.get', method: 'GET', path: '/api/v1/me', field: 'csrfToken' } as const
 
+/** `details.reason` of the `network` error of a call that was never sent: the file with its route did not come, for a page of an older release never again. */
+export const ROUTES_NOT_LOADED = 'routes_not_loaded'
 export const DEFAULT_TIMEOUT_MS = 15_000
 export const DEFAULT_RETRY_DELAYS_MS: readonly number[] = [200, 1000]
 /** How long a press that nobody answered is remembered (`samePress`). */
@@ -512,7 +514,7 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
         hasAll = true
       })
     } catch (error) {
-      throw new PlatformApiError({ status: 0, code: 'network', message: `${id}: the route table did not load (${error instanceof Error ? error.message : 'network error'})`, routeId: id })
+      throw new PlatformApiError({ status: 0, code: 'network', message: `${id}: the route table did not load (${error instanceof Error ? error.message : 'network error'})`, details: { reason: ROUTES_NOT_LOADED }, routeId: id })
     }
   }
   const notHere = (id: string) => options.moreRoutes !== undefined && !Object.hasOwn(routes, id)

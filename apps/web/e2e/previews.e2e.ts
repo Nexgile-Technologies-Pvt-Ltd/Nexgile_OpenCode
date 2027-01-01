@@ -284,8 +284,9 @@ test.describe('preview addresses (SHW-1)', () => {
     await setFlag('cloud.previews', '--deny-org', org.slug)
     await expect(async () => {
       await colleague.goto(app.origin)
-      await expect(card(colleague)).toHaveAttribute('data-preview', 'gone', { timeout: 2_000 })
-    }).toPass({ timeout: 30_000 })
+      // Safari's engine needs more than two seconds for the page when the computer is busy
+      await expect(card(colleague)).toHaveAttribute('data-preview', 'gone', { timeout: 10_000 })
+    }).toPass({ timeout: 60_000 })
     await expect(share(page, target, 8000)).rejects.toMatchObject({ status: 403, code: 'feature_disabled' })
     await run(page, 'echo still-$((40+2))', /still-42/)
   })

@@ -1,19 +1,21 @@
 /**
  * What a program sees when it holds an entry of the company map against the others, and what nobody has done wrong in one entry alone (#2426). Two entries have one name and say nothing of each
- * other, so whoever asks for it has two meanings. Or a thing finds its rows by a field by which agents may not bring tables together, so each question across the sources is refused. It is said
- * where somebody writes and where somebody decides, and keeps nobody from approving: whether two texts mean the same, and whether a field may be used, only a person knows. But it is approved by
- * itself, and not among fifty others.
+ * other, so whoever asks for it has two meanings. Or a thing finds its rows by a field by which agents may not bring tables together, so each question across the sources is refused. Or a thing and a
+ * table have one id, by which a question names both, and then it means the table. Or the system that leads for a field keeps it out of every answer, and another one does not. It is said where
+ * somebody writes and where somebody decides, and keeps nobody from approving: whether two texts mean the same, and whether a field may be used, only a person knows. But it is approved by itself, and
+ * not among fifty others.
  */
 import type { OrgTx } from '@nexgile/db'
 import { isSameTerm, Terms, textOfEntry, wordsOfEntry } from '@nexgile/agent-ontology/sayings'
 import type { OpenPoint } from '@nexgile/agent-ontology/entry'
+import { isKept } from '@nexgile/agent-spec/meanings'
 import type { CompanyMapKind } from '@nexgile/platform-client'
 import type { OpenSources } from './access.ts'
 import { isGroup, nameOf, namesIn } from './needs.ts'
 import { withoutPapers } from './papers/hide.ts'
 import { entriesCalled, readEntries, readNamed, titleOf, type CompanyEntry } from './store.ts'
 
-type Written = Pick<CompanyEntry, 'kind' | 'content'>
+type Written = Pick<CompanyEntry, 'kind' | 'content'> & { state?: string }
 const MOST_TEXT = 300
 const MOST_TWINS = 3
 
@@ -90,12 +92,64 @@ function notJoined(entry: Written, named: readonly Written[]): OpenPoint[] {
   })
 }
 
+/**
+ * Somebody chose a system for a field that the map keeps out of every answer there, and another one has the same field open. From then on nobody gets an answer about the field, also those who got one
+ * before, and whoever asks hears only that no question may touch it.
+ */
+function keptFrom({ kind, content }: Written, named: readonly Written[]): OpenPoint[] {
+  const parts = kind === 'thing' && isGroup(content.in) ? content.in : null
+  if (!parts || !isGroup(content.leads)) return []
+  const objects = new Map(named.flatMap(({ kind, content }) => (kind === 'object' ? [[content.id, content] as const] : [])))
+  const fieldIn = (name: string, of: string) => {
+    const part = Object.hasOwn(parts, name) ? parts[name] : undefined
+    const object = isGroup(part) && typeof part.object === 'string' ? objects.get(part.object) : undefined
+    const own = isGroup(part) && isGroup(part.fields) && Object.hasOwn(part.fields, of) ? part.fields[of] : of
+    const field = object && isGroup(object.fields) && typeof own === 'string' && Object.hasOwn(object.fields, own) ? object.fields[own] : undefined
+    // nobody asks a table that is not for questions
+    return object && isGroup(object.questions) && isGroup(field) ? { object, own: own as string, isKept: isKept(field as Parameters<typeof isKept>[0]) } : null
+  }
+  return Object.entries(content.leads).flatMap(([name, leading]): OpenPoint[] => {
+    const here = typeof leading === 'string' ? fieldIn(leading, name) : null
+    if (!here?.isKept || !Object.keys(parts).some((part) => part !== leading && fieldIn(part, name)?.isKept === false)) return []
+    return [{
+      kind: 'warning', code: 'leads_kept', field: `leads.${name}`, risk: 'middle',
+      text: `For "${name}" the value of "${leading as string}" counts, and "${titleOf(here.object)}" keeps "${here.own}" out of every answer. So nobody gets an answer about "${name}" any more. Open "${titleOf(here.object)}" and say what may be done with this field, or let another system lead.`,
+    }]
+  })
+}
+
+/** A table of which a question can be asked. */
+const isAsked = ({ questions, table }: Written['content']): boolean => isGroup(questions) && typeof table === 'string'
+/** The entry that would have its id in a question: of a thing the table, of a table the thing. */
+const besideInQuestions = ({ kind, content }: Written): Array<{ kind: 'object' | 'thing'; id: string }> => (kind === 'thing' ? [{ kind: 'object', id: content.id }] : kind === 'object' && isAsked(content) ? [{ kind: 'thing', id: content.id }] : [])
+/**
+ * A question names tables and things by their ids, and with one id for the two it means the table: nobody ever gets an answer out of the thing. The map gives no such id by itself (`sharedIds`), and a
+ * file or a program can bring one. The thing says it, and the table only when it would take away a thing that counts.
+ */
+function sameId({ kind, content }: Written, other: Written | undefined): OpenPoint[] {
+  if (!other || (kind === 'thing' ? !isAsked(other.content) : other.state !== 'approved')) return []
+  const title = titleOf(other.content)
+  return [{
+    kind: 'warning', code: 'same_id', risk: 'middle',
+    text: kind === 'thing'
+      ? `The table "${title}" has the id "${content.id}" too. A question with this name means the table, so nobody gets an answer out of this thing. Write the thing again under another name, and take this one out.`
+      : `The thing "${title}" has the id "${content.id}" too. A question with this name then means the table, so nobody gets an answer out of the thing any more. Write the thing again under another name first.`,
+  }]
+}
+
 /** What there is to say about this entry beside the others. `named`: the entries that it names, as this person may see them. */
-export const warningsOf = async (tx: OrgTx, open: OpenSources, entry: Written, named: readonly Written[]): Promise<OpenPoint[]> => [...(await twinsOf(tx, open, entry)), ...notJoined(entry, named)]
+export async function warningsOf(tx: OrgTx, open: OpenSources, entry: Written, named: readonly Written[]): Promise<OpenPoint[]> {
+  const beside = besideInQuestions(entry)
+  const [other] = beside.length > 0 ? await readEntries(tx, beside, open) : []
+  return [...(await twinsOf(tx, open, entry)), ...notJoined(entry, named), ...keptFrom(entry, named), ...sameId(entry, other && !other.removed ? other.entry : undefined)]
+}
+
+/** Every other kind has nothing that the others could say against it. */
+const hasWarnings = (entry: Written): boolean => SHARES[entry.kind] !== undefined || entry.kind === 'link' || besideInQuestions(entry).length > 0
 
 /** The same for an entry of which nobody has read yet what it names. */
 export async function warnedOf(tx: OrgTx, open: OpenSources, entry: Written): Promise<OpenPoint[]> {
-  if (!SHARES[entry.kind] && entry.kind !== 'link') return []
+  if (!hasWarnings(entry)) return []
   const { rows } = await readNamed(tx, entry.kind, entry.content, open)
   return warningsOf(tx, open, entry, rows.flatMap(({ removed, entry: other }) => (removed ? [] : [other])))
 }
@@ -105,14 +159,18 @@ export async function warnedOf(tx: OrgTx, open: OpenSources, entry: Written): Pr
  * `all`: every entry as it is written now, as far as this person sees it. Null: what has to be known of the others is read.
  */
 export async function warnedAmong(tx: OrgTx, open: OpenSources, some: readonly Written[], all: readonly Written[] | null): Promise<Set<string>> {
-  const asked = some.filter(({ kind }) => SHARES[kind] !== undefined || kind === 'link')
+  const asked = some.filter(hasWarnings)
   if (asked.length === 0) return new Set()
   const named = asked.filter((entry) => SHARES[entry.kind] !== undefined)
   const others = all ?? (await entriesCalled(tx, named.flatMap(namesOf), ['word', 'number', 'thing'], open, 200 * Math.max(1, named.length))).map(({ entry }) => entry)
-  const objects = all ?? (await readEntries(tx, [...new Set(asked.flatMap((entry) => endsOf(entry).map(({ object }) => object)))].map((id) => ({ kind: 'object' as const, id })), open)).flatMap(({ removed, entry }) => (removed ? [] : [entry]))
-  const joins = new Map(objects.flatMap((entry) => (entry.kind === 'object' ? [[entry.content.id, entry] as const] : [])))
   const nameFor = ({ kind, content }: Written): string => nameOf({ kind, id: content.id })
-  const against = new Set(asked.filter((entry) => notJoined(entry, endsOf(entry).flatMap(({ object }) => joins.get(object) ?? [])).length > 0).map(nameFor))
+  const around = new Map(asked.flatMap((entry) => [...endsOf(entry).map(({ object }) => ({ kind: 'object' as const, id: object })), ...besideInQuestions(entry)]).map((key) => [nameOf(key), key]))
+  const there = new Map((all ?? (await readEntries(tx, [...around.values()], open)).flatMap(({ removed, entry }) => (removed ? [] : [entry]))).map((entry) => [nameFor(entry), entry]))
+  const isAgainst = (entry: Written): boolean => {
+    const ends = endsOf(entry).flatMap(({ object }) => there.get(`object/${object}`) ?? [])
+    return notJoined(entry, ends).length > 0 || keptFrom(entry, ends).length > 0 || besideInQuestions(entry).some((key) => sameId(entry, there.get(nameOf(key))).length > 0)
+  }
+  const against = new Set(asked.filter(isAgainst).map(nameFor))
   const terms = new Terms<Written>()
   for (const entry of named) if (!against.has(nameFor(entry))) for (const name of namesOf(entry)) terms.add(name, entry)
   for (const other of others) {

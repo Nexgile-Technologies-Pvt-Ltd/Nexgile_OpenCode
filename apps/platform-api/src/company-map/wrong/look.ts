@@ -4,6 +4,7 @@
  * 1. The answer is counted once more. Is it the number that the person wrote, nothing is wrong any more.
  * 2. A program turns around what the answer rests on, one small mistake at a time (`@nexgile/agent-ontology/repairs`), and each of them is counted with the same question until one gives the number that
  *    the person wrote. No model is asked for it.
+ *    A number can be hit by chance. So where the person wrote a reason and no known answer speaks for the change, a model is asked once whether it is what they wrote.
  * 3. Only when that finds nothing, or nobody wrote a number, a model looks (agent.ts). What it proposes is counted like everything else, and nothing is taken on its word.
  * 4. A change is held against the questions whose answer somebody knows (known.ts). One that makes more of them wrong than right is not offered.
  *
@@ -16,7 +17,7 @@ import { mapOf, type OpenMap } from '../across/map.ts'
 import { nameOf } from '../needs.ts'
 import type { Asker } from '../quality/known.ts'
 import { type TriedMap, triedMap } from '../tried.ts'
-import { type Found, lookWithModel } from './agent.ts'
+import { type Found, lookWithModel, meantOf } from './agent.ts'
 import { askAnew, type Counted, countNow, countWith, Ends, isRight, type MapHere, mapHere, numberIn, plainLook, restsOf, viewerNow } from './count.ts'
 import type { WrongEnv } from './env.ts'
 import { type OnKnown, onKnown } from './known.ts'
@@ -143,12 +144,12 @@ function personalIn(map: readonly MapText[], changes: readonly Change[], after: 
 const outcome = (state: Outcome['state'], of: Partial<Outcome> = {}): Outcome => ({ state, cause: null, reason: null, sentence: null, entry: null, change: null, ...of })
 
 /**
- * The change that fits the number, as the program finds it, with what the known answers say. `refused`: there was one, and it makes more wrong than right. Nobody knows the number: then none fits, and
+ * The changes that fit the number, as the program finds them, the best one first, with what the known answers say. `refused`: there was one, and it makes more wrong than right. Nobody knows the number: then none fits, and
  * `tried` says what the answer would be with the likeliest ones, for whoever reads what the entries mean.
  */
-async function byProgram(look: Look): Promise<{ found: { one: Tried; known: OnKnown } | null; refused: Tried | null; tried: Array<{ idea: Idea; value: string | null }> }> {
+async function byProgram(look: Look): Promise<{ found: Array<{ one: Tried; known: OnKnown }>; refused: Tried | null; tried: Array<{ idea: Idea; value: string | null }> }> {
   const { work: { wrong, voice, mayGoOn, signal }, right } = look
-  const nothing = { found: null, refused: null, tried: [] }
+  const nothing = { found: [], refused: null, tried: [] }
   const now = look.value(look.now)
   if (!look.isMap || look.rests.length === 0 || (right === null && now === null)) return nothing
   const most = right === null ? MOST_SHOWN : MOST_TRIED
@@ -182,8 +183,7 @@ async function byProgram(look: Look): Promise<{ found: { one: Tried; known: OnKn
     good.push({ one, known })
     if (known.better.length > 0 && known.worse.length === 0) break
   }
-  const [best] = good.toSorted((a, b) => (b.known.better.length - b.known.worse.length) - (a.known.better.length - a.known.worse.length))
-  return { found: best ?? null, refused, tried }
+  return { found: good.toSorted((a, b) => (b.known.better.length - b.known.worse.length) - (a.known.better.length - a.known.worse.length)), refused, tried }
 }
 /** Without a model nobody can look, and a person decides with what the program counted. */
 async function saysSoAnew(look: Look, { tried }: Tried): Promise<boolean> {
@@ -218,13 +218,17 @@ export async function lookWhy(work: LookWork): Promise<Outcome> {
   if (look.fits(counted.card)) return outcome('right', { reason: 'same_now', entry })
 
   const program = await byProgram(look)
-  if (program.found) return proposes(look, program.found.one, program.found.known, null)
-  if (program.refused) return refusedBy(program.refused.isOfWords, entry)
+  const [best] = program.found
+  // what makes other known answers right is no chance
+  const meant = best && best.known.better.length === 0 ? await meantOf(look, program.found.map(({ one }) => one)) : null
+  const found = meant === null ? best : program.found[meant]
+  if (found) return proposes(look, found.one, found.known, null)
+  if (!best && program.refused) return refusedBy(program.refused.isOfWords, entry)
 
   let model: Found | null = null
   let isWithout = false
   try {
-    model = await lookWithModel(look, program.tried)
+    model = await lookWithModel(look, program.tried, program.found.map(({ one }) => one))
   } catch (error) {
     if (!(error instanceof Ends) || error.why !== 'model') throw error
     isWithout = true

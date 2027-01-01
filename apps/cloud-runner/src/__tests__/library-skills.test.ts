@@ -79,7 +79,7 @@ async function runnerHandlers(): Promise<Map<string, HandlerFn>> {
   const quiet = { info() {}, warn() {}, error() {}, debug() {} }
   const deps = { sessionManager, platform: { ...createHeadlessPlatform(), logger: quiet }, oauthFlowStore: {}, skillsLibrary: 'host' } as unknown as Parameters<typeof registerRunnerHandlers>[2]
   const browser = new Proxy({}, { get: () => () => undefined }) as Parameters<typeof registerRunnerHandlers>[4]['browser']
-  registerRunnerHandlers(createRunnerGuard(false), server, deps, {} as Parameters<typeof registerRunnerHandlers>[3], { testHandlers: false, browser, codeCompletion: {} as CodeCompletion })
+  registerRunnerHandlers(createRunnerGuard(false), server, deps, {} as Parameters<typeof registerRunnerHandlers>[3], { testHandlers: false, browser, codeCompletion: { forget() {} } as unknown as CodeCompletion })
   // Core's own first organisation skills sync (no library entry has a client yet) ends before a test goes on
   await Bun.sleep(50)
   while (shared.isOrgSkillsSyncing()) await Bun.sleep(5)

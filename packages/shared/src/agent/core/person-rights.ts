@@ -18,6 +18,7 @@
  */
 import type { RefusedByRight } from '@nexgile/platform-client';
 import { noteRefusedWork } from '../../rule-sets/refused-work.ts';
+import { withoutPercentSigns, withPlainAddresses } from '../../sources/api-call.ts';
 import { ordersApproval, ordersMerge } from '../../threads/quick-actions.ts';
 import { collectShellCommands, commandBaseName, isOpenWord, unwrapCommand, withoutQuotes } from './shell-commands.ts';
 
@@ -75,11 +76,12 @@ export function stillMay(personId: string | undefined, act: PersonAct): 'yes' | 
 export function personToolRefusal(sessionId: string, call: PersonCall): string | undefined {
   if (!host) return undefined;
   const never = host.approvals?.();
-  if (never && (call.source !== undefined ? toolApproves(call.tool ?? '', call.input ?? {}) : typeof call.command === 'string' && MAY_APPROVE.test(withoutQuotes(call.command)) && approvesChange(call.command))) return never;
+  if (never && (call.source !== undefined ? toolApproves(call.tool ?? '', call.input ?? {}) : typeof call.command === 'string' && mayApprove(call.command) && approvesChange(call.command))) return never;
   return (call.source === undefined ? undefined : refusedTo(sessionId, 'sources')) ?? (merges(call) ? refusedTo(sessionId, 'merge') : undefined);
 }
 
-const merges = (call: PersonCall): boolean => call.source !== undefined
+/** Whether it merges a change, has it merged later by itself, or brings one into the main branch. */
+export const merges = (call: PersonCall): boolean => call.source !== undefined
   ? toolMerges(call.tool ?? '', call.input ?? {}) || toolWritesToMain(call.tool ?? '', call.input ?? {}, host?.mainBranches?.())
   : typeof call.command === 'string' && mergesChange(call.command, host?.mainBranches?.() ?? []);
 
@@ -98,7 +100,7 @@ const REQUEST_TOOL = /pull[_.-]?request|merge[_.-]?request|(?:^|[_.-])(?:pr|mr)(
 const TEXT_TOOL = /pull[_.-]?request|merge[_.-]?request|(?:^|[_.-])(?:pr|mr|notes?|discussions?|comments?|threads?|reply)(?:$|[_.-])/i;
 /** What is in every command below; the line is taken apart only then. */
 const MAY_MERGE = /\b(?:merge|accept|push|completed?|contents|commits|files|refs|src|updateRefs?|createCommitOnBranch|enqueuePullRequest)|auto-?(?:merge|complete)|\b[pm]r\s[^\n;|&]*[$`{]/i;
-const mayMerge = (command: string): boolean => MAY_MERGE.test(withoutQuotes(command));
+const mayMerge = (command: string): boolean => MAY_MERGE.test(withoutPercentSigns(withoutQuotes(command)));
 /** A call of an API that merges by itself: of GitHub, GitLab and Bitbucket. */
 const API_MERGE = /(?:^|\/)pulls\/\d+\/merge(?:$|[/?])|(?:^|\/)repos\/[^/\s]+\/[^/\s]+\/merges(?:$|[/?])|(?:^|\/)merge_requests\/\d+\/merge(?:$|[/?])|(?:^|\/)pull-?requests\/\d+\/merge(?:$|[/?])/i;
 const MUTATION_MERGES = /\b(?:mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest|mergeBranch|mergeRequestAccept)\b/;
@@ -110,13 +112,21 @@ const API_TEXT = /(?:^|\/)merge_requests(?:\/\d+(?:\/(?:notes|discussions|draft_
 const isGraph = (address: string): boolean => /(?:^|\/)graphql(?:$|[/?])/i.test(address);
 
 /** Whether a call of a Git server's API merges. `words`: the address and what else the call says; `sent`: all that goes along. */
-const apiMerges = (words: readonly string[], sent: string): boolean => words.some((word) => API_MERGE.test(word)
-  || (isGraph(word) && MUTATION_MERGES.test(sent))
-  || (API_AZURE.test(word) && AZURE_COMPLETES.test(sent)))
-  || (words.some((word) => API_TEXT.test(word)) && (words.some(ordersMerge) || ordersMerge(sent)));
+const apiMerges = (words: readonly string[], sent: string): boolean => {
+  const read = withPlainAddresses(words);
+  return read.some((word) => API_MERGE.test(word)
+    || (isGraph(word) && MUTATION_MERGES.test(sent))
+    || (API_AZURE.test(word) && AZURE_COMPLETES.test(sent)))
+    || (read.some((word) => API_TEXT.test(word)) && (words.some(ordersMerge) || ordersMerge(sent)));
+};
 
 /** What GitLab is asked with a push: to merge as soon as the checks pass (https://docs.gitlab.com/topics/git/commit/#push-options). */
 const PUSH_MERGES = /\bmerge_request\.(?:merge_when_pipeline_succeeds|auto_merge)\b/i;
+
+/** The text of a merge request that a push opens, where GitLab looks for orders. */
+const DESCRIBES = /\bmerge_request\.description=/i;
+/** The same from a variable that Git reads its settings from. */
+const SET_IN_LINE = /\bGIT_CONFIG_(?:VALUE_\d+|PARAMETERS)=[^\n;&|]*\bmerge_request\.(?:merge_when_pipeline_succeeds|auto_merge)\b/i;
 
 /** A call of an API that changes a branch without Git: a file, a commit, or where the branch stands. */
 const API_BRANCH = /(?:^|\/)(?:git\/refs(?:$|[/?])|contents\/|repository\/(?:commits|files)(?:$|[/?])|pushes(?:$|\?)|refs(?:$|\?)|src(?:$|\?))|\b(?:createCommitOnBranch|updateRefs?)\b/;
@@ -124,8 +134,11 @@ const WRITES = /^(?:-X|--request=|--method=)?(?:POST|PUT|PATCH|DELETE)$/i;
 /** Options that send something: `gh`, `glab` and `curl` then change something, without a method. */
 const SENDS = /^(?:-f|-F|-d|--field|--raw-field|--form|--input|--data(?:-\w+)?|--json|--post-data|--body-data)(?:=|$)|^-[fFd]./;
 
-function writesToBranch(args: readonly string[], branches: readonly string[]): boolean {
-  if (!args.some((arg) => API_BRANCH.test(arg)) || !args.some((arg) => WRITES.test(arg) || SENDS.test(arg))) return false;
+const writesThroughApi = (args: readonly string[]): boolean => args.some((arg) => API_BRANCH.test(arg)) && args.some((arg) => WRITES.test(arg) || SENDS.test(arg));
+
+function writesToBranch(words: readonly string[], branches: readonly string[]): boolean {
+  const args = withPlainAddresses(words);
+  if (!writesThroughApi(args)) return false;
   const sent = args.join('\n');
   const named = branches.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
   return new RegExp(String.raw`\bgit/refs/heads/(?:${named})(?=$|[\s?])|["']?\b(?:branch|branchName|ref|name)["']?\s*[:=]\s*["']?(?:refs/heads/)?(?:${named})(?=$|["'\s,&}])`, 'm').test(sent)
@@ -145,11 +158,28 @@ export function toolMerges(tool: string, input: Record<string, unknown>): boolea
 
 /** One that puts files into a repository without Git, such as `push_files`. */
 const FILE_TOOL = /(?:push|create|update|delete|put|write)[_.-]?(?:(?:or|and)[_.-]?update[_.-]?)?(?:files?|commits?)(?:$|[_.-])/i;
+/** The branch that it names; '' when it names a repository and no branch, which is then the main one; null for a tool that is about other files. */
+function branchOfFileTool(tool: string, input: Record<string, unknown>): string | null {
+  if (!FILE_TOOL.test(tool)) return null;
+  const branch = ['branch', 'branchName', 'branch_name', 'ref'].map((key) => input[key]).find((given) => typeof given === 'string' && given !== '');
+  if (typeof branch === 'string') return branch.replace(/^refs\/heads\//, '');
+  return Object.keys(input).some((key) => /^(?:repo(?:sitory)?|project)(?:[_-]?(?:id|name|slug|path))?$/i.test(key)) ? '' : null;
+}
+const asksGitApi = (input: Record<string, unknown>): string[] | null => (typeof input.path === 'string' && typeof input.method === 'string' ? [input.path, input.method, JSON.stringify(input)] : null);
+
 /** Whether a tool of a connected source changes the main branch without Git. */
 export function toolWritesToMain(tool: string, input: Record<string, unknown>, mainBranches: readonly string[] = []): boolean {
   const branches = ['main', 'master', ...mainBranches];
-  if (typeof input.path === 'string' && typeof input.method === 'string' && writesToBranch([input.path, input.method, JSON.stringify(input)], branches)) return true;
-  return FILE_TOOL.test(tool) && ['branch', 'branchName', 'branch_name', 'ref'].some((key) => typeof input[key] === 'string' && branches.includes(input[key].replace(/^refs\/heads\//, '')));
+  const asked = asksGitApi(input);
+  if (asked && writesToBranch(asked, branches)) return true;
+  const branch = branchOfFileTool(tool, input);
+  return branch !== null && (branch === '' || branches.includes(branch));
+}
+
+/** Whether a tool of a connected source brings commits to a Git server without Git, to any branch. */
+export function toolWritesCommits(tool: string, input: Record<string, unknown>): boolean {
+  const asked = asksGitApi(input);
+  return (asked !== null && writesThroughApi(withPlainAddresses(asked))) || branchOfFileTool(tool, input) !== null;
 }
 
 /** The simple commands of a line, with the name of each program and its words. */
@@ -173,11 +203,16 @@ export function mergesRequest({ name, args }: { name: string; args: readonly str
     return group === 'repos' && verb === 'pr' && args.some((arg, i) => /^--status=completed$/i.test(arg) || (/^completed$/i.test(arg) && args[i - 1] === '--status') || /^--auto-complete=true$/i.test(arg) || (arg === '--auto-complete' && !/^false$/i.test(args[i + 1] ?? '')));
   }
   if (WEB.has(name)) return asksApi();
-  return name === 'git' && args.includes('push') && args.some((arg) => PUSH_MERGES.test(arg));
+  // `git config push.pushOption …` sends it along with every push after it, a variable of the line (`GIT_CONFIG_VALUE_0=…`) with this one, and a description can order it
+  return name === 'git' && ((args.includes('push') && (args.some((arg) => PUSH_MERGES.test(arg) || (DESCRIBES.test(arg) && ordersMerge(arg))) || SET_IN_LINE.test(line))) || (args.includes('config') && args.some((arg) => PUSH_MERGES.test(arg))));
 }
 
 /** Whether a command line merges a pull request at the Git server: `mergesChange` without what goes to the main branch directly. */
 export const mergesPullRequest = (command: string): boolean => mayMerge(command) && commandsOf(command).some((one) => mergesRequest(one, command));
+
+const asksApiOf = ({ name, args }: { name: string; args: readonly string[] }): boolean => WEB.has(name) || ((name === 'gh' || name === 'glab') && args.includes('api'));
+/** Whether a command line brings commits to a Git server through its API, to any branch. */
+export const writesCommits = (command: string): boolean => mayMerge(command) && commandsOf(command).some((one) => asksApiOf(one) && writesThroughApi(withPlainAddresses(one.args)));
 
 /** Whether a command line brings a change into the main branch at the Git server. */
 export function mergesChange(command: string, mainBranches: readonly string[] = []): boolean {
@@ -185,7 +220,7 @@ export function mergesChange(command: string, mainBranches: readonly string[] = 
   const branches = ['main', 'master', ...mainBranches];
   return commandsOf(command).some((one) => mergesRequest(one, command)
     || (one.name === 'git' && pushesTo(one.args, new Set(branches)))
-    || ((WEB.has(one.name) || ((one.name === 'gh' || one.name === 'glab') && one.args.includes('api'))) && writesToBranch(one.args, branches)));
+    || (asksApiOf(one) && writesToBranch(one.args, branches)));
 }
 
 /** A tool of a Git server's source that approves a change, such as `approve_merge_request`. */
@@ -195,6 +230,7 @@ const REVIEW_TOOL = /pull[_.-]?request|merge[_.-]?request|(?:^|[_.-])(?:pr|mr|re
 const YES = /^\s*(?:approved?|approve-with-suggestions|10|5)\s*$/i;
 /** What is in every command that approves. */
 const MAY_APPROVE = /approve|vote|\bpr\s+review\b/i;
+const mayApprove = (command: string): boolean => MAY_APPROVE.test(withoutPercentSigns(withoutQuotes(command)));
 /** An address that approves by itself, and one that does with a word in what is sent. */
 const API_APPROVE = /\/(?:merge_requests|pullrequests|pull-requests)\/\d+\/approve(?:$|[/?])/i;
 const API_REVIEW = /(?:^|\/)pulls\/\d+\/reviews(?:$|[/?])|\/pull-requests\/\d+\/participants\/|\b(?:add|submit)PullRequestReview\b/i;
@@ -204,8 +240,9 @@ const API_VOTE = /\/pullrequests\/\d+\/reviewers\//i;
 function apiApproves(words: readonly string[], sent: string): boolean {
   const saysYes = /\bAPPROVED?\b/.test(sent);
   const votesYes = /["']?vote["']?\s*[:=]\s*["']?(?:10|5)\b/i.test(sent);
-  return words.some((word) => API_APPROVE.test(word) || (saysYes && API_REVIEW.test(word)) || (votesYes && API_VOTE.test(word)))
-    || (words.some((word) => API_TEXT.test(word)) && (words.some(ordersApproval) || ordersApproval(sent)));
+  const read = withPlainAddresses(words);
+  return read.some((word) => API_APPROVE.test(word) || (saysYes && API_REVIEW.test(word)) || (votesYes && API_VOTE.test(word)))
+    || (read.some((word) => API_TEXT.test(word)) && (words.some(ordersApproval) || ordersApproval(sent)));
 }
 
 function toolApproves(tool: string, input: Record<string, unknown>): boolean {
@@ -226,6 +263,7 @@ export function approvesChange(command: string): boolean {
     if (name === 'gh') return (args.includes('pr') && args.includes('review') && args.some((arg) => /^--approve(?:$|=(?!false))/.test(arg) || /^-[a-z]*a/.test(arg))) || (group === 'api' && asksApi(args));
     if (name === 'glab') return (args.includes('mr') && (args.includes('approve') || ordered(args))) || (group === 'api' && asksApi(args));
     if (name === 'az') return group === 'repos' && verb === 'pr' && args.includes('set-vote') && args.some((arg) => /^(?:--vote=)?approve/i.test(arg));
+    if (name === 'git') return args.includes('push') && args.some((arg) => DESCRIBES.test(arg) && ordersApproval(arg));
     return WEB.has(name) && asksApi(args);
   });
 }

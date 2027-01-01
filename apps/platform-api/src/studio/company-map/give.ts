@@ -9,7 +9,7 @@ import { diffContents, withKnown, type EntryContent } from '@nexgile/agent-ontol
 import { databasesIn, pathOfShared } from '@nexgile/agent-spec/library'
 import type { OrgTx } from '@nexgile/db'
 import {
-  STUDIO_COMPANY_MAP_LIMITS as L, type StudioGiveEffect, type StudioGiven, type StudioGivenEntry, type StudioMapGive, type StudioSharedKey,
+  COMPANY_SOURCE_LIMITS, STUDIO_COMPANY_MAP_LIMITS as L, type StudioGiveEffect, type StudioGiven, type StudioGivenEntry, type StudioMapGive, type StudioSharedKey,
 } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { askerOf, type Viewer } from '../../company-map/access.ts'
@@ -78,14 +78,15 @@ export async function givenOf(tx: OrgTx, viewer: Viewer, projectId: string, body
   const project = await openProject(tx, projectId)
   const ready = await readyTo(tx, viewer, project, body, now)
   const looked = (await lookAtGiven(tx, viewer, toGive(ready.entries), ready.sources)).filter((one) => isPart(ready, one))
-  const sources = await pageOfSources(tx, askerOf(viewer), { limit: L.sources })
+  const sources = await pageOfSources(tx, askerOf(viewer), { limit: COMPANY_SOURCE_LIMITS.sources })
   return {
     projectVersion: project.version, connections: ready.connections, sources: sources.map(({ key, name }) => ({ key, name })),
     entries: looked.map(({ key, becomes, content, there, closed }): StudioGivenEntry => {
       const shown = (text: EntryContent) => forProject(text, closed, null).content
+      const changes = becomes === 'beside' ? diffContents(shown(there!.entry.content), shown(withKnown(content, there!.entry.content))) : []
       return {
         ...key, title: content.title, becomes, chosen: ready.chosen.has(nameOf(key)),
-        changes: becomes === 'beside' ? changesJson(diffContents(shown(there!.entry.content), shown(withKnown(content, there!.entry.content)))).slice(0, L.changes) : [],
+        changes: changesJson(changes).slice(0, L.changes), ...(changes.length > L.changes && { moreChanges: changes.length - L.changes }),
       }
     }),
   }

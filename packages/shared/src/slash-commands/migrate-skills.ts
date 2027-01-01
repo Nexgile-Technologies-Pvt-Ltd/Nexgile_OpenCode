@@ -23,7 +23,7 @@
  * never changed. A dry run never calls it.
  */
 
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from '../utils/guarded-fs.ts';
 import { basename, dirname, join, relative, sep } from 'path';
 import matter from '@nexgile/session-tools-core/front-matter';
 import { PROJECT_AGENT_SKILLS_DIR, PROJECT_NEXGILE_SKILLS_DIR } from '../skills/storage.ts';
@@ -31,7 +31,7 @@ import { parseSteeringContent } from '../steering/storage.ts';
 import type { SteeringInclusion } from '../steering/types.ts';
 import { IMPORT_TOOLS, type ImportTool } from './editor-commands.ts';
 import { discoverToolItems, ruleToSteering } from './import-plan.ts';
-import { mustNotLeadOut, readProjectText } from '../agent/core/project-files.ts';
+import { readProjectText, writeProjectFile } from '../agent/core/project-files.ts';
 
 /** Where a migrated skill says it came from */
 export const MIGRATED_FROM_KEY = 'migratedFrom';
@@ -206,8 +206,7 @@ export function planSkillMigration(projectRoot: string, options: { includeGlob?:
 function makeRuleManual(path: string): void {
   const { data, body } = frontMatter(readProjectText(path));
   const { fileMatchPattern: _pattern, ...rest } = data;
-  mustNotLeadOut(path);
-  writeFileSync(path, matter.stringify(body, { ...rest, inclusion: 'manual' }));
+  writeProjectFile(path, matter.stringify(body, { ...rest, inclusion: 'manual' }));
 }
 
 /** Write the ticked items (never over an existing skill). Never throws. */

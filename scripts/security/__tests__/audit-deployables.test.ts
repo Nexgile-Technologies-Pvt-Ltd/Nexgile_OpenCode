@@ -7,9 +7,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
-import { join } from 'path'
+import { dirname, join } from 'path'
 import { CLOUD_ENTRIES, productionDependencies } from '../../licenses/collect'
-import { applyExceptions, baselineKey, DEFAULT_ENTRIES, exceptionProblems, findDependencyFindings, parseBunAudit, parseOsv, rangeHasFix, run, severityOfScore, toFindings } from '../audit-deployables'
+import { applyExceptions, ARTIFACT_KIT, artifactKitPackages, baselineKey, DEFAULT_ENTRIES, exceptionProblems, findDependencyFindings, GO_MODULES, parseBunAudit, parseOsv, rangeHasFix, run, severityOfScore, toFindings } from '../audit-deployables'
 
 let root = ''
 const NOW = new Date('2026-12-01T12:00:00Z')
@@ -224,6 +224,64 @@ describe('findings', () => {
     expect(text.output).toContain('is not JSON')
     expect(runWith({}).code).toBe(2)
     expect(runWith({ osv: write('osv-bad.json', { results: 'x' }) }).code).toBe(2)
+  })
+})
+
+describe('what no list of packages shows', () => {
+  const go = (path: string) => ({
+    source: { path, type: 'lockfile' },
+    packages: [
+      {
+        package: { name: 'golang.org/x/net', version: '0.52.0', ecosystem: 'Go' },
+        vulnerabilities: [
+          { id: 'GO-2026-0001', affected: [{ package: { ecosystem: 'Go', name: 'golang.org/x/net' }, ranges: [{ type: 'SEMVER', events: [{ introduced: '0' }, { fixed: '0.55.0' }] }] }] },
+          { id: 'GO-2026-0002', affected: [{ package: { ecosystem: 'Go', name: 'golang.org/x/net' }, ranges: [{ type: 'SEMVER', events: [{ introduced: '0' }] }] }] },
+        ],
+        groups: [{ ids: ['GO-2026-0001'], max_severity: '' }, { ids: ['GO-2026-0002'], max_severity: '9.1' }],
+      },
+      {
+        package: { name: 'google.golang.org/grpc', version: '1.79.3', ecosystem: 'Go' },
+        vulnerabilities: [
+          { id: 'GO-2026-0003', aliases: ['GHSA-2345-6789-cfgh'], affected: [{ ranges: [{ events: [{ introduced: '0' }, { fixed: '1.82.1' }] }] }] },
+          { id: 'GO-2026-0004', affected: [{ ranges: [{ events: [{ introduced: '0' }, { fixed: '1.83.1' }] }] }] },
+        ],
+        groups: [{ ids: ['GO-2026-0003'], aliases: ['GHSA-2345-6789-cfgh'], max_severity: '8.8' }, { ids: ['GO-2026-0004'], max_severity: '5.3' }],
+      },
+    ],
+  })
+
+  it('a Go program: high, or without a severity, and repaired in a later version; named by its go.mod', () => {
+    const report = { results: [...OSV.results, go('/repo/integrations/terraform-provider-nexgile/go.mod'), go('/repo/scripts/review-eval/repository/go/go.mod')] }
+    const { code, output } = runWith({ osv: write('osv-go.json', report), entries: [], findingsOut: join(root, 'go-findings.json') })
+    expect(code).toBe(1)
+    expect(JSON.parse(readFileSync(join(root, 'go-findings.json'), 'utf-8'))).toEqual([
+      { job: 'dependencies', rule: 'GHSA-2345-6789-cfgh', file: 'integrations/terraform-provider-nexgile/go.mod (google.golang.org/grpc@1.79.3)' },
+      { job: 'dependencies', rule: 'GO-2026-0001', file: 'integrations/terraform-provider-nexgile/go.mod (golang.org/x/net@0.52.0)' },
+    ])
+    expect(output).toContain('| `golang.org/x/net@0.52.0` | GO-2026-0001 | unknown | 0.55.0 | osv-scanner | integrations/terraform-provider-nexgile > golang.org/x/net |')
+  })
+
+  it('the artifact kit: its packages count, although bun.lock has them for development alone', () => {
+    const manifest = join(root, ARTIFACT_KIT)
+    mkdirSync(dirname(manifest), { recursive: true })
+    writeFileSync(manifest, JSON.stringify({ files: [{ source: 'npm:roottool@1.0.0/dist/a.js' }, { source: 'npm:@scope/font@5.3.0/files/b.woff2' }, { source: 'npm:roottool@1.0.0/dist/c.css' }, { source: 'nexgile-code (written for this kit)' }, {}] }))
+    try {
+      expect(artifactKitPackages(root).map(one => `${one.name}@${one.version}`)).toEqual(['@scope/font@5.3.0', 'roottool@1.0.0'])
+      const { code, output } = runWith({ bunAudit: write('kit-audit.json', { roottool: BUN_AUDIT.roottool }) })
+      expect(code).toBe(1)
+      expect(output).toContain('| `roottool@1.0.0` | GHSA-ffff-gggg-hhhh | critical | a later version | bun audit | the artifact kit > roottool |')
+    } finally {
+      rmSync(manifest)
+    }
+  })
+
+  it('this repository: every Go program that we build is in the list, in the command that scans, and the kit names its packages', () => {
+    const repo = join(import.meta.dir, '..', '..', '..')
+    const found = [...new Bun.Glob('{apps,integrations,packages,sdks}/**/go.mod').scanSync({ cwd: repo, onlyFiles: true })].map(path => path.replaceAll('\\', '/')).filter(path => !/node_modules|__tests__|\/dist\//.test(path))
+    expect(found.map(path => path.replace(/\/go\.mod$/, '')).sort()).toEqual([...GO_MODULES].sort())
+    expect(readFileSync(join(repo, 'scripts/security/scan-dependencies.sh'), 'utf-8')).toContain(`for module in ${GO_MODULES.join(' ')}; do`)
+    const kit = artifactKitPackages(repo).map(one => one.name)
+    for (const name of ['mermaid', 'chart.js', 'katex', 'react', 'recharts']) expect(kit).toContain(name)
   })
 })
 

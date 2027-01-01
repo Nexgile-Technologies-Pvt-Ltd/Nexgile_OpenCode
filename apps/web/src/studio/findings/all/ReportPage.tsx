@@ -6,7 +6,7 @@ import { useCallback, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Download } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
-import { STUDIO_SEVERITIES, type StudioFindingsReport } from '@nexgile/platform-client'
+import { STUDIO_ALL_FINDINGS_LIMITS as L, STUDIO_SEVERITIES, type StudioFindingsReport } from '@nexgile/platform-client'
 import { browserTimeZone, formatDollars, formatMonth, formatNumber } from '../../../format'
 import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../../pages/page-headings'
 import { SecondaryButton } from '../../../pages/page-parts'
@@ -185,8 +185,8 @@ function OpenReport({ client }: { client: FindingsClient }) {
             <select id={`${id}-months`} value={asked.months} onChange={({ target }) => onAsked({ months: Number(target.value) })} className={`${FIELD} h-10 max-[30rem]:h-11`} data-report-months="">
               {MONTHS.map((months) => <option key={months} value={months}>{t('studio.findings.report.last', { count: months, number: formatNumber(months) })}</option>)}
             </select>
-            {hasUnits && ((choices?.units.length ?? 0) > 0 || asked.unit) && <FilterMenu name="unit" label={t('studio.findings.all.filter.unit')} now={asked.unit ?? undefined} onChoose={(unit) => onAsked({ unit: unit ?? null })} options={(choices?.units ?? []).map((unit) => ({ key: unit.id, label: written(unit.name) }))} />}
-            {((choices?.projects.length ?? 0) > 1 || asked.project) && <FilterMenu name="project" label={t('studio.findings.all.filter.project')} now={asked.project ?? undefined} onChoose={(project) => onAsked({ project: project ?? null })} options={(choices?.projects ?? []).map((project) => ({ key: project.id, label: written(project.title) }))} />}
+            {hasUnits && ((choices?.units.length ?? 0) > 0 || asked.unit) && <FilterMenu name="unit" most={L.choices} label={t('studio.findings.all.filter.unit')} now={asked.unit ?? undefined} onChoose={(unit) => onAsked({ unit: unit ?? null })} options={(choices?.units ?? []).map((unit) => ({ key: unit.id, label: written(unit.name) }))} />}
+            {((choices?.projects.length ?? 0) > 1 || asked.project) && <FilterMenu name="project" most={L.choices} label={t('studio.findings.all.filter.project')} now={asked.project ?? undefined} onChoose={(project) => onAsked({ project: project ?? null })} options={(choices?.projects ?? []).map((project) => ({ key: project.id, label: written(project.title) }))} />}
             <SecondaryButton onClick={file.save} disabled={file.isBusy || !report} aria-busy={file.isBusy} className={HEADER_ACTION} data-report-file=""><Download aria-hidden="true" className="size-4 shrink-0" />{t(file.isBusy ? 'studio.registry.csv.busy' : 'studio.findings.report.save')}</SecondaryButton>
           </div>
         </div>

@@ -11,6 +11,7 @@
  * - A node nobody told us of is read for what is in it. Nothing in a ticket's text can stop the reading of the ticket.
  */
 import { convertHtml } from '@nexgile/file-readers/html'
+import { withoutPeopleLinks } from '../azure/texts.ts'
 
 /** A document nested deeper than this is not one a person wrote; the rest of it is left out. */
 const MAX_DEPTH = 60
@@ -177,14 +178,14 @@ function html(node: Node): string {
 /** The Markdown of a value in Atlassian's document format; a field that was never filled is null. */
 export function adfToMarkdown(value: unknown): string {
   // fields of one line, and old values, are plain text
-  if (typeof value === 'string') return convertHtml(value.split(/\r?\n/).map((line) => block('p', escaped(line))).join('')).markdown
+  if (typeof value === 'string') return convertHtml(value.split(/\r?\n/).map((line) => block('p', escaped(line))).join(''), { isQuick: true }).markdown
   const doc = nodeOf(value, 0)
-  return doc ? convertHtml(inside(doc)).markdown : ''
+  return doc ? convertHtml(inside(doc), { isQuick: true }).markdown : ''
 }
 
 /** Jira Data Center's own HTML of a text. A mention is a link to the person there: only the name stays. */
 export function renderedToMarkdown(rendered: unknown): string {
   if (typeof rendered !== 'string' || rendered.trim() === '') return ''
-  const plain = rendered.replace(/<a\b[^<>]{0,2000}\bclass="[^"<>]{0,500}\buser-hover\b[^"<>]{0,500}"[^<>]{0,2000}>((?:(?!<\/?a\b)[\s\S])*)<\/a>/g, '$1').replace(/<pre class="code-([\w#+.-]+)">/g, '<pre class="language-$1">')
-  return convertHtml(plain).markdown
+  const plain = withoutPeopleLinks(rendered, /\bclass="[^"]*\buser-hover\b/).replace(/<pre class="code-([\w#+.-]+)">/g, '<pre class="language-$1">')
+  return convertHtml(plain, { isQuick: true }).markdown
 }

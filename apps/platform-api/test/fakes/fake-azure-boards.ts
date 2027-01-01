@@ -302,7 +302,8 @@ export function createFakeAzureBoards(context: BoardsContext): { boards: FakeAzu
 
   const urlOf = (item: Item, more = '') => `${base}/${item.project}/_apis/wit/workItems/${item.id}${more}`
 
-  function tell(event: string, item: Item, by: AzurePerson): void {
+  /** `changes`: the fields of an update, which the message of one holds instead of all of them. */
+  function tell(event: string, item: Item, by: AzurePerson, changes?: Update['fields']): void {
     for (const s of subscriptions) {
       if (s.event !== event || s.project !== item.project || (s.status !== 'enabled' && s.status !== 'onProbation')) continue
       const number = updateCount(item)
@@ -310,7 +311,7 @@ export function createFakeAzureBoards(context: BoardsContext): { boards: FakeAzu
       const words = `${String(item.fields[FIELD.type])} #${item.id} (${String(item.fields[FIELD.title])}) ${event.split('.')[1]} by ${by.name}.`
       // Not documented: what "minimal" leaves of a work item. "Only key fields like URL and ID" is all that is said.
       const key = event === 'workitem.updated' ? { id: number, workItemId: item.id, url: urlOf(item, `/updates/${number}`) } : { id: item.id, url: urlOf(item) }
-      const resource = s.details === 'none' ? null : s.details === 'minimal' ? key : { ...key, rev: number, fields: shown(item.fields) }
+      const resource = s.details === 'none' ? null : s.details === 'minimal' ? key : { ...key, rev: number, ...(changes ? { revisedBy: identityOf(by), fields: changes } : { fields: shown(item.fields) }) }
       waiting.push({
         url: s.url,
         headers: { 'content-type': 'application/json; charset=utf-8', ...s.headers },
@@ -346,9 +347,10 @@ export function createFakeAzureBoards(context: BoardsContext): { boards: FakeAzu
     next[FIELD.changedBy] = by
     for (const [k, v] of Object.entries(next)) if (v === null || v === undefined || v === '') delete next[k]
     const changed = [...new Set([...Object.keys(item.fields), ...Object.keys(next)])].filter((k) => JSON.stringify(item.fields[k]) !== JSON.stringify(next[k]))
-    item.updates.push({ at, by, fields: Object.fromEntries(changed.map((k) => [k, { ...(item.fields[k] === undefined ? {} : { oldValue: item.fields[k] }), ...(next[k] === undefined ? {} : { newValue: next[k] }) }])) })
+    const fields = Object.fromEntries(changed.map((k) => [k, { ...(item.fields[k] === undefined ? {} : { oldValue: item.fields[k] }), ...(next[k] === undefined ? {} : { newValue: next[k] }) }]))
+    item.updates.push({ at, by, fields })
     item.fields = next
-    tell(event, item, by)
+    tell(event, item, by, event === 'workitem.updated' ? fields : undefined)
   }
   const updateCount = (item: Item) => 1 + item.updates.length
 

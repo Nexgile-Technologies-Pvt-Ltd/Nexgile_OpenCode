@@ -199,6 +199,8 @@ export function createPastedCodeInbox() {
 export interface RedirectListener {
   url: string
   promise: Promise<OAuthRedirectQuery>
+  /** The state of the sign-in whose answer is awaited: any page can open the address, and only this answer is taken */
+  expectState(state: string): Promise<void> | void
   close(): void
 }
 
@@ -256,11 +258,15 @@ export function createLocalSourceSignIn({ invoke, openPage, createCallbackServer
         await invoke('oauth:cancel', { flowId, state, error: NO_SIGN_IN_PAGE.error })
         return NO_SIGN_IN_PAGE
       }
+      await callbackServer.expectState(state)
       await openPage(startResult.authUrl)
 
       // 4. Wait for OAuth provider to redirect to our callback server (or for its code to be
       //    pasted), but not past the flow's lifetime (the server forgets it then) or a restart
-      const callback = await raceDeadline(Promise.race([callbackServer.promise, pasted.promise]), timeoutMs, signal)
+      const callback = await raceDeadline(Promise.race([
+        callbackServer.promise.then(({ query }) => ({ query, pasted: false })),
+        pasted.promise.then(({ query }) => ({ query, pasted: true })),
+      ]), timeoutMs, signal)
       if (!callback) {
         if (signal.aborted) return abandon()
         await invoke('oauth:cancel', { flowId, state, error: SIGN_IN_TIMED_OUT.error })
@@ -280,8 +286,9 @@ export function createLocalSourceSignIn({ invoke, openPage, createCallbackServer
         await invoke('oauth:cancel', { flowId, state, error })
         return { success: false, error }
       }
-      // A pasted redirect address from another sign-in
-      if (callback.query.state && callback.query.state !== state) {
+      // An answer of another sign-in. Only a code that the person pasted may come without a state: a redirect without one
+      // is no answer to this sign-in, and would connect the source to the account of whoever made the address
+      if (callback.query.state ? callback.query.state !== state : !callback.pasted) {
         const error = 'This code is from a different sign-in. Start the sign-in again.'
         await invoke('oauth:cancel', { flowId, state, error })
         return { success: false, error }

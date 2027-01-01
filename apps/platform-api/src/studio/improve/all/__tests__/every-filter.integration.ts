@@ -164,6 +164,32 @@ test('the file of the auditor has what the list has, with each filter', async ()
   }
 })
 
+test('of 210 projects a filter offers 200, and the chosen one is among them', async () => {
+  const { t: { admin } } = w.j.m.w
+  const id = `('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))`
+  await admin.begin(async (tx) => {
+    await tx`set local session_replication_role = replica`
+    for (const [table, more] of [['studio_projects', `'id', ${id}, 'title', 'Zone ' || lpad(n::text, 3, '0')`], ['studio_findings', `'id', gen_random_uuid(), 'group_id', gen_random_uuid(), 'project_id', ${id}`]] as const) {
+      const of = table === 'studio_projects' ? projects[0]! : whole.find((row) => nth(row) === 0 && row.agent === 'refunds')!.id
+      await tx.unsafe(`insert into ${table} select (jsonb_populate_record(null::${table}, to_jsonb(r) || jsonb_build_object(${more}))).* from ${table} r cross join generate_series(1, 205) n where r.id = '${of}'`)
+    }
+  })
+  const last = '00000000-0000-4000-8000-000000000205'
+  for (const path of ['/findings/agents', '/findings/audit']) {
+    const offered = async (query: string): Promise<string[]> => (await w.j.ok(w.A.owner, 'GET', `${path}${query}`)).projects.map(({ title }: { title: string }) => title)
+    const all = await offered('')
+    expect([path, all.length, all.includes('Zone 205')]).toEqual([path, 200, false])
+    const chosen = await offered(`?projectId=${last}`)
+    expect([path, chosen.length, chosen[0], new Set(chosen).size]).toEqual([path, 200, 'Zone 205', 200])
+    expect((await offered(`?projectId=${projects[1]}`)).filter((title) => title === 'Refunds 1')).toHaveLength(1)
+  }
+  await admin.begin(async (tx) => {
+    await tx`set local session_replication_role = replica`
+    await tx`delete from studio_findings where project_id::text like '00000000-0000-4000-8000-%'`
+    await tx`delete from studio_projects where id::text like '00000000-0000-4000-8000-%'`
+  })
+})
+
 test('with more findings than anybody reads, each number and each page is still right, and the file says how many it has', async () => {
   const { t: { admin }, deps } = w.j.m.w
   await admin`insert into studio_findings select (jsonb_populate_record(null::studio_findings, to_jsonb(f) || jsonb_build_object('id', left(f.id::text, 24) || lpad(to_hex(n), 12, '0'), 'group_id', gen_random_uuid()))).* from studio_findings f, generate_series(1, 1500) n`

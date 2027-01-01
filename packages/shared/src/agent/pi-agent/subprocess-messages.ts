@@ -77,8 +77,6 @@ export function handleLine(this: PiAgent, line: string): void {
 
   switch (type) {
     case 'ready':
-      // Subprocess initialized, callback server listening
-      this.callbackPort = (msg.callbackPort as number) || 0;
       if (msg.sessionId) {
         this.piSessionId = msg.sessionId as string;
         this.config.onSdkSessionIdUpdate?.(this.piSessionId!);

@@ -27,6 +27,7 @@ import { lastDay, GUEST_ROLE_KEYS } from '../../guest/model'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { AreaPicker } from '../areas/AreaPicker'
 import { AREAS_FLAG } from '../areas/model'
+import { nameInWhole } from '../by-name'
 import { guestsChanged } from '../comments/people'
 import { allSpecs } from '../every-page'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -452,7 +453,7 @@ function ProjectScope({ orgId, projectId, client, disabled, onChange }: { orgId:
     if (all) return onChange({ specId: next.id, what: { kind: 'spec', title: next.title } })
     const documents = next.documents.filter(d => ids.includes(d.id))
     if (documents.length === 0) return onChange(null)
-    onChange({ ids: documents.map(d => d.id), isApproved: documents.some(d => isSpecPhase(d.kind)), what: documents.length === 1 ? { kind: 'document', title: `${next.title}: ${documents[0]!.title}` } : { kind: 'documents', count: documents.length, specTitle: next.title } })
+    onChange({ ids: documents.map(d => d.id), isApproved: documents.some(d => isSpecPhase(d.kind)), what: documents.length === 1 ? { kind: 'document', title: nameInWhole(next.title, documents[0]!.title) } : { kind: 'documents', count: documents.length, specTitle: next.title } })
   }
   if (specs.status === 'loading') return <SkeletonRows rows={2} label={t('specs.guests.invite.specsLoading')} />
   if (specs.status === 'error') return <SpecsProblemNotice problem={specsProblem(specs.error)} onRetry={() => setRound(n => n + 1)} />

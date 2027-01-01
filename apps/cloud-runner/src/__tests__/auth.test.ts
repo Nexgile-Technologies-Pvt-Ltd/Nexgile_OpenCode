@@ -296,6 +296,19 @@ describe('the JWKS cache', () => {
 })
 
 describe('the replay cache', () => {
+  it('keeps a jti as long as a token can hold, also one of a clock that is ahead', async () => {
+    const { verify, clock } = verifierAt()
+    const iat = Math.floor(clock.now / 1000) + 29
+    const token = await personToken(platform, { iat, exp: iat + 60 })
+    expect(await verify(token)).not.toBeNull()
+    clock.now += 100_000
+    expect(await verify(token)).toBeNull()
+    expect(lastHandshake()).toMatchObject({ reason: 'replay' })
+    clock.now += 20_000
+    expect(await verify(token)).toBeNull()
+    expect(lastHandshake()).toMatchObject({ reason: 'expired' })
+  })
+
   it('forgets a jti after 90 s and keeps at most 10,000, dropping the oldest', () => {
     const clock = { now: 0 }
     const cache = new ReplayCache(90_000, REPLAY_CACHE_MAX, () => clock.now)

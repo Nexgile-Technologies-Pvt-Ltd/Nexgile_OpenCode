@@ -102,7 +102,7 @@ const together = (all: readonly ColumnTitles[]): ColumnTitles => ({
 const nameOfId = (id: string): string => id.replaceAll('-', '_')
 
 /** Of a number: its own fields, those of other tables with the name of the table, and other numbers by their names. */
-function titlesOfNumber({ t, content, named }: About, object: string, thing: string | null): ColumnTitles {
+function titlesOfNumber({ t, content, named }: Pick<About, 't' | 'content' | 'named'>, object: string, thing: string | null): ColumnTitles {
   const fields = (id: string, kind: 'object' | 'thing') => named.fieldsOf?.(id, kind)
   const own = fields(thing ?? object, thing === null ? 'object' : 'thing')
   const titles = own === undefined ? { columns: named.columnsOf(thing ?? object, thing === null ? 'object' : 'thing') } : titlesOf(own)
@@ -122,6 +122,10 @@ function titlesOfNumber({ t, content, named }: About, object: string, thing: str
     isOfTables: true, counted: named.titleOf({ kind: 'thing', id: thing! }),
   }
 }
+
+/** What the columns that a number names are called, for the comparison of two of its versions. */
+export const titlesInNumber = (t: TFunction, content: Content, named: Named): ColumnTitles =>
+  titlesOfNumber({ t, content, named }, textOf(content.object) ?? '', textOf(content.thing))
 
 const number: Sentences = (about) => {
   const { t, content, named, name, isShort } = about

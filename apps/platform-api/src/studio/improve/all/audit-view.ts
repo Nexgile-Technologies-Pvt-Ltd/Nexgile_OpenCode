@@ -57,7 +57,7 @@ export async function auditedFindings(tx: OrgTx, { limit, ...query }: StudioFind
   const projects = await forNobody(tx, () => tx.named('studio.findings.audited_projects')<{ id: string; title: string }>`
     select p.id, p.title from studio_projects p where p.org_id = ${tx.orgId} and p.id in (
       select coalesce(m.branch_of, m.id) from studio_findings f join studio_projects m on m.org_id = f.org_id and m.id = f.project_id where f.org_id = ${tx.orgId} and f.joined_into is null)
-    order by lower(p.title), p.id limit ${L.choices}`)
+    order by p.id is not distinct from ${query.projectId ?? null}::uuid desc, lower(p.title), p.id limit ${L.choices}`)
   return { findings: rows.slice(0, limit).map(json), total, isMore: rows.length > limit, projects }
 }
 

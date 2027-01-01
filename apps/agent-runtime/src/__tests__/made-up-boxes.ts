@@ -23,6 +23,8 @@ export interface BoxesOptions {
   hole?: string | null
   /** Nobody answers at the address. */
   isAway?: boolean
+  /** It has another key than the Runtime. */
+  hasOtherKey?: boolean
   /** Without browsers in which a source opens the pages of a website (KNW-3). */
   hasNoReaders?: boolean
   /** With computers that stay open for agents (SBX-4). They are only counted: no test of the browser opens one. */
@@ -49,17 +51,22 @@ export async function readingBoxes(): Promise<{ settings: string; env: Record<st
   return { ...settingsFor(port), stop }
 }
 
-/** The service without a box behind it: `answer` says what becomes of each program. */
-export async function answeringBoxes(answer: (call: BoxCall) => BoxEnd | Promise<BoxEnd>): Promise<{ settings: string; env: Record<string, string>; stop(): Promise<void> }> {
+/** The service without a box behind it: `answer` says what becomes of each program. `takes`: it starts anew with this key, and perhaps with the one before. */
+export async function answeringBoxes(answer: (call: BoxCall) => BoxEnd | Promise<BoxEnd>): Promise<{ settings: string; env: Record<string, string>; takes(key: string, oldKey?: string): Promise<void>; stop(): Promise<void> }> {
   const port = await freePort()
-  const { stop } = serveBoxes({ keeper: { state: IS_THERE, run: async (call) => answer(call), stop: async () => {} }, key: KEY, listen: { host: '127.0.0.1', port }, onError: (error) => console.error(error) })
-  return { ...settingsFor(port), stop }
+  const serve = (key: string, oldKey?: string) => serveBoxes({ keeper: { state: IS_THERE, run: async (call) => answer(call), stop: async () => {} }, key, oldKey, listen: { host: '127.0.0.1', port }, onError: (error) => console.error(error) })
+  let service = serve(KEY)
+  const takes = async (key: string, oldKey?: string): Promise<void> => {
+    await service.stop()
+    service = serve(key, oldKey)
+  }
+  return { ...settingsFor(port), takes, stop: () => service.stop() }
 }
 
 export async function madeUpBoxes(): Promise<{ settings: string; env: Record<string, string>; are(options: BoxesOptions): Promise<void>; stop(): Promise<void> }> {
   const port = await freePort()
   let end = async () => {}
-  const are = async ({ way = 'gvisor', hole = null, isAway = false, hasNoReaders = false, hasComputers = false, programs: atOnce = 0 }: BoxesOptions): Promise<void> => {
+  const are = async ({ way = 'gvisor', hole = null, isAway = false, hasOtherKey = false, hasNoReaders = false, hasComputers = false, programs: atOnce = 0 }: BoxesOptions): Promise<void> => {
     await end()
     end = async () => {}
     if (isAway) return
@@ -76,7 +83,7 @@ export async function madeUpBoxes(): Promise<{ settings: string; env: Record<str
     const isReal = ({ writtenBy, files }: BoxCall): boolean => writtenBy === 'agent' || files.some(({ name, bytes }) => name === 'input.json' && new TextDecoder().decode(bytes).includes('"seen":'))
     const withPrograms = { get state() { return keeper.state }, run: (call: BoxCall, signal?: AbortSignal) => (isReal(call) ? programs.run(call) : keeper.run(call, signal)), stop: () => keeper.stop() }
     // it says that it has a browser too, so that the pages show what is for one. Only a source of a knowledge base opens pages here
-    const service = serveBoxes({ keeper: withPrograms, browser: keeper, ...(!hasNoReaders && readersHere()), ...(hasComputers && { computers: { boxes: { state: { ...IS_THERE, atWork: 1, most: 4 }, run: runsNothing, stop: async () => {} }, keeper: COUNTED_ONLY } }), key: KEY, listen: { host: '127.0.0.1', port }, onError: (error) => console.error(error) })
+    const service = serveBoxes({ keeper: withPrograms, browser: keeper, ...(!hasNoReaders && readersHere()), ...(hasComputers && { computers: { boxes: { state: { ...IS_THERE, atWork: 1, most: 4 }, run: runsNothing, stop: async () => {} }, keeper: COUNTED_ONLY } }), key: hasOtherKey ? `${KEY}-of-another` : KEY, listen: { host: '127.0.0.1', port }, onError: (error) => console.error(error) })
     keeper.start()
     await until(() => keeper.state.trials.length > 0)
     const atWork = Array.from({ length: atOnce }, () => keeper.run(callOf('', { limits: LIMITS })))

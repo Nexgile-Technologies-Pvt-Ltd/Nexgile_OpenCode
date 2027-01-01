@@ -40,7 +40,7 @@ it('holds the addresses that it was told last, for the proxy of the sandbox', ()
 
 it('does not follow a page to an address that the rules do not allow, and does not ask it', async () => {
   const asked = pages({ 'https://8.8.8.8/one': '/two', 'https://8.8.8.8/two': 'https://1.1.1.1/three' })
-  expect(await get('https://8.8.8.8/one')).toMatchObject({ text: expect.stringContaining('The text of https://1.1.1.1/three'), isError: false })
+  expect(await get('https://8.8.8.8/one')).toMatchObject({ text: expect.stringContaining('leads to another site: https://1.1.1.1/three'), isError: false })
   asked.length = 0
   setChatRules(ONLY)
   expect(await get('https://8.8.8.8/one')).toEqual({ text: expect.stringContaining('it leads to 1.1.1.1, an address that the rules of this chat do not allow (set of rules: Strict)'), isError: true })

@@ -26,7 +26,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { wrapChildCommand } from '../utils/child-command-wrapper.ts';
 import { getCommandLauncher, type LaunchPlan } from '../sandbox/command-launcher.ts';
 import { maskTexts, sessionSecretMask } from '../agent/secret-output.ts';
-import { statSync } from 'node:fs';
+import { statSync } from '../utils/guarded-fs.ts';
 import { basename, isAbsolute, resolve } from 'node:path';
 import { programOnPath } from '@nexgile/session-tools-core/program-on-path';
 import { appendOutputLog } from '../output-logs/store.ts';

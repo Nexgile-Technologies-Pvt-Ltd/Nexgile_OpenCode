@@ -13,7 +13,7 @@ import { isCodeGraphOffered } from '../code-graph/index.ts';
 import { computerUsePlace, isComputerUseOffered } from '../computer-use/settings.ts';
 import { getRtkPath } from '../agent/core/rtk-detector.ts';
 import { debug } from '../utils/debug.ts';
-import { readdirSync, type Dirent } from 'fs';
+import { readdirSync, type Dirent } from '../utils/guarded-fs.ts';
 import { join, relative, basename, resolve } from 'path';
 import { DOC_REFS, APP_ROOT } from '../docs/index.ts';
 import { PERMISSION_MODE_CONFIG, PLAN_MODE_COMMANDS_RULE } from '../agent/mode-types.ts';

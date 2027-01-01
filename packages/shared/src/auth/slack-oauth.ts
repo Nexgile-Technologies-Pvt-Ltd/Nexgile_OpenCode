@@ -375,6 +375,7 @@ export async function startSlackOAuth(options: SlackOAuthOptions = {}): Promise<
     const appType = options.appType || 'electron';
     const deeplinkUrl = buildOAuthDeeplinkUrl(options.sessionContext);
     const callbackServer = await createCallbackServer({ appType, deeplinkUrl });
+    callbackServer.expectState(state);
 
     // Extract port from local callback URL
     const localUrl = new URL(callbackServer.url);

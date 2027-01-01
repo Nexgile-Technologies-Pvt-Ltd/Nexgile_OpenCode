@@ -23,6 +23,8 @@ export interface WhichRow {
 /** The rows that count, by the common key. `isBetter`: between two rows of which the map says nothing. */
 export class RowsThatCount {
   private readonly rows = new Map<string, { row: Row; hasMoved: boolean }>()
+  /** Of records with several rows of which the map does not say which one counts: the others. */
+  private readonly others = new Map<string, Row[]>()
   private readonly ownKey: (values: ReadonlyArray<string | null>) => string | null
   private readonly newKey: ((values: ReadonlyArray<string | null>) => string | null) | null
   constructor(private readonly which: WhichRow, private readonly wanted: { has: (key: string) => boolean }, private readonly isBetter: (row: Row, than: Row) => boolean) {
@@ -39,17 +41,22 @@ export class RowsThatCount {
     if (key === null) return 'without'
     if (!this.wanted.has(key)) return 'other'
     const [one, before] = [{ row, hasMoved: own !== key }, this.rows.get(key)]
-    if (!before || this.isFirst(one, before)) this.rows.set(key, one)
+    const isOne = !before || this.isFirst(one, before)
+    if (isOne) this.rows.set(key, one)
+    if (before && this.isOpen) { const more = this.others.get(key); const left = isOne ? before.row : row; if (more) more.push(left); else this.others.set(key, [left]) }
     return before ? 'twice' : 'first'
   }
   get(key: string): Row | undefined { return this.rows.get(key)?.row }
+  /** All of a record's rows, where the map does not say which one counts, and otherwise that one. */
+  all(key: string): readonly Row[] { const one = this.get(key); return one === undefined ? [] : [one, ...(this.others.get(key) ?? [])] }
   has(key: string): boolean { return this.rows.has(key) }
   get size(): number { return this.rows.size }
   keys(): IterableIterator<string> { return this.rows.keys() }
 
+  private get isOpen(): boolean { const { moved, firstBy } = this.which.key; return moved === undefined && firstBy === undefined }
   private isFirst(one: { row: Row; hasMoved: boolean }, than: { row: Row; hasMoved: boolean }): boolean {
-    const { key, byAt, then } = this.which
-    if (key.moved === undefined && key.firstBy === undefined) return this.isBetter(one.row, than.row)
+    const { byAt, then } = this.which
+    if (this.isOpen) return this.isBetter(one.row, than.row)
     if (one.hasMoved !== than.hasMoved) return than.hasMoved
     for (const { at, isNumber } of [...(byAt === null ? [] : [{ at: byAt, isNumber: false }]), ...then]) {
       const order = compare(one.row[at] ?? null, than.row[at] ?? null, isNumber)

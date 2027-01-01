@@ -22,7 +22,7 @@ it('retains a 404 as an error with recovery guidance, then accepts a valid sourc
   expect(requests).toBe(2);
 });
 
-it('follows a page to another public address, and to none inside: not this machine, not its network, not where a cloud gives a machine its keys', async () => {
+it('says where a page leads that is another site, and asks nothing inside: not this machine, not its network, not where a cloud gives a machine its keys', async () => {
   const asked: string[] = [];
   let next = '';
   globalThis.fetch = (async (to: string, init?: RequestInit) => {
@@ -38,8 +38,22 @@ it('follows a page to another public address, and to none inside: not this machi
     expect(JSON.stringify(answer.content), next).not.toContain('what stands there');
     expect(asked, next).toEqual(['https://8.8.8.8/start']);
   }
-  next = 'https://1.1.1.1/there';
-  expect(JSON.stringify((await run()).content)).toContain('what stands there');
+  // Another site: the yes and the rules of the chat were about the first one
+  for (next of ['https://1.1.1.1/there?a=1', 'https://8.8.8.8:8443/there', '//1.1.1.1/there']) {
+    asked.length = 0;
+    const answer = await run();
+    expect(answer.isError, next).not.toBe(true);
+    expect(JSON.stringify(answer.content), next).toContain(new URL(next, 'https://8.8.8.8/start').href);
+    expect(JSON.stringify(answer.content), next).not.toContain('what stands there');
+    expect(asked, next).toEqual(['https://8.8.8.8/start']);
+  }
+});
+
+it('follows a page on its own site: to another path, to its certificate, and with www or without', async () => {
+  const pages: Record<string, string> = { 'http://8.8.8.8/a': 'https://8.8.8.8/b', 'https://8.8.8.8/b': '/c' };
+  globalThis.fetch = (async (to: string) => (pages[to] ? new Response(null, { status: 301, headers: { location: pages[to] } }) : new Response(`this is ${to}`, { headers: { 'content-type': 'text/plain' } }))) as typeof fetch;
+  const answer = await createWebFetchTool(() => null).execute('test', { url: 'http://8.8.8.8/a' }, undefined, undefined, undefined as any);
+  expect(JSON.stringify(answer.content)).toContain('this is https://8.8.8.8/c');
 });
 
 it('knows an inner address in each of its forms, and lets public ones be', () => {

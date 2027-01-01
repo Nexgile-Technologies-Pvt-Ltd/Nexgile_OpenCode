@@ -132,5 +132,9 @@ test('what another view of a page shows comes from the top down too, also what t
   for (const [path, press, part] of VIEWS) {
     for (const order of [7, 8]) await test.step(`${path}, order ${order}`, async () => found.push(...(await moves(page, `${project}/${path}`, order, { press, part }))))
   }
+  // on a phone the numbers of a feature need one more line in its card
+  await page.setViewportSize(PHONE)
+  const press = (other: Page) => other.locator('main').getByRole('button', { name: 'Address suggestions' }).first().click()
+  for (const order of [7, 8]) await test.step(`design, a feature, order ${order}`, async () => found.push(...(await moves(page, `${project}/design`, order, { press, part: '[data-map-card="feature"]' }))))
   expect(found).toEqual([])
 })

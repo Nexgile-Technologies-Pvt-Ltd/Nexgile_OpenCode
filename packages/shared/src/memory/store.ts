@@ -29,10 +29,9 @@ import {
 } from '../projects/storage.ts';
 import { projectMemoryNoteText } from '../projects/memory-note.ts';
 import type { LoadedProject } from '../projects/types.ts';
-import { atomicWriteFileSync } from '../utils/files.ts';
 import { followedOf } from './left-out.ts';
 import { getMemorySettings } from './settings.ts';
-import { mustNotLeadOut, readProjectText } from '../agent/core/project-files.ts';
+import { readProjectText, replaceProjectFile } from '../agent/core/project-files.ts';
 
 export type MemoryScope = 'global' | 'project';
 
@@ -116,7 +115,7 @@ export function splitSections(content: string): MemorySection[] {
   lines.forEach((line, index) => {
     if (/^\s*(```|~~~)/.test(line)) inFence = !inFence;
     if (inFence) return;
-    const match = /^##\s+(.+?)\s*$/.exec(line);
+    const match = /^##\s+(\S(?:.*\S)?)\s*$/.exec(line);
     if (match) {
       close(index);
       current = { heading: match[1]!, start: index };
@@ -194,8 +193,7 @@ export function deleteProjectMemoryEntry(workspaceRootPath: string, projectSlug:
   let next = kept.join('\n').replace(/\n{3,}/g, '\n\n');
   if (!next.trim()) next = '';
   else if (!next.endsWith('\n')) next += '\n';
-  mustNotLeadOut(path);
-  atomicWriteFileSync(path, next.replace(/^\n+/, ''));
+  replaceProjectFile(path, next.replace(/^\n+/, ''));
   return true;
 }
 
@@ -204,8 +202,7 @@ export function writeMemoryFile(path: string, content: string): void {
   let next = content.replace(/\n{3,}/g, '\n\n').replace(/^\n+/, '');
   if (!next.trim()) next = '';
   else if (!next.endsWith('\n')) next += '\n';
-  mustNotLeadOut(path);
-  atomicWriteFileSync(path, next);
+  replaceProjectFile(path, next);
 }
 
 /**
@@ -251,7 +248,7 @@ export function clearProjectMemory(workspaceRootPath: string, projectSlug: strin
   const current = readFileOrEmpty(path);
   if (!current) return 0;
   const count = parseProjectMemory(current).length;
-  atomicWriteFileSync(path, '');
+  replaceProjectFile(path, '');
   return count;
 }
 

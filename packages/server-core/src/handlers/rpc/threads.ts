@@ -843,7 +843,7 @@ export function registerThreadsProjectSettingsHandlers(server: RpcServer): void 
     let folder: { path: string; isGit: boolean; branches?: { default: string; names: string[] } } | null = null
     if (raw) {
       const { expandPath } = await import('@nexgile/shared/utils')
-      const { existsSync } = await import('node:fs')
+      const { existsSync } = await import('@nexgile/shared/utils/guarded-fs')
       const { findGitRoot } = await import('../../services/project-folder-check')
       const path = expandPath(raw)
       const isGit = existsSync(path) && findGitRoot(path) !== null

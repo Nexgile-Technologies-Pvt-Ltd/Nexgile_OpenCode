@@ -34,7 +34,7 @@
 
 import { spawn } from 'child_process';
 import { createHash, randomBytes } from 'crypto';
-import { existsSync, readdirSync, readFileSync, statSync } from 'fs';
+import { existsSync, readdirSync, readFileSync, statSync } from '../utils/guarded-fs.ts';
 import fs from 'fs/promises';
 import { homedir } from 'os';
 import path from 'path';

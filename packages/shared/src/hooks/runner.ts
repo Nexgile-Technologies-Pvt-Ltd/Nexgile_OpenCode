@@ -26,7 +26,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, statSync } from '../utils/guarded-fs.ts';
 import { isAbsolute, resolve } from 'node:path';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { buildHookEnvWith } from './contract.ts';

@@ -15,7 +15,7 @@ import { useTranslation } from 'react-i18next'
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import type { WorkItemGroupField, WorkItemListItem, WorkItemPriority, WorkItemStatus, WorkItemType } from '@nexgile/platform-client'
-import { usePrinting } from '../../printing'
+import { useWhole } from '../../printing'
 import { nameProps } from '../../shell/display'
 import { SecondaryButton } from '../../pages/page-parts'
 import { inLetters, textScale } from '../components/text-scale'
@@ -154,14 +154,14 @@ export function TableView(props: TableViewProps) {
   const tabStop = rows.length > 0 ? cellId(pos, kinds) : null
 
   const rowHeight = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches ? ROW_HEIGHT_TOUCH : ROW_HEIGHT
-  const isPrinting = usePrinting()
+  const isWhole = useWhole()
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => regionRef.current,
     estimateSize: () => rowHeight,
     overscan: 12,
     // the row with the Tab stop is drawn even when it is scrolled away, so Tab always finds the grid
-    rangeExtractor: useCallback((range: Range) => (isPrinting ? eachRow(rows.length) : withRow(defaultRangeExtractor(range), rows.length > 0 ? pos.row : null)), [isPrinting, pos.row, rows.length]),
+    rangeExtractor: useCallback((range: Range) => (isWhole ? eachRow(rows.length) : withRow(defaultRangeExtractor(range), rows.length > 0 ? pos.row : null)), [isWhole, pos.row, rows.length]),
     ...(props.initialRect ? { initialRect: props.initialRect } : {}),
   })
   useEffect(() => {

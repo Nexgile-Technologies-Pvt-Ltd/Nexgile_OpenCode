@@ -1166,12 +1166,13 @@ export async function deleteKnownKey(tx: AdminTx, name: string): Promise<void> {
   await sqlOf(tx)`delete from encryption_keys where name = ${name}`
 }
 
-/** What is encrypted beside the areas: the connection with Studio, and what the sign-in service gave for each session. */
+/** What needs a key beside the areas: the connection with Studio and what people decided about it, the rules of the organisation, and what the sign-in service gave for each session. */
 export async function countKeyUsesBesides(tx: AdminTx): Promise<KeyUseRow[]> {
   return all(await sqlOf(tx)<KeyUseRow>`
     select key_id as "keyId", use, count(*)::int as count from (
       select key_id, 'studio' as use from studio_link
       union all select key_id, 'studio_trust' from studio_trust
+      union all select key_id, 'organization_rules' from organization_rules
       union all select convert_from(substring(refresh_token from 1 for position('\\x00'::bytea in refresh_token) - 1), 'UTF8'), 'session' from sign_ins where refresh_token is not null
     ) encrypted group by 1, 2 order by 1, 2`)
 }
@@ -1259,6 +1260,17 @@ export async function addOrganizationRules(tx: AdminTx, row: RulesRow): Promise<
   await sqlOf(tx)`
     insert into organization_rules (change, kind, number, organization, digest, file, takes, by_id, reason, at, key_id, seal)
     values (${row.change}, ${row.kind}, ${number}, ${organization}, ${digest}, ${file}, ${takes}, ${row.by}, ${row.reason}, ${row.at}, ${row.keyId}, ${row.seal})`
+}
+
+/** The changes that one of these keys has sealed, the oldest first. Each version has its whole file. */
+export async function takeSealedRules(tx: AdminTx, { keys, after, limit }: { keys: readonly string[]; after: number; limit: number }): Promise<RulesRow[]> {
+  return all(await sqlOf(tx)<RawRules>`
+    select ${rulesColumns(tx)} from organization_rules where change > ${after} and key_id in (select jsonb_array_elements_text(${JSON.stringify(keys)}::text::jsonb)) order by change limit ${limit}`).map(toRulesRow)
+}
+
+/** The seal of a change with another key of the settings. Nothing else of it can be another one. */
+export async function putRulesSeal(tx: AdminTx, { change, keyId, seal }: Pick<RulesRow, 'change' | 'keyId' | 'seal'>): Promise<void> {
+  await sqlOf(tx)`update organization_rules set key_id = ${keyId}, seal = ${seal} where change = ${change}`
 }
 
 /** What each change after `after` was, without its file, for the record of an area. */

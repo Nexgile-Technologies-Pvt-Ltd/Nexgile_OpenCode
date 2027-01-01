@@ -9,8 +9,11 @@
 /** A value that is handed over as a value of the database: `at` is its place among the texts of the question. */
 export class Beside {
   constructor(
-    /** `moment`: a time in UTC, as JSON has it. `about`: a number with 64 bits, for a comparison that only has to be close. */
-    readonly kind: 'text' | 'number' | 'about' | 'moment' | 'id' | 'uuid' | 'pattern',
+    /**
+     * `moment`: a time in UTC, as JSON has it. `about`: a number with 64 bits, for a comparison that only has to be close. `begins`: everything that begins as this text does, in big and small letters,
+     * as a list of patterns (`beginningsOf`).
+     */
+    readonly kind: 'text' | 'number' | 'about' | 'moment' | 'id' | 'uuid' | 'pattern' | 'begins',
     readonly text: string,
     readonly at: number | null = null,
   ) {}
@@ -49,7 +52,7 @@ export const numberIn = (path: string): Part => named('n', chosen(isOneOf(path, 
 
 const letters = (value: string): Part => chosen({ $eq: [{ $trim: { input: value } }, ''] }, null, value)
 /** What can be written in one way, besides a text itself. */
-const WRITABLE = [...NUMBERS, 'objectId', 'date', 'bool']
+export const WRITABLE = [...NUMBERS, 'objectId', 'date', 'bool']
 /**
  * Every value that can be written in one way. A text without a letter is nothing. `mayBeBinary`: some of them are a UUID, which stays as it is until it is written into an
  * answer. The sort is asked for first: from MongoDB 8 on, a whole document, a list and a pattern become a text too, and something binary ends the question with an error.
@@ -105,6 +108,26 @@ export const divided = (left: Part, right: Part): Part => named('d', right, (val
 
 /** A text in which no sign means anything but itself, for a comparison in which big and small letters are the same. */
 export const patternOf = (text: string): string => text.replace(/[^\p{L}\p{N}]/gu, (sign) => (sign.charCodeAt(0) < 128 ? (sign >= ' ' ? `\\${sign}` : `\\x{${sign.charCodeAt(0).toString(16)}}`) : sign))
+
+/** With so many of them an index is read at 64 places, which is as good as at one. */
+const MOST_BEGINNINGS = 64
+/** Signs that are the same letter for a pattern in which capitals do not count, beside the two of a keyboard: the sign for Kelvin, and the long s. */
+const ALSO: Readonly<Record<string, string>> = { k: '\u212a', s: '\u017f' }
+/**
+ * The patterns of everything that begins as this text does, whatever letters are big: `^mi`, `^Mi`, `^mI`, `^MI`. The database finds each of them in an index by its beginning, and for one pattern in which
+ * capitals do not count it goes through the whole index. They end where they would be too many, or at a letter that is on no keyboard, so they may let too many through and never too few.
+ */
+export function beginningsOf(text: string): string[] {
+  let all = ['']
+  for (const sign of text) {
+    if (/[^\x20-\x7e]/.test(sign)) break
+    const small = sign.toLowerCase()
+    const forms = small === sign.toUpperCase() ? [sign] : [small, small.toUpperCase(), ...(ALSO[small] ?? '')]
+    if (all.length * forms.length > MOST_BEGINNINGS) break
+    all = all.flatMap((begin) => forms.map((form) => begin + form))
+  }
+  return all.map((begin) => `^${patternOf(begin)}`)
+}
 
 /** A path of the map in its parts: `lines[].sku` lies in the list `lines`, of which each item has a `sku`. */
 export const withoutLists = (path: string): string => path.replaceAll('[]', '')

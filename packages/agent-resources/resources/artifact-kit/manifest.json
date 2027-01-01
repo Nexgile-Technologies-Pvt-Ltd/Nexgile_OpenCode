@@ -607,12 +607,12 @@
 		{
 			"file": "mermaid.js",
 			"name": "Mermaid",
-			"version": "11.10.0",
+			"version": "11.17.2",
 			"license": "MIT",
 			"licenseFile": "licenses/mermaid.txt",
-			"source": "npm:mermaid@11.10.0/dist/mermaid.min.js",
+			"source": "npm:mermaid@11.17.2/dist/mermaid.min.js",
 			"copiedFrom": "mermaid/dist/mermaid.min.js",
-			"sha256": "0755e39315802b1f9644afbc95ef1eccd4015a47399deae280bf1c1fd33835c2"
+			"sha256": "581ed7d74bd9048d0e3a91363927d72ef22942d7722546b27f7cc29e35390eb8"
 		},
 		{
 			"file": "ui.css",

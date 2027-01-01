@@ -5,8 +5,12 @@
  * apps/platform-api, apps/cloud-runner, apps/web, apps/relay, apps/own-machine, apps/agent-runtime and apps/agent-console, found by the dependency walk of
  * scripts/licenses/collect.ts (`productionDependencies`).
  *
+ * Two kinds of what others get are in none of these lists, and both are looked at as well: the Go programs (`GO_MODULES`, each with its go.mod)
+ * and the libraries that travel as files inside the pages which the agent makes (the artifact kit, whose manifest names package and version;
+ * bun.lock has them as development dependencies).
+ *
  *   bun audit --json --audit-level=high > bun-audit.json
- *   osv-scanner scan source --lockfile bun.lock --format json --output osv.json
+ *   osv-scanner scan source --lockfile bun.lock --lockfile <each go.mod> --format json --output osv.json
  *   bun scripts/security/audit-deployables.ts --bun-audit bun-audit.json --osv osv.json \
  *     [--baseline base-findings.json] [--findings findings.json] [--entries apps/platform-api,apps/cloud-runner,...]
  *     [--root <checkout>]   # another checkout with its own node_modules, such as the pull request's base
@@ -26,6 +30,10 @@ import { productionDependencies, type ProductionPackage } from '../licenses/coll
 import { appendSummary, escapeCell, type Finding, readFindings, readReport, ReportError, writeFindings } from './findings'
 
 export const DEFAULT_ENTRIES = ['apps/platform-api', 'apps/cloud-runner', 'apps/web', 'apps/relay', 'apps/own-machine', 'apps/terminal', 'apps/agent-runtime', 'apps/agent-console']
+/** The programs in Go that we build for others: the provider for Terraform and OpenTofu, and the engine for containers in a workspace. */
+export const GO_MODULES = ['apps/cloud-runner/engine', 'integrations/terraform-provider-nexgile', 'sdks/grpc/go']
+/** The libraries and fonts that a page of the agent can use without a network. */
+export const ARTIFACT_KIT = 'packages/agent-resources/resources/artifact-kit/manifest.json'
 export const EXCEPTIONS_FILE = 'security/dependency-exceptions.json'
 export const MAX_EXCEPTION_DAYS = 90
 
@@ -46,6 +54,8 @@ export interface Advisory {
   /** The first fixed version, when the report says. */
   fixedIn?: string
   source: 'bun audit' | 'osv-scanner'
+  /** The folder of the Go program that it was reported for. */
+  goModule?: string
 }
 
 export interface DependencyFinding {
@@ -56,6 +66,8 @@ export interface DependencyFinding {
   fixedIn?: string
   sources: Array<Advisory['source']>
   chain: string[]
+  /** What names the package: bun.lock, or the go.mod of a Go program. */
+  file: string
 }
 
 export interface DependencyException {
@@ -145,7 +157,9 @@ export function parseOsv(report: unknown): Advisory[] {
   for (const result of report.results.filter(isObject)) {
     for (const pkg of (Array.isArray(result.packages) ? result.packages : []).filter(isObject)) {
       const info = isObject(pkg.package) ? pkg.package : {}
-      if (info.ecosystem !== undefined && info.ecosystem !== 'npm') continue
+      const path = isObject(result.source) ? String(result.source.path ?? '').replaceAll('\\', '/') : ''
+      const goModule = info.ecosystem === 'Go' ? GO_MODULES.find(folder => `/${path}`.endsWith(`/${folder}/go.mod`)) : undefined
+      if (info.ecosystem !== undefined && info.ecosystem !== 'npm' && !goModule) continue
       const name = String(info.name ?? '')
       const version = String(info.version ?? '')
       const groups = (Array.isArray(pkg.groups) ? pkg.groups : []).filter(isObject)
@@ -174,6 +188,7 @@ export function parseOsv(report: unknown): Advisory[] {
           hasFix: later.length > 0,
           fixedIn: later[0],
           source: 'osv-scanner',
+          ...(goModule && { goModule }),
         })
       }
     }
@@ -181,14 +196,32 @@ export function parseOsv(report: unknown): Advisory[] {
   return advisories
 }
 
-/** The blocking advisories (high or critical, with a fix) that affect an installed production package. */
+/** The packages of the artifact kit, which are copied from npm into every installation. */
+export function artifactKitPackages(root: string): ProductionPackage[] {
+  const path = join(root, ARTIFACT_KIT)
+  if (!existsSync(path)) return []
+  const { files } = JSON.parse(readFileSync(path, 'utf-8')) as { files: { source?: string }[] }
+  const named = files.flatMap(({ source }) => [...(source ?? '').matchAll(/npm:((?:@[\w.-]+\/)?[\w.-]+)@(\d[\w.+-]*)/g)].map(([, name, version]) => `${name}@${version}`))
+  return [...new Set(named)].sort().map(one => {
+    const at = one.lastIndexOf('@')
+    return { name: one.slice(0, at), version: one.slice(at + 1), dir: path, chain: ['the artifact kit', one.slice(0, at)] }
+  })
+}
+
+/**
+ * The blocking advisories (high or critical, with a fix) that affect an installed production package. Go's own database gives most of its entries no
+ * severity, so for a Go program one without counts too, until somebody has looked at it.
+ */
 export function findDependencyFindings(advisories: Advisory[], packages: ProductionPackage[]): DependencyFinding[] {
   const byName = new Map<string, ProductionPackage[]>()
   for (const pkg of packages) byName.set(pkg.name, [...(byName.get(pkg.name) ?? []), pkg])
   const found = new Map<string, DependencyFinding>()
   for (const advisory of advisories) {
-    if (!BLOCKING.includes(advisory.severity) || !advisory.hasFix) continue
-    for (const pkg of byName.get(advisory.package) ?? []) {
+    const { goModule } = advisory
+    if (!advisory.hasFix || !(BLOCKING.includes(advisory.severity) || (goModule && advisory.severity === 'unknown'))) continue
+    const named: ProductionPackage[] = goModule ? [{ name: advisory.package, version: advisory.version ?? '', dir: goModule, chain: [goModule, advisory.package] }] : byName.get(advisory.package) ?? []
+    const file = goModule ? `${goModule}/go.mod` : 'bun.lock'
+    for (const pkg of named) {
       const affected = advisory.version !== undefined
         ? advisory.version === pkg.version
         : (() => {
@@ -199,7 +232,7 @@ export function findDependencyFindings(advisories: Advisory[], packages: Product
             }
           })()
       if (!affected) continue
-      const key = `${advisory.id}|${pkg.name}|${pkg.version}`
+      const key = `${file}|${advisory.id}|${pkg.name}|${pkg.version}`
       const existing = found.get(key)
       if (existing) {
         if (!existing.sources.includes(advisory.source)) existing.sources.push(advisory.source)
@@ -207,7 +240,7 @@ export function findDependencyFindings(advisories: Advisory[], packages: Product
         existing.fixedIn ??= advisory.fixedIn
         if (pkg.chain.length < existing.chain.length) existing.chain = pkg.chain
       } else {
-        found.set(key, { id: advisory.id, package: pkg.name, version: pkg.version, severity: advisory.severity, fixedIn: advisory.fixedIn, sources: [advisory.source], chain: pkg.chain })
+        found.set(key, { id: advisory.id, package: pkg.name, version: pkg.version, severity: advisory.severity, fixedIn: advisory.fixedIn, sources: [advisory.source], chain: pkg.chain, file })
       }
     }
   }
@@ -247,7 +280,7 @@ export function applyExceptions(findings: DependencyFinding[], exceptions: Depen
 }
 
 export function toFindings(findings: DependencyFinding[]): Finding[] {
-  return findings.map(f => ({ job: 'dependencies', rule: f.id, file: `bun.lock (${f.package}@${f.version})` }))
+  return findings.map(f => ({ job: 'dependencies', rule: f.id, file: `${f.file} (${f.package}@${f.version})` }))
 }
 
 /** The advisory and the package, without the version: a change that only moves to another affected version adds nothing. */
@@ -302,7 +335,7 @@ export function run(options: RunOptions): number {
 
     const present = options.entries.filter(entry => existsSync(join(options.root, entry, 'package.json')))
     const skippedEntries = options.entries.filter(entry => !present.includes(entry))
-    const packages = productionDependencies(options.root, present.map(entry => join(options.root, entry)))
+    const packages = [...productionDependencies(options.root, present.map(entry => join(options.root, entry))), ...artifactKitPackages(options.root)]
     const { open, excepted, expired } = applyExceptions(findDependencyFindings(advisories, packages), exceptions as DependencyException[], options.now)
 
     const known = options.baseline ? new Set(readFindings(options.baseline).map(baselineKey)) : new Set<string>()
