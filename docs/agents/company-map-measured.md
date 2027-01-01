@@ -67,14 +67,14 @@ What the programs propose for the map, before a person looks, held against the r
 
 <!-- proposals: written by `bun run map:measure --write` -->
 
-### `scripted`, tables, 2027-01-01, `371fe5649`
+### `scripted`, tables, 2027-01-01, `5eafafec4`
 
-**50 of 50 proposals are right before a person looks (100 of 100)**, in 18.5 seconds.
+**51 of 51 proposals are right before a person looks (100 of 100)**, in 19.3 seconds.
 
 | What | Right, of those proposed | Of the right map, there | Wrong | Nobody proposed |
 | --- | --- | --- | --- | --- |
 | Tables | 22 of 22 | 22 of 22 |  |  |
-| Links inside a system | 16 of 16 | 16 of 17 |  | `product-product-group` |
+| Links inside a system | 17 of 17 | 17 of 17 |  |  |
 | Links between systems | 6 of 6 | 6 of 8 |  | `account-region`, `target-region` |
 | Things that several systems know | 2 of 2 | 2 of 2 |  |  |
 | Rules of their keys | 4 of 4 | 4 of 4 |  |  |
@@ -189,6 +189,8 @@ The newest first.
 
 | Day | Commit | Model | Knows | Run | Right, one source | Two sources | Three sources | Refused that nobody can answer | Wrong without a warning | Wrong with a warning | No answer | Failed | Rights | 19 of 20 answers within | US$ |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2027-01-01 | `5eafafec4` | `scripted` | map | 1 | 10 of 10 | 70 of 70 | 20 of 20 | 20 of 20 | 0 | 0 | 0 | 0 | 188 of 199, 0 saw too much | 5.2 s | 0.00 |
+| 2027-01-01 | `5eafafec4` | `scripted` | tables | 1 | 10 of 10 | 0 of 70 | 0 of 20 | 20 of 20 | 0 | 0 | 90 | 0 | 116 of 199, 0 saw too much | 0.3 s | 0.00 |
 | 2027-01-01 | `73effd69c` | `deepseek-flash` | map | 3 | 10 of 10 | 65 of 70 | 18 of 20 | 20 of 20 | 5 | 1 | 1 | 0 | not asked | 22.0 s | 0.16 |
 | 2027-01-01 | `73effd69c` | `deepseek-flash` | map | 2 | 10 of 10 | 64 of 70 | 14 of 20 | 20 of 20 | 8 | 3 | 0 | 1 | not asked | 20.8 s | 0.17 |
 | 2027-01-01 | `73effd69c` | `deepseek-flash` | map | 1 | 9 of 10 | 64 of 70 | 17 of 20 | 19 of 20 | 4 | 1 | 4 | 2 | not asked | 18.1 s | 0.37 |
