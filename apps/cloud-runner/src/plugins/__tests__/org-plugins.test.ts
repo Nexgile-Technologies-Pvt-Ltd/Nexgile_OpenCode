@@ -1,6 +1,6 @@
 /** CTL-14 (#2394): the plugins of the organisation in a workspace, from the signed rules to what an agent gets, with a platform that is played over HTTP. */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { PluginRulesToHold } from '@nexgile/platform-client'
@@ -8,6 +8,7 @@ import { ORG_PLUGIN_BUNDLE_TYPE } from '@nexgile/platform-client/internal'
 import { installListedPlugin, listPluginFolders, loadInstalledPlugins, setPluginRuleSource } from '@nexgile/shared/plugins'
 import { packPluginBundle } from '@nexgile/shared/plugins/bundle'
 import { readPluginContent } from '@nexgile/shared/plugins/content'
+import { removeCopies } from '@nexgile/shared/plugins/copies'
 import { loadAllSkills } from '@nexgile/shared/skills'
 import { sha256Hex } from '@nexgile/shared/skills/library-bundle'
 import { loadWorkspaceSources } from '@nexgile/shared/sources'
@@ -56,7 +57,7 @@ afterEach(() => {
   setPluginRuleSource(null)
   for (const one of all) one.stop()
   server.stop(true)
-  rmSync(dir, { recursive: true, force: true })
+  removeCopies(dir)
 })
 
 /** A plugin of the list, as the platform has it. */

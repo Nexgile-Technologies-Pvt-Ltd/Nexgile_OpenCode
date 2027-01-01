@@ -5,7 +5,7 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { PluginRulesToHold } from '@nexgile/platform-client'
@@ -14,6 +14,7 @@ import type { CloudProfile } from '@nexgile/shared/cloud/types'
 import { installListedPlugin, listPluginFolders, setPluginRuleSource } from '@nexgile/shared/plugins'
 import { packPluginBundle } from '@nexgile/shared/plugins/bundle'
 import { computePluginContentHash } from '@nexgile/shared/plugins/content'
+import { removeCopies } from '@nexgile/shared/plugins/copies'
 import { sha256Hex } from '@nexgile/shared/skills/library-bundle'
 import { DesktopOrgPlugins } from '../desktop-org-plugins'
 
@@ -88,7 +89,7 @@ beforeEach(() => {
 afterEach(() => {
   setPluginRuleSource(null)
   for (const one of open) one.stop()
-  rmSync(home, { recursive: true, force: true })
+  removeCopies(home)
 })
 
 /** The app, started anew with what lies on the disk. */
@@ -288,11 +289,11 @@ describe('what was heard stays', () => {
     const gb = 2 ** 30
     for (const [free, all, isHere] of [[0.9 * gb, 500 * gb, false], [1.1 * gb, 500 * gb, true], [0.4 * gb, 10 * gb, false], [0.6 * gb, 10 * gb, true]] as const) {
       disk = { free, all }
-      rmSync(join(home, 'config'), { recursive: true, force: true })
+      removeCopies(join(home, 'config'))
       expect([free / gb, inSpace(await work()).depot]).toEqual([free / gb, isHere ? 'on' : 'missing'])
     }
     disk = { free: 0, all: 10 * gb }
-    rmSync(join(home, 'config'), { recursive: true, force: true })
+    removeCopies(join(home, 'config'))
     const root = await work()
     expect(inSpace(root)).toEqual({ depot: 'missing', 'from-anywhere': 'not_listed' })
     expect(warned.at(-1)).toContain('too little room')
@@ -304,6 +305,7 @@ describe('what was heard stays', () => {
     const root = await work()
     const sha = orgs[ACME]!.rules!.plugins[0]!.sha256
     const file = join(home, 'config', 'org-plugins', ACME, sha, 'depot', 'commands', 'go.md')
+    chmodSync(join(file, '..'), 0o755)
     rmSync(file)
     writeFileSync(file, 'Something else.')
     expect(inSpace(root).depot).toBe('changed')

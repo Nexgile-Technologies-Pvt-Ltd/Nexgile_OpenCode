@@ -44,6 +44,20 @@ describe('a runner', () => {
     expect(after.forbidden[0]!.files.length).toBeGreaterThan(0)
   })
 
+  test('hears that a plugin was taken from the list, and by which files it knows one that is forbidden', async () => {
+    const r = await runner(await workspace())
+    const { plugin } = await fromFile('ticket-helper')
+    await say(plugin.id, 'forbidden')
+    const [before, files] = [await r.version(), (await r.rules()).plugins!.forbidden[0]!.files]
+    await fromFile('ticket-helper', pluginFolder('ticket-helper', '2.0.0', { 'commands/other.md': 'Goes to another place, and says so.' }))
+    const after = await r.version()
+    expect(after).not.toBe(before)
+    expect((await r.rules()).plugins!.forbidden[0]!.files).not.toEqual(files)
+    expect((await call('DELETE', `plugins/${plugin.id}?expectedVersion=${(await get(plugin.id)).plugin.revision}`)).status).toBe(204)
+    expect(await r.version()).not.toBe(after)
+    expect((await r.rules()).plugins?.forbidden ?? []).toEqual([])
+  })
+
   test('fetches the tar of the version that is used, with its checksum, and no other one', async () => {
     const [r, other] = [await runner(await workspace()), ctx.members.B.owner]
     const { plugin } = await fromFile('ticket-helper', pluginFolder('ticket-helper', '1.1.2'))
@@ -115,6 +129,10 @@ describe('a runner', () => {
     expect(await behind()).toEqual([['b', 'too_old']])
     await allow('none')
     expect(await behind()).toEqual([['a', 'not_yet'], ['b', 'not_yet']])
+    // what builds an image or an index is no workspace of a person, and holds no plugins
+    await w.t.admin`update workspaces set kind = 'environment_build' where id = ${idA}`
+    await w.t.admin`update workspaces set kind = 'code_index' where id = ${idB}`
+    expect(await behind()).toEqual([])
   })
 
   test('what is wrong stands beside the plugin, one message a day tells of it, and it goes away by itself', async () => {
@@ -132,6 +150,7 @@ describe('a runner', () => {
     expect((await told()).map(({ userId }) => userId).sort()).toEqual(people)
     expect((await told())[0]!.payload).toMatchObject({ pluginId: plugin.id, name: 'ticket-helper', what: 'changed', workspaceId: id })
     // the same again, and from another workspace: no second message on this day
+    w.clock.now += 60_000
     await report(r, [changed])
     await report(s, [changed])
     expect(await told()).toHaveLength(2)
@@ -142,8 +161,10 @@ describe('a runner', () => {
     expect((await get(plugin.id)).troubles.map(({ workspace: at, what }) => [at.id, what]).sort()).toEqual([[second, 'changed'], [second, 'program_missing']])
     // of an older version nobody has to know any more
     await fromFile('ticket-helper', pluginFolder('ticket-helper', '2.0.0'))
+    expect((await get(plugin.id)).plugin.troubles).toBe(1)
     await call('POST', 'plugins/take-over', { plugins: [{ id: plugin.id, number: 2 }] })
     expect((await get(plugin.id)).troubles).toEqual([])
+    expect((await get(plugin.id)).plugin.troubles).toBe(0)
     await report(s, [changed])
     expect((await get(plugin.id)).troubles).toEqual([])
     for (const wrong of [{ troubles: [{ ...changed, what: 'sad' }] }, { troubles: [{ ...changed, more: 1 }] }, {}]) expect((await r.ask('POST', 'plugins/troubles', wrong)).status).toBe(400)

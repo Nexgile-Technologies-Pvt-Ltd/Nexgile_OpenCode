@@ -3,6 +3,8 @@ import { describe, expect, test } from 'bun:test'
 import { ORG_PLUGIN_LIMITS } from '@nexgile/platform-client'
 import { BASE } from '../../../../test/helpers/two-orgs.ts'
 import { connectedAt } from '../../../studio/skills/connected-place.ts'
+import { orgPluginsEnv } from '../handlers.ts'
+import { lookAtDue } from '../jobs.ts'
 import {
   A, addMarket, allow, app, B, below, bundles, call, ctx, events, fromFile, fromRepository, get, hooks, hosts, later, list, looks, market, marketNow, openPluginsWorld, pluginFolder, rules, say, sayMarket, sendFile, tarOf, told, turnPlugins, w, zipOf,
 } from './plugins-world.ts'
@@ -133,6 +135,15 @@ describe('what is said about one', () => {
     expect((await get(plugin.id)).plugin).toMatchObject({ standing: null, used: null })
   })
 
+  test('a file with the name of a plugin from a repository is refused, and so is the same repository with another folder', async () => {
+    hosts.add('github.com', 'acme/two-of-them', { ...below('one', pluginFolder('house-style')), ...below('two', pluginFolder('house-style', '9.0.0')) })
+    const { plugin } = await fromRepository('https://github.com/acme/two-of-them', { path: 'one' })
+    for (const answer of [await sendFile(tarOf('house-style', pluginFolder('house-style', '9.0.0')), 'house-style.tar'), await call('POST', 'plugins/from-repository', { address: 'https://github.com/acme/two-of-them', path: 'two' })]) {
+      expect([answer.status, reasonOf(answer).details]).toEqual([409, { reason: 'name_taken', pluginId: plugin.id } as never])
+    }
+    expect(await get(plugin.id)).toMatchObject({ plugin: { from: { kind: 'repository', path: 'one' } }, versions: { length: 1 } })
+  })
+
   test('a repository that is connected is known by its page, also where the Git server of a company speaks only http', async () => {
     const [account] = await w.t.admin<{ id: string }[]>`
       insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection) values (gen_random_uuid(), ${A()}, 'gitlab', '4711', 'acme', 'organization', 'all') returning id`
@@ -144,6 +155,13 @@ describe('what is said about one', () => {
     expect((await at('https://git.acme.test/acme/both'))?.fullName).toBe('acme/safe')
     expect(await at('https://git.acme.test/acme/other')).toBeNull()
     expect(await at('https://git.acme.test/acme/tools', B())).toBeNull()
+  })
+
+  test('the same said again is no change: nothing in the audit log, and a second tab is not behind', async () => {
+    const { plugin } = await fromFile('house-style')
+    const said = await say(plugin.id, 'recommended')
+    expect(await say(plugin.id, 'recommended', 1)).toEqual(said)
+    expect((await events()).map(({ action }) => action)).toEqual(['org_plugin.added', 'org_plugin.changed'])
   })
 
   test('two people at once: one says it, the other learns that there is something newer', async () => {
@@ -184,6 +202,27 @@ describe('a plugin from a repository', () => {
     const messages = await told()
     expect(messages.map(({ userId }) => userId).sort()).toEqual([ctx.members.A.owner.userId, ctx.members.A.admin.userId].sort())
     expect(messages[0]).toMatchObject({ type: 'plugins.version.waits', payload: { pluginId: plugin.id, name: 'ticket-helper', version: '1.2.0', more: 0, marketplace: null } })
+  })
+
+  test('with the switch off nothing is looked at, and what another one looks at right now is left to it', async () => {
+    const repo = hosts.add('github.com', 'acme/late', pluginFolder('late'))
+    hosts.add('github.com', 'acme/held', pluginFolder('held'))
+    const { plugin } = await fromRepository('https://github.com/acme/late')
+    const held = await fromRepository('https://github.com/acme/held')
+    hosts.add('github.com', 'acme/held-shop', { ...market('held-shop', [{ name: 'one', source: './one' }]), ...below('one', pluginFolder('one')) })
+    const shop = await addMarket('acme/held-shop')
+    await looks()
+    repo.git.write('main', pluginFolder('late', '2.0.0'), { message: 'News' })
+    const look = (isOn: boolean) => lookAtDue({ env: { ...orgPluginsEnv(app.deps), now: () => w.clock.now }, isOn: () => isOn, signal: AbortSignal.timeout(60_000), log: { warn: (_words, about) => { throw new Error(JSON.stringify(about)) } } })
+    w.clock.now += 25 * 3_600_000
+    expect(await look(false)).toMatchObject({ looked: 0 })
+    expect((await get(plugin.id)).versions).toHaveLength(1)
+    await w.t.admin.begin(async (tx) => {
+      await tx`select 1 from org_plugins where id = ${held.plugin.id} for no key update`
+      await tx`select 1 from org_plugin_marketplaces where id = ${shop.id} for no key update`
+      expect(await look(true)).toMatchObject({ looked: 1 })
+    })
+    expect((await get(plugin.id)).versions).toHaveLength(2)
   })
 
   test('of a tag or a commit that somebody names: what the branch does afterwards is nothing new, and a tag that was moved is', async () => {
@@ -309,6 +348,19 @@ describe('a marketplace', () => {
     ])
     expect((await list('?q=ticket')).plugins).toMatchObject([{ name: 'ticket-helper', standing: 'allowed', used: { number: 1 }, from: { kind: 'marketplace', id: added.id, name: 'acme-plugins' } }])
     expect(await names(`?marketplaceId=${added.id}`)).toEqual(['elsewhere', 'house-style', 'ticket-helper'])
+  })
+
+  test('where nothing changed since somebody added it, nothing is read again', async () => {
+    hosts.add('github.com', 'acme/quiet', pluginFolder('quiet'))
+    const { plugin } = await fromRepository('https://github.com/acme/quiet')
+    shop()
+    const { id } = await addMarket('acme/plugins')
+    await looks()
+    // whoever reads them again takes them for other ones now
+    await w.t.admin`update org_plugin_versions set content_hash = ${'0'.repeat(64)} where org_id = ${A()}`
+    expect(await later(25)).toBe(2)
+    expect((await get(plugin.id)).versions).toHaveLength(1)
+    expect((await list(`?marketplaceId=${id}`)).plugins.map(({ news }) => news?.number)).toEqual([1, 1, 1])
   })
 
   test('what comes later waits, one message for all of it; what goes stays in use and says so', async () => {
@@ -548,6 +600,11 @@ describe('who may', () => {
     await w.t.admin`insert into org_plugins (org_id, id, name, standing, came) select ${A()}, gen_random_uuid(), 'p-' || n, 'forbidden', 'nowhere' from generate_series(1, ${ORG_PLUGIN_LIMITS.plugins}) n`
     for (const answer of [await sendFile(tarOf('x', pluginFolder('x')), 'x.tar'), await call('POST', 'plugins/forbidden', { name: 'one-more' })]) expect([answer.status, reasonOf(answer)]).toMatchObject([422, { code: 'limit_reached', details: { limit: 'org_plugins' } }])
     expect(await list('?offset=990')).toMatchObject({ total: 1_000, plugins: { length: 10 } })
+    // two people at once, with one place left
+    await w.t.admin`delete from org_plugins where org_id = ${A()} and name = 'p-1'`
+    const [one, two] = await Promise.all(['one-more', 'two-more'].map((name) => call('POST', 'plugins/forbidden', { name })))
+    expect([one!.status, two!.status].sort()).toEqual([201, 422])
+    expect(await list()).toMatchObject({ total: 1_000 })
     await w.t.admin`insert into org_plugin_marketplaces (org_id, id, address, place, name) select ${A()}, gen_random_uuid(), 'https://github.com/acme/m' || n, 'm' || n, 'm' || n from generate_series(1, ${ORG_PLUGIN_LIMITS.marketplaces}) n`
     expect(reasonOf(await call('POST', 'plugin-marketplaces', { address: 'acme/one-more', forbid: true }))).toMatchObject({ code: 'limit_reached', details: { limit: 'org_plugin_marketplaces' } })
   })
