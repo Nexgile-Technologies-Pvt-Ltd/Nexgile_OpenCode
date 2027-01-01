@@ -1534,8 +1534,8 @@ Each list follows the policy above. `bun run licenses:check` (Cloud CI's `licens
 installed dependency trees of the six cloud entries and the kit for Python in a few seconds, without a build, so a refused
 licence fails before any image or bundle holds it. The images also carry the OCI labels `licenses`
 (`Apache-2.0`), `vendor` (`Nexgile Technologies Pvt Ltd`), `source` and `title`
-(`infra/tests/image-notices.test.ts`). Terms that go beyond a licence (the Agent SDK's, the
-Copilot CLI's) are in `docs/legal/third-party-terms.md`.
+(`infra/tests/image-notices.test.ts`). Terms that go beyond a licence (the Agent SDK's) are
+in `docs/legal/third-party-terms.md`.
 
 ```bash
 bun run licenses:check
