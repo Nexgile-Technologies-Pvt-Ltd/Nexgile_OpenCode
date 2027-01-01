@@ -36,6 +36,8 @@ TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:<port>/postgres bun run test:e2e 
 | The browser translates the page, for somebody who reads neither English nor German | The page goes on working, and what changes on it is translated again (`@nexgile/ui/translated-page`). What the person writes is not translated |
 | Somebody pastes a text that is longer than its field | What fits stands in the field, and a notice says how many characters were left out |
 | Somebody pastes two lines or cells into a field of one line | They stay two words, with a blank between them |
+| Somebody turns the wheel of the mouse while the pointer stands on the number that they have just written | The page moves, and the number stays |
+| A file is dragged onto the page and falls beside the field that takes it | Nothing happens, and what was written stays. In a conversation and in a knowledge base it may fall anywhere on the page |
 
 The address says which area and which page are open, `<address>/areas/<area>/<page>`, so each tab can have another area. Only the language and the last area are kept in the browser. A language that somebody has chosen also stands in the cookie `nexgile_console_language`, so that the few pages of the Runtime itself, such as the one on which an account is connected, speak it too. The page shows what a person's roles allow; what they may do, the Runtime decides with each request.
 

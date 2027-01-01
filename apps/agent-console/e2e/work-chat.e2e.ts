@@ -1,4 +1,5 @@
 /** The page for employees (#1986): an agent to choose, a conversation with its sources and files, and the own conversations, with the real Runtime. */
+import { writeFileSync } from 'node:fs'
 import type { Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test } from './support/bench.ts'
@@ -226,6 +227,29 @@ test('files dropped and pasted go along, a table of a spreadsheet stays a text, 
   await field(page).press('Enter')
   await expect(main(page)).toContainText('This message is too long. 100,000 characters fit.')
   expect((await field(page).inputValue()).length).toBe(100_001)
+})
+
+test('a file that is dragged from another program: it goes along wherever it falls on the chat, and beside a form it does nothing', async ({ bench, context, browserName }, info) => {
+  test.skip(browserName !== 'chromium', 'only Chromium lets a test drag a file as another program does')
+  const { page } = await atWork(bench, context, { area: 'desk-two' })
+  const file = info.outputPath('outside.png')
+  writeFileSync(file, PHOTO)
+  const system = await context.newCDPSession(page)
+  const letGo = async (where: Locator) => {
+    const place = (await where.boundingBox())!
+    for (const type of ['dragEnter', 'dragOver', 'drop'] as const) await system.send('Input.dispatchDragEvent', { type, x: place.x + 10, y: place.y + 8, data: { items: [], files: [file], dragOperationsMask: 1 } })
+  }
+  await expect(field(page)).toBeFocused()
+  await letGo(page.getByRole('heading', { level: 1 }))
+  await expect(main(page)).toContainText('outside.png')
+  await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled()
+  // where nothing takes a file, the browser would open it: in a new tab, or in the place of the page with what was written there
+  await page.goto(`${bench.address}/work/desk-two/about-me`)
+  const heading = page.getByRole('heading', { level: 1 })
+  await expect(heading).toBeVisible()
+  await letGo(heading)
+  await expect(heading).toBeVisible()
+  expect(context.pages()).toHaveLength(1)
 })
 
 test('the own conversations: found by what was said in them, with another name, saved, and deleted, and they are nobody else\'s', async ({ bench, context, browser }) => {

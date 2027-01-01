@@ -34,14 +34,15 @@ import { startSpecsCode } from './shell/routes'
 import { installFrameFocus } from '@nexgile/ui/frame-focus'
 import { installTranslatedPage } from '@nexgile/ui/translated-page'
 import { installViewportRoot } from './viewport'
+import { installNumberWheel } from '@nexgile/ui/number-wheel'
 import { installOneLinePaste } from '@nexgile/ui/one-line-paste'
+import { installStrayFiles } from '@nexgile/ui/stray-files'
 import { installFinger } from './finger'
 import { holdInstallPrompt } from './push/install'
 import { installPressAfterDrag } from './press-after-drag'
 import { installPressFocus } from './press-focus'
 import { installRoomWhileTyping } from './room-while-typing'
 import { installSteadyPlaces } from './steady-place'
-import { installStrayFiles } from './stray-files'
 import { installWholeNames } from './printing'
 import { installSeldomStyles } from './seldom-styles'
 import { serverNow } from './server-clock'
@@ -82,6 +83,7 @@ const cleanupCutPaste = installCutPasteNotice(
 )
 const cleanupOneLinePaste = installOneLinePaste()
 const cleanupStrayFiles = installStrayFiles()
+const cleanupNumberWheel = installNumberWheel()
 const cleanupPressAfterDrag = installPressAfterDrag()
 const cleanupPressFocus = installPressFocus()
 const cleanupFinger = installFinger()
@@ -100,6 +102,7 @@ if (import.meta.hot) import.meta.hot.dispose(cleanupSilence)
 if (import.meta.hot) import.meta.hot.dispose(cleanupCutPaste)
 if (import.meta.hot) import.meta.hot.dispose(cleanupOneLinePaste)
 if (import.meta.hot) import.meta.hot.dispose(cleanupStrayFiles)
+if (import.meta.hot) import.meta.hot.dispose(cleanupNumberWheel)
 if (import.meta.hot) import.meta.hot.dispose(cleanupFinger)
 if (import.meta.hot) import.meta.hot.dispose(cleanupPressAfterDrag)
 if (import.meta.hot) import.meta.hot.dispose(cleanupPressFocus)

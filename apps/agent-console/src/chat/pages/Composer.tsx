@@ -273,8 +273,14 @@ function useDropped(isOn: boolean, take: (files: File[], hasFolder: boolean) => 
   useEffect(() => {
     if (!isOn) return
     const hasFiles = (event: DragEvent): boolean => event.dataTransfer?.types.includes('Files') ?? false
-    const over = (event: DragEvent): void => {
+    const enter = (event: DragEvent): void => {
       if (hasFiles(event)) setOver(true)
+    }
+    // the browser gives a file only to a page that says all the time that it takes it. `ui/writing.ts` says elsewhere that nothing does
+    const over = (event: DragEvent): void => {
+      if (!hasFiles(event)) return
+      event.preventDefault()
+      event.dataTransfer!.dropEffect = 'copy'
     }
     // it has gone out of the window, and not only to another part of the page
     const away = (event: DragEvent): void => {
@@ -288,11 +294,13 @@ function useDropped(isOn: boolean, take: (files: File[], hasFolder: boolean) => 
       const isFolder = items.map((item) => item.webkitGetAsEntry?.()?.isDirectory ?? false)
       now.current([...event.dataTransfer!.files].filter((_, index) => !isFolder[index]), isFolder.includes(true))
     }
-    window.addEventListener('dragenter', over)
+    window.addEventListener('dragenter', enter)
+    window.addEventListener('dragover', over)
     window.addEventListener('dragleave', away)
     window.addEventListener('drop', drop)
     return () => {
-      window.removeEventListener('dragenter', over)
+      window.removeEventListener('dragenter', enter)
+      window.removeEventListener('dragover', over)
       window.removeEventListener('dragleave', away)
       window.removeEventListener('drop', drop)
     }

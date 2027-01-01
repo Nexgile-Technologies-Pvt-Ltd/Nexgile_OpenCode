@@ -180,7 +180,7 @@ function Allow({ area, rules, known, domain: before, of }: Omit<RulesPart, 'mayC
           <p id={`${id}-hint`} className="mb-1 text-label text-secondary">
             {t('outside.domain.hint')}
           </p>
-          <input id={`${id}-domain`} name="domain" type="text" inputMode="url" autoCapitalize="none" autoComplete="off" spellCheck={false} aria-describedby={`${id}-hint`} value={domain} onChange={(event) => setDomain(event.target.value)} className={FIELD} />
+          <input id={`${id}-domain`} name="domain" type="text" maxLength={253} inputMode="url" autoCapitalize="none" autoComplete="off" spellCheck={false} aria-describedby={`${id}-hint`} value={domain} onChange={(event) => setDomain(event.target.value)} className={FIELD} />
         </div>
       )}
       <fieldset className="text-label">
