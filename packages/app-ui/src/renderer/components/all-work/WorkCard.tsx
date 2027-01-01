@@ -34,6 +34,7 @@ export function WorkCard({ item, host, now, isManyOrganisations, drafts, onBack 
   const age = ageWords(item.changedAt, now, i18n.language)
   const cost = costWords(item.costUsd, i18n.language)
   const isAnswerable = item.isWaiting && ask !== null
+  const isOver = item.state === 'finished' || item.state === 'failed' || item.state === 'stopped'
   const lost = [...drafts].find(([key, words]) => key.startsWith(`${item.key}\n`) && key !== `${item.key}\n${ask?.id}` && words.trim() !== '')
   const facts: Array<[string, ReactNode]> = [
     [t('allWork.fact.repository'), repository],
@@ -70,7 +71,7 @@ export function WorkCard({ item, host, now, isManyOrganisations, drafts, onBack 
       )}
       <div role="status" className="empty:hidden" data-testid="all-work-answered">
         {answered && answered.askId !== (isAnswerable ? ask.id : null) && (
-          <p className="text-label text-secondary">{t(answered.result === 'taken' ? 'allWork.answered.taken' : 'allWork.answered.over')}</p>
+          <p className="text-label text-secondary">{t(answered.result === 'over' ? 'allWork.answered.over' : isOver ? 'allWork.answered.got' : 'allWork.answered.taken')}</p>
         )}
       </div>
       {lost && (

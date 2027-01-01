@@ -65,6 +65,7 @@
   "agents.spec.requestHint": "Your first message starts a new spec:",
   "allWork.about": "Everything that agents do for you, on this computer and in the cloud.",
   "allWork.aboutCloud": "Everything that agents do for you, in all your workspaces.",
+  "allWork.answered.got": "It got your answer.",
   "allWork.answered.over": "This was answered already, or it asks something else by now. Your answer was not used.",
   "allWork.answered.taken": "It has your answer and goes on.",
   "allWork.answered.typed": "You had typed this for a question that is over:",

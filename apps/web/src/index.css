@@ -408,6 +408,22 @@ html {
   height: 24px !important;
 }
 
+/* For a finger it is 44 px (finger-room.css), and on the corner it would cover the first word: it stands inside, as in a workspace. */
+@media (pointer: coarse) {
+  :root[data-finger-room] [data-sonner-toast]:not([data-type="error"]) {
+    padding-inline-end: 52px !important;
+  }
+  :root[data-finger-room] [data-sonner-toast]:not([data-type="error"]) [data-close-button] {
+    inset: 50% 4px auto auto !important;
+    width: 44px !important;
+    height: 44px !important;
+    transform: translateY(-50%) !important;
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+}
+
 [data-sonner-toast][data-type="error"] [data-close-button] {
   inset: 8px 7px auto auto !important;
   width: 28px !important;

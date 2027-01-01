@@ -63,6 +63,7 @@
   "agents.spec.requestHint": "最初のメッセージで新しい spec が始まります:",
   "allWork.about": "エージェントがこのコンピューターとクラウドで行うすべての作業です。",
   "allWork.aboutCloud": "エージェントがすべての workspace で行うすべての作業です。",
+  "allWork.answered.got": "回答を受け取りました。",
   "allWork.answered.over": "これはすでに回答済みか、別のことを尋ねています。回答は使用されませんでした。",
   "allWork.answered.taken": "回答を受け取り、処理を続けます。",
   "allWork.answered.typed": "終了した質問に対して入力していた内容です:",

@@ -32,7 +32,7 @@ export const TALK_WORDS = {
     'Yes.', 'No.', 'What waits for me?', 'How far is the export?', 'Tell it:', 'only new ones.', 'Stop.', 'Start a task:', 'write the tests.', 'delete the old files.', 'Goodbye.', 'and', 'How much did it cost?', 'Yes, but', 'Okay.', 'use the blue one.',
     'I am still thinking', 'What is new?',
   ],
-  de: ['Ja, bitte.', 'Was wartet auf mich?', 'Sag ihm:', 'nur die neuen.', 'Nein, danke.'],
+  de: ['Ja, bitte.', 'Was wartet auf mich?', 'Sag ihm:', 'nur die neuen.', 'Nein, danke.', 'Starte eine Aufgabe:', 'schreib die Tests.'],
 } as const
 export type TalkLanguage = keyof typeof TALK_WORDS
 

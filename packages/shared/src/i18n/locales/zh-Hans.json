@@ -63,6 +63,7 @@
   "agents.spec.requestHint": "你的第一条消息会开始一个新的 spec：",
   "allWork.about": "智能体为你做的一切，在这台电脑上和云端。",
   "allWork.aboutCloud": "智能体为你做的一切，在你所有的 workspace 中。",
+  "allWork.answered.got": "已收到你的回答。",
   "allWork.answered.over": "此内容已回复过，或者它现在问的是别的事情。你的回答未被采用。",
   "allWork.answered.taken": "它已收到你的回答，并继续执行。",
   "allWork.answered.typed": "你输入的内容对应的是一个已经结束的问题：",

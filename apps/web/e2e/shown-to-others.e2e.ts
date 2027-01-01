@@ -11,11 +11,12 @@
  * - Ways from a shared page to the app, to the workspace or to another shared page: none gives anything.
  * - The switches off: nothing is offered, and the links lead nowhere; on again, and all is as it was.
  */
-import type { Browser, BrowserContext, Locator, Page } from '@playwright/test'
+import type { Browser, BrowserContext, Page } from '@playwright/test'
 import { doesWhatIsWritten } from '../../cloud-runner/src/__tests__/helpers/does-what-is-written.ts'
 import { autoModeVerdict, lastUserText, offeredToolName } from '../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from './support/admin.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
+import { type Hand, keyboardOf, pointer } from './support/hands.ts'
 import { platformClient } from './support/platform.ts'
 import { barSays, openTerminal, pressInBar, run, terminalHere } from './support/previews.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
@@ -93,37 +94,6 @@ async function visitor(browser: Browser, email: string | null, viewport = { widt
   await page.addInitScript(() => { const errors: string[] = (globalThis as unknown as { errors: string[] }).errors = []; addEventListener('error', event => errors.push((event as ErrorEvent).message)) })
   if (email) await signInAs(page, email, '/account')
   return page
-}
-
-/** How somebody gets to a thing and uses it: with the mouse or a thumb, or with nothing but the keyboard. */
-interface Hand {
-  press(target: Locator): Promise<void>
-  write(target: Locator, text: string): Promise<void>
-  choose(radio: Locator): Promise<void>
-}
-const pointer: Hand = { press: target => target.click(), write: (target, text) => target.fill(text), choose: radio => radio.check() }
-function keyboardOf(page: Page): Hand {
-  const has = (target: Locator) => target.evaluate((one) => { let at = document.activeElement; while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement; return one === at })
-  const reach = async (target: Locator) => {
-    await expect(target).toBeVisible({ timeout: 60_000 })
-    await expect(target).toBeEnabled()
-    for (let presses = 0; presses < 250; presses++) {
-      if (await has(target)) return
-      await page.keyboard.press('Tab')
-    }
-    throw new Error(`The keyboard does not get to ${target}. It stands at ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 300))}`)
-  }
-  return {
-    press: async (target) => { await reach(target); await page.keyboard.press('Enter') },
-    write: async (target, text) => { await reach(target); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.type(text) },
-    choose: async (radio) => {
-      // Tab stops at the one of the group that is chosen; the arrows go on from there
-      const name = await radio.getAttribute('name')
-      await reach(radio.page().locator(`input[type="radio"][name="${name}"]:checked`))
-      for (let presses = 0; presses < 10 && !(await radio.isChecked()); presses++) await page.keyboard.press('ArrowDown')
-      await expect(radio).toBeChecked()
-    },
-  }
 }
 
 /** Our bar makes no mistake in the app's window: a dev server shows each one over the whole app. */

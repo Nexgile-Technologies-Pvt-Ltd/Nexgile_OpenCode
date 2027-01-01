@@ -67,6 +67,7 @@
   "agents.spec.requestHint": "Tu primer mensaje inicia una nueva spec:",
   "allWork.about": "Todo lo que los agentes hacen por ti, en este equipo y en la nube.",
   "allWork.aboutCloud": "Todo lo que los agentes hacen por ti, en todos tus workspaces.",
+  "allWork.answered.got": "Ha recibido tu respuesta.",
   "allWork.answered.over": "Esto ya se respondió, o ahora pregunta otra cosa. Tu respuesta no se usó.",
   "allWork.answered.taken": "Ya tiene tu respuesta y sigue adelante.",
   "allWork.answered.typed": "Habías escrito esto para una pregunta que ya terminó:",

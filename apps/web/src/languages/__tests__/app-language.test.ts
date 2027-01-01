@@ -5,10 +5,10 @@ import { join } from 'node:path'
 import i18next, { type i18n as I18n } from 'i18next'
 import type { AppLanguage } from '@nexgile/shared/i18n/app-languages'
 import { loadSettingsStrings, resetAppStrings, showLanguage, type LanguagesSource } from '../../app-strings'
-import { orgSettingsRegistry } from '../../settings/registry'
+import { ENGLISH_PAGES, orgSettingsRegistry } from '../../settings/registry'
 import '../../settings/pages'
 import { isInEnglish } from '../AppLanguage'
-import { languageFor, type Reader } from '../app-language'
+import { asksForOffer, languageFor, type Reader } from '../app-language'
 import { shareTranslated } from '../share-translated'
 
 const languages = (mine: AppLanguage | null, orgs: Record<string, AppLanguage | null> = { a: null }) => ({ mine, browser: null, orgs })
@@ -44,6 +44,18 @@ describe('the language of a page', () => {
     expect(languageFor(reader({ person: null }), 'fr', null)).toEqual({ page: 'en' })
     expect(languageFor(reader({ person: null, offered: true }), 'fr', null)).toEqual({ page: 'fr' })
   })
+
+  test('asks what is offered on a page that somebody opens from a link before any sign-in, and never for English', () => {
+    const out = { isOut: true, offered: false, route: 'invite' }
+    expect(asksForOffer(out, 'de', null)).toBe(true)
+    expect(asksForOffer(out, 'en', null)).toBe(false)
+    expect(asksForOffer(out, null, null)).toBe(false)
+    // the last page in this browser said it, the sign-in asks by itself, and it is asked once
+    expect(asksForOffer(out, 'de', 'fr')).toBe(false)
+    expect(asksForOffer({ ...out, route: 'signIn' }, 'de', null)).toBe(false)
+    expect(asksForOffer({ ...out, offered: true }, 'de', null)).toBe(false)
+    expect(asksForOffer({ ...out, isOut: false }, 'de', null)).toBe(false)
+  })
 })
 
 describe('the pages of Specs and Studio', () => {
@@ -52,12 +64,16 @@ describe('the pages of Specs and Studio', () => {
     expect(isInEnglish(page('specs'), 'specs')).toBe(true)
     expect(isInEnglish(page('studio'), 'studio')).toBe(true)
     expect(isInEnglish(page('home'), undefined)).toBe(false)
-    const english = orgSettingsRegistry.all().filter(({ english }) => english).map(({ id }) => id)
-    expect(english.length).toBeGreaterThan(0)
-    for (const id of english) expect(isInEnglish(page('orgSettings', { page: id }), undefined), id).toBe(true)
+    // known before the pages are loaded: the language of the page that somebody opens from a link is chosen earlier
+    expect(ENGLISH_PAGES.size).toBeGreaterThan(0)
+    for (const id of ENGLISH_PAGES) {
+      expect(orgSettingsRegistry.page(id)?.id).toBe(id)
+      expect(isInEnglish(page('orgSettings', { page: id }), undefined), id).toBe(true)
+    }
+    expect(readFileSync(join(import.meta.dir, '../AppLanguage.tsx'), 'utf8')).not.toContain('orgSettingsRegistry')
     // the build gives the parts of Specs and Studio no other language, so a page that is made of them may not ask for one
     const made = readFileSync(join(import.meta.dir, '../../settings/pages/index.ts'), 'utf8').split('\n').filter((line) => /load: with(?:Specs|Studio)Strings\(/.test(line)).map((line) => /id: '([^']+)'/.exec(line)![1]!)
-    expect([...english].sort()).toEqual(made.sort())
+    expect([...ENGLISH_PAGES].sort()).toEqual(made.sort())
     for (const id of ['languages', 'general', 'members', 'audit', 'gone']) expect(isInEnglish(page('orgSettings', { page: id }), undefined), id).toBe(false)
   })
 })

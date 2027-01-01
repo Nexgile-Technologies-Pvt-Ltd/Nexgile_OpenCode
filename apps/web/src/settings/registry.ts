@@ -47,8 +47,6 @@ export interface OrgSettingsPageDef {
   aboutAgents?: boolean
   /** A page of Studio: not in the navigation where Studio is off (`studio.enabled`), and its address says that it is off. */
   ofStudio?: boolean
-  /** A page made of parts of Specs or Studio, which are in English until their turn (EVR-5): all of it is in English, whatever language the person reads. */
-  english?: boolean
   /** With `ofStudio`: it came with this group of new parts, and shows only where its switch `studio.gaps.<group>` is on. */
   gap?: StudioGapsGroup
   /** A page of a feature that is off by default: not in the navigation while it is off for the person, and its address says so (`FlagGate`). */
@@ -100,6 +98,12 @@ export function pageAllowed(def: Pick<OrgSettingsPageDef, 'action' | 'teamOnly'>
   if (personal && (def.teamOnly || (def.action !== undefined && !personalSpaceAllows(def.action)))) return false
   return def.action === undefined || memberAllows(who, def.action)
 }
+
+/**
+ * The pages made of parts of Specs or Studio, which are in English until their turn (EVR-5): all of such a page is in English, whatever language the person reads. They are
+ * named here and not with each page, because the language of the first page is chosen before `pages/index.ts` is loaded.
+ */
+export const ENGLISH_PAGES: ReadonlySet<string> = new Set(['automations', 'connections', 'knowledge', 'mail-designs', 'new-parts', 'unread-files'])
 
 /** What a page says to somebody whose role may not see it: who can open it, so that nobody asks an admin for an owner's page. */
 export function notAllowedKey(def: Pick<OrgSettingsPageDef, 'action'>): string {

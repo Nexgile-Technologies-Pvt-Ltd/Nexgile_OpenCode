@@ -98,7 +98,7 @@ test.describe('the list of all work with real workspaces', () => {
         await card(page).getByTestId('all-work-words').fill('Only those of this year')
         await card(page).getByTestId('all-work-send').press('Enter')
       }
-      await expect(card(page).getByTestId('all-work-answered')).toHaveText(en('allWork.answered.taken'), { timeout: LONG })
+      await expect(card(page).getByTestId('all-work-answered')).toHaveText(new RegExp(`^(${en('allWork.answered.taken')}|${en('allWork.answered.got')})$`), { timeout: LONG })
     }
     await expect(page.getByTestId('all-work-chip-waits')).toHaveText(/0$/)
     await expect(chat).toHaveAttribute('data-state', 'finished', { timeout: LONG })

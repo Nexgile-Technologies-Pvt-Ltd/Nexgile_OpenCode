@@ -256,8 +256,8 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
   )
   const waits = (
     <div className="relative flex max-h-[45%] shrink-0 flex-col gap-2 overflow-y-auto px-3 pt-3 empty:hidden">
-      {/* MCH-2: what it asks stands above its machine and its app, which would push Send and Approve out of sight. */}
-      {thread.machine && asksYou}
+      {/* What it asks stands above all else, which would push Send and Approve out of sight: a message on a phone leads here. */}
+      {asksYou}
       {/* MCH-1: the machine that it has for itself, in a cloud workspace. */}
       {Machine && <Machine.Card threadId={thread.id} />}
       {/* MCH-2: where it will work, until it starts; the app that runs on its machine; what it wants to remember. */}
@@ -279,7 +279,6 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
       {thread.budget && <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />}
       {!!thread.budget?.spentUsd && OwnUsePart && <OwnUsePart of={{ threadId: thread.id, ...(thread.sessionId ? { sessionId: thread.sessionId } : {}) }} cost={thread.budget.spentUsd} className="px-1" />}
       {thread.rewound && <ThreadRewoundLine thread={thread} undo={{ workspaceId, projectSlug, disabled: held }} />}
-      {!thread.machine && asksYou}
       {/* THR-13: its other repositories and folders, and its folder request (Allow reading / Allow changes / Deny). */}
       {(thread.folderRequest || thread.repos?.length || thread.readFolders?.length || thread.folderGrants?.length) ? (
         <div className="flex flex-col gap-1.5">
@@ -526,7 +525,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
           {view === 'review' && !runningElsewhere && (
             <ReviewDecision
               thread={thread}
-              onMerge={() => threadPrAction('merge_it', workspaceId, projectSlug, thread.id, t)}
+              onAction={action => threadPrAction(action, workspaceId, projectSlug, thread.id, t)}
               onAskForChange={() => {
                 setView('chat')
                 dispatchFocusInputEvent({ sessionId: thread.sessionId })

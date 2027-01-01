@@ -63,6 +63,7 @@
   "agents.spec.requestHint": "첫 메시지로 새 Spec을 시작합니다:",
   "allWork.about": "에이전트가 이 컴퓨터와 클라우드에서 사용자를 위해 하는 모든 작업입니다.",
   "allWork.aboutCloud": "에이전트가 모든 workspace에서 사용자를 위해 하는 모든 작업입니다.",
+  "allWork.answered.got": "답변을 받았습니다.",
   "allWork.answered.over": "이미 답변했거나 지금은 다른 것을 묻고 있습니다. 답변이 사용되지 않았습니다.",
   "allWork.answered.taken": "답변을 받았고 계속 진행합니다.",
   "allWork.answered.typed": "이미 끝난 질문에 입력한 내용입니다:",
