@@ -14,6 +14,7 @@ import { ANSWER_BUTTON, ANSWER_BUTTON_STRONG, type AnswerMark, DataAnswerCard, D
 import { i18n } from '@nexgile/shared/i18n'
 import { withCoworkStrings, withMapStrings } from '../../app-strings'
 import { lazyPart } from '@nexgile/ui/lazy-part'
+import { usePageSearch } from '@nexgile/ui/page-search'
 import { activeLanguage, formatDate, formatDateTime, formatNumber } from '../../format'
 import { chatPath } from '../../home/waiting-words'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -166,7 +167,8 @@ export default function KeptPageInText({ place, pageId, title }: { place: KeptPl
     seen.observe(box.current!)
     return () => seen.disconnect()
   }, [])
-  const kept = useKept(place, pageId, isSeen)
+  const isSearched = usePageSearch()
+  const kept = useKept(place, pageId, isSeen || isSearched)
   const { read, page } = kept
   return (
     <section ref={box} aria-label={page?.title ?? title} className="flex min-w-0 flex-col gap-2 text-foreground" data-kept-in-text="">

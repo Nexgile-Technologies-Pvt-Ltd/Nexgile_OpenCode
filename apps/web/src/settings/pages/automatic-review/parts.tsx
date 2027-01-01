@@ -2,6 +2,7 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecsRepositoryProvider } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { nameProps } from '../../../shell/display'
 import { hostNameKey } from '../../../shell/git-host-name'
 import type { PagedListSnapshot } from '../../components/paged-list'
@@ -44,7 +45,7 @@ export interface LongList<T> {
 /** The rows of a list that is here whole: those that a search finds, and of them the first ones until somebody wants more. */
 export function useLongList<T extends { fullName: string }>(rows: readonly T[]): LongList<T> {
   const [text, setText] = useState('')
-  const [shown, setShown] = useState(ROWS)
+  const [shown, setShown] = useMoreLines(ROWS)
   const found = useMemo(() => (text.trim() === '' ? rows : rows.filter((r) => isMatch(r, text))), [rows, text])
   const snapshot = useMemo<PagedListSnapshot<T>>(() => ({ status: 'ready', items: found.slice(0, shown), error: null, hasMore: found.length > shown, loadingMore: false }), [found, shown])
   return { text, snapshot, search: (next) => { setText(next); setShown(ROWS) }, more: () => setShown((n) => n + ROWS) }

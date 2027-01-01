@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { ListedTable, TableAt, TablesListed } from '@nexgile/agent-spec/studio-link'
 import { lookedFor, written } from '@nexgile/agent-spec/signs'
 import { STUDIO_TABLES_LIMITS } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatNumber } from '../../../format'
 import { MoreButton, SaidHere } from '../../changes/parts'
 import { FIELD } from '../parts'
@@ -28,7 +29,7 @@ export function TableChooser({ listed, chosen, known, disabled, onChoose }: Tabl
   const { t } = useTranslation()
   const id = useId()
   const [words, setWords] = useState('')
-  const [rows, setRows] = useState(ROWS)
+  const [rows, setRows] = useMoreLines(ROWS)
   const texts = useMemo(() => listed.tables.map((table) => ({ table, text: lookedFor(`${table.schema}.${table.name}\n${table.comment ?? ''}`) })), [listed])
   const wanted = lookedFor(useDeferredValue(words).trim())
   const found = useMemo(() => (wanted === '' ? listed.tables : texts.filter(({ text }) => text.includes(wanted)).map(({ table }) => table)), [listed, texts, wanted])

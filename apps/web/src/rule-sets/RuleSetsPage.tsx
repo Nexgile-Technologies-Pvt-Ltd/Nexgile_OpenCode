@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { Plus, ShieldCheck } from 'lucide-react'
 import type { ReadySet, RuleSet, RuleSetList } from '@nexgile/platform-client'
 import { lazyCode } from '@nexgile/ui/lazy-part'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatNumber } from '../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { ConfirmDialog } from '../settings/components/ConfirmDialog'
@@ -72,7 +73,7 @@ function Loaded() {
   const [said, setSaid] = useState('')
   const [round, setRound] = useState(0)
   const [search, setSearch] = useState('')
-  const [most, setMost] = useState(CARDS)
+  const [most, setMost] = useMoreLines(CARDS)
   const sentence = useRef<HTMLParagraphElement>(null)
   const isAtWords = useRef(false)
   const list = state.status === 'ready' ? state.data : null

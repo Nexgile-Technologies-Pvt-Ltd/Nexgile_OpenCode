@@ -6,6 +6,7 @@ import { Fragment, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatList, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import type { ShownPiece } from './words'
@@ -27,7 +28,7 @@ export function Sentences({ label, pieces, isHere = false }: { label: string; pi
   const { t } = useTranslation()
   const id = useId()
   const [open, setOpen] = useState<number | null>(null)
-  const [shown, setShown] = useState(FIRST)
+  const [shown, setShown] = useMoreLines(FIRST)
   const isLong = pieces.length > 40 || pieces.reduce((sum, { text }) => sum + text.length, 0) > 3_000
   return (
     <>

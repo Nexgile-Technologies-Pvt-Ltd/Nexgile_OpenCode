@@ -3,6 +3,7 @@ import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Trash2 } from 'lucide-react'
 import type { StudioRulePaper } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatBytes, formatDate, formatNumber } from '../../../format'
 import { SecondaryButton, TextField } from '../../../pages/page-parts'
 import { LABEL } from '../../release/parts'
@@ -21,7 +22,7 @@ export function FileRows({ typed, onAll, ...steps }: Steps & { typed: string; on
   const { t } = useTranslation()
   const { papers } = steps
   const { busy, error, save } = useSaveFile(steps)
-  const [most, setMost] = useState(SHOWN)
+  const [most, setMost] = useMoreLines(SHOWN)
   const found = papers.files.filter((file) => isFound(typed, [file.name, file.digest, ...file.points.map(pointId)]))
   if (papers.files.length === 0) return <p className="text-label-sm" data-papers-empty="">{t('studio.contentRules.papers.noFiles')}</p>
   return (

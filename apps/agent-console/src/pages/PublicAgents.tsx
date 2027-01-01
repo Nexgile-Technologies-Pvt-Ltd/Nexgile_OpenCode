@@ -2,6 +2,7 @@
 import { lookedFor } from '@nexgile/agent-spec/signs'
 import { useRef } from 'react'
 import { flushSync } from 'react-dom'
+import { useLinesShown } from '@nexgile/ui/page-search'
 import { AgentCard } from '../public-agents/pages/AgentCard.tsx'
 import { OpenAgent } from '../public-agents/pages/Dialogs.tsx'
 import { OneAgent } from '../public-agents/pages/OneAgent.tsx'
@@ -78,7 +79,8 @@ function All({ area: { id: area, roles } }: { area: AreaOfMe }) {
 
 function Cards({ area, known, agents, mayChange }: OfAgents & { agents: OpenedAgent[]; mayChange: boolean }) {
   const { t } = useTexts()
-  const [shown, setShown] = useOpened('agents', AT_ONCE)
+  const [asked, setShown] = useOpened('agents', AT_ONCE)
+  const shown = useLinesShown(asked)
   const list = useRef<HTMLDivElement>(null)
   const more = agents.length - shown
   return (

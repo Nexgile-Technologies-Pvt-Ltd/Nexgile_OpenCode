@@ -1,6 +1,7 @@
 /** The models of a maker: what each reads at once, what it costs, and how a test of it went (BLD-1). The same list stands beside the form and on the page of a connection that is saved. */
 import { isOld } from '@nexgile/agent-spec/model-makers'
 import { type FormEvent, type ReactNode, useState } from 'react'
+import { useLinesShown } from '@nexgile/ui/page-search'
 import type { ApiError } from '../../api/client.ts'
 import { useTexts } from '../../state/console.tsx'
 import { useOpened } from '../../state/use-opened.ts'
@@ -51,7 +52,8 @@ const FEW = 8
 export function MakerModels({ models, today, others, isWhole, tried, test, add, more }: MakerModelsProps) {
   const { t, language } = useTexts()
   const [search, setSearch] = useOpened('find a model', '')
-  const [shown, setShown] = useOpened('models', FIRST)
+  const [soMany, setShown] = useOpened('models', FIRST)
+  const shown = useLinesShown(soMany)
   const [named, setNamed] = useState('')
   const found = foundIn(models, search)
   const usual = mostlyFrom(models)

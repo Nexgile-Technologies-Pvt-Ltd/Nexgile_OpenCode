@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { CONTENT_PLACES, type ContentPlace } from '@nexgile/agent-spec/content'
 import { type StudioRuleExample, StudioRuleExampleConflict, type StudioRuleExampleRun, type StudioRuleExamples, type StudioRuleExampleText, STUDIO_RULE_TRY_LIMITS as L } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatNumber } from '../../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -124,7 +125,7 @@ function AllExamples({ examples, runs, mayWrite, onClose, onChange, onTry }: { e
   const { t } = useTranslation()
   const id = useId()
   const [search, setSearch] = useState('')
-  const [shown, setShown] = useState(PAGE)
+  const [shown, setShown] = useMoreLines(PAGE)
   const wanted = lookedFor(search.trim())
   const found = examples
     .flatMap((one) => (one.example && (wanted === '' || [one.example.text, one.example.note].some((text) => lookedFor(text).includes(wanted))) ? [{ one, example: one.example, run: runOf(runs, one) }] : []))

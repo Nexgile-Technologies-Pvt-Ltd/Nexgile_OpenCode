@@ -5,15 +5,17 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useVirtualizer } from '@tanstack/react-virtual'
+import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import { CircleCheck, CircleX, LoaderCircle, Minus } from 'lucide-react'
 import type { KnowledgeFile } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatNumber } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
+import { useWhole } from '../../../printing'
 import { useListInPage } from '../../components/long-list'
 import { ShellLink } from '../../components/parts'
 import { SPECS_LINK_WRAP, SPECS_PANEL } from '../../components/specs-styles'
+import { eachRow } from '../../views/model/grid-nav'
 import { FilePassword } from '../FilePassword'
 import { sizeWords } from '../model'
 import { DecideForAllDialog } from './DecideForAllDialog'
@@ -294,8 +296,9 @@ function EntryTable({ now: { entries }, locale, hrefOf, folderOf }: AddingListPr
   const { t } = useTranslation()
   const list = useRef<HTMLDivElement>(null)
   const isLong = entries.length > DRAWN_AT_ONCE
+  const isWhole = useWhole(isLong)
   const page = useListInPage(list, isLong)
-  const rows = useVirtualizer({ count: entries.length, enabled: isLong, estimateSize: () => ROW_HEIGHT, getScrollElement: page.scroller, scrollMargin: page.margin, overscan: 12, getItemKey: (i) => entries[i]!.id })
+  const rows = useVirtualizer({ count: entries.length, enabled: isLong, estimateSize: () => ROW_HEIGHT, getScrollElement: page.scroller, scrollMargin: page.margin, overscan: 12, getItemKey: (i) => entries[i]!.id, rangeExtractor: (range: Range) => (isWhole ? eachRow(entries.length) : defaultRangeExtractor(range)) })
   page.window.current = rows
   const pathOf = (entry: AddEntry) => entry.path ?? (entry.file ? folderOf(entry.file) : [])
   const above = sharedAbove(entries.map(pathOf))

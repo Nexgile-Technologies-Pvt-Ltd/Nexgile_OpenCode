@@ -1,8 +1,9 @@
 /** Small pieces that the dialogs and pages of CMP-5 share: an entry with its sign and kind, what is different in it, and lists that are folded when they are long. */
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check } from 'lucide-react'
 import type { StudioMapChange, StudioSharedKey } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { SecondaryButton } from '../../pages/page-parts'
 import { useFirstNew } from '../first-new'
 import { changeLines, withSide } from '../ontology/entry-changes'
@@ -43,7 +44,7 @@ export function Changed({ of: { kind, id, title, changes, moreChanges = 0 } }: {
 /** The first lines of a list whose entries are its children, and the button for the next ones. The press leads to the first line that came. */
 export function useFolded<T>(all: readonly T[], fold = FOLD): [shown: readonly T[], more: ReactNode, list: ReturnType<typeof useFirstNew<HTMLUListElement>>[0]] {
   const { t } = useTranslation()
-  const [most, setMost] = useState(fold)
+  const [most, setMost] = useMoreLines(fold)
   const [list, goOn] = useFirstNew<HTMLUListElement>()
   const hidden = all.length - most
   const more = hidden > 0 && <SecondaryButton className="self-start" onClick={goOn(() => setMost(most + 5 * FOLD))} data-folded={hidden}>{t('studio.companyMap.more', counted(Math.min(hidden, 5 * FOLD)))}</SecondaryButton>

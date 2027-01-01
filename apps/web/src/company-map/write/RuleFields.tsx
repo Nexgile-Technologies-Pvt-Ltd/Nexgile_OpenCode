@@ -2,6 +2,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { useMapText } from '../../studio/ontology/map-text'
 import { amountWords } from '../../studio/ontology/questions/asked-words'
 import { itemsOf, Labelled, TEXT_BUTTON, INPUT, withField, type Fields } from '../../studio/ontology/questions/form-parts'
@@ -25,7 +26,7 @@ export interface RuleFieldsProps {
 export function RuleFields({ content, isNew, disabled, onChange }: RuleFieldsProps) {
   const t = useMapText()
   const list = useRef<HTMLDivElement>(null)
-  const [shown, setShown] = useState(SHOWN)
+  const [shown, setShown] = useMoreLines(SHOWN)
   const cases = casesOf(content)!
   const [needs, gives] = [dataFieldsOf(content.input)!, dataFieldsOf(content.output)!]
   const goes = useRef<string | null>(null)

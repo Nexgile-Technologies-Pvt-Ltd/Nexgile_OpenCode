@@ -1,10 +1,11 @@
 /** The judges beside each other (QUA-1): those of the library, or those of the project, each with a switch for this project, what it looks at, and how often it says what people say (EVA-1). */
-import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react'
+import { useDeferredValue, useEffect, useId, useMemo, useRef, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus } from 'lucide-react'
 import type { StudioJudgeInfo, StudioJudgeProposal, StudioProjectJudge } from '@nexgile/platform-client'
 import { groupOf, isReadyCheck, JUDGE_GROUPS, looksAt, READY, type JudgeGroup } from '@nexgile/agent-spec/judges'
 import { lookedFor, written } from '@nexgile/agent-spec/signs'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatNumber } from '../../format'
 import { PRIMARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
@@ -122,8 +123,8 @@ export function JudgeList({ heading, orgName, library, ofProject, proposal, file
       return words.every((word) => text.includes(word))
     })
   }, [lines, wanted, group])
-  const [most, setMost] = useState(PAGE)
-  useEffect(() => setMost(PAGE), [wanted, group, isProject])
+  const [most, setMost] = useMoreLines(PAGE)
+  useEffect(() => setMost(PAGE), [wanted, group, isProject, setMost])
   // Whoever asked for more goes on at the first new line
   const body = useRef<HTMLTableSectionElement>(null)
   const next = useRef<number | null>(null)

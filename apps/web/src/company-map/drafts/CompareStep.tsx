@@ -3,9 +3,10 @@
  * written before the person presses "Take in".
  */
 import { Check, TriangleAlert } from 'lucide-react'
-import { useId, useMemo, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
+import { useId, useMemo, type CSSProperties, type ReactNode, type Ref } from 'react'
 import type { TableAt } from '@nexgile/agent-ontology/from-models'
 import { written } from '@nexgile/agent-spec/signs'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { LoadingStatus } from '../../shell/LoadingState'
@@ -137,7 +138,7 @@ const Cell = ({ head, children, className = '' }: { head: string; children: Reac
 function LeftNumbers({ left, onWrite, writeHref }: { left: readonly LeftOut[]; onWrite(part: LeftOut): void; writeHref: string }) {
   const t = useMapText()
   const id = useId()
-  const [rows, setRows] = useState(ROWS)
+  const [rows, setRows] = useMoreLines(ROWS)
   if (left.length === 0) return <p className="flex items-start gap-2" data-model-all-translated=""><Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />{t('companyMap.model.left.none')}</p>
   const heads = [t('companyMap.model.left.inModel'), t('companyMap.model.left.why'), t('companyMap.model.left.do')]
   return (
@@ -180,7 +181,7 @@ const CHOICES = ['ours', 'theirs', 'both'] as const
 function Already({ pairs, drafts, named, busy, hrefOf, onChoose }: { pairs: readonly Pair[]; drafts: ModelDrafted; named: Named; busy: boolean; hrefOf(key: MapKey): string; onChoose(pair: Pair, choice: (typeof CHOICES)[number]): void }) {
   const t = useMapText()
   const id = useId()
-  const [rows, setRows] = useState(ROWS)
+  const [rows, setRows] = useMoreLines(ROWS)
   if (pairs.length === 0) return null
   const heads = [t('companyMap.model.already.number'), t('companyMap.model.already.here'), t('companyMap.model.already.inModel'), t('companyMap.model.already.counts')]
   const says = (content: Content, title: string) => plainOf(t, { kind: 'number', id: '', title, content } as Pick<MapEntry, 'kind' | 'id' | 'title' | 'content'>, named)
@@ -240,7 +241,7 @@ const SHOWN = ['comes', 'same', 'stays', 'waits', 'out'] as const satisfies read
 
 function WhatComes({ drafts, compared, fate, named, hrefOf }: { drafts: ModelDrafted; compared: NonNullable<ModelSnapshot['compared']>['entries']; fate: ReadonlyMap<number, Becomes>; named: Named; hrefOf(key: MapKey): string }) {
   const t = useMapText()
-  const [rows, setRows] = useState(ROWS)
+  const [rows, setRows] = useMoreLines(ROWS)
   const notes = useMemo(() => new Map(drafts.numbers.map((number) => [number.find, number])), [drafts])
   const coming = compared.filter(({ at }) => fate.get(at) === 'comes')
   // what changes something in the map comes first: whoever brings in a newer file came for it
@@ -286,7 +287,7 @@ function WhatComes({ drafts, compared, fate, named, hrefOf }: { drafts: ModelDra
 
 function OtherParts({ left }: { left: readonly LeftOut[] }) {
   const t = useMapText()
-  const [rows, setRows] = useState(ROWS)
+  const [rows, setRows] = useMoreLines(ROWS)
   return (
     <details className="min-w-0 rounded-lg border border-border" data-model-other-parts={left.length}>
       <summary className="cursor-pointer rounded-lg px-3 py-2 font-medium outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('companyMap.model.otherParts', { count: left.length, number: formatNumber(left.length) })}</summary>

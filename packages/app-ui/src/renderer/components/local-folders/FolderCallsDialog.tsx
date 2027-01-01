@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { useRegisterModal } from '@/context/ModalContext'
 import { cn } from '@/lib/utils'
 import { agoWords, callWords, cameWords } from '@nexgile/shared/local-folders/words'
+import { useMoreLines } from '@nexgile/ui/page-search'
 
 /** So many at first, and with each press. */
 const SHOWN = 50
@@ -37,7 +38,7 @@ export default function FolderCallsDialog({ onClose }: { onClose: () => void }) 
   }, [])
   const calls = React.useMemo(() => withNewest(newest, all), [newest, all])
   const [words, setWords] = React.useState('')
-  const [most, setMost] = React.useState(SHOWN)
+  const [most, setMost] = useMoreLines(SHOWN)
   const found = React.useMemo(() => callsWith(calls, words), [calls, words])
   return (
     <Dialog open onOpenChange={next => { if (!next) onClose() }}>

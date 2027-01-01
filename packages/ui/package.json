@@ -118,6 +118,7 @@
     "./wide-text": "./src/lib/wide-text.ts",
     "./low-window": "./src/lib/low-window.ts",
     "./use-list-room": "./src/lib/use-list-room.ts",
+    "./page-search": "./src/lib/page-search.ts",
     "./strict-browser": "./src/lib/strict-browser.ts",
     "./translator": "./src/lib/translator.ts",
     "./on-paper": "./src/lib/on-paper.ts",

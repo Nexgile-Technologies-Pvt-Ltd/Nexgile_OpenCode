@@ -91,6 +91,7 @@ import { agentDocument } from "./BackgroundTaskChip"
 import { sendRequestAnswer, type AnswerSent } from "@/lib/request-answer"
 import { runCommandMessage } from "@/lib/run-command-message"
 import { focusFirstControl } from "@/lib/tab-focus"
+import { whenPageIsSearched } from "@nexgile/ui/page-search"
 import { slideThere } from "@nexgile/ui/reduced-motion"
 import { useTurnCardExpansion } from "@/hooks/useTurnCardExpansion"
 import { useAppShellContext } from "@/context/AppShellContext"
@@ -442,6 +443,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   const prevSessionIdRef = React.useRef<string | null>(null)
   // Reverse pagination: show last N turns initially, load more on scroll up
   const TURNS_PER_PAGE = 20
+  const TURNS_PER_SEARCH_STEP = 60
   const [visibleTurnCount, setVisibleTurnCount] = React.useState(TURNS_PER_PAGE)
   // Sticky-bottom: while it follows, auto-scroll on content changes. Toggled by the person's scrolling.
   const endFollow = React.useRef(new EndFollow()).current
@@ -1186,6 +1188,26 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       })
     }
   }, [])
+
+  // The browser's own search (Ctrl+F) finds only the turns that are drawn. As soon as somebody opens it the rest is drawn too, in steps:
+  // a chat of several hundred turns takes seconds. What the person reads stays where it is.
+  React.useEffect(() => {
+    let next: ReturnType<typeof setTimeout> | undefined
+    let drawn = 0
+    const drawMore = () => {
+      const viewport = scrollViewportRef.current
+      const toEnd = viewport ? viewport.scrollHeight - viewport.scrollTop : 0
+      drawn += TURNS_PER_SEARCH_STEP
+      setVisibleTurnCount(count => Math.max(count, drawn))
+      requestAnimationFrame(() => { if (viewport) viewport.scrollTop = viewport.scrollHeight - toEnd })
+      if (drawn < totalTurnCountRef.current) next = setTimeout(drawMore, 30)
+    }
+    const stop = whenPageIsSearched(drawMore)
+    return () => {
+      stop()
+      clearTimeout(next)
+    }
+  }, [session?.id])
 
   // Set up scroll event listener
   React.useEffect(() => {

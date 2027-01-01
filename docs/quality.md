@@ -410,6 +410,14 @@ Conventions for web pages, on top of the desktop's above:
   edge it opens upwards, it is never higher than its room, and the choice at which
   the arrow keys are stays in sight, for which the browser does nothing where the
   focus stays in the field (`scripts/__tests__/choice-in-sight.test.ts`).
+- **The browser's own search (Ctrl+F) finds what a list has.** It finds only what is
+  drawn. A list that draws the rows in view, or the next ones when somebody comes near
+  its end, draws all of them as soon as the keys of the search are pressed: `useWhole()`
+  of `apps/web/src/printing.ts` (on paper too), elsewhere `usePageSearch()` of
+  `@nexgile/ui/page-search`. A list with "Show more" counts its lines with
+  `useMoreLines(20)` of the same file, or with `useKeptMost` in the web app
+  (`scripts/__tests__/page-search.test.ts`). The element of a
+  row stays the same while the page scrolls to it, or the mark of the browser goes away.
 - **What has no words can be seen** (WCAG 1.4.11, 3 to 1): the edge of a field, a
   box to tick, a switch, the sign on a button, a bar, a dot and the line of the
   focus. axe looks only at words, so the same two tests ask each page, and

@@ -9,7 +9,7 @@
  * A list whose rows are only looked through, or that has more than some thousand, draws the rows in view alone (`long-list.ts`).
  */
 import { startTransition, useEffect, useState } from 'react'
-import { usePrinting } from '../../printing'
+import { useWhole } from '../../printing'
 
 /** More than a tall window shows. */
 export const DRAWN_AT_ONCE = 60
@@ -22,7 +22,7 @@ export const nextDrawn = (drawn: number, count: number): number => Math.min(coun
 
 /** How many of `count` rows are drawn now. A list that grows later goes on from there, and on paper all of them stand. */
 export function useFilling(count: number, atOnce = DRAWN_AT_ONCE): number {
-  const isPrinting = usePrinting()
+  const isWhole = useWhole()
   const [drawn, setDrawn] = useState(atOnce)
   useEffect(() => {
     if (drawn >= count) return
@@ -35,5 +35,5 @@ export function useFilling(count: number, atOnce = DRAWN_AT_ONCE): number {
     const idle = window.requestIdleCallback(goOn, { timeout: LATEST_MS })
     return () => window.cancelIdleCallback(idle)
   }, [drawn, count])
-  return isPrinting ? count : Math.min(drawn, count)
+  return isWhole ? count : Math.min(drawn, count)
 }

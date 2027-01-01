@@ -6,6 +6,7 @@ import { ArrowLeft, FolderUp } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { memberAllows, type CompanyMapFilesCompared } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatNumber } from '../../format'
 import { Notice, PRIMARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { LoadingStatus } from '../../shell/LoadingState'
@@ -157,7 +158,7 @@ function Compared({ snapshot, compared, slug, heading, onAgain, onTake, onAnothe
 
 function Entries({ entries, total, slug }: { entries: readonly Entry[]; total: number; slug: string }) {
   const t = useMapText()
-  const [rows, setRows] = useState(ROWS)
+  const [rows, setRows] = useMoreLines(ROWS)
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <ul role="list" className={LIST}>{entries.slice(0, rows).map((entry) => <OneEntry key={`${entry.kind}/${entry.id}`} entry={entry} slug={slug} />)}</ul>

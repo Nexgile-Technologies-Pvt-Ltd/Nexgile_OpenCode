@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { KeyRound, Pencil, ShieldCheck, Trash2 } from 'lucide-react'
 import type { MessageRule, MessageRuleList, MessageRuleMade } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatList, formatNumber, startSentence } from '../../../format'
 import { guidePath } from '../../../guides/guides'
 import { Notice, SecondaryButton } from '../../../pages/page-parts'
@@ -53,7 +54,7 @@ export function RulesCard({ orgId, list, onRefresh, onRule, onGone, onShowHits, 
   const [secret, setSecret] = useState<{ name: string; secret: string } | null>(null)
   const [said, setSaid] = useState('')
   const [text, setText] = useState('')
-  const [shown, setShown] = useState(ROWS_SHOWN)
+  const [shown, setShown] = useMoreLines(ROWS_SHOWN)
   const search = useSettled(text, SEARCH_MS)
   const found = useMemo(() => matching(list.items, search, t, locale), [list.items, search, t, locale])
   const items = useMemo(() => found.slice(0, shown), [found, shown])

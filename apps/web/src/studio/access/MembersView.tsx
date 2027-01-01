@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { GitBranch, Store } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import { memberAllows, type StudioAccessEntry, type StudioAccessWho, type StudioProjectAccess, type StudioProjectAccessKind, type StudioProjectRight } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -126,7 +127,7 @@ export default function MembersView({ project, files, onReload, client = platfor
   const [said, setSaid] = useState('')
   const [words, setWords] = useFindInAddress('person')
   const [why, setWhy] = useState('')
-  const [most, setMost] = useState(STEP)
+  const [most, setMost] = useMoreLines(STEP)
   const id = useId()
   const heading = useRef<HTMLHeadingElement>(null)
   const isBusy = busy !== null

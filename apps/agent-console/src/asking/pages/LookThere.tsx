@@ -3,6 +3,7 @@
  * says what is missing in some. Nothing of it is kept: somebody repairs the words here, and takes the file to Studio, where people approve it.
  */
 import { useId, useRef, useState } from 'react'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import type { Answer } from '../../api/client.ts'
 import { ApiError, Unreachable } from '../../api/client.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
@@ -104,7 +105,7 @@ interface ChooseProps {
 function Choose({ there, known, isOfDocuments, isOff, onDraft, onLook }: ChooseProps) {
   const { t, language } = useTexts()
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set())
-  const [most, setMost] = useState(AT_ONCE)
+  const [most, setMost] = useMoreLines(AT_ONCE)
   const all = together(namesOf(there.tables)).map(([first, ...lists]) => ({ ...first!, lists }))
   const { found, field } = useFound(all, { textsOf: ({ place }) => [place], label: isOfDocuments ? 'asking.find.documents' : 'asking.find', said: 'asking.found' })
   const picked = all.filter(({ place }) => chosen.has(place)).flatMap(({ lists, ...table }) => [table, ...lists.filter((list) => list.readable)])

@@ -45,7 +45,7 @@ const REFRESH_MS = 15_000
 
 /** A list that is read in parts: the parts before stay when it grows, and it is read again as a whole. Other words begin with the first part again. `name`: for whoever comes back to it. */
 export function useParts<T extends { total: number }, I>(name: string, ask: (at: { q: string; offset: number }) => Promise<T>, itemsOf: (part: T) => I[], q: string) {
-  const [count, setCount] = useKeptMost(name, 1, q)
+  const [count, setCount] = useKeptMost(name, 1, q, true)
   const store = useMemo(() => new AccessStore(() => readParts((part) => ask({ q, offset: part * L.page }), itemsOf, count)), [ask, itemsOf, q, count])
   const shown = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   useEffect(() => void store.read(), [store])

@@ -86,7 +86,7 @@ function OpenAudit({ client }: { client: FindingsClient }) {
   const query = useShellSearch()
   const asked = useMemo(() => auditAskedOf(query), [query])
   const key = JSON.stringify(queryOf(asked))
-  const [count, setCount] = useKeptMost('findings-audit', SHOWN, key)
+  const [count, setCount] = useKeptMost('findings-audit', SHOWN, key, true)
   const { value, error, reading, again } = useKeptFresh(useMemo(() => (may ? async (signal: AbortSignal) => {
     let list: StudioFindingsAudit | null = null
     while (list === null || (list.isMore && list.findings.length < count)) {

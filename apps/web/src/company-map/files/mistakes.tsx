@@ -1,7 +1,7 @@
 /** What is wrong in files of the map, one mistake below the other (USE-9): in files that somebody brings in, and in the home of the map in a repository. */
-import { useState } from 'react'
 import { written } from '@nexgile/agent-spec/signs'
 import type { CompanyMapFileMistake } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatNumber } from '../../format'
 import { MoreButton } from '../../studio/changes/parts'
 import { useMapText } from '../../studio/ontology/map-text'
@@ -12,7 +12,7 @@ export const File = ({ name }: { name: string }) => <bdi className="font-mono te
 
 export function Mistakes({ mistakes, total, first = 30 }: { mistakes: readonly CompanyMapFileMistake[]; /** There can be more than the service told. */ total: number; /** So many are shown before somebody wants more. */ first?: number }) {
   const t = useMapText()
-  const [rows, setRows] = useState(first)
+  const [rows, setRows] = useMoreLines(first)
   return (
     <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-destructive p-3 sm:p-4">
       <ul role="list" className={LIST}>

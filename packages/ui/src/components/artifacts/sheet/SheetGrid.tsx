@@ -51,6 +51,7 @@ import {
 } from '@nexgile/shared/artifact-types/sheet'
 import { COMMON_CURRENCIES, currencyPrefix, DEFAULT_CURRENCY } from '@nexgile/shared/utils/currency'
 import { latinOf } from '../../../lib/letter-key'
+import { usePageSearch } from '../../../lib/page-search'
 import { useShowPart } from '../../../lib/show-part'
 import { cn } from '../../../lib/utils'
 import { TurnIconButton } from '../../chat/turn/TurnIconButton'
@@ -98,6 +99,8 @@ interface SheetRowProps {
   hideFocusText: boolean
   gridId: string
   locale?: string
+  /** Out of view, drawn only so the browser's own search finds its words: without its empty cells */
+  isFar: boolean
 }
 
 /**
@@ -120,6 +123,7 @@ const SheetRow = React.memo(function SheetRow({
   hideFocusText,
   gridId,
   locale,
+  isFar,
 }: SheetRowProps) {
   const items: React.ReactNode[] = []
   for (let col = 0; col < colCount; col++) {
@@ -129,6 +133,7 @@ const SheetRow = React.memo(function SheetRow({
     const selected = col >= selStart && col <= selEnd
     const isFocus = col === focusCol
     const text = formatCellValue(value, cell?.fmt, { locale, currency: cell?.cur })
+    if (isFar && text === '') continue
     items.push(
       <div
         key={col}
@@ -593,12 +598,14 @@ export function SheetGrid({
         hideFocusText={focus.row === row && editing?.in === 'cell'}
         gridId={gridId}
         locale={locale}
+        isFar={!frozen && (row < first || row > last)}
       />
     )
   }
 
+  const isSearched = usePageSearch()
   const bodyRows: React.ReactNode[] = []
-  for (let row = first; row <= last; row++) bodyRows.push(renderRow(row, false))
+  for (let row = isSearched ? frozenRows : first; row <= (isSearched ? rowCount - 1 : last); row++) bodyRows.push(renderRow(row, false))
 
   const focusKey = cellKey(focus.row, focus.col)
   const editorStyle: React.CSSProperties | undefined =

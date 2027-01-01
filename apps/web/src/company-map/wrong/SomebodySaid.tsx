@@ -6,6 +6,7 @@ import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } fr
 import { Trans, useTranslation } from 'react-i18next'
 import { LoaderCircle } from 'lucide-react'
 import type { COMPANY_MAP_ROUTES, MAP_QUALITY_ROUTES, MAP_WRONG_ROUTES, MapWrong, MapWrongChange, MapWrongSaid, PlatformClient } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { NotRead } from '../../cloud/data/parts'
 import { CARD, LINK } from '../../cloud/looks'
 import { useAnswer } from '../../cloud/use-answer'
@@ -81,7 +82,7 @@ function ForKeepers({ client, org, mayWrite, wanted, onAdded }: Props) {
   const { orgId } = org
   const params = { orgId }
   const [only, setOnly] = useState<Only>('open')
-  const [shown, setShown] = useState(SHOWN)
+  const [shown, setShown] = useMoreLines(SHOWN)
   const rows = useRows<MapWrong>(`${orgId} ${only}`, (page, signal) => client.call('companyMap.wrong.list', { params, query: { ...page, only } }, { signal }), ({ id }) => id)
   const one = useAnswer<MapWrong>(wanted === null ? null : `${orgId} ${wanted}`, (signal) => client.call('companyMap.wrong.get', { params: { orgId, wrongId: wanted! } }, { signal }))
   /** What was decided here stays where it is until somebody leaves, with what became of it. */

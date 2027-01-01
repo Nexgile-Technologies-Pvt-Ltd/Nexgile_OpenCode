@@ -3,6 +3,7 @@ import { useCallback, useId, useRef, useState, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioDecisionTable, StudioDecisionTableAt, StudioDecisionTableInfo, StudioDecisionTableUse, StudioDecisionTableVersion } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatDateTime, formatNumber } from '../../format'
 import { DangerButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -65,7 +66,7 @@ function Uses({ client, table, uses, unseen, mayTake, onTaken }: { client: Studi
   const { t } = useTranslation()
   const { slug } = useCurrentOrg()
   const [open, setOpen] = useState<StudioDecisionTableUse | null>(null)
-  const [most, setMost] = useState(LINES)
+  const [most, setMost] = useMoreLines(LINES)
   const [list, goOn] = useFirstNew<HTMLUListElement>()
   const hidden = uses.length - most
   return (

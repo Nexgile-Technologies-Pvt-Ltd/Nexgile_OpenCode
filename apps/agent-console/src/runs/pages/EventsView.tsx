@@ -1,5 +1,6 @@
 /** The third depth: every event as it stands in the record, with what went in and came out, the models and their tokens. */
 import { useEffect, useState } from 'react'
+import { usePageSearch } from '@nexgile/ui/page-search'
 import { GivenFiles } from '../../inbox/pages/GivenFiles.tsx'
 import { useTexts } from '../../state/console.tsx'
 import type { RunIndex } from '../run-index.ts'
@@ -28,12 +29,15 @@ export function EventsView({ events, run, index, words, fileOf, wanted }: { even
 function Event({ view, isWanted, file, fileName, text, at, accessKey }: { view: RunEventView; isWanted: boolean; file: string; fileName: string; text: string; at: string; accessKey: string | null }) {
   const { t, language } = useTexts()
   const [isOpen, setOpen] = useState(isWanted)
+  // the browser opens a fold by itself when its search finds something in it
+  const isSearched = usePageSearch()
   const box = useWanted<HTMLElement>(isWanted)
   useEffect(() => {
     if (isWanted) setOpen(true)
   }, [isWanted])
   const { number, actor, event, values, bytes = 0 } = view
-  const whole = isOpen ? JSON.stringify(event, null, 2) : ''
+  const isThere = isOpen || isSearched
+  const whole = isThere ? JSON.stringify(event, null, 2) : ''
   return (
     <details open={isOpen} onToggle={(browserEvent) => setOpen(browserEvent.currentTarget.open)}>
       <summary ref={box} {...(isWanted && { 'data-wanted': number })} className={`flex cursor-pointer flex-wrap gap-x-3 px-4 py-2 text-label ${isWanted ? 'bg-fill-selected' : 'hover:bg-fill-hover'}`}>
@@ -44,7 +48,7 @@ function Event({ view, isWanted, file, fileName, text, at, accessKey }: { view: 
         <span className="min-w-0 flex-1 basis-64 break-words">{text}</span>
         <code className="font-mono text-mono-ui text-secondary">{event.type === 'newer' ? event.wrote.type : event.type}</code>
       </summary>
-      {isOpen && (
+      {isThere && (
         <div className="px-4 pb-3 text-label">
           <p className="text-secondary">
             {t('runs.event.by', { actor: actor.kind === 'system' ? 'system' : `${actor.kind} ${actor.id}` })}

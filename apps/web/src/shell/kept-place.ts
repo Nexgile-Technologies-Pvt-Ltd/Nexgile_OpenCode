@@ -12,6 +12,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { useLinesShown } from '@nexgile/ui/page-search'
 import { LISTS } from '../steady-place'
 import { keepPlaces } from './router'
 
@@ -306,12 +307,15 @@ export function useKeepPlace(name: string, value: unknown): void {
   }, [name])
 }
 
-/** How many lines of a list are shown that grows with a button: as many as there were for whoever comes back. Another question (`of`) begins with `first` again. */
-export function useKeptMost(name: string, first: number, of = ''): [most: number, setMost: (next: number) => void] {
+/**
+ * How many lines of a list are shown that grows with a button: as many as there were for whoever comes back. Another question (`of`) begins with `first`
+ * again. `isRead`: the lines are read from the service, as many as that. Without it all of them are at hand, and are there once somebody searches the page (Ctrl+F).
+ */
+export function useKeptMost(name: string, first: number, of = '', isRead = false): [most: number, setMost: (next: number) => void] {
   const [now, setNow] = useState(() => ({ of, most: Math.max(first, keptCount(name)) }))
   const most = now.of === of ? now.most : first
   useKeepPlace(name, most > first ? most : undefined)
-  return [most, useCallback((next: number) => setNow({ of, most: next }), [of])]
+  return [useLinesShown(most, !isRead), useCallback((next: number) => setNow({ of, most: next }), [of])]
 }
 
 /** For a list that reads itself again as long as it is: so many lines are wanted, as many as there were for whoever comes back. `count`: null before the first answer. */

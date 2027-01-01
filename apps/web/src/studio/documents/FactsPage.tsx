@@ -8,6 +8,7 @@ import { ArrowLeft, Check, Sparkles, Trash2, Waypoints } from 'lucide-react'
 import type { PackageFiles, PackageModel } from '@nexgile/agent-spec/files'
 import { graphOf } from '@nexgile/agent-spec/graph'
 import { filePath, isObjectLink, PACKAGE_LIMITS, type Fact } from '@nexgile/agent-spec/schema'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -122,7 +123,7 @@ function DocumentChoice({ id, documents, value, onChange }: { id: string; docume
 /** A list of which only the first ones are on the page. */
 function Long<T>({ all, keyOf, children }: { all: readonly T[]; keyOf(one: T): string; children(one: T): ReactNode }) {
   const { t } = useTranslation()
-  const [most, setMost] = useState(STEP)
+  const [most, setMost] = useMoreLines(STEP)
   return (
     <>
       <ul role="list" className="flex min-w-0 flex-col gap-3">

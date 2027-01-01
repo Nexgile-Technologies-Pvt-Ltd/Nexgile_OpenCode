@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RULE_VERDICT_LIMITS, type RuleCodeError, type RuleVerdictCode, type RuleVerdictView } from '@nexgile/platform-client'
+import { usePageSearch } from '@nexgile/ui/page-search'
 import { formatNumber } from '../../format'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_LINK } from '../components/specs-styles'
@@ -21,7 +22,7 @@ const ERROR_KEYS = {
 
 const BOX = 'min-w-0 rounded-sm border border-border bg-foreground/5 px-2 py-1 text-label-sm'
 
-/** True from the first time that the element is in sight, or near it; at once in a browser that cannot say so. */
+/** True from the first time that the element is in sight, or near it, or that somebody searches the page; at once in a browser that cannot say so. */
 function useWasSeen(ref: React.RefObject<HTMLElement>): boolean {
   const [wasSeen, setSeen] = useState(false)
   useEffect(() => {
@@ -32,7 +33,7 @@ function useWasSeen(ref: React.RefObject<HTMLElement>): boolean {
     seen.observe(el)
     return () => seen.disconnect()
   }, [ref, wasSeen])
-  return wasSeen
+  return usePageSearch() || wasSeen
 }
 
 export type ReadLines = (ruleId: string) => Promise<RuleVerdictCode>
