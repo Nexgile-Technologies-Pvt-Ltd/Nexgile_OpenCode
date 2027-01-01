@@ -12,6 +12,7 @@ import { type AgentPackage, daysOfFiles, isAppCall, keysOfPackage } from '@nexgi
 import { pause } from '../clock/index.ts'
 import { choicesOf } from '../connection-choices/index.ts'
 import type { JsonObject } from '../contracts/index.ts'
+import { orLater } from '../engine/outage.ts'
 import type { CallWay } from '../schedules/call.ts'
 import { archiveOfCall, asCalled } from '../schedules/call-release.ts'
 import { missingFor } from '../identity/needs.ts'
@@ -212,12 +213,17 @@ export class StoredReleases implements Releases {
   /** A release that is here comes once more. Its file is kept when its signature counts more, or when the object store has lost the one of before. */
   private async broughtAgain(input: ToInstall, read: VerifiedRelease, release: ReleaseRow, seen: number | undefined): Promise<ReleaseRow | null> {
     if (countsMore(read, release)) return this.signedAgain(input, read, release, seen)
-    const { objects } = this.options.store
+    const { store } = this.options
     const key = folderOf(input.areaId, release.id) + release.archive.digest
-    if ((await objects.get(key)) !== null) return release
+    if ((await store.objects.get(key)) !== null) return release
     if (sha256(input.archive) !== release.archive.digest) return this.signedAgain(input, read, release, seen, { isLost: true })
-    await objects.put(key, input.archive)
-    return release
+    // somebody can have deleted it since, with its file, or signed it again with another one
+    return store.inArea(input.areaId, async (tx) => {
+      await lockReleases(tx)
+      const now = await getRelease(tx, release.id)
+      if (now?.archive.digest === release.archive.digest) await store.objects.put(key, input.archive)
+      return now
+    }, 'releases.install')
   }
 
   /**
@@ -437,9 +443,12 @@ export class StoredReleases implements Releases {
       // what the search has of its documents goes in the same step
       await deleteShelfOf(tx, 'release', release.digest)
       await addAreaEvent(tx, clock, { type: 'release.deleted', v: 1, actor: by.actor, details: { releaseId, package: release.package, version: release.version, digest: release.digest, reason } })
+      // While the object store is away the release stays, and can be deleted later: once its row is gone, nobody knows of its file any more
+      await store.objects.get(folderOf(areaId, releaseId) + release.archive.digest)
       return { kind: 'removed' }
     }, 'releases.remove')
-    if (result.kind === 'removed') await store.objects.deleteUnder(folderOf(areaId, releaseId))
+    // Not before, because whoever opens it in this moment would hear that its file is lost. The store can go away just now: then the file stays, and the release is deleted all the same
+    if (result.kind === 'removed') await orLater(() => store.objects.deleteUnder(folderOf(areaId, releaseId)))
     return result
   }
 

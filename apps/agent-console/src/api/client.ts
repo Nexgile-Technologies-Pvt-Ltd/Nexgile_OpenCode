@@ -129,6 +129,8 @@ export const NO_CHANGES = 'no_changes'
 export const RUNTIME_FULL = 'runtime_full'
 /** The same where a text has to be looked at first and nobody can do that now: a check of the company or of its cloud, or the one for the data of people. Nothing was done. */
 const NOT_LOOKED_AT = ['check_away', 'names_not_possible', 'not_looked_at'] as const
+/** A part of what was asked for is gone from the object store of the Runtime, or was changed there. No second try helps. */
+export const VALUE_LOST = 'value_lost'
 /** This whole Runtime is a copy to look at (`restore.look.*`), so everything can be read and nothing changed. */
 export const ONLY_LOOK = 'only_look'
 

@@ -14,6 +14,7 @@ import { needOf } from '../../knowledge/holds.ts'
 import { dayOf } from '../../ledger/index.ts'
 import type { DesignInUse } from '../../mail-designs/index.ts'
 import { askedOf, askedOfQuestion, votesOf } from '../change.ts'
+import { isLostValue } from '../../record/private-part.ts'
 import { OPERATOR_ROLE, type PeopleDeps } from '../deps.ts'
 import { allowsInMail } from '../outside/invite.ts'
 import { withoutForeignLinks } from '../outside/words.ts'
@@ -158,7 +159,16 @@ const WAITS: ReadonlySet<NoticeKind> = new Set(['asked', 'remind', 'stand_in'])
 async function withOwnWords(deps: PeopleDeps, areaId: string, lines: readonly LineOf[]): Promise<{ lines: Line[]; design: DesignInUse | null }> {
   const { outside } = deps
   if (!outside?.isOn(areaId)) return { lines: [...lines], design: null }
-  const mails = await Promise.all(lines.map(async ({ kind, request }) => (request && WAITS.has(kind) ? ((await deps.store.load(areaId, request)) as unknown as Pick<ApprovalRequest, 'mail'>).mail : undefined)))
+  const mailOf = async (request: Kept): Promise<ApprovalRequest['mail']> => {
+    try {
+      return ((await deps.store.load(areaId, request)) as unknown as Pick<ApprovalRequest, 'mail'>).mail
+    } catch (err) {
+      // the email still says that something waits, and what else waits for this person
+      if (isLostValue(err)) return undefined
+      throw err
+    }
+  }
+  const mails = await Promise.all(lines.map(({ kind, request }) => (request && WAITS.has(kind) ? mailOf(request) : undefined)))
   if (!outside.designs && mails.every((mail) => mail === undefined)) return { lines: [...lines], design: null }
   return await deps.store.inArea(areaId, async (tx) => {
     const own: Line[] = []

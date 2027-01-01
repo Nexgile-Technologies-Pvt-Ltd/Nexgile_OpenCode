@@ -446,7 +446,9 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   // of a type that this version does not have
   { type: 'newer', v: 0, wrote: { type: 'weather.asked', v: 1 }, fields: { town: 'Exampletown' } } as unknown as RunEvent,
 ]
-const events = views(WAYS)
+/** An event of which the object store has lost everything but that it happened. */
+const LOST = { type: 'newer', v: 0, wrote: { type: 'weather.asked', v: 1 }, fields: {} } as unknown as RunEvent
+const events = [...views(WAYS), ...views([LOST]).map((view) => ({ ...view, number: WAYS.length + 1, values: 'lost' as const }))]
 
 /** The fields that the Runtime marks as personal, wherever they are (`record/event-schemas.ts`), and how they come without their value. */
 const EMPTY: Record<string, unknown> = { input: {}, headers: {}, output: null, reason: '', title: '', answer: null, decisions: [], saw: null, where: '', words: '', sources: [], fields: [], notUsed: [], documents: [], name: '', there: '', folder: null, record: null, address: null, program: '', files: [], judges: [], errors: '', was: '', now: '', values: {}, text: null, data: null, jobs: [], missing: [], part: '' }
@@ -536,6 +538,13 @@ test('a page that was opened before the Runtime was replaced tells an event, a w
     const index = indexRun(events, NAMES)
     const words = wordsFor(language, events)
     expect(newer.map((event) => sentenceOf({ event, actor: person, at: deadline }, index, words))).toEqual(['weather.asked', 'run.started', 'run.finished'].map((type) => ({ text: makeTexts(language, LOCALES[language]).t('runs.story.newer', { type }), tone: 'plain', facts: [] })))
+  }
+})
+
+test('an event of which the object store has lost everything says that it happened, and not that a newer version wrote it', () => {
+  for (const language of LANGUAGES) {
+    const { text } = sentenceOf({ event: LOST, actor: person, at: deadline, values: 'lost' }, indexRun(events, NAMES), wordsFor(language, events))
+    expect(text).toBe(makeTexts(language, LOCALES[language]).t('runs.story.lost', { type: 'weather.asked' }))
   }
 })
 

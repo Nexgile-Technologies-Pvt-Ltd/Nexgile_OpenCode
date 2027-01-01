@@ -358,6 +358,8 @@ While it is away, no run fails: its steps wait and go on at most half a minute a
 
 Meanwhile each line of the log about it has the field `objectStore` with the reason: `AccessDenied, asked to write`, `ECONNREFUSED`, `no answer for 10 seconds`, or which setting to look at when the program has no identity. Such lines are `engine_waits_for_the_object_store`, `part_is_down`, `request_failed` and `installation_not_compared`; `gateway_check_failed` has it in `problem`. A line without the field is about the database. The API says in its answer (503) which of the two cannot be reached.
 
+**When an object is gone or was changed,** whoever needs it gets 500 with the reason `value_lost`, and the Console says that a second try does not help. Everything else goes on: the other events of the same run, the [export](record.md#export-it) of the area, the emails about what waits. A file, a sheet or a release that is lost says so itself. [What is missing, and how it comes back](restore.md#when-something-is-missing).
+
 ## Who may do what
 
 Every right is a role in one area. Somebody can have several, and somebody without a role in an area is not told that it exists.
@@ -524,7 +526,7 @@ Everybody with a role of the Runtime in an area reads its runs. Whoever has only
 | `GET /runs/<run>/export` | The record as one JSON file with the result of the check and the digest of each event |
 | `GET /runs/<run>/decision` and `…/decision/page` | For a workflow that decides about a person: the decision with its reasons, as data and as a page to print ([The decision record](telemetry.md#the-decision-record)) |
 
-**Who sees the values of a case.** What came in, what went out, and what people wrote goes to `operator` and `auditor` only, and what was read with the own access of a person to this person and to auditors (`"values": "other_person"` for an operator; [the rule](database.md#who-reads-what-was-read)). For all others the server leaves these fields empty and says `"values": "hidden"`. They still see who did what, when, and by which rule. `"values": "deleted"` means that the personal data of the case was deleted: nobody can see it any more, and the check of the record still holds.
+**Who sees the values of a case.** What came in, what went out, and what people wrote goes to `operator` and `auditor` only, and what was read with the own access of a person to this person and to auditors (`"values": "other_person"` for an operator; [the rule](database.md#who-reads-what-was-read)). For all others the server leaves these fields empty and says `"values": "hidden"`. They still see who did what, when, and by which rule. `"values": "deleted"` means that the personal data of the case was deleted: nobody can see it any more, and the check of the record still holds. `"values": "lost"` means that the [object store](#the-object-store) does not have them any more, or that somebody changed them there: [bring them back](restore.md#when-something-is-missing). An event of which nothing else is left has the type `newer` then, without fields.
 
 **How much comes at once.** A page has up to 500 events, and ends earlier when their values are 5 MB together. `more` says whether there are others behind it, so never take a short page for the last one. An event with more than 250 KB of values comes without them, with `"values": "too_large"` and their size in `bytes`. To read it whole, ask for it alone: `?after=<its number - 1>&limit=1`. The export has everything.
 

@@ -28269,7 +28269,7 @@ export interface ApiRoutes {
           v: number
           [name: string]: unknown
         }
-        values: "shown" | "hidden" | "other_person" | "conversation" | "deleted" | "left" | "too_large"
+        values: "shown" | "hidden" | "other_person" | "conversation" | "deleted" | "left" | "too_large" | "lost"
         bytes?: number
       }>
       people: Record<string, string>
@@ -31732,7 +31732,7 @@ export interface ApiRoutes {
           v: number
           [name: string]: unknown
         }
-        values: "shown" | "hidden" | "other_person" | "conversation" | "deleted" | "left" | "too_large"
+        values: "shown" | "hidden" | "other_person" | "conversation" | "deleted" | "left" | "too_large" | "lost"
         bytes?: number
       }>
       people: Record<string, string>

@@ -1,5 +1,5 @@
 import { useLayoutEffect } from 'react'
-import { type ApiError, DISK_FULL, NO_CHANGES, ONLY_LOOK, RUNTIME_FULL } from '../api/client.ts'
+import { type ApiError, DISK_FULL, NO_CHANGES, ONLY_LOOK, RUNTIME_FULL, VALUE_LOST } from '../api/client.ts'
 import type { TextKey } from '../i18n/index.ts'
 import { useConnection, useConsole, useTexts } from '../state/console.tsx'
 import { Notice } from './Notice.tsx'
@@ -23,6 +23,7 @@ const WHY: Record<string, TextKey> = {
   [NO_CHANGES]: 'shell.error.noChanges',
   [RUNTIME_FULL]: 'shell.error.runtimeFull',
   [ONLY_LOOK]: 'shell.error.onlyLook',
+  [VALUE_LOST]: 'shell.error.valueLost',
   check_away: 'shell.error.checkAway',
   names_not_possible: 'shell.error.notLookedAt',
   not_looked_at: 'shell.error.notLookedAt',

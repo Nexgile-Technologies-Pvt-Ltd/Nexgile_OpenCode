@@ -235189,7 +235189,8 @@
                               "conversation",
                               "deleted",
                               "left",
-                              "too_large"
+                              "too_large",
+                              "lost"
                             ]
                           },
                           "bytes": {
@@ -262181,7 +262182,8 @@
                               "conversation",
                               "deleted",
                               "left",
-                              "too_large"
+                              "too_large",
+                              "lost"
                             ]
                           },
                           "bytes": {

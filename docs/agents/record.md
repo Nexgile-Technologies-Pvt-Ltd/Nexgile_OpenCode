@@ -74,6 +74,8 @@ bun run apps/agent-runtime/src/main.ts record export --area finance --out financ
 
 It writes one JSON object a line: the signed lists, the events of the area, and each run with its events. `--run` takes one run alone, and `--case` all runs of one case. Personal data is left out, and the line says so; with `--with-personal-data` it is in the file, and with it what was said in a [conversation](conversations.md): a line `message` for each message and each answer, and a line `summary` for each summary that was made in that run. The file is written as it is read, so its size does not matter to the memory. When the record of a run is deleted after its time while its events are being written, the line `record-deleted` comes after them and says how many are in the file, and which event of the area says that it was deleted. A file that is there is never replaced.
 
+**When the object store has lost something,** the export goes on without it. The line of such an event says `"personalData": "lost"`, or `"problem": "value_lost"` when nothing but its type, its time, who did it and its digest is left. The command names their number and ends with 1. `recovery check` says which objects they are, and [how to bring them back](restore.md#when-something-is-missing).
+
 **A month, for an audit:** `--from` and `--to` take the runs that began on these days, both included, in the time zone of the area.
 
 ```sh

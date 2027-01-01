@@ -183,7 +183,7 @@ async function exportTo(store: Store, { areas: [areaId = ''], run: runId, cases:
     if (time) await write(`${JSON.stringify({ areaId, from, kind: 'days', timeZone, to })}\n`)
     const scope = { areaId, ...(runId === undefined ? {} : { runId }), ...(caseId === undefined ? {} : { caseId }), ...(time && { time }) }
     const copy = caseId !== undefined && withPersonalData ? await exportCase({ store, keys }, { areaId, caseId }, write, saveFile) : null
-    const done: ExportCount = copy ?? (caseId !== undefined && withPersonalData ? { runs: 0, events: 0, areaEvents: 0, lists: 0 } : await exportRecords({ store, ...(withPersonalData ? { keys } : {}) }, scope, write))
+    const done: ExportCount = copy ?? (caseId !== undefined && withPersonalData ? { runs: 0, events: 0, areaEvents: 0, lists: 0, lostEvents: 0 } : await exportRecords({ store, ...(withPersonalData ? { keys } : {}) }, scope, write))
     await file.close()
     if ((runId ?? caseId) !== undefined && done.runs === 0) {
       await undo()
@@ -192,7 +192,9 @@ async function exportTo(store: Store, { areas: [areaId = ''], run: runId, cases:
     }
     if (time) output.out(`The runs that began from ${from} to ${to} (${timeZone}), what happened in the area on these days, and each signed list of these days and of these runs.`)
     output.out(`${out}: ${count(done.runs, 'run')} with ${count(done.events, 'event')}, ${count(done.areaEvents, 'event')} of the area, ${count(done.lists, 'signed list')}. ${withPersonalData ? 'It has personal data in it.' : 'It has no personal data in it.'}`)
-    return copy ? sayFiles(copy, files, output) : 0
+    // the file is whole but for these, and a program that runs this every night has to hear of it
+    if (done.lostEvents > 0) output.err(`The object store does not have the values of ${count(done.lostEvents, 'event')} any more, or they were changed there. The lines of these events say so. \`record check\` names them.`)
+    return Math.max(copy ? sayFiles(copy, files, output) : 0, done.lostEvents > 0 ? 1 : 0)
   } catch (err) {
     await undo()
     if (err instanceof CannotDecrypt) {
