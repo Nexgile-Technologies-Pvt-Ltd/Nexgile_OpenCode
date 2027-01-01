@@ -11,21 +11,14 @@
  */
 import type { Page } from '@playwright/test'
 import { steady } from '../support/waits.ts'
-import { buildBigProject, type BigProject } from './support/big-project.ts'
+import { buildBigProject } from './support/big-project.ts'
+import { KindsOfPages } from './support/kinds-of-pages.ts'
 import { openStill } from './support/measure.ts'
-import { clientOf, expect, specsPaths, test } from './support/specs-fixtures.ts'
+import { clientOf, expect, test } from './support/specs-fixtures.ts'
 
 /** So many pages are open when the role changes, two in each browser: the streams of four would take all connections of one, and a person has five streams of notifications. */
 const AT_ONCE = 4
-const NAMED = /^(s|features|design|product|skills|knowledge)$/
 const note = (page: Page) => page.locator('[data-rights-note]')
-
-const firstOf = (shop: BigProject): string[] => [
-  '', '/tools', '/settings/general', '/new', '/items/board', '/items/roadmap', '/design?view=list', '/design?view=text', '/features/saved-basket', '/design/checkout-service', '/product/who-buys-here',
-  ...['requirements', 'design', 'tasks', 'impact', 'plan'].map((tab) => `/s/${shop.specs[0]!.slug}/${tab}`),
-  `/knowledge/${shop.files[0]}`, `/items/${shop.items[9]}`, '/tests/cases/1', `/tests/runs/${shop.testRunId}`, `/feedback/themes/${shop.themes[0]}`, `/feedback/${shop.feedback[0]}`,
-  `/automations/${shop.automationId}`, `/automations/runs/${shop.automationRunId}`,
-]
 
 /** What can be pressed or typed in, by what it is called; a number in a name may change meanwhile. */
 const offered = (page: Page): Promise<string[]> =>
@@ -48,14 +41,10 @@ test('on every page: an Editor becomes a Viewer while it is open, and an Editor 
   test.setTimeout(900_000)
   const shop = await buildBigProject(browser, specsTeam)
   const { team, project, editor } = shop
-  const base = specsPaths.project(team.orgSlug, project.key)
   const become = (role: 'viewer' | 'editor') => clientOf(team).call('specs.members.put', { params: { orgId: team.orgId, projectId: project.id, userId: editor.userId }, body: { role } })
-  const asked = (process.env.NEXGILE_PAGES ?? '').split(',').map((one) => one.trim()).filter(Boolean)
-  const isAsked = (path: string) => asked.length === 0 || asked.some((one) => path.includes(one))
-  const kindOf = (path: string) => path.split('/').map((part, at, [, place]) => ((at === 2 && NAMED.test(place!)) || (at > 1 && /\d/.test(part)) ? '*' : part)).join('/')
 
-  const left = firstOf(shop).filter(isAsked)
-  const kinds = new Set(left.map(kindOf))
+  const kinds = new KindsOfPages(shop)
+  const { base, left } = kinds
   const problems: string[] = []
   const storageState = { cookies: (await editor.page.context().storageState()).cookies, origins: [] }
   const contexts = await Promise.all(Array.from({ length: AT_ONCE / 2 }, () => browser.newContext({ storageState, viewport: { width: 1440, height: 900 } })))
@@ -67,12 +56,7 @@ test('on every page: an Editor becomes a Viewer while it is open, and an Editor 
     await Promise.all(open.map(async (one) => {
       await openStill(one.page, base + one.path)
       one.before = await settled(one.page)
-      for (const to of await one.page.locator('a[href]').evaluateAll((all) => all.flatMap((a) => ((a as HTMLAnchorElement).origin === location.origin ? [(a as HTMLAnchorElement).pathname] : [])))) {
-        const path = to.startsWith(`${base}/`) ? to.slice(base.length) : null
-        if (path === null || kinds.has(kindOf(path)) || !isAsked(path)) continue
-        kinds.add(kindOf(path))
-        left.push(path)
-      }
+      await kinds.follow(one.page)
     }))
     await become('viewer')
     await Promise.all(open.map(async (one) => {
