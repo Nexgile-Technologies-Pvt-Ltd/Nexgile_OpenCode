@@ -8832,6 +8832,7 @@
   "companyMap.wrong.refused.mapChanged": "The company map has changed since. Ask the question again, and say it of the new answer.",
   "companyMap.wrong.refused.nobody": "Nobody who said this may ask its sources any more, and the agent looks with their rights.",
   "companyMap.wrong.refused.notAllowed": "You may not do this any more.",
+  "companyMap.wrong.refused.notYours": "Only whoever asked can say this of an answer, and only while it is kept. Ask the question yourself, and say it of your answer.",
   "companyMap.wrong.refused.number": "The number cannot be sent as it is. Look at it once more.",
   "companyMap.wrong.refused.words": "This cannot be sent as it is. Look at what you wrote once more.",
   "companyMap.wrong.right": "the right number is {{number}}",

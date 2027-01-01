@@ -110,6 +110,8 @@ describe('words', () => {
     expect(of('conflict', { reason: 'closed' })).toBe('companyMap.wrong.refused.closed')
     expect(of('conflict', { reason: 'nobody' })).toBe('companyMap.wrong.refused.nobody')
     expect(of('conflict', { reason: 'changed' })).toBe('companyMap.wrong.refused.changed')
+    expect(of('not_found', { reason: 'not_yours' })).toBe('companyMap.wrong.refused.notYours')
+    expect(of('not_found')).toBe('companyMap.wrong.refused.gone')
     expect(of('limit_reached', { limit: 'company_wrong_answers_person' })).toBe('companyMap.wrong.refused.manyOfYours')
     expect(of('limit_reached', { limit: 'company_wrong_answers' })).toBe('companyMap.wrong.refused.many')
   })

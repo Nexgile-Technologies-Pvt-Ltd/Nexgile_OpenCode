@@ -39,7 +39,8 @@ export interface Looking { viewer: Viewer & { userId: string }; open: OpenSource
 export const lookingFor = async (tx: OrgTx, viewer: Viewer & { userId: string }): Promise<Looking> => ({ viewer, open: await openSources(tx, viewer) })
 const conflict = (reason: string, message: string) => new ApiError('conflict', message, { details: { reason } })
 export const notThere = () => new ApiError('not_found', 'There is no such answer.')
-const noAnswer = () => new ApiError('not_found', 'There is no such answer of yours. It can be one that is old and was taken away.')
+/** The same for an answer of somebody else, such as one in a chat that several people read, and for one that there is not. */
+const noAnswer = () => new ApiError('not_found', 'There is no such answer of yours. It can be one that is old and was taken away.', { details: { reason: 'not_yours' } })
 
 const record = <A extends AuditAction>(env: WrongEnv, tx: OrgTx, { viewer }: Looking, audit: Audit, action: A, id: string, details: AuditDetailsOf<A>): Promise<void> =>
   env.audit.record({ orgId: tx.orgId, actor: { type: 'user', id: viewer.userId }, action, target: { type: 'company_map_wrong_answer', id }, outcome: 'success', ...audit, details }, tx)

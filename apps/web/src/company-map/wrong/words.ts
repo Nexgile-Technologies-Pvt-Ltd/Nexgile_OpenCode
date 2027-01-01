@@ -11,11 +11,11 @@ export const stateWords = ({ state, reason }: Pick<MapWrongSaid, 'state' | 'reas
 
 export const rightWords = ({ is, row }: MapRightNumber, t: TFunction): string => (row === null ? t('companyMap.wrong.right', { number: numberWords(is) }) : t('companyMap.wrong.rightOf', { number: numberWords(is), row }))
 
-const CONFLICTS: Readonly<Record<string, string>> = { gone: 'companyMap.wrong.refused.mapChanged', off: 'companyMap.quality.refused.off', changed: 'companyMap.wrong.refused.changed', closed: 'companyMap.wrong.refused.closed', nobody: 'companyMap.wrong.refused.nobody' }
+const REASONS: Readonly<Record<string, string>> = { gone: 'companyMap.wrong.refused.mapChanged', off: 'companyMap.quality.refused.off', changed: 'companyMap.wrong.refused.changed', closed: 'companyMap.wrong.refused.closed', nobody: 'companyMap.wrong.refused.nobody', not_yours: 'companyMap.wrong.refused.notYours' }
 export function wrongProblem(error: unknown): DataProblem {
   const problem = dataProblem(error)
   const { reason, limit } = detailsOf(error)
-  if (typeof reason === 'string' && Object.hasOwn(CONFLICTS, reason)) return { key: CONFLICTS[reason]!, isOld: true }
+  if (typeof reason === 'string' && Object.hasOwn(REASONS, reason)) return { key: REASONS[reason]!, isOld: true }
   if (problem.gone) return { ...problem, key: 'companyMap.wrong.refused.gone' }
   if (problem.notAllowed) return { ...problem, key: 'companyMap.wrong.refused.notAllowed' }
   if (codeOf(error) === 'limit_reached') return { ...problem, key: limit === 'company_wrong_answers_person' ? 'companyMap.wrong.refused.manyOfYours' : 'companyMap.wrong.refused.many' }

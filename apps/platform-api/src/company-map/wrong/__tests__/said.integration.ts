@@ -198,6 +198,8 @@ describe('rights', () => {
     const answers = await Promise.all([w.say(id, { who: max, right: '1' }), w.say(none, { who: max, right: '1' }), ...['page', 'across', 'question'].map((kind) => w.say(id, { who: mia, kind, right: '1' })), w.send(w.x.outsider, 'POST', '/wrong-answers', { id: none, about: { kind: 'asked', id }, right: { is: '1', row: null } })])
     expect(answers.map(({ status }) => status)).toEqual(answers.map(() => 404))
     expect(answers[0]!.body.error.message).toBe(answers[1]!.body.error.message)
+    expect(answers[0]!.body.error.details).toEqual({ reason: 'not_yours' })
+    expect(answers[1]!.body.error.details).toEqual({ reason: 'not_yours' })
     expect(await w.sql`select 1 from company_wrong_answers`).toHaveLength(0)
   })
 

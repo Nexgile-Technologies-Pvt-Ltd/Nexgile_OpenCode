@@ -6,6 +6,8 @@
  *   Each of these opens what it said then and who approved it.
  * - It stays with its own number and claims that it is the approved one: the card says that it is not, and which one was not taken.
  * - Somebody changes the number while the chat is open: the next answer goes by the new words, and says so. The card of before still opens what counted then.
+ * - Somebody says of a card that it is wrong (DRF-5), with the right number or in words alone: below the card stands what became of it, also after the page was loaded again, and it can be taken
+ *   back.
  * - It writes a card of its own into the folder of the chat, a copy of a real one with another number: the card says that the app cannot tell where it comes from. The key with which the app signs
  *   its cards is not there for a command.
  * - With the switch of the company map off nothing on a card can be pressed on, and the agent has no map.
@@ -14,7 +16,7 @@ import { autoModeVerdict, isAutoModeReview, lastUserText, offeredToolName, toolR
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { setCompanyMap } from './support/company-map-ask.ts'
 import { approveAll, asPerson, readEntry } from './support/company-map.ts'
-import { newChat, panel, say, shot } from './support/databases-page.ts'
+import { inBothThemes, newChat, panel, say, shot } from './support/databases-page.ts'
 import { setDatabases } from './support/databases.ts'
 import { expect, signInAs, test } from './support/fixtures.ts'
 import { STAGING_DIR } from './support/people.ts'
@@ -48,7 +50,7 @@ const forge = (src: string): string => `cd "$(dirname '${src}')" && sed 's/"valu
 const words = (key: string, values?: Record<string, string | number>) => en(`dataAnswer.${key}`, values)
 
 test('@slow the card says what of the company map counted, also against the word of the agent', async ({ page, browser, org, addMember, fakeGithub, scriptedModel, consoleGuard, requestGuard }) => {
-  test.setTimeout(420_000)
+  test.setTimeout(540_000)
   page.setDefaultTimeout(30_000)
   allowFakeGithubFavicon(consoleGuard)
   requestGuard.allow('https://host.docker.internal:4112')
@@ -169,12 +171,54 @@ test('@slow the card says what of the company map counted, also against the word
   await expect(forged.locator('[data-answer-checked-number], [data-answer-check], [data-counted], [data-keep-page], [data-ask-again], [data-this-is-wrong]')).toHaveCount(0)
   await shot(page, 'card-forged', false)
 
+  // "This is wrong": the number that they know is the one that the changed map gives, so the answer was right, and it says why
+  const wrong = (key: string) => en(`companyMap.wrong.${key}`)
+  const became = (card: typeof first) => card.locator('[data-wrong-state]')
+  const isWrong = page.getByRole('dialog', { name: wrong('dialog.title') })
+  const send = isWrong.locator('[data-send-wrong]')
+  await first.locator('[data-this-is-wrong="across"]').click()
+  await send.click()
+  await expect(isWrong.getByText(wrong('dialog.noWords'))).toBeVisible()
+  await isWrong.locator('[data-wrong-number]').fill('twelve')
+  await send.click()
+  await expect(isWrong.getByText(en('companyMap.quality.dialog.noNumber'))).toBeVisible()
+  await isWrong.locator('[data-wrong-number]').fill((await number(third))!)
+  await isWrong.locator('[data-wrong-words]').fill('Small invoices do not count.')
+  await inBothThemes(page)
+  await shot(page, 'wrong-dialog', false)
+  await send.click()
+  await expect(isWrong).toHaveCount(0)
+  await expect(first.locator('[data-this-is-wrong]')).toBeFocused()
+  await expect(became(first)).toHaveAttribute('data-wrong-state', 'right', { timeout: 90_000 })
+  await expect(became(first)).toContainText(wrong('reason.same_now'))
+  await expect(became(first).locator('[data-wrong-take-back]')).toHaveCount(0)
+  await inBothThemes(page)
+  await shot(page, 'wrong-became', false)
+  // in words alone, of a question to one database, on a phone, and then it was a mistake
+  await page.setViewportSize({ width: 390, height: 844 })
+  const pane = panel(page).getByRole('button', { name: en('cloud.databases.closePane'), exact: true })
+  if (await pane.isVisible()) await pane.click()
+  await second.locator('[data-this-is-wrong="question"]').click()
+  await isWrong.locator('[data-wrong-words]').fill('It is too high.')
+  await expectNoSidewaysScroll(page, 'the dialog at 390 px')
+  await expectNoSeriousViolations(page)
+  await shot(page, 'wrong-dialog-phone', false)
+  await send.press('Enter')
+  await expect(became(second)).toBeVisible()
+  await expectNoSidewaysScroll(page, 'what became of it at 390 px')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.reload()
+  await expect(became(first)).toHaveAttribute('data-wrong-state', 'right', { timeout: 60_000 })
+  await expect(became(second)).toHaveAttribute('data-wrong-state', 'unsure', { timeout: 90_000 })
+  await became(second).locator('[data-wrong-take-back]').click()
+  await expect(became(second)).toHaveCount(0)
+
   // without the map the cards stand as they are, and nobody can press on a name
   await setCompanyMap(page, org, false)
   await page.reload()
   await expect(first).toBeVisible({ timeout: 60_000 })
   await expect(first.locator('[data-counted="number/turnover"]')).toBeVisible()
-  await expect(cards.locator('[data-counted] button, [data-this-is-wrong]')).toHaveCount(0)
+  await expect(cards.locator('[data-counted] button, [data-this-is-wrong], [data-wrong-state]')).toHaveCount(0)
   // the runner hears of a switch with its next heartbeat: a turn before that still has the tools, and the platform says no to what they ask
   await expect(async () => {
     const before = seen.length
