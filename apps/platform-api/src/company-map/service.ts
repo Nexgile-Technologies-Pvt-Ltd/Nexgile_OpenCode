@@ -551,7 +551,7 @@ async function broughtBack(now: Situation, row: MapRow): Promise<Outcome> {
 }
 
 /** An object comes from its table, as long as nobody says it otherwise. Null: it names no table, or not in which source that lies. */
-function tablePlace(kind: CompanyMapKind, { table, questions }: Readonly<Record<string, unknown>>): { kind: 'database'; ref: string; place: string } | null {
+export function tablePlace(kind: CompanyMapKind, { table, questions }: Readonly<Record<string, unknown>>): { kind: 'database'; ref: string; place: string } | null {
   const source = kind === 'object' && isGroup(questions) ? questions.connection : undefined
   return typeof source === 'string' && source !== '' && typeof table === 'string' && table.trim() !== '' ? { kind: 'database', ref: source, place: table.trim() } : null
 }

@@ -68,9 +68,10 @@ describe('the page', () => {
     expect(hrefs(draw({ org: { slug: 'acme', role: 'editor', rights: ['data.manage'] }, tabs: ALL }).step('sources'))).toEqual(['/o/acme/map/sources'])
   })
   test('does not count a source whose database somebody has deleted', () => {
-    const { step } = draw({ sources: [{ name: 'CRM', state: 'gone' }, { name: 'ERP', state: 'ready' }, { name: 'Support', state: 'unreachable' }] })
+    const gone = [{ state: 'gone' as const }]
+    const { step } = draw({ sources: [{ name: 'CRM', ways: gone }, { name: 'ERP', ways: [...gone, { state: 'ready' }] }, { name: 'Support', ways: [{ state: 'failing' }] }] })
     expect(step('sources').replace(/<[^>]+>/g, '|')).toContain('2 are connected: ERP and Support.')
-    expect(draw({ sources: [{ name: 'CRM', state: 'gone' }, { name: 'ERP', state: 'gone' }] }).step('sources')).toMatch(/data-step-state="next"[\s\S]*None is connected yet\./)
+    expect(draw({ sources: [{ name: 'CRM', ways: gone }, { name: 'ERP', ways: gone }] }).step('sources')).toMatch(/data-step-state="next"[\s\S]*None is connected yet\./)
   })
   test('names the sources that are there, and not all of many', () => {
     const named = (many: number) => draw({ sources: Array.from({ length: many }, (_, at) => ({ name: `Source ${at + 1}` })) }).step('sources').replace(/<[^>]+>/g, '|')

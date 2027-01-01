@@ -5938,6 +5938,7 @@
   "companyMap.agent.numbers.none": "찾은 숫자 중 어느 것도 제안하지 않습니다.",
   "companyMap.agent.numbers.notTried.by_group": "비교하지 않음: 그곳은 여러 그룹별로만 말합니다.",
   "companyMap.agent.numbers.notTried.changes": "비교하지 않음: 그곳은 매번 다른 값을 줍니다.",
+  "companyMap.agent.numbers.notTried.limit": "비교하지 않음: 이 소스의 한도 때문에 질문할 수 없었습니다.",
   "companyMap.agent.numbers.notTried.never_run": "비교하지 않음: 여기서는 절차를 읽기만 하고 실행하지 않습니다.",
   "companyMap.agent.numbers.notTried.no_answer": "비교하지 않음: 그곳이 답을 주지 않았습니다.",
   "companyMap.agent.numbers.notTried.no_place": "비교하지 않음: 아직 아무도 어디에서도 세지 않습니다.",

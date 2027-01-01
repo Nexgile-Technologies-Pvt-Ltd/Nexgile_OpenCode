@@ -4,6 +4,8 @@ One list of the systems of a company that can be asked, whoever reaches them. Th
 
 It belongs to the company map (#2424) and stands behind its switch, `cloud.company_map`, which is off. The words of this page are those of [the word list](company-map-words.md).
 
+![Two sources with their systems, when each was read, how many entries rest on it, and that both are ready](assets/company-map-sources.webp)
+
 ## The page Sources
 
 **Map**, **Sources** shows every source that is open for you: its system, who reaches it, when its tables were read last, how many entries of the map stand on it, and [its state](#the-states). From 8 sources on there is a search, by name, sentence and system. The page reads itself anew every 10 seconds.

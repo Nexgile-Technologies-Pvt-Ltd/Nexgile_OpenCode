@@ -4,6 +4,8 @@ Somebody who wants a number types a question and gets an answer with what it res
 **Ask** of the company map (#2424). It is behind the switch `cloud.company_map`
 ([kill switches](../runbooks/kill-switches.md#cloudcompany_map)), and it asks the databases of the organisation, so it needs `cloud.data_agent` too.
 
+![An answer out of two sources: the number, which entries counted, when each source was asked, and how many rows found no partner](assets/company-map-ask.webp)
+
 ## What a person gets
 
 - **An answer**: the number with its unit and its time, the change from the period before where there are several, which source it comes from and when it was asked, the

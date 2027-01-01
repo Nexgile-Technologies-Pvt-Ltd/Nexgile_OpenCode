@@ -6356,6 +6356,7 @@
   "companyMap.agent.numbers.none": "Il ne propose aucun des nombres qu’il a trouvés.",
   "companyMap.agent.numbers.notTried.by_group": "Non comparé : cet endroit ne le dit que pour chacun de plusieurs groupes.",
   "companyMap.agent.numbers.notTried.changes": "Non comparé : cet endroit donne autre chose à chaque fois.",
+  "companyMap.agent.numbers.notTried.limit": "Non comparé : les limites de cette source n’ont pas permis de poser la question.",
   "companyMap.agent.numbers.notTried.never_run": "Non comparé : une procédure est lue ici et jamais exécutée.",
   "companyMap.agent.numbers.notTried.no_answer": "Non comparé : cet endroit n’a donné aucune réponse.",
   "companyMap.agent.numbers.notTried.no_place": "Non comparé : personne ne le compte encore nulle part.",

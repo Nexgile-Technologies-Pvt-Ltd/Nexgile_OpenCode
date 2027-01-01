@@ -99,7 +99,7 @@ export class ExampleCompany {
   private graphEntries(): GraphEntry[] {
     return [...this.memory.rows.values()].flatMap(({ kind, content, state, area, sources, leaving, proposals }) => {
       const entry = state === 'removed' ? null : graphEntryOf({ kind, state, content })
-      return entry ? [{ ...entry, ...(area !== null && { area }), ...(state === 'approved' && { leaving: leaving !== undefined, proposed: proposals.length > 0 }), sources: sources.flatMap((one) => (one.startsWith('database ') ? [nameOfSource(one.slice(9))] : [])) }] : []
+      return entry ? [{ ...entry, ...(area !== null && { area }), ...(state === 'approved' && leaving !== undefined && { leaving: true as const }), ...(state === 'approved' && proposals.length > 0 && { proposed: true as const }), sources: sources.flatMap((one) => (one.startsWith('database ') ? [nameOfSource(one.slice(9))] : [])) }] : []
     })
   }
 

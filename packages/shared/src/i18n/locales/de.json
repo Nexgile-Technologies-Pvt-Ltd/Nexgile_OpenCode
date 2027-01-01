@@ -6147,6 +6147,7 @@
   "companyMap.agent.numbers.none": "Von den gefundenen Zahlen wird keine vorgeschlagen.",
   "companyMap.agent.numbers.notTried.by_group": "Nicht verglichen: Diese Stelle sagt es nur für jede von mehreren Gruppen.",
   "companyMap.agent.numbers.notTried.changes": "Nicht verglichen: Diese Stelle gibt jedes Mal etwas anderes.",
+  "companyMap.agent.numbers.notTried.limit": "Nicht abgeglichen: Die Grenzen dieser Quelle ließen die Abfrage nicht zu.",
   "companyMap.agent.numbers.notTried.never_run": "Nicht verglichen: Eine Prozedur wird hier gelesen und nie ausgeführt.",
   "companyMap.agent.numbers.notTried.no_answer": "Nicht verglichen: Diese Stelle gab keine Antwort.",
   "companyMap.agent.numbers.notTried.no_place": "Nicht verglichen: Bisher zählt das niemand irgendwo.",

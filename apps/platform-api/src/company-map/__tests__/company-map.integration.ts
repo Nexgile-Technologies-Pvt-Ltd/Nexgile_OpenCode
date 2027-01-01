@@ -320,6 +320,12 @@ describe('trying', () => {
     const { source: _source, ...form } = (await m.entry('number/net-sales')).content as Record<string, unknown>
     expect((await attempt({ kind: 'number', id: 'net-sales', content: form })).problems).toEqual([])
     expect((await attempt({ kind: 'number', content: form })).problems.map(({ path }) => path)).toEqual([['source']])
+    // and nothing of that hides a mistake in the formula that somebody is typing, with its place
+    const { owner: _owner, valid: _valid, ...typed } = form
+    const typing = await attempt({ kind: 'number', content: { ...typed, formula: 'sum(NOPE)' } })
+    expect(typing.problems.map(({ path, at }) => [path.join('.'), at ?? null])).toEqual([['source', null], ['owner', null], ['valid', null], ['formula', 5]])
+    expect(typing.problems.at(-1)!.message).toContain('NOPE')
+    expect((await attempt({ kind: 'number', content: { ...typed, formula: 'sum(amount' } })).problems.at(-1)).toMatchObject({ path: ['formula'], at: 1 })
     const bad = await attempt({ kind: 'number', content: { title: 'x' } })
     expect([bad.problems.length > 0, bad.checks[0]]).toEqual([true, { name: 'complete', outcome: 'failed', note: expect.any(String) }])
     // signs that turn the words around are said as what they are, before anything else is looked at

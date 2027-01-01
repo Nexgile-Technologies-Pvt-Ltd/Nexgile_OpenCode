@@ -28,7 +28,7 @@ const NAMES_SHOWN = 3
 export interface FirstStepsProps {
   org: Pick<CurrentOrg, 'slug' | 'role' | 'rights'>
   /** Null: they could not be read, or this person may ask none. */
-  sources: readonly (Pick<KnownSource, 'name'> & Partial<Pick<KnownSource, 'state'>>)[] | null
+  sources: readonly (Pick<KnownSource, 'name'> & Pick<KnownSource, 'ways'>)[] | null
   /** What the map has. Nobody has to have read it for an empty one. */
   facts?: Partial<Omit<StepFacts, 'sources'>>
   /** What this person may do in the map. */
@@ -48,8 +48,8 @@ export function FourSteps({ org, sources: listed, facts = {}, may = { write: tru
   const { t } = useTranslation()
   const id = useId()
   const { entries = 0, waiting = 0, approved = 0, asked = null } = facts
-  // one that is gone stays in the list, because entries may name it. Nobody can ask it, so it is none to begin with
-  const sources = listed?.filter(({ state }) => state !== 'gone') ?? null
+  // one whose connections are all deleted stays in the list, because entries may name it. Nobody can ask it, so it is none to begin with
+  const sources = listed?.filter(({ ways }) => ways === undefined || ways.some(({ state }) => state !== 'gone')) ?? null
   const steps = firstSteps({ sources: sources?.length ?? null, entries, waiting, approved, asked })
   const isTheirs: Readonly<Record<FirstStepId, boolean>> = { sources: memberAllows(org, 'data.manage'), draft: may.write, decide: may.approve, ask: memberAllows(org, 'data.ask') }
   const to = (tab: string, query?: string) => (tabs.includes(tab) ? mapPath(org.slug, tab, query) : null)

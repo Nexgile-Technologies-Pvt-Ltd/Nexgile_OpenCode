@@ -8,6 +8,8 @@ It is a part of [the company map](company-map.md) (#2424), behind the switch `cl
 ([kill switches](../runbooks/kill-switches.md#cloudcompany_map)), and it asks the databases of the organisation, so it needs `cloud.data_agent` too. How well the product itself does
 with a made-up company is measured by our own program, with the same rules: [measured](../agents/company-map-measured.md).
 
+![Four numbers that say how right the map is, and below them five questions with their known answers and what comes out now](assets/company-map-quality.webp)
+
 ## What the page says
 
 | Tile | What is counted | Goal |

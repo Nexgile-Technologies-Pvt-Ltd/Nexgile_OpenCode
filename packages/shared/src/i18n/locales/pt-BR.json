@@ -6356,6 +6356,7 @@
   "companyMap.agent.numbers.none": "Ele não propõe nenhum dos números que encontrou.",
   "companyMap.agent.numbers.notTried.by_group": "Não comparado: esse lugar só diz isso para cada um de vários grupos.",
   "companyMap.agent.numbers.notTried.changes": "Não comparado: esse lugar dá algo diferente a cada vez.",
+  "companyMap.agent.numbers.notTried.limit": "Não comparado: os limites desta fonte não permitiram a pergunta.",
   "companyMap.agent.numbers.notTried.never_run": "Não comparado: aqui se lê um procedimento e ele nunca é executado.",
   "companyMap.agent.numbers.notTried.no_answer": "Não comparado: esse lugar não deu resposta.",
   "companyMap.agent.numbers.notTried.no_place": "Não comparado: ninguém conta isso em lugar nenhum ainda.",

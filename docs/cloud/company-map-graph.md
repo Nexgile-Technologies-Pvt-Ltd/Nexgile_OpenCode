@@ -5,6 +5,8 @@ about. It is the part GRF of the company map (#2424) and stands behind the switc
 ([kill switches](../runbooks/kill-switches.md#cloudcompany_map)). The words on the page are those of [the words of the company map](company-map-words.md); why it is drawn the
 way it is says [decision 0055](../adr/0055-own-drawing-of-the-company-map.md).
 
+![The thing Customer in the middle with what belongs to it, and beside the picture what it means and how its key is read in each system](assets/company-map-graph.webp)
+
 ## What a person sees
 
 | | |

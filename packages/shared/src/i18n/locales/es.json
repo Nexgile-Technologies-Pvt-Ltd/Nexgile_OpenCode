@@ -6356,6 +6356,7 @@
   "companyMap.agent.numbers.none": "No propone ninguno de los números que encontró.",
   "companyMap.agent.numbers.notTried.by_group": "Sin comparar: ese lugar solo lo dice para cada uno de varios grupos.",
   "companyMap.agent.numbers.notTried.changes": "Sin comparar: ese lugar da algo distinto cada vez.",
+  "companyMap.agent.numbers.notTried.limit": "Sin comparar: los límites de esta fuente no permitieron responder a la pregunta.",
   "companyMap.agent.numbers.notTried.never_run": "Sin comparar: aquí se lee un procedimiento y nunca se ejecuta.",
   "companyMap.agent.numbers.notTried.no_answer": "Sin comparar: ese lugar no dio respuesta.",
   "companyMap.agent.numbers.notTried.no_place": "Sin comparar: todavía nadie lo cuenta en ningún sitio.",

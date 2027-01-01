@@ -4,6 +4,8 @@ Nobody has to begin with an empty [company map](company-map.md). The agent reads
 
 It belongs to the company map (#2424) and stands behind its switch, `cloud.company_map`, which is off. The words of this page are those of [the word list](company-map-words.md).
 
+![What the agent drafted, in groups, with its steps and its questions](assets/company-map-drafted.webp)
+
 ## For who looks after the map
 
 **What you need.** The right to write in the map (`company_map.write`) and the right to ask databases, with at least one [source](company-map-sources.md) that you may ask. For documents alone no source is needed, but a model is. Without documents a model is not needed: without one the programs alone make a smaller draft. What the model adds is words for tables and columns that nobody described, links that no name suggests, and the decision what belongs in the map at all.

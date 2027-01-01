@@ -108,8 +108,9 @@ test('with the keyboard alone, and after a reload everything is as at the beginn
 })
 
 test('on a phone and in the dark, and a Viewer may try all of it', async ({ page, org, addMember }) => {
-  const viewer = await addMember(org, `viewer-${org.slug}@example.test`, 'viewer')
-  await signInAs(page, viewer.email, `/o/${org.slug}/map`)
+  const viewer = `viewer-${org.slug}@example.test`
+  await addMember(org, viewer, 'viewer')
+  await signInAs(page, viewer, `/o/${org.slug}/map`)
   await page.setViewportSize({ width: 390, height: 780 })
   await open(page, org)
   const found: string[] = []

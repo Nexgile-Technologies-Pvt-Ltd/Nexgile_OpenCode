@@ -6356,6 +6356,7 @@
   "companyMap.agent.numbers.none": "Non propone nessuno dei numeri che ha trovato.",
   "companyMap.agent.numbers.notTried.by_group": "Non confrontato: quel punto lo dice solo per ciascuno di più gruppi.",
   "companyMap.agent.numbers.notTried.changes": "Non confrontato: quel punto dà ogni volta qualcosa di diverso.",
+  "companyMap.agent.numbers.notTried.limit": "Non confrontato: i limiti di questa fonte non hanno permesso di porre la domanda.",
   "companyMap.agent.numbers.notTried.never_run": "Non confrontato: qui si legge una procedura e non viene mai eseguita.",
   "companyMap.agent.numbers.notTried.no_answer": "Non confrontato: quel punto non ha dato risposta.",
   "companyMap.agent.numbers.notTried.no_place": "Non confrontato: nessuno lo conta ancora da nessuna parte.",

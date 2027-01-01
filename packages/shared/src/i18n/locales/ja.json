@@ -5938,6 +5938,7 @@
   "companyMap.agent.numbers.none": "見つけた数値のどれも提案していません。",
   "companyMap.agent.numbers.notTried.by_group": "比較なし: その場所は複数のグループごとにしか示していません。",
   "companyMap.agent.numbers.notTried.changes": "比較なし: その場所は毎回別のものを返します。",
+  "companyMap.agent.numbers.notTried.limit": "未比較：このソースの上限により、確認できませんでした。",
   "companyMap.agent.numbers.notTried.never_run": "比較なし: ここでは手順が読まれるだけで、実行されません。",
   "companyMap.agent.numbers.notTried.no_answer": "比較なし: その場所から回答がありませんでした。",
   "companyMap.agent.numbers.notTried.no_place": "比較なし: まだどこでも数えられていません。",

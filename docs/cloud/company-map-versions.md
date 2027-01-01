@@ -4,6 +4,8 @@ Each approval makes a new version of [the company map](company-map.md). Any vers
 
 The switch is the one of the map, `cloud.company_map`.
 
+![Two versions beside each other: in words what is different in Turnover, and what it was and is for December and for the year](assets/company-map-versions.webp)
+
 ## Where to find it
 
 - **The tab Versions of the map** has the list on one side, the last version first, with what changed, who did it and when. On the other side stands what is different between the version that is open and the one before it, or any other one under "Compared with". Below it is who uses what changed.

@@ -5938,6 +5938,7 @@
   "companyMap.agent.numbers.none": "它没有提出找到的任何数字。",
   "companyMap.agent.numbers.notTried.by_group": "未比较：该处只按多个分组分别给出。",
   "companyMap.agent.numbers.notTried.changes": "未比较：该处每次给出的都不一样。",
+  "companyMap.agent.numbers.notTried.limit": "未比较：该来源的限制不允许提出这个问题。",
   "companyMap.agent.numbers.notTried.never_run": "未比较：这里只读取过程，从不运行。",
   "companyMap.agent.numbers.notTried.no_answer": "未比较：该处没有给出答案。",
   "companyMap.agent.numbers.notTried.no_place": "未比较：目前还没有任何地方统计它。",
