@@ -35,7 +35,7 @@ interface WatchCardProps {
   watch: StudioWatch
   mayEdit: boolean
   /** The level of its heading. */
-  level?: 2 | 4
+  level?: 2 | 3
   /** Reads it again. */
   onChanged(): void
 }

@@ -56,7 +56,7 @@ test('look at what goes wrong, let a change be tried, read the tests before and 
   await page.goto(testsPath(org, project))
   await press(page, 'to-improve').click()
   await isShown(page)
-  await expect(page.getByRole('heading', { name: 'What goes wrong most' })).toBeFocused()
+  await expect(page.getByRole('heading', { level: 2, name: 'What goes wrong most' })).toBeFocused()
   // nobody allows it yet: it says who can, and there is nothing to press
   await expect(press(page, 'no-places')).toContainText('An administrator of the area allows it with the setting “improvesIn”.')
   await expect(press(page, 'first-look')).toHaveCount(0)
