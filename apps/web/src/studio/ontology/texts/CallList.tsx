@@ -68,7 +68,12 @@ export function CallList({ look, snapshot: { list, listError, reading, show, sea
               const isOpen = list.from + index === at
               return (
                 <li key={keyOf(call)} className="flex min-w-0 items-start gap-2 border-t border-border py-1.5 first:border-t-0" data-texts-item={keyOf(call)}>
-                  {onChoose && <input type="checkbox" className="mt-2.5 size-4 shrink-0" checked={chosen.has(keyOf(call))} onChange={({ target }) => onChoose([call], target.checked)} aria-label={t('studio.map.texts.list.choose', { name })} />}
+                  {onChoose && (
+                    // The whole edge of the row, so that a finger beside the box does not open the operation
+                    <label className="flex shrink-0 justify-center self-stretch pt-2.5 pointer-coarse:min-w-6">
+                      <input type="checkbox" className="size-4 shrink-0" checked={chosen.has(keyOf(call))} onChange={({ target }) => onChoose([call], target.checked)} aria-label={t('studio.map.texts.list.choose', { name })} />
+                    </label>
+                  )}
                   <button
                     type="button" aria-current={isOpen || undefined} onClick={() => onOpen(list.from + index)}
                     className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg px-2 py-1.5 text-start outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent aria-[current=true]:bg-accent-tint"
