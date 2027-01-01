@@ -60,7 +60,8 @@ that nobody has looked at. A picture that is taken along has the part that was o
 
 ### Who else looks at it
 
-Below the filters stands who else has the graph open, and at the corner of a box who has it open: *Mia and Eddie look at this too*. A press on a face goes to what that person has open. Whoever sees
+Below the filters stands who else has the graph open, and at the corner of a box who has it open: *Mia and Eddie look at this too*. At a box that is small from where
+you are, the face stands above the name. A press on a face goes to what that person has open. Whoever sees
 others is seen by them, and nobody else is: the other tabs of the map show nobody. Of an entry that somebody may not see they only learn that the other person looks at the map, which is the same as
 when that person has nothing open. It is over when somebody leaves the page, is signed out, or may not read the map any more, and a minute after their computer fell asleep. None of it is kept.
 
