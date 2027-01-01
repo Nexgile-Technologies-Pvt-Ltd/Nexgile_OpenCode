@@ -1,8 +1,8 @@
 # Ask: one line for everybody
 
 Somebody who wants a number types a question and gets an answer with what it rests on, without a workspace and without knowing where the number stands. This is the part
-**Ask** of the company map (#2424). It is behind the switch `cloud.company_map`
-([kill switches](../runbooks/kill-switches.md#cloudcompany_map)), and it asks the databases of the organisation, so it needs `cloud.data_agent` too.
+**Ask** of the company map. It is there when the switch `cloud.company_map` is on. It asks the databases of the organisation, so it needs `cloud.data_agent` too
+([the switches](company-map-run.md#the-switches)).
 
 ![An answer out of two sources: the number, which entries counted, when each source was asked, and how many rows found no partner](assets/company-map-ask.webp)
 

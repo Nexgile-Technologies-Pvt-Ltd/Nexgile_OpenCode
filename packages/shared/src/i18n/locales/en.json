@@ -7312,6 +7312,7 @@
   "companyMap.graph.way.steps_one": "{{count}} step",
   "companyMap.graph.way.steps_other": "{{count}} steps",
   "companyMap.graph.way.title": "From “{{from}}” to “{{to}}”",
+  "companyMap.help.guide": "How this page works",
   "companyMap.history.again": "{{name}} put it right, and it counts again, {{time}}.",
   "companyMap.history.area": "{{name}} put it into another area, {{time}}.",
   "companyMap.history.back": "{{name}} went back to an earlier version, {{time}}.",

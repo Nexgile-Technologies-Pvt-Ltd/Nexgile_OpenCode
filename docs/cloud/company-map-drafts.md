@@ -2,7 +2,7 @@
 
 Nobody has to begin with an empty [company map](company-map.md). The agent reads the tables of the sources that you choose, finds what belongs together, tries each link against the data, and writes drafts. It can read your [handbooks and glossaries](#documents) too, or only them. What it cannot find out it asks you, or lists. A draft counts for nothing until a person [approves it](company-map.md#the-life-of-an-entry).
 
-It belongs to the company map (#2424) and stands behind its switch, `cloud.company_map`, which is off. The words of this page are those of [the word list](company-map-words.md).
+It belongs to the company map and is there when its switch, `cloud.company_map`, is on ([the switches](company-map-run.md#the-switches)). The words of this page are those of [the word list](company-map-words.md).
 
 ![What the agent drafted, in groups, with its steps and its questions](assets/company-map-drafted.webp)
 

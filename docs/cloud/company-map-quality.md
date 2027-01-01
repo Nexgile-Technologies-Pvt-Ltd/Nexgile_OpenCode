@@ -4,9 +4,8 @@ A map is only worth something when the answers that rest on it are right. On the
 somebody wants it, and before a new version of the map or a new model counts. The page says how many came out right, how many questions that nobody can answer were refused, and how many
 wrong numbers look right.
 
-It is a part of [the company map](company-map.md) (#2424), behind the switch `cloud.company_map`
-([kill switches](../runbooks/kill-switches.md#cloudcompany_map)), and it asks the databases of the organisation, so it needs `cloud.data_agent` too. How well the product itself does
-with a made-up company is measured by our own program, with the same rules: [measured](../agents/company-map-measured.md).
+It is a part of [the company map](company-map.md) and there when the switch `cloud.company_map` is on. It asks the databases of the organisation, so it needs `cloud.data_agent` too
+([the switches](company-map-run.md#the-switches)).
 
 ![Four numbers that say how right the map is, and below them five questions with their known answers and what comes out now](assets/company-map-quality.webp)
 
@@ -135,6 +134,8 @@ All routes are below `/api/v1/orgs/{orgId}/company-map/quality`. They are for pe
 | A measurement does not go on | The jobs `company_map.measure` and `company_map.measure_due` do the work. Every minute the second one hands on what waits. After six tries without one result it ends with "did not answer several times". |
 
 ## For developers
+
+How well the product itself does with a made-up company is measured by our own program, with the same rules: [measured](../agents/company-map-measured.md).
 
 The code is in `apps/platform-api/src/company-map/quality` and `apps/web/src/company-map/quality`. `judge.ts` says what is right, for this page and for `bun run map:measure`.
 `gate.ts` says what counts: whoever gives an answer out of the map reads it with `countingEntries`, which knows the version, and a question of a measurement hands on `mapAt`. Nothing there writes the

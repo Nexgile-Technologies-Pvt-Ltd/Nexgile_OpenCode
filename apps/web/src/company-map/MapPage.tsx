@@ -27,7 +27,7 @@ if (typeof window !== 'undefined') void loadAhead(window.location.pathname)
 
 /** A made-up company, to try everything before anything is connected. */
 const ExamplePage = lazy(() => import('./example/ExamplePage'))
-/** One for the graph and one for Ask. They come after the page. */
+/** One for the graph and one for Ask, and the guide of the tab under Help. They come after the page. */
 const MapTours = lazy(() => import('./tours/MapTours'))
 
 const TAB = 'inline-flex min-h-9 items-center rounded-t-lg px-3.5 text-label outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent pointer-coarse:min-h-11 aria-[current]:bg-background aria-[current]:font-semibold'
@@ -110,7 +110,7 @@ export default function MapPage({ params }: ShellPageProps) {
   return (
     <>
       <MapSources key={orgId} client={platform} orgId={orgId} mayAsk={memberAllows(org, 'data.ask')}><MapFrame tab={tab ?? first} rest={rest.join('/')} hrefOf={(to, search) => mapPath(slug, to, search)} mayAsk={memberAllows(org, 'data.ask')} /></MapSources>
-      <Suspense fallback={null}><MapTours /></Suspense>
+      <Suspense fallback={null}><MapTours guide={(tab ?? first).guide} /></Suspense>
     </>
   )
 }
