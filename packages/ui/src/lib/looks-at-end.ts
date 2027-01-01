@@ -13,7 +13,7 @@ import { palePartsOf } from './pale-parts.ts'
 interface Page {
   evaluate<Result>(run: () => Result): Promise<Result>
   evaluate<Result, Given>(run: (given: Given) => Result, given: Given): Promise<Result>
-  emulateMedia(options: { forcedColors?: 'active' | null; colorScheme?: 'light' | 'dark' | null }): Promise<void>
+  emulateMedia(options: { media?: 'print' | null; forcedColors?: 'active' | null; colorScheme?: 'light' | 'dark' | null }): Promise<void>
   keyboard: { press(key: string): Promise<void> }
   url(): string
   isClosed(): boolean
@@ -27,8 +27,9 @@ export async function looksAtEnd(pages: readonly Page[], title: string): Promise
     // a page that goes away while it is looked at says nothing about its colours
     const gone = (error: Error) => [`not looked at: ${error.message.split('\n')[0]}`]
     if (contrast) for (const what of await lostInHighContrast(page, { stops: 0 }).catch(gone)) say(contrast, what)
+    // a test may have left the page as it is printed: that is not how it is used
     if (pale) for (const colorScheme of ['light', 'dark'] as const) {
-      const found = await page.emulateMedia({ colorScheme }).then(() => palePartsOf(page)).catch(gone)
+      const found = await page.emulateMedia({ media: null, colorScheme }).then(() => palePartsOf(page)).catch(gone)
       for (const what of found) say(pale, `${colorScheme}: ${what}`)
     }
   }

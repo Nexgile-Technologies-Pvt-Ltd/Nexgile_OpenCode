@@ -58,6 +58,17 @@ describe.skipIf(typeof browser === 'string')('the windows that a browser test le
     expect(told()[0]?.what).toStartWith('light: the edge of a field is too pale')
   })
 
+  test('a page that a test left as it is printed is looked at as it is used', async () => {
+    switchTo(log)
+    const context = await (browser as Browser).newContext()
+    const page = await open(context, '/printed')
+    await page.addStyleTag({ content: '@media print { input { display: none } }' })
+    await page.emulateMedia({ media: 'print' })
+    await looksAtEnd([page], 'a test')
+    await context.close()
+    expect(new Set(told().map(({ what }) => what.split(':')[0]))).toEqual(new Set(['light', 'dark']))
+  })
+
   test('without a switch the browser stays as it is', async () => {
     switchTo(undefined)
     const { newContext } = browser as Browser
