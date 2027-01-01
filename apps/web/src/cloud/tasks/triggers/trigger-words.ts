@@ -177,7 +177,11 @@ export const PROBLEMS: Readonly<Record<TaskTriggerProblem, string>> = {
 }
 /** Of a channel some have words of their own. */
 const CHAT_PROBLEMS: Readonly<Partial<Record<TaskTriggerProblem, string>>> = { paused: 'cloud.taskStarts.triggers.problem.chatPaused', rights: 'cloud.taskStarts.triggers.problem.chatRights' }
-export const problemKey = (type: string, problem: TaskTriggerProblem): string => (type.startsWith('chat_') ? CHAT_PROBLEMS[problem] : undefined) ?? PROBLEMS[problem]
+export const problemKey = (type: string, problem: TaskTriggerProblem): string => {
+  // an alarm comes to an address of the Specs project, which it may never have had
+  if (type === 'alarm' && problem === 'not_connected') return 'cloud.taskStarts.triggers.problem.noAlarmAddress'
+  return (type.startsWith('chat_') ? CHAT_PROBLEMS[problem] : undefined) ?? PROBLEMS[problem]
+}
 
 /** AUT-3: what a person has to know of the looks at a repository: why nobody can look now, and a time that no look covered. */
 export function lookWords(look: TaskTriggerLook | undefined, t: Translate): Array<{ kind: 'problem' | 'waits' | 'missed'; text: string }> {

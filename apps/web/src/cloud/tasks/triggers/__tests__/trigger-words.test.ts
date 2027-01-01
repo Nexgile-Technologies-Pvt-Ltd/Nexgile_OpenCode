@@ -124,6 +124,9 @@ test('why it starts nothing: of a channel some have words of their own', () => {
   for (const type of TASK_TRIGGER_TYPES) for (const problem of TASK_TRIGGER_PROBLEMS) expect(en(problemKey(type, problem), { name: 'Mia Member' })).not.toMatch(/cloud\.|\{\{/)
   expect(en(problemKey('chat_marked', 'paused'))).toBe('It hears nothing: the chat program is paused.')
   expect(en(problemKey('ticket_status', 'paused'))).toBe('It hears nothing: the tracker is paused.')
+  // a Specs project that never had an address for alarms is not "not connected any more"
+  expect(en(problemKey('alarm', 'not_connected'))).toBe('It hears nothing: this Specs project has no address for alarms. Make one in the project, under Feedback, Connect.')
+  expect(en(problemKey('pr_opened', 'not_connected'))).toBe('It hears nothing: what it listens to is not connected any more.')
 })
 
 describe('an event of a repository (AUT-3)', () => {

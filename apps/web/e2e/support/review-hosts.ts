@@ -28,6 +28,8 @@ export interface Made {
   branchOf(number: number): Promise<string>
   /** Somebody who may write opens one from a new branch with these files, and its number. */
   open(o: { branch: string; title: string; body?: string; files: Record<string, string> }): Promise<number>
+  /** Makes a draft of one that is open. Not there: nobody needed it at this host yet. */
+  draft?(number: number): Promise<void>
   /** The checks of the repository's own pipeline on the newest commit. */
   ci(number: number, state: 'passed' | 'failed'): Promise<void>
   /** How many approvals of the connection's account stand at the pull request (PRQ-9). */
@@ -94,6 +96,7 @@ async function onGitlab(): Promise<Made> {
       const { mergeRequests } = await command<{ mergeRequests: Request[] }>('merge_request', { project, source: branch, target: 'main', title, description: body, author: 'vera-made-up' })
       return mergeRequests.find((mr) => mr.sourceBranch === branch)!.iid
     },
+    draft: async (iid) => void (await command('merge_request', { project, iid, draft: true })),
     ci: (iid, state) => command('pipeline', { project, iid, jobs: [{ name: 'build', state }] }),
     approvals: async (n) => (await request(n)).approvedBy.length,
     into: async (branch) => (await requests()).flatMap((mr) => (mr.targetBranch === branch ? [mr.iid] : [])),
