@@ -16764,7 +16764,7 @@
   "specs.automations.state.pausedFailing": "Paused after five failures in a row",
   "specs.automations.state.pausedRunAsLeft": "Paused: its person left",
   "specs.automations.state.pausedRunAsNoAccess": "Paused: its person lost access",
-  "specs.automations.state.projectReadOnly": "Rests: the project can only be read",
+  "specs.automations.state.projectReadOnly": "Rests: read only",
   "specs.automations.test.empty.document": "No document of this project fits this trigger yet.",
   "specs.automations.test.empty.feedback": "No feedback item of this project fits this trigger yet.",
   "specs.automations.test.empty.knowledgeFile": "This project has no knowledge file yet.",
