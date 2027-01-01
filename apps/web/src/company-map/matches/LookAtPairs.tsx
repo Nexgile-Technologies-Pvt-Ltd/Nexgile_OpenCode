@@ -20,7 +20,7 @@ import type { MatchState } from './use-match'
 const SAID = ['same', 'other', 'later'] as const
 const KEYS: Readonly<Record<string, Said>> = { y: 'same', n: 'other', s: 'later' }
 const SHORTCUT: Readonly<Record<Said, string>> = { same: 'Y', other: 'N', later: 'S' }
-const LINK = 'rounded-sm font-medium text-accent underline underline-offset-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11'
+const LINK = 'min-h-6 rounded-sm font-medium text-accent underline underline-offset-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11'
 
 /** The letter on the key, or where the keyboard writes other letters, the place of the key. */
 export function saidBy({ key, code }: Pick<KeyboardEvent, 'key' | 'code'>): Said | null {
@@ -104,7 +104,7 @@ export function LookingAt({ view, names, until, onSay, onTakeBack, onSettle, onA
             {(['from', 'to'] as const).map((side) => <Side key={side} pair={pair} side={side} names={names} />)}
           </div>
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            {pair.gone ? <PrimaryButton onClick={() => onSay('later')} data-match-next="">{t('companyMap.match.beside.next')}</PrimaryButton> : SAID.map((said) => {
+            {pair.gone ? <PrimaryButton onClick={() => onSay('later')} data-match-pass="">{t('companyMap.match.beside.next')}</PrimaryButton> : SAID.map((said) => {
               const Button = said === 'same' ? PrimaryButton : SecondaryButton
               return <Button key={said} className="pointer-coarse:min-h-11" aria-keyshortcuts={SHORTCUT[said]} onClick={() => onSay(said)} data-match-say={said}>{t(`companyMap.match.beside.said.${said}`)}</Button>
             })}

@@ -5,6 +5,7 @@
 import type { Browser, Page } from '@playwright/test'
 import type { MatchRow } from '../../../packages/data-across/bench/match/lists.ts'
 import { setCompanyMap } from './support/company-map-ask.ts'
+import { answersOf, beside, card, isReadable, isStored, keysOn, matchOf, numberOf, openLook, pathOf, say } from './support/company-map-look.ts'
 import { connectLists, keptMatch, type Lists, MATCH } from './support/company-map-match.ts'
 import { checked, closeShop, inShop, setDatabases } from './support/databases.ts'
 import { inBothThemes, shot, WIDE } from './support/databases-page.ts'
@@ -12,18 +13,9 @@ import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
-import { steady } from './support/waits.ts'
 import { expectNoSidewaysScroll } from './studio/support/studio.ts'
 
-const pathOf = (org: TestOrg, query = '') => `/o/${org.slug}/map/entries?entry=match/${MATCH.id}${query}`
 const words = (key: string): string => en(`companyMap.match.${key}`)
-const card = (page: Page) => page.locator('[data-match-look]')
-const beside = (page: Page) => page.locator('[data-match-beside]')
-/** The two keys of the pair on the page. */
-const keysOn = async (page: Page): Promise<[string, string]> => (await beside(page).getAttribute('data-match-beside', { timeout: 30_000 }))!.split(' ') as [string, string]
-const numberOf = async (page: Page, name: string): Promise<number> => Number((await page.locator(`[data-match-number="${name}"] dd`).textContent())!.replace(/\D/g, ''))
-const matchOf = (page: Page, org: TestOrg) => platformClient(page.request).call('companyMap.match.get', { params: { orgId: org.id, entryId: MATCH.id } })
-const answersOf = (page: Page, org: TestOrg) => platformClient(page.request).call('companyMap.match.answers', { params: { orgId: org.id, entryId: MATCH.id }, query: {} })
 
 let lists: Lists | undefined
 test.beforeEach(() => test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not'))
@@ -41,20 +33,7 @@ const MORE: { left: MatchRow[]; right: MatchRow[] } = {
   left: [['rtl-1', 'شركة الميناء للتجارة', '12 شارع الميناء', '21500', 'الإسكندرية', 'Egypt', '+20 3 555 0101', null], ['long-1', LONG, 'Hafenstr. 12', '20457', 'Hamburg', 'DE', '+49 40 555 0102', null]],
   right: [['C-RTL', 'شركة الميناء للتجارة', null, null, null, null, null, null], ['C-LONG', LONG, null, null, null, null, null, null]],
 }
-async function open(page: Page, org: TestOrg): Promise<void> {
-  await page.goto(pathOf(org))
-  await page.locator('[data-match-look-at]').click()
-  await expect(beside(page)).toBeVisible({ timeout: 30_000 })
-}
-/** A pair that has just come is not decided by the second press of a double one. */
-const isReadable = (page: Page) => steady(() => keysOn(page), 260, { what: 'the pair' })
-async function say(page: Page, key: string): Promise<void> {
-  const before = await isReadable(page)
-  await page.keyboard.press(key)
-  await expect(page.locator(`[data-match-beside="${before.join(' ')}"]`)).toHaveCount(0)
-}
 const truthOf = async (page: Page): Promise<'y' | 'n'> => { const [left, right] = await keysOn(page); return lists!.lists.truth.get(left) === right || left.startsWith('long') ? 'y' : 'n' }
-const isStored = (page: Page, org: TestOrg, count: number) => expect.poll(async () => (await matchOf(page, org)).answers?.said ?? 0, { timeout: 20_000 }).toBe(count)
 
 test('somebody looks at the pairs: the same, two things, later, taken back, what people said, in both themes, with other letters and on a phone', async ({ page, org, addMember }) => {
   test.setTimeout(300_000)
@@ -147,7 +126,7 @@ test('with the keyboard alone: 60 pairs, each one there at the press, and the pr
   await addMember(org, 'editor@acme.test', 'editor')
   lists = await connectLists(page, org, { left: 1_500, right: 1_400, both: 1_100, people: 0.35 })
   await keptMatch(page, org, 'editor@acme.test')
-  await open(page, org)
+  await openLook(page, org)
   // from the press to the next pair in the page, as the browser measures it
   await page.evaluate(() => {
     const marks = (window as unknown as { marks: number[] }).marks = []
@@ -206,9 +185,9 @@ test('two people at once: the first answer holds, the second person is told and 
   lists = await connectLists(page, org)
   await keptMatch(page, org, 'editor@acme.test')
   await page.setViewportSize(WIDE)
-  await open(page, org)
+  await openLook(page, org)
   await asSomebodyElse(browser, 'admin@acme.test', '/account', async (other) => {
-    await open(other, org)
+    await openLook(other, org)
     const pair = await keysOn(page)
     expect(await keysOn(other)).toEqual(pair)
     await say(other, 'y')

@@ -271,7 +271,7 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 - **Who and how:** A1 who may ask one of the two sources, A6, A9: the list of pairs, the count for one key, the digest of a key that can be guessed by trying all customer numbers.
 - **What holds it back:** pairs are kept only where a person switched it on for this match, encrypted with the key of the organisation and bound to their match. A digest of a key is made with a secret, never plain. They are read for a question only by whoever may ask both sources, and go with the person, the source, the match and the organisation.
 - **Built by:** ONE-3 (#2443), ONE-4 (#2444), USE-11 (#2475), ACR-5 (#2460)
-- **Test:** waits for #2443
+- **Test:** [deciding](../../apps/platform-api/src/company-map/matches/__tests__/deciding.integration.ts) "leave no key in the record of questions, and no value of a record anywhere", [deciding](../../apps/platform-api/src/company-map/matches/__tests__/deciding.integration.ts) "somebody who gets only some rows by now, or may not approve any more: from the next press on no pair, no number and no answer" and [deciding](../../apps/platform-api/src/company-map/matches/__tests__/deciding.integration.ts) "a copy of a row under another match does not open"
 - **Left:** who has our database and our master key. Who can write a record in one of the two systems, such as a customer in a portal, can give it the name of another company. With the name alone the pair waits for a person; with its address or phone as well it is as sure as an honest one: a pair says that two records look the same, and gives nobody a right.
 
 #### K3. The address of a source, or its account
@@ -381,7 +381,7 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 - **Who and how:** A6 looks at rows "as somebody", opens the values of pairs, gives themselves a region, turns a rule off for an hour, or takes an entry out on a Friday.
 - **What holds it back:** each change, each approval, each look as somebody else, and each question with its parts stands in the audit log or the record, in the same transaction as what it is about, with who and when. Nobody can turn that off, and nothing in it holds a value of a source.
 - **Built by:** CMP-1 (#2433), ACR-3 (#2458), ACR-5 (#2460), ONE-4 (#2444), USE-7 (#2471)
-- **Test:** [busy](../../apps/platform-api/src/company-map/__tests__/busy.integration.ts) "20 people make 500 changes of 10 entries at once: none is lost, and nobody writes over somebody else"
+- **Test:** [busy](../../apps/platform-api/src/company-map/__tests__/busy.integration.ts) "20 people make 500 changes of 10 entries at once: none is lost, and nobody writes over somebody else" and [deciding](../../apps/platform-api/src/company-map/matches/__tests__/deciding.integration.ts) "counts at once, once, and stands in the audit log without the keys"
 - **Left:** what somebody does in a source with an account of their own.
 
 #### Z2. Something is done twice, or half

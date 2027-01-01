@@ -156,7 +156,7 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
   const following = done?.key && isAboutQuestions && openText === keyText(done.key) ? nextAsked(asked, done.key) : null
   const followingTitle = following && (following.kind === 'number' ? asked!.numbers : asked!.tables).find(({ id }) => id === following.id)?.title
   const waitingLinks = isAboutQuestions ? asked.links.filter(isWaiting).length : 0
-  const back = <ShellLink href={path({})} onClick={() => setDone(null)} className={`${LINK} text-label-sm`} data-map-back="">{t('studio.map.back')}</ShellLink>
+  const back = <ShellLink href={path({})} onClick={() => setDone(null)} className={`${LINK} inline-flex min-h-6 items-center text-label-sm pointer-coarse:min-h-11`} data-map-back="">{t('studio.map.back')}</ShellLink>
   if (page === 'service') {
     return (
       <Suspense fallback={<LoadingRows label={t('studio.map.loading')} className="p-4" />}>

@@ -85,7 +85,7 @@ describe('two records beside each other', () => {
     for (const [gone, said] of [['from', 'The record 88213 is not in “Clients of Support” any more.'], ['to', 'The record 4711 is not in “Customers of the CRM” any more.'], ['both', 'Both records are gone from their lists.']] as const) {
       const markup = shown({ pair: pair({ gone, fields: [] }) })
       expect(wordsOf(markup)).toContain(said)
-      expect(markup).toContain('data-match-next')
+      expect(markup).toContain('data-match-pass')
       expect(markup).not.toContain('data-match-say')
     }
   })
