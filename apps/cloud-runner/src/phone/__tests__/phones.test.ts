@@ -213,6 +213,22 @@ describe('its end', () => {
     await until(() => isUp())
   })
 
+  test('without the help of the processor Android is told once to be patient with itself, and with it never', async () => {
+    await begin({ place: { reason: null, devices: [], isSlow: true }, isRestarting: true })
+    await w.phones.start('android-15', mia)
+    await until(() => w.running.has(0))
+    await Bun.sleep(200)
+    w.running.get(0)!.isRestarting = false
+    await until(() => isUp())
+    expect(w.running.get(0)!.asRoot).toEqual([expect.stringContaining('setprop ro.hw_timeout_multiplier 50 && ')])
+    await w.end()
+
+    await begin()
+    await w.phones.start('android-15', mia)
+    await until(() => isUp())
+    expect(w.running.get(0)!.asRoot).toEqual([])
+  })
+
   test('the emulator ends by itself: its last words, and another can start', async () => {
     await begin()
     await w.phones.start('android-15', mia)

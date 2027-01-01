@@ -26,6 +26,8 @@ const LOG_LINES = 2_000
 /** Of what an app that crashed said: the error, and where it was. */
 const CRASH_LINES = 14
 const RGBA = 1
+/** How many times longer Android waits for itself on a slow computer. */
+const PATIENCE = 50
 
 const KEYS: Readonly<Record<string, number>> = {
   Enter: 66, Backspace: 67, Tab: 61, Escape: 111, Delete: 112, ArrowUp: 19, ArrowDown: 20, ArrowLeft: 21, ArrowRight: 22, Home: 122, End: 123, PageUp: 92, PageDown: 93, ' ': 62, Search: 84, Menu: 82, Power: 26,
@@ -36,6 +38,15 @@ const BUTTON = { back: 4, home: 3, recents: 187, paste: 279 } as const
 /** A quarter turn of the phone, as its sensor for how it is held feels it. */
 const HELD = { upright: [0, 0, 0], turned: [0, 0, 90] } as const
 const PHYSICAL_ROTATION = 1
+
+/**
+ * Android ends its own services when one of them does not answer for a minute. Without the help of the processor they cannot, so Android would begin again and
+ * again. It has a setting for slow computers, which counts for what starts after it. Answers whether the phone took it: one of a shop's images does not.
+ */
+export async function makePatient(adb: Pick<Adb, 'shell'>): Promise<boolean> {
+  const words = `setprop ro.hw_timeout_multiplier ${PATIENCE} && pidof zygote64 > /dev/null && setprop ctl.restart zygote; getprop ro.hw_timeout_multiplier`
+  return (await adb.shell(`su 0 sh -c ${quoted(words)}`, { limitMs: 30_000 })).out.trim() === String(PATIENCE)
+}
 
 export class AndroidPhone implements PhoneDevice, SurfaceDriver {
   private newest: (ScreenPixels & { seq: number }) | null = null

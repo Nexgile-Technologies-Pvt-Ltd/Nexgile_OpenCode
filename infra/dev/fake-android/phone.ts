@@ -54,6 +54,8 @@ export class MadeUpPhone {
   isHanging = false
   /** Android's services are gone for a moment, while `sys.boot_completed` still says 1, as on the real one when its system process starts again. */
   isRestarting = false
+  /** What it was told as root, on a slow computer. */
+  readonly asRoot: string[] = []
   seq = 1
   private readonly listeners = new Set<() => void>()
 
@@ -312,6 +314,7 @@ export class MadeUpPhone {
       // It ends with 0 in either case, as the real one does: only who looks at its words knows
       case 'service check': return this.isRestarting && command.includes('| grep') ? not('') : ok(`Service ${args[1]}: ${this.isRestarting ? 'not found' : 'found'}\n`)
       case 'true': case 'wm dismiss-keyguard': case 'locksettings set-disabled': return ok()
+      case 'su 0': this.asRoot.push(args[3]!); return ok('50\n')
       case 'echo here': return ok('here\n')
       case 'getprop sys.boot_completed': return ok('1\n')
       case 'getprop persist.sys.locale': return ok(`${this.language}\n`)

@@ -26,7 +26,7 @@ import { logEvent } from '../log.ts'
 import type { ScreenFilmsOptions } from '../screen/film.ts'
 import { assertMayDrive } from '../screen/takeover.ts'
 import { Adb, ADB_PORT } from './adb.ts'
-import { AndroidPhone } from './android.ts'
+import { AndroidPhone, makePatient } from './android.ts'
 import type { PhoneDevice } from './device.ts'
 import { linkTools, offerTools, preparePhoneFolder, withdrawTools, type PhoneFiles } from './folder.ts'
 import { EmulatorService } from './grpc.ts'
@@ -37,6 +37,8 @@ import { FIRST_START_BYTES, PHONE_SCREEN, PhonePrograms, phonePorts, serialOf, t
 import { ANDROID_TOOLS, type AndroidTools } from './version.ts'
 
 const SWEEP_MS = 5_000
+/** How many times longer the phone may take for an answer without the help of the processor. */
+const SLOW = 10
 /** How often the ports of the workspace's dev servers are looked at while a phone runs: an app finds its server at them. */
 const PORTS_MS = 2_000
 /** What a phone needs of the disk when it was there before. */
@@ -83,6 +85,8 @@ interface Slot {
   index: number
   /** Percent of what is fetched for it; null: nothing is. */
   fetching: number | null
+  /** On a slow machine: Android was told to be patient with itself. */
+  isPatient?: boolean
 }
 
 export class WorkspacePhones implements IPhonesHost {
@@ -196,7 +200,7 @@ export class WorkspacePhones implements IPhonesHost {
   // -- Start and end -------------------------------------------------------------------------
 
   private bridge(index: number): Adb {
-    return new Adb(() => this.programs.open(ADB_PORT), serialOf(index))
+    return new Adb(() => this.programs.open(ADB_PORT), serialOf(index), this.o.place.isSlow ? SLOW : 1)
   }
 
   private freeDisk(): number {
@@ -239,7 +243,7 @@ export class WorkspacePhones implements IPhonesHost {
         ...(this.o.log ? { log: this.o.log } : {}),
         ...(this.o.film ? { film: { ...this.o.film, dir: join(this.o.film.dir, id) } } : {}),
         begin: () => this.launch(slot, system),
-        device: onTurned => (this.o.device ? this.o.device(index, onTurned) : this.connect(index, onTurned)),
+        device: onTurned => (this.o.device ? this.o.device(index, onTurned) : this.connect(slot, onTurned)),
         end: () => this.programs.stop(id),
         changed: this.changed,
       }),
@@ -309,9 +313,12 @@ export class WorkspacePhones implements IPhonesHost {
    * The phone once Android has started; null, or an error, while it has not. "Started" alone is not enough: Android's services can go and come again just after
    * it, as on a busy machine, and the property says 1 all the time.
    */
-  private async connect(index: number, onTurned: () => void): Promise<PhoneDevice | null> {
+  private async connect(slot: Slot, onTurned: () => void): Promise<PhoneDevice | null> {
+    const { index } = slot
     const adb = this.bridge(index)
-    if (await adb.state() !== 'device' || (await adb.shell('getprop sys.boot_completed', { limitMs: 10_000 })).out.trim() !== '1') return null
+    if (await adb.state() !== 'device') return null
+    if (this.o.place.isSlow && !slot.isPatient) slot.isPatient = await makePatient(adb)
+    if ((await adb.shell('getprop sys.boot_completed', { limitMs: 10_000 })).out.trim() !== '1') return null
     const service = new EmulatorService(() => this.programs.open(phonePorts(index).service))
     const phone = new AndroidPhone(adb, service, { ...PHONE_SCREEN }, onTurned)
     await phone.prepare()
