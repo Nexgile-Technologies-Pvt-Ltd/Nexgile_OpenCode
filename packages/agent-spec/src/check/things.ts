@@ -148,8 +148,8 @@ function checkShared(known: Known, thing: MapThing, add: Add): void {
     const nameOf = commonNames(part)
     for (const [own, field] of Object.entries(object.fields)) {
       const common = nameOf(own)
-      // what nobody may see makes no two values in an answer
-      if (common === undefined || field.agents_may === 'never') continue
+      // what nobody may see makes no two values in an answer, and neither does what only joins two lists
+      if (common === undefined || field.agents_may === 'never' || (field.agents_may?.length === 1 && field.agents_may[0] === 'join')) continue
       shared.set(common, [...(shared.get(common) ?? []), { name, part, field }])
     }
   }

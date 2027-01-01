@@ -153,6 +153,7 @@ export function MatchAside({ state, names }: { state: MatchState; names: ListNam
             <li>{t('companyMap.match.sure.look', { sure: two(borders.sure), look: two(borders.look) })}</li>
             <li>{t('companyMap.match.sure.other', { look: two(borders.look) })}</li>
           </ul>
+          <p className="text-secondary">{t('companyMap.match.sure.always')}</p>
         </Aside>
       )}
       <Aside title={t('companyMap.match.night.title')} name="night" quiet>

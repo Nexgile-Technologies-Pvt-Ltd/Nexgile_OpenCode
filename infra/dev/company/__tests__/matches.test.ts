@@ -53,3 +53,9 @@ test.each([['client-account', []], ['client-account', ['number']], ['sellers-acc
   expect(all.sureRight / all.sure).toBeGreaterThanOrEqual(0.99)
   expect(all.found / all.partners).toBeGreaterThanOrEqual(0.95)
 }, 60_000)
+
+test('each field that they compare says at its object that lists may be joined by it: without that the product refuses the match', () => {
+  const closed = readMatches().flatMap((match) => (['from', 'to'] as const).flatMap((side) => match.compare.flatMap((one: Record<string, any>) => one[side].map((field: string) => [match[side].object as string, field]))))
+    .filter(([object, field]) => !objects.get(object!)!.fields[field!].agents_may.includes('join'))
+  expect(closed).toEqual([])
+})

@@ -73,8 +73,11 @@ test('nobody is asked to decide about a key, or about what nobody may see', () =
   const nobodySaid = (...changes: Change[]) => found(swap(CUSTOMER, 'name: crm, ', ''), ...changes).filter(({ code }) => code === 'FIELD_UNDECIDED')
   expect(nobodySaid().map(({ message }) => message)).toEqual([expect.stringContaining('"name" is in several parts')])
   // it stands in one part then, because nobody sees the two others
-  const hidden = ['kna1', 'client'].map((id) => swap(`ontology/objects/${id}.yaml`, /(  name: .*)agents_may: \[show, group\]/.exec(new TextDecoder().decode(good('one-customer').get(`ontology/objects/${id}.yaml`)))![0], `  name: { type: string, title: Name, agents_may: never`))
-  expect(nobodySaid(...hidden)).toEqual([])
+  const others = (may: string) => ['kna1', 'client'].map((id) => swap(`ontology/objects/${id}.yaml`, /(  name: .*)agents_may: \[show, group\]/.exec(new TextDecoder().decode(good('one-customer').get(`ontology/objects/${id}.yaml`)))![0], `  name: { type: string, title: Name, agents_may: ${may}`))
+  expect(nobodySaid(...others('never'))).toEqual([])
+  // the same where the two others only join lists: no answer shows them
+  expect(nobodySaid(...others('[join]'))).toEqual([])
+  expect(nobodySaid(...others('[show, join]'))).toHaveLength(1)
   // the key of two parts has one name in both, and it is the same value by its rule
   expect(found(swap(CUSTOMER, ERP, 'kunnr, zeros: none, fields: { account_no: kunnr }')).map(({ code }) => code)).toEqual([])
 })

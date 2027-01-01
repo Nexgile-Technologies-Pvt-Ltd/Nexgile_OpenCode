@@ -6141,6 +6141,7 @@
   "companyMap.match.step.reading": "{{read}} of {{of}} records read",
   "companyMap.match.step.waits": "Waits for its turn",
   "companyMap.match.stop": "Stop",
+  "companyMap.match.sure.always": "However sure it is, a person also looks when the number, the legal form or the day of birth is another one, or when only the name agrees.",
   "companyMap.match.sure.look": "{{look}} to {{sure}}: a person looks",
   "companyMap.match.sure.other": "Under {{look}}: two things",
   "companyMap.match.sure.same": "{{sure}} and more: the same",

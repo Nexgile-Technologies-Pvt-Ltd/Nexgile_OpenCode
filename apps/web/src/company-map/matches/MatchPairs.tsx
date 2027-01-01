@@ -63,7 +63,7 @@ export function MatchPairs({ state, names }: { state: Pick<MatchState, 'pairs'>;
                     <tr key={`${keyWords(from)} ${keyWords(to)}`} className="border-b border-border align-top">
                       <td dir="auto" className="py-1.5 pe-4 font-mono wrap-anywhere">{keyWords(from)}</td>
                       <td dir="auto" className="py-1.5 pe-4 font-mono wrap-anywhere">{keyWords(to)}</td>
-                      <td className="py-1.5 pe-4 tabular-nums">{formatPercent(Math.floor(sure * 100))}</td>
+                      <td className="py-1.5 pe-4 tabular-nums">{formatPercent(Math.min(99, Math.floor(sure * 100)))}</td>
                       <td className="min-w-48 py-1.5">{pairWords(t, outcomes)}</td>
                     </tr>
                   ))}
