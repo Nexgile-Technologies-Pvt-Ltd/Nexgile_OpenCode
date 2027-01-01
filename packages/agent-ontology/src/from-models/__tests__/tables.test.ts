@@ -1,6 +1,6 @@
 /** What the product keeps of a table of a source, as the readers of models take it. */
 import { describe, expect, test } from 'bun:test'
-import { writtenType } from '../../from-sql/written.ts'
+import { wordsOfType, writtenType } from '../../from-sql/written.ts'
 import { kindOfType } from '../sql/column.ts'
 import { describedFrom, knownTable, type ReadTable } from '../tables.ts'
 
@@ -39,6 +39,12 @@ describe('the kind of a type, by its name in any system', () => {
     ['text', 'text ntext bpchar citext xml name varchar(3) character nvarchar(max) STRING clob'], ['list', 'text[] integer[] ARRAY<INT64> list'], ['moment', 'timestamptz timestamp_ntz(9) datetime2 smalldatetime'], ['binary', 'bytea bytes BINARY(16) longblob'],
     ['boolean', 'bool boolean bit'], ['date', 'date DATE'], ['json', 'jsonb variant STRUCT<a> map super'], ['uuid', 'uuid uniqueidentifier'], ['time', 'time time(3)'],
   ])('%s', (kind, types) => { for (const type of types.split(' ')) expect([type, kindOfType(type)]).toEqual([type, kind as never]) })
+  test('one of a few words is a text, and they are all known or none', () => {
+    for (const type of [`enum('new', 'it''s paid', 'a (b), c')`, `enum('>5','<5')`, `enum('a', …)`]) expect([type, writtenType(type, 'postgresql')]).toEqual([type, { kind: 'text' }])
+    expect(writtenType(`enum('a', 'b')[]`, 'postgresql')).toEqual({ kind: 'list', items: 'text' })
+    expect([`enum('new', 'it''s paid', 'a (b), c')`, `enum('a','b')[]`, `enum('')`].map(wordsOfType)).toEqual([['new', "it's paid", 'a (b), c'], ['a', 'b'], ['']])
+    for (const type of ['numeric(12,2)', `enum('a', 'b', …)`, `enum('a', 'b…`, 'enum()', `enum('a' 'b')`, `varchar('a')`]) expect([type, wordsOfType(type)]).toEqual([type, undefined])
+  })
   test('with the schema of an extension of PostgreSQL in front, and nowhere else', () => {
     expect(['public.citext', '"My types".citext', 'extensions.vector(3)', 'public.geometry(Point,4326)', 'shop.citext_old', 'shop.mood'].map((type) => writtenType(type, 'postgresql').kind)).toEqual(['text', 'text', 'json', 'json', 'other', 'other'])
     expect(writtenType('public.citext[]', 'postgresql')).toEqual({ kind: 'list', items: 'text' })

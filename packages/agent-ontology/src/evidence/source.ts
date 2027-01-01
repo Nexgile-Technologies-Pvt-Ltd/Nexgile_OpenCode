@@ -20,6 +20,8 @@ export interface SourceColumn {
   name: string
   /** As the database writes it: `numeric(12,2)`. */
   type: string
+  /** How the company calls it, when the type is one of its own: `shop.euros`. Before we knew what such a type holds, this was its `type`. */
+  named?: string
 }
 export interface SourceTable extends TableName {
   kind: 'table' | 'view'
@@ -79,12 +81,32 @@ export const MOST_FITS = 5
 
 /** What an entry needs, and how it was when the entry was right. Without `before` only what is missing now is told: whatever else is odd was so when somebody approved it, and is no change. */
 export function sourceChanges(need: DatabaseNeed, before: SourceBefore | null, now: SourceNow, title: string): SourceChange[] {
-  const then = before && lookedAt(need, before)
+  const then = before && lookedAt(need, knownSince(before, now))
   const today = lookedAt(need, now)
   // a limit that is another one, and words about a table, change no answer
   const changes = changesFor(then && before.isPast !== true ? evidenceOf(need, then, title).facts : null, evidenceOf(need, today, title)).filter(({ effect, code, isWhole }) => (effect === 'broken' || code === 'other_sort' || code === 'type') && !(isWhole && now.isCut))
   const old = before?.isPast === true ? null : then
   return changes.map((change) => (change.isWhole ? tableGone(change, need, before, now) : columnChanged(change, then?.tables ?? null, today.tables, now, before?.names ?? []))).filter(({ code, was, is }) => code !== 'other_sort' || (old !== null && was !== null && was !== is))
+}
+
+/** The columns with a type of the company's own, by table. A source has thousands of tables, and as many entries ask. */
+const ownTypes = new WeakMap<SourceNow['tables'], ReadonlyMap<string, ReadonlyMap<string, SourceColumn>>>()
+function ownTypesIn({ tables }: SourceNow): ReadonlyMap<string, ReadonlyMap<string, SourceColumn>> {
+  let found = ownTypes.get(tables)
+  if (!found) {
+    found = new Map(tables.flatMap((table) => { const own = table.columns.filter(({ named }) => named !== undefined); return own.length === 0 ? [] : [[tableKey(table), new Map(own.map((one) => [one.name, one]))] as const] }))
+    ownTypes.set(tables, found)
+  }
+  return found
+}
+/** Such a type was kept by its name alone once. Where it has the same name today it is the same type, and what we have learnt about it since is no change of the source. */
+function knownSince(before: SourceBefore, now: SourceNow): SourceBefore {
+  const today = ownTypesIn(now)
+  if (today.size === 0) return before
+  return { ...before, tables: before.tables.map((table) => {
+    const own = today.get(tableKey(table))
+    return own === undefined ? table : { ...table, columns: table.columns.map((one) => { const is = own.get(one.name); return is !== undefined && one.named === undefined && is.named === one.type ? is : one }) }
+  }) }
 }
 
 function evidenceOf(need: DatabaseNeed, { database }: Looked, title: string): Evidence {

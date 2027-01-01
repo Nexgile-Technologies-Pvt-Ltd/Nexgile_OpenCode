@@ -66,7 +66,7 @@ describe('the list of the tables', () => {
   test('a type that the company made is what the type below it holds, and its name stays where it holds words of its own', async () => {
     const types = new Map(((await tableOf('crm', 'order')).columns as Row[]).map(({ name, type }) => [name, type]))
     expect([types.get('net'), types.get('state'), types.get('Order No')]).toEqual(['numeric(12,2)', 'character varying(20)', 'character(10)'])
-    expect(types.get('kind')).toBe('grown.order_kind')
+    expect(types.get('kind')).toBe(`enum('web', 'shop', 'It''s a gift')`)
     expect(types.get('mail')).toMatch(/^(?:public\.)?citext$/)
   })
 })
@@ -157,7 +157,10 @@ describe('times without a zone', () => {
     const tables = await tableOf('crm', 'order')
     const after = await zone('Europe/Berlin')
     expect([after.state, after.settings?.time_zone, after.version]).toEqual(['ready', 'Europe/Berlin', before.version + 1])
-    expect(await tableOf('crm', 'order')).toEqual(tables)
+    // only what said that nobody had named a clock is gone
+    const { unsaidClock, ...known } = tables
+    expect(unsaidClock).toEqual(['made_at'])
+    expect(await tableOf('crm', 'order')).toEqual(known)
     // the clock of the database is that of the company, so a month is what the database calls one
     expect(await answerTo(MADE)).toEqual({ rows: await byClock('made_at'), notes: [] })
     expect(await answerTo(`select count(*) from shop_order where made_at >= '2026-04-01'`)).toEqual({ rows: await shopSays(`select count(*) from grown."order" where made_at >= '2026-04-01'`), notes: [] })

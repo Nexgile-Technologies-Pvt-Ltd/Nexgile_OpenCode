@@ -71,6 +71,8 @@ export interface Checked {
 }
 
 export const MOST_LETTERS = 50_000
+/** Signs that end a name, or that one system reads in another way than the next one. No statement with such a name goes to a source. */
+export const NEVER_IN_A_NAME = /[\p{Cc}"`[\]\\]/u
 /** The shortest limit of a warehouse is a million letters. */
 const MOST_TO_WAREHOUSE = 900_000
 const refuse = (code: WhyNot, message: string): never => { throw new StatementRefused(code, message) }
@@ -597,7 +599,7 @@ class Rewriting {
   }
 
   private ident({ value, quote_style: quote }: Ident): void {
-    if (/[\p{Cc}"`[\]\\]/u.test(value)) refuse('unknown_part', 'A name in this statement has a quote, a bracket or a backslash in it. Nexgile does not ask with such a name.')
+    if (NEVER_IN_A_NAME.test(value)) refuse('unknown_part', 'A name in this statement has a quote, a bracket or a backslash in it. Nexgile does not ask with such a name.')
     // variables, and columns of a file by their number
     if (quote === null && /^[@$:?]/.test(value)) refuse('unknown_part', 'A question has no variables. Write the values into the statement.')
     this.names.add(low(value))

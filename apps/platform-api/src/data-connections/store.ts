@@ -296,7 +296,8 @@ export const organisationsWithConnections = async (tx: Tx): Promise<string[]> =>
 export interface TableRow extends KnownTable {
   about: string | null
   rows: number | null
-  columns: Array<{ name: string; type: string; about: string | null; madeOf: string | null }>
+  /** `named`: how the company calls a type of its own. */
+  columns: Array<{ name: string; type: string; named?: string; about: string | null; madeOf: string | null }>
   /** CMP-3: null where nobody has read the keys yet, or where the database does not say them. */
   primaryKey: string[] | null
   references: CompanySourceReference[] | null

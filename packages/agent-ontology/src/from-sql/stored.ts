@@ -20,17 +20,19 @@ import { quoted as quotedInSqlServer, whyOf as whyOfSqlServer } from './sqlserve
 /** Longer than this, a text is no value that is compared. */
 const LONG = 4_000
 
+/** One of a few words of its own is a text for everybody but the database, which compares it with nothing else and has no sign for it among those of a text. */
+const ofWords = (value: string, { kind, type }: { kind: string; type: string }): string => (kind === 'text' && type.startsWith('enum(') ? `${value}::text` : value)
 const postgres: PlainSql = {
   quoted: quotedInPostgres,
   place: (at) => `$${at}`,
   part: PART_SQL.postgresql,
   limited: (text, rows) => `${text} limit ${rows}`,
-  value: (name, { kind, maxLength }) => (kind === 'json' ? `left(${name}::text, ${LONG})` : kind === 'text' && maxLength === undefined ? `left(${name}, ${LONG})` : name),
+  value: (name, { kind, type, maxLength }) => (kind === 'json' ? `left(${name}::text, ${LONG})` : type.startsWith('enum(') ? ofWords(name, { kind, type }) : kind === 'text' && maxLength === undefined ? `left(${name}, ${LONG})` : name),
   asText: (value) => `${value}::text`,
   exact: (value) => `${value}::text collate "C"`,
-  hasValue: (value, { kind }) => (kind === 'text' ? `btrim(${value}) <> ''` : `${value} is not null`),
+  hasValue: (value, sort) => (sort.kind === 'text' ? `btrim(${ofWords(value, sort)}) <> ''` : `${value} is not null`),
   // the column as it is, so that its index helps
-  equal: (target, { kind }, value) => `${kind === 'json' ? `left(${target}::text, ${LONG})` : target} = ${value}`,
+  equal: (target, sort, value) => `${sort.kind === 'json' ? `left(${target}::text, ${LONG})` : ofWords(target, sort)} = ${value}`,
   telling: (text) => `(length(${text}) > 3 and ${text} ~ '[0-9]' and ${text} ~ '[[:alpha:]]' or ${text} ~ '.@.')`,
   length: (text) => `length(${text})`,
   dayOf: (value) => `to_char(${value}, 'YYYY-MM-DD')`,
