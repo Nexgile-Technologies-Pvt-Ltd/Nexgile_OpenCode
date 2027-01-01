@@ -207,7 +207,8 @@ test('@slow the tasks, a goal and the incidents as somebody who may not, on a ph
   writeGoal(ws.workspace.id, slug, goalOf(EIGHT_WEEKS))
   // the workspace was awake before the switch was turned on, and hears of it within a minute
   await expect.poll(async () => (await runnerCall(page, at3, 'threads:getGoal', [engine, slug])) as { result?: unknown }, { timeout: 90_000 }).toMatchObject({ kind: 'result', result: { file: { version: 1 } } })
-  const [repository] = (await asOwner(ws.org, (client) => client.call('repositories.list', { params: org, query: { limit: 10 } }))).items
+  // the one of the workspace: the walk above connects more of them
+  const repository = (await asOwner(ws.org, (client) => client.call('repositories.list', { params: org, query: { limit: 10 } }))).items.find(({ fullName }) => fullName.endsWith('/hello-world'))
   const world = { org: ws.org, project: shop, repositories: [repository!], workspace: ws.workspace, address: '' } as never
   const agent = await agentOf(page.request, world)
   const [incident] = await madeUpIncidents(world, agent.id, [{ title: `Nobody can pay ${tag}`, state: 'not_looked', why: 'day_full' }])
