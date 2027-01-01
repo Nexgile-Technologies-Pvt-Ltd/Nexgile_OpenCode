@@ -19,6 +19,8 @@ export interface PictureHandle {
   /** Moves the picture only when something lies over it, or when it is not on the screen. */
   bring(key: string): void
   focus(key: string): void
+  /** The box that stands nearest to this one, and is none of them. */
+  nextTo(key: string, except: readonly string[]): string | null
   svg(title: string, lines: readonly string[]): string | null
   png(lines: readonly string[]): Promise<Blob | null>
   /** A file has all of the map, and not only the part that somebody looks at. */
@@ -45,6 +47,8 @@ export interface MapPictureProps {
   onChoose(key: string | null): void
   onGroup(key: string): void
   onMoved(key: string, to: Place): void
+  /** The next press says where this box goes. */
+  placing?: string | null
   /** Somebody may draw a line from this box, and to it. */
   canDraw?: (key: string) => boolean
   onDrawn?: (from: string, to: string) => void
@@ -54,6 +58,8 @@ export interface MapPictureProps {
   rows?: ReadonlyMap<string, readonly string[]>
   /** Somebody is so near to these boxes that they soon see what is in them. */
   onNear?: (keys: readonly string[]) => void
+  /** Somebody uses the picture with the keyboard. */
+  onKeys?: () => void
   /** Who else has one of these boxes open. */
   faces?: ReadonlyMap<string, readonly Looker[]>
   /** Over the picture. Its presses are not presses on the picture. */
@@ -82,13 +88,15 @@ interface Stop {
   spot: Point
   width: number
   height: number
+  /** What is seen of it, when that is more: from far away its name. */
+  span?: { x: number; y: number; width: number; height: number }
   /** Of a group: whether it is open. */
   isOpen?: boolean
   /** It stands for many boxes that are too small from here: what it is called, and how many there are. */
   far?: string
 }
 
-export function MapPicture({ handle, scene, chosen, way = NO_WAY, inset, lid, isInScrollingPage, canMove, labelOf, tipOf, onChoose, onGroup, onMoved, canDraw, onDrawn, onMenu, rows, onNear, faces, children }: MapPictureProps) {
+export function MapPicture({ handle, scene, chosen, way = NO_WAY, inset, lid, isInScrollingPage, canMove, placing = null, labelOf, tipOf, onChoose, onGroup, onMoved, canDraw, onDrawn, onMenu, rows, onNear, onKeys, faces, children }: MapPictureProps) {
   const { t } = useTranslation()
   const help = useId()
   const stage = useRef<MapStage | null>(null)
@@ -105,6 +113,7 @@ export function MapPicture({ handle, scene, chosen, way = NO_WAY, inset, lid, is
   const [said, setSaid] = useState('')
   /** What of the scene is drawn from here: all of it, or of a large one a part, or marks that stand for many. */
   const [drawn, setDrawn] = useState<Scene>(scene)
+  const seen = useRef<Scene>(scene)
 
   const heard = useRef({ onChoose, onGroup, onMoved, onDrawn, onNear })
   useLayoutEffect(() => { heard.current = { onChoose, onGroup, onMoved, onDrawn, onNear } })
@@ -122,8 +131,10 @@ export function MapPicture({ handle, scene, chosen, way = NO_WAY, inset, lid, is
     const focused = over.current?.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.stop : undefined
     if (focused !== undefined && !next.box.has(focused) && (next.isFar || !next.groups.some(({ key }) => key === focused))) {
       const mark = own.markFor(focused)
-      wanted.current = mark !== null && next.box.has(mark) ? mark : ANY
+      const spot = seen.current.box.get(focused)
+      wanted.current = mark !== null && next.box.has(mark) ? mark : ((spot && nearest(next, spot)) ?? ANY)
     }
+    seen.current = next
     setDrawn(next)
     setInView(keys)
     setZoom(near)
@@ -155,8 +166,8 @@ export function MapPicture({ handle, scene, chosen, way = NO_WAY, inset, lid, is
   }, [top, right, bottom, left, lid])
   useLayoutEffect(() => stage.current?.inPage(isInScrollingPage), [isInScrollingPage])
   useLayoutEffect(() => {
-    if (stage.current) stage.current.canMove = canMove
-  }, [canMove])
+    if (stage.current) Object.assign(stage.current, { canMove, placing })
+  }, [canMove, placing])
   useLayoutEffect(() => {
     if (stage.current) stage.current.canDraw = canDraw ?? null
   }, [canDraw])
@@ -186,6 +197,7 @@ export function MapPicture({ handle, scene, chosen, way = NO_WAY, inset, lid, is
     closer: (factor) => stage.current?.zoomBy(factor),
     showAll: () => stage.current?.showAll(),
     goTo, focus,
+    nextTo: (key, except) => { const box = scene.box.get(key); return box ? nearest(scene, box, except) : null },
     goToWay: (keys) => stage.current?.goToWay(keys),
     bring: (key) => (scene.box.has(key) ? stage.current?.bringBox(key) : stage.current?.bringLine(key)),
     svg: (title, lines) => stage.current?.asSvg({ title, lines }) ?? null,
@@ -197,7 +209,7 @@ export function MapPicture({ handle, scene, chosen, way = NO_WAY, inset, lid, is
     // from far away the whole group is a mark, and its head is too small to be pressed
     ...(drawn.isFar ? [] : drawn.groups).map(({ key, left: x, top: y, width }): [string, Stop] => [key, { key, spot: { x: x + width / 2, y: y + 20 }, width, height: 40, isOpen: true }]),
     ...drawn.boxes.map((box): [string, Stop] => [box.key, {
-      key: box.key, spot: { x: box.x, y: box.y }, width: box.width, height: heightAt(box, zoom), ...(isFarMark(scene, box.key) ? { far: `${box.title}, ${box.under}` } : box.holds !== undefined && { isOpen: false }),
+      key: box.key, spot: { x: box.x, y: box.y }, width: box.width, height: heightAt(box, zoom), ...(zoom < SMALL && stage.current && { span: stage.current.spanOf(drawn, box, zoom) }), ...(isFarMark(scene, box.key) ? { far: `${box.title}, ${box.under}` } : box.holds !== undefined && { isOpen: false }),
     }]),
   ]), [scene, drawn, zoom])
   // the one that has the keyboard is there wherever somebody has moved the picture to
@@ -229,7 +241,12 @@ export function MapPicture({ handle, scene, chosen, way = NO_WAY, inset, lid, is
       setSaid(t('companyMap.graph.moved', { title: box.title }))
     } else if (event.altKey) return
     else if (direction && stop) {
-      const next = nextIn(direction, stop.spot, [...stops.values()].filter(({ key }) => key !== stop.key).map(({ key, spot }) => ({ place: key, spot })))
+      // along a line first, so that somebody who sees no picture comes from a thing to what belongs to it. With Shift, and where no line goes: the nearest box
+      const along = new Map(event.shiftKey ? [] : drawn.lines.flatMap(({ key, from, to }): [string, string][] => (from === to ? [] : from === stop.key ? [[to, key]] : to === stop.key ? [[from, key]] : [])))
+      const others = [...stops.values()].filter(({ key }) => key !== stop.key).map(({ key, spot }) => ({ place: key, spot }))
+      const next = nextIn(direction, stop.spot, others.filter(({ place }) => along.has(place))) ?? nextIn(direction, stop.spot, others)
+      const line = next === null ? undefined : along.get(next)
+      setSaid(line === undefined ? '' : (tipOf({ is: 'line', key: line })[0] ?? ''))
       if (next) focus(next)
     } else if (event.key === '+' || event.key === '=') own?.zoomBy(STEP)
     else if (event.key === '-') own?.zoomBy(1 / STEP)
@@ -254,30 +271,30 @@ export function MapPicture({ handle, scene, chosen, way = NO_WAY, inset, lid, is
   }
 
   /** From far away they stand at the mark that stands for the box. */
-  const seen = new Map<string, Looker[]>()
-  for (const [key, people] of faces ?? []) {
+  const people = new Map<string, Looker[]>()
+  for (const [key, some] of faces ?? []) {
     const mark = stage.current?.markFor(key) ?? key
-    if (stops.has(mark)) seen.set(mark, [...(seen.get(mark) ?? []), ...people])
+    if (stops.has(mark)) people.set(mark, [...(people.get(mark) ?? []), ...some])
   }
   const far = pointed?.mark.is === 'far' ? drawn.box.get(pointed.mark.key) : undefined
   const tip = far ? [far.title, far.under, t('companyMap.graph.far.tip')] : pointed && tipOf(pointed.mark)
   return (
     <div className="relative isolate min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl border border-border bg-sunken" data-map-picture={scene.boxes.length} data-map-far={drawn.isFar}>
-      <div ref={hears} tabIndex={-1} className="absolute inset-0 cursor-grab overflow-hidden outline-none select-none [-webkit-touch-callout:none]" role="group" aria-label={t('companyMap.graph.label')} aria-describedby={help} onKeyDown={onKey} onContextMenu={openMenu}>
+      <div ref={hears} tabIndex={-1} className="absolute inset-0 cursor-grab overflow-hidden outline-none select-none [-webkit-touch-callout:none]" role="application" aria-label={t('companyMap.graph.label')} aria-describedby={help} onKeyDown={onKey} onContextMenu={openMenu}>
         <canvas ref={canvas} aria-hidden="true" className="absolute inset-0 size-full" />
         <div ref={over} className="pointer-events-none absolute top-0 left-0 size-0 origin-top-left">
-          {shown.map(({ key, spot, width, height, isOpen, far: of }) => (
+          {shown.map(({ key, spot, width, height, span = { x: spot.x - width / 2, y: spot.y - height / 2, width, height }, isOpen, far: of }) => (
             <button
               key={key} type="button" tabIndex={key === first ? 0 : -1} data-stop={key} aria-label={of === undefined ? labelOf(key) : t('companyMap.graph.far.label', { name: of })}
               {...(isOpen !== undefined && { 'aria-expanded': isOpen })} {...(key === chosen && { 'aria-current': 'true' as const })}
-              onFocus={() => { setAt(key); stage.current?.bringBox(key) }}
+              onFocus={({ currentTarget }) => { setAt(key); stage.current?.bringBox(key); if (currentTarget.matches(':focus-visible')) onKeys?.() }}
               // the mouse and fingers press the picture; this is the keyboard, or a screen reader
-              onClick={() => (of !== undefined ? stage.current?.goInto(key) : isOpen === undefined ? onChoose(key) : onGroup(key))}
-              style={{ left: spot.x - width / 2, top: spot.y - height / 2, width, height, borderRadius: 10 }}
+              onClick={() => (placing !== null ? scene.box.has(key) && stage.current?.moveBox(placing, scene.box.get(key)!) : of !== undefined ? stage.current?.goInto(key) : isOpen === undefined ? onChoose(key) : onGroup(key))}
+              style={{ left: span.x, top: span.y, width: span.width, height: span.height, borderRadius: 10 }}
               className="absolute bg-transparent outline-none focus-visible:[outline:calc(3px/var(--near,1))_solid_var(--accent-text)] focus-visible:[outline-offset:calc(2px/var(--near,1))]"
             />
           ))}
-          {[...seen].map(([key, people]) => {
+          {[...people].map(([key, people]) => {
             const { spot, width, height } = stops.get(key)!
             return (
               <div key={key} aria-hidden="true" className="absolute flex w-max gap-0.5 [transform:translate(-100%,calc(-50%-var(--lift)/var(--near,1)))_scale(calc(1/var(--near,1)))] origin-right" style={{ left: spot.x + width / 2, top: spot.y - height / 2, '--lift': zoom < SMALL && !drawn.isFar ? '16px' : '0px' } as CSSProperties} data-faces-at={key}>
@@ -288,7 +305,7 @@ export function MapPicture({ handle, scene, chosen, way = NO_WAY, inset, lid, is
           })}
         </div>
       </div>
-      <p id={help} className="sr-only">{t('companyMap.graph.help')}{canMove && ` ${t('companyMap.graph.helpMove')}`}</p>
+      <p id={help} className="sr-only">{t('companyMap.graph.help')}</p>
       <p role="status" className="sr-only">{said}</p>
       {tip && tip.length > 0 && pointed && (
         <div aria-hidden="true" className="pointer-events-none absolute z-10 max-w-72 rounded-lg border border-border bg-popover px-2.5 py-1.5 text-label-sm shadow-lift-1 wrap-anywhere" style={besides(pointed.at, hears.current)} data-map-tip="">
@@ -301,6 +318,10 @@ export function MapPicture({ handle, scene, chosen, way = NO_WAY, inset, lid, is
 }
 /** A mark of the picture from far away. A box of the map, also a folded group, is none. */
 const isFarMark = (scene: Scene, key: string): boolean => !scene.box.has(key)
+const nearest = ({ boxes }: Scene, { x, y }: Point, except: readonly string[] = []): string | null => {
+  const left = boxes.filter(({ key }) => !except.includes(key))
+  return left.length === 0 ? null : left.reduce((best, box) => (Math.hypot(box.x - x, box.y - y) < Math.hypot(best.x - x, best.y - y) ? box : best)).key
+}
 /** As a page is read: row after row, and in a row from the left. What begins above the middle of the first of a row still stands in that row. */
 const inReading = (stops: readonly Stop[]): Stop[] => {
   const top = ({ spot, height }: Stop): number => spot.y - height / 2

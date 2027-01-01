@@ -9,9 +9,13 @@ type Key = Pick<KeyboardEvent, 'key' | 'code' | 'altKey' | 'ctrlKey' | 'metaKey'
 /** The Latin letter of a key, also on a keyboard of another script, where it is the letter's place that counts; null for any other key. */
 export function letterOf(event: Key): string | null {
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing || event.defaultPrevented) return null
-  if (/^[a-z]$/i.test(event.key)) return event.key.toLowerCase()
+  return latinOf(event)
+}
+/** The same with whatever else is pressed, such as Ctrl. */
+export function latinOf({ key, code }: Pick<Key, 'key' | 'code'>): string | null {
+  if (/^[a-z]$/i.test(key)) return key.toLowerCase()
   // a sign or a digit typed there is that sign: only a letter of another script has the place of a Latin one
-  return /^\p{L}$/u.test(event.key) ? (/^Key([A-Z])$/.exec(event.code)?.[1]?.toLowerCase() ?? null) : null
+  return /^\p{L}$/u.test(key) ? (/^Key([A-Z])$/.exec(code)?.[1]?.toLowerCase() ?? null) : null
 }
 
 /** What takes letters itself: fields, the editor, a list that finds by typing. A box that is ticked is no field to write in. */

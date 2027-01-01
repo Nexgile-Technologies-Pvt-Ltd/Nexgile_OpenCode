@@ -65,17 +65,30 @@ you are, the face stands above the name. A press on a face goes to what that per
 others is seen by them, and nobody else is: the other tabs of the map show nobody. Of an entry that somebody may not see they only learn that the other person looks at the map, which is the same as
 when that person has nothing open. It is over when somebody leaves the page, is signed out, or may not read the map any more, and a minute after their computer fell asleep. None of it is kept.
 
-### With the keyboard
+### Without a mouse
+
+Everything in the graph can be done with the keyboard. The picture is one stop of Tab, and from there:
 
 | Key | What it does |
 | --- | --- |
-| Tab | The picture is one stop. |
-| Arrow keys | The next box in that direction. |
+| Arrow keys | Go along a link to the next box in that direction, and say the link: *Order was placed by Customer*. Where no link goes that way, to the nearest box. |
+| Shift and an arrow key | The nearest box in that direction, with or without a link. |
 | Enter | Opens the entry, or folds and unfolds a group. |
-| Esc | Closes what was opened last: the entry, then the way. The focus goes back to its box. |
-| + and −, 0 | Closer, farther away, everything. |
-| Alt and an arrow key | Moves the box, for whoever may write. With Shift it goes farther. |
+| L | Draws a link from here. The next box that is pressed with Enter is the other end. |
+| J | Joins it with another thing or object, in the same way. |
+| M | Everything else that can be done with the box: another name, all its fields, splitting it, putting it somewhere else, taking it out. |
 | Ctrl or Cmd and Z | Takes the last change back. With Shift it is made again. |
+| T | The same as a list, at the same entry, and back. In the list the arrow keys, Home and End go from row to row. |
+| Alt and an arrow key | Moves the box, for whoever may write. With Shift it goes farther. |
+| + and −, 0 | Closer, farther away, everything. |
+| Esc | Closes what was opened last, and only that. The focus goes back to where it was. |
+| ? | Shows these keys, or puts them away. |
+
+The card **Without a mouse** says the same. It comes by itself when somebody uses the keyboard in the picture for the first time; who closes it does not see it again, and `?` or the button below the
+picture brings it back. The letters count only while the keyboard is in the picture, in a row of the list or in the open entry: in a field they are letters. On a keyboard with other letters
+(Cyrillic, Greek, Arabic) it is the key at the same place. When a box is taken out the focus goes to the box that stood nearest to it.
+
+Whoever uses a mouse or a finger and cannot pull presses twice: **Change**, **Put it somewhere else**, and then the place. A link goes the same way, with **Draw a link from here**.
 
 ## Where the boxes stand
 

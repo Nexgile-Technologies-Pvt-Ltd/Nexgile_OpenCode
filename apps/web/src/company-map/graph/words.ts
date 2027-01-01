@@ -1,10 +1,10 @@
 /** How the graph says what an entry is (GRF-1), in the words of docs/cloud/company-map-words.md. */
 import type { TFunction } from 'i18next'
 import { Blocks, Box, Calculator, Eye, Gavel, Link2, MessageCircleQuestionMark, WholeWord, Zap, type LucideIcon } from 'lucide-react'
-import type { GraphEntry, GraphKind, GraphLine, GroupBy } from '@nexgile/agent-ontology/graph'
+import type { Graph, GraphBox, GraphEntry, GraphKind, GraphLine, GroupBy } from '@nexgile/agent-ontology/graph'
 import type { IconName } from '@nexgile/agent-picture/map'
 import { written } from '@nexgile/agent-spec/signs'
-import { activeLanguage, numberFormat, startSentence } from '../../format'
+import { activeLanguage, formatList, numberFormat, startSentence } from '../../format'
 import type { GraphState } from './address'
 
 /** The same signs as in Studio's map, in the page and in the picture. */
@@ -46,3 +46,35 @@ export function wordOf({ word, entry, state }: Pick<GraphLine, 'word' | 'entry' 
 }
 /** The word between two entries in a sentence: "Order *was placed by* Customer". */
 export const betweenWord = (t: TFunction, line: GraphLine): string => wordOf(line) ?? t(line.kind === 'part' ? 'companyMap.graph.isPart' : 'companyMap.graph.about')
+
+/** What joins a box with others: its links, how many numbers and words speak about it, and what it speaks about itself. */
+export interface Joined { links: number; about: number; speaks: readonly string[] }
+const NOT_JOINED: Joined = { links: 0, about: 0, speaks: [] }
+export function joinedIn({ boxes, lines }: Graph): ReadonlyMap<string, Joined> {
+  const all = new Map<string, { links: number; about: number; speaks: string[] }>()
+  const of = (key: string) => all.get(key) ?? all.set(key, { links: 0, about: 0, speaks: [] }).get(key)!
+  const titles = new Map(boxes.map(({ key, entry }) => [key, entry]))
+  for (const { kind, from, to } of lines) {
+    if (kind === 'link') for (const key of new Set([from, to])) of(key).links++
+    else if (kind === 'about') {
+      of(to).about++
+      const what = titles.get(to)
+      if (what) of(from).speaks.push(nameOf(what))
+    }
+  }
+  return all
+}
+/** So many are named. Of more it is said how many there are. */
+const NAMED = 3
+/** A box for somebody who does not see it: "Customer, Thing in CRM, ERP and Support, 4 links, 2 others speak about it, Approved". */
+export function boxWords(t: TFunction, { kind, entry, sources, state }: GraphBox, { links, about, speaks }: Joined = NOT_JOINED, names?: Names): string {
+  const from = sources.length > NAMED ? t('companyMap.graph.inSources', { count: sources.length }) : formatList(sources.map((source) => sourceWord(source, names)))
+  const what = kindWord(t, kind)
+  return [
+    nameOf(entry), from === '' ? what : t('companyMap.graph.kindIn', { kind: what, sources: from }),
+    ...(speaks.length > NAMED ? [t('companyMap.graph.speaksMany', { count: speaks.length })] : speaks.length > 0 ? [t('companyMap.graph.speaks', { titles: formatList(speaks) })] : []),
+    ...(links > 0 || (about === 0 && speaks.length === 0) ? [t('companyMap.graph.boxLinks', { count: links })] : []),
+    ...(about > 0 ? [t('companyMap.graph.boxAbout', { count: about })] : []),
+    stateWord(t, state, entry),
+  ].join(', ')
+}

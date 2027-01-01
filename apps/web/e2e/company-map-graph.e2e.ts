@@ -154,7 +154,7 @@ test('with the keyboard alone: from box to box, open, follow a line, close, fold
   }
   expect(seen.size).toBeGreaterThanOrEqual(5)
   await box(page, 'thing/customer').focus()
-  await expect(box(page, 'thing/customer')).toHaveAccessibleName('Customer, Thing, Approved, CRM, ERP, Support, 4 lines to others')
+  await expect(box(page, 'thing/customer')).toHaveAccessibleName('Customer, Thing in CRM, ERP, and Support, 4 links, Approved')
   await page.keyboard.press('Enter')
   await expect(entry(page).getByRole('heading', { name: 'Customer' })).toBeFocused()
   await entry(page).getByRole('link', { name: 'Complaint' }).press('Enter')
@@ -174,10 +174,85 @@ test('with the keyboard alone: from box to box, open, follow a line, close, fold
 
   await page.getByRole('button', { name: 'As a list' }).press('Enter')
   await expect(page.locator('[data-map-list]')).toBeVisible()
+  // whoever pressed a button that is gone now goes on in what came for it
+  await expect(page.locator('[data-list-row] a:focus')).toHaveCount(1)
   await page.locator('[data-list-row="object/order"]').getByRole('link', { name: 'Order', exact: true }).press('Enter')
   await expect(entry(page)).toHaveAttribute('data-map-entry', 'object/order')
   await entry(page).getByRole('button', { name: 'Show it in the graph' }).press('Enter')
   await expect(box(page, 'object/order')).toHaveAttribute('aria-current', 'true')
+})
+
+test('arrow keys go along the links and say them, one key is for each thing, and a card says which', async ({ page }) => {
+  await open(page)
+  const keys = page.locator('[data-map-keys]')
+  const said = page.locator('[data-map-picture] > p[role="status"]')
+  const at = (key: string) => expect(box(page, key)).toBeFocused()
+  await expect(keys).toHaveCount(0)
+  // with the mouse nobody is told of keys
+  await box(page, 'thing/customer').evaluate((one) => { const { x, y, width, height } = one.getBoundingClientRect(); return { x: x + width / 2, y: y + height / 2 } }).then(({ x, y }) => page.mouse.click(x, y))
+  await expect(entry(page)).toBeVisible()
+  await expect(keys).toHaveCount(0)
+  await entry(page).getByRole('button', { name: 'Close' }).click()
+  await page.keyboard.press('Tab')
+  await box(page, 'thing/customer').focus()
+  await expect(keys.getByRole('heading', { name: 'Without a mouse' })).toBeVisible()
+  await at('thing/customer')
+  // four links go out from the customer: each arrow key takes one of them, and says what it is
+  const sentences = new Set<string>()
+  for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) {
+    await box(page, 'thing/customer').focus()
+    await page.keyboard.press(key)
+    const sentence = await said.textContent()
+    if (sentence) {
+      expect(sentence).toMatch(/Customer/)
+      sentences.add(sentence)
+    }
+  }
+  expect(sentences.size).toBeGreaterThanOrEqual(2)
+  // the card goes with the key that it names, and comes back with it; the one who works stays where they are
+  await box(page, 'object/order').focus()
+  await page.keyboard.press('?')
+  await expect(keys).toHaveCount(0)
+  await at('object/order')
+  await page.keyboard.press('?')
+  await expect(keys.getByRole('heading')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(keys).toHaveCount(0)
+  await at('object/order')
+  // and it is not there the next time
+  await page.reload()
+  await box(page, 'object/order').focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(keys).toHaveCount(0)
+
+  // the same as a list, at the same entry, and back
+  await box(page, 'object/order').focus()
+  await page.keyboard.press('t')
+  const row = (key: string) => page.locator(`[data-list-row="${key}"] > div > a`)
+  await expect(row('object/order')).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(row('object/order')).not.toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await expect(row('object/order')).toBeFocused()
+  await page.keyboard.press('End')
+  await page.keyboard.press('ArrowDown')
+  await expect(page.locator('[data-list-row] > div > a').last()).toBeFocused()
+  await page.keyboard.press('Home')
+  await expect(page.locator('[data-list-row] > div > a').first()).toBeFocused()
+  await row('object/order').focus()
+  await page.keyboard.press('t')
+  await at('object/order')
+
+  // a letter in a field is a letter, and with Ctrl it is the browser's
+  await find(page).focus()
+  await page.keyboard.type('t?')
+  await expect(find(page)).toHaveValue('t?')
+  await expect(page.locator('[data-map-list]')).toHaveCount(0)
+  await find(page).fill('')
+  // on a keyboard with other letters it is the key at the same place
+  await box(page, 'object/order').focus()
+  await box(page, 'object/order').dispatchEvent('keydown', { key: 'е', code: 'KeyT', bubbles: true, cancelable: true })
+  await expect(row('object/order')).toBeFocused()
 })
 
 test('as a list it is the same, with the same filters, and the words of the field leave what fits', async ({ page }) => {

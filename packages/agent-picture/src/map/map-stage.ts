@@ -5,7 +5,7 @@ import { BOX, type Place } from './arrange.ts'
 import { draw, mapLookOf, measureWith } from './canvas.ts'
 import { Distances, isLarge, nearEnough } from './far.ts'
 import { NOTHING, type Scene, type SceneBox } from './scene.ts'
-import { isSameMark, type MapLook, type MapMark, type MapMarked, markAt, type Measure, portsOf, rectOf, type Shape, shapesOf, UNMARKED } from './shapes.ts'
+import { isSameMark, type MapLook, type MapMark, type MapMarked, markAt, type Measure, portsOf, type Rect, rectOf, type Shape, shapesOf, spanOf, UNMARKED } from './shapes.ts'
 import { svgOf, type SvgText } from './svg.ts'
 
 export interface MapEvents extends StageEvents<MapMark> {
@@ -54,7 +54,7 @@ export class MapStage extends PictureStage<MapMark, MapLook> {
   lid = 0
 
   constructor(canvas: HTMLCanvasElement, hears: HTMLElement, private readonly told: MapEvents) {
-    super(canvas, { onPoint: (mark, at) => told.onPoint(mark, at), onPress: (mark) => (mark?.is === 'far' ? this.goInto(mark.key) : told.onPress(mark)), onRest: (seen) => told.onRest(seen) }, hears)
+    super(canvas, { onPoint: (mark, at) => told.onPoint(mark, at), onPress: (mark, at) => (mark?.is === 'far' && this.placing === null ? this.goInto(mark.key) : this.press(mark, at)), onRest: (seen) => told.onRest(seen) }, hears)
     this.open()
   }
 
@@ -107,6 +107,13 @@ export class MapStage extends PictureStage<MapMark, MapLook> {
     this.marked = { ...this.marked, ...marked, ports }
     this.distances?.hold(marked.way)
     this.draw()
+  }
+  /** The next press says where this box goes, for whoever cannot pull it. */
+  placing: string | null = null
+  private press(mark: MapMark | null, at: Point): void {
+    if (this.placing === null) return this.told.onPress(mark, at)
+    const spot = inPicture(this.camera, this.size, at)
+    this.moveBox(this.placing, { x: Math.round(spot.x / GRID) * GRID, y: Math.round(spot.y / GRID) * GRID })
   }
   /** What lies under this point of the page, and which place it is for a new box. */
   whatIsAt(x: number, y: number, slack = 2): { mark: MapMark | null; place: Place } {
@@ -186,6 +193,8 @@ export class MapStage extends PictureStage<MapMark, MapLook> {
       return x + width > 0 && y + height > 0 && x < size.width && y < size.height
     }).sort((a, b) => b.lines - a.lines || (a.key < b.key ? -1 : 1))
   }
+  /** What is seen of a box of this scene from there, in the picture: from far away its name is wider than it is. */
+  spanOf = (scene: Scene, box: SceneBox, zoom: number): Rect => spanOf(scene, box, zoom, this.widths)
   /** Moves the picture by so many pixels, as the arrow keys do. */
   pan(x: number, y: number): void {
     const { camera } = this.sees()

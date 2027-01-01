@@ -1,24 +1,28 @@
 /** The company map as a graph (GRF-1, docs/cloud/company-map-graph.md): the picture or the list, what is shown of it, and the entry that is open. */
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Download, List, Minus, Plus, Printer, SlidersHorizontal, Waypoints, X } from 'lucide-react'
+import { Download, Keyboard, List, Minus, Plus, Printer, SlidersHorizontal, Waypoints, X } from 'lucide-react'
 import { aloneIn, FIRST_KINDS, GRAPH_KINDS, type GraphEntry, graphKey, graphOf } from '@nexgile/agent-ontology/graph'
-import type { MapMark, Place } from '@nexgile/agent-picture/map'
+import type { MapMark, Place, Scene } from '@nexgile/agent-picture/map'
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem } from '@nexgile/ui/ui/styled-dropdown'
 import { formatDate, formatNumber } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
+import { steadyStorage } from '../../shell/steady-storage'
 import { useMedia } from '../../specs/hooks/use-media'
+import { letterOf } from '../../specs/menu/letter-keys'
 import '../../specs/components/print-sheet.css'
 import { useSayFacts } from '../facts'
 import { EmptyMap } from '../EmptyMap'
 import { filterOf, isFiltered, searchOf, type Wanted, wantedOf } from './address'
 import { Beside } from './Beside'
 import { FindField } from './FindField'
+import { KeysCard } from './KeysCard'
 import { useLookers, type Looker } from './lookers'
 import { MapList } from './MapList'
 import { MapPicture, type PictureHandle, STEP } from './MapPicture'
 import './map-print.css'
+import { PickBanner } from './PickBanner'
 import { rowsIn, underOf, useShown, whereIs } from './picture'
 import { EVERYTHING, ShowCard } from './ShowCard'
 import type { MapAnswer, MapRead, MapView } from './source'
@@ -28,7 +32,7 @@ import { printSvg, savePng, saveSvg } from './take'
 import { useMoreFound } from './use-more-found'
 import { useWay } from './use-way'
 import { WhoLooks } from './WhoLooks'
-import { kindWord, nameOf, sourceWord, stateWord } from './words'
+import { boxWords, joinedIn, nameOf, stateWord } from './words'
 
 export interface GraphViewProps {
   read: Omit<MapRead, 'answer'> & { answer: MapAnswer }
@@ -56,6 +60,11 @@ const changesTitle = (): HTMLElement | null => document.querySelector('[data-cha
 const WIDE = '(min-width: 64rem)'
 const ROOMY = '(min-width: 40rem)'
 const LOW = '(max-height: 32rem)'
+const SHUT = 'grid size-8 shrink-0 place-items-center rounded-lg text-secondary outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:size-11'
+/** Whether somebody wants to see what the keys do, in this browser. */
+const KEYS = 'nexgile.companyMap.keys'
+const keptKeys = (): boolean | null => { const kept = steadyStorage('local').getItem(KEYS); return kept === '1' ? true : kept === '0' ? false : null }
+const keepKeys = (isOn: boolean): void => steadyStorage('local').setItem(KEYS, isOn ? '1' : '0')
 const BUTTON = 'inline-flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-lg border border-border bg-raised px-2.5 text-label-sm font-medium shadow-lift-1 outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:h-11 pointer-coarse:min-w-11 aria-pressed:bg-accent-tint aria-pressed:text-accent'
 
 export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waitingHref = '', empty }: GraphViewProps) {
@@ -73,10 +82,28 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waiti
   /** On a small screen: what lies over the picture beside an open entry. */
   const [lying, setLying] = useState<'show' | 'changes' | null>(null)
   const isChoosing = lying === 'show'
+  /** The card of the keys is there. Null: nobody has said whether they want it, so it comes with the first use of the keyboard. */
+  const [hasKeys, setHasKeys] = useState<boolean | null>(keptKeys)
+  const keysFrom = useRef<Element | null>(null)
+  const keysHeading = useRef<HTMLHeadingElement>(null)
+  const keysButton = useRef<HTMLButtonElement>(null)
+  const isNewKeys = useRef(false)
+  /** Somebody turned from the picture to the list or back, with the keyboard at this entry. */
+  const [turned, setTurned] = useState<{ key: string | null } | null>(null)
+  /** The next press in the picture says where this box stands. */
+  const [placing, setPlacing] = useState<string | null>(null)
+  const mayMove = mayWrite && !wanted.isList && !isFiltered(wanted)
+  const standing = useRef<Scene['box']>(new Map())
   const editing = useEditing(edit, {
     answer, again, open: wanted.entry, hrefOf: hrefOfEntry, waitingHref,
     // what somebody does to a box is done where they are: the picture moves only when the box would not be seen
     onOpen: (key) => { withKeys.current = key !== null; pressed.current = key; if (key !== null) setLying(null); change({ entry: key }, true) },
+    onGone: (keys) => {
+      const next = besideGone(keys)
+      // the menu or the dialog is closed by then, and has given the focus back to what is not there any more
+      if (next !== null) setTimeout(() => focusOn(next))
+    },
+    putOf: (key) => (mayMove && standing.current.has(key) ? () => { way.stop(); editing.stop(); setPlacing(key); if (!isWide && isOpen) change({ entry: null }, true) } : null),
     onShowChanges: () => {
       setLying('changes')
       setTimeout(() => { const title = changesTitle(); title?.focus(); title?.closest('section')?.scrollIntoView({ block: 'nearest' }) })
@@ -86,8 +113,10 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waiti
   const shownAnswer = useMemo(() => (entries === answer.entries && names === answer.names ? answer : { ...answer, entries, names }), [answer, entries, names])
   const [isWide, isRoomy, isLow] = [useMedia(WIDE), useMedia(ROOMY), useMedia(LOW)]
   const { graph, folded, scene, fresh } = useShown(t, shownAnswer, wanted, isWide || isRoomy ? 1.6 : 0.8, own)
+  standing.current = scene.box
   const everything = useMemo(() => graphOf(entries, { kinds: GRAPH_KINDS, isApart: wanted.isApart }), [entries, wanted.isApart])
   const alone = useMemo(() => aloneIn(everything).size, [everything])
+  const joined = useMemo(() => joinedIn(graph), [graph])
   const view: MapView = wanted.by ?? 'none'
   const picture = useRef<PictureHandle>(null)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -185,8 +214,24 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waiti
     if (isNewWay.current) wayHeading.current?.focus()
     isNewWay.current = false
   }, [wanted.way])
+  useLayoutEffect(() => {
+    if (isNewKeys.current) keysHeading.current?.focus()
+    isNewKeys.current = false
+  }, [hasKeys])
+  // on a small screen the keys lie over the picture, and go when something else is asked for
+  useEffect(() => { if (!isWide) setHasKeys((before) => (before ? null : before)) }, [isWide, wanted.entry, lying])
+  const turnedTo = useRef(turned)
+  useEffect(() => {
+    if (turned === null || turned === turnedTo.current) return
+    turnedTo.current = turned
+    const line = graph.lines.find(({ key }) => key === turned.key)
+    if (!focusOn((wanted.isList ? null : line?.from) ?? turned.key ?? '')) (document.querySelector<HTMLElement>(wanted.isList ? '[data-list-row] a' : '[data-stop][tabindex="0"]') ?? document.querySelector<HTMLElement>('[data-map-as]'))?.focus()
+  }, [turned]) // eslint-disable-line react-hooks/exhaustive-deps -- once, when the other one has come
   // one question at a time: whoever begins a link does not look for a way any more
   const { isPicking } = editing
+  const isAsked = isPicking || way.isAsking || !mayMove
+  useEffect(() => { if (isAsked) setPlacing(null) }, [isAsked])
+  const stopPlacing = (): boolean => { setPlacing(null); if (placing !== null) focusOn(placing); return placing !== null }
   const stopWay = useRef(way.stop)
   useEffect(() => { stopWay.current = way.stop })
   useEffect(() => { if (isPicking) stopWay.current() }, [isPicking])
@@ -206,11 +251,22 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waiti
     focusOn(wanted.entry ?? '')
   }
   /** Whoever closes something is where they came from: at the box, or at the row. */
-  function focusOn(key: string): void {
+  function focusOn(key: string): boolean {
     const box = whereIs(entries, graph, key)?.box?.key
     const mark = folded.groups.find(({ isFolded, boxes: inIt }) => isFolded && inIt.some((one) => one.key === box))?.key ?? box
-    if (!wanted.isList && mark !== undefined && scene.box.has(mark)) picture.current?.focus(mark)
-    else document.querySelector<HTMLElement>(`[data-list-row="${CSS.escape(key)}"] a`)?.focus()
+    const isInPicture = !wanted.isList && mark !== undefined && scene.box.has(mark)
+    const row = document.querySelector<HTMLElement>(`[data-list-row="${CSS.escape(key)}"] a`)
+    if (isInPicture) picture.current?.focus(mark)
+    else row?.focus()
+    return isInPicture || row !== null
+  }
+  /** What stands beside an entry that goes, so that whoever took it out goes on from there. */
+  function besideGone(keys: readonly string[]): string | null {
+    const [key = ''] = keys
+    if (!wanted.isList) return picture.current?.nextTo(whereIs(entries, graph, key)?.box?.key ?? key, keys) ?? null
+    const rows = [...document.querySelectorAll<HTMLElement>('[data-list-row]')].map(({ dataset }) => dataset.listRow!)
+    const at = rows.indexOf(key)
+    return [...rows.slice(at + 1), ...rows.slice(0, Math.max(at, 0)).reverse()].find((other) => !keys.includes(other)) ?? null
   }
   const findOne = (key: string): void => {
     if (way.pick(key)) return
@@ -254,26 +310,57 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waiti
   const boxes = new Map(graph.boxes.map((box) => [box.key, box]))
   const groups = new Map(scene.boxes.filter(({ holds }) => holds !== undefined).map((box) => [box.key, box]))
   /** Who has it open, for whoever does not see the faces. */
-  const openedBy = (key: string): string[] => {
-    const at = faces.get(key)
-    return !at ? [] : [at.length === 1 ? t('companyMap.graph.lookers.opened', { name: at[0]!.name ?? t('companyMap.graph.lookers.nameless') }) : t('companyMap.graph.lookers.openedByMany', { count: at.length })]
+  const openedBy = (at: readonly Looker[] = []): string[] => {
+    return at.length === 0 ? [] : [at.length === 1 ? t('companyMap.graph.lookers.opened', { name: at[0]!.name ?? t('companyMap.graph.lookers.nameless') }) : t('companyMap.graph.lookers.openedByMany', { count: at.length })]
   }
+  const signsOf = (key: string): string[] => [...(way.lit.has(key) ? [t('companyMap.graph.way.on')] : []), ...openedBy(lookers.people.filter(({ open }) => open[0] === key))]
   const labelOf = (key: string): string => {
     const box = boxes.get(key)
     const closed = groups.get(key)
     if (closed) return t('companyMap.graph.group.unfold', { name: `${closed.title}, ${closed.under}` })
     if (!box) return t('companyMap.graph.group.fold', { name: scene.groups.find((one) => one.key === key)?.title ?? '' })
-    const lines = scene.box.get(key)?.lines ?? 0
-    return [t('companyMap.graph.boxLabel', { title: nameOf(box.entry), kind: kindWord(t, box.kind), state: stateWord(t, box.state, box.entry) }), ...box.sources.map((source) => sourceWord(source, names)), t('companyMap.graph.boxLines', { count: lines }), ...(way.lit.has(key) ? [t('companyMap.graph.way.on')] : []), ...openedBy(key)].join(', ')
+    return [boxWords(t, box, joined.get(key), names), ...(way.lit.has(key) ? [t('companyMap.graph.way.on')] : []), ...openedBy(faces.get(key))].join(', ')
   }
   const tipOf = (mark: MapMark): string[] => {
     if (mark.is === 'group' || groups.has(mark.key)) return [labelOf(mark.key)]
     const box = boxes.get(mark.key)
-    if (box) return [nameOf(box.entry), underOf(t, box, names), stateWord(t, box.state, box.entry), ...openedBy(mark.key)]
+    if (box) return [nameOf(box.entry), underOf(t, box, names), stateWord(t, box.state, box.entry), ...openedBy(faces.get(mark.key))]
     const line = graph.lines.find(({ key }) => key === mark.key)
     const [from, to] = [boxes.get(line?.from ?? ''), boxes.get(line?.to ?? '')]
-    return line?.entry && from && to ? [`${nameOf(from.entry)} ${nameOf(line.entry)} ${nameOf(to.entry)}`, stateWord(t, line.state, line.entry)] : []
+    if (!line || !from || !to) return []
+    return line.entry ? [`${nameOf(from.entry)} ${nameOf(line.entry)} ${nameOf(to.entry)}`, stateWord(t, line.state, line.entry)] : line.kind === 'about' ? [`${nameOf(from.entry)} ${t('companyMap.graph.speaks', { titles: nameOf(to.entry) })}`] : []
   }
+
+  /** The entry at which the keyboard is: a box, a row of the list, or the card of the open one. Keys of one letter are for these places only, and for none where somebody writes. */
+  const placeOf = (target: EventTarget | null): { key: string | null; at(): { x: number; y: number } } | null => {
+    const where = target instanceof Element ? target.closest<HTMLElement>('[data-stop], [data-list-row], [data-map-entry], [data-map-picture], [data-map-list]') : null
+    if (!where) return null
+    const { stop, listRow } = where.dataset
+    return {
+      key: stop ?? listRow ?? (where.matches('[data-map-entry]') ? wanted.entry : null),
+      at: () => { const { left, bottom, width, height } = where.getBoundingClientRect(); return stop === undefined ? { x: left + 24, y: bottom - Math.max(height - 40, 0) } : { x: left + width / 2, y: bottom } },
+    }
+  }
+  /** Somebody asks for the keys, or has enough of them. */
+  const toKeys = (isOn: boolean): void => {
+    keepKeys(isOn)
+    setHasKeys(isOn)
+    const { activeElement: now } = document
+    isNewKeys.current = isOn
+    if (isOn) keysFrom.current = now
+    // whoever was somewhere else all the time stays there
+    else if (!now?.closest('[data-map-keys]')) return
+    else if (keysFrom.current instanceof HTMLElement && keysFrom.current.isConnected) keysFrom.current.focus()
+    else if (wanted.entry !== null) focusOn(wanted.entry)
+    else keysButton.current?.focus()
+  }
+  /** The same as a list, or as a picture, at the same entry. */
+  const turn = (key: string | null): void => {
+    setTurned({ key })
+    change({ isList: !wanted.isList }, true)
+  }
+  /** Of a button that goes away with its press: whoever pressed it with a key goes on where it leads, and is not lost at the top of the page. */
+  const turnBy = ({ detail }: MouseEvent): void => (detail === 0 ? turn(wanted.entry) : change({ isList: !wanted.isList }, true))
 
   /** In the list, the row of the other one is pressed. */
   const pickRow = (event: MouseEvent): void => {
@@ -301,9 +388,10 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waiti
   )
   const titleOf = (key: string): string | null => { const one = entries.find((other) => graphKey(other) === key); return one ? nameOf(one) : null }
   const show = (end?: ReactNode): ReactNode => <ShowCard entries={entries} names={names} wanted={wanted} groups={folded.groups} alone={alone} onChange={(to) => change(to)} end={end}><WhoLooks lookers={lookers} titleOf={titleOf} onGo={findOne} /></ShowCard>
-  const shut = <button type="button" aria-label={t('companyMap.graph.filter.close')} onClick={() => setLying(null)} className="grid size-8 shrink-0 place-items-center rounded-lg text-secondary outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:size-11" data-close-show=""><X aria-hidden="true" className="size-4" /></button>
+  const shut = <button type="button" aria-label={t('companyMap.graph.filter.close')} onClick={() => setLying(null)} className={SHUT} data-close-show=""><X aria-hidden="true" className="size-4" /></button>
+  const keys = hasKeys && <KeysCard mayChange={editing.mayChange} mayDecide={false} headingRef={keysHeading} end={<button type="button" aria-label={t('companyMap.graph.keys.close')} onClick={() => toKeys(false)} className={SHUT} data-close-keys=""><X aria-hidden="true" className="size-4" /></button>} />
   const changes = editing.hasCard && editing.card
-  const sheet = isWide ? null : lying === 'changes' && changes ? <div className="relative">{changes}<div className="absolute end-2.5 top-2.5">{shut}</div></div> : isOpen ? entry : isChoosing ? show(shut) : way.card
+  const sheet = isWide ? null : keys ? keys : lying === 'changes' && changes ? <div className="relative">{changes}<div className="absolute end-2.5 top-2.5">{shut}</div></div> : isOpen ? entry : isChoosing ? show(shut) : way.card
   // what somebody has just asked for stands first: their changes, or the entry
   const beside = [<Fragment key="way">{way.card}</Fragment>, <Fragment key="entry">{entry}</Fragment>, <Fragment key="changes">{changes}</Fragment>]
   if (lying === 'changes') beside.reverse()
@@ -336,9 +424,22 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waiti
         // a dialog and a menu stand in the page elsewhere, but what is pressed in them comes by here
         if (event.defaultPrevented || (event.target instanceof Element && event.target.closest('dialog, [role="menu"]') !== null)) return
         const isTyping = event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]') !== null
-        if (!isTyping && editing.onKey(event)) return event.preventDefault()
+        const place = isTyping ? null : placeOf(event.target)
+        if (!isTyping && editing.onKey(event.nativeEvent, place?.key != null ? { key: place.key, at: place.at } : null)) return event.preventDefault()
+        if (place && event.key === '?' && !event.ctrlKey && !event.metaKey) {
+          event.preventDefault()
+          return toKeys(!hasKeys)
+        }
+        if (place && letterOf(event.nativeEvent) === 't') {
+          event.preventDefault()
+          return turn(place.key)
+        }
         if (event.key !== 'Escape') return
-        if (way.stop() || editing.stop()) event.preventDefault()
+        if (way.stop() || editing.stop() || stopPlacing()) event.preventDefault()
+        else if (hasKeys && event.target instanceof Element && event.target.closest('[data-map-keys]')) {
+          event.preventDefault()
+          toKeys(false)
+        }
         else if (isOpen || lying !== null) {
           event.preventDefault()
           if (isOpen) close()
@@ -353,20 +454,21 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waiti
         {error !== null && <Trouble text={t('companyMap.failed.newer')} action={t('companyMap.failed.again')} isBusy={isReading} onAction={() => void again()} />}
         {problem === 'places' && <Trouble text={t('companyMap.graph.notKept')} action={t('companyMap.failed.again')} isBusy={false} onAction={() => void keepPlaces(unkept.current)} />}
         {problem === 'png' && <Notice>{t('companyMap.graph.take.failed')}</Notice>}
-        {way.banner || editing.banner}
+        {way.banner || editing.banner || (placing !== null && mayMove && <PickBanner is="put" text={t('companyMap.graph.put.now', { title: titleOf(placing) ?? '' })} onStop={() => stopPlacing()} />)}
         <div className="relative flex min-h-0 min-w-0 flex-1">
           <div className="absolute inset-x-2.5 top-2.5 z-10 flex min-w-0 items-start justify-between gap-2" style={sheet && isRoomy ? { right: 344 } : undefined}>
             {find}
             <div className="flex shrink-0 gap-1.5">
-              {wanted.isList ? <>{showButton}<button type="button" className={BUTTON} title={t('companyMap.graph.asGraph')} onClick={() => change({ isList: false }, true)} data-map-as="graph"><Waypoints aria-hidden="true" className="size-4" /><span className={words}>{t('companyMap.graph.asGraph')}</span></button></> : end}
+              {wanted.isList ? <>{showButton}<button type="button" className={BUTTON} title={t('companyMap.graph.asGraph')} onClick={turnBy} data-map-as="graph"><Waypoints aria-hidden="true" className="size-4" /><span className={words}>{t('companyMap.graph.asGraph')}</span></button></> : end}
             </div>
           </div>
           {wanted.isList ? (
-            <MapList graph={graph} folded={folded} by={wanted.by} words={wanted.words} more={more} all={entries.length} chosen={wanted.entry} names={names} hrefOf={hrefOfEntry} onGroup={toGroup} nothing={nothing} />
+            <MapList graph={graph} folded={folded} by={wanted.by} words={wanted.words} more={more} all={entries.length} chosen={wanted.entry} near={turned?.key ?? null} names={names} signsOf={signsOf} hrefOf={hrefOfEntry} onGroup={toGroup} nothing={nothing} />
           ) : (
             <MapPicture
-              handle={picture} scene={scene} chosen={marked} way={way.lit} inset={inset} lid={lid} isInScrollingPage={isLow} canMove={mayWrite && !isFiltered(wanted)}
-              labelOf={labelOf} tipOf={tipOf} onChoose={choose} onGroup={toGroup} onMoved={(key, to) => void keepPlaces(new Map([[key, to]]))}
+              handle={picture} scene={scene} chosen={marked} way={way.lit} inset={inset} lid={lid} isInScrollingPage={isLow} canMove={mayMove} placing={placing}
+              onKeys={() => { if (isWide && hasKeys === null) setHasKeys(true) }}
+              labelOf={labelOf} tipOf={tipOf} onChoose={choose} onGroup={toGroup} onMoved={(key, to) => { setPlacing(null); void keepPlaces(new Map([[key, to]])) }}
               {...(rows && { rows, onNear: look })} faces={faces}
               {...(editing.mayChange && { canDraw: editing.canDraw, onDrawn: editing.onDrawn, onMenu: editing.onMenu })}
             >
@@ -375,7 +477,8 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waiti
                 <button type="button" className={BUTTON} aria-label={t('companyMap.graph.closer')} title={t('companyMap.graph.closer')} onClick={() => picture.current?.closer(STEP)} data-map-closer=""><Plus aria-hidden="true" className="size-4" /></button>
                 <button type="button" className={BUTTON} aria-label={t('companyMap.graph.farther')} title={t('companyMap.graph.farther')} onClick={() => picture.current?.closer(1 / STEP)} data-map-farther=""><Minus aria-hidden="true" className="size-4" /></button>
                 <button type="button" className={BUTTON} aria-label={t('companyMap.graph.fitLabel')} onClick={() => picture.current?.showAll()} data-map-fit="">{t('companyMap.graph.fit')}</button>
-                <button type="button" className={BUTTON} onClick={() => change({ isList: true }, true)} data-map-as="list"><List aria-hidden="true" className="size-4" />{t('companyMap.graph.asList')}</button>
+                <button type="button" className={BUTTON} onClick={turnBy} data-map-as="list"><List aria-hidden="true" className="size-4" />{t('companyMap.graph.asList')}</button>
+                {isRoomy && <button ref={keysButton} type="button" className={BUTTON} aria-pressed={hasKeys === true} aria-label={t('companyMap.graph.keys.title')} title={t('companyMap.graph.keys.title')} onClick={() => toKeys(!hasKeys)} data-open-keys=""><Keyboard aria-hidden="true" className="size-4" /></button>}
                 {showButton}
               </div>
               {(isWide || (isRoomy && !sheet)) && <Legend graph={graph} />}
@@ -384,7 +487,7 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waiti
           {sheet && <div className="absolute inset-x-1.5 bottom-1.5 z-10 max-h-[60%] overflow-y-auto overscroll-contain rounded-xl shadow-elev-2 sm:inset-x-auto sm:top-1.5 sm:right-1.5 sm:max-h-none sm:w-[21rem]" data-map-sheet="">{sheet}</div>}
         </div>
       </div>
-      {isWide && <aside className="-m-1 flex w-80 shrink-0 flex-col gap-3 overflow-y-auto p-1" data-map-side="">{beside}{show()}</aside>}
+      {isWide && <aside className="-m-1 flex w-80 shrink-0 flex-col gap-3 overflow-y-auto p-1" data-map-side="">{isOpen ? null : keys}{beside}{isOpen && keys}{show()}</aside>}
       {editing.bar}
       {editing.over}
     </div>
