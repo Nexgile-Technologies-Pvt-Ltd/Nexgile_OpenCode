@@ -6,11 +6,15 @@
  *
  * What stands in the place of an answer carries `data-answer-waits`. What is not seen yet gets `data-comes-below`, for which each application has a style:
  * `[data-comes-below] { opacity: 0 !important; pointer-events: none }`.
+ *
+ * In one line something moves to the side: the button that is there goes on when the next one comes. An empty place with `data-answer-waits="beside"`, before
+ * those that would move, holds what stands after it in its line, and nothing of the page below.
  */
 
 /** On a slow line an answer may take longer than that. Then the page jumps, and nobody has to wait for what is there. */
 export const MOST_MS = 2_000
 const WAITS = '[data-answer-waits]'
+const IN_LINE = '[data-answer-waits="beside"]'
 const BELOW = 'data-comes-below'
 /** It has a place to measure, and nobody sees it. */
 const CLOSED = 'details:not([open]) > :not(summary)'
@@ -49,11 +53,13 @@ export function fillsFromAbove(page: HTMLElement): () => void {
     for (const part of page.querySelectorAll(WAITS)) {
       if (part.getClientRects().length === 0 || part.closest(CLOSED)) continue
       // what waits in a dialog moves nothing of the page behind it
+      const isInLine = part.matches(IN_LINE)
       for (let at = part; at !== page && !at.matches(OVER_IT); at = at.parentElement!) {
         for (let next = at.nextElementSibling; next; next = next.nextElementSibling) {
           if (found.has(next) || !(held.has(next) || (isNew(next) && !next.matches(NOT_HELD) && !['absolute', 'fixed'].includes(getComputedStyle(next).position)))) continue
-          if (isBelow(next, at)) found.add(next)
+          if (isInLine || isBelow(next, at)) found.add(next)
         }
+        if (isInLine) break
       }
     }
     return found

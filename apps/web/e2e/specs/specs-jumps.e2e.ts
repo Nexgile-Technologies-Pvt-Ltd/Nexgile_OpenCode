@@ -33,3 +33,17 @@ for (const { window, size, pages } of WINDOWS) {
     expect(found).toEqual([])
   })
 }
+
+test('the buttons at the end of a bar, and what stands in a line above a list, do not go to the side when the next button or a number comes', async ({ browserName, bigProject }) => {
+  test.skip(browserName !== 'chromium', 'only Chromium measures what moves')
+  test.setTimeout(300_000)
+  const shop = await bigProject()
+  const { page } = shop.team.owner
+  const project = specsPaths.project(shop.team.orgSlug, shop.project.key)
+  const found: string[] = []
+  await page.setViewportSize({ width: 1440, height: 900 })
+  for (const path of ['tests', 'tests/runs', 'topics', 'question-sets', 'automations', 'product', 'demands', 'scope', 'requirements', 'features', 'design', 'open-points', 'progress/requirements', 'progress/designs']) {
+    await test.step(path, async () => found.push(...(await moves(page, `${project}/${path}`, 7, 'main'))))
+  }
+  expect(found).toEqual([])
+})

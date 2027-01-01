@@ -285,7 +285,7 @@ function RunsController({ org, project, client }: { org: CurrentOrg; project: Sp
 
   const own = runsInBar(t, { rights, onNew: () => setCreating(true) })
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="tests" own={own}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="tests" own={{ ...own, waits: list.status === 'loading' }}>
       <TestRunsView
         orgSlug={org.slug}
         projectKey={project.key}

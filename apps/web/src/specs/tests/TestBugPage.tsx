@@ -951,7 +951,7 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
   const own = bugInBar(t, { bug, mayDelete: answer !== null && testsRights(answer.allowed).manage, path: testBugPath(org.slug, project.key, number), backPath: testBugsPath(org.slug, project.key), saving, onDelete: () => setDeleting(true) })
 
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="tests" title={title} own={own}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="tests" title={title} own={{ ...own, waits: state.status === 'loading' }}>
       {state.status === 'loading' && <SkeletonRows rows={6} label={t('specs.tests.bugs.loadingOne')} />}
       {state.status === 'error' && (
         <div className="flex flex-col items-start gap-2">

@@ -23,6 +23,8 @@ export interface Jump {
   what: string
   from: number
   to: number | null
+  /** It moved to the side: `from` and `to` are from the left edge. */
+  aside?: true
   /** How long it had stood there, and how long the last press of a key or a button was ago, in milliseconds. */
   stood: number
   pressed: number | null
@@ -33,8 +35,9 @@ export interface Jump {
 
 const MARK = '[jumps] '
 
-/** Runs in the page before its own scripts. */
-export function noteJumps(mark: string): void {
+/** Runs in the page before its own scripts. What moves only to the side is written down for what is within `asideIn`. */
+export function noteJumps(how: string | { mark: string; asideIn: string }): void {
+  const { mark, asideIn } = typeof how === 'string' ? { mark: how, asideIn: null } : how
   if (mark in window || !PerformanceObserver.supportedEntryTypes.includes('layout-shift')) return
   Object.assign(window, { [mark]: true })
   /** Long enough for somebody to have seen it and to reach for it. */
@@ -96,10 +99,12 @@ export function noteJumps(mark: string): void {
         if (!node?.isConnected || before.height === 0) continue
         const stood = at - stoodSince(node)
         const isOut = now.height === 0
-        if (stood >= STOOD_MS && (isOut || Math.abs(now.y - before.y) >= MOVED_PX) && !isFilledNow(node, at)) {
+        const isAside = !isOut && Math.abs(now.y - before.y) < MOVED_PX
+        if (isAside && !(asideIn !== null && Math.abs(now.x - before.x) >= MOVED_PX && (node instanceof Element ? node : node.parentElement)?.closest(asideIn))) continue
+        if (stood >= STOOD_MS && !isFilledNow(node, at)) {
           const words = gone.filter((one) => one.at <= at + 20 && at - one.at <= REASON_MS).map((one) => one.words)
           console.debug(mark + JSON.stringify({
-            path: location.pathname + location.search, width: innerWidth, what: nameOf(node), from: Math.round(before.y), to: isOut ? null : Math.round(now.y), stood: Math.round(stood),
+            path: location.pathname + location.search, width: innerWidth, what: nameOf(node), from: Math.round(isAside ? before.x : before.y), to: isOut ? null : Math.round(isAside ? now.x : now.y), ...(isAside ? { aside: true } : {}), stood: Math.round(stood),
             pressed: pressedAt === null ? null : Math.round(at - pressedAt), came: highest(at), gone: words[0] ?? null,
           }))
         }

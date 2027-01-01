@@ -192,6 +192,7 @@ function Changes({ org, project, client }: { org: CurrentOrg; project: SpecProje
   const hasSearch = useHasSearch(total, typed)
   const own: OwnInBar = {
     fact: t('specs.changes.fact'),
+    waits: list.status === 'loading',
     action: value !== null && value.mayCreate && { id: 'new', label: t('specs.changes.new'), icon: Plus, href: newChangePath(org.slug, project.key), data: { 'data-change-new-open': '' } },
     entries: [
       mayExport && { id: 'export', label: t(csv.busy ? 'specs.changes.exporting' : 'specs.changes.exportCsv'), icon: Download, busy: csv.busy, data: { 'data-change-export': '' }, onSelect: download },

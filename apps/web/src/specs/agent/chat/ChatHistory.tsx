@@ -439,7 +439,8 @@ export function ChatHistoryList(props: ChatHistoryListProps) {
         {sidebar && archiveToggle}
       </div>
       <div id={listId} className={sidebar ? 'contents' : 'flex min-w-0 flex-col gap-2'} hidden={!sidebar && !expanded}>
-        {!sidebar && archiveToggle}
+        {/* above the chats it stands at one side, beside "No chats yet" at the other: so it comes with them */}
+        {!sidebar && shown !== undefined && archiveToggle}
         {shown === undefined ? (
           <LoadingStatus>{t('specs.agent.chat.loading')}</LoadingStatus>
         ) : shown.length === 0 && props.failed ? (

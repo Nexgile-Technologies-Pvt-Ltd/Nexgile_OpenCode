@@ -8,8 +8,8 @@ const MARK = '[moved] '
 const late = (address: string, order: number): number =>
   150 + [...address.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, '#')].reduce((sum, letter) => (sum * 31 + letter.codePointAt(0)!) % 9973, order) % 900
 
-/** What moved on a page that the person of `page` opened, until nothing comes any more. */
-export async function moves(page: Page, path: string, order: number): Promise<string[]> {
+/** What moved up, down or, within `asideIn`, to the side on a page that the person of `page` opened, until nothing comes any more. */
+export async function moves(page: Page, path: string, order: number, asideIn?: string): Promise<string[]> {
   const moved: Jump[] = []
   const open = new Set<unknown>()
   let last = Date.now()
@@ -17,7 +17,7 @@ export async function moves(page: Page, path: string, order: number): Promise<st
   const size = page.viewportSize()
   try {
     if (size) await other.setViewportSize(size)
-    await other.addInitScript(noteJumps, MARK)
+    await other.addInitScript(noteJumps, asideIn ? { mark: MARK, asideIn } : MARK)
     other.on('console', (message) => { if (message.text().startsWith(MARK)) moved.push(JSON.parse(message.text().slice(MARK.length)) as Jump) })
     await other.route((url) => url.pathname.includes('/api/'), async (route) => {
       open.add(route)
@@ -34,5 +34,5 @@ export async function moves(page: Page, path: string, order: number): Promise<st
   } finally {
     await other.close()
   }
-  return moved.map(({ what, from, to, came }) => `${path}: ${what} from ${from} to ${to ?? 'outside'}, after ${came}`)
+  return moved.map(({ what, from, to, aside, came }) => `${path}: ${what} ${aside ? 'to the side ' : ''}from ${from} to ${to ?? 'outside'}, after ${came}`)
 }

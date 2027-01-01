@@ -29,6 +29,8 @@ export interface OwnInBar {
   fact?: string | null
   /** The main button, for whoever may press it. */
   action?: PageBarAction | false
+  /** The main button or the entries depend on an answer that is on its way (`PageBarProps.waits`). */
+  waits?: boolean
   /** The path of the thing on the page, for **Copy link**; a list has none. */
   link?: string | null
   /** Everything else that can be done to the whole page. */
@@ -49,9 +51,11 @@ interface FrameBarProps {
   /** What the page is, for **Connections** (`document:<id>`); null where it has none. */
   connections: string | null
   own: OwnInBar | null
+  /** The project is read, or its page: nobody knows yet which buttons come. */
+  loading: boolean
 }
 
-export function FrameBar({ org, project, title, headingRef, withAgent, isHome, newChange, connections, own }: FrameBarProps) {
+export function FrameBar({ org, project, title, headingRef, withAgent, isHome, newChange, connections, own, loading }: FrameBarProps) {
   const { t } = useTranslation()
   const { session } = useSession()
   const [search, agent] = useSearchAndAgent(org, project)
@@ -68,6 +72,7 @@ export function FrameBar({ org, project, title, headingRef, withAgent, isHome, n
       headingRef={headingRef}
       state={own?.state ?? null}
       fact={project.kind === 'programme' ? t('specs.programmes.one') : isHome ? greetingFor(t, session?.user.displayName, serverNow()) : (own?.fact ?? null)}
+      waits={loading || own?.waits === true}
       actions={main ? [withAgent && agent, main] : [connected ?? search, withAgent && agent]}
       menu={[{ id: 'own', entries: own?.entries ?? [] }, { id: 'page', entries: [knowledge, own?.link ? copyLink(own.link) : false, isSearchInMenu && search] }]}
     />

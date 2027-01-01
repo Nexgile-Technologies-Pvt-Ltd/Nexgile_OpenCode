@@ -19,6 +19,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
+import { WaitsBeside } from '../../shell/LoadingState'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useWayFromHere } from '../../shell/router'
@@ -135,6 +136,8 @@ export interface PointFiltersBarProps {
   at: Place
   filters: PointFilters
   counts: OpenPointList['counts'] | null
+  /** The first answer, with the counts, is on its way. */
+  isReading?: boolean
   /** How many the search found, once the list is the answer to it. */
   found?: number | null
   members: Members
@@ -146,7 +149,7 @@ export interface PointFiltersBarProps {
   onFilters(next: PointFilters): void
 }
 
-export function PointFiltersBar({ at, filters, counts, found = null, members, specs, me, view = null, usesAi = true, onFilters }: PointFiltersBarProps) {
+export function PointFiltersBar({ at, filters, counts, isReading = false, found = null, members, specs, me, view = null, usesAi = true, onFilters }: PointFiltersBarProps) {
   const { t } = useTranslation()
   const id = useId()
   const owner = filters.owner === me ? 'me' : filters.owner
@@ -211,6 +214,7 @@ export function PointFiltersBar({ at, filters, counts, found = null, members, sp
         <select aria-label={t('specs.openPoints.filter.state')} value={filters.state} onChange={(e) => onFilters({ ...filters, state: e.target.value as PointFilters['state'] })} className={`${FIELD} !w-auto`} data-point-filter-state={filters.state}>
           {states.map((state) => <option key={state} value={state}>{words(state)}</option>)}
         </select>
+        {isReading && <WaitsBeside />}
         {search}
       </FilterFold>
     </div>
@@ -314,7 +318,7 @@ export function Points({ org, project, client, view = null }: { org: CurrentOrg;
     <ProjectFrame orgSlug={org.slug} project={project} current="openPoints" own={own}>
       <section className="flex min-w-0 flex-col gap-2.5" aria-labelledby={`${id}-title`} data-open-points={view ?? ''}>
         <h2 id={`${id}-title`} className="sr-only">{t(words.title)}</h2>
-        <PointFiltersBar at={at} usesAi={usesAi} filters={filters} counts={last?.counts ?? null} found={filters.q !== '' && list.status === 'ready' ? countOf(list.counts, filters.state) : null} members={members} specs={specs} me={me} view={view} onFilters={setFilters} />
+        <PointFiltersBar at={at} usesAi={usesAi} filters={filters} counts={last?.counts ?? null} isReading={!last && list.status === 'loading'} found={filters.q !== '' && list.status === 'ready' ? countOf(list.counts, filters.state) : null} members={members} specs={specs} me={me} view={view} onFilters={setFilters} />
         <PointsSection list={list} filters={filters} at={at} now={serverNow()} mayAdd={mayAdd} view={view} onMore={() => void reads.loadMore()} onRetry={() => void reads.load()} onState={(state) => setFilters({ ...filters, state })} />
       </section>
       {adding && view === 'oddities' && (

@@ -988,7 +988,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
   })
 
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="tests" title={title} own={own}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="tests" title={title} own={{ ...own, waits: status === 'loading' }}>
       {status === 'loading' && <SkeletonRows rows={6} label={t('specs.tests.run.loading')} />}
       {status === 'error' && (
         <div className="flex flex-col items-start gap-2">

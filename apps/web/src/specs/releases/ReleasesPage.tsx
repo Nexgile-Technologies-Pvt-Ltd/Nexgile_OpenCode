@@ -182,6 +182,7 @@ function Releases({ org, project, client }: { org: CurrentOrg; project: SpecProj
 
   const own: OwnInBar = {
     fact: t('specs.releases.fact'),
+    waits: list.status === 'loading',
     action: write && { id: 'new', label: t('specs.releases.new'), icon: Plus, data: { 'data-release-new': '' }, onSelect: () => setDialog({ kind: 'new' }) },
     entries: [write && { id: 'policy', label: t('specs.releases.policy.title'), icon: ShieldCheck, data: { 'data-release-policy-open': '' }, onSelect: () => setDialog({ kind: 'policy' }) }],
   }

@@ -57,6 +57,7 @@ function Sets({ org, project, client }: { org: CurrentOrg; project: SpecProjectD
   const isAnswerWaiting = list !== null && list.toSettle > 0
   const own: OwnInBar = {
     fact: t('specs.questionSets.fact'),
+    waits: state.status === 'loading',
     action: hasSets && { id: 'new', label: t('specs.questionSets.new'), icon: Plus, href: questionSetPath(org.slug, project.key, null), data: { 'data-set-new': '' } },
     entries: [
       hasSets && agent && { id: 'agent', label: t('specs.questionSets.agent.open'), icon: Bot, data: { 'data-sets-agent': '' }, onSelect: propose },

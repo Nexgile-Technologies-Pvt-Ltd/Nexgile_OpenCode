@@ -384,6 +384,7 @@ function Scope({ org, project, client }: { org: CurrentOrg; project: SpecProject
       project={project}
       current="scope"
       own={{
+        waits: !isListed || (of !== null && board === null),
         fact: date ? t(of?.type === 'release' ? 'specs.scope.line.planned' : 'specs.scope.line.readyBy', { date }) : t('specs.scope.fact'),
         entries: [
           board !== null && maySet(board, project) && { id: 'settings', label: t('specs.scope.settings.open'), icon: Settings2, data: { 'data-scope-settings': '' }, onSelect: () => setSetting(true) },
