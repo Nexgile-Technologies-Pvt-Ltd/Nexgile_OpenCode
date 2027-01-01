@@ -188,7 +188,7 @@ export function machineOf(o: MachineOptions): Machine & { runners: RunnerProvide
     network: OUTSIDE,
     platformUrl: MACHINE_PLATFORM_URL,
     bootstrapDir: join(folder, 'runners'),
-    devGhCaFile: '/nonexistent',
+    devGhCaFile: null,
     exec,
     ...(settings.phones && { kvm: kvmArgs }),
     onMachine: {
