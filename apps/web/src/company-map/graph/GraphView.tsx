@@ -30,6 +30,7 @@ import type { GraphEditing } from './edit/editing'
 import { type Editing, useEditing } from './edit/use-editing'
 import { printSvg, savePng, saveSvg } from './take'
 import { useMoreFound } from './use-more-found'
+import { useSaidChanges } from './use-said-changes'
 import { useWay } from './use-way'
 import { WhoLooks } from './WhoLooks'
 import { boxWords, joinedIn, nameOf, stateWord } from './words'
@@ -63,6 +64,7 @@ const LOW = '(max-height: 32rem)'
 const SHUT = 'grid size-8 shrink-0 place-items-center rounded-lg text-secondary outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:size-11'
 /** Whether somebody wants to see what the keys do, in this browser. */
 const KEYS = 'nexgile.companyMap.keys'
+const SOON_MS = 60
 const keptKeys = (): boolean | null => { const kept = steadyStorage('local').getItem(KEYS); return kept === '1' ? true : kept === '0' ? false : null }
 const keepKeys = (isOn: boolean): void => steadyStorage('local').setItem(KEYS, isOn ? '1' : '0')
 const BUTTON = 'inline-flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-lg border border-border bg-raised px-2.5 text-label-sm font-medium shadow-lift-1 outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:h-11 pointer-coarse:min-w-11 aria-pressed:bg-accent-tint aria-pressed:text-accent'
@@ -145,6 +147,7 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waiti
   const marked = at?.key == null ? null : (group?.key ?? at.key)
   const isOpen = wanted.entry !== null
   const lookers = useLookers(line, wanted.entry)
+  const changedByOthers = useSaidChanges(answer.entries, own.keys)
   /** At which box each of the others is: that of the entry they opened last, or the folded group that it is in. */
   const faces = useMemo((): ReadonlyMap<string, readonly Looker[]> => {
     const at = new Map<string, Looker[]>()
@@ -225,7 +228,9 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waiti
     if (turned === null || turned === turnedTo.current) return
     turnedTo.current = turned
     const line = graph.lines.find(({ key }) => key === turned.key)
-    if (!focusOn((wanted.isList ? null : line?.from) ?? turned.key ?? '')) (document.querySelector<HTMLElement>(wanted.isList ? '[data-list-row] a' : '[data-stop][tabindex="0"]') ?? document.querySelector<HTMLElement>('[data-map-as]'))?.focus()
+    // a screen reader says nothing of a place that gets the focus in the moment in which the old one goes, so it gets it right after that
+    const soon = setTimeout(() => { if (!focusOn((wanted.isList ? null : line?.from) ?? turned.key ?? '')) (document.querySelector<HTMLElement>(wanted.isList ? '[data-list-row] a' : '[data-stop][tabindex="0"]') ?? document.querySelector<HTMLElement>('[data-map-as]'))?.focus() }, SOON_MS)
+    return () => clearTimeout(soon)
   }, [turned]) // eslint-disable-line react-hooks/exhaustive-deps -- once, when the other one has come
   // one question at a time: whoever begins a link does not look for a way any more
   const { isPicking } = editing
@@ -263,7 +268,11 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waiti
   /** What stands beside an entry that goes, so that whoever took it out goes on from there. */
   function besideGone(keys: readonly string[]): string | null {
     const [key = ''] = keys
-    if (!wanted.isList) return picture.current?.nextTo(whereIs(entries, graph, key)?.box?.key ?? key, keys) ?? null
+    if (!wanted.isList) {
+      // of a link: where it began
+      const from = graph.lines.find((line) => line.key === key)?.from
+      return from !== undefined && !keys.includes(from) ? from : (picture.current?.nextTo(whereIs(entries, graph, key)?.box?.key ?? key, keys) ?? null)
+    }
     const rows = [...document.querySelectorAll<HTMLElement>('[data-list-row]')].map(({ dataset }) => dataset.listRow!)
     const at = rows.indexOf(key)
     return [...rows.slice(at + 1), ...rows.slice(0, Math.max(at, 0)).reverse()].find((other) => !keys.includes(other)) ?? null
@@ -463,7 +472,7 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waiti
             </div>
           </div>
           {wanted.isList ? (
-            <MapList graph={graph} folded={folded} by={wanted.by} words={wanted.words} more={more} all={entries.length} chosen={wanted.entry} near={turned?.key ?? null} names={names} signsOf={signsOf} hrefOf={hrefOfEntry} onGroup={toGroup} nothing={nothing} />
+            <MapList graph={graph} folded={folded} by={wanted.by} words={wanted.words} more={more} all={entries.length} chosen={wanted.entry} near={turned?.key ?? null} names={names} signsOf={signsOf} hrefOf={hrefOfEntry} onGroup={toGroup} onByKeys={() => { withKeys.current = true }} nothing={nothing} />
           ) : (
             <MapPicture
               handle={picture} scene={scene} chosen={marked} way={way.lit} inset={inset} lid={lid} isInScrollingPage={isLow} canMove={mayMove} placing={placing}
@@ -490,6 +499,7 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waiti
       {isWide && <aside className="-m-1 flex w-80 shrink-0 flex-col gap-3 overflow-y-auto p-1" data-map-side="">{isOpen ? null : keys}{beside}{isOpen && keys}{show()}</aside>}
       {editing.bar}
       {editing.over}
+      <p role="status" className="sr-only" data-said-changes="">{changedByOthers}</p>
     </div>
   )
 }

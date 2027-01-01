@@ -104,7 +104,7 @@ describe('what is in the picture', () => {
     const many = company(190)
     for (const wanted of [{}, { source: 'ERP' }, { states: ['draft'] }, { area: 'Sales', kinds: ['object'] }, { by: 'area' }, { isApart: true }, { owner: 'role:stock-head', by: 'source' }, { isAlone: true }] satisfies Array<Partial<Wanted>>) {
       const { graph, folded, scene } = shown(many, wanted)
-      const html = renderToStaticMarkup(<I18nextProvider i18n={i18n}><MapList more={{ keys: new Set(), state: 'done' }} graph={graph} folded={folded} by={(wanted as Partial<Wanted>).by ?? null} words="" all={many.length} chosen={null} near={null} names={undefined} signsOf={() => []} hrefOf={(key) => `?entry=${key}`} onGroup={() => {}} nothing={null} /></I18nextProvider>)
+      const html = renderToStaticMarkup(<I18nextProvider i18n={i18n}><MapList more={{ keys: new Set(), state: 'done' }} graph={graph} folded={folded} by={(wanted as Partial<Wanted>).by ?? null} words="" all={many.length} chosen={null} near={null} names={undefined} signsOf={() => []} hrefOf={(key) => `?entry=${key}`} onGroup={() => {}} onByKeys={() => {}} nothing={null} /></I18nextProvider>)
       const rows = [...html.matchAll(/data-list-row="([^"]+)"/g)].map(([, key]) => key!)
       const drawn = [...keys(scene.boxes), ...keys(scene.lines.filter(({ key }) => key.startsWith('link/')))]
       expect([...new Set(rows)].sort()).toEqual([...new Set(drawn)].sort())

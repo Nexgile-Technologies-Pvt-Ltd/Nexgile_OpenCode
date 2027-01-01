@@ -222,8 +222,14 @@ export function useEditing(edit: GraphEditing | undefined, { answer, again, open
     await desk.save(found?.isAlone === true)
     setLast((before) => desk.getSnapshot().outcome?.saved.version?.number ?? before)
   }
-  const undo = (): void => { const step = steps.at(-1); if (!desk || !step || saving !== null) return; desk.undo(); setSaid(t('companyMap.graph.edit.undone', { what: stepWords(t, step.what) })) }
-  const redo = (): void => { const step = work.steps[work.at]; if (!desk || !step || saving !== null) return; desk.redo(); setSaid(t('companyMap.graph.edit.redone', { what: stepWords(t, step.what) })) }
+  /** What is open may go with a step that is taken back or made again: then nobody is told that it is not in the map. */
+  const closeGone = (): void => {
+    if (!desk || open === null || openEntry === null) return
+    const net = desk.getSnapshot().nets.find(({ key }) => key === open)
+    if (net ? net.after === null : !there.has(open)) gone([open])
+  }
+  const undo = (): void => { const step = steps.at(-1); if (!desk || !step || saving !== null) return; desk.undo(); closeGone(); setSaid(t('companyMap.graph.edit.undone', { what: stepWords(t, step.what) })) }
+  const redo = (): void => { const step = work.steps[work.at]; if (!desk || !step || saving !== null) return; desk.redo(); closeGone(); setSaid(t('companyMap.graph.edit.redone', { what: stepWords(t, step.what) })) }
 
   // each step is said once it is taken. Undo and Redo say it in their own words
   const taken = useRef(work)

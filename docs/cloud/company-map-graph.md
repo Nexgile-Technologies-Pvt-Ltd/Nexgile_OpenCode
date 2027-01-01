@@ -88,6 +88,10 @@ The card **Without a mouse** says the same. It comes by itself when somebody use
 picture brings it back. The letters count only while the keyboard is in the picture, in a row of the list or in the open entry: in a field they are letters. On a keyboard with other letters
 (Cyrillic, Greek, Arabic) it is the key at the same place. When a box is taken out the focus goes to the box that stood nearest to it.
 
+**With a screen reader** a box is said in one sentence: *Customer, Thing in CRM, ERP and Support, 4 links, Approved*. With an arrow key the link is said too, and each step of a change as soon as it is
+made: what to press next, what is done and not saved yet, what was taken back. What other people change meanwhile is said in one sentence, at most every ten seconds, and the keyboard stays where it is.
+The list has the same as the picture: what it is, where it stands, how much hangs on it, who has it open, and what is on the way.
+
 Whoever uses a mouse or a finger and cannot pull presses twice: **Change**, **Put it somewhere else**, and then the place. A link goes the same way, with **Draw a link from here**.
 
 ## Where the boxes stand

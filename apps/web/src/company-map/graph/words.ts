@@ -64,6 +64,11 @@ export function joinedIn({ boxes, lines }: Graph): ReadonlyMap<string, Joined> {
   }
   return all
 }
+/** How much hangs on it, in numbers. */
+export const joinedWords = (t: TFunction, { links, about }: Pick<Joined, 'links' | 'about'> = NOT_JOINED): string[] => [
+  ...(links > 0 ? [t('companyMap.graph.boxLinks', { count: links })] : []),
+  ...(about > 0 ? [t('companyMap.graph.boxAbout', { count: about })] : []),
+]
 /** So many are named. Of more it is said how many there are. */
 const NAMED = 3
 /** A box for somebody who does not see it: "Customer, Thing in CRM, ERP and Support, 4 links, 2 others speak about it, Approved". */
@@ -73,8 +78,7 @@ export function boxWords(t: TFunction, { kind, entry, sources, state }: GraphBox
   return [
     nameOf(entry), from === '' ? what : t('companyMap.graph.kindIn', { kind: what, sources: from }),
     ...(speaks.length > NAMED ? [t('companyMap.graph.speaksMany', { count: speaks.length })] : speaks.length > 0 ? [t('companyMap.graph.speaks', { titles: formatList(speaks) })] : []),
-    ...(links > 0 || (about === 0 && speaks.length === 0) ? [t('companyMap.graph.boxLinks', { count: links })] : []),
-    ...(about > 0 ? [t('companyMap.graph.boxAbout', { count: about })] : []),
+    ...(links === 0 && about === 0 && speaks.length === 0 ? [t('companyMap.graph.boxLinks', { count: 0 })] : joinedWords(t, { links, about })),
     stateWord(t, state, entry),
   ].join(', ')
 }
