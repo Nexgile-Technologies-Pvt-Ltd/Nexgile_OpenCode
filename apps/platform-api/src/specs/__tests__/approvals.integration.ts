@@ -337,6 +337,24 @@ describe('approve', () => {
     }
     expect((await approve(P.admin, slow, 'requirements', { revision: 1 })).body).toMatchObject({ approval: { revision: 3 } })
 
+    // the text that the approver read is somebody else's, typed or written by the server for them a moment before: their own word right behind it is still their own
+    // (the Owner approves here: a person has a limit of approvals in a minute)
+    for (const how of ['typed', 'server'] as const) {
+      const spec = await newSpec('requirements-first', { requirements: text })
+      const reqId = spec.docs.requirements as string
+      if (how === 'typed') await typedBy(P.editor, spec)
+      else await applyServerChange(A, reqId, { kind: 'suggestions', actorUserId: P.editor.userId }, ({ doc, adapter, kind: of }) => adapter.applyMarkdown(doc, text.replace('at once: ', 'at once: by the editor'), of, 'test'))
+      await until(async () => (await revisionOf(reqId)) === 2, 'the revision that the approver reads')
+      await typedBy(P.owner, spec)
+      expect((await approve(P.owner, spec, 'requirements', { revision: 2 })).body, how).toMatchObject({ approval: { revision: 3 } })
+      // and a word of somebody else right behind it is not
+      const other = await newSpec('requirements-first', { requirements: text })
+      await typedBy(P.owner, other)
+      await until(async () => (await revisionOf(other.docs.requirements as string)) === 2, 'the revision that the approver reads')
+      await typedBy(P.editor, other)
+      expect((await approve(P.owner, other, 'requirements', { revision: 2 })).body.error, how).toMatchObject({ code: 'stale_revision' })
+    }
+
     // somebody else wrote since, before or after the approver did
     for (const writers of [[P.editor], [P.editor, P.admin], [P.admin, P.editor]]) {
       const spec = await newSpec('requirements-first', { requirements: text })

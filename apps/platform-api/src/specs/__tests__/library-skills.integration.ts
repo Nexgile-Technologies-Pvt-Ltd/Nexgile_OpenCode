@@ -294,12 +294,6 @@ describe('Publish to organisation', () => {
     const name = `just-typed-${run}`
     const docId = await aSkill(projectId, name, skillText(name, V1))
     const asked = await revisionOf(docId)
-    /** The text that stands there was written an hour before its revision: what was stored in the five seconds before one counts as after it. */
-    const anHourLater = async () => {
-      await w.t.admin`update spec_document_updates set created_at = created_at - interval '1 hour' where document_id = ${docId}`
-      await w.t.admin`update spec_document_snapshots set created_at = created_at - interval '1 hour' where document_id = ${docId}`
-    }
-    await anHourLater()
     /** Words at the end of the text, stored as an open page stores them; the document's Markdown follows two seconds later. */
     const types = async (who: Person, words: string) => {
       const loaded = await w.t.db.withOrg(A, (tx) => loadDocumentInTx(tx, docId), { userId: who.userId })
@@ -318,7 +312,6 @@ describe('Publish to organisation', () => {
     const now = await revisionOf(docId)
     expect(now).toBe(asked + 1)
 
-    await anHourLater()
     await types(P.owner, ' Typed by somebody else.')
     expect(errorOf(await publish(projectId, docId, P.editor, now))).toEqual([409, 'stale_revision'])
     const versions = (await w.t.admin`select version from library_skill_versions where skill_id = ${librarySkill.id}`) as Array<{ version: number }>
