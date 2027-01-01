@@ -372,6 +372,10 @@ Without the key they skip. Each run makes its own organisation and repository on
 database, where one row tries to give it orders. `screen-real.nightly.e2e.ts` runs the same way (a minute and about 2 cents with DeepSeek): the model looks at a desktop program on
 the workspace's screen, repairs the wrong label it finds there and shows a film of it.
 
+`guides-alone.nightly.e2e.ts` runs the same way, without a runner (three minutes and about 12 cents with DeepSeek): the model has ten wishes of a person, the
+guides of `docs/cloud` and the page as a screen reader has it, and nothing else. A program looks afterwards whether what was wished for is there. Where a guide
+and the page do not agree, it writes that down, and the run prints it. `WISH=budget,role` tries some of them, `STEPS=1` prints each step.
+
 `docker-real.nightly.e2e.ts` also runs the same way (about two minutes and two cents with DeepSeek): the model repairs a function
 whose test needs PostgreSQL, which it starts with `docker` in the workspace. The test then runs the repaired function with other
 values. The workspace needs an image of PostgreSQL that it can pull.

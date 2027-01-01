@@ -45,7 +45,7 @@ Whoever comes near the end presses **Ask for more**, in the chat that waits or u
 
 Everybody is an Owner, Admin, Editor or Viewer. A role of your own adds rights to that, so somebody who should have little is made a Viewer and gets a role with the few rights they need.
 
-1. Open **Settings**, **Roles**, and press **New role**. Begin with one that is there, or with nothing.
+1. Open **Settings**, **Roles**, and press **New role**. Begin with one that is there, or with nothing. Look at the list first: **Auditor**, for somebody who only has to read the audit log, is there already, and no two roles have the same name.
 2. Switch on what it allows. A right with a lock is one that you do not have yourself.
 3. Press **Give to…** and choose people, groups or service tokens. **This role only** makes the people Viewers in the same step.
 

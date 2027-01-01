@@ -90,7 +90,7 @@ A newer commit ends the review of the older one. A pull request that is closed, 
 
 **How Nexgile hears of it.** GitHub's App tells at once. GitLab, Azure DevOps and Bitbucket tell at once when an administrator there set up the webhook of the
 connection. Without a webhook, Nexgile looks at the open pull requests every 5 minutes: at the newest 300 of a repository, with one call where nothing
-is new. The page **Automatic review** says for each repository which of the two it is.
+is new. The page **Automatic review** says at each repository of these three which of the two it is.
 
 - What was open before the review was switched on, and has no new commit, is not reviewed in either way. **Review again** does it. What somebody opens from that
   moment on is new, also where Nexgile could not reach the host just then.
