@@ -147,7 +147,7 @@ models:
 
   | Written in the rule | Found as well |
   | --- | --- |
-  | `Blue Heron` | over a line end, also in a quoted mail; `Blue-Heron.pdf`, `blue_heron`, `blue.heron`, `Blue%20Heron` in an address; `<b>Blue</b> Heron` in a page and `**Blue** Heron` in Markdown |
+  | `Blue Heron` | over a line end, also in a quoted mail, in a comment of a program, in a comparison, and in a file whose lines have numbers in front; `Blue-Heron.pdf`, `blue_heron`, `blue.heron`, `Blue%20Heron` in an address; `<b>Blue</b> Heron` in a page and `**Blue** Heron` in Markdown |
   | `Müller-Projekt` | `Müller Projekt`, `Mueller-Projekt`, `M&uuml;ller-Projekt` in a page, `M%C3%BCller-Projekt` in an address, and with a line end behind the dash |
   | `Straße 9` | `STRASSE 9`, `Strasse 9` |
   | `Falkenhorst` | `Falken-` at the end of a line and `horst` at the begin of the next one |
