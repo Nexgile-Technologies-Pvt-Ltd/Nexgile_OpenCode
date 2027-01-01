@@ -71,6 +71,45 @@ test('both are right: nobody asks again, and the page says it', async () => {
   expect((await n.decide(row, 'entry', n.P.owner)).state).toBe('taken_over')
 })
 
+test('whoever decides otherwise afterwards leaves no draft of the words behind, unless somebody has worked on it since', async () => {
+  for (const right of ['both', 'entry'] as const) {
+    const { term } = await two()
+    const before = await n.entry('word/active-customer')
+    await n.decide(term, 'this')
+    expect((await n.entry('word/active-customer')).content.description).toBe(IN_12)
+    expect((await n.decide(await n.row({ id: term.of }), right)).state).toBe(right === 'both' ? 'own' : 'taken_over')
+    const after = await n.entry('word/active-customer')
+    expect([after.state, after.digest, after.proposed]).toEqual(['approved', before.digest, false])
+    // the second decision holds: it is not read and not asked again
+    expect([(await n.read()).read, (await n.row({ id: term.of })).state]).toEqual([0, right === 'both' ? 'own' : 'taken_over'])
+    // and it can be changed again: the same words are a draft once more, although they were turned down
+    expect((await n.decide(await n.row({ id: term.of }), 'this')).state).toBe('proposed')
+    const again = await n.entry('word/active-customer')
+    expect([again.state, again.counts, again.content.description]).toEqual(['draft', true, IN_12])
+    await n.clear()
+  }
+  const { term } = await two()
+  await n.decide(term, 'this')
+  const draft = await n.entry('word/active-customer')
+  expect(await n.refused(n.app.call(n.P.owner, 'POST', n.at('/entries/word/active-customer'), { decision: 'change', revision: draft.revision, content: { ...draft.content, also: ['buyer'] } }))).toBe('200')
+  await n.decide(await n.row({ id: term.of }), 'both')
+  const left = await n.entry('word/active-customer')
+  expect([left.state, left.content.description]).toEqual(['draft', IN_12])
+})
+
+test('somebody turned the draft down: the two say different things again, and whoever says anew that the term is right gets its draft', async () => {
+  const { term } = await two()
+  await n.decide(term, 'this')
+  const draft = await n.entry('word/active-customer')
+  expect(await n.refused(n.app.call(n.P.owner, 'POST', n.at('/entries/word/active-customer'), { decision: 'reject', revision: draft.revision, means: 'back', note: 'We count 90 days.' }))).toBe('200')
+  await n.read()
+  const row = await n.row({ id: term.of })
+  expect(row.state).toBe('differs')
+  expect((await n.decide(row, 'this')).state).toBe('proposed')
+  const again = await n.entry('word/active-customer')
+  expect([again.state, again.content.description, again.counts]).toEqual(['draft', IN_12, true])
+})
+
 test('the words of somebody who may approve are not approved by them, and whoever decides about their own text gets no message of it', async () => {
   await n.note(sales, 'active customer', IN_90)
   await n.read()
