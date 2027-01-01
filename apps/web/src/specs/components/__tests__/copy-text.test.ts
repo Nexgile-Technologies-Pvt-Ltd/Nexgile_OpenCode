@@ -46,6 +46,14 @@ describe('copyText', () => {
     expect(page.held()).toBeNull()
   })
 
+  it('takes the signs out that hold a name in Arabic in its place on a page', async () => {
+    const page = pageThat('copies')
+    const written: string[] = []
+    use(page, { writeText: async (words: string) => void written.push(words) })
+    await copyText('\u200e\u2068شركة\u2069, 3 rules, and “\u2068النور\u2069”.')
+    expect(written).toEqual(['شركة, 3 rules, and “النور”.'])
+  })
+
   for (const [name, clipboard] of [['refuses', refused], ['has none', undefined]] as const) {
     it(`copies the older way where the browser ${name}, and no editor of the page hears of it`, async () => {
       const page = pageThat('copies')

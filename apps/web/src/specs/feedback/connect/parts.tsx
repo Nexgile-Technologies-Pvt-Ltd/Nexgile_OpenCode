@@ -2,6 +2,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { LucideIcon } from 'lucide-react'
+import { outOfItsPlace } from '@nexgile/ui/from-right'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { SPECS_FIELD, SPECS_LABEL, SPECS_PANEL } from '../../components/specs-styles'
 import { selectAll } from './copy'
@@ -54,7 +55,7 @@ export function CopyButton({ words, label, copiedLabel, codeOf, isPrimary = fals
       <SecondaryButton
         className={`${SMALL_BUTTON} ${isPrimary ? 'font-semibold' : ''}`}
         onClick={() => {
-          const written = navigator.clipboard?.writeText(words) ?? Promise.reject(new Error('no clipboard'))
+          const written = navigator.clipboard?.writeText(outOfItsPlace(words)) ?? Promise.reject(new Error('no clipboard'))
           written.then(
             () => setCopied(true),
             () => {

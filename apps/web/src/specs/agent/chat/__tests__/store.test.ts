@@ -144,6 +144,17 @@ describe('asking', () => {
     expect(streams[0]!.signal.aborted).toBe(true)
   })
 
+  test('a question that a button wrote goes out without the signs that hold a name in Arabic in its place on a page, from the box and by itself', async () => {
+    const name = 'شركة النور'
+    const { store, calls } = setup({ ...sending(`Look at "${name}", 3 rules.`), 'specs.agentChats.list': () => ({ items: [], nextCursor: null }) })
+    await store.load()
+    store.setDraft(`Look at "\u2068${name}\u2069", 3 rules.`)
+    expect(store.snapshot().draft).toBe(`Look at "${name}", 3 rules.`)
+    await store.send()
+    await store.ask(`\u200e\u2068${name}\u2069, 3 rules.`)
+    expect(calls.filter((c) => c.route === 'specs.agentChats.send').map((c) => (c.input as { body: { text: string } }).body.text)).toEqual([`Look at "${name}", 3 rules.`, `${name}, 3 rules.`])
+  })
+
   test('RPO-5.1: what the answer reads of the code moves with a delta, also one without new text; one without it keeps what is known', async () => {
     const { store, streams } = setup({ ...sending('What does billing retry?'), 'specs.agentChats.list': () => ({ items: [], nextCursor: null }) })
     await store.load()
