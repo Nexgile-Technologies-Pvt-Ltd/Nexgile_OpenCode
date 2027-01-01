@@ -23,6 +23,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { compareSystemsPath } from '../paths'
 import { ComparisonTable } from './ComparisonTable'
 import { JobTrouble } from '../agent/JobTrouble'
+import { unlessGone } from '../specs-errors'
 import { compareProblem, exportPath, isAtWork, jobFailure, titleOf } from './model'
 import { FeatureOf, LINK, once, usePress, useRead, useWhileAtWork } from './parts'
 
@@ -164,7 +165,9 @@ export default function ComparisonPage({ comparisonId, client = platform }: { co
           onTakeOut={(feature) =>
             void press(async () => {
               setSaid('')
-              keep(await client.call('specs.comparisons.removeFeature', { params: { ...params, documentId: feature.id } }))
+              const now = await unlessGone(client.call('specs.comparisons.removeFeature', { params: { ...params, documentId: feature.id } }))
+              if (now) keep(now)
+              else await load()
               setSaid(t('specs.compareSystems.one.takenOut', { feature: feature.title }))
             })
           }
@@ -182,12 +185,7 @@ export default function ComparisonPage({ comparisonId, client = platform }: { co
           describe={compareProblem}
           onClose={() => setDeleting(false)}
           onConfirm={async () => {
-            try {
-              await client.call('specs.comparisons.delete', { params })
-            } catch (error) {
-              // gone already: what the person asked for is so
-              if (!compareProblem(error).gone) throw error
-            }
+            await unlessGone(client.call('specs.comparisons.delete', { params }))
             navigateShell(back, { isGone: true })
           }}
         />

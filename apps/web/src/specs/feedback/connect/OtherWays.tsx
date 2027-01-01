@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link2, Mail, Siren, Webhook } from 'lucide-react'
 import { API_TOKEN_SCOPES, type FeedbackAlarmAddress, type FeedbackMailAddressResult, type SpecProjectDetail } from '@nexgile/platform-client'
+import { unlessGone } from '../../specs-errors'
 import { CreateTokenDialog } from '../../../account/tokens/CreateTokenDialog'
 import { TokenRevealDialog } from '../../../account/tokens/TokenRevealDialog'
 import type { CreatedToken } from '../../../account/tokens/token-form'
@@ -213,7 +214,7 @@ function AlarmsPanel({ org, project, client, address, isOn, onChanged }: Pick<Ot
           describe={alarmsProblem}
           onClose={() => setAsks(null)}
           onConfirm={async () => {
-            await client.call('specs.feedbackAlarms.remove', { params })
+            await unlessGone(client.call('specs.feedbackAlarms.remove', { params }))
             setUrl(null)
             onChanged(null)
             setAsks(null)

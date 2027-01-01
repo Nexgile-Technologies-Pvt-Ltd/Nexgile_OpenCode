@@ -5,6 +5,7 @@
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { API_CALLER_LIMITS, type ApiChangeCallers, type ApiPlanAnswer } from '@nexgile/platform-client'
+import { unlessGone } from '../specs-errors'
 import { formatDateTime, formatList } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -101,7 +102,7 @@ export function ChangePlan({ client, orgId, documentId, answer, callers, changeI
           danger
           describe={callersProblem}
           onConfirm={async () => {
-            await client.call('specs.apiCallers.deletePlan', { params: { orgId, documentId } })
+            await unlessGone(client.call('specs.apiCallers.deletePlan', { params: { orgId, documentId } }))
             setOpen(null)
             onChanged()
           }}

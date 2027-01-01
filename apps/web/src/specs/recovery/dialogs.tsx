@@ -20,7 +20,7 @@ import { mayChooseModel } from '../model-words/model-words'
 import { useModelWords } from '../model-words/use-model-words'
 import { budgetOffered } from '../old-specs/model'
 import { describedBy, Field } from '../parity/parts'
-import { amountOf, canJoin, isCheckRun, moneyOfPause, raiseOffered, recoveryProblem, stopWords, usd, versionsSeen, wholeOf, type RecoveryProblem } from './model'
+import { amountOf, canJoin, isAsPressed, isCheckRun, moneyOfPause, raiseOffered, recoveryProblem, stopWords, usd, versionsSeen, wholeOf, type RecoveryProblem } from './model'
 import { PlaceName, Tick, useSend } from './parts'
 import { estimateWords, pricesOfRun, wordHint, type RunModel } from './work-model'
 import type { ModelWordsHere } from '../model-words/use-model-words'
@@ -343,7 +343,12 @@ export function StepDialog({ client, params, step, run, onClose, onStale, onSave
         if (fault) return void document.getElementById(id)?.focus()
         void send(async () => {
           if (asksBudget) await client.call('specs.recovery.setBudget', { params, body: { budgetUsd: amountOf(typed)! } })
-          const now = await client.call(STEP_ROUTES[step], { params })
+          const now = await client.call(STEP_ROUTES[step], { params }).catch(async (error: unknown) => {
+            // somebody else started or stopped it a moment before; to continue it is to take it over, so that is said
+            const same = step !== 'continue' && recoveryProblem(error).stale ? await client.call('specs.recovery.get', { params }).catch(() => null) : null
+            if (same === null || !isAsPressed(same, step === 'stop' ? 'stop' : 'start')) throw error
+            return same
+          })
           // the run is what was approved: it has started, whatever comes of the ticks
           const switched = step === 'start' && chosen.size > 0 ? await switchOnFirstWeek(client, params, chosen) : []
           onSaved(now)

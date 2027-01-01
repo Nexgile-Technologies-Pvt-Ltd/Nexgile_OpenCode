@@ -22,6 +22,7 @@ import {
   type ClosingRole,
   type SpecProjectMember,
 } from '@nexgile/platform-client'
+import { unlessGone } from '../../specs-errors'
 import { formatNumber } from '../../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
@@ -361,15 +362,16 @@ export function AskDialog({ client, params, asked, list, onClose, onSaved, onSta
   const words = ASKED[asked.kind]
   const name = asked.kind === 'point' ? asked.point.name : asked.kind === 'date' ? asked.date.name : null
   const go = () =>
-    run(async () =>
-      onSaved(
-        asked.kind === 'reopen'
-          ? await client.call('specs.closing.reopen', { params, body: { version: list.version } })
-          : asked.kind === 'point'
-            ? await client.call('specs.closing.deletePoint', { params: { ...params, pointId: asked.point.id } })
-            : await client.call('specs.closing.deleteDate', { params: { ...params, dateId: asked.date.id } }),
-      ),
-    )
+    run(async () => {
+      const now = asked.kind === 'reopen'
+        ? await client.call('specs.closing.reopen', { params, body: { version: list.version } })
+        : await unlessGone(asked.kind === 'point'
+          ? client.call('specs.closing.deletePoint', { params: { ...params, pointId: asked.point.id } })
+          : client.call('specs.closing.deleteDate', { params: { ...params, dateId: asked.date.id } }))
+      if (now) return onSaved(now)
+      onStale()
+      onClose()
+    })
   const Go = asked.kind === 'reopen' ? PrimaryButton : DangerButton
   return (
     <SettingsDialog

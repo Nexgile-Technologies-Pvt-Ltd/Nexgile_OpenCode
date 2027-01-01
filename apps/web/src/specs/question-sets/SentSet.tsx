@@ -6,6 +6,7 @@
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AskedPerson, QuestionSet, QuestionSetList } from '@nexgile/platform-client'
+import { unlessGone } from '../specs-errors'
 import { formatDate } from '../../format'
 import { memberQuestionsPath } from '../../guest/paths'
 import { PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
@@ -207,7 +208,12 @@ export function SentSet({ set, me, around, at, orgId, projectId, client, onSet, 
           busyLabel={t('specs.questionSets.takeOut.busy')}
           describe={problemOf}
           onClose={() => setDialog(null)}
-          onConfirm={async () => changed(await client.call('specs.questionSets.removePerson', { params: { ...params, personId: dialog.person.id } }), t('specs.questionSets.said.takenOut', { name: nameOf(dialog.person) }))}
+          onConfirm={async () => {
+            const now = await unlessGone(client.call('specs.questionSets.removePerson', { params: { ...params, personId: dialog.person.id } }))
+            if (now) return changed(now, t('specs.questionSets.said.takenOut', { name: nameOf(dialog.person) }))
+            onStale()
+            setDialog(null)
+          }}
         />
       )}
     </section>

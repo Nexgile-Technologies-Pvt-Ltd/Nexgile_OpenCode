@@ -23,6 +23,7 @@ import { Ban, Bot, Cloud, Forward, Laptop, RotateCcw, Siren, Trash2 } from 'luci
 import type { SpecProjectDetail, WorkItemComment, WorkItemDetail, WorkItemEvent, WorkItemListItem } from '@nexgile/platform-client'
 import { isEventAbout, type ProjectEvent } from '@nexgile/spec-editor/collab/events'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { unlessGone } from '../specs-errors'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -51,7 +52,7 @@ import { hasSteps, pullRequestStateOf } from './run/run-model'
 import { triedKey } from './run/try-model'
 import { AskProjectDialog } from '../requests/AskProject'
 import { RecordUrgentFixDialog } from '../urgent/RecordUrgentFix'
-import { unlessGone, workItemProblem, type WorkItemProblem } from './errors'
+import { workItemProblem, type WorkItemProblem } from './errors'
 import { startAgentChat, useAgentContext } from '../agent/chat/drawer-state'
 import { useMayAsk } from '../agent/may-ask'
 import { forgetRecentHref, useRecordOpened } from '../home/recent'
@@ -516,7 +517,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
           busyLabel={t('specs.workItems.deleteItem.busy')}
           describe={workItemProblem}
           onConfirm={async () => {
-            await client.call('specs.workItems.delete', { params })
+            await unlessGone(client.call('specs.workItems.delete', { params }))
             if (recentScope) forgetRecentHref(recentScope, workItemPath(org.slug, project.key, item.key))
             onDeleted()
           }}

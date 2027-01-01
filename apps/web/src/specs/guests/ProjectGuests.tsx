@@ -18,7 +18,7 @@ import { SeesDialog } from '../areas/SeesDialog'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useChangedSettings } from '../hooks/use-changed-settings'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { specsProblem } from '../specs-errors'
+import { specsProblem, unlessGone } from '../specs-errors'
 import { GuestList } from './GuestList'
 import { InvitationLinkField, InviteGuestDialog, type InviteFrom } from './InviteGuestDialog'
 import { BLOCKED_KEYS, grantInSentence, grantsFor, guestName, guestsProblem, toConfirm, type GuestsProblem } from './model'
@@ -161,7 +161,7 @@ export function ProjectGuests({ orgId, projectId, from, client = platform }: Pro
           describe={guestsProblem}
           onClose={close}
           onConfirm={async () => {
-            await client.call('specs.guests.revoke', { params: { orgId, projectId, invitationId: asked.entry.id } })
+            await unlessGone(client.call('specs.guests.revoke', { params: { orgId, projectId, invitationId: asked.entry.id } }))
             setSaid(t('specs.guests.said.withdrawn', { name: guestName(asked.entry) }))
             close()
             void load()
@@ -179,7 +179,7 @@ export function ProjectGuests({ orgId, projectId, from, client = platform }: Pro
           describe={guestsProblem}
           onClose={close}
           onConfirm={async () => {
-            await client.call('specs.guests.endGrant', { params: { orgId, projectId, grantId: asked.grantId } })
+            await unlessGone(client.call('specs.guests.endGrant', { params: { orgId, projectId, grantId: asked.grantId } }))
             setSaid(t('specs.guests.said.ended', { name: guestName(asked.entry) }))
             close()
             void load()

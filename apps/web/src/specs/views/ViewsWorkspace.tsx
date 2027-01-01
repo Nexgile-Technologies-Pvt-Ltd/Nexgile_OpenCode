@@ -55,7 +55,7 @@ import { seesLess } from '../permissions'
 import { checkOf, cloudRunPath, epicsPath, workItemsPath, withCheck } from '../paths'
 import type { ItemFeature } from '../items/NewWorkItem'
 import type { ProjectPerson } from '../project-people'
-import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { specsProblem, unlessGone, type SpecsProblem } from '../specs-errors'
 import { onProjectEvent } from '../versions/store'
 import { CheckAgainstCode } from '../agent/CheckPanel'
 import { ExportCsvProblem, mayExport, useCsvExport, type ExportClient } from './ExportCsv'
@@ -480,7 +480,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   const onDelete = () =>
     open
       ? viewCall(async () => {
-          await client.call('specs.views.delete', { params: { orgId: org.orgId, viewId: open.id } })
+          await unlessGone(client.call('specs.views.delete', { params: { orgId: org.orgId, viewId: open.id } }))
           setState(base(null))
           setOutdatedId(null)
           await loadViews()

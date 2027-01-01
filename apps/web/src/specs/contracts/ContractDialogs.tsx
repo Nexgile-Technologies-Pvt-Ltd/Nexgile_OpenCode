@@ -8,6 +8,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type For
 import { useTranslation } from 'react-i18next'
 import type { CreateContractBody, SpecContract, SpecProjectRepository, UpdateContractBody } from '@nexgile/platform-client'
 import { contractNameFor, sniffContractFormat, type ContractFormat } from '@nexgile/spec-model/contracts/files'
+import { unlessGone } from '../specs-errors'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -527,7 +528,7 @@ export function DeleteContractDialog({ client, orgId, contract, onClose, onDelet
         return problem
       }}
       onConfirm={async () => {
-        await client.call('specs.contracts.delete', { params: { orgId, documentId: contract.id } })
+        await unlessGone(client.call('specs.contracts.delete', { params: { orgId, documentId: contract.id } }))
         onDeleted()
       }}
       onClose={onClose}

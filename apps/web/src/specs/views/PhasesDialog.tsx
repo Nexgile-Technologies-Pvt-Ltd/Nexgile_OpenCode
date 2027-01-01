@@ -20,7 +20,7 @@ import { TextSave } from '../components/TextSave'
 import { useWordHelp } from '../help/useWordHelp'
 import { useSaveTurns } from '../hooks/save-turns'
 import { useFieldDraft } from '../hooks/useFieldDraft'
-import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { specsProblem, unlessGone, type SpecsProblem } from '../specs-errors'
 import { FromPastMark } from './FromPastMark'
 import type { TableClient } from './model/table-store'
 
@@ -242,7 +242,7 @@ export function PhasesDialog(props: PhasesDialogProps) {
                     <DangerButton
                       onClick={() => {
                         setDeleting(null)
-                        void run(() => client.call('specs.phases.delete', { params: { orgId, phaseId: p.id } }))
+                        void run(() => unlessGone(client.call('specs.phases.delete', { params: { orgId, phaseId: p.id } })))
                       }}
                       disabled={busy}
                       data-phase-delete-confirm={p.id}

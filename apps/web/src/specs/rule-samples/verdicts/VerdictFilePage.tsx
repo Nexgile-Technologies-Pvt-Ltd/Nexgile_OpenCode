@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { Check, FileUp, ListChecks, Trash2, Undo2 } from 'lucide-react'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { RULE_SAMPLE_FILE_LIMITS, type SpecProjectDetail, type VerdictFile, type VerdictFileRow, type VerdictRowShow } from '@nexgile/platform-client'
+import { unlessGone } from '../../specs-errors'
 import { formatNumber } from '../../../format'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../../pages/page-parts'
 import { ConfirmDialog } from '../../../settings/components/ConfirmDialog'
@@ -215,7 +216,7 @@ function VerdictFileView({ org, project, client, sampleId, fileId }: ViewProps) 
           describe={verdictProblem}
           onClose={() => setDialog(null)}
           onConfirm={async () => {
-            await client.call('specs.ruleSamples.dropFile', { params })
+            await unlessGone(client.call('specs.ruleSamples.dropFile', { params }))
             navigateShell(toSample, { replace: true })
           }}
         />

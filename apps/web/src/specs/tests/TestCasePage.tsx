@@ -39,6 +39,7 @@ import {
   type TestsAction,
   type TestSpecCriterion,
 } from '@nexgile/platform-client'
+import { unlessGone } from '../specs-errors'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -1070,7 +1071,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
           describe={(error) => testsProblem(error)}
           onClose={() => setDeleting(false)}
           onConfirm={async () => {
-            await client.call('specs.testCases.delete', { params: { orgId: org.orgId, caseId: tc.id } })
+            await unlessGone(client.call('specs.testCases.delete', { params: { orgId: org.orgId, caseId: tc.id } }))
             navigateShell(testsPath(org.slug, project.key), { isGone: true })
           }}
         />

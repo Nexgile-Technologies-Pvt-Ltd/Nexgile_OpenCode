@@ -39,6 +39,7 @@ import {
   type TestBugStatus,
   type TestComment,
 } from '@nexgile/platform-client'
+import { unlessGone } from '../specs-errors'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
@@ -888,8 +889,10 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
     setLinkProblem(null)
     setFlash(null)
     try {
-      const answer = await client.call('specs.testBugs.unlinkWorkItem', { params: { orgId: org.orgId, bugId, workItemId } })
-      if (alive.current) settled(answer)
+      const answer = await unlessGone(client.call('specs.testBugs.unlinkWorkItem', { params: { orgId: org.orgId, bugId, workItemId } }))
+      if (!alive.current) return
+      if (answer) settled(answer)
+      else await load()
     } catch (error) {
       if (alive.current) failed(error, setLinkProblem)
     } finally {
@@ -1035,7 +1038,7 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
           describe={(error) => testsProblem(error)}
           onClose={() => setDeleting(false)}
           onConfirm={async () => {
-            await client.call('specs.testBugs.delete', { params: { orgId: org.orgId, bugId: bug.id } })
+            await unlessGone(client.call('specs.testBugs.delete', { params: { orgId: org.orgId, bugId: bug.id } }))
             navigateShell(testBugsPath(org.slug, project.key), { isGone: true })
           }}
         />

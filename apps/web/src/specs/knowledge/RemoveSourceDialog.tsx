@@ -5,6 +5,7 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { KnowledgeSourceDeleteQuery, PlatformClient } from '@nexgile/platform-client'
+import { unlessGone } from '../specs-errors'
 import { formatNumber } from '../../format'
 import { DangerButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -43,7 +44,7 @@ export function RemoveSourceDialog({ source, orgId, client, onRemoved, onClose }
     setBusy(true)
     setProblem(null)
     try {
-      await client.call('specs.knowledge.sources.delete', { params: { orgId, sourceId: source.id }, query: { copies } })
+      await unlessGone(client.call('specs.knowledge.sources.delete', { params: { orgId, sourceId: source.id }, query: { copies } }))
       onRemoved(copies)
     } catch (error) {
       setProblem(sourceProblem(error))

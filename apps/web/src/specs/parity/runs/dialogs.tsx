@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FileUp } from 'lucide-react'
 import { PARITY_RUN_LIMITS, TEST_BUG_LIMITS, type DecidedRunGroups, type DecideRunGroupsBody, type ImportedRun, type ParityItem, type ParityRun, type ParityRunRow, type ParityRuns, type RunGroup, type RunRule } from '@nexgile/platform-client'
+import { unlessGone } from '../../specs-errors'
 import { formatBytes, formatNumber, typedNumber } from '../../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
@@ -637,9 +638,12 @@ export function DeleteDialog({ client, params, what, onClose, onStale, onSaved }
             disabled={busy}
             aria-disabled={busy}
             onClick={() =>
-              void run(async () =>
-                onSaved(what.kind === 'run' ? await client.call('specs.parityRuns.delete', { params: { ...params, runId: what.run.id } }) : await client.call('specs.parityRuns.deleteRule', { params: { ...params, ruleId: what.rule.id } })),
-              )
+              void run(async () => {
+                const now = await unlessGone(what.kind === 'run' ? client.call('specs.parityRuns.delete', { params: { ...params, runId: what.run.id } }) : client.call('specs.parityRuns.deleteRule', { params: { ...params, ruleId: what.rule.id } }))
+                if (now) return onSaved(now)
+                onStale()
+                onClose()
+              })
             }
             data-runs-delete={what.kind}
           >

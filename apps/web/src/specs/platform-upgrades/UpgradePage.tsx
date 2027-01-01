@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PlatformObjectJson, PlatformTestPlan, PlatformUpgrade, SpecProjectDetail, SpecProjectMember } from '@nexgile/platform-client'
+import { unlessGone } from '../specs-errors'
 import { formatDate, formatDay, formatList, formatNumber } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -249,7 +250,7 @@ function UpgradeOf({ org, project, client, upgradeId }: { org: CurrentOrg; proje
           describe={upgradesProblem}
           onClose={() => setDialog(null)}
           onConfirm={async () => {
-            await client.call('specs.platform.upgrades.delete', { params: { ...params, upgradeId } })
+            await unlessGone(client.call('specs.platform.upgrades.delete', { params: { ...params, upgradeId } }))
             navigateShell(platformUpgradesPath(org.slug, project.key), { isGone: true })
           }}
         />

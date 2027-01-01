@@ -5,6 +5,7 @@
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CUTOVER_KINDS, CUTOVER_LIMITS, type CutoverKind, type CutoverPerson, type CutoverPlan, type CutoverPlanList, type CutoverRun, type CutoverRunKind, type CutoverStep } from '@nexgile/platform-client'
+import { unlessGone } from '../specs-errors'
 import { presetTimeZone, timeZoneChoices } from '../../cloud/agents/new-workspace'
 import { formatNumber, zoneName } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -367,8 +368,13 @@ export function DeleteDialog({ client, params, plan, step, onClose, onStale, onD
   const { busy, problem, send } = useSend(onStale)
   const remove = () =>
     send(async () => {
-      if (step) return onDone(await client.call('specs.cutover.deleteStep', { params: { ...params, planId: plan.id, stepId: step.id } }))
-      await client.call('specs.cutover.delete', { params: { ...params, planId: plan.id } })
+      if (step) {
+        const now = await unlessGone(client.call('specs.cutover.deleteStep', { params: { ...params, planId: plan.id, stepId: step.id } }))
+        if (now) return onDone(now)
+        onStale()
+        return onClose()
+      }
+      await unlessGone(client.call('specs.cutover.delete', { params: { ...params, planId: plan.id } }))
       onDone(null)
     })
   return (

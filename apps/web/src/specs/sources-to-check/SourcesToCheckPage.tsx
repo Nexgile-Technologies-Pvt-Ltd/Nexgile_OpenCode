@@ -22,6 +22,7 @@
  * When somebody else was first, the page says who. The list is read again when a source of the project changes.
  * `?document=<id>` lists one document's sources (the workflow bar's link).
  */
+import { unlessGone } from '../specs-errors'
 import { SPECS_LINK } from '../components/specs-styles'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -541,7 +542,7 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
           describe={sourceProblem}
           onClose={close}
           onConfirm={async () => {
-            await client.call('specs.sources.remove', { params: { orgId: org.orgId, documentId: open.item.document.id, sourceId: open.item.source.id } })
+            await unlessGone(client.call('specs.sources.remove', { params: { orgId: org.orgId, documentId: open.item.document.id, sourceId: open.item.source.id } }))
             close()
             drop(open.item.source.id)
             say({ key: 'specs.sources.removed' })

@@ -12,6 +12,7 @@
  * same file may go through (the same `Idempotency-Key`, so one attachment) and Remove. A file goes on while the person
  * looks at another item or page (`file-uploads.ts`).
  */
+import { unlessGone } from '../specs-errors'
 import { LoadingStatus } from '../../shell/LoadingState'
 import { Paperclip } from 'lucide-react'
 import { useCallback, useEffect, useId, useRef, useState, type RefObject } from 'react'
@@ -389,7 +390,7 @@ export function useItemAttachments({ orgId, projectId, itemId, itemKey, client, 
       onDelete: (attachment) => {
         setBusy(true)
         setProblem(null)
-        client.call('specs.attachments.delete', { params: { orgId, attachmentId: attachment.id } }).then(
+        unlessGone(client.call('specs.attachments.delete', { params: { orgId, attachmentId: attachment.id } })).then(
           () => {
             if (!alive.current) return
             setBusy(false)

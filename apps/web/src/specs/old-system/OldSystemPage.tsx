@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { Archive, Bot, Coins, Download, Pencil, Plus, Replace, Trash2 } from 'lucide-react'
 import { createIdempotencyKey, type OldSystem, type OldSystemNext, type OldSystemReason, type OldSystemStepName, type OldSystemStepOf, type OldSystemView, type SpecProjectDetail } from '@nexgile/platform-client'
 import { isMac } from '@/lib/platform'
+import { unlessGone } from '../specs-errors'
 import { formatList, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -353,7 +354,7 @@ function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: Spe
           describe={oldSystemProblem}
           onClose={() => setDialog(null)}
           onConfirm={async () => {
-            await leave(() => client.call('specs.oldSystem.delete', { params: { ...params, systemId: system.id } }))
+            await leave(async () => void (await unlessGone(client.call('specs.oldSystem.delete', { params: { ...params, systemId: system.id } }))))
             setDialog(null)
             if (query.system) go({ system: null, step: null })
             else readAgain()

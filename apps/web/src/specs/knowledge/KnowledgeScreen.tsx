@@ -41,7 +41,7 @@ import { WithProject } from '../pages/WithProject'
 import { addingFilesPath, asksForMeeting, drawingPath, drawingsPath, knowledgeAddressOf, knowledgeConnectPath, knowledgeFilePath, knowledgeFolderPath, knowledgePath, knowledgePlaceOf, knowledgeSearchPath, meetingQuestionOf, privateFolderPath, type KnowledgeAddress, type KnowledgePlace } from '../paths'
 import { projectAllows, seesLess } from '../permissions'
 import { saveDownload } from '../restricted/DownloadLink'
-import type { SpecsProblem } from '../specs-errors'
+import { unlessGone, type SpecsProblem } from '../specs-errors'
 import { useAnnouncement } from './announcements'
 import { AddingList } from './adding/AddingList'
 import { AddingPage } from './adding/AddingPage'
@@ -424,7 +424,13 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
       navigateShell(hrefOf(page.id), { replace: true })
     })
   const bringBack = async (deletion: KnowledgeDeletion, isPrivate: boolean, openToAll: boolean) => {
-    const { item, movedToTop, renamed } = await client.call('specs.knowledge.tree.restore', { params: { ...(await treePlace(isPrivate)), deletionId: deletion.id }, body: { openToAll } })
+    const back = await unlessGone(client.call('specs.knowledge.tree.restore', { params: { ...(await treePlace(isPrivate)), deletionId: deletion.id }, body: { openToAll } }))
+    // a colleague brought it back or deleted it for good: the list shows which
+    if (!back) {
+      refresh()
+      return tell({ words: t('specs.measurements.errors.gone') })
+    }
+    const { item, movedToTop, renamed } = back
     tell({ words: [t('specs.knowledge.pages.restored', { name: item.name }), ...(movedToTop ? [t('specs.knowledge.pages.restoredToTop')] : []), ...(renamed > 0 ? [t('specs.knowledge.pages.restoredNames', { count: renamed })] : [])].join(' ') })
     refresh()
     goAfterWindow(pathOf(item, isPrivate))

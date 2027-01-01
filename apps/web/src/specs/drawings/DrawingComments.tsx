@@ -6,6 +6,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DRAWINGS_LIMITS, type DrawingComment, type DrawingDetail, type DrawingPlace } from '@nexgile/platform-client'
+import { unlessGone } from '../specs-errors'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -107,7 +108,7 @@ export function DrawingComments(p: DrawingCommentsProps) {
           describe={(error) => drawingProblem(error)}
           onClose={() => setDeleting(null)}
           onConfirm={async () => {
-            await client.call('specs.drawings.deleteComment', { params: { ...params, commentId: deleting.id } })
+            await unlessGone(client.call('specs.drawings.deleteComment', { params: { ...params, commentId: deleting.id } }))
             await reload(true)
             setDeleting(null)
           }}

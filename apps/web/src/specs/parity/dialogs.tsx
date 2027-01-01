@@ -5,6 +5,7 @@
 import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PARITY_LIMITS, type FeatureTreeNode, type ParityChanged, type ParityItem, type ParityPlan, type SpecProject, type SpecProjectMember, type TestCaseExecution, type TestCaseSummary } from '@nexgile/platform-client'
+import { unlessGone } from '../specs-errors'
 import { formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -174,7 +175,7 @@ export function DeletePlanDialog({ orgId, projectId, client, plan, onClose, onDe
       onClose={onClose}
       onSubmit={() =>
         void run(async () => {
-          await client.call('specs.parity.delete', { params: { orgId, projectId, planId: plan.id } })
+          await unlessGone(client.call('specs.parity.delete', { params: { orgId, projectId, planId: plan.id } }))
           onDeleted()
         })
       }

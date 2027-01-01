@@ -6,6 +6,7 @@ import { useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TRANSITION_LIMITS, TRANSITION_OWNERS, TRANSITION_SHARES, TRANSITION_USES, type Transition, type TransitionFeature, type TransitionOwner, type TransitionRecord, type TransitionShare, type TransitionStep, type TransitionUse } from '@nexgile/platform-client'
 import type { TransitionFeatureRule, TransitionRecordRule } from '@nexgile/spec-model/transition'
+import { unlessGone } from '../../specs-errors'
 import { formatNumber } from '../../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
@@ -215,7 +216,12 @@ export function DeleteDialog({ client, params, what, onClose, onSaved, onStale }
   const step = what.kind === 'step'
   const name = step ? what.step.name : what.record.name
   const remove = () =>
-    run(async () => onSaved(step ? await client.call('specs.transition.deleteStep', { params: { ...params, stepId: what.step.id } }) : await client.call('specs.transition.deleteRecord', { params: { ...params, recordId: what.record.id } })))
+    run(async () => {
+      const now = await unlessGone(step ? client.call('specs.transition.deleteStep', { params: { ...params, stepId: what.step.id } }) : client.call('specs.transition.deleteRecord', { params: { ...params, recordId: what.record.id } }))
+      if (now) return onSaved(now)
+      onStale()
+      onClose()
+    })
   return (
     <SettingsDialog
       name="transition-delete"

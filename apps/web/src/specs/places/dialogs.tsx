@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PLACE_LIMITS, PLACE_STATES, type Places, type PlaceState, type PlatformClient } from '@nexgile/platform-client'
 import { PLACE_DAY } from '@nexgile/spec-model/places'
+import { unlessGone } from '../specs-errors'
 import { formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { saveBlobAs } from '../../settings/audit-export'
@@ -312,6 +313,12 @@ export function RenameDialog({ client, params, place, name: was, onClose, onStal
 export function DeleteDialog({ client, params, place, name, states, onClose, onStale, onSaved }: DialogProps & { place: string; name: string; /** Features with a state there. */ states: number }) {
   const { t } = useTranslation()
   const { busy, problem, send } = useSend(onStale)
+  const remove = async () => {
+    const now = await unlessGone(client.call('specs.places.delete', { params: { ...params, placeId: place } }))
+    if (now) return onSaved(now)
+    onStale()
+    onClose()
+  }
   return (
     <SettingsDialog
       name="places-delete"
@@ -321,7 +328,7 @@ export function DeleteDialog({ client, params, place, name, states, onClose, onS
       onClose={onClose}
       actions={
         <Buttons busy={busy} onClose={onClose}>
-          <DangerButton disabled={busy} onClick={() => void send(async () => onSaved(await client.call('specs.places.delete', { params: { ...params, placeId: place } })))} data-places-delete-confirm="">{busy ? t('specs.parity.form.saving') : t('specs.places.delete.confirm')}</DangerButton>
+          <DangerButton disabled={busy} onClick={() => void send(remove)} data-places-delete-confirm="">{busy ? t('specs.parity.form.saving') : t('specs.places.delete.confirm')}</DangerButton>
         </Buttons>
       }
     >

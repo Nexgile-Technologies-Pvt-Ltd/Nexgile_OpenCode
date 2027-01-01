@@ -27,6 +27,7 @@ import { APPROVAL_LIMITS, type ApprovalPolicy, type RehearsalState, type SpecApp
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
+import { unlessGone } from '../specs-errors'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ContractsToApprove, useContractComparisons } from './ContractsToApprove'
 import { approveContracts, missingReasons, reasonAsks, type Reasons } from './contracts-model'
@@ -318,8 +319,12 @@ export function PhaseConfirmDialog({ target, step, isOver = false, kind, onClose
     setProblem(null)
     try {
       const params = { orgId: target.orgId, specId: target.specId, phase: step.phase }
-      const result = kind === 'finish' ? await target.client.call('specs.phases.finish', { params }) : await target.client.call('specs.phases.withdrawApproval', { params })
-      if (open.current) onDone(result)
+      const result = kind === 'finish' ? await target.client.call('specs.phases.finish', { params }) : await unlessGone(target.client.call('specs.phases.withdrawApproval', { params }))
+      if (!open.current) return
+      if (result) return onDone(result)
+      // taken back already, in another window or by the deputy who gave it
+      onStale?.()
+      onClose()
     } catch (error) {
       if (!open.current) return
       setProblem(approvalProblem(error))

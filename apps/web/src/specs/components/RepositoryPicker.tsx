@@ -43,7 +43,7 @@ import { useChangedSettings } from '../hooks/use-changed-settings'
 import { projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
 import { useStaysInSight } from '../hooks/useStaysInSight'
 import { isForOldSystem, oldSystemPath, orgGitSettingsPath } from '../paths'
-import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { specsProblem, unlessGone, type SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
 import { NewRepository } from '../new-repository/NewRepository'
 import { CodeOwnersSetting } from '../code-owners/CodeOwnersSetting'
@@ -372,12 +372,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
           onClose={() => setDisconnecting(null)}
           onConfirm={async () => {
             const connection = disconnecting
-            try {
-              await client.call('specs.repositories.disconnect', { params: { orgId: org.orgId, projectId: project.id, repositoryId: connection.id } })
-            } catch (error) {
-              // somebody else took it out in the meantime, which is what was asked for
-              if (!specsProblem(error).gone) throw error
-            }
+            await unlessGone(client.call('specs.repositories.disconnect', { params: { orgId: org.orgId, projectId: project.id, repositoryId: connection.id } }))
             connectedList.update(items => items.filter(r => r.id !== connection.id))
             // another one has its place now
             void connectedList.refresh()
