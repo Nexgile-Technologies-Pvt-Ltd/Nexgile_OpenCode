@@ -3,7 +3,6 @@
  * for `role:finance-lead`. A value comes from the server as JSON and may be cut there, or come from a newer version of the format, so each
  * phrase reads what it needs, shows "…" for what is missing, and shows a word that it does not know as it is.
  */
-import type { TFunction } from 'i18next'
 import { isInformationClass, nameOfClass } from '@nexgile/agent-spec/classes'
 import { CONTENT_HARMS, CONTENT_PLACES } from '@nexgile/agent-spec/content'
 import type { Json } from '@nexgile/agent-spec/expr'
@@ -15,23 +14,10 @@ import { activeLanguage, dateTimeFormat, formatBytes, formatDateTime, formatLang
 import { apart } from '../../shell/display'
 import { questionName, severityWord } from '../content-rules/severity-words'
 import { amountWords, approvalWords, COLUMNS, conditionWords, dayWords, expressionWords, durationWords, fixedCondition, limitWords, numberWords, templateWords, type StepTitles } from '../words'
+import { fieldsOf, has, itemsOf, MISSING, type Phrase, raw, type Speaker, who, wordOf } from './phrase'
 
-/** The language, and what a reference such as `${input.amount}` means where the change is. */
-export interface Speaker {
-  t: TFunction
-  titles: StepTitles
-}
-/** Makes a phrase of one side of a change. */
-export type Phrase = (value: Json | undefined, speaker: Speaker) => string
-
-const MISSING = '…'
-type Fields = { [name: string]: Json | undefined }
-
-const fieldsOf = (value: Json | undefined): Fields => (typeof value === 'object' && value !== null && !Array.isArray(value) ? value : {})
-const itemsOf = (value: Json | undefined): readonly Json[] => (Array.isArray(value) ? value : value === undefined || value === null ? [] : [value])
-/** A text or a number as it is, and anything else as JSON. */
-const raw = (value: Json | undefined): string => (value === undefined ? MISSING : typeof value === 'string' ? value : typeof value === 'object' ? JSON.stringify(value) : String(value))
-const has = (value: Json | undefined): value is Json => value !== undefined && value !== null
+export { sources, who } from './phrase'
+export type { Phrase, Speaker } from './phrase'
 
 // --- Simple ones ------------------------------------------------------------------------------------------------------------------------
 
@@ -86,11 +72,6 @@ export const rowsOfFile = (value: Json | undefined, say: Speaker): string | null
 
 /** A word of the format, such as `final` or `before_effect`. One that this app does not know yet stays as it is. */
 export const word = (group: string): Phrase => (value, say) => (typeof value === 'string' ? wordOf(group, value, say) : raw(value))
-function wordOf(group: string, name: string, say: Speaker, values?: Record<string, string>): string {
-  const key = `studio.changes.word.${group}.${name}`
-  const said = say.t(key, values)
-  return said === key ? name : said
-}
 
 /** What a package asks of a text (SAF-1): what is looked for, where, and what follows. Of a rule of the package that this app does not know, the words of the file. */
 export const textRule: Phrase = (value, say) => {
@@ -154,18 +135,10 @@ const fieldList = (value: Json | undefined, say: Speaker): string => {
   return all.length > 0 ? all.map(([name, field]) => `${name}: ${field === undefined ? MISSING : inner(field, say)}`).join(', ') : say.t('studio.changes.value.none')
 }
 
-/** `role:finance-lead` is "the role finance-lead", and a person has their name. */
 /** Several of them, or one. */
 export const whoAll: Phrase = (value, say) => formatList(itemsOf(value).map((one) => who(one, say)))
 /** "Names of people and Phone numbers": what a step hides. */
 export const contentKinds: Phrase = (value, say) => formatList(itemsOf(value).map((one) => say.t(`studio.unit.contentKind.${raw(one)}`)))
-export const who: Phrase = (value, say) => {
-  if (!has(value)) return say.t('studio.changes.value.nobody')
-  const text = raw(value)
-  if (text === 'outside') return say.t('studio.changes.value.somebodyOutside')
-  if (text.startsWith('role:')) return say.t('studio.changes.value.role', { name: text.slice(5) })
-  return text.startsWith('person:') ? text.slice(7) : text
-}
 /** One person outside the company: the address, with the name for the greeting. */
 export const outsidePerson: Phrase = (value, say) => {
   const { email, name } = fieldsOf(value)
@@ -393,12 +366,6 @@ export const formsOfLists: Phrase = (value, say) => {
   const said = (['as', 'input', 'tools', 'knowledge', 'answer'] as const).flatMap((place) => (has(forms[place]) ? [say.t(`studio.changes.value.listsAt.${place}`, { form: word('lists')(forms[place], say) })] : []))
   return said.length > 0 ? formatList(said) : raw(value)
 }
-export const sources: Phrase = (value, say) =>
-  itemsOf(value).map((source) => {
-    const { kind, ref, place } = fieldsOf(source)
-    const said = typeof kind === 'string' ? wordOf('source', kind, say, { name: kind === 'person' ? who(ref ?? MISSING, say) : raw(ref) }) : raw(source)
-    return has(place) ? say.t('studio.changes.value.sourcePlace', { source: said, place: raw(place) }) : said
-  }).join('; ') || say.t('studio.changes.value.none')
 const endOfLink = (value: Json | undefined): string => raw(fieldsOf(value).object ?? fieldsOf(value).thing)
 export const link: Phrase = (value, say) => {
   const { from, to } = fieldsOf(value)
@@ -441,6 +408,13 @@ export const thingPart: Phrase = (value, say) => {
   return match === undefined ? say.t('studio.changes.value.thingPart', { object: raw(object), key: keyOfFields(key, say) }) : say.t('studio.changes.value.thingPartMatched', { object: raw(object), match: raw(match) })
 }
 export const partsOfThing: Phrase = (value) => formatList(Object.keys(fieldsOf(fieldsOf(value).in)).map((name) => raw(name)))
+/** What a match compares in its two lists, field by field. */
+export const compared: Phrase = (value, say) => (!Array.isArray(value) ? raw(value) : value.length === 0 ? names(value, say) : value.map((one) => {
+  const { as, from, to } = fieldsOf(one)
+  const key = `studio.map.match.field.${String(as)}`
+  const what = say.t(key)
+  return say.t('studio.map.match.row.compared', { what: what === key ? raw(as) : what, from: names(from, say), to: names(to, say) })
+}).join('; '))
 /** What a word stands for. */
 export const standsFor: Phrase = (value, say) => {
   const { thing, number } = fieldsOf(value)

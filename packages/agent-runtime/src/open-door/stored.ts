@@ -13,7 +13,7 @@ import type { ActionGateway, Approvals, Clock, RunScope } from '../contracts/ind
 import { CannotRun, checkedWorkflow, type Journal } from '../interpreter/index.ts'
 import { dayOf, keyedDigests } from '../ledger/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
-import { doorRun, doorRunById, doorRequest, doorRunOfCase, type DoorRunRow, findReleaseByDigest, getArea, getRun, letGoOfDoorCase, listOverdueDoorRuns, listSeenByRun, openDoorRun, releaseForNewRun, type Store, type WholeRoom } from '../store/index.ts'
+import { doorRun, doorRunById, doorRequest, doorRunOfCase, type DoorRunRow, findReleaseByDigest, getArea, getRun, letGoOfDoorCase, listOverdueDoorRuns, listSeenByRun, noteDoorKey, openDoorRun, releaseForNewRun, type Store, type WholeRoom } from '../store/index.ts'
 import { OpenDoor, type DoorRelease, type DoorRun, type DoorRuns, type OutsideAgent, type WaitingRequest } from './door.ts'
 
 /** An action rests on the last answers to so many different questions of its run. What was asked before these is not compared (docs/agents/open-door.md). */
@@ -145,6 +145,8 @@ class StoredDoorRuns implements DoorRuns {
         await this.end(agent.areaId, run.runId, 'overdue')
         continue
       }
+      // before the call asks for anything: whoever made a key that asks in the run approves nothing in it
+      if (!opened.hasKey) await store.inArea(agent.areaId, (tx) => noteDoorKey(tx, run.runId, agent.keyId), 'door.key')
       const scope: RunScope = { areaId: agent.areaId, runId: run.runId, caseId: run.caseId, releaseDigest: run.releaseDigest }
       // also for a run that another call made a moment ago, or whose process stopped before this was written: the second time changes nothing
       if (opened.isNew || !run.isBegun) await journal.runBegins({ scope, workflow: agent.workflowId, startedBy: { kind: 'api', id: agent.keyId }, forPerson: null, input: {}, content: null, startedAt: at.toISOString(), level: 1, parentRunId: null })

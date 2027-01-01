@@ -24,6 +24,9 @@ import { giveRole, makeGroup, makeRole, rolesOn } from './support/roles.ts'
 import { en } from './support/session-checks.ts'
 import { sideways } from './support/sideways.ts'
 
+// Any of the parts that name groups opens this page: each test says which one is on
+test.use({ partsOff: GROUP_FLAGS })
+
 test.skip(!localStack(), 'needs the local stack: its scripts set the switches')
 
 const g = (key: string, values?: Record<string, string | number>) => en(`web.groups.${key}`, values)

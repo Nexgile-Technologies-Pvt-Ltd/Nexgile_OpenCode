@@ -6,6 +6,7 @@
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts drop <name>
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts questions <id of a connection> <n>    writes so many made-up questions into its record
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts asked <id of a connection> <n>        puts so many made-up questions of whoever connected it on their page Ask (USE-10)
+ *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts wrong <id of a connection> <n>        so many more questions of which somebody said "This is wrong" as they did of the newest one (DRF-5)
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts drafted <id of a connection>          says that the newest draft of the agent over it wrote every word that stands in the company map (DRF-1)
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts told <id of a connection>             says that the company map of its organisation has rested for three minutes, and waits until whoever uses it was told (CMP-7)
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts worked <id of a connection> <days>   writes the made-up questions of so many days into its record, of four people and some programs (ACR-9)
@@ -124,6 +125,19 @@ else if (command === 'make') {
     select c.org_id, gen_random_uuid(), c.created_by, 'How many lamps did we sell in week ' || n || '?', encode(sha256(convert_to('made up ' || n, 'UTF8')), 'hex'), 'none', '[{"why": "other"}]'::jsonb,
       now() - n * interval '9 minutes', now() - n * interval '9 minutes'
     from data_connections c, generate_series(1, $2::int) n where c.id = $1`, [given, Number(options[0])]))
+} else if (command === 'wrong') {
+  const platform = new URL(adminUrl)
+  platform.pathname = new URL(process.env.DATABASE_URL!).pathname
+  await withClient(platform.toString(), (client) => client.query(`
+    with last as (select w.* from company_wrong_answers w join data_connections c on c.org_id = w.org_id where c.id = $1 order by w.created_at desc limit 1),
+    more as (
+      insert into company_wrong_answers (org_id, id, question, question_key, plan, needs, state, reason, entry, time_zone, looker_id, created_at, looked_at)
+      select org_id, gen_random_uuid(), 'How many lamps did we sell in week ' || n || '?', encode(sha256(convert_to('made up ' || n, 'UTF8')), 'hex'), plan, needs, 'unsure', 'nothing', entry, time_zone, looker_id,
+        created_at - n * interval '1 minute', created_at
+      from last, generate_series(1, $2::int) n returning *)
+    insert into company_wrong_said (org_id, id, wrong_id, person_id, about_kind, about_id, question, said, right_is, at, told_state)
+    select m.org_id, gen_random_uuid(), m.id, s.person_id, s.about_kind, s.about_id, m.question, 'There were more of them.', '371', m.created_at, 'unsure'
+    from more m join last l on l.org_id = m.org_id join company_wrong_said s on s.org_id = l.org_id and s.wrong_id = l.id`, [given, Number(options[0])]))
 } else if (command === 'drafted') {
   const platform = new URL(adminUrl)
   platform.pathname = new URL(process.env.DATABASE_URL!).pathname
@@ -161,4 +175,4 @@ else if (command === 'make') {
   const url = new URL(adminUrl)
   url.pathname = `/${name}`
   await withClient(url.toString(), (client) => client.query(options.join(' ')))
-} else throw new Error('Say make, company, drop, questions, asked, drafted, told, pages or sql.')
+} else throw new Error('Say make, company, drop, questions, asked, wrong, drafted, told, pages or sql.')

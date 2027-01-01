@@ -30,7 +30,7 @@ import { CheckCard } from './CheckCard'
 import { CallsCard } from './CallsCard'
 import { ConnectDialog } from './ConnectDialog'
 import { CostsCard } from './CostsCard'
-import { keptPagesPath } from './kept'
+import { keptPagesPath } from './kept-path'
 import { KnownCard } from './KnownCard'
 import { LimitsCard } from './LimitsCard'
 import { NotesCard } from './NotesCard'
@@ -43,6 +43,7 @@ import { RowsCard } from './RowsCard'
 import { SeenCard } from './SeenCard'
 import { TryCard } from './TryCard'
 import { DATABASE_PART, dataProblem, stateOf, systemTitle } from './words'
+import { holdsWords } from '../../shell/find-words'
 
 /** A check runs, and shows by itself when it is over. */
 const CHECKING_MS = 2_000
@@ -88,8 +89,8 @@ function Connections({ slug, onOff }: PartProps) {
   const { value } = read
   const items = value?.items ?? []
   usePeriodicRefresh(read.again, items.some(({ isChecking }) => isChecking) ? CHECKING_MS : REREAD_MS)
-  const words = text.trim().toLowerCase()
-  const found = words === '' ? items : items.filter((one) => `${one.name} ${one.about} ${systemTitle(one)}`.toLowerCase().includes(words))
+  const words = text.trim()
+  const found = items.filter((one) => holdsWords(words, one.name, one.about, systemTitle(one)))
   const manages = value?.may.manage ?? false
   const isMapOn = useSetFlag(MAP_FLAG, orgId)
   return (

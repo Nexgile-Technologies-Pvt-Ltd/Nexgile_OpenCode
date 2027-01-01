@@ -1,4 +1,5 @@
 /** Why a match found nothing. Each reason has one sentence that says what to do, and holds names of the map and numbers, never a value of a source. */
+import type { DataReason } from '@nexgile/platform-client'
 import { bytesInWords } from '@nexgile/shared/databases'
 
 export interface NoMatchDetails {
@@ -58,9 +59,12 @@ const SENTENCES: { [R in NoMatchReason]: (details: NoMatchDetails[R]) => string 
 
 export class NoMatch<R extends NoMatchReason = NoMatchReason> extends Error {
   override readonly name = 'NoMatch'
-  constructor(readonly reason: R, readonly details: NoMatchDetails[R]) {
+  /** `at`: the connection whose database gave no answer, and its own reason. */
+  constructor(readonly reason: R, readonly details: NoMatchDetails[R], readonly at: { connectionId: string; reason: DataReason | null } | null = null) {
     super(SENTENCES[reason](details))
   }
 }
 /** A little later the same can work. */
 export const isForLater = (reason: NoMatchReason): boolean => reason === 'away' || reason === 'moves' || reason === 'no_room'
+/** Only at this moment: a source broke, its list moved, or the machine had no room or lost the closed process. Nothing in the map or in a right says so, and the same match works a moment later. */
+export const isOfThisMoment = (reason: NoMatchReason): boolean => isForLater(reason) || reason === 'broken'

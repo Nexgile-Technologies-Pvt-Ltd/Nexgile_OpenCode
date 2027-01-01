@@ -4,14 +4,14 @@
  */
 import { IndexAway } from '../../search/stores/index.ts'
 import { within } from '../deadline.ts'
-import { whyNoSettings } from '../failure.ts'
+import { notNamed, whyNoSettings } from '../failure.ts'
 import { type Around, MachineTokens, type LineParts } from './line.ts'
 import { MongoPool } from './mongo-line.ts'
 import { MysqlPool } from './mysql-line.ts'
 import { Neo4jPool } from './neo4j-line.ts'
 import type { Database, Opening } from './pool.ts'
 import { PostgresPool } from './postgres-line.ts'
-import { wayOf } from './settings.ts'
+import { type StoreName, wayOf } from './settings.ts'
 
 function databaseFor(opening: Opening): Database<unknown> {
   switch (opening.settings.store) {
@@ -21,6 +21,9 @@ function databaseFor(opening: Opening): Database<unknown> {
     default: return new PostgresPool(opening)
   }
 }
+
+/** What the driver of each takes when the settings name no port. */
+const USUAL_PORTS: Partial<Record<StoreName, number>> = { 'mongodb-atlas': 27_017, neo4j: 7687, singlestore: 3306, yugabytedb: 5433 }
 
 /** The lines of all areas to databases. */
 export class DatabaseLines {
@@ -39,6 +42,10 @@ export class DatabaseLines {
     })
     if (!open) throw new IndexAway('no_connection', `The area has no connection "${connection}".`, false)
     const { settings } = open
+    if (this.parts.mayCall?.(settings.host!, settings.port ?? USUAL_PORTS[settings.store] ?? 5432) === false) {
+      const { code, message } = notNamed(settings.host!, title)
+      throw new IndexAway(code, message, false)
+    }
     const secret = uses === 'old' ? (open.old?.value ?? null) : open.secret
     const isMachine = wayOf(settings.sign_in) === 'machine'
     if (!isMachine && secret === null) throw new IndexAway('no_secret', `The connection to ${title} needs a secret, and none is stored.`, false)

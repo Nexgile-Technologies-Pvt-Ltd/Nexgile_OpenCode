@@ -469,6 +469,38 @@ describe('notes out of a file', () => {
     expect((await notes(book('reader'))).notes.map(({ name, value }) => [name, value?.values ?? null])).toEqual([['Cases', ['1250.75']], ['Contact', null], ['Größe 漢字', ['groß & 漢']]])
   })
 
+  test.each(['comma', 'semicolon', 'semicolon_point'])('the saved list changes nothing when it comes back in, whatever stands in the notes (%s)', async (separator) => {
+    const odd = ['+49 30 23125 0', '-', '- by hand', '=SUM(A1)', '@desk', "'=1", "'quoted'", '5.1', '1.2.0', '007', 'MAR-1', 'a, b; "c"', 'two\nlines', '1,250', '漢字 שלום 👩‍👩‍👧', '12345678901234567890']
+    const many = await r.project('Odd', odd.map((_, n) => agent(`odd${n}`, `Odd ${n}`)))
+    for (const [n, value] of odd.entries()) await write('Words', [value], book(`odd${n}`, many))
+    for (const name of ['+Plus', 'Model', 'Platform', 'Tags', 'Name']) await write(name, [`of ${name}`])
+    await field({ name: 'Amount', kind: 'number' })
+    await field({ name: 'Towns', kind: 'choice', choices: ['Bath', 'Bath, Maine', 'York'], several: true })
+    for (const [n, value] of ['1.125', '-12.345', '1250.5', '0.5'].entries()) await write('Amount', [value], book(`odd${n}`, many))
+    await write('Towns', ['Bath, Maine', 'York'])
+    const saved = ok(await r.call(r.editor, 'GET', `/csv?separator=${separator}`)).text
+    const looked = await look(upload(saved))
+    expect([looked.wrongRows, looked.first, looked.changes]).toEqual([[], [], 0])
+  })
+
+  test('what somebody did not change in the saved list is no mistake in it: one of two with the same name, a member who has left, a value of before, a field of somebody else', async () => {
+    const [one, , gone, other] = [await joined(), await joined(), await joined(), await joined()]
+    await field({ name: 'Contact', kind: 'person' })
+    await field({ name: 'Backup', kind: 'person' })
+    await field({ name: 'Of the owner', changedBy: 'answers' })
+    await field({ name: 'Of the admins', changedBy: 'manages' })
+    await write('Cases', ['about ten'])
+    await field({ name: 'Cases', kind: 'number' })
+    await write('Contact', [one.userId])
+    await write('Backup', [gone.userId])
+    await write('Of the owner', ['kept'], book(), r.admin)
+    await write('Of the admins', ['kept'], book(), r.admin)
+    await leaves(gone)
+    const saved = ok(await r.call(other, 'GET', '/csv')).text
+    const looked = await look(upload(saved), undefined, other)
+    expect([looked.wrongRows, looked.first, looked.changes]).toEqual([[], [], 0])
+  })
+
   test('a file changes nothing that its reader may not change over the page', async () => {
     await field({ name: 'Free' })
     await field({ name: 'Of the owner', changedBy: 'answers' })

@@ -23,6 +23,9 @@
  *   standard ignores `document.open()` from a script the parser runs, and erases the window's and
  *   document's listeners, so the size observer is set up after `close()`). The document object
  *   stays the same, so the frames origin's header policy stays in force for what is written.
+ * - Before a page with scripts is written, the window loses `RTCPeerConnection`: a call between browsers goes past every
+ *   content policy, also past `connect-src 'none'`, and its first packet can carry a text to any server. Chrome and Edge
+ *   refuse such a call themselves, wherever the page takes the interface from (`Connection-Allowlist`, ./headers.ts).
  * - The written page starts with `<!doctype html>`, as a `srcdoc` document never renders in quirks
  *   mode (the content's own doctype after it is ignored).
  * - `scripts: false`: `<meta http-equiv="Content-Security-Policy" content="script-src 'none'">`
@@ -110,6 +113,11 @@ export function runFrameHost(win: Window, config: FrameHostConfig): FrameHostSta
     else {
       page += `<meta http-equiv="Content-Security-Policy" content="script-src 'none'">`
       page += html.replace(/(<(?:a|area)\b[^>]*?\shref\s*=\s*)(["'])about:srcdoc#/gi, '$1$2#')
+    }
+    if (scripts) {
+      for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection']) {
+        try { Object.defineProperty(win, name, { value: undefined }) } catch { /* it has none */ }
+      }
     }
     const doc = win.document
     doc.open()

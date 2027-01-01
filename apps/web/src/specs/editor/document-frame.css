@@ -167,7 +167,7 @@
     border-radius: .4375rem;
     color: var(--text-secondary);
     font-size: var(--fs-label-sm);
-    font-weight: 500;
+    font-weight: var(--font-weight-medium, 500);
     text-overflow: ellipsis;
     white-space: nowrap;
 
@@ -186,8 +186,9 @@
     align-items: center;
     padding-inline: 0;
 
-    /* The room beside a word gives way before the word does: letters that somebody spreads, or longer words, need it */
-    &::before, &::after { flex: 0 1000 var(--tab-room, .375rem); content: ""; }
+    /* The room beside a word gives way before the word does: letters that somebody spreads, or longer words, need it. It is a width and no
+       basis, which does not count when a tab says how wide it wants to be; and the word gives so little that no letter of it is cut */
+    &::before, &::after { flex: 0 100000 auto; width: var(--tab-room, .375rem); content: ""; }
     & > svg { display: none; width: 1rem; height: 1rem; flex: none; }
     & > .frame-tab-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     & > .frame-tab-words ~ * { margin-inline-start: .25rem; }
@@ -510,7 +511,7 @@
     font-weight: 600;
   }
   & svg { width: .75rem; height: .75rem; }
-  & > b { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+  & > b { min-width: 0; font-weight: var(--font-weight-medium, 500); overflow-wrap: anywhere; }
   &:is([data-current], [aria-current], a:hover) > b { color: var(--foreground); }
   &:is([data-current], [aria-current]) > b { font-weight: 650; }
   &[aria-current] > span:first-child { border-color: var(--border-control); background: none; color: inherit; }
@@ -543,7 +544,7 @@
   border-radius: .4375rem;
   color: var(--accent-text);
   font-size: var(--fs-label-sm);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
 
   &:hover { background: var(--fill-hover); }
   &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
@@ -664,7 +665,7 @@
       min-height: 2.25rem;
       padding-inline: .75rem;
       font-size: var(--fs-label);
-      font-weight: 500;
+      font-weight: var(--font-weight-medium, 500);
     }
     & li > [aria-current=page] {
       background: var(--accent-tint);
@@ -850,7 +851,7 @@
   gap: .375rem;
   padding-inline: .5rem;
   border-radius: .4375rem;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
   white-space: nowrap;
 
   & > svg { width: 1rem; height: 1rem; flex: none; color: var(--text-secondary); }
@@ -972,6 +973,8 @@
   line-height: 1.7;
 
   &:focus-visible { box-shadow: none; }
+  /* A text that is only read has no caret: a line says where the keyboard is (#2497) */
+  &[contenteditable="false"]:focus-visible { box-shadow: inset 0 0 0 2px var(--focus-ring); }
   & > :first-child { margin-block-start: 0; }
   & :is(h1, h2, h3) { letter-spacing: -.02em; line-height: 1.35; }
 }
@@ -990,7 +993,7 @@
 .document-name:not(.sr-only) ~ * .spec-editor .spec-editor-content > :is(h1:first-child, .spec-under-title:first-child + h1, .spec-front-matter:first-child + h1, .spec-under-title:first-child + .spec-front-matter + h1) {
   color: var(--text-secondary);
   font-size: var(--fs-label);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
   letter-spacing: 0;
 }
 
@@ -1059,6 +1062,12 @@
 }
 /* Nobody reads that something is read while it takes no time */
 @keyframes facts-wait { from { visibility: hidden; } }
+
+/* On a phone the chip of a task's work item takes a line of its own. While the items are read, the text comes with them and is not pushed down by them: as with `@nexgile/ui/from-above`, which marks nothing in a text, for two seconds at most, and not once somebody is in the text */
+@media (width < 40rem) {
+  .spec-editor[data-waits-for-chips]:not(:focus-within) .spec-editor-content > :not(:first-child, .spec-under-title) { animation: below-the-name 2s step-end; }
+}
+@keyframes below-the-name { from { opacity: 0; } }
 
 /* What stands under the name (under-title.ts): no part of the text, though it stands in it */
 .spec-editor .spec-editor-content > .spec-under-title {
@@ -1290,7 +1299,7 @@
   padding-inline: .375rem;
   color: var(--accent-text);
   font-size: var(--fs-label-sm);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
 
   [data-phone] & { display: flex; }
 }

@@ -403,6 +403,16 @@ export interface HostDatabases {
 }
 
 /**
+ * USE-2 (docs/desktop/company-map.md): a question to the company map that a chat on a computer asked. The chat keeps which question it was and nothing of its answer. The desktop app has the answer in its
+ * memory for a while; whoever opens the chat later, or in the web app, asks it again there.
+ */
+export interface HostCompanyMap {
+  Asked: ComponentType<{ id: string; organisation: string }>
+  /** A row of the settings of this computer's account at Nexgile Cloud: the way to the map, or the sign-in that it needs. Draws nothing where there is none. */
+  SettingsRow?: ComponentType
+}
+
+/**
  * CTL-6: the rules that hold in this workspace for the person who looks, and which set of rules or whether the organisation makes them so (docs/cloud/rule-sets.md).
  * Only the platform knows who is in which group and has which set, so the host draws the list.
  */
@@ -601,6 +611,8 @@ export interface AppHost {
   sourceSignIns?: HostSourceSignIns
   /** WIS-4: the databases that a chat asks, beside it. Not set on desktop, whose chats ask databases with their sources. */
   databases?: HostDatabases
+  /** USE-2: the answers of the company map that a chat does not keep. */
+  companyMap?: HostCompanyMap
   /** SHW-4: sharing one of its chats. Not set on desktop, and not for a personal space, where there is nobody to share with. */
   chatShares?: HostChatShares
   /** CTL-6: the rules that hold here, on the page Permissions. Not set on desktop, whose workspaces have no organisation. */

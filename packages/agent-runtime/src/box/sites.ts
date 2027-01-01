@@ -29,6 +29,8 @@ export interface SitesOptions {
   inside: readonly string[]
   /** The proxy that finds a host. Null, or without it: the service goes there itself. */
   proxyOf?: (host: string) => string | null
+  /** Whether the settings of the service let it call this host at all (`network.only`), whatever a call names. Without it, every host. */
+  mayCall?: (host: string, port: number) => boolean
   /** For tests. */
   resolve?: (host: string) => Promise<string[]>
   ports?: readonly number[]
@@ -70,10 +72,10 @@ export class SiteLines {
   async open(line: number, name: string, port: number): Promise<void> {
     if (this.lines.has(line)) return
     const host = name.toLowerCase().replace(/\.$/, '')
-    const { ports = PORTS, ownHosts, now } = this.options
+    const { ports = PORTS, ownHosts, now, mayCall = () => true } = this.options
     const { sites, never } = now?.() ?? { sites: this.sites, never: this.never }
     if (port === 80 && ownHosts && Object.hasOwn(ownHosts, host) && this.lines.size < MOST_LINES) return this.openOwn(line, ownHosts[host]!)
-    const why = this.lines.size >= MOST_LINES ? 'There are too many lines at the same time.' : !isOf(host, sites) || isOf(host, never) || isIP(host) !== 0 ? 'This site is not on the list.' : !ports.includes(port) ? `Only the port${ports.length === 1 ? '' : 's'} ${ports.join(' and ')} can be reached.` : null
+    const why = this.lines.size >= MOST_LINES ? 'There are too many lines at the same time.' : !isOf(host, sites) || isOf(host, never) || isIP(host) !== 0 ? 'This site is not on the list.' : !ports.includes(port) ? `Only the port${ports.length === 1 ? '' : 's'} ${ports.join(' and ')} can be reached.` : !mayCall(host, port) ? NOT_NAMED : null
     if (this.asked.length < 1000) this.asked.push({ host, port, allowed: why === null })
     if (why !== null) {
       this.options.asked?.({ host, port, allowed: false, why })
@@ -169,6 +171,7 @@ export class SiteLines {
 class NotThere extends Error {}
 const LEADS_INSIDE = 'The name of this site leads into the network of the company.'
 const NO_ANSWER = 'The site does not answer.'
+const NOT_NAMED = 'The settings name the only hosts that may be called (network.only), and this site is none of them.'
 /** Why a line that was opened for one host is not let through, by its first words. */
 const JUMPS = { named: 'The line was opened for another host.', none: 'The line does not say for which host it is.', hidden: 'The line hides for which host it is.', other: 'Only encrypted lines (https) are let through.' } as const
 

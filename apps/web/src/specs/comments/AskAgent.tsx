@@ -185,7 +185,7 @@ export function AllAsked({ threads, ask }: { threads: readonly SpecCommentThread
   if (!isBusy && asked && asked.left > 0) said.push(' ', t('specs.comments.askAgent.all.left', { count: asked.left }))
   return (
     <>
-      <p role="status" className="text-label-sm text-foreground/80 empty:sr-only" data-ask-all-said="">
+      <p role="status" data-press-result="" className="text-label-sm text-foreground/80 empty:sr-only" data-ask-all-said="">
         {said}
       </p>
       {problem && !problem.silent && !isBusy && <Problem problem={problem} />}

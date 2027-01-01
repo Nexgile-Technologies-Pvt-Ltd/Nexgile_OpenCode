@@ -246,4 +246,4 @@ const SAYS: Record<Lack['how'], RegExp> = {
   broken: /(?<!\p{L})(?:error|went wrong|try (?:it )?again|not available|unavailable|failed|fehler\p{L}*|schief|erneut|später|nicht (?:geladen|verfügbar)|erreur|réessayer|inténtalo|errore|riprova|fout|błąd)/iu,
   closed: /(?<!\p{L})(?:sign ?in|log ?in|password|access|forbidden|allowed|permission|anmeld\p{L}*|einloggen|passwort|berechtigung|zugriff|connecter|connexion|iniciar|acced\p{L}|accès|inloggen|zaloguj)/iu,
 }
-const LOST: ReadonlySet<string> = new Set(['timeout', 'connection', 'certificate', 'no_host', 'host_inside', 'host_never', 'robots_away', 'status', 'loop'])
+const LOST: ReadonlySet<string> = new Set(['timeout', 'connection', 'certificate', 'proxy', 'host_refused', 'no_host', 'host_inside', 'host_never', 'robots_away', 'status', 'loop'])

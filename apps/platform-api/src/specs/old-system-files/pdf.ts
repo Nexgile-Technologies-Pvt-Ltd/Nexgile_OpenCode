@@ -7,6 +7,7 @@
  */
 import type { JSONContent } from '@tiptap/core'
 import { N } from '@nexgile/spec-editor'
+import { onPaper } from '../../languages/in-place.ts'
 import type { DocFileDocument, DocFileJob } from '../../doc-files/content.ts'
 import { fileWords, type Translate } from '../doc-files/words.ts'
 import type { DataDifference, DataRule, OldSystemData } from './form.ts'
@@ -58,7 +59,9 @@ function inVolumes<T>(parts: ReadonlyArray<Part<T>>): Array<Array<Part<T>>> {
 }
 
 /** One, or several when there are more rules than a file holds. */
-export function volumesOf(data: OldSystemData, t: Translate): Volume[] {
+export const volumesOf = (data: OldSystemData, t: Translate): Volume[] => onPaper(data, (held) => allVolumes(held, t))
+
+function allVolumes(data: OldSystemData, t: Translate): Volume[] {
   const w = new Words(t)
   const rules = new Map(data.rules.map((r) => [r.id, r]))
   const titles = new Map(data.areas.map((a) => [a.id, a.title]))

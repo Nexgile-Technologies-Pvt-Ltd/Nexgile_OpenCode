@@ -182,6 +182,7 @@ test.describe('with a database', () => {
         await page.locator('[data-answer-point="known"]').click()
         await expect(page.locator('[data-known-add]')).toBeFocused()
         await page.keyboard.press('Enter')
+        await expect(page.locator('[data-known-from]')).toBeFocused()
         await page.locator('[data-known-from]').fill('2025-01-01')
         await page.locator('[data-known-to]').fill('2025-12-31')
         await page.locator('[data-known-is]').fill('4,812,330.10 EUR')

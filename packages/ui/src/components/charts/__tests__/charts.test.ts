@@ -101,6 +101,8 @@ describe('chart spec', () => {
     expect(formatChartValue(4.25, '%')).toBe('4.25%')
     const table = chartTable(parseChartSpec({ labels: ['a,b', 'c'], series: [{ name: '=SUM(A1)', values: [1, 2] }], xLabel: 'Label' }))
     expect(toCsv(table)).toBe(`Label,'=SUM(A1)\r\n"a,b",1\r\nc,2\r\n`)
+    // for a spreadsheet of a region that writes 4,5
+    expect(toCsv({ columns: ['Label', 'Users'], rows: [['a', 1.5], ['b', -2]] }, 'semicolon')).toBe('Label;Users\r\na;"1,5"\r\nb;-2\r\n')
   })
 })
 

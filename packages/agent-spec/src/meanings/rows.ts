@@ -28,6 +28,8 @@ export const ROW_HELP: Readonly<Record<(typeof ROW_FUNCTIONS)[number], { usage: 
 /** What agents may do with a column. What nobody has said is not allowed. */
 export const rightsOf = (field: Pick<ObjectField, 'agents_may'> | undefined): readonly ColumnRight[] => (Array.isArray(field?.agents_may) ? field.agents_may : [])
 export const isNever = (field: Pick<ObjectField, 'agents_may'> | undefined): boolean => rightsOf(field).length === 0
+/** Nothing of it can stand in an answer, also where tables may be brought together by it. */
+export const isKept = (field: Pick<ObjectField, 'agents_may'> | undefined): boolean => rightsOf(field).every((right) => right === 'join')
 
 /** The type of a column in a condition. A time counts by its day, because nobody asks for the turnover since half past nine. */
 function columnType(field: ObjectField, currency: string | undefined): ExprField {

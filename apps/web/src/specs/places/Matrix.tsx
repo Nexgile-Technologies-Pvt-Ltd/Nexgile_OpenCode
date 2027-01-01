@@ -16,7 +16,7 @@ import { Ban, Check, CheckCheck, FlaskConical, X } from 'lucide-react'
 import type { PlaceState } from '@nexgile/platform-client'
 import type { PlaceCell } from '@nexgile/spec-model/places'
 import { formatNumber } from '../../format'
-import { usePrinting } from '../../printing'
+import { useWhole } from '../../printing'
 import { nameProps } from '../../shell/display'
 import { ShellLink } from '../components/parts'
 import { eachRow } from '../views/model/grid-nav'
@@ -90,13 +90,13 @@ export function Matrix({ matrix, groups, totals, mayEdit, at: wanted, block, nam
   const head = (grouped ? GROUPS : 0) + NAMES
   const before = grouped ? 2 : 1
 
-  const isPrinting = usePrinting()
+  const isWhole = useWhole()
   const down = useVirtualizer({
     count: rows.length,
     getScrollElement: () => region.current,
     estimateSize: () => ROW,
     overscan: 8,
-    rangeExtractor: useCallback((range: Range) => (isPrinting ? eachRow(rows.length) : withStop(range, at.row)), [at.row, isPrinting, rows.length]),
+    rangeExtractor: useCallback((range: Range) => (isWhole ? eachRow(rows.length) : withStop(range, at.row)), [at.row, isWhole, rows.length]),
     ...(initialRect ? { initialRect } : {}),
   })
   const across = useVirtualizer({
@@ -105,7 +105,7 @@ export function Matrix({ matrix, groups, totals, mayEdit, at: wanted, block, nam
     getScrollElement: () => region.current,
     estimateSize: () => COLUMN,
     overscan: 3,
-    rangeExtractor: useCallback((range: Range) => (isPrinting ? eachRow(columns.length) : withStop(range, at.column)), [at.column, columns.length, isPrinting]),
+    rangeExtractor: useCallback((range: Range) => (isWhole ? eachRow(columns.length) : withStop(range, at.column)), [at.column, columns.length, isWhole]),
     ...(initialRect ? { initialRect } : {}),
   })
 
@@ -229,6 +229,7 @@ export function Matrix({ matrix, groups, totals, mayEdit, at: wanted, block, nam
     <div className="@container min-w-0">
       <div
         ref={region}
+        data-keeps-place="places"
         role="grid"
         // One cell takes the Tab key; without this Firefox stops at the box that scrolls, too
         tabIndex={-1}

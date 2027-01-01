@@ -23,6 +23,7 @@ import { useRoles } from '../use-roles'
 import { keyOfPick, PaperPicker } from './papers'
 import { draftProblem } from './problem'
 import { type DraftsClient, useStart } from './use-runs'
+import { holdsWords } from '../../../shell/find-words'
 
 type Choices = NonNullable<CompanyMapDraftRuns['start']>
 type Choice = Choices['sources'][number]
@@ -122,7 +123,7 @@ export function StartForm({ client, orgId, choices: { sources, areas: known, mod
       <fieldset ref={first} className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0" aria-describedby={`${id}-sources-hint${isTried && isNothing ? ` ${id}-sources-wrong` : ''}`}>
         <legend className="p-0 text-label font-semibold">{t('companyMap.agent.form.sources')}</legend>
         <p id={`${id}-sources-hint`} className="text-label-sm text-secondary">{t('companyMap.agent.form.sourcesHint')}</p>
-        {sources.length === 0 ? <p className="text-label-sm text-secondary" data-no-sources="">{t('companyMap.agent.form.none.title')}. <ShellLink href={sourcesHref} className={LINK}>{t('companyMap.agent.form.none.do')}</ShellLink></p> : <SourceList sources={sources} chosen={new Set(chosen)} busy={busy} onPick={(key, isOn) => change({ sources: [...form.sources.filter((one) => one !== key), ...(isOn ? [key] : [])] })} />}
+        {sources.length === 0 ? <p className="text-label-sm text-secondary" data-no-sources="">{t('companyMap.agent.form.none.title')}. <ShellLink href={sourcesHref} className={LINK}>{t('companyMap.agent.form.none.do')}</ShellLink></p> : <SourceList sources={sources} href={sourcesHref} chosen={new Set(chosen)} busy={busy} onPick={(key, isOn) => change({ sources: [...form.sources.filter((one) => one !== key), ...(isOn ? [key] : [])] })} />}
         {sources.length > L.sources && <p className="text-label-sm text-secondary">{t('companyMap.agent.form.most', { number: formatNumber(L.sources) })}</p>}
         {isTried && isNothing && <p id={`${id}-sources-wrong`} role="alert" className="text-label-sm text-destructive">{t(canRead ? 'companyMap.agent.form.nothing' : 'companyMap.agent.form.noSource')}</p>}
       </fieldset>
@@ -171,10 +172,10 @@ export function StartForm({ client, orgId, choices: { sources, areas: known, mod
   )
 }
 
-function SourceList({ sources, chosen, busy, onPick }: { sources: readonly Choice[]; chosen: ReadonlySet<string>; busy: boolean; onPick(key: string, isOn: boolean): void }) {
+function SourceList({ sources, href, chosen, busy, onPick }: { sources: readonly Choice[]; /** Of the page with all of them. */ href: string; chosen: ReadonlySet<string>; busy: boolean; onPick(key: string, isOn: boolean): void }) {
   const t = useMapText()
   const [words, setWords] = useState('')
-  const shown = sources.filter(({ key, name }) => chosen.has(key) || `${name} ${key}`.toLowerCase().includes(words.trim().toLowerCase()))
+  const shown = sources.filter(({ key, name }) => chosen.has(key) || holdsWords(words, name, key))
   return (
     <>
       {sources.length > MANY && <input type="search" value={words} maxLength={100} onChange={({ target }) => setWords(target.value)} aria-label={t('companyMap.agent.form.find')} placeholder={t('companyMap.agent.form.find')} className={`${FIELD} h-9 max-w-sm`} data-find-source="" />}
@@ -183,14 +184,15 @@ function SourceList({ sources, chosen, busy, onPick }: { sources: readonly Choic
           const { key, name, tables, inMap, isReady } = source
           const isFull = !chosen.has(key) && chosen.size >= L.sources
           return (
-            <li key={key} className="border-t border-border first:border-t-0">
-              <label className="flex min-w-0 cursor-pointer items-center gap-3 px-3 py-2 text-label has-[:disabled]:cursor-not-allowed pointer-coarse:min-h-11">
+            <li key={key} className="flex min-w-0 items-center border-t border-border first:border-t-0">
+              <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 px-3 py-2 text-label has-[:disabled]:cursor-not-allowed pointer-coarse:min-h-11">
                 <input type="checkbox" checked={chosen.has(key)} disabled={busy || !isFree(source) || isFull} onChange={({ target }) => onPick(key, target.checked)} className="size-4 shrink-0 accent-[var(--accent)]" data-draft-source={key} />
                 <bdi className="min-w-0 flex-1 font-medium wrap-anywhere">{written(name)}</bdi>
                 <span className="min-w-0 text-end text-label-sm text-secondary">
                   {!isReady ? t('companyMap.agent.form.notReady') : source.isTaken ? t('companyMap.agent.form.isTaken') : inMap > 0 ? t('companyMap.agent.form.inMap', { count: tables, number: formatNumber(tables), inMap: formatNumber(inMap) }) : t('companyMap.agent.count.tables', { count: tables, number: formatNumber(tables) })}
                 </span>
               </label>
+              {!isReady && <ShellLink href={`${href}/${encodeURIComponent(key)}`} aria-label={t('companyMap.agent.form.whyOf', { name: written(name) })} className={`${LINK} inline-flex min-h-7 shrink-0 items-center pe-3 text-label-sm pointer-coarse:min-h-11`} data-why-not={key}>{t('companyMap.agent.form.why')}</ShellLink>}
             </li>
           )
         })}

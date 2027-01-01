@@ -24,6 +24,7 @@ web app draws all of it on a separate site, the frames origin (`NEXGILE_WEB_PUBL
 | Running its scripts where it should not | A script-free document gets `script-src 'none'` first, written by the frame host before the page | `frame-host.test.ts`, the Markdown block and preview in `frames.e2e.ts` |
 | Being embedded by another site | `frame-ancestors <app origins>` | `frames.e2e.ts` (refused from another origin), `headers.test.ts` |
 | Loading anything from the network | The frame policy: scripts, styles and fonts only from `<frames origin>/kit/`, images and media only `data:`/`blob:`, `frame-src`, `form-action` and `base-uri` `'none'` | `headers.test.ts`, the kit chart in `frames.e2e.ts` |
+| A call between browsers (WebRTC), whose first packet can carry a text to any server, a name looked up in advance, and whatever else no content policy knows | Chrome and Edge: `Connection-Allowlist: (response-origin)` on `frame.html`, which every frame inside it has too. Every browser, and the desktop app: the page finds no `RTCPeerConnection`. In Firefox and Safari, which have no rule for it yet, that makes it hard and not impossible | `security-headers.e2e.ts`, `frame-host.test.ts`, `IsolatedFrame.test.tsx` |
 | Hardware and sensitive features | `Permissions-Policy`: camera, microphone, geolocation, payment, usb and clipboard-read off | `headers.test.ts` |
 | Learning where it is shown | `Referrer-Policy: no-referrer` on `frame.html` and on the frame element | `headers.test.ts`, `IsolatedFrame.test.tsx` |
 

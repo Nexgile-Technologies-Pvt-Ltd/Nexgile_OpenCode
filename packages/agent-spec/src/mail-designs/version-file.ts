@@ -4,6 +4,7 @@
  * drawn with it, so a Runtime takes only a file whose signature it knows, and looks at the HTML once more by itself.
  */
 import { z } from 'zod'
+import { startOf } from '../cut/index.ts'
 import { bytesOf, sha256, textOf } from '../release/bytes.ts'
 import { type Envelope, readEnvelope, signedBytes, writeEnvelope } from '../release/envelope.ts'
 import type { TrustedKey } from '../release/keys.ts'
@@ -103,7 +104,7 @@ class NotTaken extends Error {
 function envelopeOf(file: Uint8Array): Envelope {
   const envelope = file.length > DESIGN_FILE_MOST_BYTES ? null : readEnvelope(file)
   if (!envelope) throw new NotTaken('not_design', 'This file holds no design for emails, or it is damaged.')
-  if (envelope.type !== DESIGN_TYPE) throw new NotTaken('not_design', `This is a signed file of the kind "${envelope.type.slice(0, 100)}", and no design for emails.`)
+  if (envelope.type !== DESIGN_TYPE) throw new NotTaken('not_design', `This is a signed file of the kind "${startOf(envelope.type, 100)}", and no design for emails.`)
   return envelope
 }
 async function versionIn(envelope: Envelope): Promise<ReadDesign> {
@@ -114,7 +115,7 @@ async function versionIn(envelope: Envelope): Promise<ReadDesign> {
     throw new NotTaken('not_design', 'What was signed cannot be read.')
   }
   const { format, design } = (typeof said === 'object' && said !== null ? said : {}) as { format?: unknown; design?: unknown }
-  if (format !== DESIGN_FORMAT) throw new NotTaken('format_too_new', `This file has the format "${String(format).slice(0, 100)}", and this program knows "${DESIGN_FORMAT}". Use a newer version of this program.`)
+  if (format !== DESIGN_FORMAT) throw new NotTaken('format_too_new', `This file has the format "${startOf(String(format), 100)}", and this program knows "${DESIGN_FORMAT}". Use a newer version of this program.`)
   const [head, read] = [Head.safeParse(said), MailDesignSchema.safeParse(design)]
   if (!head.success || !read.success) throw new NotTaken('not_design', 'What was signed is no whole design for emails.')
   const problem = problemOf(read.data)

@@ -568,6 +568,30 @@ test.describe('with folders, tags and people', () => {
     expect(await page.locator('[data-filter-open] > span').evaluateAll((all) => all.filter((one) => one.scrollWidth > one.clientWidth).map((one) => one.textContent)), 'cut off').toEqual([])
   })
 
+  test('in a low window the filters open where there is room, and can be read', async ({ page, org }) => {
+    await makeProject(page.request, org, 'Short', [agentFile('short', 'Short')])
+    for (const [width, height] of [[1093, 500], [844, 390]] as const) {
+      await page.setViewportSize({ width, height })
+      await openRegistry(page, org)
+      await expect(registryRows(page)).toHaveCount(1)
+      const inside = async (what: string) => {
+        const { y, height: own } = (await page.locator('[data-registry-choices]').boundingBox())!
+        const top = (await page.locator('header').first().boundingBox())!.height
+        // a filter with two values is short by itself
+        const isWhole = await page.locator('[data-registry-choices]').evaluate((list) => [list, ...list.querySelectorAll('*')].every((one) => getComputedStyle(one).overflowY === 'visible' || one.scrollHeight <= one.clientHeight + 1))
+        expect([y >= top, y + own <= height, isWhole || own >= 120], `${what} at ${width} x ${height}: from ${y}, ${own} high`).toEqual([true, true, true])
+      }
+      await page.locator('[data-filter-add]').click()
+      await expect(page.locator('[data-registry-choices]')).toBeVisible()
+      await inside('the list of filters')
+      await page.keyboard.press('Escape')
+      await openFilter(page, 'does')
+      await inside('a filter')
+      await page.keyboard.press('Escape')
+      await expect(page.locator('[data-registry-choices]')).toHaveCount(0)
+    }
+  })
+
   test('@speed a thousand agents: open within a second, found by words, and chosen all at once', async ({ page, org, browserName }, testInfo) => {
     test.slow()
     const files = (project: number) => Array.from({ length: 50 }, (_, n) => agentFile(`agent-${n}`, `Agent ${project * 50 + n}`, n % 2 ? { tools: [`read:thing-${n}`] } : { mode: 'act', tools: [`action:do-${project}`] }))

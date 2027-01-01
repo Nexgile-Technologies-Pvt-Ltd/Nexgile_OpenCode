@@ -38,6 +38,7 @@ export function studioTriesHandlers(deps: AppDeps): Handlers<typeof STUDIO_TRIES
     encryptForOrg: (tx, ctx, plain) => deps.keys.encryptForOrg(tx, ctx, plain), decryptForOrg: (tx, ctx, value) => deps.keys.decryptForOrg(tx, ctx, value),
   }
   const objects = () => deps.objects
+  const keep = () => ({ objects: deps.objects, audit: deps.auditSink })
   let own: KnowledgeExtractor | null = null
   const extractor = () => (own ??= deps.knowledgeExtractor ?? extractorFor(deps.config.knowledge))
   const requireFiles = (orgId: string, userId: string, ...given: unknown[]): void => {
@@ -91,18 +92,18 @@ export function studioTriesHandlers(deps: AppDeps): Handlers<typeof STUDIO_TRIES
     } },
     'studio.tryFiles.add': {
       // the bytes come between two short transactions
-      authz: { ...EDIT, transaction: 'authz-only' }, rateLimit: FILES, audit: { none: 'writes object.uploaded in the transaction of the change' },
+      authz: { ...EDIT, transaction: 'authz-only' }, rateLimit: FILES, audit: { none: 'writes studio.try_file.added and object.uploaded in the transaction of the change' },
       async handle(ctx, { params: { orgId, projectId }, query, bodyStream }) {
-        const { userId } = actorOf(ctx)
-        await deps.db.withOrg(orgId, (tx) => openProject(tx, projectId), { userId, name: 'studio.try_files.project' })
-        return addKeptFile(objects(), { orgId, projectId, userId, name: query.name, body: bodyStream ?? new Blob([]).stream() }, (tx) => openProject(tx, projectId))
+        const actor = actorOf(ctx)
+        await deps.db.withOrg(orgId, (tx) => openProject(tx, projectId), { userId: actor.userId, name: 'studio.try_files.project' })
+        return addKeptFile(keep(), actor, { orgId, projectId, name: query.name, body: bodyStream ?? new Blob([]).stream() }, (tx) => openProject(tx, projectId))
       },
     },
     'studio.tryFiles.delete': {
-      authz: EDIT, rateLimit: ANSWERS, audit: { none: 'writes object.deleted in the transaction of the change' },
+      authz: EDIT, rateLimit: ANSWERS, audit: { none: 'writes studio.try_file.deleted and object.deleted in the transaction of the change' },
       async handle(ctx, { params }) {
         await openProject(orgScope(ctx).tx, params.projectId)
-        await deleteKeptFile(objects(), orgScope(ctx).tx, params.projectId, params.fileId)
+        await deleteKeptFile(keep(), orgScope(ctx).tx, actorOf(ctx), params.projectId, params.fileId)
         return {}
       },
     },

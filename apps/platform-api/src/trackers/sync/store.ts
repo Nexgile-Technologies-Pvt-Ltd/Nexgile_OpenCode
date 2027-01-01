@@ -138,12 +138,30 @@ export async function pairCounts(tx: OrgTx, trackerId: string): Promise<TrackerS
 }
 
 /**
+ * A job that sends read what the settings mean when its turn began. Once a person changed them, its turn is marked, so that it ends before the next
+ * call and the next turn begins with what holds now (#2506). The mark is the turn's own id with this in front, where an id has the time it was made.
+ */
+const MARK = 'ffffffff'
+export const changedTurn = (holder: string) => `${MARK}${holder.slice(MARK.length)}`
+
+/** Before the pairs are written, as each turn has its row before them too. */
+async function endTurns(tx: OrgTx, trackerId: string, forget: readonly WorkItemTicketField[]): Promise<void> {
+  await tx.named('trackers.sending.changed')`update tracker_sync set send_by = overlay(send_by::text placing ${MARK} from 1)::uuid where org_id = ${tx.orgId} and tracker_id = ${trackerId} and send_by is not null`
+  // the tickets of a whole spec say by the same settings what became of its tasks
+  await tx.named('trackers.levels.changed')`
+    update plan_ticket_runs set looked_at = null, turn_by = overlay(turn_by::text placing ${MARK} from 1)::uuid where org_id = ${tx.orgId} and tracker_id = ${trackerId} and state <> 'making'`
+  if (forget.length > 0) await tx.named('trackers.levels.forget')`
+    update plan_tickets set known = known - array(select jsonb_array_elements_text(${JSON.stringify(forget)}::text::jsonb)) where org_id = ${tx.orgId} and tracker_id = ${trackerId}`
+}
+
+/**
  * Pairs are looked at again: `all` when the settings changed; `problems` where something of the ticket could not be applied;
  * `refused` besides, what Jira did not take, which costs it a call each. `forget`: fields that another side sets from now on,
  * of which nothing is known then.
  */
 export async function lookAgain(tx: OrgTx, trackerId: string, only: 'all' | 'problems' | 'refused' = 'all', forget: readonly WorkItemTicketField[] = []): Promise<void> {
   const [all, refused] = [only === 'all', only !== 'problems']
+  if (all) await endTurns(tx, trackerId, forget)
   await tx.named('trackers.pairs.again')`
     update tracker_links set seen = case when ${all} or problems <> '[]'::jsonb then null else seen end, sent_seen = case when ${all} or (${refused} and send_problems <> '[]'::jsonb) then null else sent_seen end,
       known = known - array(select jsonb_array_elements_text(${JSON.stringify(forget)}::text::jsonb))

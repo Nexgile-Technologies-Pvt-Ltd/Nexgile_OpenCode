@@ -38,8 +38,12 @@ for (const [name, open] of Object.entries(MOVES)) {
 test('what became of a press is read out after the heading of the page that it leads to, also when the code of that page comes late', async ({ bench, context }) => {
   await listen(context)
   const { page, button, shows } = await BUTTONS['a run that is repeated']!.open(bench, context)
+  // Each file is read before it is run. A browser has it in its store then, but not for a page whose questions a test takes
+  const come = new Set<string>()
   await page.route(/\/assets\/[^/]+\.js$/, async (route) => {
-    await page.waitForTimeout(900)
+    const file = route.request().url()
+    if (!come.has(file)) await page.waitForTimeout(900)
+    come.add(file)
     await route.continue()
   })
   await button().click()

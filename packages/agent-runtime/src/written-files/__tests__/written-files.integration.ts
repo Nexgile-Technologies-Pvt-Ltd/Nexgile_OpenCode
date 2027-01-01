@@ -222,7 +222,7 @@ describe('the versions of a name', () => {
     const stop = new AbortController()
     const before = stored()
     const slow = service({ writer: { write: async (order) => (stop.abort(new Error('The run was stopped.')), { ok: true, bytes: Buffer.from(String(order.data)), holds: [] }) } })
-    expect(slow.write(by, file('late'), stop.signal)).rejects.toThrow('The run was stopped.')
+    await expect(slow.write(by, file('late'), stop.signal)).rejects.toThrow('The run was stopped.')
     expect([stored(), await versions(by.scope.caseId, 'List.txt')]).toEqual([before, []])
   })
 
@@ -335,7 +335,7 @@ describe('a PDF', () => {
     const stop = new AbortController()
     const before = stored()
     const late = service({ printer: { print: async () => (stop.abort(new Error('The run was stopped.')), { ok: true, pdf: Uint8Array.of(1) }) } })
-    expect(late.print(by, { ...letter, isTrial: false }, stop.signal)).rejects.toThrow('The run was stopped.')
+    await expect(late.print(by, { ...letter, isTrial: false }, stop.signal)).rejects.toThrow('The run was stopped.')
     expect([stored(), await versions(by.scope.caseId, 'List.pdf')]).toEqual([before, []])
   })
 })

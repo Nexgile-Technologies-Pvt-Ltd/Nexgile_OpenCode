@@ -207,7 +207,7 @@ export function LimitsCard({ client, orgId, orgName, rules, onChanged, onRefused
         </div>
         {writes !== null && <SecondaryButton onClick={() => change('new', null)} className="inline-flex items-center gap-1.5 max-md:h-11" data-limit-new=""><Plus aria-hidden="true" className="size-4 shrink-0" />{t('studio.unit.limits.new.button')}</SecondaryButton>}
       </div>
-      <SaidHere>{said && <p className="text-label-sm" data-limit-said={said}>{t(`studio.unit.limits.said.${said}`)}</p>}</SaidHere>
+      <SaidHere isResult>{said && <p className="text-label-sm" data-limit-said={said}>{t(`studio.unit.limits.said.${said}`)}</p>}</SaidHere>
       {limits.length === 0 && <p className="flex min-w-0 items-start gap-2 text-label-sm" data-limits-none=""><Gauge aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" /><span className="min-w-0">{t(writes ? 'studio.unit.limits.none.you' : 'studio.unit.limits.none.other')}</span></p>}
       {limits.length > 0 && (
         <div className="@container min-w-0">

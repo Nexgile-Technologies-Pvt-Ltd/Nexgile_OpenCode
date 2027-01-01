@@ -20,6 +20,7 @@
  */
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { serverNow } from '../../server-clock'
+import { useKeptOpen } from '../../shell/kept-place'
 import { SPECS_LINK, SPECS_LINK_WRAP, SPECS_SECTION, SPECS_SIDE as SIDE } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -42,6 +43,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { sendUnlessSo } from '../hooks/already-so'
 import { HeldVersion } from '../hooks/held-version'
+import { useFieldDraft } from '../hooks/useFieldDraft'
 import { useSpecsByName, type SpecsClient } from '../hooks/useSpecsProject'
 import { WhatFollows } from '../outside-actions/WhatFollows'
 import { WithProject } from '../pages/WithProject'
@@ -186,12 +188,12 @@ export function PointView({ at, detail, me, isGuest = false, rights, members, pe
   const dueLabel = isOddityKind(point.kind) && point.state === 'decided' ? (point.verdict === 'keep' ? 'specs.oddities.until.keepLabel' : 'specs.oddities.until.fixLabel') : 'specs.openPoints.due.label'
   const mine = point.createdBy === me && point.source === 'person'
   const decided = point.decision
-  const [due, setDue] = useState(point.dueOn ?? '')
+  // the date as someone else set it meanwhile, but never in the place of one that the person is choosing
+  const date = useFieldDraft(point.dueOn ?? '')
+  const due = date.draft
   // EAS-3: what was begun is there again when the person comes back to the point
   const [comment, setComment] = useUnsentText(unsentComment(point.id))
-  const [all, setAll] = useState(false)
-  // the date as someone else set it meanwhile
-  useEffect(() => setDue(point.dueOn ?? ''), [point.dueOn])
+  const [all, setAll] = useKeptOpen('point-history')
   const shown = all ? history : history.slice(-HISTORY_SHOWN)
   const dueWrong = due === point.dueOn ? null : dueFault(due, now)
   const commentLong = Array.from(comment.trim()).length > OPEN_POINT_LIMITS.commentChars
@@ -335,12 +337,14 @@ export function PointView({ at, detail, me, isGuest = false, rights, members, pe
                 noValidate
                 onSubmit={(e) => {
                   e.preventDefault()
-                  if (!dueWrong && due !== (point.dueOn ?? '')) onChange({ dueOn: due || null })
+                  if (dueWrong || due === (point.dueOn ?? '')) return
+                  date.send(due)
+                  onChange({ dueOn: due || null })
                 }}
               >
                 <label htmlFor={`${id}-due`} className="text-label-sm font-medium">{t(dueLabel)}</label>
                 <div className="flex min-w-0 gap-2">
-                  <input id={`${id}-due`} type="date" min={today(now)} value={due} disabled={busy} aria-invalid={dueWrong ? true : undefined} aria-describedby={`${id}-due-said`} onChange={(e) => setDue(e.target.value)} className={FIELD} data-point-due-input="" />
+                  <input id={`${id}-due`} type="date" min={today(now)} value={due} disabled={busy} aria-invalid={dueWrong ? true : undefined} aria-describedby={`${id}-due-said`} onChange={(e) => date.type(e.target.value)} className={FIELD} data-point-due-input="" />
                   {due !== (point.dueOn ?? '') && <SecondaryButton type="submit" disabled={busy || dueWrong !== null} data-point-due-save="">{t('specs.openPoints.save')}</SecondaryButton>}
                 </div>
                 <p id={`${id}-due-said`} className="text-label-sm">{dueWrong ? <span className="text-destructive">{t(dueWrong)}</span> : mayChangeLater ? null : <DueText point={point} now={now} />}</p>

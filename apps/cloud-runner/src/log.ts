@@ -27,6 +27,7 @@ export type RunnerLogEvent =
   | 'runner.platform_call'
   | 'runner.computer_asked'
   | 'runner.database_asked'
+  | 'runner.goal_number_asked'
   | 'runner.platform_request'
   | 'runner.platform_skipped'
   | 'runner.credential'
@@ -215,6 +216,8 @@ export type RunnerLogEvent =
   | 'phone.started'
   | 'phone.ended'
   | 'phone.program_ended'
+  // A command put something else in the place of a folder of its Android tools, so they stayed as they were
+  | 'phone.tools_refused'
   | 'phone.takeover'
   | 'phone.picture'
   // Docker in the workspace (containers/, MCH-5): its start with the time it took and its limits, its end and why, a host

@@ -1,7 +1,7 @@
 /** PRQ-6: what the platform reads of a push before it passes it on, and what a Git server's no means. */
 import { describe, expect, test } from 'bun:test'
 import { fitsRule } from '../gitlab.ts'
-import { personAuthorization, readCommands, refusalOf } from '../host-git.ts'
+import { optionNotPassedOn, personAuthorization, readCommands, refusalOf } from '../host-git.ts'
 import { commitEmail, commitName, serverName } from '../hosts.ts'
 
 const NONE = '0'.repeat(40)
@@ -18,13 +18,14 @@ describe('the commands of a push', () => {
         { ref: 'refs/heads/büro', isNew: true, isGone: false },
         { ref: 'refs/tags/v1', isNew: false, isGone: true },
       ],
+      options: [],
     })
   })
 
   test('of a shallow clone and of SHA-256 are read', () => {
     const long = 'a'.repeat(64)
-    expect(readCommands(push(`shallow ${OLD}\n`, `${long} ${long} refs/heads/x\0`))).toEqual({ commands: [{ ref: 'refs/heads/x', isNew: false, isGone: false }] })
-    expect(readCommands(new TextEncoder().encode('0000'))).toEqual({ commands: [] })
+    expect(readCommands(push(`shallow ${OLD}\n`, `${long} ${long} refs/heads/x\0`))).toEqual({ commands: [{ ref: 'refs/heads/x', isNew: false, isGone: false }], options: [] })
+    expect(readCommands(new TextEncoder().encode('0000'))).toEqual({ commands: [], options: [] })
   })
 
   test('cut off anywhere before their end ask for more, and never give half of them', () => {
@@ -36,6 +37,32 @@ describe('the commands of a push', () => {
     const padded = new Uint8Array(whole.length + 7)
     padded.set(whole, 7)
     expect(readCommands(padded.subarray(7))).toMatchObject({ commands: { length: 2 } })
+  })
+
+  test('have the options of the push behind them, wherever they are said and wherever the bytes are cut', () => {
+    const commands = [`${OLD} ${NEW} refs/heads/work\0 report-status push-options agent=git/2.45`, `${OLD} ${NEW} refs/heads/other`]
+    const whole = new TextEncoder().encode(`${commands.map(line).join('')}0000${line('ci.skip')}${line('merge_request.auto_merge\n')}0000PACK…`)
+    const end = whole.length - Buffer.byteLength('PACK…')
+    for (let at = 0; at < end; at++) expect(readCommands(whole.slice(0, at))).toBe('more')
+    expect(readCommands(whole)).toMatchObject({ commands: { length: 2 }, options: ['ci.skip', 'merge_request.auto_merge'] })
+    // Git reads what the other side wants from every line, not only from the first
+    const late = new TextEncoder().encode(`${[`${OLD} ${NEW} refs/heads/work`, `${OLD} ${NEW} refs/heads/other\0push-options`].map(line).join('')}0000${line('merge_request.create')}0000PACK…`)
+    expect(readCommands(late)).toMatchObject({ options: ['merge_request.create'] })
+    // said and none there; and said, with the pack where the options should be
+    expect(readCommands(new TextEncoder().encode(`${line(commands[0]!)}00000000PACK`))).toMatchObject({ options: [] })
+    expect(readCommands(new TextEncoder().encode(`${line(commands[0]!)}0000PACK…`))).toBeNull()
+  })
+
+  test('only the options that leave out checks are passed on; of every other one its name is said', () => {
+    expect(optionNotPassedOn([])).toBeNull()
+    expect(optionNotPassedOn(['ci.skip', 'ci.no_pipeline', 'integrations.skip_ci'])).toBeNull()
+    for (const option of ['merge_request.auto_merge', 'merge_request.merge_when_pipeline_succeeds', 'merge_request.create', 'secret_push_protection.skip_all', 'security_policy.bypass_reason', 'ci.variable', 'anything']) {
+      expect(optionNotPassedOn(['ci.skip', option])).toBe(option)
+    }
+    expect(optionNotPassedOn(['merge_request.description=A secret text'])).toBe('merge_request.description')
+    expect(optionNotPassedOn(['ci.skip\nmerge_request.create'])).toBe('ci.skip merge_request.create')
+    expect(optionNotPassedOn(['ci.skip\0x'])).toBe('ci.skip x')
+    expect(optionNotPassedOn([`${'x'.repeat(200)}=1`])).toBe('x'.repeat(80))
   })
 
   test('that say anything else are not passed on', () => {

@@ -43,6 +43,8 @@ export interface McpPoolSandboxOptions {
 }
 import { ApiSourcePoolClient } from './api-source-pool-client.ts';
 import { proxyToolName } from './proxy-tool-name.ts';
+import { noteToolsThatChange, saysItChanges } from '../agent/tools-that-change.ts';
+import { isNameOfOwnServer, ownServerNameRefusal } from './own-server-names.ts';
 import { appendOutputLog } from '../output-logs/store.ts';
 import type { OutputLogLevel } from '../output-logs/types.ts';
 import type { SdkMcpServerConfig } from '../agent/backend/types.ts';
@@ -480,6 +482,7 @@ export class McpClientPool {
     }
     this.clients.set(slug, client);
     this.toolCache.set(slug, tools);
+    noteToolsThatChange(tools.filter(saysItChanges).map(tool => proxyToolName(slug, tool.name)));
 
     for (const tool of tools) {
       const proxyName = proxyToolName(slug, tool.name);
@@ -572,6 +575,7 @@ export class McpClientPool {
     this.outputLog(slug, 'info', `Connecting (${describeTransport(clientConfig)})`);
     const startedAt = Date.now();
     try {
+      if (isNameOfOwnServer(slug)) throw new Error(ownServerNameRefusal(slug));
       // The environment of its process is that of the chat (CTL-6)
       const client = forChat(this.sandboxOptions?.sessionId, () => new CraftMcpClient(clientConfig, {
         logSource: slug,
@@ -613,6 +617,7 @@ export class McpClientPool {
    */
   async connectInProcess(slug: string, mcpServer: McpServer, key?: string): Promise<void> {
     if (this.clients.has(slug)) return;
+    if (isNameOfOwnServer(slug)) throw new Error(ownServerNameRefusal(slug));
     await this.registerClient(slug, new ApiSourcePoolClient(mcpServer));
     this.inProcess.set(slug, key);
   }

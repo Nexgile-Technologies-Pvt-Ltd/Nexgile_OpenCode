@@ -5,7 +5,7 @@
  */
 import type { KnowledgeSource, KnowledgeSourceSharing, KnowledgeSourceSharingBody } from '@nexgile/platform-client'
 import { codeOf, detailNumber, detailString } from '../../shell/errors'
-import { folded } from '../../shell/find-words'
+import { folded, holdsWords } from '../../shell/find-words'
 import type { SpecsProblem } from '../specs-errors'
 import type { CountedWords } from './readers-model'
 import { sourceProblem } from './sources-model'
@@ -40,7 +40,7 @@ export function projectChoices(there: ReadonlyArray<Pick<ProjectChoice, 'id' | '
 /** Those whose name or key has these letters. */
 export function foundProjects(all: readonly ProjectChoice[], query: string): ProjectChoice[] {
   const wanted = folded(query.trim())
-  return wanted === '' ? [...all] : all.filter((p) => folded(p.name).includes(wanted) || folded(p.key).includes(wanted))
+  return wanted === '' ? [...all] : all.filter((p) => holdsWords(wanted, p.name, p.key))
 }
 
 /** What changes, and nothing else: two people who share at once do not undo each other. Null: nothing does. */

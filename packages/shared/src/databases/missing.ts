@@ -3,6 +3,8 @@
  * a channel, a mail, a file, a tool. A program counts it, and no model has a say in it. Browser-safe: no Node imports.
  */
 
+import { isBesideNote, noteInWords } from './answer-notes.ts';
+
 /** A source of the answer: what it was asked about, when, and how many rows came. */
 export interface AnswerFrom {
   source: string;
@@ -36,17 +38,24 @@ export interface AnswerMissing {
 export interface AnswerNotCounted extends Pick<AnswerMissing, 'of' | 'in' | 'partner' | 'partnerIn'> {
   why: 'rights' | 'too_large' | 'not_possible' | 'failed';
 }
+/** What can be asked where there is no number. `missing`: so many rows without a partner are why. `alone`: what each of the other sources holds of the question. */
+export interface AnswerInstead {
+  missing?: AnswerMissing | undefined;
+  alone: ReadonlyArray<Pick<AnswerMissing, 'of' | 'in'>>;
+}
 export const MISSING_LIMITS = { from: 20, missing: 20, nameChars: 300 } as const;
 
 /** In percent of the rows. */
 export const shareOf = ({ rows, without }: Pick<AnswerMissing, 'rows' | 'without'>): number => (rows === 0 ? 0 : (100 * without) / rows);
-/** `0.3 %`, and never 0 where one is missing, nor 100 where one is there. */
-export function shareInWords(one: Pick<AnswerMissing, 'rows' | 'without'>, language: string): string {
-  const percent = (value: number): string => new Intl.NumberFormat(language, { style: 'unit', unit: 'percent', maximumFractionDigits: value < 10 ? 1 : 0 }).format(value);
+/** `0.3 %`, and never 0 where one is missing, nor 100 where one is there. `above`: a limit that it stands beside, and is more than: 20.08 % beside 20 % is `20.1 %`. */
+export function shareInWords(one: Pick<AnswerMissing, 'rows' | 'without'>, language: string, above?: number): string {
   const share = shareOf(one);
+  const usual = (value: number): number => (value < 10 ? 1 : 0);
+  const digits = above === undefined || share <= above ? usual(share) : ([0, 1, 2, 3].find((at) => at >= usual(share) && Number(share.toFixed(at)) > above) ?? usual(share));
+  const percent = (value: number, maximumFractionDigits = usual(value)): string => new Intl.NumberFormat(language, { style: 'unit', unit: 'percent', maximumFractionDigits }).format(value);
   if (one.without > 0 && share < 0.1) return `< ${percent(0.1)}`;
   if (one.without < one.rows && share > 99) return `> ${percent(99)}`;
-  return percent(share);
+  return percent(share, digits);
 }
 
 /** A key of `en.json` with its values, for the app, a mail and a message in the language of whoever reads. */
@@ -83,14 +92,24 @@ export function durationInWords(seconds: number, language: string): string {
 }
 /** So many that they are said where the number is read, and not below it. */
 export const isBeside = ({ level }: Pick<AnswerMissing, 'level'>): boolean => level !== 'below';
-/** What is said of the rest, one sentence for each. `t` writes a key of `en.json` in the language of whoever reads. */
-export function restsInWords({ from = [], missing = [], notCounted = [] }: { from?: readonly AnswerFrom[] | undefined; missing?: readonly AnswerMissing[] | undefined; notCounted?: readonly AnswerNotCounted[] | undefined }, language: string, t: Translate): { beside: string[]; below: string[]; from: Array<Pick<AnswerFrom, 'source' | 'at'> & { says: string }> } {
+/** What is said of the rest, one sentence for each. `says`: what else the answer says beside its rows. `t` writes a key of `en.json` in the language of whoever reads. */
+export function restsInWords({ from = [], missing = [], notCounted = [], says = [] }: { says?: readonly string[] | undefined; from?: readonly AnswerFrom[] | undefined; missing?: readonly AnswerMissing[] | undefined; notCounted?: readonly AnswerNotCounted[] | undefined }, language: string, t: Translate): { beside: string[]; below: string[]; from: Array<Pick<AnswerFrom, 'source' | 'at'> & { says: string }> } {
   const say = (...words: ReadonlyArray<MissingWords | null>): string => words.flatMap((one) => (one === null ? [] : [t(one.key, one.values)])).join(' ');
   const saysOf = (all: readonly AnswerMissing[]): string[] => all.map((one) => say(missingWords(one, language), keysWords(one, language)));
+  const notes = (isOne: boolean): string[] => says.filter((note) => isBesideNote(note) === isOne).map((note) => noteInWords(note, language, t));
   return {
-    beside: saysOf(missing.filter(isBeside)), below: [...saysOf(missing.filter((one) => !isBeside(one))), ...notCountedInWords(notCounted, language, t).map(({ says }) => says)],
+    beside: [...saysOf(missing.filter(isBeside)), ...notes(true)], below: [...saysOf(missing.filter((one) => !isBeside(one))), ...notCountedInWords(notCounted, language, t).map((one) => one.says), ...notes(false)],
     from: from.map((one) => ({ source: one.source, at: one.at, says: say(fromWords(one, language), behindWords(one, language)) })),
   };
+}
+
+/** What to read where there is no number, in the language of whoever reads. Empty: nothing of it has one. */
+export function insteadInWords({ missing, alone }: AnswerInstead, language: string, t: Translate): string[] {
+  const things = new Intl.ListFormat(language).format(alone.map(({ of, in: where }) => t('dataAnswer.instead.of', { of, in: where })));
+  return [
+    ...(missing ? [t('dataAnswer.instead.tooMany', missingWords(missing, language).values)] : []),
+    ...(alone.length === 0 ? [] : [t(missing ? 'dataAnswer.instead.alone' : 'dataAnswer.instead.without', { things })]),
+  ];
 }
 
 const named = (name: string): string => `"${name.replace(/\s+/g, ' ').trim()}"`;
@@ -110,7 +129,11 @@ const WHY: Readonly<Record<AnswerNotCounted['why'], string>> = {
   rights: 'because the person who asks may see only some rows there', too_large: 'because too much would be read for that alone', not_possible: 'because a row counts here only together with others', failed: 'because a source gave no answer to that in time',
 };
 export const notCountedText = (all: readonly AnswerNotCounted[]): string[] => byWhy(all).map(([why, some]) =>
-  `Nobody counted ${new Intl.ListFormat('en-US').format(some.map(({ of, in: where, partner, partnerIn }) => `how many rows of ${named(of)} in ${named(where)} have no ${named(partner)} in ${named(partnerIn)}`))}, ${WHY[why]}. They would not be seen in this answer.`);
+  `Nobody counted ${new Intl.ListFormat('en-US').format(some.map(({ of, in: where, partner, partnerIn }) => `how many rows of ${named(of)} in ${named(where)} have no ${named(partner)} in ${named(partnerIn)}`))}, ${WHY[why]}. They would not be in this answer, or stand in it without what comes from there.`);
+
+/** The same for an agent, where a source is away. Null: nothing of the question is left. */
+export const withoutText = ({ alone }: AnswerInstead): string | null =>
+  (alone.length === 0 ? null : `Without it can be asked: ${new Intl.ListFormat('en-US').format(alone.map(({ of, in: where }) => `${named(of)} in ${named(where)}`))}.`);
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value.length <= 2_000;
 const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;

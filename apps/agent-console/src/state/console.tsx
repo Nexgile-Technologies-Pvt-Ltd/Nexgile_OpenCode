@@ -2,6 +2,7 @@
 import { LEFT_EVERY_MS, watchUse, type LastUse } from '@nexgile/ui/last-use'
 import { Leaving, type LeavingWindow } from '@nexgile/ui/leaving'
 import { serverNow, serverTime } from '@nexgile/ui/server-clock'
+import { onWake } from '@nexgile/ui/steady-clock'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createClient, createFetchFile, createOpenStream, type Answer, type CallInput, type Client, type ClientOptions, type FetchFile, type OpenStream } from '../api/client.ts'
 import { API_ROUTES, type RouteId } from '../api/routes.ts'
@@ -66,7 +67,8 @@ export function createConsole({ base, build, memory = createMemory(), ...options
       answers.changed()
     }
   }
-  const client: Client = (id, ...rest) => (API_ROUTES[id].method === 'GET' ? ask : change)(id, ...rest)
+  // that a page broke changes nothing of what the others show
+  const client: Client = (id, ...rest) => (API_ROUTES[id].method === 'GET' || id === 'broken_pages.tell' ? ask : change)(id, ...rest)
   const leaving = new Leaving(options.window ?? (globalThis.window as LeavingWindow | undefined))
   const connection = new Connection({ build, probe: () => client('me.get'), isLeaving: () => leaving.isNow, ...options.connection })
   const voice = new Voice()
@@ -254,8 +256,13 @@ export function useAnswer<Id extends RouteId>(id: Id, input?: CallInput<Id>, opt
 export function useNow(everyMs = 10_000): number {
   const [own, setOwn] = useState(Date.now)
   useEffect(() => {
-    const timer = setInterval(() => setOwn(Date.now()), everyMs)
-    return () => clearInterval(timer)
+    const again = (): void => setOwn(Date.now())
+    const timer = setInterval(again, everyMs)
+    const offWake = onWake(again)
+    return () => {
+      clearInterval(timer)
+      offWake()
+    }
   }, [everyMs])
   // the first answer says how wrong the clock of the computer is, and a page can count before it
   return serverTime(own)

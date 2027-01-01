@@ -15,6 +15,7 @@ import { sum } from '@nexgile/agent-runtime/models'
 import { askSeveral } from '@nexgile/agent-runtime/ontology-checks'
 import { DraftModelFailed, draftModel } from '@nexgile/agent-runtime/sql-reader'
 import { OrderFailed, OrderLeft, type OrderRunner } from '@nexgile/agent-runtime/studio-link'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { TABLES_LIMITS as L, type TablesChecked, type TablesDrafted, type TablesListed, type TablesWork } from '@nexgile/agent-spec/studio-link'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { Log } from './log.ts'
@@ -40,7 +41,7 @@ const DESCRIBE_AT_ONCE = 10
 const MOST_EXAMPLES = 20
 const BY = { kind: 'program', name: 'from-sql' } as const
 
-const upTo = (text: string, most: number): string => (text.length <= most ? text : `${text.slice(0, most - 1)}…`)
+const upTo = (text: string, most: number): string => (text.length <= most ? text : `${startOf(text, most - 1)}…`)
 const sentence = (text: string): string => upTo(text, L.sentence)
 
 export function createStudioTables(options: StudioTablesOptions): OrderRunner<'tables'> {

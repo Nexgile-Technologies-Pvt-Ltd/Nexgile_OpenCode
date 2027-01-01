@@ -8,6 +8,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
+import { writtenOut } from '@nexgile/shared/utils/written-out'
 import { toast } from 'sonner'
 import { AlertTriangle, Globe, Terminal } from 'lucide-react'
 import {
@@ -108,7 +109,7 @@ export default function McpInstallDialog({ workspaceId, request, onClose }: McpI
                 {preview.kind === 'local' ? t('mcpInstall.localRuns') : t('mcpInstall.remoteConnects')}
               </div>
               <code className="mt-1.5 block break-all font-mono text-mono-ui text-foreground" data-testid="mcp-install-target">
-                {preview.kind === 'local' ? [preview.command, ...(preview.args ?? [])].join(' ') : preview.url}
+                {writtenOut((preview.kind === 'local' ? [preview.command, ...(preview.args ?? [])].join(' ') : preview.url) ?? '')}
               </code>
               {preview.kind === 'local' && !!preview.envNames?.length && (
                 <p className="mt-1.5 text-label-sm text-muted-foreground">{t('mcpInstall.env', { names: preview.envNames.join(', ') })}</p>

@@ -1,10 +1,11 @@
 /**
  * Errors the data layer turns PostgreSQL and pool failures into, so the service can answer them the same way
- * everywhere: a busy pool, a cancelled statement, a lost connection, a full disk or a deadlock is 503 `unavailable`, never a 500.
+ * everywhere: a busy pool, a cancelled statement, a lost connection, a full disk, a deadlock or a table that has just got another shape is 503
+ * `unavailable`, never a 500.
  */
 
-/** `disk_full`: it reads, and writes again when somebody has made room. `deadlock`: nothing was written, and the next try goes through. */
-export type DbUnavailableReason = 'pool_timeout' | 'statement_timeout' | 'connection' | 'disk_full' | 'deadlock'
+/** `disk_full`: it reads, and writes again when somebody has made room. `deadlock`, `new_shape`: nothing was written, and the next try goes through. */
+export type DbUnavailableReason = 'pool_timeout' | 'statement_timeout' | 'connection' | 'disk_full' | 'deadlock' | 'new_shape'
 
 /** The database cannot serve this request now (pool exhausted, connection lost, statement timeout, no room on its disk). */
 export class DbUnavailableError extends Error {
@@ -74,14 +75,33 @@ export class DbDeadlockError extends DbUnavailableError {
   }
 }
 
-const UNAVAILABLE_NAMES = new Set(['DbUnavailableError', 'DbPoolTimeoutError', 'DbStatementTimeoutError', 'DbDeadlockError'])
+/**
+ * A migration gave a table another column while this process ran, as in every update that goes on while people work. A statement that reads all columns (`select *`,
+ * `returning *`) and was prepared on this connection before fits no more, and PostgreSQL ends its transaction (SQLSTATE 0A000). Nothing was written, and the
+ * statement is prepared anew: asked again, it goes through.
+ */
+export class DbNewShapeError extends DbUnavailableError {
+  override readonly name = 'DbNewShapeError'
+  /** As PostgreSQL's own error, for who looks at the SQLSTATE. */
+  readonly code = '0A000'
+  constructor(queryName: string, cause?: unknown) {
+    super('new_shape', 'A table of the database has just got another shape', queryName, { cause })
+  }
+}
+/** PostgreSQL has the same code for everything that it cannot do. Its words are in the language of the server, the name of its function is not. */
+const isNewShape = (err: unknown): boolean => {
+  const { routine, message } = err as { routine?: unknown; message?: unknown }
+  return sqlState(err) === '0A000' && (routine === 'RevalidateCachedQuery' || message === 'cached plan must not change result type')
+}
+
+const UNAVAILABLE_NAMES = new Set(['DbUnavailableError', 'DbPoolTimeoutError', 'DbStatementTimeoutError', 'DbDeadlockError', 'DbNewShapeError'])
+const REASONS: ReadonlySet<unknown> = new Set<DbUnavailableReason>(['pool_timeout', 'statement_timeout', 'connection', 'disk_full', 'deadlock', 'new_shape'])
 
 /** True for the errors above (also when a second copy of this module created them). */
 export function isDbUnavailable(err: unknown): err is DbUnavailableError {
   if (err instanceof DbUnavailableError) return true
   if (!(err instanceof Error) || !UNAVAILABLE_NAMES.has(err.name)) return false
-  const reason = (err as { reason?: unknown }).reason
-  return reason === 'pool_timeout' || reason === 'statement_timeout' || reason === 'connection' || reason === 'disk_full' || reason === 'deadlock'
+  return REASONS.has((err as { reason?: unknown }).reason)
 }
 
 /** PgBouncer gives everything that it says itself one code, 08P01, also a wrong password. Its words, and the code that PostgreSQL has for the same. */
@@ -148,6 +168,7 @@ export function mapDbError(err: unknown, queryName: string): unknown {
   if (err instanceof DbUnavailableError) return err
   if (sqlState(err) === '57014') return new DbStatementTimeoutError(queryName, err)
   if (sqlState(err) === '40P01') return new DbDeadlockError(queryName, err)
+  if (isNewShape(err)) return new DbNewShapeError(queryName, err)
   if (lacksSharedMemory(err)) return new DbUnavailableError('connection', 'The database server has too little shared memory (/dev/shm) for this', queryName, { cause: err })
   if (sqlState(err) === '53100') return new DbUnavailableError('disk_full', 'The disk of the database is full', queryName, { cause: err })
   if (isConnectionError(err)) return new DbUnavailableError('connection', 'The database connection failed', queryName, { cause: err })

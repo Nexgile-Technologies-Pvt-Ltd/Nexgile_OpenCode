@@ -26,7 +26,7 @@ export const OTHER_ROUTES: Record<string, string> = {
   'me.company.get': JOINING, 'me.company.join': JOINING, 'me.company.ask': JOINING, 'orgs.create': JOINING, 'me.personalSpace.create': JOINING,
   'setupHandovers.lookup': JOINING, 'setupHandovers.accept': JOINING, 'setupHandovers.mine': ACCOUNT, 'setupHandovers.finish': ASKS,
   'guest.orgs': ASKS, 'orgs.list': ACCOUNT,
-  'auth.signOut': ACCOUNT, 'me.get': ACCOUNT, 'me.update': ACCOUNT, 'me.delete': ACCOUNT, 'me.sessions.list': ACCOUNT, 'me.sessions.revoke': ACCOUNT, 'me.sessions.revokeOthers': ACCOUNT, 'me.currentOrg.set': ACCOUNT,
+  'auth.signOut': ACCOUNT, 'me.get': ACCOUNT, 'me.update': ACCOUNT, 'me.delete': ACCOUNT, 'me.broken_page': ACCOUNT, 'me.sessions.list': ACCOUNT, 'me.sessions.revoke': ACCOUNT, 'me.sessions.revokeOthers': ACCOUNT, 'me.currentOrg.set': ACCOUNT,
   'me.apiTokens.list': ACCOUNT, 'me.gitIdentities.link': ACCOUNT, 'me.gitIdentities.unlink': ACCOUNT, 'me.gitIdentities.list': ASKS, 'me.gitAccounts.link': ASKS, 'me.gitAccounts.unlink': ASKS, 'me.gitSigning.add': ASKS, 'me.gitSigning.update': ASKS, 'me.gitSigning.remove': ASKS,
   'git.callback': `${BEGUN}; an installation of the GitHub App ${AUTHORIZED}`, 'git.peopleCallback': BEGUN, 'sourceSignIns.callback': BEGUN, 'chatPrograms.installed': BEGUN, 'specs.systems.callback': BEGUN,
   'me.sourceSignIns.list': ASKS, 'me.sourceSignIns.begin': ASKS, 'me.sourceSignIns.end': ASKS,

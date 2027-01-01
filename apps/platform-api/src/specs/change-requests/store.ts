@@ -25,12 +25,13 @@ import {
   type SuggestionSource,
 } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
-import { likeWords, numberSought } from '../../text-search/like-words.ts'
+import { numberSought } from '../../text-search/like-words.ts'
 import { approvalProgress, stepsOfPhase, turnToApprove, type ApprovalProgress, type ApprovalStepRule, type ApprovalTurn, type GivenApproval } from '@nexgile/spec-model/approval-steps'
 import { policyOf } from '../approval-policy.ts'
 import { approverOf, type Acting } from '../approver-rules.ts'
 import { deciderName } from '../decider-names.ts'
 import { pointDocuments } from '../open-points/store.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 const L = CHANGE_REQUEST_LIMITS
 
@@ -287,7 +288,7 @@ export async function requestJson(tx: OrgTx, r: ChangeRequestRow, verdicts: read
 /** The requests with all the words of `q` in what they say, or the one with this key or number. */
 function wordsCondition(tx: OrgTx, q: string | undefined) {
   if (!q) return tx.fragment`true`
-  return tx.fragment`(concat_ws(' ', r.title, r.asked_by, r.why, r.what) ilike all(${likeWords(q)}::text[]) or r.number = ${numberSought(q, 'CR')}::int)`
+  return tx.fragment`(${holdsWords(tx, tx.fragment`concat_ws(' ', r.title, r.asked_by, r.why, r.what)`, q)} or r.number = ${numberSought(q, 'CR')}::int)`
 }
 
 export async function listRequests(tx: OrgTx, projectId: string, query: { state: ChangeRequestState | 'all'; q?: string | undefined; limit: number; cursor?: string | undefined }): Promise<{ rows: ChangeRequestRow[]; nextCursor: string | null; counts: ChangeRequestList['counts'] }> {

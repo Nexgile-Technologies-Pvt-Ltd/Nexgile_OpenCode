@@ -4,6 +4,7 @@
  */
 import { z } from 'zod'
 import { canonical, equal } from '../../changes/values.ts'
+import { startOf } from '../../cut/index.ts'
 import { checkData } from '../../schema/data-check.ts'
 import { PACKAGE_LIMITS } from '../../schema/limits.ts'
 import type { AgentPackage } from '../../schema/package.ts'
@@ -50,12 +51,12 @@ export function withRight(test: PackageTest, right: EndOfRun): PackageTest {
   ]
   return {
     ...test,
-    ...(words !== '' && { description: words.slice(0, PACKAGE_LIMITS.description) }),
+    ...(words !== '' && { description: startOf(words, PACKAGE_LIMITS.description) }),
     expect: {
       ...rest,
       ...(right.result !== undefined ? { result: right.result, state: 'done' as const } : right.state !== undefined && { state: right.state }),
       ...(actions.length > 0 && { actions }),
-      ...(words !== '' && sameEnd(came, right) && { judge: [`A person has said what would have been right in this case: “${words}” Is that what came out of it?`.slice(0, PACKAGE_LIMITS.reason)] }),
+      ...(words !== '' && sameEnd(came, right) && { judge: [startOf(`A person has said what would have been right in this case: “${words}” Is that what came out of it?`, PACKAGE_LIMITS.reason)] }),
     },
   }
 }

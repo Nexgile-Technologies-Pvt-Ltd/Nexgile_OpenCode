@@ -8,7 +8,7 @@ import type { PartSays } from '../agents/parts.ts'
 import type { AgentSays } from '../agents/says.ts'
 import { propose, type Proposed, type ProposeTask } from '../assistant/propose.ts'
 import { keepApprovals, type KeepApprovalsTask } from '../programs/keep-approvals.ts'
-import { receive, type Received, type ReceiveTask } from '../programs/receive.ts'
+import { isSound, receive, type Received, type ReceiveTask } from '../programs/receive.ts'
 import { templateWords } from '../assistant/template-words.ts'
 import { lookBeforeGiving, type LookedForOthers, type LookForOthersTask } from '../given/check.ts'
 import { readValuesTable, type ReadValuesTable } from '../registry/values-table.ts'
@@ -52,6 +52,8 @@ export type ReadingTask =
   | ({ task: 'lookBeforeGiving' } & LookForOthersTask)
   /** A package that a program sends whole (OPN-1): unpacked and checked. */
   | ({ task: 'receive' } & ReceiveTask)
+  /** Whether the check of a whole package finds no mistake in these files. What waits for a person is none. */
+  | { task: 'isSound'; files: Texts }
   /** The people whom notes name now and did not name before (FLW-8). */
   | { task: 'named'; before: Texts; after: Texts }
   /** The approvals that stay with a package that a program sends (OPN-1). */
@@ -87,6 +89,8 @@ export type ReadingResult<T extends ReadingTask> = T extends { task: 'problems' 
           ? SavedAsFile
         : T extends { task: 'receive' }
           ? Received
+        : T extends { task: 'isSound' }
+          ? boolean
         : T extends { task: 'keepApprovals' }
           ? Texts
         : T extends { task: 'propose' }
@@ -132,7 +136,7 @@ export type ReadingResult<T extends ReadingTask> = T extends { task: 'problems' 
                                         : Compared
 
 export function runReading<T extends ReadingTask>(task: T): ReadingResult<T>
-export function runReading(task: ReadingTask): FileProblem[] | unknown[] | JoinedPackage | Compared | Uint8Array | SavedAsFile | Received | Proposed | Shelved | LookedForOthers | NewlyNamed[] | LetRead | ShelvedTable | TakenTable | FoundEffect | ReadValuesTable | Texts | null | SingleSaid[][] | FoundSettings | string | null | KeptSingles[] | Differences | Array<Array<Single | undefined>> | TakenFromMap | Promise<MapEffect> {
+export function runReading(task: ReadingTask): FileProblem[] | unknown[] | JoinedPackage | Compared | Uint8Array | SavedAsFile | Received | Proposed | Shelved | LookedForOthers | NewlyNamed[] | LetRead | ShelvedTable | TakenTable | FoundEffect | ReadValuesTable | Texts | null | SingleSaid[][] | FoundSettings | string | null | KeptSingles[] | Differences | Array<Array<Single | undefined>> | TakenFromMap | boolean | Promise<MapEffect> {
   switch (task.task) {
     case 'problems':
     case 'values':
@@ -160,6 +164,8 @@ export function runReading(task: ReadingTask): FileProblem[] | unknown[] | Joine
       return lookBeforeGiving(task)
     case 'receive':
       return receive(task)
+    case 'isSound':
+      return isSound(task.files)
     case 'named': {
       const filesOf = (texts: Texts) => new Map(texts.map(([path, content]) => [path, bytesOfWords(content)]))
       return newlyNamed(filesOf(task.before), filesOf(task.after))

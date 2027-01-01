@@ -23,9 +23,9 @@ import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
 import { PLACE_NAMES, type PlaceName } from '@nexgile/agent-runtime/outside-places'
 import { QUALITY_ID, type QualityOfArea, type QualityRounds, qualityRoundsSchema, qualitySchema, twiceIn, USUAL_QUALITY_ROUNDS } from '@nexgile/agent-runtime/quality'
 import { readRuntimeKeys, type RuntimeKeys } from '@nexgile/agent-runtime/record'
-import { azureAccess, azureSignIn, isAKey, KEY_SERVICES, nameIn, MOST_SECRETS, SECRET_NAME, secretServicesSettings, secretSetting, type AzureAccess, type SecretServicesSettings, type SecretSettings } from '@nexgile/agent-runtime/secrets'
+import { azureAccess, azureSignIn, isAKey, KEY_SERVICES, nameIn, MOST_SECRETS, renewDay, SECRET_NAME, secretServicesSettings, secretSetting, type AzureAccess, type SecretServicesSettings, type SecretSettings } from '@nexgile/agent-runtime/secrets'
 import { keyOfSecret } from '@nexgile/agent-runtime/triggers'
-import { assertAreaId, type Role, ROLES } from '@nexgile/agent-runtime/store'
+import { assertAreaId, type FormerService, type Role, ROLES } from '@nexgile/agent-runtime/store'
 import { type PageReading, pageReadingSchema, USUAL_PAGE_READING } from '@nexgile/agent-runtime/recognition'
 import { type RunQuestionsSetting, runQuestionsSchema, USUAL_RUN_QUESTIONS } from '@nexgile/agent-runtime/run-questions'
 import { MOST_PLANNED, PLANNED_ID, type PlannedReports, plannedSchema, type UsageRules, usageSchema, USUAL_USAGE } from '@nexgile/agent-runtime/usage'
@@ -202,6 +202,8 @@ export interface SignInSettings {
   parameters: Record<string, string>
   /** Programs that ask our agents (OPN-4) can come with a token of this service, made for `audience`. Null: only with an access key. */
   programs: { audience: string; scopes: string[] } | null
+  /** The sign-in services of before, the newest first, and how their people are found again (docs/agents/change-sign-in.md). Null: nobody has said whether there was one. */
+  formerly: FormerService[] | null
 }
 
 /** For one person on their own machine: `nexgile-agents dev` writes them. The Runtime then has no sign-in service, and everything is a test. */
@@ -231,7 +233,11 @@ export type ObjectSettings =
   | { kind: 'azure'; address: string; container: string; prefix?: string; access: AzureAccess; signInAddress: string; audience: string }
 
 /** Where the emails of the inbox go: to a mail server, or as files into a folder, for trying the Runtime out. */
-export type MailSettings = { kind: 'smtp'; url: string; from: string; requireTls: boolean } | { kind: 'folder'; folder: string }
+export type MailSettings =
+  | { kind: 'smtp'; url: string; from: string; requireTls: boolean }
+  /** A mailbox of Microsoft 365, which takes no password: the program signs in as an application of the company. `server`: with its port. */
+  | { kind: 'microsoft365'; mailbox: string; from: string; server: string; access: AzureAccess; signInAddress: string; audience: string }
+  | { kind: 'folder'; folder: string }
 
 /** A system of the customer that the Runtime sends something to. The texts of `tls` are certificates and a key as PEM. */
 export interface TargetSettings {
@@ -315,7 +321,21 @@ export interface Settings {
   areas: AreaSettings[]
   /** The gRPC interface. Null: there is none, and no port is open for it. */
   grpc: GrpcSettings | null
+  /** The days by which secrets that the file names should be renewed, where nobody else knows when they end. */
+  renewBy: SecretToRenew[]
 }
+
+/** A secret of the settings file that somebody else ends one day, such as the sign-in service of the company. */
+export interface SecretToRenew {
+  /** Its place in the file, such as `signIn.clientSecret`. */
+  setting: string
+  /** The day, such as `2028-06-30`. */
+  by: string
+  /** Null: it is for all areas. */
+  area: string | null
+}
+/** Without it nobody can sign in. */
+export const SIGN_IN_SECRET = 'signIn.clientSecret'
 
 /** What is wrong with a field. `line` is missing when it is no matter of a line, such as a file that is not there. */
 export interface SettingsProblem {
@@ -354,6 +374,13 @@ function webAddress(value: string): URL | null {
 }
 const NOT_WEB = 'has to begin with https://, and has no name, password, "?" or "#" in it (http:// only for 127.0.0.1 and localhost)'
 export const Web = z.string().max(500).refine((value) => webAddress(value) !== null, NOT_WEB)
+/** Who gives the numbers of the people, as a token writes it. */
+const Issuer = Web.transform((value) => value.replace(/\/+$/, ''))
+/** A sign-in service of before. `until` is the last day on which an address finds somebody. */
+const Former = z.discriminatedUnion('people', [
+  z.strictObject({ issuer: Issuer, people: z.literal('number') }),
+  z.strictObject({ issuer: Issuer, people: z.literal('address'), until: renewDay.transform((day) => new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000)) }),
+], { error: (issue) => (issue.code === 'invalid_union' ? 'says how somebody is found again: "number", when this service gives everybody the number that they had at the one before, or "address", by their email address' : undefined) })
 
 /** One of the five roles, or one that a package names, as `role:finance-lead` without `role:`. */
 export const ROLE = /^[a-z0-9][a-z0-9-]{0,63}$/
@@ -808,7 +835,7 @@ export function schemas({ folder, env }: SettingsSource) {
       .transform((v): DevelopmentSettings | null => (v ? { ...v, people: Object.entries(v.people).map(([email, name]) => ({ email, name })) } : null)),
     signIn: z
       .strictObject({
-        issuer: Web.transform((v) => v.replace(/\/+$/, '')),
+        issuer: Issuer,
         clientId: text(),
         /** Missing for a client without one, which then proves itself by PKCE alone. */
         clientSecret: secret().optional(),
@@ -826,15 +853,38 @@ export function schemas({ folder, env }: SettingsSource) {
             scopes: z.array(z.string().max(500).regex(/^[\x21\x23-\x5b\x5d-\x7e]+$/, 'is not a scope')).max(30).default([]),
           })
           .nullish(),
+        formerly: z.array(Former).max(10).nullish(),
       })
-      .transform((v): SignInSettings => ({ ...v, clientSecret: v.clientSecret ?? null, idleMinutes: v.idleMinutes ?? null, programs: v.programs ?? null })),
+      .superRefine(({ issuer, formerly }, ctx) => {
+        for (const [index, one] of (formerly ?? []).entries()) {
+          if (one.issuer === issuer) ctx.addIssue({ code: 'custom', path: ['formerly', index, 'issuer'], message: 'is the sign-in service of today. Name the one of before' })
+          else if (formerly!.findIndex((other) => other.issuer === one.issuer) < index) ctx.addIssue({ code: 'custom', path: ['formerly', index, 'issuer'], message: 'stands here twice' })
+        }
+      })
+      .transform((v): SignInSettings => ({ ...v, clientSecret: v.clientSecret ?? null, idleMinutes: v.idleMinutes ?? null, programs: v.programs ?? null, formerly: v.formerly ?? null })),
     mail: z
       .strictObject({
         smtp: z.strictObject({ url: mailUrl, from: text().regex(SENDER, 'is not a sender such as agents@example.com or "Agents <agents@example.com>"'), requireTls: z.boolean().default(true) }).optional(),
+        microsoft365: z
+          .strictObject({
+            mailbox: text(320).regex(EMAIL, 'is not an email address'),
+            from: text().regex(SENDER, 'is not a sender such as agents@example.com or "Agents <agents@example.com>"').optional(),
+            access: azureAccess,
+            // other clouds of Microsoft have others
+            server: text(255).refine((v) => /^[a-z0-9.-]+(?::\d+)?$/i.test(v) && URL.canParse(`smtp://${v}`), 'is not the name of a mail server, such as smtp.office365.com').default('smtp.office365.com'),
+            signInAddress: azureSignIn,
+            audience: Web.default('https://outlook.office365.com'),
+          })
+          .optional(),
         folder: text(1000).transform(at).optional(),
       })
       .nullish()
-      .transform((v): MailSettings | null => (!v ? null : v.smtp ? { kind: 'smtp', ...v.smtp } : { kind: 'folder', folder: v.folder! })),
+      .transform((v): MailSettings | null => {
+        if (!v) return null
+        if (v.smtp) return { kind: 'smtp', ...v.smtp }
+        const { microsoft365: m } = v
+        return m ? { kind: 'microsoft365', ...m, from: m.from ?? m.mailbox, server: /:\d+$/.test(m.server) ? m.server : `${m.server}:587` } : { kind: 'folder', folder: v.folder! }
+      }),
     studio: z
       .strictObject({
         address: Web.transform((v) => v.replace(/\/+$/, '')),
@@ -859,6 +909,10 @@ export function schemas({ folder, env }: SettingsSource) {
     secrets: secretServicesSettings.nullish().transform((v): SecretServicesSettings => v ?? {}),
     checks,
     grpc: grpcSettings({ folder, listenAt }),
+    renewBy: z
+      .record(z.string().min(1).max(500), renewDay)
+      .nullish()
+      .transform((all) => Object.entries(all ?? {}).map(([setting, by]): SecretToRenew => ({ setting, by, area: /^areas\.([^.]+)\./.exec(setting)?.[1] ?? null }))),
     areas: z.record(z.string(), area).transform((areas) => Object.entries(areas).map(([id, v]): Omit<AreaSettings, 'written'> => ({ id, ...v }))),
   }
 }
@@ -953,19 +1007,38 @@ export function problemsOfChecks(checks: Readonly<Record<string, unknown>>, kind
   })
 }
 
+/** What stands at a place of the file that is written with dots. The name of a start has dots itself. */
+function settingAt(group: unknown, place: string): unknown {
+  if (!isGroup(group)) return undefined
+  if (Object.hasOwn(group, place)) return group[place]
+  const names = Object.keys(group).filter((name) => place.startsWith(`${name}.`))
+  return names.map((name) => settingAt(group[name], place.slice(name.length + 1))).find((found) => found !== undefined)
+}
+/** Why nobody can say here when this has to be renewed. */
+function notToRenew(place: unknown): string | null {
+  if (place === undefined) return 'names nothing in this file. Write where the secret stands, such as "signIn.clientSecret"'
+  if (place === 'stored') return 'is given on a page of the Console, and its last day is said there'
+  if (isGroup(place) && nameIn(place) !== null) return 'is a secret of the area with a name of its own: its day stands there, as "renewBy" of that secret'
+  return isGroup(place) && ['env', 'file', ...KEY_SERVICES].some((where) => where in place) ? null : 'is no secret: a secret is written as the place where it lies, such as { env: NAME }'
+}
+
 /** What the schemas cannot say beside other mistakes: the names that somebody chose, and fields that belong together. */
 function checkNames(given: Record<string, unknown>, problem: (path: string[], message: string) => void): void {
-  const { objects, record, mail, models, secrets, checks, areas } = given
+  const { objects, record, mail, models, secrets, checks, areas, renewBy } = given
   const ONE_PLACE = 'needs one of "folder", "s3" and "azure"'
   if (isGroup(objects) && !isOnePlace(objects)) problem(['objects'], ONE_PLACE)
   if (isGroup(record) && isGroup(record.copies) && !isOnePlace(record.copies)) problem(['record', 'copies'], ONE_PLACE)
-  if (isGroup(mail) && 'folder' in mail === 'smtp' in mail) problem(['mail'], 'needs "smtp" or "folder", and not both')
+  if (isGroup(mail) && ['smtp', 'microsoft365', 'folder'].filter((one) => one in mail).length !== 1) problem(['mail'], 'needs one of "smtp", "microsoft365" and "folder"')
   const needsKeyService = (path: string[], place: unknown) => {
     for (const service of KEY_SERVICES) if (isGroup(place) && service in place && !(isGroup(secrets) && service in secrets)) problem([...path, service], `needs "secrets.${service}" beside "areas": where this key service is, and how the Runtime gets in`)
   }
   for (const [id, check] of Object.entries(isGroup(checks) ? checks : {})) {
     const access = isGroup(check) && isCloudKind(String(check.kind)) && isGroup(check.access) ? check.access : {}
     for (const [name, place] of Object.entries(access)) needsKeyService(['checks', id, 'access', name], place)
+  }
+  for (const setting of Object.keys(isGroup(renewBy) ? renewBy : {})) {
+    const message = notToRenew(settingAt(given, setting))
+    if (message) problem(['renewBy', setting], message)
   }
   if (!isGroup(areas)) return
   if (Object.keys(areas).length === 0) problem(['areas'], 'needs at least one area')

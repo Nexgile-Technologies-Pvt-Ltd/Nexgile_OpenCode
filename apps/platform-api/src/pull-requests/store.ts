@@ -11,6 +11,7 @@ import type { ChangeGroup, ReadChange } from './changes.ts'
 import { findChatsOf } from './chats.ts'
 import { PULL_REQUEST_PROVIDERS, type PullRequestProvider } from './hosts/index.ts'
 import type { HostAccount } from './people.ts'
+import { holdsWords } from '../text-search/looked-for.ts'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -417,12 +418,11 @@ const base = (tx: OrgTx, who: Whose) => tx.fragment`
 const filtered = (tx: OrgTx, who: Whose, o: Pick<Wanted, 'repositoryId' | 'query' | 'checks' | 'review'>) => {
   // `#12` and `12` are a number, and also words of a title
   const number = o.query && /^#?\d{1,9}$/.test(o.query) ? Number(o.query.replace('#', '')) : null
-  const like = o.query === undefined ? null : `%${o.query.replaceAll('\0', '').replace(/[\\%_]/g, '\\$&')}%`
   return tx.fragment`
   with every as materialized (${base(tx, who)}), found as (
     select e.*, (e.is_me or e.for_user = ${who.userId}::uuid) is true as is_mine from every e
     where (${o.repositoryId ?? null}::uuid is null or e.repository_id = ${o.repositoryId ?? null}::uuid) and (${o.checks ?? null}::text is null or e.checks = ${o.checks ?? null}) and (${o.review ?? null}::text is null or e.review = ${o.review ?? null})
-      and (${like}::text is null or e.title ilike ${like} or e.full_name ilike ${like} or e.author_name ilike ${like} or e.head_ref ilike ${like} or e.number = ${number}::int))`
+      and (${holdsWords(tx, tx.fragment`concat_ws(' ', e.title, e.full_name, e.author_name, e.head_ref)`, o.query)} or e.number = ${number}::int))`
 }
 
 const inView = (tx: OrgTx, view: PullRequestView) => (view === 'waits' ? tx.fragment`f.waits` : view === 'mine' ? tx.fragment`f.is_mine` : view === 'agents' ? tx.fragment`f.is_agents` : tx.fragment`true`)

@@ -125,6 +125,8 @@ test('who was not here for 90 days, three reminded, one taken out, the list save
   await shot(page, 'members-take-out')
   await page.locator('[data-people-do="1"]').click()
   await expect(said(page, '1 person was taken out.')).toBeVisible()
+  // what nobody looks after now stands there at once, not with the next look at the page
+  await expect(page.locator('[data-left-behind-list] [data-left-behind]')).toHaveAttribute('data-left-count', '2', { timeout: 4_000 })
   await counted(page, 7)
   await expect(page.locator('[data-people-chosen]')).toHaveCount(0)
   expect((await membersOf(page, org)).has(p.Omar!.id)).toBe(false)

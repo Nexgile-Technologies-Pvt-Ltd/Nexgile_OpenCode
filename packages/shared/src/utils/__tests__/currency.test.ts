@@ -36,10 +36,14 @@ describe('amounts of money', () => {
     expect(currencyFormatCode('EUR')).toBe('"€"#,##0.00')
     expect(currencyFormatCode('JPY')).toBe('"¥"#,##0')
     expect(currencyFormatCode('CHF', { whole: true })).toBe('"CHF "#,##0')
-    for (const code of ['USD', 'EUR', 'GBP', 'CHF', 'JPY', 'INR', 'SEK']) expect(currencyOfFormatCode(currencyFormatCode(code))).toBe(code)
+    // every one that there is: Canadian dollars are no US dollars, and yuan no yen
+    for (const code of Intl.supportedValuesOf('currency')) expect(currencyOfFormatCode(currencyFormatCode(code))).toBe(code)
     expect(currencyOfFormatCode('#,##0.00\\ [$€-407]')).toBe('EUR')
     expect(currencyOfFormatCode('[$CHF] #,##0.00')).toBe('CHF')
     expect(currencyOfFormatCode('_($* #,##0.00_)')).toBe('USD')
+    // As Excel writes them: by the country where several have one sign
+    const written = { '[$$-409]#,##0.00': 'USD', '[$$-1009]#,##0.00': 'CAD', '[$$-C09]#,##0.00': 'AUD', '[$¥-804]#,##0.00': 'CNY', '[$¥-411]#,##0': 'JPY', '[$R$-416] #,##0.00': 'BRL', '#,##0.00\\ [$zł-415]': 'PLN', '#,##0.00\\ [$kr-41D]': 'SEK', '#,##0.00 [$kr.-406]': undefined, '"XY$"0': undefined, '[$constructor-409]0': undefined }
+    for (const [code, currency] of Object.entries(written)) expect([code, currencyOfFormatCode(code)]).toEqual([code, currency])
     // Only a language, and plain numbers
     expect(['[$-409]d-mmm-yy;@', '[$-F800]dddd, mmmm dd, yyyy', '#,##0.00', '0.0%'].map(currencyOfFormatCode)).toEqual(Array(4).fill(undefined))
   })

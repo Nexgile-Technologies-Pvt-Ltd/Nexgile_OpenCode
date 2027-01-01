@@ -21,9 +21,19 @@ export function useScrollStop<Place extends HTMLElement>(): RefObject<Place> {
     look()
     if (typeof ResizeObserver === 'undefined') return
     const sizes = new ResizeObserver(look)
-    sizes.observe(at)
-    for (const child of at.children) sizes.observe(child)
-    return () => sizes.disconnect()
+    const watch = () => {
+      sizes.disconnect()
+      sizes.observe(at)
+      for (const child of at.children) sizes.observe(child)
+    }
+    watch()
+    // what was read takes the place of the grey rows of the first moment
+    const parts = new MutationObserver(watch)
+    parts.observe(at, { childList: true })
+    return () => {
+      sizes.disconnect()
+      parts.disconnect()
+    }
   }, [])
   return ref
 }

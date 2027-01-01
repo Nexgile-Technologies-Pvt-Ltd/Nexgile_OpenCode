@@ -203,7 +203,7 @@ export function ProjectLibrarySection({ workspaceId, projectSlug, inline, thread
 
   const may = useRoleCheck()
   const listLabel = t('projectLibrary.title')
-  const hint = t('projectLibrary.hint', { fileGb: LIMITS.fileGb, files: LIMITS.pickFiles })
+  const hint = may('projects:libraryAddFiles') ? t('projectLibrary.hint', { fileGb: LIMITS.fileGb, files: LIMITS.pickFiles }) : t('projectLibrary.hintViewer')
   const actions = (
         <div className="flex items-center gap-2">
           <IconButton
@@ -229,7 +229,7 @@ export function ProjectLibrarySection({ workspaceId, projectSlug, inline, thread
         </div>
   )
   const body = loaded && entries.length === 0 ? (
-        <div className="pane-empty px-3.5 py-6 text-label text-tertiary" data-testid="project-library-empty">{t('projectLibrary.empty')}</div>
+        <div className="pane-empty px-3.5 py-6 text-label text-tertiary" data-testid="project-library-empty">{may('projects:libraryAddFiles') ? t('projectLibrary.empty') : t('projectLibrary.emptyViewer')}</div>
       ) : (
         <ul className="divide-y divide-separator" aria-label={listLabel} data-testid="project-library-list">
           {entries.map((entry) => {

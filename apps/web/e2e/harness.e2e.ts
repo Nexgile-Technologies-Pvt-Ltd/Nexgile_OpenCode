@@ -138,6 +138,8 @@ test.describe('the web suite harness @smoke', () => {
     await signInAs(page, 'viewer@acme.test')
     await page.goto('/account')
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    // the list of sessions above has another height than its place holder, and Safari does not keep what one reads in its place
+    await expect(page.locator('[data-sessions]')).toBeVisible()
     await page.evaluate(() => {
       const box = (id: string, style = '') => `<label style="display: flex; gap: 8px; min-height: 40px; ${style}"><input type="checkbox" id="${id}" style="width: 16px; height: 16px">${id}</label>`
       const form = document.createElement('div')

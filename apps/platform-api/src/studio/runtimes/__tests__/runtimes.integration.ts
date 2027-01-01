@@ -217,6 +217,17 @@ describe('pairing', () => {
     expect((await new MadeUpRuntime(w, w.clock).pair(code, {}, '10.1.0.9')).status).toBe(200)
   })
 
+  test('a code of somebody who is no Admin any more does not work either', async () => {
+    const admin = await w.signIn(`admin-${crypto.randomUUID().slice(0, 8)}@runtimes.test`)
+    await addMember(w, A, admin, 'admin')
+    const { pairing } = await made(undefined, A, admin)
+    const role = (to: string) => w.call(c.members.A.owner, 'PATCH', `/api/v1/orgs/${A}/members/${admin.userId}`, { role: to })
+    expect((await role('editor')).status).toBe(200)
+    expect((await new MadeUpRuntime(w, w.clock).pair(pairing.code, {}, '10.1.0.10')).status).toBe(400)
+    expect((await role('admin')).status).toBe(200)
+    expect((await new MadeUpRuntime(w, w.clock).pair(pairing.code, {}, '10.1.0.10')).status).toBe(200)
+  })
+
   test('another code replaces the Runtime: the old one is refused from the moment that the new one is there, and what it took is not given to the new one', async () => {
     const old = await connected()
     const orderId = await order(old)
@@ -501,6 +512,8 @@ describe('orders', () => {
   })
 
   test('the Runtime decides: what its settings do not take is refused before it is written down, and never given', async () => {
+    // what the tests before have left waits no more: the round below counts its own
+    await w.t.admin`update studio_runtime_orders set state = 'stopped', taken_until = null, ended_at = now() where state in ('waiting', 'taken')`
     const program = await connected()
     const refused = async (over: Partial<NewOrder> = {}) => order(program, over).then(() => 'taken', (err: { code: string; details?: { reason?: string } }) => err.details?.reason ?? err.code)
     expect(await refused({ area: 'finance' })).toBe('area_not_for_tests')

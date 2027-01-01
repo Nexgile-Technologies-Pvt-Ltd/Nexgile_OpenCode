@@ -7,7 +7,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
-import { SETTINGS_KIND_NAMES, SETTINGS_ONE, settingsScopes, type CheckedAnswer, type ManagedSetting, type RouteId, type SettingsItem, type SettingsKind } from '@nexgile/platform-client'
+import { ROUTES, SETTINGS_KIND_NAMES, SETTINGS_ONE, settingsScopes, type CheckedAnswer, type ManagedSetting, type RouteId, type SettingsItem, type SettingsKind } from '@nexgile/platform-client'
 import { settingsKind } from '@nexgile/platform-client/schemas/settings-kinds'
 import { scopesOf } from '../../authz/authorize.ts'
 import { auditActor } from '../../audit/route-hook.ts'
@@ -68,9 +68,17 @@ export class Settings {
 
   /** The switch of what the kind is about. */
   isOn = (kind: SettingsKind, ctx: RequestContext): boolean => {
-    const who = { orgId: ctx.org!.orgId, userId: ctx.principal.kind === 'user' || ctx.principal.kind === 'api_token' ? ctx.principal.userId : null }
+    const who = this.whoOf(ctx)
     return this.drivers[kind].routes.read.every((id) => switchedOff(this.deps.flags, id, gatesOf(id, ctx), who) === null)
   }
+  private whoOf = (ctx: RequestContext) => ({ orgId: ctx.org!.orgId, userId: ctx.principal.kind === 'user' || ctx.principal.kind === 'api_token' ? ctx.principal.userId : null })
+
+  /** Whether it is about the company map alone while that is switched off: then nobody is told that there is such a thing (#2424). */
+  isOfMapThatIsOff = ({ routes, starts = [] }: { routes: readonly RouteId[]; starts?: readonly string[] }, ctx: RequestContext): boolean => {
+    const ids = [...routes, ...(Object.keys(ROUTES) as RouteId[]).filter((id) => starts.some((start) => id.startsWith(start)))]
+    return ids.length > 0 && ids.every((id) => gatesOf(id, ctx).includes('cloud.company_map')) && !this.deps.flags.isEnabled('cloud.company_map', this.whoOf(ctx))
+  }
+  isHidden = (kind: SettingsKind, ctx: RequestContext): boolean => this.isOfMapThatIsOff({ routes: this.drivers[kind].routes.read }, ctx)
 
   private named(kind: SettingsKind, ...whats: Array<Doing | 'read'>): RouteId[] {
     const { routes } = this.drivers[kind]

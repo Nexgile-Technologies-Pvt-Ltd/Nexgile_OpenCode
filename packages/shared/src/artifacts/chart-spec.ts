@@ -11,7 +11,7 @@
  * Pure and browser-safe.
  */
 
-import { spreadsheetText } from '../audit/csv.ts'
+import { csvLines, type CsvSeparator } from '../audit/csv.ts'
 
 export const CHART_KINDS = ['bar', 'line', 'area', 'scatter', 'pie', 'donut', 'stacked-bar'] as const
 export type ChartKind = (typeof CHART_KINDS)[number]
@@ -170,13 +170,9 @@ export function chartTable(spec: ChartSpec): { columns: string[]; rows: (string 
   return { columns, rows }
 }
 
-/** CSV (RFC 4180) of a table: a field with a comma, quote or line break is quoted. */
-export function toCsv(table: { columns: string[]; rows: (string | number)[][] }): string {
-  const field = (value: string | number) => {
-    const safe = spreadsheetText(String(value))
-    return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
-  }
-  return [table.columns, ...table.rows].map(row => row.map(field).join(',')).join('\r\n') + '\r\n'
+/** CSV (RFC 4180) of a table: a field with a comma, quote or line break is quoted. `separator`: for the spreadsheet of a person, `separatorOf(navigator.language)`. */
+export function toCsv(table: { columns: string[]; rows: (string | number)[][] }, separator?: CsvSeparator): string {
+  return csvLines([table.columns, ...table.rows], separator, { keepsNumbers: true })
 }
 
 /** The text of a CSV file: the mark at its start tells Excel that it is UTF-8, else it shows other letters than A to Z wrongly. */

@@ -4,6 +4,7 @@ import { titleOf } from '../new-parts/title.ts'
 import { Paper } from '../settings/overview/Paper.tsx'
 import { ChangeList } from '../settings/pages/ChangeList.tsx'
 import { ChangePage } from '../settings/pages/ChangePage.tsx'
+import { useWhileOff } from '../shell/while-off.tsx'
 import { InOtherWords, useTexts } from '../state/console.tsx'
 import { ErrorNotice } from '../ui/ErrorNotice.tsx'
 import { Page } from '../ui/Page.tsx'
@@ -11,7 +12,9 @@ import { type ConsolePageProps, isHere } from './index.ts'
 
 export function Changes({ area, me, rest: [number] }: ConsolePageProps) {
   const { t } = useTexts()
-  if (number === 'print' && isHere({ feature: 'changes_overview' }, area)) return <InOtherWords words={withTitles}><Paper area={area} me={me} /></InOtherWords>
+  const hasPaper = isHere({ feature: 'changes_overview' }, area)
+  const whileOff = useWhileOff(hasPaper)
+  if (number === 'print') return !hasPaper ? whileOff : <InOtherWords words={withTitles}><Paper area={area} me={me} /></InOtherWords>
   if (number === undefined || /^[1-9]\d{0,8}$/.test(number)) return <InOtherWords words={withTitles}>{number === undefined ? <ChangeList area={area} me={me} /> : <ChangePage key={number} area={area} me={me} number={number} />}</InOtherWords>
   return (
     <Page title={t('changes.title')}>

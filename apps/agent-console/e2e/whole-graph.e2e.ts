@@ -109,6 +109,37 @@ test('with the mouse: what is under it, coming closer by a press, a wheel and a 
   await expect(picture(page).getByRole('navigation', { name: 'Where you are' })).toHaveText('Everything›Order')
 })
 
+test('whoever can press and not pull reaches every part: coming closer goes to what is chosen (WCAG 2.5.7)', async ({ page, context, bench }) => {
+  await factsOf(bench, context, page, { ...PLANT_BASE, path: WHOLE })
+  await rests(page)
+  const fromMiddle = async ([at, down]: [number, number]): Promise<number> => {
+    const { x, y, width, height } = (await canvas(page).boundingBox())!
+    return Math.hypot(at - x - width / 2, down - y - height / 2)
+  }
+  /** Then the mouse is in the middle of the picture. */
+  const closer = async (times: number): Promise<void> => {
+    for (let n = 0; n < times; n++) await button(page, 'Come closer').click()
+    await rests(page)
+    await canvas(page).hover()
+  }
+  // a line: what is seen of it comes to the middle
+  const before = await under(page, 'Order is placed with Supplier', [20, 7])
+  expect(await fromMiddle(before)).toBeGreaterThan(40)
+  await page.mouse.click(...before)
+  await expect(chosen(page).getByRole('heading')).toContainText('is placed with')
+  await closer(1)
+  await expect(tip(page)).toContainText('Order is placed with Supplier')
+  // a thing at the edge of its kind
+  await button(page, 'Everything').last().click()
+  await rests(page)
+  await press(page, 'Supplier')
+  await rests(page)
+  await page.mouse.click(...(await under(page, 'Northwind lamps GmbH')))
+  await expect(chosen(page).getByRole('heading')).toHaveText('Northwind lamps GmbH')
+  await closer(3)
+  await expect(tip(page)).toContainText('Northwind lamps GmbH')
+})
+
 test('with the keyboard alone: into a kind, from thing to thing, its facts, and out again, and each step is read out', async ({ page, context, bench }) => {
   await listen(context)
   await factsOf(bench, context, page, { ...PLANT_BASE, path: WHOLE })

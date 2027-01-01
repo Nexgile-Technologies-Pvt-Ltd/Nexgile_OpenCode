@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { PlatformRisk, PlatformTestPlan } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
+import { useKeptOpen } from '../../shell/kept-place'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -73,7 +74,7 @@ export function TestPlan({ client, params, at, round, onRun }: { client: SpecsCl
   const { t } = useTranslation()
   const id = useId()
   const { orgId, projectId, upgradeId } = params
-  const [isOpen, setOpen] = useState(false)
+  const [isOpen, setOpen] = useKeptOpen('test-plan')
   const [state, setState] = useState<{ plan: PlatformTestPlan | null; error: unknown }>({ plan: null, error: null })
   const [again, setAgain] = useState(0)
   const reads = useRef(0)

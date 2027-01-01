@@ -4,6 +4,7 @@
  * A row is known by its number in the sheet, as "read-rows" and "find-row" give it, or by what stands in one of its columns. A number can be the one
  * of another row a minute later, so what is written down for the next try says what the row held and what came after it.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, ChangedThere, NotYet } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { each } from '../asking.ts'
@@ -104,7 +105,7 @@ async function rowIn(book: Asking, { name, body, columns, columnOf }: Found, inp
   if (!isKeyed) return row!
   const column = columnOf(String(input.column))
   const { rows, upTo } = await rowsWith(book, row === null ? body : inRow(body, row), column, String(input.value), 'same', 21)
-  const what = `"${String(input.value).slice(0, 100)}" in "${columns[column] ?? ''}"`
+  const what = `"${startOf(String(input.value), 100)}" in "${columns[column] ?? ''}"`
   if (row !== null) {
     if (rows.length === 0) throw new ChangedThere(`Row ${row + 1} does not have ${what} now. Nothing was changed. "find-row" says where it is.`)
     return row
@@ -198,7 +199,7 @@ const shownRow: Show = async (parts): Promise<ShownBefore> => {
   // the number of a row that is named by its value is no part of what somebody agrees to: it changes when a row above goes
   const isNamed = isByValue(input)
   return {
-    parts: [{ title: isNamed ? name : `${name}, ${row + 1}`, text: seen.map((one, at) => `${columns[at] ?? ''}: ${one.held.text.slice(0, 200)}`).join('\n'), raw: { state, ...(!isNamed && { row }) } }],
+    parts: [{ title: isNamed ? name : `${name}, ${row + 1}`, text: seen.map((one, at) => `${columns[at] ?? ''}: ${startOf(one.held.text, 200)}`).join('\n'), raw: { state, ...(!isNamed && { row }) } }],
     records: 1,
     facts: [{ kind: 'stands_in', value: String(input.file) }],
   }
@@ -380,7 +381,7 @@ const shownColumn: Show = async (parts): Promise<ShownBefore> => {
   const book = await bookShown(parts)
   if (isText(known?.table) && isColumnGone(await columnsOfTable(book, known.table), known)) return { parts: [] }
   const { columns, column, seen, state, body } = await goingColumn(book, input)
-  const rows = seen.slice(0, SHOWN).map(([one]) => (contentOf(one!).kind === 'formula' ? `${one!.held.text}  ${one!.formula}` : one!.held.text).slice(0, 200))
+  const rows = seen.slice(0, SHOWN).map(([one]) => startOf(contentOf(one!).kind === 'formula' ? `${one!.held.text}  ${one!.formula}` : one!.held.text, 200))
   return {
     parts: [{ title: columns[column]!, text: [...rows, ...(heightOf(body) > rows.length ? ['…'] : [])].join('\n'), raw: { state } }],
     records: seen.filter((row) => !isEmpty(row)).length,
@@ -446,7 +447,7 @@ const filterTable: AppFunction = async (parts) => {
       const { cells, upTo } = await rowsWith(book, body, column, '', 'none', Number.POSITIVE_INFINITY)
       const shown = values.map((value) => [...new Set(cells.filter((one) => fits(one, value, 'same')).map((one) => one.shown ?? one.held.text))])
       const missing = values.filter((_, at) => shown[at]!.length === 0)
-      if (missing.length > 0) throw new BadInput(`No row ${upTo < body.bottom ? `up to ${upTo + 1} ` : ''}has ${some(missing.map((one) => `"${one.slice(0, 100)}"`))} in "${columns[column]}". It has ${some([...new Set(cells.map((one) => one.held.text))].map((one) => `"${one.slice(0, 50)}"`))}.`)
+      if (missing.length > 0) throw new BadInput(`No row ${upTo < body.bottom ? `up to ${upTo + 1} ` : ''}has ${some(missing.map((one) => `"${startOf(one, 100)}"`))} in "${columns[column]}". It has ${some([...new Set(cells.map((one) => one.held.text))].map((one) => `"${startOf(one, 50)}"`))}.`)
       criteria = { filterOn: 'Values', values: [...new Set(shown.flat())] }
     }
     const values_ = { table: name, column: columns[column]! }
@@ -474,7 +475,7 @@ const clearFilter: AppFunction = async (parts) => inSession(parts, async (book) 
 function nameOfTable(value: Json | undefined): string {
   const name = String(value).trim()
   const wrong = !/^[\p{L}_\\][\p{L}\p{N}_.\\]*$/u.test(name) ? 'begins with a letter or _, and has only letters, digits, points and _ after it' : name.length > 255 ? 'has at most 255 signs' : cellsAt(name) !== null || /^[rc](\d+c?\d*)?$/i.test(name) ? 'is not the name of a cell' : null
-  if (wrong !== null) throw new BadInput(`"${name.slice(0, 100)}" is no name for a table. One ${wrong}.`)
+  if (wrong !== null) throw new BadInput(`"${startOf(name, 100)}" is no name for a table. One ${wrong}.`)
   return name
 }
 async function isFree(book: Asking, name: string, all: readonly Table[]): Promise<void> {
@@ -512,7 +513,7 @@ const makeTable: AppFunction = async (parts) => {
       const [empty, texts] = [heads.filter((one) => contentOf(one).kind === 'empty'), heads.map((one) => plain(one.held.text))]
       if (empty.length > 0) throw new BadInput(`The first row of a table has the names of its columns, and there is nothing in ${some(empty.map((one) => nameOfCell(one.row, one.column)))}. Write them first, or name another range.`)
       const twice = heads.find((_, at) => texts.indexOf(texts[at]!) !== at)
-      if (twice !== undefined) throw new BadInput(`Two columns have the name "${twice.held.text.slice(0, 100)}", and a table has each name once.`)
+      if (twice !== undefined) throw new BadInput(`Two columns have the name "${startOf(twice.held.text, 100)}", and a table has each name once.`)
       if (wantedName !== null) await isFree(book, wantedName, all)
       if (known === null) await book.writeDown({ tables: all.map((one) => one.name) })
       const { value } = await change(book, 'POST', '/tables/add', { sheet: area.sheet, body: { address: addressOf(area), hasHeaders: true } })

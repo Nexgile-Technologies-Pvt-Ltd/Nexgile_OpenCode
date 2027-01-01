@@ -1,4 +1,5 @@
 /** A conversation of a simulated user as a test of the package (QUA-4): what went wrong once is tried again with every version. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { writeFile, type PackageModel } from '@nexgile/agent-spec/files'
@@ -27,7 +28,7 @@ interface KeepTestProps {
 export function KeepTest({ client, params, model, version, talk, onClose, onMade }: KeepTestProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [title, setTitle] = useState(() => t('studio.rounds.keep.first', { user: talk.user.title, wish: talk.wish.title }).slice(0, L.title))
+  const [title, setTitle] = useState(() => startOf(t('studio.rounds.keep.first', { user: talk.user.title, wish: talk.wish.title }), L.title))
   const isWithout = title.trim() === ''
   const made = useMemo(() => {
     const named = title.trim() || talk.wish.title

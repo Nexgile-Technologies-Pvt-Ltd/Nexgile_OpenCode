@@ -3,6 +3,7 @@
  * whose value it is, which one counts, and who can decide where nobody has. Pure.
  */
 import { type AskableTable, type CheckedQuestion, everyTableOf } from '@nexgile/agent-spec/asked'
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { Expr } from '@nexgile/agent-spec/expr'
 import { columnsIn, type FieldAt, partsOf } from '@nexgile/agent-spec/meanings'
 import { formulasOf, pathsOfKey } from '../plan/trees.ts'
@@ -16,7 +17,7 @@ export const MOST_TOLD = 10
 
 const count = (number: number): string => number.toLocaleString('en-US')
 const listed = (names: readonly string[]): string => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`)
-const quoted = (value: string): string => `"${value.length > 200 ? `${value.slice(0, 200)}…` : value}"`
+const quoted = (value: string): string => `"${value.length > 200 ? `${startOf(value, 200)}…` : value}"`
 
 export interface Telling {
   nameOf: NameOf

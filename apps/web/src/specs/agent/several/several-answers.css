@@ -58,7 +58,7 @@
 
 .several-judged table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .several-judged :is(th, td) { padding: .4375rem .375rem; border-block-end: 1px solid var(--border); text-align: start; vertical-align: middle; }
-.several-judged thead th { color: var(--text-secondary); font-weight: 500; white-space: nowrap; }
+.several-judged thead th { color: var(--text-secondary); font-weight: var(--font-weight-medium, 500); white-space: nowrap; }
 
 .several-details {
   font-size: var(--fs-label-sm);

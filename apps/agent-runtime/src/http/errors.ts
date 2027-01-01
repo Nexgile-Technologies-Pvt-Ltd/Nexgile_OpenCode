@@ -5,6 +5,7 @@ import { asStoreError } from '@nexgile/agent-runtime/engine'
 import { LinkedRefused, NotNow } from '@nexgile/agent-runtime/contracts'
 import { FileElsewhereOnly, FileLost, FileNotGiven } from '@nexgile/agent-runtime/files'
 import { keyNotHere } from '@nexgile/agent-runtime/keys'
+import { isLostValue } from '@nexgile/agent-runtime/record'
 import { StoreError } from '@nexgile/agent-runtime/store'
 
 /** The status of each code. A program reads the code; the message is for a person. */
@@ -68,6 +69,9 @@ export async function noteUse(write: () => Promise<unknown>): Promise<void> {
   }
 }
 
+/** The reason of an error: bytes of the object store are gone, or are other ones. */
+export const VALUE_LOST = 'value_lost'
+
 /** The answer to an error that a route threw. What is not ours is `internal`, without a word of its text. */
 export function httpError(thrown: unknown): HttpError {
   if (thrown instanceof HttpError) return thrown
@@ -79,6 +83,8 @@ export function httpError(thrown: unknown): HttpError {
     // more than one thing can be written for a request, so this does not say that nothing was
     if (err.code === 'full') return new HttpError('unavailable', `The disk of the ${err.objectStore === undefined ? 'database' : 'object store'} of the Runtime is full, so this was not done, or not to its end. An operator makes room there. Then look at what holds, and do it again.`, { reason: 'disk_full' })
   }
+  // only its digest is left, so no second try helps
+  if (isLostValue(err)) return new HttpError('internal', 'A part of what the Runtime has kept is not in its object store any more, or was changed there, so this cannot be shown or done. To try it again does not help: whoever runs the Runtime can bring it back from a copy of the object store.', { reason: VALUE_LOST })
   if (err instanceof FileElsewhereOnly) return new HttpError('conflict', `${err.message} Open it where it lies.`, { reason: 'file_elsewhere' })
   if (err instanceof FileNotGiven) return new HttpError('conflict', err.message, { reason: `file_${err.why}` })
   if (err instanceof LinkedRefused) return new HttpError('unavailable', err.message, { reason: 'link_away', headers: { 'retry-after': String(Math.max(1, Math.ceil((err.waitMs ?? 15_000) / 1000))) } })

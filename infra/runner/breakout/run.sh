@@ -195,7 +195,7 @@ EOF
     die "could not read the fake platform's runner credential"
   fi
   chmod 0644 "$work/tokens/runner/runner-credential"
-  if ! dc up -d --quiet-pull >> "$work/up.log" 2>&1; then
+  if ! dc up -d --no-recreate --quiet-pull >> "$work/up.log" 2>&1; then
     cat "$work/up.log" >&2
     die "the stack did not start"
   fi

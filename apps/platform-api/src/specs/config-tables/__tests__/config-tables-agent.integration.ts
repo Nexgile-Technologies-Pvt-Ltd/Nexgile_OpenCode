@@ -144,6 +144,19 @@ describe('a value as the source of a rule', () => {
     expect((await toCheck()).items.map((i) => i.source.configRow!.now!.value)).toEqual(['6000'])
   })
 
+  test('another export after it was rejected, and the rejection is undone: the value of now is noticed all the same', async () => {
+    const { table } = await create(LIMITS, { name: 'T_LIMITS' })
+    const doc = await newDoc()
+    const made = await suggest(await writer(P.editor), doc, [{ anchor: '1.1', cell: cell() }])
+    const { id } = made.structuredContent!.suggestion as { id: string }
+    good(await call(P.editor, 'POST', orgPath(`/suggestions/${id}/reject`)))
+    await imported(table.id, limitsWith({ 'NEW DE': '6000' }), 1)
+    expect(good(await call(P.editor, 'POST', orgPath(`/documents/${doc.id}/suggestions/undo`), { ids: [id] })).body.undone).toMatchObject([{ id }])
+    good(await accept(made))
+    expect(await states(doc)).toEqual({ '1.1': 'changed' })
+    expect((await toCheck()).items.map((i) => i.source.configRow!.now!.value)).toEqual(['6000'])
+  })
+
   test('accepting a change that names the value of now closes the entry of the old value, and of no other cell or place', async () => {
     const { table } = await create(LIMITS, { name: 'T_LIMITS' })
     const doc = await newDoc()

@@ -6,10 +6,11 @@
  * The task's statuses move the item: `in_progress` sets In progress, `done` sets In review; `queued` and
  * `not_started` change nothing.
  */
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, statSync } from '@nexgile/shared/utils/guarded-fs'
 import { join } from 'node:path'
 import { getProjectSpecsDir } from '@nexgile/shared/nexgile-project'
 import { parseTasksMd, type SpecTask, type SpecTaskStatus } from '@nexgile/shared/specs'
+import { readProjectText } from '@nexgile/shared/agent/project-files'
 
 /** `_Item: NEX-12_` (also without the underscores, or as a bullet). */
 const ITEM_LINE = /^\s*(?:[-*+]\s+)?_?\s*item\s*:\s*([A-Za-z][A-Za-z0-9]{1,5}-[1-9][0-9]{0,8})\s*_?\s*$/i
@@ -49,7 +50,7 @@ export function findSpecTaskForItem(projectFolder: string, key: string): SpecTas
     let markdown: string
     try {
       if (!statSync(join(specsDir, specName)).isDirectory() || !existsSync(tasksMdPath)) continue
-      markdown = readFileSync(tasksMdPath, 'utf-8')
+      markdown = readProjectText(tasksMdPath)
     } catch {
       continue
     }
@@ -62,7 +63,7 @@ export function findSpecTaskForItem(projectFolder: string, key: string): SpecTas
 /** A task's status now (null when the file or the task is gone). */
 export function specTaskStatus(tasksMdPath: string, taskId: string): SpecTaskStatus | null {
   try {
-    return parseTasksMd(readFileSync(tasksMdPath, 'utf-8')).byId.get(taskId)?.status ?? null
+    return parseTasksMd(readProjectText(tasksMdPath)).byId.get(taskId)?.status ?? null
   } catch {
     return null
   }

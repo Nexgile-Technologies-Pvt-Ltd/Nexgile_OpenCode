@@ -5,6 +5,7 @@
  */
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { accountIn, entryInEvent, eventsIn, isAboutTelling, isMeant, saidUnder, secretsIn, signedBytes, startIn, timeFrom, valueAt } from '@nexgile/agent-connectors/calls'
+import { parseJson } from '@nexgile/agent-spec/json-text'
 import type { AppEvent, AppSenderToken, AppSignature, Place, StartDescription } from '@nexgile/agent-connectors/schema'
 import { APPS } from '@nexgile/agent-connectors/all'
 import type { AppEntry, EventFound, Json, JsonObject, NotProvenEvent, SentEvent, WaitingStart } from '../../contracts/index.ts'
@@ -99,7 +100,7 @@ export class AppEvents {
     if (proof !== null) return { kind: 'not_proven', reason: proof }
     let body: Json
     try {
-      body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(sent.body)) as Json
+      body = parseJson(new TextDecoder('utf-8', { fatal: true }).decode(sent.body))
     } catch {
       return { kind: 'not_json' }
     }
@@ -236,7 +237,7 @@ async function isAbout({ app, way, acts_for }: OpenApp, { event: about }: StartD
 function isBroughtBy(body: Uint8Array, about: Pick<AppEvent, 'secret_in' | 'list' | 'inside'>, key: Uint8Array): boolean {
   let read: Json
   try {
-    read = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body)) as Json
+    read = parseJson(new TextDecoder('utf-8', { fatal: true }).decode(body))
   } catch {
     return false
   }
@@ -262,7 +263,7 @@ function held(signature: AppSignature, key: Uint8Array, { headerOf, body, addres
 /** What stands at a place of a body that is signed. */
 function inBody(body: Uint8Array, place: Place): string | null {
   try {
-    const value = valueAt(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body)) as Json, place)
+    const value = valueAt(parseJson(new TextDecoder('utf-8', { fatal: true }).decode(body)), place)
     return typeof value === 'string' || typeof value === 'number' ? String(value) : null
   } catch {
     return null

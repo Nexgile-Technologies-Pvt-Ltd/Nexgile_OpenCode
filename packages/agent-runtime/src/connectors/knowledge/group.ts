@@ -9,6 +9,7 @@ import { ageAsked, searchWords } from '@nexgile/agent-spec/documents'
 import type { BasesAsOne, SearchAge } from '@nexgile/agent-spec/schema'
 import type { ClassDesk } from '../../classes/index.ts'
 import type { Clock, DocumentPart, FoundDocument, ToolCall, ToolOutcome } from '../../contracts/index.ts'
+import type { RecordsInSearch } from '../../document-records/index.ts'
 import type { Drafts } from '../../knowledge-bases/drafts.ts'
 import { choose, documentsIn, idsIn } from '../../knowledge-bases/for-decision.ts'
 import { askGroup, type AskedBase, type GroupAnswer, type GroupParts } from '../../knowledge-bases/group/ask.ts'
@@ -23,6 +24,7 @@ import { fitted, outputSchemaOf } from '../output.ts'
 import { operationOf, questionOf } from '../search.ts'
 import { baseOfNumber } from './account.ts'
 import { aboutOf, type AddressOf, approvedOf, notAsked, type Open, openBases, type OpenParts, whyNotApproved } from './open.ts'
+import { ONLY_BEGINS, recordsBeside } from './records.ts'
 import { conditionsOf, newerFirst, whichDocuments } from './where.ts'
 
 export interface GroupReaderParts extends OpenParts {
@@ -31,6 +33,7 @@ export interface GroupReaderParts extends OpenParts {
   drafts?: Pick<Drafts, 'of'>
   group: Pick<GroupParts, 'chooser' | 'again' | 'slowerByMs'>
   addressOf: AddressOf
+  records?: RecordsInSearch
   classes?: Pick<ClassDesk, 'tookDocuments'>
 }
 
@@ -42,7 +45,7 @@ const rowIn = (base: string, row: FoundDocumentRow): FoundDocumentRow => ({ ...r
 const baseOfRow = ({ id }: FoundDocumentRow): string => id.slice(0, id.indexOf('/'))
 
 /** `ends`: by `performance.now`. */
-export function createGroupReader({ search, drafts, group: { chooser, again, slowerByMs }, addressOf, classes, ...parts }: GroupReaderParts): (call: ToolCall, group: BasesAsOne, ends: number, signal: AbortSignal) => Promise<ToolOutcome> {
+export function createGroupReader({ search, drafts, group: { chooser, again, slowerByMs }, addressOf, records, classes, ...parts }: GroupReaderParts): (call: ToolCall, group: BasesAsOne, ends: number, signal: AbortSignal) => Promise<ToolOutcome> {
   const asks: GroupParts = { search, clock: parts.clock, chooser, again, ...(drafts && { drafts }), ...(slowerByMs !== undefined && { slowerByMs }) }
   return async (call, group, ends, signal) => {
     const { search: searched, where = [], ...own } = operationOf(call.operation)
@@ -60,16 +63,21 @@ export function createGroupReader({ search, drafts, group: { chooser, again, slo
     // one without a document would only take the place of another one
     const open = new Map(all.flatMap((one) => (one.version || one.index ? [[one.base.id, one] as const] : [])))
     const { day, timeZone } = all[0]!
-    const only = conditionsOf(where, day)
     if (open.size === 0) return { kind: 'done', at, version: null, more: false, output: fitted(schema, [], SYSTEM), documents: [], notes: [`There is no document in ${SYSTEM} yet, so nothing was found. Say that you do not know.`] }
 
+    const beside = await recordsBeside({ records, call, bases: [...open.values()].map(({ base: { id }, version }) => ({ id, version: version?.number ?? null })), ends, signal })
+    const only = conditionsOf(where, day)
+    const among = beside.only === null ? [...open.values()] : [...open.values()].filter(({ base }) => beside.only!.bases.includes(base.id))
     const answer = await askGroup(asks, {
-      areaId: call.areaId, choosing, question, day, timeZone, ...own, where: only, isForDecision, withinMs: Math.max(1, ends - performance.now()), signal, ...(call.from?.release !== undefined && { forRelease: call.from.release }),
-      bases: [...open.values()].map(({ base: { id, title, about, examples }, version, settings, reader }) => ({ id, title, about, examples, version: version?.number ?? 0, settings, reader })),
+      areaId: call.areaId, choosing, question, day, timeZone, ...own, where: only, ...(beside.only && { marks: beside.only.marks }), isForDecision, withinMs: Math.max(1, ends - performance.now()), signal, ...(call.from?.release !== undefined && { forRelease: call.from.release }),
+      bases: among.map(({ base: { id, title, about, examples }, version, settings, reader }) => ({ id, title, about, examples, version: version?.number ?? 0, settings, reader })),
     })
     if (answer.asked.every(({ trouble }) => trouble !== null)) throw answer.asked.find(({ trouble }) => trouble?.error)?.trouble!.error ?? new CallFailure('not_known', 'timeout', `The search in ${SYSTEM} took too long.`)
 
-    const seen = answer.parts.map((part): FoundPart => ({ ...part, of: rowIn(part.base, part.of), alsoIn: [...part.alsoIn.map((row) => rowIn(part.base, row)), ...part.alsoInBases.map(({ base, of }) => rowIn(base, of))] }))
+    // nothing fits in any of them: of the documents about this record, the first parts of each
+    const begins = isForDecision || answer.parts.length > 0 || answer.asked.some(({ got }) => (got?.answer?.underCount ?? 0) > 0) ? []
+      : answer.asked.flatMap(({ base, got }) => (got?.answer?.begins ?? []).map((part) => ({ ...part, base, alsoInBases: [] }))).sort((a, b) => a.number - b.number)
+    const seen = [...answer.parts, ...begins].map((part): FoundPart => ({ ...part, of: rowIn(part.base, part.of), alsoIn: [...part.alsoIn.map((row) => rowIn(part.base, row)), ...part.alsoInBases.map(({ base, of }) => rowIn(base, of))] }))
     const isHeld = (row: FoundDocumentRow): boolean => isForDecision && !approvedOf(open.get(baseOfRow(row))!)
     // a text that stands in two bases, and that the owner of one of them has approved, is approved
     const usable = seen.flatMap((part): FoundPart[] => {
@@ -85,7 +93,8 @@ export function createGroupReader({ search, drafts, group: { chooser, again, slo
       const one = open.get(baseOfRow(row))!
       return { ...aboutOf(addressOf, call.areaId, one)(row), base: one.base.title }
     }
-    const found = fromIndex(chosen, usable.length > 0 && (answer.more || usable.length > chosen.length), schema, about)
+    const names = await beside.of(chosen.filter(({ of }) => open.get(baseOfRow(of))!.index === null).map((part) => ({ ...part, of: { ...part.of, id: part.of.id.slice(part.of.id.indexOf('/') + 1) } })))
+    const found = fromIndex(chosen, usable.length > 0 && (answer.more || usable.length > chosen.length), schema, about, names.of && (({ of, ...part }) => names.of!({ ...part, of: { ...of, id: of.id.slice(of.id.indexOf('/') + 1) } })))
     const partsOf = new Map(Map.groupBy(usable, ({ of }) => about(of).page).entries().map(([page, those]) => [page, those.map(({ place, text }): DocumentPart => ({ place, text }))]))
     const said = (one: ReadDocument, why: FoundDocument['why'], hasParts = isForDecision): FoundDocument => {
       const approved = approvedOf(open.get(baseOfNumber(one.page)!)!)
@@ -94,7 +103,7 @@ export function createGroupReader({ search, drafts, group: { chooser, again, slo
     const named = (row: FoundDocumentRow): ReadDocument => ({ ...about(row), title: row.title, parts: [] })
     return {
       kind: 'done', at, version: versionsSaid(answer, open), output: fitted(schema, found.output, SYSTEM), more: found.more,
-      notes: notesOn(answer, open, { found, isSilent: chosen.length === 0 && held.length + left.length > 0, conditions: where.map(({ field }) => field), age: own.age }),
+      notes: notesOn(answer, open, { found, isSilent: chosen.length === 0 && held.length + left.length > 0, conditions: where.map(({ field }) => field), age: own.age, records: [...names.notes, ...(begins.length > 0 ? [ONLY_BEGINS] : [])] }),
       documents: [...[...found.shown].map((one) => said(one as ReadDocument, null)), ...left.map((row) => said(named(row), 'no_room')), ...held.map((row) => said(named(row), whyNotApproved(open.get(baseOfRow(row))!), false))],
     }
   }
@@ -122,9 +131,11 @@ interface Told {
   conditions: readonly string[]
   /** What the read itself says of the age. */
   age: SearchAge | undefined
+  /** What there is to know about the records that the documents name. */
+  records: readonly string[]
 }
 /** What whoever reads the answer has to know: where it was looked, where not and why, and what did not work. */
-function notesOn({ chosen, asked, alike, notSorted }: GroupAnswer, open: ReadonlyMap<string, Open>, { found, isSilent, conditions, age }: Told): string[] {
+function notesOn({ chosen, asked, alike, notSorted }: GroupAnswer, open: ReadonlyMap<string, Open>, { found, isSilent, conditions, age, records }: Told): string[] {
   const [there, inTrouble] = [asked.filter(({ got }) => got !== null), asked.filter(({ trouble }) => trouble !== null)]
   const placeOf = ({ base }: AskedBase): string => {
     const { version, index } = open.get(base)!
@@ -141,6 +152,7 @@ function notesOn({ chosen, asked, alike, notSorted }: GroupAnswer, open: Readonl
     ...(chosen.left.length > 0 ? [`Not asked, because ${chosen.why === null ? 'they fit this question less' : 'so many are not asked at once'}: ${namesOf(chosen.left.map(({ base }) => base))}. When the answer is not here, ask once more and name what it is about.`] : []),
     ...(inTrouble.length > 0 ? [`${namesOf(inTrouble.map(({ base }) => base))} gave no answer${inTrouble.some(({ trouble }) => trouble!.why === 'late') ? ' in time' : ''}, so something can be missing. Say so.`] : []),
     ...there.flatMap(({ got }) => [...(got!.answer?.said ?? []), ...(got!.answer?.notAsked ?? []).map(notAsked)]),
+    ...records,
     ...(isSilent ? [] : isEmpty && under ? [nothingFits(SYSTEM, null)] : isEmpty ? notesOf(`Nothing was found in ${SYSTEM}.`, first?.by ?? 'words', first?.answer ?? null, { ...found, more: false, output: [], places: new Map() }) : [
       ...found.notes,
       ...(onlyWords.length > 0 ? [`In ${namesOf(onlyWords.map(({ base }) => base))} only words were compared this time, not meanings. What says the same in other words can be missing.`] : []),

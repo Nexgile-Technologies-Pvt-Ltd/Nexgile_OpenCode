@@ -1,8 +1,11 @@
 /** USE-6 (#2470): a watched number is asked by the clock with the rights of now, a fall is told once, and what is no fall is never told as one. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { SqlFailure } from '@nexgile/agent-runtime/connectors/sql/alone'
+import { plant, plantedIn, plantedInDatabase } from '../../../../test/helpers/planted.ts'
+import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
 import { addMember, type Person } from '../../../../test/helpers/two-orgs.ts'
-import { DUE_JOB, LATER_MS, LOOK_JOB, lookAtNumber, numbersDue } from '../clock.ts'
+import { JobRegistry } from '../../../jobs/registry.ts'
+import { DUE_JOB, LATER_MS, LOOK_JOB, lookAtNumber, numbersDue, registerWatchedNumberJobs } from '../clock.ts'
 import { DAY, dayOf, HOUR, plus, SEVEN, type WatchedWorld, watchedWorld } from './watched-world.ts'
 
 let m: WatchedWorld
@@ -29,6 +32,23 @@ const YESTERDAY = dayOf(SEVEN, -1)
 /** So much on time, out of 20 or more deliveries of each day. */
 const isFall = async (day: string) => m.day(day, 20, 10)
 const isWell = async (day: string) => m.day(day, 20, 19)
+
+/** The look of this watch that is in the queue, taken by a worker. */
+const theJob = async (watchId: string): Promise<string> => {
+  const [job] = (await m.sql`update jobs set status = 'done', finished_at = now() where kind = ${LOOK_JOB} and status = 'queued'
+    and payload ->> 'lookId' in (select id::text from company_map_number_looks where watch_id = ${watchId}) returning payload`) as unknown as Array<{ payload: { lookId: string } }>
+  return job!.payload.lookId
+}
+/** A copy of the service whose question comes to the source only when it may. */
+function copy(lookId: string) {
+  const asks = Promise.withResolvers<void>(), may = Promise.withResolvers<void>()
+  const env = { ...m.x.env, sessions: new Proxy(m.x.env.sessions, { get: (target, key) => (key !== 'read' ? Reflect.get(target, key) : async (...args: unknown[]) => {
+    asks.resolve()
+    await may.promise
+    return (Reflect.get(target, key) as (...all: unknown[]) => Promise<unknown>).apply(target, args)
+  }) }) }
+  return { asks: asks.promise, may: may.resolve, looks: () => lookAtNumber(env, m.x.A, lookId, new AbortController().signal) }
+}
 
 describe('a fall is told', () => {
   test('once, at its time, with the value, the one before, the days and the sources', async () => {
@@ -103,6 +123,24 @@ describe('a fall is told', () => {
     expect((await m.one(one.id)).watch).toMatchObject({ paused: null, toldAt: null })
   }, 60_000)
 
+  test('with the rows that have no partner in the other source beside its value, when they are many (#2461)', async () => {
+    await m.write('number/turnover-north', { title: 'Turnover in the North', thing: 'customer', formula: 'sum(invoice.amount)', where: 'customer.region == "North"', unit: 'EUR', day: 'invoice.sent_on' })
+    await m.approve('number/turnover-north')
+    const sends = (begin: number, count: number, customer: string) => m.erpShop.admin.query(`insert into sales.invoices select ${begin} + n, '${customer}', 10, '${YESTERDAY}' from generate_series(1, ${count}) n`)
+    try {
+      await sends(700_000, 95, '0000000002')
+      await sends(710_000, 5, '9999999999')
+      // the ERP knows this customer, and the CRM does not
+      await m.erpShop.admin.query(`insert into sales.debtors (customer_no) values ('9999999999')`)
+      const one = await m.watch({ numberId: 'turnover-north', rule: { is: 'under', limit: '5000' } })
+      await m.to(SEVEN)
+      expect(await m.work()).toEqual(['told'])
+      const [said] = await m.told()
+      expect(said!.payload).toMatchObject({ watchId: one.id, value: '950', missing: [{ of: 'Invoice', in: 'ERP', partner: 'Account', partnerIn: 'CRM', rows: 100, without: 5, level: 'beside' }] })
+    } finally {
+      await m.erpShop.admin.query(`delete from sales.invoices where no > 700000 and no < 720000; delete from sales.debtors where customer_no = '9999999999'`)
+    }
+  })
   test('is said again only after the days of silence, and then as one that is still there', async () => {
     const one = await m.watch({ quietDays: 3 })
     const states: string[] = []
@@ -143,6 +181,25 @@ describe('a fall is told', () => {
     expect(states).toEqual(['fine', 'fine', 'told', 'told', 'told', 'fine'])
     expect((await m.told()).map(({ payload }) => [payload.before, payload.value, payload.change, payload.limit])).toEqual([['110', '122', '10.9', '10'], ['122', '0', '-100', '10'], ['0', '122', null, '10']])
     expect((await m.one(one.id)).looks[0]).toMatchObject({ state: 'fine', value: '130', before: '122' })
+  })
+  test('what a look found by the limit of before says nothing about the limit of now, and a pause or another person to tell changes nothing of it', async () => {
+    const one = await m.watch()
+    await isFall(YESTERDAY)
+    await m.to(SEVEN)
+    expect(await m.work()).toEqual(['told'])
+    const isOld = async () => { const { watch, looks } = await m.one(one.id); return [watch.last!.isOld, looks.map((look) => look.isOld)] }
+    expect(await isOld()).toEqual([false, [false]])
+    for (const more of [{ people: [colleague.userId] }, { isPaused: true }, { isPaused: false }, { time: '08:00' }, { quietDays: 1 }, { time: '07:00' }]) await m.changeWatch(one.id, more)
+    expect(await isOld()).toEqual([false, [false]])
+    await m.to(SEVEN, HOUR)
+    for (const more of [{ rule: { is: 'under', limit: '40' } as const }, { days: 7 }]) {
+      await m.changeWatch(one.id, more)
+      expect(await isOld()).toEqual([true, [true]])
+    }
+    await isFall(dayOf(SEVEN))
+    await m.to(SEVEN, DAY)
+    expect(await m.work()).toEqual(['fine'])
+    expect(await isOld()).toEqual([false, [false, true]])
   })
   test('a day without a value is no change: the next one is held against the last value that there was', async () => {
     const one = await m.watch({ rule: { is: 'changes', percent: 10 }, quietDays: 1 })
@@ -249,6 +306,7 @@ describe('a source that does not answer is no fall', () => {
     const one = await m.watch()
     await isFall(YESTERDAY)
     await m.to(SEVEN)
+    await whileShut(m.x.w.t.admin, m.x.A, async () => expect(await numbersDue(m.x.env)).toMatchObject({ due: 0, again: 0 }))
     await numbersDue(m.x.env)
     const [job] = (await m.sql`update jobs set status = 'done', finished_at = now() where kind = ${LOOK_JOB} returning payload`) as unknown as Array<{ payload: { lookId: string } }>
     const stop = new AbortController()
@@ -263,15 +321,60 @@ describe('a source that does not answer is no fall', () => {
     expect(await m.told()).toHaveLength(1)
     expect(await m.states(one.id)).toEqual(['told'])
   })
+  test('two that have the same look: while one asks the other one does nothing, and whoever was too slow says nothing when it was taken over', async () => {
+    const one = await m.watch()
+    await isFall(YESTERDAY)
+    await m.to(SEVEN)
+    await numbersDue(m.x.env)
+    const lookId = await theJob(one.id)
+    const [slow, quick, third] = [copy(lookId), copy(lookId), copy(lookId)]
+    const first = slow.looks()
+    await slow.asks
+    expect(await third.looks()).toBe('nothing')
+    // it is held for some minutes only
+    await m.to(SEVEN, 6 * 60_000)
+    const second = quick.looks()
+    await quick.asks
+    slow.may()
+    expect(await first).toBe('nothing')
+    expect([await m.told(), await m.states(one.id)]).toEqual([[], ['waiting']])
+    quick.may()
+    expect(await second).toBe('told')
+    expect(await third.looks()).toBe('nothing')
+    expect([(await m.told()).length, await m.states(one.id)]).toEqual([1, ['told']])
+  })
+  test('somebody changes its limit, or whom it tells, while the source is asked: the value is held against what stands there now', async () => {
+    const one = await m.watch()
+    const other = await m.watch({ rule: { is: 'under', limit: '40' } })
+    await isFall(YESTERDAY)
+    await m.to(SEVEN)
+    await numbersDue(m.x.env)
+    const under = [copy(await theJob(one.id)), copy(await theJob(other.id))] as const
+    const looks = under.map((each) => each.looks())
+    await Promise.all(under.map((each) => each.asks))
+    await m.changeWatch(one.id, { rule: { is: 'under', limit: '40' } })
+    await m.changeWatch(other.id, { rule: { is: 'under', limit: '90' }, people: [m.admin.userId] })
+    for (const each of under) each.may()
+    expect(await Promise.all(looks)).toEqual(['waiting', 'waiting'])
+    expect(await m.told()).toEqual([])
+    await m.to(SEVEN, 2 * 60_000)
+    expect((await m.work()).filter((state) => state !== 'nothing').sort()).toEqual(['fine', 'told'])
+    expect((await m.told()).map(({ who, payload }) => [who, payload.watchId]).sort()).toEqual([[m.admin.userId, other.id], [m.editor.userId, other.id]].sort())
+    expect([await m.states(one.id), await m.states(other.id)]).toEqual([['fine'], ['told']])
+  })
 })
 
 describe('who hears what', () => {
   test('whoever may ask hears the value, whoever may not hears that it fell without its name, and whoever left hears nothing', async () => {
     const guest = await m.x.w.signIn('leaves@a.test')
     await addMember(m.x.w, m.x.A, guest, 'editor')
-    const one = await m.watch({ people: [colleague.userId, m.viewer.userId, guest.userId] })
-    expect(one.people.map(({ id, mayAsk }) => [id, mayAsk]).sort()).toEqual([[colleague.userId, true], [m.viewer.userId, false], [guest.userId, true]].sort())
+    const gone = await m.x.w.signIn('last-day@a.test')
+    await addMember(m.x.w, m.x.A, gone, 'editor')
+    const one = await m.watch({ people: [colleague.userId, m.viewer.userId, guest.userId, gone.userId] })
+    expect(one.people.map(({ id, mayAsk }) => [id, mayAsk]).sort()).toEqual([[colleague.userId, true], [m.viewer.userId, false], [guest.userId, true], [gone.userId, true]].sort())
     await m.sql`delete from memberships where org_id = ${m.x.A} and user_id = ${guest.userId}`
+    // and one whose last day is over
+    await m.sql`update memberships set ends_at = now() - interval '1 minute' where org_id = ${m.x.A} and user_id = ${gone.userId}`
     await isFall(YESTERDAY)
     await m.to(SEVEN)
     expect(await m.work()).toEqual(['told'])
@@ -284,6 +387,52 @@ describe('who hears what', () => {
     // and neither does the email
     const mails = (await m.sql`select to_address::text as "to", to_jsonb(o)::text as said from email_outbox o`) as unknown as Array<{ to: string; said: string }>
     expect(mails.find(({ to }) => to === m.viewer.email)!.said).not.toMatch(/Delivered on time|"50"|ERP/)
+  })
+  test('no row of the source stays here: not after a fall, and not after a question that the source refuses', async () => {
+    const planted = [plant('late because of Nordwerk'), '48151623.42']
+    const one = await m.watch({ people: [colleague.userId] })
+    await isFall(YESTERDAY)
+    await m.erpShop.admin.query('update sales.deliveries set state = $1, pieces = $2 where no = (select min(no) from sales.deliveries where state = $3)', [planted[0], planted[1], 'late'])
+    await m.to(SEVEN)
+    expect(await m.work()).toEqual(['told'])
+    expect((await m.told()).map(({ payload }) => payload.value)).toEqual(['50', '50'])
+    await m.erpShop.admin.query('alter table sales.deliveries rename column state to state_gone')
+    try {
+      await m.to(SEVEN, DAY)
+      await m.work()
+    } finally { await m.erpShop.admin.query('alter table sales.deliveries rename column state_gone to state') }
+    expect(await m.states(one.id)).toHaveLength(2)
+    expect(await plantedInDatabase(m.sql, planted)).toEqual([])
+    expect(plantedIn('logs', [...m.x.w.logs(), ...m.x.api.logs()].map((line) => JSON.stringify(line)).join('\n'), planted)).toEqual([])
+  }, 60_000)
+  test('a channel hears that it fell, without its value; not one that became private, and none when the chat programs are switched off', async () => {
+    const [program, open, hidden] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    for (const key of ['cloud.chat_programs', 'cloud.start_outside']) await m.flag(key, true)
+    // a program without a sign-in: what is to be said stands there and is not sent
+    await m.sql`insert into cowork_chat_programs (id, org_id, kind, outside_id, name, paused_at, created_at, updated_at) values (${program}, ${m.x.A}, 'slack', 'T1', 'Made-up chat', now(), now(), now())`
+    for (const [id, name] of [[open, 'numbers'], [hidden, 'board']]) await m.sql`insert into cowork_chat_rooms (id, org_id, program_id, outside_id, name, created_at, updated_at) values (${id!}, ${m.x.A}, ${program}, ${name!}, ${name!}, now(), now())`
+    const said = async () => (await m.sql`select place, content::text as content from cowork_chat_messages where slot like 'watched-number:%' order by created_at`) as unknown as Array<{ place: string; content: string }>
+    try {
+      await m.watch({ rooms: [open, hidden], quietDays: 1 })
+      await m.sql`update cowork_chat_rooms set is_private = true where id = ${hidden}`
+      await isFall(YESTERDAY)
+      await m.to(SEVEN)
+      expect(await m.work()).toEqual(['told'])
+      const first = await said()
+      expect(first.map(({ place }) => place)).toEqual(['numbers'])
+      expect(first[0]!.content).toContain('Delivered on time')
+      expect(first[0]!.content).not.toMatch(/\b50\b|\b95\b|ERP/)
+      expect((await m.audits()).at(-1)).toMatchObject({ action: 'company_map.watch_told', details: { people: 1, rooms: 1 } })
+      await m.flag('cloud.chat_programs', false)
+      await isFall(dayOf(SEVEN))
+      await m.to(SEVEN, DAY)
+      expect(await m.work()).toEqual(['told'])
+      expect(await said()).toHaveLength(1)
+      expect(await m.told()).toHaveLength(2)
+    } finally {
+      await m.sql`delete from cowork_chat_programs where id = ${program}`
+      for (const key of ['cloud.chat_programs', 'cloud.start_outside']) await m.flag(key, false)
+    }
   })
   test('somebody loses the right to the source: they hear no value from then on', async () => {
     await m.watch({ people: [colleague.userId] }, m.admin)
@@ -314,6 +463,19 @@ describe('who hears what', () => {
       await m.sql`update memberships set role = 'editor' where org_id = ${m.x.A} and user_id = ${colleague.userId}`
     }
     expect(await m.changeWatch(one.id, { isPaused: false }, colleague)).toMatchObject({ paused: null, nextAt: plus(SEVEN, 2 * DAY) })
+  })
+  test('the last day of whoever made it is over: nothing is asked in their name', async () => {
+    await m.watch({ people: [m.admin.userId] }, colleague)
+    await isFall(YESTERDAY)
+    await m.sql`update memberships set ends_at = now() - interval '1 minute' where org_id = ${m.x.A} and user_id = ${colleague.userId}`
+    try {
+      await m.to(SEVEN)
+      expect(await m.work()).toEqual(['failed'])
+      expect((await m.sql`select count(*)::int as n from data_questions`)[0]!.n).toBe(0)
+      expect(await m.told()).toEqual([])
+    } finally {
+      await m.sql`update memberships set ends_at = null where org_id = ${m.x.A} and user_id = ${colleague.userId}`
+    }
   })
   test('the right goes while the source is asked: nobody hears the value that comes back', async () => {
     const one = await m.watch({ people: [m.admin.userId] }, colleague)
@@ -433,5 +595,23 @@ describe('the clock', () => {
     await m.to(SEVEN, HOUR)
     expect(await m.work()).toEqual(['told'])
     expect(await m.states(one.id)).toEqual(['told'])
+  })
+  test('a look that is in the queue when the switch goes off asks nothing, and is made when it comes back', async () => {
+    const one = await m.watch()
+    await isFall(YESTERDAY)
+    await m.to(SEVEN)
+    await numbersDue(m.x.env)
+    const lookId = await theJob(one.id)
+    const registry = new JobRegistry()
+    registerWatchedNumberJobs(registry, () => m.x.env)
+    const runs = () => registry.get(LOOK_JOB)!.handler({ lookId }, { orgId: m.x.A, db: m.x.w.t.db, signal: new AbortController().signal, log: m.x.env.log } as never)
+    await m.flag('cloud.company_map', false)
+    try {
+      await runs()
+      expect((await m.sql`select count(*)::int as n from data_questions`)[0]!.n).toBe(0)
+    } finally { await m.flag('cloud.company_map', true) }
+    expect(await m.states(one.id)).toEqual(['waiting'])
+    await runs()
+    expect([await m.states(one.id), (await m.told()).length]).toEqual([['told'], 1])
   })
 })

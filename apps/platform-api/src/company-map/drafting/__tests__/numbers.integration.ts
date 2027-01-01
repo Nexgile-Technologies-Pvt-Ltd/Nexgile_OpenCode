@@ -4,6 +4,8 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { CompanyMapDraftNumber, CompanyMapDraftRun } from '@nexgile/platform-client'
+import { viewerNow } from '../../across/propose.ts'
+import { draftedMap } from '../numbers/map.ts'
 import { type DraftWorld, draftWorld } from './draft-world.ts'
 import { CRM, ERP, KNOWN, LAST, OF_A_ROW } from './numbers-world.ts'
 
@@ -50,6 +52,20 @@ describe('numbers out of 14 views of two systems', () => {
     for (const name of ['v_open_deals', 'v_sellers', 'v_margin', 'v_revenue']) expect(places).not.toContain(`sales.${name}`)
   }, 60_000)
 
+  test('where the limits of a source do not allow the question over a view, the page says that, and not that the source is at fault', async () => {
+    const { admin } = w.w.t
+    const before = await admin`select id, max_rows from data_connections where name = 'ERP'`
+    // the view has one line for each month, and the number itself is one line
+    await admin`update data_connections set max_rows = 1 where name = 'ERP'`
+    try {
+      const all = byPlace(await drafted())
+      expect(all.get('v_sales_month.UMSATZ_EUR')).toMatchObject({ state: 'proposed', notTried: 'limit', tried: { value: expect.any(String), there: null, isSame: null } })
+      expect(all.get('v_open_deals.OFFEN_EUR')).toMatchObject({ state: 'proposed', notTried: null, tried: { value: KNOWN.OFFEN_EUR, there: KNOWN.OFFEN_EUR } })
+    } finally {
+      for (const { id, max_rows: rows } of before) await admin`update data_connections set max_rows = ${rows} where id = ${id}`
+    }
+  }, 60_000)
+
   test('a number of the map is a draft with its places, its words, and what a person has to look at, and no value of it stands there', async () => {
     const run = await drafted()
     const entries = await numbersOfMap()
@@ -64,6 +80,18 @@ describe('numbers out of 14 views of two systems', () => {
     // they are decided together, after the tables on which they rest
     expect(run.groups.at(-1)).toMatchObject({ kind: 'numbers', title: '', entries: { length: 7 } })
     expect(JSON.stringify(run)).not.toMatch(OF_A_ROW)
+  }, 60_000)
+
+  test('a table is read as it stands in the map now, also where a map that was made anew has another text under the same revision', async () => {
+    await drafted()
+    const titles = () => w.env.db.withOrg(w.A, async (tx) => {
+      const change = { objects: new Map(), numbers: [], standing: { owner: `person:${w.P.editor.userId}`, valid: { from: '2027-01-01', until: null } } }
+      const { askable } = await draftedMap(tx, await viewerNow(w.env, tx, { orgId: w.A, userId: w.P.editor.userId }), change)
+      return new Set(Object.values(askable.overThings!.map.objects).map(({ title }) => title))
+    }, { name: 'test.titles' })
+    expect((await titles()).size).toBeGreaterThan(2)
+    await w.w.t.admin`update company_map_entries set content = jsonb_set(content::jsonb, '{title}', '"Made anew"')::json where org_id = ${w.A} and kind = 'object'`
+    expect(await titles()).toEqual(new Set(['Made anew']))
   }, 60_000)
 
   test('of two views that say different things both are shown, a person says which one counts, and no second draft is made for what they did not choose', async () => {
@@ -111,13 +139,17 @@ describe('nothing is proposed twice', () => {
     await w.answer(first.id, first.questions[0]!.id, '1')
     await w.work(first.id)
     const before = await numbersOfMap()
-    await w.w.t.admin`update company_map_entries set state = 'removed' where entry_id = 'lieferungen'`
+    const at = `/api/v1/orgs/${w.A}/company-map/entries/number/lieferungen`
+    const { revision } = (await w.app.call(w.P.owner, 'GET', at)).body as { revision: number }
+    expect((await w.app.call(w.P.owner, 'POST', at, { decision: 'take_out', revision, note: 'Nobody needs it' })).status).toBe(200)
     const second = await drafted({ sources: ['erp'] })
     expect([second.state, second.questions]).toEqual(['done', []])
     const all = byPlace(second)
     expect(all.get('v_sales_month.UMSATZ_EUR')).toMatchObject({ state: 'there', entry: { id: 'umsatz', title: 'Umsatz' }, tried: same(KNOWN.UMSATZ_EUR) })
     expect(all.get('v_margin_alt.MARGE_EUR')).toMatchObject({ state: 'left', why: { code: 'other_there', name: 'Marge' }, entry: { id: 'marge' }, differs: expect.any(Number) })
+    expect(all.get('v_delivery_month.LIEFERUNGEN')).toMatchObject({ state: 'left', why: { code: 'removed' }, entry: null })
     expect(second.numbers.filter(({ state }) => state === 'proposed')).toEqual([])
+    expect((await w.app.call(w.P.owner, 'GET', at)).body).toMatchObject({ state: 'removed' })
     expect((await numbersOfMap()).map(({ key, content }) => [key, content])).toEqual(before.map(({ key, content }) => [key, content]))
   }, 90_000)
 

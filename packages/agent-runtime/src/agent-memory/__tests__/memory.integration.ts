@@ -65,7 +65,8 @@ describe('whose memory it is', () => {
     expect(await textsOf(memoryWith(), place(second, there))).toEqual(['Pays late.'])
     const [{ all }] = await w.sql`select string_agg(m::text, '') as all from agent_memories m`
     expect(all).toContain('hidden:')
-    expect(all).not.toContain('3704')
+    // four digits alone stand in an id by chance
+    expect(all.replaceAll(' ', '')).not.toContain('37040044')
     // the same number in another spelling
     const third = await w.newRun()
     const spelledSo = (await checksWith(w.keys).check({ areaId: 'finance', caseId: third.caseId, place: 'input', value: IBAN.replaceAll(' ', '').toLowerCase() })).value as string
@@ -217,6 +218,58 @@ describe('what is never kept', () => {
     const again = await addTestRun(w.t.store, 'finance')
     await w.sql`update runs set case_id = ${scope.caseId} where id = ${again}`
     expect(await memory.remember(place({ ...scope, runId: again }, who), keep('Three.', reads))).toEqual({ kind: 'refused', why: 'of_a_person' })
+  })
+  test('what a system said when it refused such a read or broke, which the agent has heard and which has no observation', async () => {
+    const [memory, who] = [memoryWith(), subject()]
+    const reads = { personalReads: ['my-mail'] }
+    const problem = (code: string) => ({ by: null, code, message: 'There is no letter of Mia Berg.' })
+    let calls = 0
+    const begin = async () => {
+      const scope = await w.newRun()
+      const write = (eventKey: string, event: RunEvent) => w.record.append({ scope, eventKey, actor: { kind: 'system' }, event })
+      const hears = async (step: string, { tool = 'my-mail', by = 'reader' as string | null, person = 'ada' as string | null, type = 'action.refused' as 'action.refused' | 'action.failed', code = 'server_refused' } = {}) => {
+        const requestKey = `${step}/tool-${++calls}`
+        await write(requestKey, { type: 'action.asked', v: 1, step, tool: { id: tool, kind: 'read' }, undoes: null, agentId: by, forPerson: person, requestKey, input: {} })
+        await write(`${requestKey}/end`, type === 'action.refused' ? { type, v: 2, requestKey, problem: problem(code), allowedBy: [] } : { type, v: 2, requestKey, attemptId: null, problem: problem(code), saw: null, allowedBy: [] })
+      }
+      const ends = (step: string, observationIds: string[], result: 'done' | 'failed' = 'done') => write(`${step}/over-${++calls}`, { type: 'step.finished', v: 2, step, result, output: null, problem: result === 'done' ? null : problem('x'), observationIds })
+      const keeps = async (text: string, requestKey: string, observationIds: string[] = []) => {
+        const done = await memory.remember(place(scope, who), keep(text, { ...reads, requestKey, observationIds }))
+        return done.kind === 'refused' ? done.why : done.kind
+      }
+      return { scope, hears, ends, keeps }
+    }
+
+    // while the step is at work, and after it for whoever has used what came of it
+    const one = await begin()
+    expect(await one.keeps('Nobody has asked yet.', 'a/tool-0')).toBe('kept')
+    await one.hears('a')
+    expect([await one.keeps('There is no letter.', 'a/tool-90'), await one.keeps('Of the step beside it.', 'b/tool-90')]).toEqual(['of_a_person', 'kept'])
+    await one.ends('a', ['seen-1', 'seen-2'])
+    expect([await one.keeps('It uses it.', 'c/tool-91', ['seen-2', 'seen-3', 'seen-1']), await one.keeps('It does not.', 'c/tool-92', ['seen-2'])]).toEqual(['of_a_person', 'kept'])
+
+    // a helper of the agent, a system that broke, and the other attempts of a step that compares them
+    const two = await begin()
+    await two.hears('a/looker/1', { type: 'action.failed', code: 'server_error' })
+    expect(await two.keeps('Said the helper.', 'a/tool-93')).toBe('of_a_person')
+    await two.ends('a', [])
+    expect(await two.keeps('Nobody can say on what this rests.', 'b/tool-94')).toBe('of_a_person')
+
+    // what nobody has heard of it: a step of the workflow, the access of the area, a step that came to nothing, and a read that the Runtime ended itself
+    const three = await begin()
+    await three.hears('a', { by: null })
+    await three.hears('b', { person: null })
+    await three.hears('c', { tool: 'get-invoice' })
+    await three.hears('d', { code: 'no_person_access' })
+    for (const step of ['a', 'b', 'c', 'd']) await three.ends(step, [])
+    await three.hears('e')
+    await three.ends('e', [], 'failed')
+    expect(await three.keeps('Comes from elsewhere.', 'f/tool-95')).toBe('kept')
+
+    // another run of the case, of which no run says what it rests on
+    const again = await addTestRun(w.t.store, 'finance')
+    await w.sql`update runs set case_id = ${two.scope.caseId} where id = ${again}`
+    expect(await memory.remember(place({ ...two.scope, runId: again }, who), keep('Of the case.', reads))).toEqual({ kind: 'refused', why: 'of_a_person' })
   })
 })
 

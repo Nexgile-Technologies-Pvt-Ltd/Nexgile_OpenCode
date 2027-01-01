@@ -413,6 +413,21 @@ describe('several documents', () => {
     expect((await w.t.admin`select count(*)::int as n from notifications where user_id = ${P.viewer.userId} and type like 'specs.document_file%'`)[0]).toEqual({ n: 0 })
   })
 
+  test('names in Arabic keep their place in the titles of a file, and the Markdown has nothing that holds them (#2509)', async () => {
+    const [name, sign] = ['السلة', '\u200e']
+    const project = await newProject()
+    await w.t.admin`update spec_projects set name = ${name} where id = ${project.id}`
+    const spec = await newSpec(project.id, name, { requirements: '# Requirements\n\nOne.\n', design: '# Design\n\nTwo.\n' })
+    const one = await made(P.viewer, await ofDocument(P.viewer, spec.docs.requirements!))
+    const all = await made(P.viewer, await ofSet(P.viewer, project.id, { module: 'requirements' }))
+    // the title begins with the name, and runs from the left; the project below it is the name alone, as somebody typed it
+    expect(one.word.paragraphs.slice(0, 2)).toEqual([`${sign}${name}: Requirements`, name])
+    expect(all.word.paragraphs.slice(0, 2)).toEqual([`${sign}${name}: Requirements`, name])
+    expect([one.file.fileName, all.word.paragraphs.filter((p) => p === name).length]).toEqual([`${name}-requirements.docx`, 2])
+    const markdown = await w.call(P.viewer, 'GET', `${org()}/documents/${spec.docs.requirements!}`)
+    expect([markdown.status, markdown.text.includes(sign)]).toEqual([200, false])
+  })
+
   test("a page's file: the specs the filter shows, or every design document; its person is told when it is ready", async () => {
     const project = await newProject()
     const one = await newSpec(project.id, 'Spec one', { requirements: '# Requirements\n\nOne.\n' })

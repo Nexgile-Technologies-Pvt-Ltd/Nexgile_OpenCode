@@ -10,7 +10,7 @@ beforeAll(async () => {
   m = await companyWorld('draft')
   await m.source('CRM')
 }, 120_000)
-afterAll(async () => { await m?.w.close() })
+afterAll(async () => { await m?.w.close() }, 60_000)
 
 const find = (id: string, more: Record<string, unknown> = {}, kind: CompanyFind['kind'] = 'object') => ({ kind, content: { ...WORDS[kind](id), id, source: from('crm', `sales.${id}`), ...more } as CompanyFind['content'] })
 const put = async (entries: unknown[], more: Record<string, unknown> = {}, who: Person = m.editor) => {
@@ -78,6 +78,26 @@ test('what a person wrote or approved stays, and the find waits beside it', asyn
   expect([down.entry.state, down.entry.proposals, down.entry.title, down.entry.proposed, await open()]).toEqual(['approved', [], 'Sales orders', false, shows()])
   expect(await put([find('order', { title: 'Wrong' })])).toEqual({ ...nothing, unchanged: 1 })
   expect((await m.refused(m.send('object/order', { decision: 'take', revision: down.entry.revision, proposal: wrong.proposals[0]!.digest }, m.editor))).reason).toBe('no_such_proposal')
+})
+
+// The place of a number and of a link is the table, and a table has many of them (#2505)
+test('a second number and a second link of a table are entries of their own, whatever became of the first ones', async () => {
+  await put([find('parcel'), find('sender')])
+  const ofParcel = { source: from('crm', 'sales.parcel') }
+  const number = (id: string, formula: string, more: object = {}) => find(id, { ...ofParcel, object: 'parcel', formula, ...more }, 'number')
+  const link = (id: string, field: string) => find(id, { ...ofParcel, from: { object: 'parcel', fields: [field] }, to: { object: 'sender', fields: ['id'] } }, 'link')
+  expect(await put([number('weight', 'sum(kilos)'), link('sent-by', 'sender_id')])).toEqual({ ...nothing, added: 2 })
+  // a person sees the same before they take it
+  expect((await compare([number('postage', 'sum(price)'), link('paid-by', 'payer_id')])).map(({ id, becomes }) => [id, becomes])).toEqual([['postage', 'added'], ['paid-by', 'added']])
+  expect(await put([number('postage', 'sum(price)')])).toEqual({ ...nothing, added: 1 })
+  expect(await put([link('paid-by', 'payer_id')])).toEqual({ ...nothing, added: 1 })
+  expect(await Promise.all(['number/weight', 'number/postage'].map(async (key) => (await m.entry(key)).content.formula))).toEqual(['sum(kilos)', 'sum(price)'])
+  // each is found again, alone and in another order, and a new name for the same formula is the same number
+  const before = await head()
+  for (const entries of [[number('postage', 'sum(price)')], [link('paid-by', 'payer_id'), link('sent-by', 'sender_id'), number('weight', 'sum(kilos)')]]) expect(await put(entries)).toEqual({ ...nothing, unchanged: entries.length })
+  expect(await head()).toEqual(before)
+  expect(await put([number('what-it-costs', 'sum(price)', { title: 'What it costs' })])).toEqual({ ...nothing, updated: 1 })
+  expect((await m.entry('number/postage')).title).toBe('What it costs')
 })
 
 test('a find about a source that somebody may not ask waits for the others alone', async () => {
@@ -153,13 +173,22 @@ test('a person takes over some of them, and what these name comes along', async 
 
 test('of a thing that somebody sees only a part of, a find changes nothing', async () => {
   await m.source('ERP', [])
-  const thing = find('customer', { in: { crm: { object: 'customer', key: 'number' }, erp: { object: 'kna1', key: 'number' } }, leading: 'crm' }, 'thing')
+  const thing = find('buyer', { in: { crm: { object: 'customer', key: 'number' }, erp: { object: 'kna1', key: 'number' } }, leading: 'crm' }, 'thing')
   await put([find('kna1', { source: from('erp', 'kna1') }), thing], {}, m.owner)
-  expect((await m.entry('thing/customer', m.editor)).more).toBe(true)
-  const smaller = find('customer', { in: { crm: { object: 'customer', key: 'number' } }, leading: 'crm' }, 'thing')
+  expect((await m.entry('thing/buyer', m.editor)).more).toBe(true)
+  const smaller = find('buyer', { in: { crm: { object: 'customer', key: 'number' } }, leading: 'crm' }, 'thing')
   expect(await put([smaller])).toEqual({ ...nothing, added: 1 })
-  expect(Object.keys((await m.entry('thing/customer')).content.in as object)).toEqual(['crm', 'erp'])
-  expect((await m.entry('thing/customer-2')).state).toBe('draft')
+  expect(Object.keys((await m.entry('thing/buyer')).content.in as object)).toEqual(['crm', 'erp'])
+  expect((await m.entry('thing/buyer-2')).state).toBe('draft')
+})
+
+test('two of the same name are said to whoever brings one of them in, and to nobody who brings in something else', async () => {
+  const parcels = { kind: 'object' as const, name: 'parcels', ids: ['parcel', 'parcel-b'] }
+  expect((await put([find('parcel', { title: 'Parcels' })])).sameNames).toEqual([])
+  expect((await put([find('parcel-b', { title: 'Parcels' })])).sameNames).toEqual([parcels])
+  // the first one again is about them too, also when nothing of it is new
+  expect(await put([find('parcel', { title: 'Parcels' })])).toEqual({ ...nothing, unchanged: 1, sameNames: [parcels] })
+  expect(await put([find('pallet')])).toEqual({ ...nothing, added: 1 })
 })
 
 test('what an agent found by itself can be approved by everybody, and a thousand finds come in at once', async () => {

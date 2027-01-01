@@ -3,6 +3,7 @@
  * the day of the last order. So the numbers are read once more, each by what its formula does and not by what its title promises. One that is not what its sentences say goes back with the reason, and
  * is left out when it stays so.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { idOfName, nameOfId } from '@nexgile/agent-spec/meanings'
 import { listOf, type DraftModelRequest } from '../../from-sql/model.ts'
 import type { ModelNumber, NumberProblem } from './said.ts'
@@ -12,6 +13,7 @@ const CHECK = `Somebody wrote down how the numbers of a company are counted. You
 For each number, in the order in which they stand:
 - "name": its name.
 - "counts": one sentence that says what the formula and its "where" really count, column by column, as somebody would read it who does not know the title.
+- "conditions": go through the sentences whose ids stand in brackets behind it. Each condition of them, and the part of the formula or of its "where" that says it, or "missing". "has not left us: is_missing(left_on)" is one that is there. "" when no sentence stands there.
 - "is_right": true when this is what the title and its sentences say, and false when it is something else.
 - "mistake": when it is false, what has to change, in one sentence. Otherwise "".
 
@@ -43,7 +45,7 @@ const ANSWER = {
   properties: {
     numbers: {
       type: 'array',
-      items: { type: 'object', additionalProperties: false, required: ['name', 'counts', 'is_right', 'mistake'], properties: { name: text(60), counts: text(400), is_right: { type: 'boolean' }, mistake: text(300) } },
+      items: { type: 'object', additionalProperties: false, required: ['name', 'counts', 'conditions', 'is_right', 'mistake'], properties: { name: text(60), counts: text(400), conditions: text(600), is_right: { type: 'boolean' }, mistake: text(300) } },
     },
   },
 }
@@ -61,7 +63,7 @@ export function readCheck(json: Record<string, unknown>, numbers: readonly Model
   return new Map(listOf(json.numbers).flatMap((said) => {
     const id = typeof said.name === 'string' ? idOfName(said.name.trim()) : ''
     if (!ids.has(id) || said.is_right !== false) return []
-    const mistake = typeof said.mistake === 'string' ? said.mistake.trim().slice(0, 300) : ''
+    const mistake = typeof said.mistake === 'string' ? startOf(said.mistake.trim(), 300) : ''
     return [[id, { name: nameOfId(id), problem: mistake === '' ? 'It does not count what its title and its sentences say.' : `It does not count what its title and its sentences say. ${mistake}` }] as const]
   }))
 }

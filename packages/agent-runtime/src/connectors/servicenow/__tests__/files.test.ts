@@ -142,7 +142,7 @@ describe('when it goes wrong', () => {
     expect(await desk.write(put())).toMatchObject({ kind: 'refused', code: 'server_refused', message: expect.stringContaining('(HTTP 413)') })
     expect(await desk.write(put({}, {}, { ticket: 'INC0010001' }))).toMatchObject({ kind: 'refused', code: 'bad_input' })
     expect(await desk.write(put({}, { files: new Map() }))).toMatchObject({ kind: 'refused', code: 'no_file' })
-    expect(desk.write(put({ key_sent_as: { header: 'x' } }))).rejects.toThrow('No system takes a key with a file.')
+    await expect(desk.write(put({ key_sent_as: { header: 'x' } }))).rejects.toThrow('No system takes a key with a file.')
     expect(there(RECORD, own)).toEqual([])
   })
   test('a file that is cut on its way is none, and one that is larger than the package takes is refused', async () => {

@@ -11,6 +11,7 @@
  * - **The person's rights and no more**: the server decides what they may push to. A person can often pass by the rules of a branch
  *   where our bot cannot, so nothing is pushed to a branch whose rules could not stop them (`guardOf`).
  * - **Nobody without the right "Merge"** pushes to the main branch, from the terminal either (docs/cloud/roles.md).
+ * - **A push and nothing else**: an option that has the server do more than that, such as GitLab's for merging by itself, is not passed on.
  * - **Never in another name**: a no is a no, with words that say what to do. Nothing here falls back to the bot. Only the files of
  *   Git LFS go up with the organisation's own access (large-files.ts); whoever may not push there is refused before.
  * - **Fetches** have the organisation's own access, as the runner's had: the workspace reads its repositories, whoever works there.
@@ -27,10 +28,10 @@ import type { AppDeps } from '../../../http/deps.ts'
 import { gitRefusal, withLastWord } from '../../../relay/git-wire.ts'
 import { rulesOf } from '../connections.ts'
 import { readAccess } from './access.ts'
-import { askServer, ownAccess, type Asking, type Job } from './at-server.ts'
+import { askServer, ownAccess, REFS_MAX_BYTES, wholeAnswer, wordsOfNo, type Asking, type Job } from './at-server.ts'
 import { mayAllMerge, mustMayWrite, repositoryOfBot, writersOf } from './bot-writes.ts'
 import { branchesOf, guardOf, workAt } from './guard.ts'
-import { gitUrlOf, MAX_COMMAND_BYTES, personAuthorization, readCommands, refusalOf, type PushCommand } from './host-git.ts'
+import { gitUrlOf, MAX_COMMAND_BYTES, optionNotPassedOn, personAuthorization, readCommands, refusalOf, type PushCommand } from './host-git.ts'
 import { HostAway } from './hosts.ts'
 import { askAboutFiles, LFS_BODY_BYTES, LFS_TYPE, operationOf, passFile } from './large-files.ts'
 import { accountNeeded, hostName, PersonRefusal } from './words.ts'
@@ -122,9 +123,9 @@ async function lookAsBot(job: BotJob): Promise<Looked> {
   const { deps, who, repository } = job
   await mustMayWrite(deps, who.orgId, job.writers, repository, job.asked)
   const { authorization } = await ownAccess(job)
-  const { res, at } = await refsOf(job, RECEIVE, authorization)
-  if (res.status === 200 && res.headers.get('content-type')?.startsWith(`application/x-${RECEIVE}-advertisement`)) return { answer: new Uint8Array(await res.arrayBuffer()), at, authorization, account: null }
-  if (refusalOf(res.status, res.headers, await res.text().catch(() => ''))) throw new PersonRefusal(403, `${hostName(repository)} does not let the organisation's connection push to ${repository.fullName}. Nothing was pushed. An Owner or Admin can change that (Settings, Git).`)
+  const { res, at } = await refsOf({ ...job, signal: AbortSignal.any([job.signal, AbortSignal.timeout(FIRST_ANSWER_MS)]) }, RECEIVE, authorization)
+  if (res.status === 200 && res.headers.get('content-type')?.startsWith(`application/x-${RECEIVE}-advertisement`)) return { answer: await wholeAnswer(res, REFS_MAX_BYTES), at, authorization, account: null }
+  if (refusalOf(res.status, res.headers, await wordsOfNo(res))) throw new PersonRefusal(403, `${hostName(repository)} does not let the organisation's connection push to ${repository.fullName}. Nothing was pushed. An Owner or Admin can change that (Settings, Git).`)
   throw new HostAway('The Git server did not answer usefully.')
 }
 
@@ -137,14 +138,11 @@ async function look(job: AnyPush): Promise<Looked> {
   for (;;) {
     const access = await deps.personGit.accessOf(who, repository.baseUrl, signal, refused)
     if ('needs' in access) throw accountNeeded(access.needs, repository)
-    const { res, at } = await refsOf({ ...job, signal }, RECEIVE, personAuthorization(repository, access.token)).catch((err: unknown) => {
-      if (job.signal.aborted || !signal.aborted) throw err
-      throw new HostAway('The Git server did not answer in time.')
-    })
+    const { res, at } = await refsOf({ ...job, signal }, RECEIVE, personAuthorization(repository, access.token))
     if (res.status === 200 && res.headers.get('content-type')?.startsWith(`application/x-${RECEIVE}-advertisement`)) {
-      return { answer: new Uint8Array(await res.arrayBuffer()), at, authorization: personAuthorization(repository, access.token), account: { id: access.account.rowId, token: access.token, login: access.account.login } }
+      return { answer: await wholeAnswer(res, REFS_MAX_BYTES), at, authorization: personAuthorization(repository, access.token), account: { id: access.account.rowId, token: access.token, login: access.account.login } }
     }
-    const no = refusalOf(res.status, res.headers, await res.text().catch(() => ''))
+    const no = refusalOf(res.status, res.headers, await wordsOfNo(res))
     if (no === 'ended') {
       if (refused === null) {
         refused = access.token
@@ -163,12 +161,12 @@ async function look(job: AnyPush): Promise<Looked> {
 }
 
 /** The commands of a push, with everything that was read to find them; null: this is no push that is passed on. */
-async function commandsOf(reader: Pick<ReadableStreamDefaultReader<Uint8Array>, 'read'>): Promise<{ commands: PushCommand[]; read: Uint8Array } | null> {
+async function commandsOf(reader: Pick<ReadableStreamDefaultReader<Uint8Array>, 'read'>): Promise<{ commands: PushCommand[]; options: string[]; read: Uint8Array } | null> {
   let read: Uint8Array = new Uint8Array()
   for (;;) {
     const found = readCommands(read)
     if (found === null) return null
-    if (found !== 'more') return { commands: found.commands, read }
+    if (found !== 'more') return { ...found, read }
     if (read.byteLength > MAX_COMMAND_BYTES) return null
     const { done, value } = await reader.read()
     if (done) return null
@@ -204,7 +202,7 @@ function watch(job: AnyPush, accountId: string | null, controller: AbortControll
 const userOf = (job: AnyPush): { userId?: string } => (isBots(job) ? {} : { userId: job.who.userId })
 
 /** The line in the log of the organisation: in whose name, or for whom, and why it was refused. */
-async function audited(job: AnyPush, refs: number, refused: 'right_missing' | 'no_write' | null = null): Promise<void> {
+async function audited(job: AnyPush, refs: number, refused: 'right_missing' | 'no_write' | 'push_option' | null = null): Promise<void> {
   const { deps, who, repository } = job
   const details = { provider: repository.provider, workspace_id: who.workspaceId, refs }
   const people = peopleOf(job)
@@ -213,7 +211,7 @@ async function audited(job: AnyPush, refs: number, refused: 'right_missing' | 'n
     async (tx) => {
       const event = { orgId: tx.orgId, target: { type: 'repository', id: repository.id }, outcome: refused ? 'denied' : 'success' } as const
       if (isBots(job)) await deps.auditSink.record({ ...event, action: 'git.bot_push', actor: people.length === 1 ? { type: 'user', id: people[0]! } : { type: 'system', id: 'git' }, details: { ...details, people: people.length, ...(refused ? { reason: refused } : {}) } }, tx)
-      else await deps.auditSink.record({ ...event, action: 'git.person_push', actor: { type: 'user', id: job.who.userId }, details: { ...details, ...(refused ? { reason: 'right_missing' } : {}) } }, tx)
+      else await deps.auditSink.record({ ...event, action: 'git.person_push', actor: { type: 'user', id: job.who.userId }, details: { ...details, ...(refused && refused !== 'no_write' ? { reason: refused } : {}) } }, tx)
     },
     { ...userOf(job), name: 'git.person.push_audit' },
   )
@@ -235,6 +233,11 @@ async function push(job: AnyPush, controller: AbortController, body: ReadableStr
     await reader.cancel().catch(() => {})
     await look(job)
     return new Response(null, { status: 200, headers: { 'content-type': `application/x-${RECEIVE}-result`, 'cache-control': 'no-store' } })
+  }
+  const option = optionNotPassedOn(begun.options)
+  if (option !== null) {
+    await audited(job, begun.commands.length, 'push_option')
+    throw new PersonRefusal(403, `A push from here changes branches and tags and does nothing else at ${hostName(repository)}, so its option "${option}" is not passed on. Nothing was pushed. Push without it, and look for push.pushOption in the settings of Git when you did not write it. A pull request is opened and merged on its own.`)
   }
   const main = branchesOf(begun.commands).find((branch) => isMainBranch(repository, branch))
   if (main && !(await deps.db.withOrg(who.orgId, (tx) => (isBots(job) ? mayAllMerge(tx, who, job.writers) : mayMergeHere(tx, job.who)), { ...userOf(job), name: 'git.person.may_merge' }))) throw await mayNotMerge(job, main, begun.commands.length)
@@ -258,7 +261,7 @@ async function push(job: AnyPush, controller: AbortController, body: ReadableStr
   }
   if (res.status !== 200 || !res.body) {
     stopWatching()
-    const no = refusalOf(res.status, res.headers, await res.text().catch(() => ''))
+    const no = refusalOf(res.status, res.headers, await wordsOfNo(res))
     if (no === 'sso' || no === 'ended') throw accountNeeded(no, repository)
     if (no) throw new PersonRefusal(403, `${hostName(repository)} refused the push to ${repository.fullName}. Nothing was pushed, in nobody's name.`)
     throw new HostAway(`The Git server answered ${res.status}.`)

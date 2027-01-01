@@ -4,7 +4,7 @@ export { AppEventDoor, type AppEventDoorOptions, type AppEventResult } from './a
 export { EventDoor, type EventDoorOptions, type EventFromSender, type EventResult, type NotProvenWord } from './event-door.ts'
 export type { FieldCode } from './field-code.ts'
 export { callsOfSchedules } from './heard.ts'
-export { StartKeeper, type StartKeeperOptions, type StartRound } from './keeper.ts'
+export { type RunRoom, StartKeeper, type StartKeeperOptions, type StartRound } from './keeper.ts'
 export { hasOpenStart, listStarts, type StartToSee } from './list.ts'
 export { type HeadersOfStart, LONGEST_PASSED_ON, type PassedOn } from './passed-on.ts'
 export { MostOfHour } from './most-of-hour.ts'

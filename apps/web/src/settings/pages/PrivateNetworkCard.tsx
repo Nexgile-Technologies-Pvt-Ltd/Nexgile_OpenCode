@@ -29,6 +29,8 @@ import { SystemAccessDialog } from './SystemAccessDialog'
 import { SystemUsesDialog } from './SystemUsesDialog'
 
 const LINK = 'font-medium text-accent underline underline-offset-4'
+/** One that stands alone has room for a thumb. */
+const LONE_LINK = `${LINK} max-sm:inline-flex max-sm:min-h-11 max-sm:items-center`
 const BADGE = 'inline-flex rounded-full px-2.5 py-0.5 text-caption font-medium'
 
 /** The relays and whether they answer, those that need somebody first. */
@@ -116,8 +118,8 @@ export function NoSystems({ relays, connections }: { relays: number; connections
       <span className="flex max-w-prose flex-col gap-2">
         <span>{t(relays > 0 ? 'web.settings.systems.noneInFile' : 'web.settings.systems.noRelay')}</span>
         <span className="flex flex-wrap justify-center gap-x-4 gap-y-2">
-          {relays === 0 && <ShellLink href={connections} className={LINK} data-systems-connect="">{t('web.settings.systems.toConnections')}</ShellLink>}
-          <a href={guidePath('inner-systems')} target="_blank" rel="noreferrer noopener" className={LINK} data-systems-guide="">{t('web.settings.systems.guide')}</a>
+          {relays === 0 && <ShellLink href={connections} className={LONE_LINK} data-systems-connect="">{t('web.settings.systems.toConnections')}</ShellLink>}
+          <a href={guidePath('inner-systems')} target="_blank" rel="noreferrer noopener" className={LONE_LINK} data-systems-guide="">{t('web.settings.systems.guide')}</a>
         </span>
       </span>
     </ListEmpty>

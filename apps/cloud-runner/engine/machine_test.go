@@ -73,6 +73,19 @@ func TestTheEndOfTheConsoleIsKept(t *testing.T) {
 	}
 }
 
+func TestHowTheKernelEndedIsSaid(t *testing.T) {
+	for command, want := range map[string]string{
+		"exit 0":        "the small machine ended",
+		"exit 3":        "the small machine ended\nkernel: exit status 3",
+		"kill -SEGV $$": "the small machine ended\nkernel: signal: segmentation fault",
+		"kill -KILL $$": "most likely the workspace had no memory left\nkernel: signal: killed",
+	} {
+		if got := endedBy("the small machine ended", exec.Command("sh", "-c", command).Run()).Error(); !strings.HasPrefix(got, want) || strings.Count(got, "\n") != strings.Count(want, "\n") {
+			t.Errorf("%s: %q", command, got)
+		}
+	}
+}
+
 func TestSettingsAreNeeded(t *testing.T) {
 	for _, in := range []string{"", "{}", "no json\n", `{"proxy":"ftp://x"}` + "\n"} {
 		var said bytes.Buffer

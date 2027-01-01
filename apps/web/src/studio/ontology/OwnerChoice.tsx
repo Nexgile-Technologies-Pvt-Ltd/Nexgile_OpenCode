@@ -3,6 +3,7 @@ import { useEffect, useId, useState, type RefObject } from 'react'
 import { formatNumber } from '../../format'
 import { Notice } from '../../pages/page-parts'
 import type { StudioClient } from '../home-store'
+import { toldApart } from '../../specs/people-order'
 import { isText, isTyped } from '../unsent'
 import { useMapText } from './map-text'
 import { FIELD, LABEL } from './parts'
@@ -28,7 +29,7 @@ function useApprovers(client: StudioClient, orgId: string, everyone: boolean): A
       return [items]
     }
     void (everyone ? readAll() : Promise.all([read('owner'), read('admin')])).then(
-      (lists) => { if (isHere) setPeople(lists.flat().flatMap(({ userId, email, displayName, accountDeleted }) => (accountDeleted || (!everyone && !email) ? [] : [{ ref: everyone ? userId : email!, email: email ?? null, name: displayName }]))) },
+      (lists) => { if (isHere) setPeople(toldApart(lists.flat()).flatMap(({ userId, email, displayName, accountDeleted }) => (accountDeleted || (!everyone && !email) ? [] : [{ ref: everyone ? userId : email!, email: email ?? null, name: displayName }]))) },
       () => { if (isHere) setPeople('failed') },
     )
     return () => { isHere = false }

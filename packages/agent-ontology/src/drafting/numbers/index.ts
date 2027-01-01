@@ -1,4 +1,5 @@
 /** The numbers that a draft of the company map proposes, with the place where each one was found (DRF-2, docs/cloud/company-map-drafts.md). */
+export * from './back.ts'
 export * from './find.ts'
 export * from './groups.ts'
 export * from './names.ts'
@@ -11,4 +12,5 @@ export * from './doubts.ts'
 export * from './evidence.ts'
 export * from './question.ts'
 export * from './said.ts'
+export * from './shares.ts'
 export * from './shown.ts'

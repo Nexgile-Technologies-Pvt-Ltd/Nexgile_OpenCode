@@ -191,7 +191,7 @@ test('the program stops while the record cannot be reached: the run did not fail
 }, 30_000)
 
 test('a run that the store does not know is refused', async () => {
-  expect(write({ runId: 'nobody', step: 'book', by: 'mia', reason: 'x', number: 1, again: [] })).rejects.toBeInstanceOf(NotRecorded)
+  await expect(write({ runId: 'nobody', step: 'book', by: 'mia', reason: 'x', number: 1, again: [] })).rejects.toBeInstanceOf(NotRecorded)
 })
 
 test('a step is to run again at the moment in which the data of its case is deleted, and the run repeats another one: nobody waits for the other one', async () => {

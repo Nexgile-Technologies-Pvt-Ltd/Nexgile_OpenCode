@@ -23,6 +23,7 @@ import { PlaceChecks } from '../../places/parts'
 import { describedBy, Field } from '../parts'
 import type { ParityProblem } from '../model'
 import { laterSteps, OWNER_KEYS, placeOf, SHARE_KEYS, transitionProblem, USE_KEYS, withBelow } from './model'
+import { holdsWords } from '../../../shell/find-words'
 
 const AREA = `${SPECS_FIELD} min-h-16 py-2`
 export interface TransitionParams {
@@ -254,8 +255,7 @@ function FeatureChecks({ legend, features, chosen, busy, onChange }: { legend: s
   const { t } = useTranslation()
   const id = useId()
   const [q, setQ] = useState('')
-  const words = q.trim().toLowerCase()
-  const shown = features.filter((f) => words === '' || chosen.has(f.itemId) || f.name.toLowerCase().includes(words))
+  const shown = features.filter((f) => chosen.has(f.itemId) || holdsWords(q, f.name))
   const all = shown.length > 0 && shown.every((f) => chosen.has(f.itemId))
   const put = (ids: readonly string[], on: boolean) => {
     const next = new Set(chosen)

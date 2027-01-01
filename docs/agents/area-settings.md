@@ -2,7 +2,7 @@
 
 For whoever runs the Runtime, and for administrators of an area. It says which settings of an area a page of the Console can change, how they go together with the [settings file](runtime.md), who has to agree, how to go back, and how to move everything back into the file.
 
-This part is off until the settings file names it for an area:
+This part is off until an administrator [turns it on on the page **New parts**](new-parts.md#turn-a-part-on-and-off) (there it is called **Changing settings**), or the settings file names it for an area:
 
 ```yaml
 areas:

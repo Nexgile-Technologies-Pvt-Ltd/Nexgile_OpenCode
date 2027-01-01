@@ -13,6 +13,7 @@ import { nameProps } from '../../shell/display'
 import { documentsApart, projectsApart, withNames } from '../by-name'
 import { AddSomebody } from '../components/AddSomebody'
 import { NotRead, useChoices } from '../components/choices'
+import { useLastLook } from '../components/last-look'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import { useEditVersion } from '../edit-version'
@@ -20,9 +21,11 @@ import { allMembers, everyPage, pageAt } from '../every-page'
 import { holding } from '../feature-rules/model'
 import { useRequestKey } from '../hooks/useRequestKey'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { insideParityPlan } from '../inside'
 import { useVersionTimes } from '../versions/parts'
 import { entityLabel, nodesInside, parityProblem, refOf, type ParityProblem } from './model'
 import { ALONE, describedBy, Field, useAction } from './parts'
+import { holdsWords } from '../../shell/find-words'
 
 const AREA = `${SPECS_FIELD} min-h-24 py-2`
 
@@ -188,16 +191,19 @@ export function PlanDialog({ orgId, project, client, plan, onClose, onSaved }: {
 export function DeletePlanDialog({ orgId, projectId, client, plan, onClose, onDeleted }: { orgId: string; projectId: string; client: SpecsClient; plan: ParityPlan; onClose(): void; onDeleted(): void }) {
   const { t } = useTranslation()
   const { busy, problem, run } = useAction()
+  const params = { orgId, projectId, planId: plan.id }
+  const { seen, look, since } = useLastLook(plan, () => client.call('specs.parity.get', { params }), insideParityPlan)
   return (
     <SettingsDialog
       name="parity-delete"
       title={t('specs.parity.delete.title', { name: plan.name })}
-      description={<p>{t('specs.parity.delete.intro', { count: plan.features.kept + plan.features.changed + plan.features.dropped })}</p>}
+      description={<p>{t('specs.parity.delete.intro', { count: seen.features.kept + seen.features.changed + seen.features.dropped })}</p>}
       busy={busy}
       onClose={onClose}
       onSubmit={() =>
         void run(async () => {
-          await unlessGone(client.call('specs.parity.delete', { params: { orgId, projectId, planId: plan.id } }))
+          await look()
+          await unlessGone(client.call('specs.parity.delete', { params }))
           onDeleted()
         })
       }
@@ -208,6 +214,7 @@ export function DeletePlanDialog({ orgId, projectId, client, plan, onClose, onDe
         </>
       }
     >
+      {since}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )
@@ -330,8 +337,7 @@ export function PairDialog({ orgId, projectId, client, plan, item, onClose, onDo
   }, [ruleLists.value])
   const list = rule ? (ruleLists.value ?? kept) : (side.value?.nodes.map((n) => ({ id: n.id, name: n.title, text: null, indent: n.level - 1 })) ?? null)
   const choices = { value: list, problem: side.problem ?? ruleLists.problem }
-  const words = q.trim().toLowerCase()
-  const shown = (list ?? []).filter((c) => words === '' || chosen.has(c.id) || `${c.name} ${c.text ?? ''}`.toLowerCase().includes(words))
+  const shown = (list ?? []).filter((c) => chosen.has(c.id) || holdsWords(q, c.name, c.text ?? ''))
   const others = rule && side.value ? side.value.nodes.filter((n) => !from.includes(n)) : []
   const titles = documentsApart(side.value?.nodes ?? [])
   const tooMany = chosen.size > PARITY_LIMITS.pairsPerItem

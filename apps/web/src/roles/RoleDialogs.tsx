@@ -12,7 +12,8 @@ import { apart } from '../shell/display'
 import { platform } from '../shell/platform'
 import { BUILT_IN_WORDS, createBody, holderName, isTaken, lackedOf, roleProblem, startOf, type NewRoleForm, type RoleProblem } from './model'
 
-export const SELECT = 'h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+/** WebKit lays a select's text out at its longest option's width, and a long name of a role then widens the page: `contain-paint` keeps it in. */
+export const SELECT = 'h-9 w-full min-w-0 contain-paint rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 /** The words of a refusal, with the rights that the person does not have. */
 export function RoleProblemNotice({ problem }: { problem: RoleProblem | null }) {
@@ -50,14 +51,14 @@ export function useRoleRequest(): { busy: boolean; problem: RoleProblem | null; 
   return { busy, problem, setProblem, run }
 }
 
-export function NewRoleDialog({ orgId, list, from, onMade, onClose }: { orgId: string; list: OwnRoleList; /** The role that it starts from. */ from: string; onMade(role: OwnRole): void; onClose(): void }) {
+export function NewRoleDialog({ orgId, isMapOn, list, from, onMade, onClose }: { orgId: string; isMapOn: boolean; list: OwnRoleList; /** The role that it starts from. */ from: string; onMade(role: OwnRole): void; onClose(): void }) {
   const { t, i18n } = useTranslation()
   const id = useId()
   const [form, setForm] = useState<NewRoleForm>({ name: '', description: '', from })
   const [asked, setAsked] = useState(false)
   const name = useRef<HTMLInputElement>(null)
   const { busy, problem, setProblem, run } = useRoleRequest()
-  const { rights, leftOut } = startOf(form.from, list)
+  const { rights, leftOut } = startOf(form.from, list, isMapOn)
   const wrong = form.name.trim() === '' ? 'web.roles.problem.name' : isTaken(form.name, list) ? 'web.roles.problem.nameTaken' : null
   const change = (next: Partial<NewRoleForm>) => {
     setForm(before => ({ ...before, ...next }))

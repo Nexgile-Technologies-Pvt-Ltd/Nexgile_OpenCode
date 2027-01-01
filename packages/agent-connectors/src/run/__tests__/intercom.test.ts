@@ -88,7 +88,7 @@ describe('what is said', () => {
     for (const [text, says] of [[' ', 'is empty'], ['Hi {{user.name|fallback:"there"}}', '{{user.name|fallback:"there"}}'], ['Hi {{ user.name }}', 'does not fill it in'], ['<attribute key="user.name"/>', '<attribute']] as const) expect(await refused(() => ran('answer-customer', { conversation: '3', text }))).toContain(says)
     // braces of a program are no gap
     expect(await ran('write-note', { conversation: '3', text: 'a {{ "x" }} b', colleague: '8' }, { answers: [answered('a {{ "x" }} b', { part_type: 'note' })] })).toEqual({ message: '9' })
-    for (const me of [{}, { id: null }, { id: 7 }]) expect(ran('answer-customer', { conversation: '3', text: 'x' }, { answers: [me as Json] })).rejects.toThrow(TypeError)
+    for (const me of [{}, { id: null }, { id: 7 }]) await expect(ran('answer-customer', { conversation: '3', text: 'x' }, { answers: [me as Json] })).rejects.toThrow(TypeError)
     expect(await refused(() => ran('answer-customer', { conversation: '3', text: 'x', colleague: 'Mia' }))).toContain('"colleague" has to be a number')
   })
   const said = (...all: Array<[id: string, admin: string, body: string | null, at?: number, kind?: string]>) =>
@@ -129,7 +129,7 @@ describe('the fields of a company', () => {
       { name: 'odd', title: 'odd', type: 'other' }, { name: 'no', title: 'no', type: 'boolean', isFixed: true },
     ])
     expect(asks.asked).toMatchObject([{ path: '/data_attributes', values: { model: 'contact' } }])
-    for (const kind of ['constructor', 'ticket', '99']) expect(FIELDS.of(kind, parts({}, { answers: [{ data: [] }] }))).rejects.toThrow('Intercom')
+    for (const kind of ['constructor', 'ticket', '99']) await expect(FIELDS.of(kind, parts({}, { answers: [{ data: [] }] }))).rejects.toThrow('Intercom')
   })
   const LIST = [{ id: 'u-1', name: 'Printer' }, { id: 'u-2', name: 'Scanner' }]
   const REPAIR = { id: '41', name: 'Repair', ticket_type_attributes: { data: [{ name: '_default_title_', data_type: 'string', default: true }, { name: 'Machine', data_type: 'list', input_options: { list_items: LIST }, required_to_create: true }, { name: 'Visit', data_type: 'datetime' }] } }
@@ -167,7 +167,7 @@ describe('what was made is found again', () => {
     expect(await ran('deleted-customer', { customer: 'c' }, { answers: [notThere] })).toEqual({ found: [{}] })
     expect(await refused(() => ran('deleted-customer', { customer: 'c' }, { late: 5_000, answers: [{ id: 'c' }] }))).toContain('still there')
     expect(await ran('deleted-customer', { customer: 'c' }, { answers: [{ id: 'c' }] })).toEqual({ found: [] })
-    expect(ran('deleted-customer', { customer: 'c' }, { answers: [new Error('down')] })).rejects.toThrow('down')
+    await expect(ran('deleted-customer', { customer: 'c' }, { answers: [new Error('down')] })).rejects.toThrow('down')
   })
   test('a customer of very many companies: nobody says "no" from a part of the list', async () => {
     const one = (has_more: boolean) => ({ companies: { data: [{ id: 'f1' }], has_more } }) as Json

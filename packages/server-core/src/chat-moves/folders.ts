@@ -18,6 +18,7 @@ import {
   ownCommits, ownWithTitles, readGitState, remotesOf, SUBMODULE_MODE, type ChangedPath, type GitState, type ObjectOfCommits,
 } from './git-look'
 import type { PackWriter } from './pack-file'
+import { readProjectFile } from '@nexgile/shared/agent/project-files'
 
 /** A text larger than this is not searched for keys; the person is told its name. */
 const SEARCH_BYTES = 8 * 1024 * 1024
@@ -234,7 +235,7 @@ async function keysOf(opened: OpenFolder, number: number, fresh: readonly Object
       note(change.path, 'file', [])
       continue
     }
-    note(change.path, 'file', search(await readFile(at).catch(() => Buffer.alloc(0))))
+    note(change.path, 'file', search(await readProjectFile(at).catch(() => Buffer.alloc(0))))
   }
 
   const staged = new Map<string, string[]>()

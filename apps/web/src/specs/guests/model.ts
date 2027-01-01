@@ -4,6 +4,7 @@
  */
 import { GUEST_LIMITS, GUEST_PROJECT_ROLES, GUEST_ROLES, isSpecPhase, type GuestEntry, type GuestGrant, type GuestGrantRole } from '@nexgile/platform-client'
 import { codeOf, detailString, invalidFields, isHandledBySession, reasonOf } from '../../shell/errors'
+import { nameInWhole } from '../by-name'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 export const GUESTS_FLAG = 'specs.guests'
@@ -175,5 +176,5 @@ export function grantTitle(t: Translate, grant: Pick<GuestGrant, 'spec' | 'docum
   const document = grant.document
   if (!document) return ''
   if (grant.withArea) return t('specs.guests.grant.feature', { title: document.title })
-  return document.specTitle && document.specTitle !== document.title ? `${document.specTitle}: ${document.title}` : document.title
+  return document.specTitle && document.specTitle !== document.title ? nameInWhole(document.specTitle, document.title) : document.title
 }

@@ -14,7 +14,8 @@ async function launch(): Promise<Browser | string> {
   if (process.platform === 'win32') return "Playwright's Chromium launch never connects under Bun on Windows"
   try {
     const { chromium } = await import('@playwright/test')
-    return await chromium.launch()
+    // Without a language (`LANG` is empty, as in a container) Chromium calls each saved file with an umlaut in its name "download"
+    return await chromium.launch({ env: { ...process.env, LC_ALL: process.env.LC_ALL || 'C.UTF-8' } as Record<string, string> })
   } catch (error) {
     return error instanceof Error ? error.message.split('\n')[0]! : String(error)
   }

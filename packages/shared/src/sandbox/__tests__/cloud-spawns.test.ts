@@ -8,13 +8,14 @@
  *   credentials to its commands; on the desktop the plan is as before.
  * - The session sandbox gives a commit in a thread worktree what it needs (the repository's git folders and the
  *   commit hooks), for real under bubblewrap; on the desktop it gives nothing more.
+ * - Each place that starts a script with Bun, Node or Python goes through the launcher.
  * - The Claude CLI's environment leaves out what the rule denies and keeps the connection's credentials.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { execFileSync, spawn } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { detectSandboxBackend } from '../backends.ts'
 import { planClaudeSdkSandbox } from '../claude-sdk.ts'
 import { setCommandEnvRule } from '../command-env.ts'
@@ -124,6 +125,20 @@ describe.if(posix)('the variables hooks wrote', () => {
     const env = await hookCommandEnv(dir, scratch, { baseEnv: { PATH: process.env.PATH }, forcedEnv: {} })
     expect(env?.set).toMatchObject({ FROM_HOOK: 'yes', X: 'computed' })
     expect(existsSync(marker)).toBe(true)
+  })
+})
+
+describe('a script with Bun, Node or Python', () => {
+  it('starts through the launcher wherever one is started: what an agent can write never runs beside the runner', () => {
+    const packages = resolve(import.meta.dir, '../../../..')
+    const starts = [...new Bun.Glob('{shared,server-core,session-tools-core}/src/**/*.ts').scanSync(packages)]
+      .filter(file => !/\.test\.ts$|__tests__/.test(file))
+      .map(file => ({ file, code: readFileSync(join(packages, file), 'utf8') }))
+      .filter(({ code }) => /(?<!function )\bresolveScriptRuntime\(/.test(code))
+    expect(starts.length).toBeGreaterThanOrEqual(6)
+    // the one place that starts the scripts of transform_data and script_sandbox
+    expect(starts.map(({ file }) => file.replaceAll('\\', '/'))).toContain('session-tools-core/src/runtime/agent-script.ts')
+    expect(starts.filter(({ code }) => !/\b(launchWorkspaceScript|runOfficeTool|launchScript|getCommandLauncher)\b/.test(code)).map(({ file }) => file)).toEqual([])
   })
 })
 

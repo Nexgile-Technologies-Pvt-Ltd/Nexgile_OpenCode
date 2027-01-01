@@ -48,7 +48,7 @@ areas:
     features: [knowledge]
 ```
 
-Without `features`, nothing of this page is there, and everything is as it was. A release with `by: meaning` or `by: both` can be installed all the same, and the Runtime says which switch is missing. It is not activated before the switch is on. When the switch is taken away later, the active release goes on with words, with the note, and the log says so (`release_lacks`). What was read stays and is used again when the switch is back.
+The part can be [turned on on the page **New parts**](new-parts.md#turn-a-part-on-and-off) too. Without it, nothing of this page is there, and everything is as it was. A release with `by: meaning` or `by: both` can be installed all the same, and the Runtime says which switch is missing. It is not activated before the switch is on. When the switch is taken away later, the active release goes on with words, with the note, and the log says so (`release_lacks`). What was read stays and is used again when the switch is back.
 
 ### The model on this machine
 

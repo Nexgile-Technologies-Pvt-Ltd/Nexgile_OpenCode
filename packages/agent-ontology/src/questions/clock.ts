@@ -23,12 +23,40 @@ const timeText = (nanoseconds: bigint): string => {
 }
 const written = ({ day, time }: { day: number; time: bigint }): string => `${writeDay(day)} ${timeText(time)}`
 
+/**
+ * The first day and the last one that every system has. "Without an end" is written as the last one, and what nobody has filled in as the first one. Neither is a moment of a clock, so both are
+ * the same day everywhere.
+ */
+export const FAR = { ...EVERY, second: '0001-01-02' }
+
 /** The first moment of a day of the company, by the clock of the database: `2027-03-30 22:00:00`. */
 export function beginOf(day: string, { from, to }: Clocks): string {
-  return written(clockAt(momentOf({ day: parseDay(day)!, time: 0n }, to).moment, from))
+  if (day === FAR.first) return `${day} 00:00:00`
+  const begin = written(clockAt(momentOf({ day: parseDay(day)!, time: 0n }, to).moment, from))
+  const own = `${day} 00:00:00`
+  return (day === FAR.last && begin > own) || (day === FAR.second && begin < own) ? own : begin
 }
 /** `by`: so many days later. */
 export const dayAfter = (day: string, by = 1): string => writeDay(parseDay(day)! + by)
+
+/** The day that the database writes, of the number of a day, for a system that does not count all of them as the others do. */
+export type DayRead = (day: number) => number
+const REFORM = parseDay('1582-10-15')!
+/**
+ * Oracle has the calendar of Julius Caesar for everything before 15 October 1582, when the other one began. By it 01.01.0001, which many programs write when nobody has entered a day, lies two days
+ * before the first day of everybody else. Its years are those of an old rule: every fourth one is longer, and they begin in March, so that the long month stands last.
+ */
+export const dayOfOldCalendar: DayRead = (day) => {
+  if (day >= REFORM) return day
+  // since 1 March 4801 before our time
+  const since = day + 2_472_670
+  const years = Math.floor((4 * since + 3) / 1461), left = since - Math.floor((1461 * years) / 4)
+  const months = Math.floor((5 * left + 2) / 153), isNextYear = months > 9
+  const year = years - 4800 + Number(isNextYear), month = months + (isNextYear ? -9 : 3), date = left - Math.floor((153 * months + 2) / 5) + 1
+  // 29 February 1500 was a day only then
+  const of = (...parts: [number, number, number]) => parseDay(parts.map((part, at) => String(part).padStart(at === 0 ? 4 : 2, '0')).join('-'))
+  return year < 1 ? parseDay(FAR.first)! : (of(year, month, date) ?? of(year, 3, 1)!)
+}
 
 export interface Shift {
   /** From this time of the database on. Null: before all others. */

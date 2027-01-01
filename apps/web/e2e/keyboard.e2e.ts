@@ -18,6 +18,7 @@ import { allMessagesText } from '../../electron/e2e/support/fake-llm-server.ts'
 import { expect, test } from './support/fixtures.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
+import { animationsDone } from './support/waits.ts'
 import { addModelConnection, deleteWorkspaces } from './support/workspace.ts'
 
 const POINTER_COUNT = 'nexgile.e2e.pointerEvents'
@@ -122,8 +123,9 @@ test.describe('the keyboard-only journey', () => {
     await page.keyboard.press('Enter')
     await expect(page.getByRole('menu')).toBeVisible()
     // The menu hears Escape from the moment that it takes the focus, sooner than a person can press it. On a busy machine that is more than a picture or two after
-    // it shows
+    // it shows, and it is fully there by then
     await page.waitForFunction(() => document.querySelector('[role="menu"]')?.contains(document.activeElement))
+    await animationsDone(page)
     await page.keyboard.press('Escape')
     await expect(page.getByRole('menu')).toHaveCount(0)
 

@@ -2,6 +2,7 @@
  * A link that somebody draws from one box to another one (GRF-2): in which tables its two sides lie, for a try against the data, and the entry that comes out of it. The try itself is
  * `linkBetween` of `../across`, which knows columns and no fields.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { KeyReading } from '@nexgile/agent-spec/key-rules'
 import { type Content, groupOf, type MapText, type MapTexts, nameInThing, partsOf, leaderOf, textOf, textsOf, titleOf } from './types.ts'
 import { keyNamesOf, ruleOf } from './parts.ts'
@@ -9,7 +10,7 @@ import { keyNamesOf, ruleOf } from './parts.ts'
 /** A table of one side. Everything in it is named as the source names it. `isFirst`: of several rows with one key only the first counts. */
 export interface TryPlace { source: string; table: string; columns: string[]; key: string[]; rule?: KeyReading; isFirst?: true }
 /** A title is only a hint for which field is meant, and signs that turn the writing around are none. */
-const shortTitle = (text: MapText): string => titleOf(text).replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').slice(0, 300)
+const shortTitle = (text: MapText): string => startOf(titleOf(text).replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ''), 300)
 export interface TryEnd { title: string; isThing: boolean; places: TryPlace[] }
 /** `fields`: for each place, what the map calls its columns. */
 export interface EndOfLink { end: TryEnd; fields: ReadonlyMap<string, string>[] }

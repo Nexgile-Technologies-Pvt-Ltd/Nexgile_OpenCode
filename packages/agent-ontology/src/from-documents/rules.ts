@@ -1,4 +1,5 @@
 /** A found rule as a draft for the map: its sentence, what can be computed out of it, where it stands, and what is still open. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { PACKAGE_LIMITS, type Source, type Validity } from '@nexgile/agent-spec/schema'
 import { idFrom } from '../entry/map.ts'
 import type { Find } from '../entry/merge.ts'
@@ -19,7 +20,7 @@ export interface Origin {
 
 export function sourceOf({ document, found }: Statement, model: string, { digests, readAt }: Origin): Source {
   const digest = digests.get(document.name)
-  return { kind: 'document', ref: document.name.replace(/[\p{Cc}\p{Cf}]/gu, ' ').slice(0, PACKAGE_LIMITS.value), place: found.place, quote: found.sentence, ...(digest === undefined ? {} : { digest }), read_at: readAt, found_by: { method: 'model', model: model.slice(0, PACKAGE_LIMITS.title), prompt: PROMPT_VERSION } }
+  return { kind: 'document', ref: startOf(document.name.replace(/[\p{Cc}\p{Cf}]/gu, ' '), PACKAGE_LIMITS.value), place: found.place, quote: found.sentence, ...(digest === undefined ? {} : { digest }), read_at: readAt, found_by: { method: 'model', model: startOf(model, PACKAGE_LIMITS.title), prompt: PROMPT_VERSION } }
 }
 
 const listed = (sources: Source[]): Source | Source[] => (sources.length === 1 ? sources[0]! : sources.slice(0, PACKAGE_LIMITS.sources))
@@ -32,8 +33,8 @@ function marksAt({ document, found }: Statement): OpenPoint[] {
     // Words that were only taken out have no place of their own: they count when they stood inside of the sentence
     .filter((change) => (change.from === change.to ? from < change.from && change.from < to : change.from < to && change.to > from))
     .map((change) => ({ kind: 'question', code: 'open_change', risk: 'high', text: `Does this change hold? ${change.old === '' ? `“${change.new}” was added` : change.new === '' ? `“${change.old}” was taken out` : `“${change.old}” was changed to “${change.new}”`} in the document, and nobody has accepted it yet. The draft has the new words.` }))
-  for (const { at, text } of document.struck) if (from <= at && at <= to) points.push({ kind: 'warning', code: 'struck_text', risk: 'low', text: `Words in this sentence are struck through: “${text.slice(0, 300)}”. The draft does not have them.` })
-  for (const { at, text } of document.comments) if (from <= at && at <= next) points.push({ kind: 'warning', code: 'comment', risk: 'middle', text: `Somebody left a comment at this place: “${text.slice(0, 500)}” It is not in the draft.` })
+  for (const { at, text } of document.struck) if (from <= at && at <= to) points.push({ kind: 'warning', code: 'struck_text', risk: 'low', text: `Words in this sentence are struck through: “${startOf(text, 300)}”. The draft does not have them.` })
+  for (const { at, text } of document.comments) if (from <= at && at <= next) points.push({ kind: 'warning', code: 'comment', risk: 'middle', text: `Somebody left a comment at this place: “${startOf(text, 500)}” It is not in the draft.` })
   return points
 }
 
@@ -77,7 +78,7 @@ export function draftRule(rule: FoundRule, about: AboutDocument, more: readonly 
         id: idFrom(rule.title, 'rule'),
         title: rule.title,
         // The words of the text and not of the model. A sentence that speaks to a model stays in the source only
-        ...(rule.orders ? {} : { description: [...new Set(rule.statements.map(told))].join('\n').slice(0, PACKAGE_LIMITS.description) }),
+        ...(rule.orders ? {} : { description: startOf([...new Set(rule.statements.map(told))].join('\n'), PACKAGE_LIMITS.description) }),
         ...form,
         source: listed(rule.statements.map((statement) => sourceOf(statement, rule.model, origin))),
         ...(valid ? { valid: valid.valid } : {}),
@@ -95,7 +96,7 @@ function validity(rule: FoundRule, { dates }: AboutDocument): { valid: Validity;
   const of = dates.find(({ from }) => from !== null)
   if (!of) return null
   const until = rule.until ?? of.until
-  return { valid: { from: of.from!, until: until !== null && until >= of.from! ? until : null }, of: of.statement.found.exact.slice(0, 300) }
+  return { valid: { from: of.from!, until: until !== null && until >= of.from! ? until : null }, of: startOf(of.statement.found.exact, 300) }
 }
 
 /** A thing that the rules are about, with the fields that the text names. Where it lies and what its key is, no procedure says. */
@@ -106,7 +107,7 @@ export function draftThing(things: readonly FoundThing[], origin: Origin): Find 
   const { properties } = inputOf(fields.map((field) => ({ ...field, name: fieldName(field.name) })))
   return {
     kind: 'object',
-    content: { id: idFrom(first!.title, 'object'), title: first!.title, description: [...new Set(things.map(({ statement }) => told(statement)))].join('\n').slice(0, PACKAGE_LIMITS.description), fields: properties, source: listed(things.map(({ statement }) => sourceOf(statement, first!.model, origin))) },
+    content: { id: idFrom(first!.title, 'object'), title: first!.title, description: startOf([...new Set(things.map(({ statement }) => told(statement)))].join('\n'), PACKAGE_LIMITS.description), fields: properties, source: listed(things.map(({ statement }) => sourceOf(statement, first!.model, origin))) },
     open: [{ kind: 'question', code: 'key', field: 'key', risk: 'middle', text: `What makes one “${first!.title}” different from all others, such as a number, and in which system does it lie? The text does not say it. If the map has this object from a database already, take this one out.` }],
   }
 }

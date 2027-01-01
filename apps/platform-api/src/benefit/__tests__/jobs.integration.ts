@@ -1,5 +1,6 @@
 /** CTL-11: the nightly run where something goes wrong or comes from elsewhere: a Git host that is away, two copies of the platform, the switch, finished threads, programs, and people without an account at the host. */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { whileShut } from '../../../test/helpers/shut-organisation.ts'
 import { HostAccessError, HostRequestError } from '../../specs/repo-sync/host-error-types.ts'
 import { forgetOld, registerBenefitJobs, runCount } from '../jobs.ts'
 import { benefitWorld, BOT, DAY, NOW, type BenefitWorld } from './benefit-world.ts'
@@ -97,6 +98,10 @@ describe('one run', () => {
     await x.flag(true, { allowOrgs: [x.A], percent: 0 })
     try {
       const mine = async () => (await x.jobs()).filter((j) => j.orgId === x.A).length
+      await whileShut(x.w.t.admin, x.A, async () => {
+        await x.due()
+        expect(await mine()).toBe(0)
+      })
       await Promise.all([x.due(), x.due()])
       expect(await mine()).toBe(1)
       await x.due()
@@ -128,12 +133,12 @@ describe('one run', () => {
     registerBenefitJobs({ has: () => false, register: (kind: string, job: never) => void jobs.set(kind, job) } as never, () => x.env)
     await x.flag(false)
     try {
-      await jobs.get('benefit.run')!.handler({}, { orgId: x.A })
+      await jobs.get('benefit.run')!.handler({}, { orgId: x.A, db: x.w.t.db })
       expect([r.host.asked, await x.rows('benefit_orgs')]).toEqual([[], []])
     } finally {
       await x.flag(true)
     }
-    await jobs.get('benefit.run')!.handler({}, { orgId: x.A })
+    await jobs.get('benefit.run')!.handler({}, { orgId: x.A, db: x.w.t.db })
     expect((await x.report()).agents!.merged).toBe(1)
   })
 

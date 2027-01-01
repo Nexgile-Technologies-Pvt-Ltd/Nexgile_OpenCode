@@ -113,19 +113,19 @@ export const DEFAULT_CONSOLE_ALLOW: ReadonlyArray<{ pattern: RegExp; where?: Reg
     reason: 'Firefox reports an app event stream that a navigation cut off as an error',
   },
   {
-    // The connection of an open document (its WebSocket, `/collab?ticket=…`) when the page is loaded again or left
-    // while it is being opened: Firefox reports it with one of these sentences or both, although the next page opens
-    // its own. It writes the first also when the server refuses, which Chromium and WebKit report as well, in words
-    // of their own that stay caught. Only the connections of the app's own documents.
-    pattern: /^\[JavaScript Error: "(?:Firefox can.t establish a connection to the server at|The connection to) wss?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/api\/v1\/orgs\/[\w-]+\/collab\?[^\s"]+(?: was interrupted while the page was loading)?\." \{file: "[^"]*" line: \d+\}\]$/,
-    reason: 'Firefox reports the connection of a document that a navigation cut off as an error',
+    // The connection of an open document (its WebSocket, `/collab?ticket=…`) or of a workspace (`/rpc?…`) when the page
+    // is loaded again or left while it is being opened: Firefox reports it with one of these sentences or both,
+    // although the next page opens its own. It writes the first also when the server refuses, which Chromium and
+    // WebKit report as well, in words of their own that stay caught. Only these connections of the app.
+    pattern: /^\[JavaScript Error: "(?:Firefox can.t establish a connection to the server at|The connection to) wss?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/api\/v1\/orgs\/[\w-]+\/(?:collab|workspaces\/[\w-]+\/rpc)\?[^\s"]+(?: was interrupted while the page was loading)?\." \{file: "[^"]*" line: \d+\}\]$/,
+    reason: 'Firefox reports the connection of a document or a workspace that a navigation cut off as an error',
   },
   {
     // The same in WebKit: it writes an error when the page itself closes a connection that is not open yet, as the page
     // of a document does when it is left at once. What the server refuses or the network loses, it says in other words
     // ("Unexpected response code", "The network connection was lost."), which stay caught.
-    pattern: /^WebSocket connection to 'wss?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/api\/v1\/orgs\/[\w-]+\/collab\?[^\s']+' failed: WebSocket is closed before the connection is established\.$/,
-    reason: 'WebKit reports the connection of a document that the page closed before it was open as an error',
+    pattern: /^WebSocket connection to 'wss?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/api\/v1\/orgs\/[\w-]+\/(?:collab|workspaces\/[\w-]+\/rpc)\?[^\s']+' failed: WebSocket is closed before the connection is established\.$/,
+    reason: 'WebKit reports the connection of a document or a workspace that the page closed before it was open as an error',
   },
   {
     // The same in WebKit, in its words for a cancelled `fetch` above: an event stream of the app that a navigation
@@ -264,6 +264,8 @@ interface ConsoleMessageLike {
 export interface ConsoleSource {
   on(event: 'console', listener: (message: ConsoleMessageLike) => void): unknown
   on(event: 'pageerror', listener: (error: Error) => void): unknown
+  /** Where the page is. */
+  url?(): string
 }
 
 interface RequestLike {
@@ -285,6 +287,13 @@ function inOtherWords(text: string): string[] {
 }
 
 const NOT_FOUND = /^Failed to load resource: the server responded with a status of 404 \(Not Found\)$/
+const FORBIDDEN = /^Failed to load resource: the server responded with a status of 403 \(Forbidden\)$/
+const WORKSPACE_OF_ADDRESS = /\/workspaces\/([\w-]+)(?:[/?]|$)/
+/** The workspaces that a test takes away at its end. Its page is still open then, and asks about what it shows until it is closed. */
+const takenAway = new Set<string>()
+export const noteTakenAway = (workspaceId: string): void => { takenAway.add(workspaceId) }
+/** `workbench.fileError.connection`: what a call says that was on its way to the workspace when its connection ended. */
+export const CUT_OFF = 'The connection to the workspace was interrupted. Try again in a moment.'
 const ORG_OF_ADDRESS = /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/api\/v1\/orgs\/([\w-]+)(?:[/?]|$)/
 
 const matches = (pattern: Pattern, text: string): boolean => (typeof pattern === 'string' ? text.includes(pattern) : pattern.test(text))
@@ -314,16 +323,22 @@ export class ConsoleGuard {
    * `orgsGone`: the organisations that other tests of the run have deleted. The tests sign in as the same few people, and a page
    * such as the account or the home asks about every organisation of its person, or opens the one that the person used last. When another test
    * deletes that one in this moment, the answer is 404, and nothing is wrong with the page.
+   * `orgsOfOthers`: those that other tests have made. Such a test may shut its own to everybody, its owner too: a key of the customer that is
+   * away, a list of addresses, a sign-in of the company. Then the answer is 403.
    */
-  constructor(private readonly orgsGone: () => ReadonlySet<string> = () => new Set()) {}
+  constructor(private readonly orgsGone: () => ReadonlySet<string> = () => new Set(), private readonly orgsOfOthers: () => ReadonlySet<string> = () => new Set()) {}
 
   attach(source: ConsoleSource): this {
     source.on('console', (message) => {
       if (message.type() !== 'error' || (looked.has(source) && message.text().startsWith('Failed to load resource'))) return
       const where = message.location?.()?.url || undefined
+      // From the moment on in which the test itself deletes the workspace, and not before
+      if (NOT_FOUND.test(message.text()) && takenAway.has(WORKSPACE_OF_ADDRESS.exec(where ?? '')?.[1] ?? '')) return
       this.seen.push({ kind: 'console.error', text: message.text(), ...(where ? { where } : {}) })
     })
     source.on('pageerror', (error) => {
+      // The page of a workspace that the test deletes had asked it something a moment before, and gets no answer any more
+      if (error.message === CUT_OFF && takenAway.has(WORKSPACE_OF_ADDRESS.exec(source.url?.() ?? '')?.[1] ?? '')) return
       this.seen.push({ kind: 'uncaught', text: error.name && error.name !== 'Error' ? `${error.name}: ${error.message}` : error.message })
     })
     return this
@@ -340,14 +355,16 @@ export class ConsoleGuard {
   /** The problems no allowed pattern covers. */
   problems(): ConsoleProblem[] {
     let gone: ReadonlySet<string> | undefined
-    const isOfGoneOrg = (p: ConsoleProblem) => {
-      const orgId = NOT_FOUND.test(p.text) ? ORG_OF_ADDRESS.exec(p.where ?? '')?.[1] : undefined
-      return orgId !== undefined && (gone ??= this.orgsGone()).has(orgId)
+    let others: ReadonlySet<string> | undefined
+    const isOfOtherTest = (p: ConsoleProblem) => {
+      const orgId = ORG_OF_ADDRESS.exec(p.where ?? '')?.[1]
+      if (orgId === undefined) return false
+      return (NOT_FOUND.test(p.text) && (gone ??= this.orgsGone()).has(orgId)) || (FORBIDDEN.test(p.text) && (others ??= this.orgsOfOthers()).has(orgId))
     }
     const isAllowed = (p: ConsoleProblem) =>
       [p.text, ...(p.where === undefined ? [] : [p.where]), ...inOtherWords(p.text)].some(text => this.allowed.some(a => matches(a, text)))
       || this.allowedAt.some(a => a.pattern.test(p.text) && (a.where ? p.where !== undefined && a.where.test(p.where) : p.where === undefined))
-      || isOfGoneOrg(p)
+      || isOfOtherTest(p)
     const isNote = (p: ConsoleProblem) => p.kind === 'console.error' && REACT_BOUNDARY_NOTE.test(p.text)
     // React's note goes with the error next to it: WebKit reports that error first, Firefox after the note
     const errorAllowed = (i: number | undefined) => i !== undefined && i >= 0 && i < this.seen.length && isAllowed(this.seen[i]!)
@@ -413,11 +430,15 @@ export class RequestGuard {
     return this.outside.filter(url => !this.isAllowed(url))
   }
 
+  /** Throws naming every request that saves the signs around a name: also for the page of another person of the test, which may go where it likes. */
+  checkSigns(): void {
+    if (this.unseen.length === 0) return
+    throw new Error(`requestGuard: the page sent a name with the signs that hold it in its place on the screen (U+2068, U+2069). Nobody sees them, and they are saved with it. A text that is saved stands in SAVED of apps/web/src/names-in-place.ts:\n${[...new Set(this.unseen)].map(one => `  - ${one}`).join('\n')}`)
+  }
+
   /** Throws naming every request outside the allowed origins, and every one that saves the signs around a name. */
   check(): void {
-    if (this.unseen.length > 0) {
-      throw new Error(`requestGuard: the page sent a name with the signs that hold it in its place on the screen (U+2068, U+2069). Nobody sees them, and they are saved with it. A text that is saved stands in SAVED of apps/web/src/names-in-place.ts:\n${[...new Set(this.unseen)].map(one => `  - ${one}`).join('\n')}`)
-    }
+    this.checkSigns()
     const refused = [...new Set(this.refused())]
     if (refused.length === 0) return
     const origins = [...new Set(refused.map(url => { try { return originOf(url) } catch { return url } }))]

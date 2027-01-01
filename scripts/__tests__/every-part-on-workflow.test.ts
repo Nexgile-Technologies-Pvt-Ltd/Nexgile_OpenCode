@@ -21,11 +21,11 @@ describe('Every part on', () => {
     for (const file of ['apps/agent-runtime/src/__tests__/all-parts.ts', 'apps/web/e2e/studio/support/studio.ts']) expect(readFileSync(join(ROOT, file), 'utf8')).toContain("process.env.NEXGILE_TEST_PARTS === 'all'")
   })
 
-  test('runs each night and by hand, one after the other, and never takes more than five machines', () => {
+  test('runs each night and by hand, one after the other, and never takes more than ten machines', () => {
     expect(Object.keys(workflow.on)).toEqual(['schedule', 'workflow_dispatch'])
     expect(workflow.on.schedule).toHaveLength(1)
     expect(workflow.concurrency).toEqual({ group: 'every-part-on-${{ github.ref }}', 'cancel-in-progress': false })
-    expect(Object.values(workflow.jobs).reduce((sum, { strategy }) => sum + strategy['max-parallel'], 0)).toBe(5)
+    expect(Object.values(workflow.jobs).reduce((sum, { strategy }) => sum + strategy['max-parallel'], 0)).toBe(10)
   })
 
   test('each job runs its share, and together they are all tests', () => {

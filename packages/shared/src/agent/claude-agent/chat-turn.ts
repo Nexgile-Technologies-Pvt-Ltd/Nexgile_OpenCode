@@ -29,7 +29,8 @@ import { deniedEnvNames } from '../../sandbox/command-env.ts'
 import { isSandboxForced } from '../../sandbox/settings.ts'
 import { cliEnvOverrides } from './cli-env.ts'
 import { extractWorkspaceSlug } from '../../utils/workspace.ts'
-import { beforeToolChecks, forceHookPermissionPrompt, refusedMeanwhile, runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
+import { withPlainPaths } from '../../utils/file-place.ts'
+import { asJudged, beforeToolChecks, forceHookPermissionPrompt, refusedMeanwhile, runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
 import { permissionArguments } from '../core/permission-arguments.ts'
 import { claudeDisallowedToolsForMode, isMcpServerAllowedInMode, isToolOfferedInMode } from '../../modes/tool-groups.ts'
 import { CLAUDE_TOOLS_NOT_FOR_HELPERS } from '../core/helper-tools.ts'
@@ -55,30 +56,30 @@ import { commandTimeoutContext } from '../core/command-timeout.ts'
 import type { RtkContext } from '../core/rtk-rewrite.ts'
 import type { ChatOptions } from '../backend/types.ts'
 import { existsSync } from 'node:fs'
-import { stat } from 'node:fs/promises'
 import {
   isExistingDirectory,
   extractSdkReportedBinaryPath,
   isSpawnEnoent as detectSpawnEnoent,
 } from '../spawn-helpers.ts'
-import { IMAGE_LIMITS } from '../../utils/files.ts'
 import type { AgentEvent } from '@nexgile/core/types'
 import { parseWorkflowIdFromTranscriptPath } from '../tool-matching.ts'
 import { isCanonicalBrowserToolName } from '../browser-tool-names.ts'
 import { keepPasswordEntryLines } from '../browser-tool-redaction.ts'
 import { AbortReason } from '../core/index.ts'
 import { claudeBuiltInTools } from './mini-agent.ts'
-import { IMAGE_READ_EXTENSIONS, CONVERTIBLE_FILE_HINTS, buildWindowsSkillsDirError } from './constants.ts'
+import { CONVERTIBLE_FILE_HINTS, buildWindowsSkillsDirError } from './constants.ts'
 import { resolveClaudeThinkingOptions } from './thinking-options.ts'
 import { createSourceProxyServers, createToolScriptServer } from './source-proxy-servers.ts'
 import { getMcpToolSettings } from '../../mcp-config/tool-settings.ts'
 import { RUN_TOOL_SCRIPT_TOOL_NAME, TOOL_SCRIPT_SERVER } from '../tool-script/names.ts'
 import { describeRunToolScript } from '../tool-script/run-tool-script.ts'
+import { agentsOfRepository, instructionsForSubAgents } from './own-files.ts'
 import { loadPluginAgentDefinitions } from '../../plugins/agents.ts'
 import type { ClaudeAgent } from '../claude-agent.ts'
 import { buildHooksJsonSdkHooks, claudeFlagSettings } from './hooks-json-sdk.ts'
 import { ASKED_FOR_SECONDS, messageRulesOf } from '../../message-rules/index.ts'
-import { lookAtFailure, withEditorTerminal, withModelsCommand, withOwnValues } from './turn-control.ts'
+import { throughAgentView } from '../../sandbox/agent-view.ts'
+import { lookAtFailure, withEditorTerminal, withModelsCommand, withOwnValues, withPictureThatFits } from './turn-control.ts'
 
 export async function* chatTurn(
   this: ClaudeAgent,
@@ -536,7 +537,7 @@ export async function* chatTurn(
         PreToolUse: [{
           // a rule may ask somebody first (CTL-13), and a call whose hook ran out of time would run
           ...(messageRulesOf(this.config.session?.id) && { timeout: 86_400 }),
-          hooks: [this.pendingSteers.wrapHook(withEditorTerminal.call(this, withOwnValues(sessionId, resolvedCwd, withHooksJsonPreToolUse(withAgentPreToolUseHooks(async (_hookInput, _toolUseId, hookOptions) => {
+          hooks: [this.pendingSteers.wrapHook(withEditorTerminal.call(this, withOwnValues(sessionId, resolvedCwd, withPictureThatFits.call(this, resolvedCwd, withHooksJsonPreToolUse(withAgentPreToolUseHooks(async (_hookInput, _toolUseId, hookOptions) => {
             // Only handle PreToolUse events
             if (_hookInput.hook_event_name !== 'PreToolUse') {
               return { continue: true };
@@ -559,54 +560,13 @@ export async function* chatTurn(
               this.prerequisiteManager.trackReadTool(input.tool_input as Record<string, unknown>);
             }
 
-            // --- Image size guard for Read tool ---
-            // Must run before runPreToolUseChecks. Once an oversized image enters
-            // the conversation history, the session becomes permanently stuck
-            // (API rejects with 400, SDK reports success, no recovery).
-            if (input.tool_name === 'Read') {
-              const filePath = (input.tool_input as { file_path?: string }).file_path;
-              if (filePath) {
-                const ext = filePath.toLowerCase().split('.').pop() || '';
-                if (IMAGE_READ_EXTENSIONS.has(ext)) {
-                  try {
-                    const stats = await stat(filePath);
-
-                    if (stats.size > IMAGE_LIMITS.MAX_RAW_SIZE) {
-                      const sizeMB = (stats.size / (1024 * 1024)).toFixed(1);
-                      this.onDebug?.(`Image ${filePath} is ${sizeMB}MB, attempting resize...`);
-
-                      if (this.config.onImageResize) {
-                        const resizedPath = await this.config.onImageResize(filePath, IMAGE_LIMITS.MAX_RAW_SIZE);
-                        if (resizedPath) {
-                          this.onDebug?.(`Image resized, redirecting Read to: ${resizedPath}`);
-                          return {
-                            continue: true,
-                            hookSpecificOutput: {
-                              hookEventName: 'PreToolUse' as const,
-                              updatedInput: { ...input.tool_input as Record<string, unknown>, file_path: resizedPath },
-                            },
-                          };
-                        }
-                      }
-
-                      return blockWithReason(
-                        `Image too large (${sizeMB}MB). The API limit is 5MB base64 (~3.5MB raw). Use a smaller or compressed version.`
-                      );
-                    }
-                  } catch (err) {
-                    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
-                      this.onDebug?.(`Image size check failed for ${filePath}: ${err}`);
-                    }
-                  }
-                }
-              }
-            }
-
             // Get current permission mode (single source of truth)
             const permissionMode = getPermissionMode(sessionId);
             this.onDebug?.(`PreToolUse hook: ${input.tool_name} (sessionId=${sessionId}, permissionMode=${permissionMode})`);
 
-            const toolInput = input.tool_input as Record<string, unknown>;
+            // Everybody from here on reads the path that the tool opens
+            const givenInput = input.tool_input as Record<string, unknown>;
+            const toolInput = withPlainPaths(input.tool_name, givenInput, resolvedCwd);
 
             // Supervised mode (#35): before a later step runs any tool, the user reviews the
             // earlier steps' file edits. Sub-agent calls run inside the parent's step.
@@ -680,7 +640,7 @@ export async function* chatTurn(
             };
             const rights = beforeToolChecks(preToolUseInput.toolName, preToolUseInput.input);
             if (rights) await rights;
-            let baseResult = runPreToolUseChecks(preToolUseInput);
+            let baseResult = asJudged(runPreToolUseChecks(preToolUseInput), toolInput === givenInput ? null : toolInput);
             // A hooks.json PreToolUse hook answered `ask` (MSH-14): the call shows the approval card
             const hookAsk = this.hooksJsonAsks.get(input.tool_use_id);
             if (hookAsk) baseResult = forceHookPermissionPrompt(baseResult, input.tool_name, toolInput, hookAsk);
@@ -872,7 +832,7 @@ export async function* chatTurn(
                 return { continue: true };
               }
             }
-          })))))],
+          }))))))],
         }],
         // The values of secrets are replaced by their names (replaceToolOutput), and large MCP tool
         // results (external servers, session tools) are saved to a file and summarized or previewed,
@@ -934,14 +894,14 @@ export async function* chatTurn(
         }],
 
         // ═══════════════════════════════════════════════════════════════════════════
-        // SUBAGENT HOOKS: Logging only - parent tracking uses SDK's parent_tool_use_id
+        // SUBAGENT HOOKS: the project's instructions - parent tracking uses SDK's parent_tool_use_id
         // ═══════════════════════════════════════════════════════════════════════════
         SubagentStart: [{
           hooks: [async (input, _hookToolUseID) => {
             const typedInput = input as { agent_id?: string; agent_type?: string };
             debug(`[ClaudeAgent] SubagentStart: agent_id=${typedInput.agent_id}, type=${typedInput.agent_type}`);
             return { continue: true };
-          }],
+          }, ...instructionsForSubAgents(() => this.claudeMdForSubAgent())],
         }],
         SubagentStop: [{
           hooks: [async (input, _toolUseID) => {
@@ -1018,10 +978,10 @@ export async function* chatTurn(
       // No plugins — skills are handled by BaseAgent.chat() via read-before-execute
       // (the model reads SKILL.md files directly, enforced by PrerequisiteManager)
       plugins: [],
-      // Sub-agents bundled in installed Nexgile plugins (#62), as `{plugin}:{agent}`
+      // Sub-agents bundled in installed Nexgile plugins (#62), as `{plugin}:{agent}`, and those of a trusted repository
       ...(() => {
         try {
-          const agents = forChat(sessionId, () => loadPluginAgentDefinitions(this.workspaceRootPath));
+          const agents = { ...agentsOfRepository(resolvedCwd), ...forChat(sessionId, () => loadPluginAgentDefinitions(this.workspaceRootPath)) };
           return Object.keys(agents).length > 0 ? { agents } : {};
         } catch (e) {
           debug('[chat] Failed to load plugin agents:', e);
@@ -1039,6 +999,13 @@ export async function* chatTurn(
     // auto-discovery via node_modules). Used by the ENOENT classifier to tell
     // "binary missing" apart from "cwd missing" — both surface as ENOENT from spawn().
     const resolvedBinaryPath = options.pathToClaudeCodeExecutable;
+
+    // In a cloud workspace the program, whose file tools open what was asked about a moment before, does not see what the runner keeps for others (#2305)
+    const seen = throughAgentView(resolvedBinaryPath, sessionId);
+    if (seen) {
+      options.pathToClaudeCodeExecutable = seen.program;
+      options.env = { ...options.env, ...seen.env };
+    }
 
     // Track whether we're trying to resume a session (for error handling)
     // Also covers branch fork attempts where sessionId is null but branchFromSdkSessionId is set

@@ -87,7 +87,7 @@ describe.skipIf(!hasOwnBenches)('a try with a workbench', () => {
     const last = heard(id).at(-1)!
     expect(last).toMatchObject({ kind: 'workbench', state: 'done', workbench: { state: 'over', since: null, files: [{ name: 'table.csv' }, { name: 'repair.py' }] } })
     expect(last.workbench!.workedMs).toBeGreaterThan(0)
-    expect(desk.benches.count()).toBe(0)
+    await desk.benches.gone()
   })
 
   test('a package that nobody named is asked for in Studio: a yes allows it, and a no tells the agent why', async () => {

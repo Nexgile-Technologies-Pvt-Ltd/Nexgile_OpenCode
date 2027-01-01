@@ -58,7 +58,7 @@ export function settingsApiHandlers(deps: AppDeps, pages: Record<string, Handler
       audit: null,
       async handle(ctx) {
         return {
-          kinds: SETTINGS_KIND_NAMES.map((kind) => {
+          kinds: SETTINGS_KIND_NAMES.filter((kind) => !settings.isHidden(kind, ctx)).map((kind) => {
             const info: SettingsKindInfo = settingsKind(kind)
             const { title, why } = KIND_WORDS[kind]
             return {
@@ -78,7 +78,7 @@ export function settingsApiHandlers(deps: AppDeps, pages: Record<string, Handler
               isOn: settings.isOn(kind, ctx),
             }
           }),
-          not: NOT.map(({ name, page, why, readAs = null }) => ({ name, page, why, readAs })),
+          not: NOT.filter((one) => !settings.isOfMapThatIsOff(one, ctx)).map(({ name, page, why, readAs = null }) => ({ name, page, why, readAs })),
         }
       },
     },

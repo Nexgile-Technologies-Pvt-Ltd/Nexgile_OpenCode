@@ -7,6 +7,7 @@ import { heardOn, listen } from './support/heard.ts'
 import { seen } from './support/opens-in.ts'
 import { settled } from './support/settled.ts'
 import { signInEnds } from './support/sign-in-ends.ts'
+import { holdAnswers } from './support/slow.ts'
 
 const SURE = { table: 99, handwriting: 61, formula: 97, chart: 74, stamp: 98, signature: 95, tick: 92 }
 const FOUND = { pieces: 'drawn', sure: SURE, costUsd: '0.003', by: 'main', model: 'made-up eye-1' }
@@ -248,9 +249,12 @@ test('only the words were read: a person chooses more, hears before what it mean
   // the words alone again
   await levels(page).getByRole('radio', { name: 'Text' }).check()
   await expect(page.getByRole('group', { name: 'Text' })).toContainText('What was found stays, and is there again when somebody chooses more.')
+  const letGo = await holdAnswers(page)
   await page.getByRole('button', { name: 'Choose it' }).click()
-  await expect(frames(page)).toHaveCount(0)
+  // whoever goes on to the next one while the page does not know yet what became of the first keeps it
   await levels(page).getByRole('radio', { name: 'By itself' }).check()
+  letGo()
+  await expect(frames(page)).toHaveCount(0)
   await expect(page.getByRole('group', { name: 'By itself' })).toContainText('No page has to be read for it.')
   await page.getByRole('button', { name: 'Choose it' }).click()
   await expect(frames(page)).toHaveCount(7)

@@ -21,7 +21,7 @@ import { addressOf, fieldName, type Json, listIn, objectIn, wordIn } from '../ca
 import { type ChannelEvent, ChannelProblem, type Message, type Place, type RawEvent, type Read, type ReceivedFile, type Room, type SaidBefore, type StandingMessage } from '../channel.ts'
 import { type Card, workCard } from './cards.ts'
 import { type GivenMessage, givenMessage, type Page, readPage } from './page.ts'
-import { activityIn, ANYWHERE, FILE_SENT, json, personIn, PLACE_OF_FILE, TeamsChannel, textOf } from './teams.ts'
+import { activityIn, ANYWHERE, FILE_SENT, json, personIn, PLACE_OF_FILE, TeamsChannel, textOf, timesOf } from './teams.ts'
 
 const SECOND = 1000
 const MINUTE = 60 * SECOND
@@ -192,9 +192,9 @@ export class TeamsWorkChannel extends TeamsChannel {
         return kind === 'channel' ? event({ kind: 'message', key, ...all, isAside: true }) : { kind: 'nothing' }
       }
       case 'messageUpdate':
-        return data.eventType === 'editMessage' && !isWhispered && (kind !== 'groupChat' || isNamed) ? event({ kind: 'changed', key: `${key}:${wordIn(said.timestamp)}:${createHash('sha256').update(text).digest('hex').slice(0, 12)}`, about: key, ...all, ...(isNamed && { isCall: true as const }) }) : { kind: 'nothing' }
+        return data.eventType === 'editMessage' && !isWhispered && (kind !== 'groupChat' || isNamed) ? event({ kind: 'changed', key: `${key}:${wordIn(said.timestamp)}:${createHash('sha256').update(text).digest('hex').slice(0, 12)}`, about: key, ...all, ...timesOf(said), ...(isNamed && { isCall: true as const }) }) : { kind: 'nothing' }
       case 'messageDelete':
-        return data.eventType === 'softDeleteMessage' ? event({ kind: 'deleted', key: `${key}:${wordIn(said.timestamp)}`, about: key, person }) : { kind: 'nothing' }
+        return data.eventType === 'softDeleteMessage' ? event({ kind: 'deleted', key: `${key}:${wordIn(said.timestamp)}`, about: key, person, ...(isNamed && { isCall: true as const }) }) : { kind: 'nothing' }
       default:
         return { kind: 'nothing' }
     }

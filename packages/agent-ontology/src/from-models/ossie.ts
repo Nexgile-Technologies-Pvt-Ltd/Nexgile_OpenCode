@@ -6,6 +6,7 @@
  *
  * Version 0.1 has a list of models in one file, and its numbers may name a column that no field has. Since 0.3 a file is one model.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { addField, columnBehind, lazy, madeBy, onlyDay, Spellings, withRoles, type Field } from './fields.ts'
 import { emptyModel, refuse, type Left, type Lies, type ModelFile, type Place, type ReadModel, type Said, type TheirLink, type TheirModel, type TheirTable, type Translated } from './model.ts'
 import { Ids, Nested } from './nested.ts'
@@ -89,7 +90,7 @@ export function readOssie(files: readonly ModelFile[]): ReadModel {
     const version = filled(get(root, 'version'))
     const models = root && Array.isArray(root.datasets) ? [root] : listOf(root?.semantic_model).filter((one) => Array.isArray(get(one, 'datasets')))
     if (!root || models.length === 0) { model.left.push({ kind: 'other', name: file.path, place: { file: file.path, at: 'file' }, why: { code: 'no_part' } }); continue }
-    if (version !== undefined && !/^0\.\d/.test(version)) return refuse('other_version', `"${file.path}" is a semantic file of version ${version.slice(0, 20)}, and versions 0.1 to 0.3 are known here.`, { file: file.path })
+    if (version !== undefined && !/^0\.\d/.test(version)) return refuse('other_version', `"${file.path}" is a semantic file of version ${startOf(version, 20)}, and versions 0.1 to 0.3 are known here.`, { file: file.path })
     const isOld = !Array.isArray(root.datasets) || /^0\.1(?:\.|$)/.test(version ?? '')
     if (models[0] !== root) model.left.push(...unknownIn(root, ROOT, { file: file.path, at: 'file' }))
     for (const one of models) reader.whole(one, file.path, isOld, models.length > 1 ? `${filled(get(one, 'name')) ?? '?'}: ` : '')

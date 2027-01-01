@@ -48,12 +48,12 @@ describe('a number of an answer', () => {
     for (const json of ['48.1371079', '1e-7', '1e300', '1234567890123456789', '1234567890123456789.5']) expect({ json, said: given(object({ x: amount }), `{"x": ${json}}`) }).toEqual({ json, said: `"x" ${tooMany}` })
     expect(given(list(object({ x: { ...text, format: 'decimal' } })), '[{"x": 1.5}]')).toBe('"[0].x" came as a number of JSON. Say "sent_as: number" for this field.')
     expect(given(object({ x: { type: 'integer' } }), '{"x": 9007199254740993}')).toBe('"x" is a whole number with more digits than JSON holds exactly. Make this field a text ("type: string"): then it comes with every digit.')
-    // everything else keeps its words
-    expect(given(object({ x: { type: 'integer' } }), '{"x": 1.5}')).toBe('"x" is of another kind.')
-    expect(given(object({ x: { type: 'boolean' } }), '{"x": 9007199254740993}')).toBe('"x" is of another kind.')
-    expect(given(object({ x: { ...amount, maximum: '5' } }), '{"x": 7}')).toBe('"x" has a value that is not possible there.')
-    expect(given(object({ x: { ...text, enum: ['a'] } }), '{"x": 48.1371079}')).toBe('"x" has a value that is not possible there.')
-    expect(given(object({ x: amount }), '{"x": "Ada"}')).toBe('"x" has a value that is not possible there.')
+    // everything else says what the package names, and never the value
+    expect(given(object({ x: { type: 'integer' } }), '{"x": 1.5}')).toBe('"x" is of another kind: the package names a whole number, and it came as a number with a part behind the point.')
+    expect(given(object({ x: { type: 'boolean' } }), '{"x": 9007199254740993}')).toBe('"x" is of another kind: the package names true or false, and it came as a text.')
+    expect(given(object({ x: { ...amount, maximum: '5' } }), '{"x": 7}')).toBe('"x" has a value that is not possible there: the package names an amount such as "12.50", at most 5.')
+    expect(given(object({ x: { ...text, enum: ['a'] } }), '{"x": 48.1371079}')).toBe('"x" has a value that is not possible there: it is none of "a", which the package names.')
+    expect(given(object({ x: amount }), '{"x": "Ada"}')).toBe('"x" has a value that is not possible there: the package names an amount such as "12.50".')
   })
 
   test('is found in lists and groups, and each place is said once', () => {

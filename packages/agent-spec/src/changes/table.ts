@@ -265,7 +265,7 @@ const READ_CALL: Shape = {
       },
       query: { name: 'call', fields: { query: value(unclear), person: value(guards(), optional), ...rows } },
       question: { name: 'call', fields: { question: { as: 'set', one: gives() }, things: { as: 'set', one: gives(), optional: true }, across: { as: 'set', one: gives(), optional: true }, given_tables: value(gives(), { ...optional, only: true }), person: value(guards(), optional), ...rows } },
-      search: { name: 'call', fields: { search: value(unclear), by: value(unclear, absent('words')), where: { as: 'items', covers: ['field', 'is', 'value', 'case', 'today', 'or_empty'], like: (item) => String(item.field), one: guards(), optional: true }, age: value(unclear, { covers: ['counts', 'half_after_days', 'never_below', 'day', 'field'], ...optional }), limit: value(more(count), optional), finds: value(unclear, absent('pages')), ...ofTheWeb } },
+      search: { name: 'call', fields: { search: value(unclear), things: { as: 'set', one: gives(), optional: true }, across: { as: 'set', one: gives(), optional: true }, about: value(unclear, optional), by: value(unclear, absent('words')), where: { as: 'items', covers: ['field', 'is', 'value', 'case', 'today', 'or_empty'], like: (item) => String(item.field), one: guards(), optional: true }, age: value(unclear, { covers: ['counts', 'half_after_days', 'never_below', 'day', 'field'], ...optional }), limit: value(more(count), optional), finds: value(unclear, absent('pages')), ...ofTheWeb } },
       resource: { name: 'call', fields: { resource: value(unclear) } },
       prompt: { name: 'prompt', fields: { prompt: value(unclear), digest: value(unclear), values: { as: 'values', one: unclear, optional: true } } },
       facts: { name: 'call', fields: { facts: value(unclear), to: value(unclear, optional), steps: value(more(count)), limit: rows.limit } },
@@ -540,6 +540,13 @@ const MAP_WORD: Shape = copied({
   and: ENTRY,
   fields: { description: value(), also: { as: 'set', one: neutral, optional: true }, avoid: { as: 'set', one: neutral, optional: true }, language: value(neutral, optional), stands_for: value(neutral, { ...optional, covers: ['thing', 'number'] }) },
 })
+const matchSide = (side: string): Field => ({ as: 'group', shape: { name: `map_match.${side}`, fields: { object: value(unclear), changed: value(neutral, optional) } } })
+/** Each change of it can make two records the same that were two before, so numbers over it can be other ones. */
+const MATCH: Shape = copied({
+  name: 'map_match',
+  and: ENTRY,
+  fields: { from: matchSide('from'), to: matchSide('to'), compare: value(unclear, { covers: ['as', 'from', 'to'] }), sure: value(unclear, optional), look: value(neutral, optional) },
+})
 const NUMBER: Shape = copied({
   name: 'number',
   and: HOLDING_ENTRY,
@@ -551,6 +558,7 @@ const NUMBER: Shape = copied({
     unit: value(unclear, optional),
     rates: value(unclear, { ...optional, covers: ['object', 'day'] }),
     day: value(unclear, optional),
+    looks_back: value(unclear, optional),
     also: { as: 'set', one: neutral, optional: true },
     // without it nobody notices that the number is worked out in a wrong way
     known: value(guards(), { ...optional, covers: ['from', 'to', 'where', 'is'] }),
@@ -1429,6 +1437,7 @@ export const FILES = {
   links: { shape: LINK, one: neutral },
   things: { shape: MAP_THING, one: neutral },
   words: { shape: MAP_WORD, one: neutral },
+  matches: { shape: MATCH, one: unclear },
   reads: { shape: READ, one: neutral },
   rules: { shape: RULE, one: neutral },
   actions: { shape: ACTION, one: gives() },

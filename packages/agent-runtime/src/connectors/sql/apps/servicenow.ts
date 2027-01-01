@@ -9,6 +9,7 @@
  * - Its Aggregate API looks at the rights to a table and not at those to its records, so a sum of it could tell what nobody may see. It is not used.
  * - In which zone it reads a time of a question, it does not say. What it gives is in UTC.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { CallFailure } from '../../failure.ts'
 import { SearchRights, type Searched } from '../../servicenow/rights.ts'
 import type { AccountReport, Around } from '../driver.ts'
@@ -386,7 +387,7 @@ function fieldOf(name: string, glide: string, row: Row, choices: readonly Choice
   // in what an amount is when it is compared or sorted, and how a duration is written in a question, no document says
   const not = new Set<'filter' | 'sort' | 'group' | 'sum'>(AMOUNTS.has(glide) || DURATIONS.has(glide) || type === 'clock' || type === 'local' || type === 'double' ? ['filter', 'sort'] : [])
   return {
-    name, glide, type, said: type === 'text' && !isNumber && length !== null && /^\d{1,9}$/.test(length) ? `${glide}(${length})` : leads ? `${glide}(${reference})` : glide, about: about === '' ? null : about.slice(0, 1_000),
+    name, glide, type, said: type === 'text' && !isNumber && length !== null && /^\d{1,9}$/.test(length) ? `${glide}(${length})` : leads ? `${glide}(${reference})` : glide, about: about === '' ? null : startOf(about, 1_000),
     ...(type === 'decimal' && { digits: [24, 6] as const }),
     ...(isNumber && { keepsCase: true }),
     ...(choices.length > 0 && choices.length <= MOST_CHOICES && { choices: choices.map(({ value }) => value) }),

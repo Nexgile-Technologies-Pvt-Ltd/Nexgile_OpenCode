@@ -12,29 +12,41 @@ import { nameOf, namesIn } from '../../company-map/needs.ts'
 import { oneLine } from '../../company-map/notes/saying.ts'
 import { namesOfSources } from '../../company-map/sources/store.ts'
 import { standingIn } from './reads.ts'
-import { ANY_COLLEAGUE, countingWords, namesOne } from './words.ts'
+import { ANY_COLLEAGUE, type CountingWord, countingWords, namesOne } from './words.ts'
 
 /** Lines of each part. */
 const MOST = 300
 const group = (value: unknown): Record<string, unknown> => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {})
 const textIn = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? oneLine(value) : null)
 
+/** Whether a text names no source, as a question to ask of each. */
+async function namesNoSource(tx: OrgTx): Promise<(...texts: Array<string | null>) => boolean> {
+  const sources = (await namesOfSources(tx)).flatMap(({ key, name }) => [key, name])
+  return (...texts) => !namesOne(texts.filter((text) => text !== null).join('\n'), sources)
+}
+
+/**
+ * The words, things and numbers as everybody may read them who gets a file or a brief that this product does not guard any more: what every colleague may see, without a line that names a source. How a
+ * number is worked out can name a table: then its sentence has to do, and a number without one is left out.
+ */
+export async function wordsForAnybody(tx: OrgTx, now: number | Date, isOpen?: Awaited<ReturnType<typeof namesNoSource>>): Promise<CountingWord[]> {
+  const open = isOpen ?? (await namesNoSource(tx))
+  return (await countingWords(tx, ANY_COLLEAGUE, now)).flatMap((word) => {
+    if (!open(word.title, ...word.also, ...word.avoid, word.sentence ?? word.meaning)) return []
+    return [{ ...word, worked: word.worked !== null && open(word.worked) ? word.worked : null }]
+  })
+}
+
 /** `own`: the project's own terms, which stand in the same file already. Null: its documents use nothing of the map. */
 export async function mapGlossary(tx: OrgTx, projectId: string, now: number | Date, own: readonly Term[]): Promise<MapGlossary | null> {
   const used = await standingIn(tx, projectId)
   if (used.size === 0) return null
-  const sources = (await namesOfSources(tx)).flatMap(({ key, name }) => [key, name])
-  const isOpen = (...texts: Array<string | null>): boolean => !namesOne(texts.filter((text) => text !== null).join('\n'), sources)
+  const isOpen = await namesNoSource(tx)
   const taken = new Set([...own.flatMap(({ term, allowed }) => [term, ...allowed].map(termKey))])
   const entries = new Set(own.flatMap(({ entry }) => entry ?? []))
 
-  const words = (await countingWords(tx, ANY_COLLEAGUE, now)).filter(({ entry, title }) => used.has(entry) && !entries.has(entry) && !taken.has(termKey(title)))
-  const lines = words.flatMap(({ key, title, also, avoid, meaning, worked, sentence }) => {
-    if (!isOpen(title, ...also, ...avoid) || (sentence !== null && !isOpen(sentence))) return []
-    // how a number is worked out can name a table, and its sentence says enough without it
-    const formula = [worked, sentence === null ? meaning : null].find((text) => text != null) ?? null
-    return [{ kind: key.kind, title, also, avoid, meaning: sentence ?? '', worked: formula !== null && isOpen(formula) ? formula : null }]
-  }).filter(({ meaning, worked }) => meaning !== '' || worked !== null)
+  const words = (await wordsForAnybody(tx, now, isOpen)).filter(({ entry, title }) => used.has(entry) && !entries.has(entry) && !taken.has(termKey(title)))
+  const lines = words.map(({ key, title, also, avoid, meaning, worked, sentence }) => ({ kind: key.kind, title, also, avoid, meaning: sentence ?? '', worked: sentence === null ? meaning : worked }))
 
   const found = {
     words: lines.filter(({ kind }) => kind !== 'number').slice(0, MOST).map(({ kind: _kind, worked: _worked, ...word }) => word),

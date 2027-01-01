@@ -48,9 +48,14 @@ export async function openFile(page: Page, name: string, line: number): Promise<
 }
 
 /** What the editor says to the browser's console by itself, in every page of it, and when its page goes while it still loads or reads something. */
-const ITS_OWN_WORDS = [/\/static\/node_modules\/vsda\//, /Long running operations during shutdown/, /focus-without-user-activation/, /Unable to read file 'vscode-remote:.*\(Canceled: Canceled\)/, /Failed to fetch dynamically imported module: https?:\/\/[\w-]+\.previews\./, /^%c +ERR color: #f33 CloseEvent$/, /Timed out waiting for authentication provider 'github' to register/]
+const ITS_OWN_WORDS = [/^%c +ERR color: #f33 Canceled: Canceled/, /\/static\/node_modules\/vsda\//, /Long running operations during shutdown/, /focus-without-user-activation/, /Unable to (read|write) file 'vscode-remote:.*\(Canceled: Canceled\)/, /^ +ERR close event of \[object WebSocket\]/, /Failed to fetch dynamically imported module: https?:\/\/[\w-]+\.previews\./, /^%c +ERR color: #f33 CloseEvent$/, /Timed out waiting for authentication provider 'github' to register/]
+export const allowItsOwnWords = (consoleGuard: ConsoleGuard): void => { for (const words of ITS_OWN_WORDS) consoleGuard.allow(words) }
 /** What it says when its store, its server or its whole workspace is away, or when it cannot save. */
-const IN_TROUBLE = [/%c +ERR color:/, /^Failed to save '/, /^Failed to load resource: .* 50\d/, /^WebSocket connection to 'wss?:\/\/[\w-]+\.previews\./]
+const IN_TROUBLE = [
+  /%c +ERR color:/, /^Failed to save '/, /^Failed to load resource: .* 50\d/, /^WebSocket connection to 'wss?:\/\/[\w-]+\.previews\./,
+  // the same in Firefox
+  /^ +ERR /, /^\[JavaScript Error: "(The connection to|Firefox can’t establish a connection to the server at) wss?:\/\/[\w-]+\.previews\./,
+]
 export const allowTrouble = (consoleGuard: ConsoleGuard): void => { for (const words of IN_TROUBLE) consoleGuard.allow(words) }
 
 export interface Guards {
@@ -58,17 +63,21 @@ export interface Guards {
   requestGuard: RequestGuard
 }
 
-/** Presses **Start VS Code** where the workspace is small, and waits until the editor is there. */
-export async function untilOpen(page: Page, { consoleGuard, requestGuard }: Guards): Promise<FrameLocator> {
-  await expect(pane(page)).toHaveAttribute('data-face', /asks|waits|shows/, { timeout: 120_000 })
+/** Presses **Start VS Code** where the workspace is small, and waits until the editor is there: in the page, or for a tab of its own. */
+export async function untilStarted(page: Page): Promise<void> {
+  await expect(pane(page)).toHaveAttribute('data-face', /asks|waits|shows|apart/, { timeout: 120_000 })
   const start = pane(page).getByRole('button', { name: w('start') })
   await expect(async () => {
     if (await start.isVisible()) await start.click()
     await expect(pane(page)).toHaveAttribute('data-face', /shows|failed|apart/, { timeout: 500 })
   }).toPass({ timeout: 300_000 })
+}
+
+export async function untilOpen(page: Page, { consoleGuard, requestGuard }: Guards): Promise<FrameLocator> {
+  await untilStarted(page)
   await expect(pane(page)).toHaveAttribute('data-face', 'shows')
   requestGuard.allow(new URL((await pane(page).locator('iframe').getAttribute('src'))!).origin)
-  for (const words of ITS_OWN_WORDS) consoleGuard.allow(words)
+  allowItsOwnWords(consoleGuard)
   return code(page)
 }
 

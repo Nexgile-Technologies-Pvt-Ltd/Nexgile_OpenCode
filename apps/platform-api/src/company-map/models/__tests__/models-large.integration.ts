@@ -8,7 +8,7 @@ beforeAll(async () => {
   w = await modelsWorld()
   await w.connect('erp')
 }, 120_000)
-afterAll(() => w?.close())
+afterAll(() => w?.close(), 60_000)
 
 const AGGS = ['sum', 'average', 'min', 'max', 'count']
 const model = (numbers: number, unit = 1) => {

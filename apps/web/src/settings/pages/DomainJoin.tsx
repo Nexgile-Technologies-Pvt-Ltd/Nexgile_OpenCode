@@ -94,7 +94,7 @@ export function DomainJoin({ rules, onChange }: { rules: DomainRules; onChange()
       </label>
       <div className="flex flex-wrap items-center gap-3">
         <PrimaryButton disabled={busy || same} onClick={() => void save()} className="min-h-9 max-sm:w-full" data-domain-join-save="">{t('web.sso.domains.join.save')}</PrimaryButton>
-        <span role="status" className="text-label-sm text-secondary">{saved && same ? t('web.sso.domains.join.saved') : ''}</span>
+        <span role="status" data-press-result="" className="text-label-sm text-secondary">{saved && same ? t('web.sso.domains.join.saved') : ''}</span>
       </div>
       <ProblemNotice problem={problem} />
     </div>

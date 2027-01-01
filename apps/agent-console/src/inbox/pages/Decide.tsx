@@ -20,14 +20,14 @@ import { deedOf } from '../own-title.ts'
 import { AT_ONCE, isSaid, readWhen, type When } from '../when.ts'
 import { refusedText, roleName, type Approval } from '../words.ts'
 import { ChangeText, textsOf } from './ChangeText.tsx'
-import { Undo } from './Reasons.tsx'
+import { Undo } from './Undo.tsx'
 import { SayNo, Sentences, useNeeded } from './SayNo.tsx'
 import { Section, SendingNotice, type InboxPlace } from './parts.tsx'
 import type { TogetherProps } from './Together.tsx'
 import { WhenField } from './WhenField.tsx'
 
 /** Only where a package lets people say yes to several at once. */
-const TOGETHER = { path: 'inbox/together', load: async () => (await withLateTexts(import('./Together.tsx'), 'content.kind', 'inbox.data', 'inbox.done', 'inbox.problem', 'inbox.together')).Together }
+const TOGETHER = { path: 'inbox/together', load: async () => (await withLateTexts(import('./Together.tsx'), 'content.kind', 'inbox.data', 'inbox.done', 'inbox.problem', 'inbox.together', 'inbox.values')).Together }
 
 type Outcome = Answer<'approvals.decide'>
 type Panel = 'no' | 'ask' | 'hand' | 'when' | 'text'

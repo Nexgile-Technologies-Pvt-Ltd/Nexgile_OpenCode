@@ -13,6 +13,7 @@
  * wait. So each transaction changes them last, after the attempt and the record of the run. With the same order everywhere, no two wait for
  * each other.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { type Actor, type Claim, type ClaimResult, type Json, type JsonObject, type Ledger, LedgerRefused, type LimitUse, type Problem, type Settlement, type Turn } from '../contracts/index.ts'
 import {
   addAttempt,
@@ -29,6 +30,7 @@ import {
   findUndoOf,
   getAttempt,
   holdWorkingTalk,
+  countAttemptsForPeople,
   listAttempts,
   memoriesOfRun,
   lockAttempt,
@@ -335,6 +337,11 @@ export class PostgresLedger implements Ledger {
     return this.list(areaId, { list: 'loud' }, limit)
   }
 
+  /** How many of both there are. */
+  forPeople(areaId: string): Promise<number> {
+    return this.store.inArea(areaId, (tx) => countAttemptsForPeople(tx), 'ledger.for_people')
+  }
+
   /** The numbers of what is due for a look by itself, the longest waiting first. */
   async due(areaId: string, limit = 100): Promise<string[]> {
     return (await this.store.inArea(areaId, (tx) => listAttempts(tx, { list: 'due', at: this.now() }, limit), 'ledger.due')).map(({ id }) => id)
@@ -516,7 +523,7 @@ const later = (time: Date, ms: number): Date => new Date(time.getTime() + ms)
 
 const MAX_MESSAGE = 4_000
 /** A text of a business system or a person for a row: PostgreSQL takes no null byte and no half of a character of two. */
-const cut = (text: string): string => (text.length > MAX_MESSAGE ? `${text.slice(0, MAX_MESSAGE - 1)}…` : text).replaceAll('\0', '\uFFFD').toWellFormed()
+const cut = (text: string): string => (text.length > MAX_MESSAGE ? `${startOf(text, MAX_MESSAGE - 1)}…` : text).replaceAll('\0', '\uFFFD').toWellFormed()
 const problemOf = (p: Problem): Problem => ({ code: cut(p.code), message: cut(p.message), ...(p.details === undefined ? {} : { details: p.details }) })
 
 /** The limits with their windows, in the one order in which counters are locked. Refuses an amount that is none. */

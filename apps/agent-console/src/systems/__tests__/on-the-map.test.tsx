@@ -2,6 +2,7 @@
 import { expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { Language } from '../../i18n/all.ts'
+import '../../i18n/all.ts'
 import { ConsoleProvider, createConsole, type ConsoleOptions } from '../../state/console.tsx'
 import { createMemory } from '../../state/storage.ts'
 import { OnTheMap, StopsOnTheMap } from '../pages/OnTheMap.tsx'
@@ -41,8 +42,8 @@ test('the question before it goes away names what stops then, and says nothing w
 test('a thousand of them: ten are there at once, and the others with a press. A name is shown as it was typed', () => {
   const page = html(Array.from({ length: 1000 }, (_, i) => entry({ id: `n${i}`, title: `Number ${i}` })))
   expect(page.indexOf('<details')).toBeGreaterThan(page.indexOf('Number 9<'))
-  expect(page.indexOf('<details')).toBeLessThan(page.indexOf('Number 10<'))
   expect(page).toContain('990 more')
-  expect(page.match(/<li/g)).toHaveLength(1000)
+  // the others are worked out when somebody opens them: a page with all thousand came half a second later
+  expect(page.match(/<li/g)).toHaveLength(10)
   expect(html([entry({ title: '<b>Größe</b> 😀' })])).toContain('&lt;b&gt;Größe&lt;/b&gt; 😀')
 })

@@ -8,7 +8,6 @@ import { Gauge, LoaderCircle, Square } from 'lucide-react'
 import { type MapMeasure, type MapQuality, memberAllows } from '@nexgile/platform-client'
 import { NotRead } from '../../cloud/data/parts'
 import { CARD, LINK } from '../../cloud/looks'
-import { useAnswer } from '../../cloud/use-answer'
 import { formatDateTime, formatNumber } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -20,7 +19,7 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
-import { useSayFacts } from '../facts'
+import { useSayCounts } from '../say-counts'
 import { InHead } from '../in-head'
 import { mapPath } from '../paths'
 import type { MapTabProps } from '../tabs'
@@ -36,7 +35,7 @@ const WRONG_ID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i
 const GOALS = { answers: 95, proposals: 80 } as const
 
 /** What people called wrong, and how it goes under load, stand beside it where there is room, and below it on a smaller screen. */
-const PAGE = 'mx-auto grid w-full max-w-[72rem] min-w-0 items-start gap-4 px-4 py-4 sm:px-6 min-[84rem]:has-[[data-beside]>*]:max-w-[90rem] min-[84rem]:has-[[data-beside]>*]:grid-cols-[minmax(0,1fr)_27rem]'
+const PAGE = 'mx-auto grid w-full max-w-[72rem] min-w-0 items-start gap-4 px-4 py-4 sm:px-6 min-[84rem]:has-[section[data-somebody-said],section[data-under-load]]:max-w-[90rem] min-[84rem]:has-[section[data-somebody-said],section[data-under-load]]:grid-cols-[minmax(0,1fr)_27rem]'
 
 export default function QualityPage({ rest }: MapTabProps) {
   const { t } = useTranslation()
@@ -49,10 +48,7 @@ export default function QualityPage({ rest }: MapTabProps) {
   const wanted = WRONG_ID.test(search.get('wrong') ?? '') ? search.get('wrong') : null
   const show = (one: Only | '') => navigateShell(mapPath(slug, 'quality', one && `only=${one}`), { replace: true })
   const [added, setAdded] = useState(0)
-  const map = useAnswer(orgId, (signal) => platform.call('companyMap.list', { params: { orgId }, query: { limit: 1 } }, { signal }))
-  const about = map.value
-  const waiting = about ? about.states.draft + about.states.tested + about.states.outdated : 0
-  useSayFacts(about && { entries: waiting + about.states.approved, waiting: about.may?.write || about.may?.approve ? waiting : null })
+  useSayCounts()
 
   if (codeOf(state.error) === 'feature_disabled') return <FeatureDisabledPage flag="cloud.company_map" />
   if (rest !== '') return <div className="p-4 sm:p-6"><Notice>{t('companyMap.quality.wrongAddress')}</Notice></div>
@@ -67,7 +63,7 @@ export default function QualityPage({ rest }: MapTabProps) {
         <HowRight state={state} value={value} mayApprove={mayApprove} setModelHref={memberAllows(org, 'org.update') ? settingsPath(slug, 'ai') : null} />
         <QuestionsCard client={platform} org={org} value={value} stamp={`${state.stamp} ${added}`} only={only} onOnly={show} onChanged={state.again} />
       </div>
-      <div className="flex min-w-0 flex-col gap-4 empty:hidden" data-beside="">
+      <div className="flex min-w-0 flex-col gap-4 empty:hidden">
         <SomebodySaid client={platform} org={org} isKeeper={value.may.write || mayApprove} mayWrite={value.may.write} wanted={wanted} onAdded={() => { setAdded((count) => count + 1); state.again() }} />
         {memberAllows(org, 'data.manage') && <UnderLoad client={platform} orgId={orgId} />}
       </div>

@@ -249,8 +249,8 @@ describe('macOS', () => {
 
   test('a person who says no, or a session without a screen, is not "there is no key"', async () => {
     const { run } = security({}, { code: 36, err: 'User interaction is not allowed.' })
-    expect(new Keychain({}, run).find()).rejects.toThrow('User interaction is not allowed.')
-    expect(new Keychain({}, run).make()).rejects.toThrow(StoreClosedError)
+    await expect(new Keychain({}, run).find()).rejects.toThrow('User interaction is not allowed.')
+    await expect(new Keychain({}, run).make()).rejects.toThrow(StoreClosedError)
   })
 })
 
@@ -282,7 +282,7 @@ describe('Windows', () => {
     const file = join(APPDATA, '@nexgile', 'electron', 'Local State')
     for (const text of ['{ half', '[]', JSON.stringify({ os_crypt: { encrypted_key: Buffer.from('DPAPInot-me').toString('base64') } }), JSON.stringify({ os_crypt: { encrypted_key: Buffer.from('APPB...').toString('base64') } })]) {
       writeFileSync(file, text)
-      expect(new AppState({ APPDATA }, async () => madeUp).find()).rejects.toThrow(StoreClosedError)
+      await expect(new AppState({ APPDATA }, async () => madeUp).find()).rejects.toThrow(StoreClosedError)
       expect(readFileSync(file, 'utf8')).toBe(text)
     }
     expect(() => new AppState({})).toThrow('APPDATA')
@@ -317,8 +317,8 @@ describe.skipIf(!canHaveKeyring)('a real session of a Linux desktop', () => {
     await session.endKeyring()
     await session.startKeyring(false)
     const locked = await linuxStore('gnome_libsecret', env)
-    expect(locked.find(false)).rejects.toThrow(StoreClosedError)
-    expect((await linuxStore('gnome_libsecret', { ...env, NEXGILE_APP_NAME: 'New' })).make()).rejects.toThrow('locked')
+    await expect(locked.find(false)).rejects.toThrow(StoreClosedError)
+    await expect((await linuxStore('gnome_libsecret', { ...env, NEXGILE_APP_NAME: 'New' })).make()).rejects.toThrow('locked')
     await session.endKeyring()
     await session.startKeyring(true)
     expect(await (await linuxStore('gnome_libsecret', env)).find(false)).toEqual(key)
@@ -340,12 +340,12 @@ describe.skipIf(!canHaveKeyring)('a real session of a Linux desktop', () => {
       // A closed wallet is opened for the saved keys only, and the person may say no
       wallet.isOpen = false
       const asked = wallet.asked.length
-      expect((await open()).find(false)).rejects.toThrow('closed')
+      await expect((await open()).find(false)).rejects.toThrow('closed')
       expect(wallet.asked.slice(asked)).not.toContain('open')
       wallet.isRefused = true
-      expect((await open()).find(true)).rejects.toThrow('stays closed')
+      await expect((await open()).find(true)).rejects.toThrow('stays closed')
       wallet.isEnabled = false
-      expect((await open()).find(true)).rejects.toThrow('turned off')
+      await expect((await open()).find(true)).rejects.toThrow('turned off')
     } finally {
       wallet.stop()
     }
@@ -355,8 +355,8 @@ describe.skipIf(!canHaveKeyring)('a real session of a Linux desktop', () => {
   })
 
   test('no session, and a bus that lets nobody in', async () => {
-    expect(linuxStore('gnome_libsecret', { XDG_RUNTIME_DIR: folder() })).rejects.toThrow('no session')
-    expect(Bus.open('unix:path=/nowhere/bus')).rejects.toThrow()
+    await expect(linuxStore('gnome_libsecret', { XDG_RUNTIME_DIR: folder() })).rejects.toThrow('no session')
+    await expect(Bus.open('unix:path=/nowhere/bus')).rejects.toThrow()
     expect(existsSync('/nowhere')).toBe(false)
   })
 })

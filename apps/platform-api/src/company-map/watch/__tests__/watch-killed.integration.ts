@@ -139,5 +139,6 @@ test(`${KILLS} kills while a source is seen to have changed: every entry stops o
     expect(did.messages).toBeLessThanOrEqual(calm.did.messages)
     expect(did.messages).toBeGreaterThan(0)
   }
-  expect((await x.sql`select count(*)::int as n from jobs where kind in ('company_map.watch_due', 'company_map.count_keys', 'data.check') and status = 'dead' and last_error not like '%went away%'`)[0]).toEqual({ n: 0 })
+  // one whose program was killed each time ends, and the clock orders the next one. Nothing else may end a job
+  expect([...(await x.sql`select kind, last_error from jobs where kind in ('company_map.watch_due', 'company_map.count_keys', 'data.check') and status = 'dead' and last_error <> 'the worker stopped while running the last attempt'`)]).toEqual([])
 }, 120_000 + KILLS * 60_000)

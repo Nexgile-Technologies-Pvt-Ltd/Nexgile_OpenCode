@@ -11,12 +11,13 @@ import { CircleAlert, CircleCheck, Ruler } from 'lucide-react'
 import type { DepthCheck, DocumentDepthCheck, PlatformClient } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useKeptOpen } from '../../shell/kept-place'
 import { agentProblem, type AgentProblem } from '../agent/model'
 import { isJobEventOf } from '../agent/useJobEvents'
 import { pageSlot } from '../agent/chat/page-slot'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { showDepth } from '../depth/depth-view'
-import { useMayHaveCases, usePageCases, type OpenPageCases } from '../depth/use-page-cases'
+import { useCasesCome, useMayHaveCases, usePageCases, type OpenPageCases } from '../depth/use-page-cases'
 import { eventsProjectOf, type SpecDocumentContext } from '../editor/registries'
 import { useAnswerOrder } from '../hooks/answer-order'
 import { useAskAgain } from './follow'
@@ -37,6 +38,8 @@ export function CompleteCard({ ctx, client }: { ctx: SpecDocumentContext; client
 function CardOfPage({ ctx, client }: { ctx: SpecDocumentContext; client: Client }) {
   const cases = usePageCases()
   const look = useDocumentLook(client, ctx)
+  const casesCome = useCasesCome()
+  if (casesCome || look.isOnTheWay) return <div data-answer-waits="" />
   return cases && cases.requirements.length > 0 && <Card ctx={ctx} client={client} cases={cases} look={look} />
 }
 
@@ -62,13 +65,13 @@ export function useDocumentLook(client: Client, ctx: LookedDocument) {
     order.changed()
     setSaid((before) => before && { ...before, check, mayStop: isAtWork(check) && before.mayStop, mayStart: before.mayStart })
   }
-  return { said, read, put }
+  return { said, read, put, isOnTheWay: said === null && !isMissing }
 }
 
-export function Card({ ctx, client, cases, look: { said, read, put } }: { ctx: LookedDocument; client: Client; cases: Pick<OpenPageCases, 'requirements'>; look: DocumentLook }) {
+export function Card({ ctx, client, cases, look: { said, read, put } }: { ctx: LookedDocument; client: Client; cases: Pick<OpenPageCases, 'requirements'>; look: Pick<DocumentLook, 'said' | 'read' | 'put'> }) {
   const { t, i18n } = useTranslation()
   const id = useId()
-  const [isWhole, setIsWhole] = useState(false)
+  const [isWhole, setIsWhole] = useKeptOpen('depth-check')
   const [isStarting, setIsStarting] = useState(false)
   const [problem, setProblem] = useState<AgentProblem | null>(null)
   const { cases: all, gaps, unchecked } = lookAtPage(cases.requirements)

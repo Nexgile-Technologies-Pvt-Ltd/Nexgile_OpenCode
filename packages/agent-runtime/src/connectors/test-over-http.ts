@@ -49,7 +49,7 @@ export interface OverHttp {
 /** These say that the system, or the service that gives access to it, does not take the secret, or that there is none. */
 const NO_TO_THE_SIGN_IN = new Set([SIGN_IN_NEEDED, 'no_login', 'no_secret', 'bad_secret', 'sign_in_not_possible'])
 /** These say how the way there is. */
-const NO_WAY_THERE = new Set(['not_reachable', 'proxy_refused', SYSTEM_AWAY, 'timeout'])
+const NO_WAY_THERE = new Set(['not_reachable', 'proxy_refused', 'host_refused', SYSTEM_AWAY, 'timeout'])
 
 export async function testOverHttp({ system, address, fetch, ca, trusted_at, shows = false, lacksPerson = false, look, old }: OverHttp, signal?: AbortSignal): Promise<ConnectionTest> {
   const sheet = new TestSheet()

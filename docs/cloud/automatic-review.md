@@ -12,6 +12,9 @@ tried with made-up services that answer and refuse as the documents of each vend
 An Owner or Admin opens **Settings**, **Git**, and turns on **Review pull requests** for a repository. The organisation needs an AI connection.
 
 Pull requests from forks are left out until an Owner or Admin allows them for the repository: whoever opens one there is a stranger, and each review costs money.
+On a public repository at GitHub one can also be opened without a fork, between two branches that are there, by somebody who may only read, such as every member of
+the GitHub organisation. Nexgile asks GitHub whether its author may write to the repository, and leaves it out in the same way if not. Programs with access to the
+repository, such as the ones that update packages, are reviewed.
 
 At GitLab, Azure DevOps and Bitbucket the connection's token needs the right to comment, and a webhook makes the reviews begin at once
 ([What each code host can do](#what-each-code-host-can-do)). The page names a right that is missing as the host calls it.
@@ -31,7 +34,7 @@ At GitLab, Azure DevOps and Bitbucket the connection's token needs the right to 
 | Holds a merge | Whether the check is red while something must be fixed. Without it the check is grey and says the same | yes |
 | Limits | US dollars for one pull request, for a day and for a month | 2 for a pull request |
 
-- A pull request into another branch is not mentioned at all. One of an account that is left out, or from a fork, gets a grey check that says why, so that a
+- A pull request into another branch is not mentioned at all. One of an account that is left out, from a fork, or of somebody who may not write to a public repository, gets a grey check that says why, so that a
   branch that asks for the check does not wait for ever. **Review again** and **Re-run** review it all the same; a fork only after an Owner or Admin allowed forks.
 - When two people change the same repository at the same moment, the second one is told and sees what the first one did. Each change is in the audit log, with
   the limits before and after.

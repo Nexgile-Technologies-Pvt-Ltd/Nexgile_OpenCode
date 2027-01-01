@@ -7,6 +7,10 @@
  * the keys of their partners only. Then a source is asked once more, for keys and counts alone, and the answer does not hang on it.
  *
  * Nothing is counted where somebody may see only some of the partners: that one is missing would tell them of a row that is not for them.
+ *
+ * "Claims of customers with a service contract": most customers never had a claim, so that the lists of two sources differ in length says nothing. A claim is missing only when its customer is one
+ * with a contract and the two did not find each other, so it is missing in both lists. Where many of those that were chosen have no partner, the rows are therefore counted from their own side
+ * too (`instead`), and no more can be missing than are without a partner there.
  */
 import { type CheckedChoice, type CheckedColumn, type CheckedQuestion, type CheckedTable, everyTableOf } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
@@ -17,19 +21,24 @@ import type { Group } from './groups.ts'
 import { type Divided, onceOf, pairsIn, Part } from './parts.ts'
 import { sizeOf } from './size.ts'
 import { call, everyOf, type OverRows, ref, tableOf, together } from './trees.ts'
-import type { Partners, PartnerSide } from './types.ts'
+import type { InPlaceOf, Partners, PartnerSide } from './types.ts'
 
 /** A part that is asked for this alone. `from`: the part that gives it its keys, and what is the same in both. */
 export interface Extra {
   part: Part
+  isIfNeeded: boolean
   once: Divided['once'][number] | null
   from: { id: string; pairs: ReadonlyArray<readonly [own: string, other: string]> } | null
 }
-export interface Found { partners: Partners[]; also: CheckedQuestion[]; extra: Extra[] }
+export interface Found { partners: Partners[]; also: CheckedQuestion[]; extra: Extra[]; instead: InPlaceOf[] }
 export interface ToFind {
   extraParts: number
+  /** How many parts there are already. */
+  parts: number
   /** The names of the tables that stand in the question as it was asked. */
   named: ReadonlySet<string>
+  /** A row without a partner in one of these is in the answer all the same, because only what was found there is taken out of it. */
+  stays?: ReadonlySet<string>
   groups: readonly Group[]
   divided: Divided
   /** Who is asked for the keys of whom. */
@@ -47,62 +56,66 @@ const NO_TIME: ReadonlySet<string> = new Set()
 type Pairs = ReadonlyArray<readonly [partner: string, many: string]>
 const turned = (pairs: Pairs): Pairs => pairs.map(([own, other]) => [other, own] as const)
 
-export function partnersOf({ named, groups, divided: { last, parts }, keys, rowsOf, canChoose, seesSome, extraParts }: ToFind): Found {
-  const found: Found = { partners: [], also: [], extra: [] }
+export function partnersOf({ named, stays, groups, divided: { last, parts }, keys, rowsOf, canChoose, seesSome, extraParts, parts: known }: ToFind): Found {
+  const found: Found = { partners: [], also: [], extra: [], instead: [] }
   const [groupAt, partAt] = [new Map(groups.map((one) => [one.id, one])), new Map(parts.map((one) => [one.group.id, one]))]
   const inLast = new Map(everyTableOf(last).map((table) => [table.as, table]))
-  const counts = (table: string, where: readonly Expr[], chosen: readonly CheckedChoice[], formulas: readonly Expr[]): number => found.also.push({
+  const counting = (also: CheckedQuestion[]) => (table: string, where: readonly Expr[], chosen: readonly CheckedChoice[], formulas: readonly Expr[]): number => also.push({
     tables: [{ as: table, id: table, isOptional: false, on: null }], where: together(where), ...(chosen.length > 0 && { chosen: [...chosen] }), keys: [], isGrouped: true, columns: formulas.map(counted), having: null, order: [], limit: 1,
     today: last.today, used: { numbers: [], links: [], periods: [], partly: [] }, notes: [],
   }) - 1
 
-  for (const own of groups) {
+  /** `isOther`: from the side of the rows, where those that were chosen were looked at first. Null: there is nothing to say. */
+  const look = (own: Group, isOther: boolean, also: CheckedQuestion[]): Partners | null => {
+    const counts = counting(also)
     const on = own.tables[0]!.on
-    if (own.other === null || on === null || on.finds === null) continue
+    if (own.other === null || on === null || on.finds === null) return null
     const parent = groupAt.get(own.other)!
     // who asks for the rows without a partner is told of nothing else
-    if (own.connection === parent.connection || (on.finds === 'own' && own.isNot)) continue
+    if (own.connection === parent.connection) return null
     const other = parent.tables.find(({ as }) => as === on.other)!
     const behind = on.finds === 'own' ? under(own, groups) : null
-    // a question about what is empty there asks for it itself
-    const isAsked = behind !== null && everyOf(last.where).some((expr) => columnsIn(expr).some((path) => behind.has(tableOf(path))))
+    // "customers without a region": a question for what is empty there asks for it itself. "No test account, or nobody knows" does not
+    const isAsked = behind !== null && everyOf(last.where).some((expr) => expr.kind === 'call' && expr.name === 'is_missing' && columnsIn(expr).some((path) => behind.has(tableOf(path))))
     const by = behind && choosesBy(own, behind, groups)
-    if (own.isOptional && on.finds === 'own' && isAsked) continue
+    if (own.isOptional && on.finds === 'own' && isAsked) return null
     /** The thing as the source of the parent knows it, where the question chooses by what lies behind this part. Then those that were chosen look for it, and not the other way round. */
-    const thing = by === 'with' || (by === 'without' && own.isOptional) ? thingIn(parent, other, own.tables[0]!) : null
-    if (by === 'without' && !thing) continue
+    const chosenOne = by === 'with' || (by === 'without' && (own.isOptional || own.isNot)) ? thingIn(parent, other, own.tables[0]!) : null
+    if (isOther || by === 'without' ? !chosenOne : on.finds === 'own' && own.isNot && !chosenOne) return null
+    const thing = isOther ? null : chosenOne
     const isOwn = on.finds === 'own' && thing === null
     const [of, partner, looking, sought] = isOwn ? [parent, own, other, own.tables[0]!] : [own, parent, own.tables[0]!, thing?.table ?? other]
     // a row that is there only together with its partner is gone without it
-    const kind = isOwn && own.isOptional && !own.isWith ? 'empty' : 'lost'
+    const kind = isOwn && ((own.isOptional && !own.isWith) || own.tables.some(({ as }) => stays?.has(as))) ? 'empty' : 'lost'
     const side = (group: Group, table: UsedTable): PartnerSide => {
       const asked = table.called === undefined && !thing ? (group.tables.find(({ as }) => named.has(as)) ?? table) : table
       return { connection: group.connection, object: asked.table.id, title: asked.called ?? asked.table.title }
     }
     const said = { kind, of: side(of, thing ? looking : finest(of)), partner: side(partner, sought), ...(on.link !== undefined && { link: on.link }), missing: bordersOf(on.missing) } as const
-    const not = (notCounted: NonNullable<Partners['notCounted']>): void => { found.partners.push({ ...said, counts: null, notCounted, extra: [] }) }
+    const not = (notCounted: NonNullable<Partners['notCounted']>): Partners => ({ ...said, counts: null, notCounted, extra: [] })
 
     // a match finds the partners of somebody who sees them, and no others
     const byMatch = on.keys ? [on.keys.own, on.keys.other].flatMap(({ paired }) => (paired ? [paired.partner.object] : [])) : []
-    if ((thing ? [sought] : partner.tables).some(({ table }) => table.seen.where !== null) || byMatch.some(seesSome)) { not('rights'); continue }
-    if (looking.needs.length + of.tables[0]!.needs.length + sought.needs.length > 0) { not('not_possible'); continue }
-    const isAll = keys.get(of.id) !== partner.id
+    if ((thing ? [sought] : partner.tables).some(({ table }) => table.seen.where !== null) || byMatch.some(seesSome)) return not('rights')
+    if (looking.needs.length + of.tables[0]!.needs.length + sought.needs.length > 0) return not('not_possible')
+    // what was asked for the answer is gone by then
+    const isAll = !isOther && keys.get(of.id) !== partner.id
     // who was chosen is only known where nobody asked for some of them alone, or where their own source can say it
     const many = thing && !isAll ? chosenThere(of, groups, last, canChoose) : of
-    if (many === null) { if (by === 'with') not('not_possible'); continue }
+    if (many === null) return by === 'with' ? not('not_possible') : null
     const link = inLast.get(own.id)!
-    const isEvery = partner.where.length + partner.chosen.length === 0 && link.on!.only === null && partner.tables[0] === sought && partner.tables.slice(1).every(({ isOptional }) => isOptional) && [undefined, many.id].includes(keys.get(partner.id))
-    if (!isAll && (sizeOf(many, rowsOf).rows ?? 0) > MOST_ROWS) { not('too_large'); continue }
-    if (found.extra.length + Number(!isAll) + Number(!isEvery) > extraParts) { not('too_large'); continue }
+    const isEvery = !isOther && partner.where.length + partner.chosen.length === 0 && link.on!.only === null && partner.tables[0] === sought && partner.tables.slice(1).every(({ isOptional }) => isOptional) && [undefined, many.id].includes(keys.get(partner.id))
+    if (!isAll && (sizeOf(many, rowsOf).rows ?? 0) > MOST_ROWS) return not('too_large')
+    if (found.extra.length + Number(!isAll) + Number(!isEvery) > extraParts) return not('too_large')
 
     const which = isAll ? whoCounts(many, partner, groups, last, by === 'without') : { where: [], chosen: [] }
-    if (which === null) { not('not_possible'); continue }
+    if (which === null) return not('not_possible')
 
     const extra: string[] = []
     const add = (group: Group, mode: Part['mode'], from: (part: Part) => Extra['from']): Part => {
-      const part = new Part({ ...group, id: `p${groups.length + found.extra.length}`, other: null, isOptional: false, choice: null, isNot: false, only: [] }, mode, NO_TIME)
+      const part = new Part({ ...group, id: `p${known + found.extra.length}`, other: null, isOptional: false, choice: null, isNot: false, only: [] }, mode, NO_TIME)
       extra.push(part.group.id)
-      found.extra.push({ part, from: from(part), once: onceOf(part) })
+      found.extra.push({ part, from: from(part), once: onceOf(part), isIfNeeded: isOther })
       return part
     }
     const [lead, ...others] = many.tables as [UsedTable, ...UsedTable[]]
@@ -116,10 +129,23 @@ export function partnersOf({ named, groups, divided: { last, parts }, keys, rows
     const weight = rows.mode === 'rows' ? call('count', []) : call('sum', [ref(rows.over(call('count', []) as OverRows, 'rows', true))])
     const there = tableOf(pairs[0]![0])
     const without: CheckedChoice = { isNot: true, tables: [{ as: there, id: there, isOptional: false, on: { pairs: [...pairs], only: null } }], where: null }
-    found.partners.push({
+    const key = ref(pairs[0]![1])
+    return {
       ...said, extra, by: there,
-      counts: { all: counts(rows.group.id, which.where, which.chosen, [weight]), without: counts(rows.group.id, which.where, [...which.chosen, without], [weight, call('count_different', [ref(pairs[0]![1])])]) },
-    })
+      counts: {
+        all: counts(rows.group.id, which.where, which.chosen, [weight]), without: counts(rows.group.id, which.where, [...which.chosen, without], [weight, call('count_different', [key])]),
+        ...(isOther && { unnamed: counts(rows.group.id, [call('is_missing', [key])], [], [weight]) }),
+      },
+    }
+  }
+  for (const own of groups) {
+    const one = look(own, false, found.also)
+    if (one === null) continue
+    const at = found.partners.push(one) - 1
+    if (one.counts === null) continue
+    const also: CheckedQuestion[] = []
+    const other = look(own, true, also)
+    if (other?.counts) found.instead.push({ of: at, partners: other, also })
   }
   return found
 }
@@ -129,7 +155,12 @@ export function partnersOf({ named, groups, divided: { last, parts }, keys, rows
  * open claim whom the ERP does not know. `with`: some of these groups choose by who is there. `without`: they are there for a choice by who is not there.
  */
 function choosesBy(own: Group, behind: ReadonlySet<string>, groups: readonly Group[]): 'with' | 'without' | null {
-  if (own.choice !== null) return null
+  // what was found here is the choice itself, and not a part of a thing by which it was found
+  if (own.choice !== null) {
+    // "tickets without a customer": who asks for what is missing is told of nothing else
+    const isThingAlone = own.tables.length + own.where.length + own.chosen.length === 1
+    return own.isNot ? (isThingAlone ? null : 'without') : 'with'
+  }
   const inside = groups.filter(({ id }) => behind.has(id))
   const roots = [...inside.filter(({ choice, other }) => choice !== null && inside.some((one) => one.id === other && one.choice === null)), ...inside.flatMap(({ chosen }) => chosen)]
   return roots.some(({ isNot }) => !isNot) ? 'with' : roots.length > 0 ? 'without' : null
@@ -138,7 +169,7 @@ function choosesBy(own: Group, behind: ReadonlySet<string>, groups: readonly Gro
 function chosenThere(own: Group, groups: readonly Group[], { chosen = [] }: CheckedQuestion, canChoose: (connection: string) => boolean): Group | null {
   const behind = under(own, groups)
   const others = groups.filter(({ id }) => id !== own.id && behind.has(id))
-  const isThere = others.every((one) => one.choice !== null && one.other === own.id && one.connection === own.connection && one.tables[0]!.on!.keys === null && !one.tables.some(isAlone) && chosen.some(({ tables, where }) => where === null && tables.length === 1 && tables[0]!.as === one.id))
+  const isThere = others.every((one) => one.choice !== null && one.other === own.id && one.connection === own.connection && one.tables[0]!.on!.keys === null && !one.tables.some(isAlone) && chosen.some(({ tables, where }) => where === null && (tables.length === 1 || one.choice === own.choice) && tables.some(({ as }) => as === one.id)))
   return isThere && canChoose(own.connection) ? { ...own, chosen: [...own.chosen, ...others.map((one) => ({ ...one, isNot: false }))] } : null
 }
 /** The table in which the source of this group has each of them once: the one by which it is put together, or the part of the thing there. Null: it only has rows about them. */

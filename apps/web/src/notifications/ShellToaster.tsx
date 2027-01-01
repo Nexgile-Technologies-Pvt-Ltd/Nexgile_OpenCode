@@ -11,7 +11,9 @@ import { useEffect, useLayoutEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleAlert } from 'lucide-react'
 import { toast, Toaster, useSonner } from '@/lib/host-toast'
-import { watchToastFocus } from '@/lib/toast-focus'
+import { useFocusInToasts, watchToastFocus } from '@/lib/toast-focus'
+import { watchToastHover } from '@/lib/toast-hover'
+import { COUNTED_HERE, useToastTimes } from '@/lib/toast-time'
 import { freePlace, notePressed, NOTICES, type NoticePlace } from './free-place'
 import { connectRequestToasts } from './request-toasts'
 import './toast-place.css'
@@ -57,8 +59,11 @@ export default function ShellToaster() {
   const [dark, setDark] = useState(isDark)
   const place = usePlace()
   const offset = place && (place.isUpper ? { top: place.edge } : { bottom: place.edge })
+  useToastTimes()
   useEffect(() => connectRequestToasts(toast), [])
+  useEffect(() => watchToastHover(), [])
   useEffect(() => watchToastFocus(), [])
+  const isReadByKeyboard = useFocusInToasts()
   useEffect(() => {
     document.addEventListener('click', notePressed, true)
     return () => document.removeEventListener('click', notePressed, true)
@@ -73,6 +78,8 @@ export default function ShellToaster() {
       theme={dark ? 'dark' : 'light'}
       position={place?.isUpper ? 'top-center' : 'bottom-right'}
       {...(offset ? { offset, mobileOffset: offset } : {})}
+      duration={COUNTED_HERE}
+      expand={isReadByKeyboard}
       closeButton
       icons={{ error: <CircleAlert aria-hidden="true" /> }}
       toastOptions={{ closeButtonAriaLabel: t('common.dismiss') }}

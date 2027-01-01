@@ -38,7 +38,7 @@ test('a body that is not the signed one is refused before it is read, and a wron
   const wrong = () => new Error('another body')
   expect(new TextDecoder().decode(await signedBytes(stream('{"a":1}'), digestOf('{"a":1}'), wrong))).toBe('{"a":1}')
   expect(await signedBytes(undefined, digestOf(''), wrong)).toHaveLength(0)
-  expect(signedBytes(stream('{"a":2}'), digestOf('{"a":1}'), wrong)).rejects.toThrow('another body')
+  await expect(signedBytes(stream('{"a":2}'), digestOf('{"a":1}'), wrong)).rejects.toThrow('another body')
 
   const shape = z.object({ who: z.string().max(3) })
   const read = (text: string | Uint8Array) => {

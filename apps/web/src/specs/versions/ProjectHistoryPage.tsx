@@ -12,6 +12,7 @@ import { DOCUMENT_VERSION_KINDS, SPEC_ACTIVITY_AREAS, SPEC_ACTIVITY_PROGRAMS, ty
 import { ArrowRight, CalendarDays, FileSpreadsheet, History } from 'lucide-react'
 import { Notice, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useMoreAgain } from '../../shell/kept-place'
 import { platform } from '../../shell/platform'
 import { currentPath, navigateShell, useShellSearch } from '../../shell/router'
 import { useSession } from '../../shell/session'
@@ -140,6 +141,8 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
       put({ status: 'error', error })
     }
   }
+
+  useMoreAgain('history', page.status === 'ready' ? page.items.length : null, page.status === 'ready' && page.nextCursor && !page.loadingMore ? () => void loadMore() : null)
 
   const documents = useMemo(() => timelineDocuments(org.slug, project.key, specs.items, projectDocs, contracts, notes), [org.slug, project.key, specs.items, projectDocs, contracts, notes])
   const asked = useRef(new Set<string>())

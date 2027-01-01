@@ -1,5 +1,6 @@
 /** On the page of the models: how long each one takes until its first word and altogether, and how much it thinks, for all days together and for each one (SEE-1). */
 import { Fragment, useMemo, useState } from 'react'
+import { usePageSearch } from '@nexgile/ui/page-search'
 import { lengthIn, tagOf } from '../../runs/lengths.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -20,7 +21,8 @@ export function ModelTimes({ area }: { area: string }) {
   const { t, language } = useTexts()
   const [days, setDays] = useState<(typeof DAYS)[number]>('7')
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
-  const [isWhole, setWhole] = useState(false)
+  const [isAsked, setWhole] = useState(false)
+  const isWhole = usePageSearch() || isAsked
   const known = useAnswer('models.times', { params: { area }, query: { days: Number(days) } }, { every: EVERY_TIMES_MS })
   const { data } = known
   const models = useMemo(() => (data ? withDays(data) : []), [data])

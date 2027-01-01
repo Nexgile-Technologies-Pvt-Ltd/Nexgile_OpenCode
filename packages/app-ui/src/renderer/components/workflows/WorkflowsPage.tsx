@@ -146,7 +146,7 @@ export function WorkflowsPage({ selected }: { selected: { workflowSlug: string; 
         onBack={() => navigate(routes.view.workflows())}
         list={<>
           {workflows.length === 0 && (
-            <p className="text-center text-label text-tertiary only:pane-empty">{query.trim() ? t('workflows.noMatches') : t('workflows.noWorkflows')}</p>
+            <p className="text-center text-label text-tertiary only:pane-empty">{query.trim() ? t('workflows.noMatches') : mayAddRecipes ? t('workflows.noWorkflows') : t('workflows.noWorkflowsViewer')}</p>
           )}
           {workflows.map((wf) => (
             <WorkflowCard

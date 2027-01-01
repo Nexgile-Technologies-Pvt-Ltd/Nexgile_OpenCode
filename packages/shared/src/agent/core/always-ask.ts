@@ -6,10 +6,10 @@
  *
  * 1. Permanent deletion of files: `rm`, `rmdir`, `unlink`, `shred`, `find -delete`,
  *    `git clean`, `git rm`, `rsync --delete`, Windows `del`/`rd`/`Remove-Item`,
- *    inline interpreter code that deletes (`python -c "shutil.rmtree(...)"`), and
+ *    inline interpreter code that deletes (`python -c "shutil.rmtree(...)"`, `python - <<EOF`), and
  *    MCP tools that delete files or folders (`delete_file`, `remove_directory`).
  *    The shell check sees every command in a line (chains, pipes, `$(...)`,
- *    `sh -c`), so `true && rm -rf x` asks too.
+ *    `sh -c`, `<(...)`, a text that a shell reads), so `true && rm -rf x` asks too.
  * 2. Writes to protected paths:
  *    - any `.git` folder (`.git/**`: history, hooks, config);
  *    - agent configuration: `.nexgile/agents`, `.claude/agents`, `.claude/settings*.json`,
@@ -26,11 +26,12 @@
  * offered, and earlier "Always Allow" answers or allow rules do not skip it).
  */
 
-import { readFileSync } from 'node:fs';
+import { readFileSync } from '../../utils/guarded-fs.ts';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { resolveConfigDir } from '../../config/paths.ts';
-import { collectShellCommands, commandBaseName, isDeviceTarget, shellPathToNative, unwrapCommand, type ShellCommand } from './shell-commands.ts';
+import { openedPath, realPlace } from '../../utils/file-place.ts';
+import { collectShellCommands, commandBaseName, isDeviceTarget, optionLength, plainCommand, shellPathToNative, unwrapCommand, wrapperFolders, type ShellCommand } from './shell-commands.ts';
 
 /** `rules`: a set of rules of the chat asks (CTL-6, `rule-checks.ts`). */
 export type AlwaysAskKind = 'deletion' | 'protected_path' | 'own_rights' | 'rules';
@@ -56,7 +57,12 @@ const FILE_WRITE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit'])
 const DELETE_COMMANDS = new Set(['rm', 'rmdir', 'unlink', 'shred', 'srm', 'wipe', 'rimraf', 'del', 'erase', 'rd', 'remove-item', 'ri']);
 
 /** Inline code (`python -c`, `node -e`, ...) that deletes files. */
-const INLINE_DELETE = /\bos\.(?:remove|unlink|rmdir|removedirs)\b|\bshutil\.rmtree\b|\.(?:rm|rmSync|unlink|unlinkSync|rmdir|rmdirSync|rmtree)\s*\(|\bFile\.delete\b|\bFileUtils\.rm|\bRemove-Item\b|\brimraf\b|\bunlink\s*\(/;
+const INLINE_DELETE = new RegExp([
+  /\bos\.(?:remove|unlink|rmdir|removedirs)\b|\bshutil\.rmtree\b/, /\.(?:rm|unlink|rmdir)\s*\(/, /\b(?:rmSync|unlinkSync|rmdirSync|rmtree|remove_tree|unlink|rmdir)\s*\(/,
+  /\b(?:File|Dir|FileUtils)\.(?:delete|unlink|rm|remove)|\bDeno\.remove/, /\bRemove-Item\b|\brimraf\b/,
+  // Perl: `unlink "x"`, `unlink glob "*.o"`; then a text or a list of words that is given to a shell, and its quotes in Bun
+  /\bunlink\s*(?:["'$@<]|glob\b|qw\b)/, /\b(?:system|popen|exec|execSync|execFile|execFileSync|spawn|spawnSync|Popen|run|call|check_call|check_output|getoutput|shell_exec|passthru)[\s([]*["'`](?:sudo\s+)?rm["'`\s]/, /\$`\s*rm\s/,
+].map(part => part.source).join('|'));
 const INTERPRETERS = new Set(['python', 'python3', 'node', 'bun', 'deno', 'ruby', 'perl', 'php', 'pwsh', 'powershell']);
 
 /** What starts a program that its arguments name. */
@@ -118,6 +124,20 @@ function segments(path: string): string[] {
  * and for the settings page that lists the protected paths.
  */
 export function protectedPathReason(absolutePath: string, ctx: AlwaysAskContext = {}): string | null {
+  return reasonOf(absolutePath, ctx, path => path);
+}
+
+/**
+ * The same for a file that is about to be written: also of where its links lead. A repository can bring `tools`, a link to `.git/hooks`,
+ * and a file that is made in there is a hook.
+ */
+function protectedPlaceReason(absolutePath: string, ctx: AlwaysAskContext): string | null {
+  const place = realPlace(absolutePath);
+  return protectedPathReason(absolutePath, ctx) ?? (place === absolutePath ? null : reasonOf(place, ctx, realPlace));
+}
+
+/** `place`: how the app's own folders are written, to compare them with the path. */
+function reasonOf(absolutePath: string, ctx: AlwaysAskContext, place: (path: string) => string): string | null {
   // `.GIT/config` is the same file on most disks of Windows and macOS. Where it is another one, the question does no harm
   const parts = segments(absolutePath.toLowerCase());
   if (parts.includes('.git')) return 'git internals (.git)';
@@ -137,7 +157,7 @@ export function protectedPathReason(absolutePath: string, ctx: AlwaysAskContext 
   const name = basename(absolutePath).toLowerCase();
   if (name === '.mcp.json') return 'MCP server configuration (.mcp.json)';
 
-  const configDir = resolve(resolveConfigDir());
+  const configDir = place(resolve(resolveConfigDir()));
   if (isInside(configDir, absolutePath)) {
     const rel = segments(relative(configDir, absolutePath));
     if (rel.length === 1 && (rel[0] === 'config.json' || rel[0] === 'credentials.enc' || rel[0] === 'nexgileignore')) return 'app configuration';
@@ -149,7 +169,7 @@ export function protectedPathReason(absolutePath: string, ctx: AlwaysAskContext 
     if (rel[0] === 'permissions') return 'permission rules';
   }
   // A workspace's own rules and hooks (and its sources' rules)
-  const workspaceRoots = [ctx.workspaceRootPath, configDir && resolve(configDir, 'workspaces')].filter((p): p is string => !!p);
+  const workspaceRoots = [ctx.workspaceRootPath && place(resolve(ctx.workspaceRootPath)), resolve(configDir, 'workspaces')].filter((p): p is string => !!p);
   for (const root of workspaceRoots) {
     if (!isInside(root, absolutePath)) continue;
     if (name === 'permissions.json') return 'permission rules (permissions.json)';
@@ -159,7 +179,7 @@ export function protectedPathReason(absolutePath: string, ctx: AlwaysAskContext 
   }
   // A workspace's own config.json sets the default permission mode of every new chat, so an
   // agent must not change it unasked (it could raise its own future permission level).
-  if (name === 'config.json' && isWorkspaceConfigFile(absolutePath, configDir, ctx)) return 'workspace configuration (config.json)';
+  if (name === 'config.json' && isWorkspaceConfigFile(absolutePath, configDir, ctx, place)) return 'workspace configuration (config.json)';
   return null;
 }
 
@@ -177,9 +197,9 @@ function registeredWorkspaceRoots(configDir: string): string[] {
 }
 
 /** Whether `absolutePath` is the config.json at the root of a workspace (this session's, a registered one, or one under `<config>/workspaces`). */
-function isWorkspaceConfigFile(absolutePath: string, configDir: string, ctx: AlwaysAskContext): boolean {
+function isWorkspaceConfigFile(absolutePath: string, configDir: string, ctx: AlwaysAskContext, place: (path: string) => string): boolean {
   const dir = resolve(dirname(absolutePath));
-  const roots = [ctx.workspaceRootPath, ...registeredWorkspaceRoots(configDir)].filter((p): p is string => !!p).map(p => resolve(p));
+  const roots = [ctx.workspaceRootPath, ...registeredWorkspaceRoots(configDir)].filter((p): p is string => !!p).map(p => place(resolve(p)));
   if (roots.includes(dir)) return true;
   // <config>/workspaces/<id>/config.json or <config>/workspaces/<id>/.nexgile/config.json
   const workspacesDir = resolve(configDir, 'workspaces');
@@ -188,34 +208,89 @@ function isWorkspaceConfigFile(absolutePath: string, configDir: string, ctx: Alw
   return rel.length === 2 || (rel.length === 3 && rel[1] === '.nexgile');
 }
 
-function deletionInCommand(cmd: ShellCommand, targets: string[]): boolean {
+/** Options after which `find` deletes more than the folders that the line names: what a link leads to, and folders out of a file. */
+const FIND_GOES_ELSEWHERE = /^-(?:[HP]*L[HLP]*|follow|files0-from|f)$/;
+
+/** The folders that `find` starts from: the words before its first test. */
+function foldersOfFind(args: readonly string[]): string[] {
+  let at = 0;
+  while (/^-(?:[HLPEXdsx]+|O\d?|D|-)$/.test(args[at] ?? '')) at += args[at] === '-D' ? 2 : 1;
+  const end = args.findIndex((arg, i) => i >= at && /^[-(!]/.test(arg));
+  const folders = args.slice(at, end < 0 ? undefined : end);
+  return folders.length > 0 ? folders : ['.'];
+}
+
+/** Whether words start the command that deletes, also behind a wrapper (`-exec nice rm {} \;`). */
+const startsDeletion = (words: readonly string[]): boolean => DELETE_COMMANDS.has(commandBaseName(unwrapCommand(words).argv[0] ?? ''));
+
+/**
+ * Whether a command deletes files: `named` when `targets` then has all that it deletes, `unnamed` when it deletes what the
+ * line does not name, or more than it names.
+ */
+function deletionInCommand(cmd: ShellCommand, targets: string[]): 'named' | 'unnamed' | false {
   const { argv } = unwrapCommand(cmd.argv);
   if (argv.length === 0) return false;
   const name = commandBaseName(argv[0]!);
   const args = argv.slice(1);
-  const pathArgs = () => args.filter(a => !a.startsWith('-') && !(name === 'del' || name === 'rd' ? /^\/[a-z]$/i.test(a) : false));
 
   if (DELETE_COMMANDS.has(name)) {
-    targets.push(...pathArgs());
-    return true;
+    const end = args.indexOf('--');
+    const words = args.flatMap((arg, i) => {
+      if (end >= 0 && i >= end) return i > end ? [arg.replace(/^-/, './-')] : [];
+      if (/^(?:del|erase|rd|rmdir)$/.test(name) && /^(?:\/[a-z](?::[a-z-]+)?)+$/i.test(arg)) return [];
+      // `Remove-Item -Path:x`
+      return arg.startsWith('-') ? /^-(?:Literal)?Path:(.+)$/i.exec(arg)?.[1] ?? [] : [arg];
+    });
+    // `find x -exec rm {} +`: these are the files below the folders that `find` names
+    const more = cmd.startedByFind ? words.filter(word => word !== '{}') : words;
+    targets.push(...more);
+    return cmd.startedByFind ? (more.every(word => isAbsolute(word)) ? 'named' : 'unnamed') : more.length > 0 ? 'named' : 'unnamed';
   }
-  if (name === 'find' && (args.includes('-delete') || args.some((a, i) => (a === '-exec' || a === '-execdir' || a === '-ok') && DELETE_COMMANDS.has(commandBaseName(args[i + 1] ?? ''))))) {
-    targets.push(...args.filter(a => !a.startsWith('-')).slice(0, 1));
-    return true;
+  if (name === 'find' && (args.includes('-delete') || args.some((arg, i) => /^-(?:exec|ok)(?:dir)?$/.test(arg) && startsDeletion(args.slice(i + 1, i + 20))))) {
+    targets.push(...foldersOfFind(args));
+    return args.some(arg => FIND_GOES_ELSEWHERE.test(arg)) ? 'unnamed' : 'named';
   }
-  if (name === 'xargs' && DELETE_COMMANDS.has(commandBaseName(args.find(a => !a.startsWith('-')) ?? ''))) return true;
   if (name === 'git') {
-    const sub = args.find(a => !a.startsWith('-'));
-    if (sub === 'rm' && !args.includes('--cached')) { targets.push(...args.slice(args.indexOf('rm') + 1).filter(a => !a.startsWith('-'))); return true; }
-    if (sub === 'clean' && !args.some(a => a === '-n' || a === '--dry-run' || /^-[a-zA-Z]*n/.test(a))) return true;
+    let at = 1;
+    const folders: string[] = [];
+    for (let length = optionLength(argv, at); length > 0; length = optionLength(argv, at)) {
+      if (argv[at] === '-C') folders.push(argv[at + 1] ?? '');
+      at += length;
+    }
+    const isElsewhere = argv.slice(1, at).some(arg => /^--(?:git-dir|work-tree)/.test(arg));
+    const rest = argv.slice(at + 1);
+    if (argv[at] === 'rm' && !rest.includes('--cached')) {
+      const end = rest.indexOf('--');
+      const words = rest.filter((arg, i) => !arg.startsWith('-') || (end >= 0 && i > end)).map(arg => arg.replace(/^-/, './-'));
+      targets.push(...words.map(word => inFolders(folders, word)));
+      // `:/src` and `:!bin` say with a rule what goes
+      return words.length === 0 || isElsewhere || words.some(word => word.startsWith(':')) ? 'unnamed' : 'named';
+    }
+    if (argv[at] === 'clean' && !rest.some(arg => arg === '--dry-run' || /^-[a-zA-Z]*n/.test(arg))) return 'unnamed';
   }
-  if (name === 'rsync' && args.some(a => a === '--delete' || a.startsWith('--delete-') || a === '--remove-source-files')) return true;
-  if (name === 'mv' && args.includes('/dev/null')) return true;
-  if (INTERPRETERS.has(name) && args.some(a => INLINE_DELETE.test(a))) return true;
-  if (name === 'npx' || name === 'bunx' || name === 'pnpx') {
-    if (commandBaseName(args.find(a => !a.startsWith('-')) ?? '') === 'rimraf') return true;
+  if (name === 'rsync' && args.some(arg => arg === '--del' || arg === '--delete' || arg.startsWith('--delete-') || arg === '--remove-source-files')) return 'unnamed';
+  if (name === 'mv' && args.includes('/dev/null')) return 'unnamed';
+  // Programs that pack files and then delete them
+  if ((/^(?:g|bsd)?tar$/.test(name) && args.includes('--remove-files')) || (name === 'zip' && args.some(arg => arg === '--move' || /^-[a-zA-Z]*m/.test(arg))) || (/^7z[arz]?$/.test(name) && args.includes('-sdel'))) return 'unnamed';
+  if (INTERPRETERS.has(name.replace(/[\d.]+$/, ''))) {
+    const deletes = (code: string): boolean => INLINE_DELETE.test(code) || (/^(?:perl|ruby|php)/.test(name) && /`\s*rm\s/.test(code));
+    if (args.some(deletes) || (deletes(cmd.input ?? '') && readsItsProgram(args))) return 'unnamed';
   }
+  const program = RUNS_A_PACKAGE.exec(plainCommand(argv).filter(arg => !arg.startsWith('-')).map(commandBaseName).join(' '))?.[1];
+  if (program === 'rimraf') return 'unnamed';
   return false;
+}
+
+/** The program of a package that a line starts: `npx x`, `pnpm dlx x`, `npm exec x`, `yarn x`. */
+const RUNS_A_PACKAGE = /^(?:npx|bunx|pnpx|bun x|(?:npm|pnpm|yarn) (?:exec |x |dlx |run )?)\s*([^\s@]+)/;
+
+/** A word as it reads from the folder where the line stands, when the command first goes through `folders`. */
+const inFolders = (folders: readonly string[], word: string): string => [...folders, word].reduce((path, next) => (!path || isAbsolute(shellPathToNative(next)) || next.startsWith('~') ? next : `${path.replace(/\/+$/, '')}/${next}`), '');
+
+/** Whether an interpreter with these arguments reads its program (`python3 - <<EOF`), not what a program works on. */
+function readsItsProgram(args: readonly string[]): boolean {
+  const word = args.find(arg => arg === '-' || !arg.startsWith('-') || /^(?:-[a-z]*[cemp]|--(?:eval|print))$/i.test(arg));
+  return word === undefined || word === '-';
 }
 
 /**
@@ -225,7 +300,7 @@ function deletionInCommand(cmd: ShellCommand, targets: string[]): boolean {
 function protectedWriteInCommand(cmd: ShellCommand, ctx: AlwaysAskContext, folders: readonly string[], found: Array<{ path: string; reason: string }>): void {
   const check = (word: string, folder: string) => {
     const abs = shellWordToAbsolute(word, { ...ctx, workingDirectory: folder });
-    const reason = abs ? protectedPathReason(abs, ctx) : null;
+    const reason = abs ? protectedPlaceReason(abs, ctx) : null;
     if (abs && reason) found.push({ path: abs, reason });
   };
   for (const redirect of cmd.redirects) {
@@ -234,6 +309,9 @@ function protectedWriteInCommand(cmd: ShellCommand, ctx: AlwaysAskContext, folde
   }
   const { argv } = unwrapCommand(cmd.argv);
   if (argv.length === 0) return;
+  // `env -C .git/hooks cp x pre-commit`: the command alone goes there
+  const inside = wrapperFolders(cmd.argv);
+  if (inside.length > 0) folders = [...folders, ...folders.flatMap(folder => shellWordToAbsolute(inFolders(inside, '.'), { ...ctx, workingDirectory: folder }) ?? [])];
   const name = commandBaseName(argv[0]!);
   if (READ_ONLY_COMMANDS.has(name) && !(name === 'find' && argv.some(a => a === '-delete' || a === '-exec'))) return;
   if (FOLDER_CHANGES.has(name)) return;
@@ -273,36 +351,53 @@ export function variableName(word: string): string | null {
  * need no ask: `words` are the path words of the line's deleting commands, `globs` those with a
  * `*` or `?` in their last part alone (`/tmp/build-*`), `variables` the names of those that are a
  * variable and nothing else (`"$T"`), `opaque` says a deleting command names no path the line
- * shows (`git clean`, `xargs rm`, inline code, a word with a variable in it or any other glob), and `folderChanges` holds the argument words of each `cd`-like command of the line
- * (an empty list for one without an argument). Null when the line deletes nothing. Never throws.
+ * shows (`git clean`, `xargs rm`, inline code, a word with a variable in it or any other glob), or more than it shows, and
+ * `folderChanges` holds the argument words of each `cd`-like command of the line (an empty list for one without an
+ * argument). `arrivals` are the places that the line moves files to or makes links at, before it deletes. Null when the
+ * line deletes nothing. Never throws.
  */
-export function shellDeletionTargets(command: string): { words: string[]; globs: string[]; variables: string[]; opaque: boolean; folderChanges: string[][] } | null {
+export function shellDeletionTargets(command: string): { words: string[]; globs: string[]; variables: string[]; opaque: boolean; folderChanges: string[][]; arrivals: string[] } | null {
   try {
     const commands = collectShellCommands(command);
     const words: string[] = [];
     const folderChanges: string[][] = [];
+    const arrivals: string[] = [];
     let deletes = false;
     let opaque = false;
     for (const cmd of commands) {
       const { wrappers, argv } = unwrapCommand(cmd.argv);
       const name = argv.length ? commandBaseName(argv[0]!) : '';
       if (FOLDER_CHANGES.has(name)) folderChanges.push(argv.slice(1).filter(a => !a.startsWith('-') || a === '-'));
-      const before = words.length;
-      if (!deletionInCommand(cmd, words)) continue;
+      arrivals.push(...arrivesAt(name, argv.slice(1)));
+      const does = deletionInCommand(cmd, words);
+      if (!does) continue;
       deletes = true;
-      // Only rm-like commands, find and git rm name what they delete; anything else is opaque, and
-      // so is a deletion run as another user or through xargs.
-      if (words.length === before || wrappers.some(w => ['sudo', 'doas', 'pkexec', 'su', 'run0', 'xargs'].includes(w))) opaque = true;
+      // A deletion as another user, in another folder or through xargs is none that the line shows
+      if (does === 'unnamed' || !wrappers.every(wrapper => RUNS_IT_AS_IT_IS.has(wrapper))) opaque = true;
     }
     if (!deletes) return null;
     const globs = words.filter(word => GLOB_IN_LAST_PART.test(word));
     const variables = words.flatMap(word => variableName(word) ?? []);
     const plain = words.filter(word => !GLOB_IN_LAST_PART.test(word) && variableName(word) === null);
-    if (plain.some(word => /[*?[\]{}$`]/.test(word) || !word.trim())) opaque = true;
-    return { words: plain, globs, variables, opaque, folderChanges };
+    // Also what PowerShell (`a,b`, `@list`) and the Command Prompt (`%HOME%`, `a,b`) make of a word, and `~name`
+    if (plain.some(word => /[*?[\]{}$`,%!^]|^@|^~(?![\\/]|$)/.test(word) || !word.trim()) || globs.some(word => /[,%!^]/.test(word))) opaque = true;
+    return { words: plain, globs, variables, opaque, folderChanges, arrivals };
   } catch {
-    return { words: [], globs: [], variables: [], opaque: true, folderChanges: [] };
+    return { words: [], globs: [], variables: [], opaque: true, folderChanges: [], arrivals: [] };
   }
+}
+
+/** Wrappers that start a command where the line stands, as the person who runs it. */
+const RUNS_IT_AS_IT_IS = new Set(['command', 'builtin', 'exec', 'nohup', 'time', 'timeout', 'nice', 'ionice', 'stdbuf', 'setsid', 'coproc', 'caffeinate', 'unbuffer', 'busybox', 'toybox']);
+
+/** The places where a command puts files that it takes away elsewhere, or links. */
+function arrivesAt(name: string, args: readonly string[]): string[] {
+  const words = args.filter(arg => !arg.startsWith('-'));
+  if (name !== 'mv' && name !== 'ln') return /^(?:move|move-item|mi|ren|rename-item|mklink|new-item|ni|rename|mount|link)$/.test(name) ? words : [];
+  const option = args.findIndex(arg => /^(?:-[a-zA-Z]*t|--target-directory)$/.test(arg));
+  const glued = args.flatMap(arg => /^--target-directory=(.+)$/.exec(arg)?.[1] ?? []);
+  if (option >= 0 || glued.length > 0) return [...glued, ...(option >= 0 ? [args[option + 1] ?? ''] : [])];
+  return name === 'ln' && words.length === 1 ? [commandBaseName(words[0]!)] : words.slice(-1);
 }
 
 /** What `nexgile` only shows. Everything else of it decides what an agent may do, holds a key, or starts another agent. */
@@ -348,8 +443,8 @@ export function getAlwaysAskMatch(toolName: string, input: Record<string, unknow
   try {
     if (FILE_WRITE_TOOLS.has(toolName)) {
       const raw = typeof input.file_path === 'string' ? input.file_path : typeof input.notebook_path === 'string' ? input.notebook_path : '';
-      const abs = raw ? toAbsolute(raw, ctx) : null;
-      const reason = abs ? protectedPathReason(abs, ctx) : null;
+      const abs = raw.trim() ? openedPath(raw, ctx.workingDirectory ?? ctx.workspaceRootPath ?? process.cwd()) : null;
+      const reason = abs ? protectedPlaceReason(abs, ctx) : null;
       if (abs && reason) {
         return { kind: 'protected_path', description: `Writes to a protected path, ${reason}: ${abs}`, targets: [abs] };
       }
@@ -369,8 +464,9 @@ export function getAlwaysAskMatch(toolName: string, input: Record<string, unknow
       for (const cmd of commands) {
         const words: string[] = [];
         if (deletionInCommand(cmd, words)) deletes = true;
+        const inside = wrapperFolders(cmd.argv);
         // `rm "$tmp"`: only the shell knows where that is, so the word stays as written instead of naming a file of the folder
-        for (const word of words) named.add((STARTS_WITH_A_VALUE.test(word) ? null : shellWordToAbsolute(word, { ...ctx, workingDirectory: folder })) ?? word);
+        for (const word of words) named.add((STARTS_WITH_A_VALUE.test(word) ? null : shellWordToAbsolute(inFolders(inside, word), { ...ctx, workingDirectory: folder })) ?? word);
         folder = changedFolder(cmd, folder) ?? folder;
       }
       if (deletes) {

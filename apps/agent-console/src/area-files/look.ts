@@ -1,4 +1,5 @@
 /** What somebody looks for in the list of all files of an area. It stands in the address, so that a link and "back" come to the same list. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { Answer, CallInput } from '../api/client.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { visible } from '../ui/outside.ts'
@@ -33,7 +34,7 @@ export const MOST_LETTERS = 200
 export function lookedIn(query: URLSearchParams): Looked {
   const age = query.get('age') ?? ''
   return {
-    search: (query.get('search') ?? '').trim().slice(0, MOST_LETTERS), kind: oneOf(KINDS, query.get('kind')), origin: oneOf(ORIGINS, query.get('origin')),
+    search: startOf((query.get('search') ?? '').trim(), MOST_LETTERS), kind: oneOf(KINDS, query.get('kind')), origin: oneOf(ORIGINS, query.get('origin')),
     // somebody may write another number into the address
     age: /^[1-9]\d{0,3}$/.test(age) ? age : '',
     only: oneOf(ONLY, query.get('only')),

@@ -12,7 +12,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import {
-  ANSWERED_BY_A_LOOK, approve, contentText, dropDraft, freeId, idFrom, keepsAlone, markOutdated, newEntry, riskOf, aloneBecause, takeProposal, turnDown, type EntryContent, type MapEntry,
+  ANSWERED_BY_A_LOOK, approve, contentText, dropDraft, freeId, idFrom, keepsAlone, markOutdated, newEntry, riskOf, sharedIds, aloneBecause, takeProposal, turnDown, type EntryContent, type MapEntry,
 } from '@nexgile/agent-ontology/entry'
 import { withIds } from '@nexgile/agent-ontology/edit'
 import { idProblem, OwnerSchema } from '@nexgile/agent-spec/schema'
@@ -30,7 +30,7 @@ import { digestOf } from '../studio/ontology/store.ts'
 import { earliestToday } from '../studio/ontology/view.ts'
 import { EVERYTHING, mayApprove, mayWrite, openSources, seesDrafts, type OpenSources, type Viewer } from './access.ts'
 import { seenRows } from './counting.ts'
-import { asksOfThings, asNodes, keyOfName, leansOn, nameOf, namesIn, objectsFor, ownNeeds, partsBehind, type Node } from './needs.ts'
+import { asksOfThings, asNodes, isGroup, keyOfName, leansOn, nameOf, namesIn, objectsFor, ownNeeds, partsBehind, type Node } from './needs.ts'
 import { wordsHidden } from './papers/hide.ts'
 import { withoutClosedParts } from './parts.ts'
 import { countPeople, isAlone, isYours, memberNamed, type SignedIn } from './people.ts'
@@ -39,6 +39,7 @@ import {
   seenVersion, setArea, setSettings, touch, writeEntries, type CompanyEntry, type ListFilter, type ListPlace, type MapRow, type NewRow, type Write,
 } from './store.ts'
 import { blocksOf, entryFor, historyOf, neededHere, notThere, ownerPersonOf, problemsOf, rejectMeans, type Looking } from './view.ts'
+import { warnedAmong, warnedOf } from './warnings.ts'
 
 export interface MapEnv {
   audit: AuditSink
@@ -112,8 +113,12 @@ export async function mapList(env: MapEnv, tx: OrgTx, viewer: Viewer, query: z.o
   const page = rows.slice(0, query.limit)
   const last = rows.length > query.limit ? page.at(-1) : undefined
   const digests = await digestsOfParts(tx, viewer, open, page)
+  const items = page.map((row) => itemJson({ ...row, digest: (row.kind === 'thing' ? digests.get(row.id) : undefined) ?? row.digest }, open, { isCut: row.kind === 'thing' && digests.has(row.id), isYours: (writers) => isYours(writers, viewer, people) }))
+  // what only the whole map says against one keeps it from being chosen with the others here too, as its own page says (view.ts)
+  const free = items.filter(({ keeps }, at) => keeps === null && page[at]!.waits !== null)
+  const against = await warnedAmong(tx, open, free.length === 0 ? [] : (await readEntries(tx, free, open)).flatMap(({ entry, removed }) => (entry.state === 'approved' || removed ? [] : [entry])), null)
   return {
-    version: await seenVersion(tx, open, head), entries: page.map((row) => itemJson({ ...row, digest: (row.kind === 'thing' ? digests.get(row.id) : undefined) ?? row.digest }, open, { isCut: row.kind === 'thing' && digests.has(row.id), isYours: (writers) => isYours(writers, viewer, people) })), next: last ? cursorOf(last) : null, total, states, leaving, proposed, facets,
+    version: await seenVersion(tx, open, head), entries: items.map((item) => (against.has(nameOf(item)) ? { ...item, keeps: 'against' as const } : item)), next: last ? cursorOf(last) : null, total, states, leaving, proposed, facets,
     settings: { peopleForFinal: isAlone(people) ? 1 : head.peopleForFinal, approvers: people.approvers, alone: isAlone(people), otherTools: head.otherTools },
     may: { write: viewer.isPerson && mayWrite(viewer), approve: viewer.isPerson && mayApprove(viewer) },
     approvedByYou: seesDrafts(viewer) && viewer.userId !== null ? await approvedBy(tx, open, viewer.userId, L.page) : { total: 0, keys: [] },
@@ -549,12 +554,24 @@ async function broughtBack(now: Situation, row: MapRow): Promise<Outcome> {
   }
 }
 
+/** An object comes from its table, as long as nobody says it otherwise. Null: it names no table, or not in which source that lies. */
+export function tablePlace(kind: CompanyMapKind, { table, questions }: Readonly<Record<string, unknown>>): { kind: 'database'; ref: string; place: string } | null {
+  const source = kind === 'object' && isGroup(questions) ? questions.connection : undefined
+  return typeof source === 'string' && source !== '' && typeof table === 'string' && table.trim() !== '' ? { kind: 'database', ref: source, place: table.trim() } : null
+}
+/** Where an entry comes from after a change that does not say it: from where it came before. An object that came from its table, and has another table now, comes from that one. */
+function sourceAfter(kind: CompanyMapKind, before: EntryContent, sent: Readonly<Record<string, unknown>>): unknown {
+  const [was, is] = [tablePlace(kind, before), tablePlace(kind, sent)]
+  const { source } = before
+  return was && is && isGroup(source) && source.kind === 'database' && source.ref === was.ref && source.place === was.place && (is.ref !== was.ref || is.place !== was.place) ? is : source
+}
+
 /** The whole content that somebody writes over an entry. Null: it says this already. */
 async function contentAfter({ tx, open }: Situation, { entry }: MapRow, sent: Record<string, unknown>): Promise<EntryContent | null> {
   const before = entry.content
   if (sent.id !== undefined && sent.id !== before.id) throw invalid('content.id', `The id of an entry stays "${before.id}". Change its name instead.`)
   // where it comes from stays when the page does not say it, and so do words of a document that are not shown to this person
-  const content = await withOwner(tx, contentFrom({ ...(before.source !== undefined && { source: before.source }), ...wordsHidden(before, open.closed), ...sent }, before.id), before.owner)
+  const content = await withOwner(tx, contentFrom({ ...(before.source !== undefined && { source: sourceAfter(entry.kind, before, sent) }), ...wordsHidden(before, open.closed), ...sent }, before.id), before.owner)
   return contentText(content) === contentText(before) ? null : content
 }
 
@@ -674,7 +691,7 @@ export async function decide(env: MapEnv, tx: OrgTx, act: Decider, key: CompanyM
 
 /**
  * Several entries with one click: all of them or none, and one version for all. What can do much harm, what something speaks against, and what a machine is not sure of is approved one by one
- * (`keepsAlone`). Of a thing with what belongs to it the thing itself is the one that the person has open (`lead`): what is asked there and what is unsure there they have read.
+ * (`keepsAlone`, `warnedOf`). Of a thing with what belongs to it the thing itself is the one that the person has open (`lead`): what is asked there and what is unsure there they have read.
  */
 export async function decideMany(env: MapEnv, tx: OrgTx, act: Decider, body: DecideMany): Promise<CompanyMapDecidedMany> {
   const now = await begin(env, tx, act)
@@ -699,7 +716,10 @@ export async function decideMany(env: MapEnv, tx: OrgTx, act: Decider, body: Dec
         rows.push(row)
       } else if (body.decision === 'approve') {
         const keeps = row.entry.state === 'approved' || row.removed ? null : keepsAlone(asEntry(row.entry))
-        if (keeps !== null && !(ANSWERED_BY_A_LOOK.has(keeps) && keys.length > 1 && nameOf(keys[index]!) === lead)) refuse('alone')
+        const isLead = keys.length > 1 && nameOf(keys[index]!) === lead
+        if (keeps !== null && !(ANSWERED_BY_A_LOOK.has(keeps) && isLead)) refuse('alone')
+        // what only the whole map says against it, such as another entry with its name: whoever has it open has read it
+        if (!isLead && row.entry.state !== 'approved' && !row.removed && (await warnedOf(tx, now.open, row.entry)).length > 0) refuse('alone')
         outcomes.push(await approval(now, row, { seen: body.entries[index]!.seen, note: body.note }, keys.length))
       } else if (body.decision === 'give') outcomes.push(await given(now, row, owner, body.note))
       else if (body.decision === 'reject') outcomes.push(await rejected(now, row, { means: body.entries[index]!.means, note: body.note }))
@@ -723,6 +743,9 @@ export async function decideMany(env: MapEnv, tx: OrgTx, act: Decider, body: Dec
   return { decided: keys, version: madeBy(now, version) }
 }
 
+/** Whoever says which id an entry gets has it, also beside a table or a thing with the same one: where that is in the way of questions it is said at the thing (view.ts). Two tools of an agent never share one. */
+const asTool = (kind: CompanyMapKind): readonly CompanyMapKind[] => (kind === 'read' || kind === 'action' ? sharedIds(kind) : [kind])
+
 /** An entry by hand. It is a draft: somebody else approves it. */
 export async function createEntry(env: MapEnv, tx: OrgTx, act: Decider, { kind, content: sent, area = null, note }: z.output<typeof CompanyMapCreate>): Promise<CompanyMapDecided> {
   const now = await begin(env, tx, act)
@@ -733,24 +756,24 @@ export async function createEntry(env: MapEnv, tx: OrgTx, act: Decider, { kind, 
     if (problem) throw invalid('content.id', problem)
   }
   const wanted = typeof sent.id === 'string' ? sent.id : idFrom(title, kind as Parameters<typeof idFrom>[1])
-  let content = await newContent(now, sent, wanted)
+  let content = await newContent(now, kind, sent, wanted)
   const there = await entryFor(tx, now, { kind, id: wanted })
   if (there) throw new MapRefused('taken', { reason: 'taken', entry: there })
   // an id that is taken by something that they do not see is not told: they get the next one
-  const id = freeId(wanted, await idsOf(tx, kind, wanted.slice(0, 59).replace(/-+$/, '')))
+  const id = freeId(wanted, await idsOf(tx, typeof sent.id === 'string' ? asTool(kind) : sharedIds(kind), wanted.slice(0, 59).replace(/-+$/, '')))
   content = { ...content, id }
   await onlyOpen(now, kind, content)
   const version = await settle(act.person, now, 'write', [await made(now, kind, content, area, note)], note)
   return answer(now, { kind, id }, version)
 }
 
-async function newContent({ tx, act, env }: Situation, sent: Record<string, unknown>, id: string): Promise<EntryContent> {
+async function newContent({ tx, act, env }: Situation, kind: CompanyMapKind, sent: Record<string, unknown>, id: string): Promise<EntryContent> {
   const own = `person:${act.person.userId}`
   const content = contentFrom(sent, id)
   return {
     ...(await withOwner(tx, { ...content, owner: content.owner ?? own })),
-    // what somebody writes by hand comes from them, unless they say where they read it
-    source: content.source ?? { kind: 'person', ref: own }, valid: content.valid ?? { from: new Date(env.now()).toISOString().slice(0, 10), until: null },
+    // what somebody writes by hand comes from them, unless they say where they read it, or it is a table
+    source: content.source ?? tablePlace(kind, content) ?? { kind: 'person', ref: own }, valid: content.valid ?? { from: new Date(env.now()).toISOString().slice(0, 10), until: null },
   } as EntryContent
 }
 
@@ -800,7 +823,7 @@ async function idsFor({ tx, open }: Situation, made: readonly SaveOf<'make'>[]):
   for (const { kind, id, place } of made) {
     const problem = idProblem(id)
     if (problem) throw new ApiError('validation_failed', undefined, { details: [{ path: `body.entries.${place}.id`, message: problem }] })
-    const taken = await idsOf(tx, kind, id.slice(0, 59).replace(/-+$/, ''))
+    const taken = await idsOf(tx, asTool(kind), id.slice(0, 59).replace(/-+$/, ''))
     if (!taken.has(id)) continue
     const others = given.filter((name) => name.startsWith(`${kind}/`)).map((name) => name.slice(kind.length + 1))
     const free = freeId(id, new Set([...taken, ...others, ...ids.values()]))
@@ -830,7 +853,7 @@ export async function saveTogether(env: MapEnv, tx: OrgTx, act: Decider, { entri
   const sent = (one: SaveOf<'make'> | SaveOf<'change'>): Record<string, unknown> => withIds(one, ids) as Record<string, unknown>
   const written: Array<{ place: number; kind: CompanyMapKind; content: EntryContent; row?: MapRow; area?: string | null }> = []
   const same: CompanyMapKey[] = []
-  for (const one of fresh) written.push({ place: one.place, kind: one.kind, area: one.area ?? null, content: await inPlace(one.place, newContent(now, sent(one), ids.get(nameOf(one)) ?? one.id)) })
+  for (const one of fresh) written.push({ place: one.place, kind: one.kind, area: one.area ?? null, content: await inPlace(one.place, newContent(now, one.kind, sent(one), ids.get(nameOf(one)) ?? one.id)) })
   for (const one of others) {
     const row = rows.get(nameOf(one))!
     const content = await inPlace(one.place, contentAfter(now, row, sent(one)))

@@ -5,7 +5,7 @@
 import type { Page } from '@playwright/test'
 import { COMPANY_MAP_KINDS } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from './support/axe.ts'
-import { card, entriesPath, openEntries, row } from './support/company-map.ts'
+import { card, entriesPath, openEntries, row, sendDrafts } from './support/company-map.ts'
 import { setCompanyMap } from './support/company-map-ask.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { hasLoaded, layoutProblems, withLongerTexts } from './support/layout.ts'
@@ -94,6 +94,20 @@ for (const width of [390, 360]) {
   })
 }
 
+// an office laptop that draws everything at 125 %, and a telephone on its side
+test('in a low window the picture shows its boxes beside the proposals, and whoever comes with a link to an entry sees its name', async ({ page, org }) => {
+  await send(org, EACH)
+  for (const [width, height] of [[1093, 500], [844, 390]] as const) {
+    await page.setViewportSize({ width, height })
+    await page.goto(`/o/${org.slug}/map`)
+    const box = page.locator('[data-map-picture]').getByRole('button', { name: /^Turnover/ }).first()
+    await expect(box, `${width} x ${height}`).toBeInViewport({ timeout: 30_000 })
+    await page.goto(entriesPath(org, 'entry=object/order'))
+    await expect(row(page, 'object/order')).toHaveAttribute('data-row-open', /.*/)
+    await expect(card(page).getByRole('heading', { level: 2 }).first(), `${width} x ${height}`).toBeInViewport()
+  }
+})
+
 test('on a phone somebody comes back from an entry to the line of the list where they were', async ({ browser, org }) => {
   await send(org, EACH)
   const context = await browser.newContext({ viewport: { width: 390, height: 600 }, hasTouch: true, ...(test.info().project.name === 'firefox' ? {} : { isMobile: true }) })
@@ -127,6 +141,39 @@ test('every place of the page with texts that are 40 % longer, from a phone to a
     await expectNoSeriousViolations(page)
   }
   expect(found).toEqual([])
+})
+
+test('the code of a page and of its tab is asked for as the app starts, and not once the session has answered', async ({ page, org }) => {
+  await openEntries(page, org)
+  await page.goto('about:blank')
+  let answer = (): void => undefined
+  const isAnswered = new Promise<void>((done) => { answer = done })
+  await page.route(/\/api\/v1\/me$/, async (route) => { await isAnswered; await route.fallback() })
+  const asked: string[] = []
+  page.on('request', (request) => asked.push(new URL(request.url()).pathname))
+  await page.goto(`/o/${org.slug}/map/quality`, { waitUntil: 'commit' })
+  await expect.poll(() => ['MapPage', 'QualityPage'].filter((name) => asked.some((path) => new RegExp(`/${name}[-.]`).test(path)))).toEqual(['MapPage', 'QualityPage'])
+  await expect(page.locator('[data-company-map]')).toHaveCount(0)
+  answer()
+  await expect(page.locator('[data-company-map="quality"]')).toBeVisible()
+})
+
+test('the list stands without the code of an entry; when that does not arrive, the page says so beside the list, and with it the entry opens', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/net::ERR_FAILED/)
+  await sendDrafts(page, org, EACH.filter(({ kind }) => kind === 'word' || kind === 'number' || kind === 'object'))
+  const CODE = /\/open-entry[-.][^/]*$/
+  let isAway = true
+  let asked = 0
+  await page.route((url) => CODE.test(url.pathname), (route) => { asked += 1; return isAway ? route.abort() : route.fallback() })
+  await openEntries(page, org)
+  await expect(row(page, 'word/takings')).toBeVisible()
+  await row(page, 'word/takings').getByRole('link').click()
+  await expect(page.locator('[data-entry-problem]').getByRole('alert')).toContainText(en('crash.partNotLoadedTitle'))
+  await expect(row(page, 'word/takings')).toBeVisible()
+  expect(asked).toBeGreaterThan(0)
+  isAway = false
+  await page.locator('[data-entry-problem]').getByRole('button', { name: en('crash.reload') }).click()
+  await expect(card(page)).toContainText('Takings')
 })
 
 test('@speed a map of 1,000 entries stands within a second and finds one', async ({ page, org }) => {

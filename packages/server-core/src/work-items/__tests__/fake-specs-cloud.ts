@@ -142,7 +142,11 @@ export class FakeSpecsCloud {
   /** The address the fake is served at (set by whoever serves it). */
   address = 'http://127.0.0.1:0'
   items: FakeWorkItem[] = fixtureItems()
+  /** What the sign-in offers and gives. */
+  scopes: readonly string[] = ['specs:read', 'specs:write']
   readonly validTokens = new Set<string>()
+  /** Every token that still counts, also those for `/api`, with what it was given for. */
+  readonly scopesOf = new Map<string, readonly string[]>()
   /** The next POSTs to /mcp answer these, in order. */
   readonly httpQueue: FakeHttpAnswer[] = []
   /** Every POST to /mcp answers this (after the queue), until it is null again. */
@@ -206,7 +210,7 @@ export class FakeSpecsCloud {
     if (path === '/mcp') return this.mcp(request)
     if (path === '/.well-known/oauth-authorization-server') return Response.json(this.metadata())
     if (path.startsWith('/.well-known/oauth-protected-resource')) {
-      return Response.json({ resource: `${this.address}/mcp`, authorization_servers: [this.address], scopes_supported: ['specs:read', 'specs:write'], bearer_methods_supported: ['header'] })
+      return Response.json({ resource: `${this.address}/mcp`, authorization_servers: [this.address], scopes_supported: this.scopes, bearer_methods_supported: ['header'] })
     }
     if (path === '/api/v1/oauth/authorize') return this.authorize(url)
     if (path === '/api/v1/oauth/token' && request.method === 'POST') return this.token(new URLSearchParams(await request.text()))
@@ -227,7 +231,7 @@ export class FakeSpecsCloud {
       grant_types_supported: ['authorization_code', 'refresh_token'],
       code_challenge_methods_supported: ['S256'],
       token_endpoint_auth_methods_supported: ['none'],
-      scopes_supported: ['specs:read', 'specs:write'],
+      scopes_supported: this.scopes,
       authorization_response_iss_parameter_supported: true,
     }
   }
@@ -254,11 +258,12 @@ export class FakeSpecsCloud {
     const access = `ngat_${kind}_${this.tokenCount}`
     const refresh = `ngrt_${this.tokenCount}`
     if (kind === 'mcp') this.validTokens.add(access)
+    this.scopesOf.set(access, this.scopes)
     const tokens = this.familyTokens.get(family) ?? new Set<string>()
     tokens.add(access)
     this.familyTokens.set(family, tokens)
     this.refreshTokens.set(refresh, { family, resource })
-    return { access_token: access, token_type: 'Bearer', expires_in: 3600, refresh_token: refresh, scope: 'specs:read specs:write' }
+    return { access_token: access, token_type: 'Bearer', expires_in: 3600, refresh_token: refresh, scope: this.scopes.join(' ') }
   }
 
   private token(form: URLSearchParams): Response {
@@ -280,12 +285,22 @@ export class FakeSpecsCloud {
     return Response.json({ error: 'unsupported_grant_type' }, { status: 400 })
   }
 
+  /** Somebody signs this computer out in the web app: no token counts any more, and none can be renewed. */
+  endSignIns(): void {
+    this.validTokens.clear()
+    this.scopesOf.clear()
+    this.refreshTokens.clear()
+  }
+
   /** RFC 7009: revoking a refresh token ends its family (its access tokens stop working). */
   private revoke(form: URLSearchParams): Response {
     this.revoked.push(form)
     const known = this.refreshTokens.get(form.get('token') ?? '')
     if (known) {
-      for (const token of this.familyTokens.get(known.family) ?? []) this.validTokens.delete(token)
+      for (const token of this.familyTokens.get(known.family) ?? []) {
+        this.validTokens.delete(token)
+        this.scopesOf.delete(token)
+      }
       for (const [refresh, value] of this.refreshTokens) if (value.family === known.family) this.refreshTokens.delete(refresh)
     }
     this.validTokens.delete(form.get('token') ?? '')

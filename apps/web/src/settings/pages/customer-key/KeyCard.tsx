@@ -79,7 +79,7 @@ export function KeyCard({ orgId, orgName, page, mayChange, onPage, onStale }: Ke
           <a href={guidePath('customer-keys')} target="_blank" rel="noopener" className={LINK}>{t('web.settings.ownKey.guide')}</a>
         </p>
         {key && <WayBack page={page} value={key} />}
-        <p role="status" className="text-label-sm font-medium empty:hidden" data-own-key-said="">{said && key && hasEnded(said, key) ? t('web.settings.ownKey.said.done') : said?.words}</p>
+        <p role="status" data-press-result="" className="text-label-sm font-medium empty:hidden" data-own-key-said="">{said && key && hasEnded(said, key) ? t('web.settings.ownKey.said.done') : said?.words}</p>
         {mayChange ? <Buttons value={key} isOffered={page.isOffered} onOpen={(what) => { setSaid(null); setOpen(what) }} /> : <p className="text-label-sm text-secondary" data-own-key-reads="">{t('web.settings.ownKey.ownersOnly')}</p>}
       </SettingsCard>
       {open === 'name' && <NameKeyDialog orgId={orgId} page={page} onSaved={(next) => done(next, t(key && key.state !== 'named' ? 'web.settings.ownKey.said.another' : 'web.settings.ownKey.said.named'))} onStale={onStale} onClose={() => setOpen(null)} />}

@@ -49,7 +49,7 @@ export function hasPages(folder: string, paths: Iterable<string>): boolean {
 export function wordsOfFolders(markdown: string): Map<string, string> {
   const words = new Map<string, string>()
   for (const line of markdown.slice(0, 64 * 1024).split('\n')) {
-    const m = /^\s{0,6}(?:\|\s*|[-*+]\s+)(?:\[)?`([\w@.-]+(?:\/[\w@.-]+)*)\/?`(?:\]\([^)\s]*\))?\s*(?:\||:|-|–|—)\s*([^|]{3,400}?)\s*(?:\|.*)?$/.exec(line)
+    const m = /^\s{0,6}(?:\|\s*|[-*+]\s+)(?:\[)?`([\w@.-]+(?:\/[\w@.-]+)*)\/?`(?:\]\([^)\s]*\))?\s*(?:\||:|-|–|—)\s*(?!\s)([^|]{3,400}?)(?<!\s)\s*(?:\|.*)?$/.exec(line)
     if (m && !words.has(m[1]!)) words.set(m[1]!, m[2]!)
   }
   return words

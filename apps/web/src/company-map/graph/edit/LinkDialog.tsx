@@ -81,6 +81,11 @@ export function LinkDialog({ doing: { from, to }, desk, state: { now }, editing,
   const answer = tried !== null && tried.of === asked ? tried.answer : null
   const isTrying = hasEnds && asked !== null && answer === null
 
+  // a word that is only offered is marked, so whoever types writes their own in its place, and not behind it
+  const wordField = useRef<HTMLInputElement>(null)
+  const offered = kept.word === null ? (joined?.holds ?? 'from') : null
+  useEffect(() => { if (offered !== null && document.activeElement === wordField.current) wordField.current?.select() }, [offered])
+
   if (!isThere || ends === null) return <SettingsDialog title={t('companyMap.graph.edit.link.title')} onClose={() => onDone(null)} wide="lg" scrollBody name="map-link"><ReadingStatus known={known} /></SettingsDialog>
 
   const names = { from: written(titleOf(one)), to: written(titleOf(other)) }
@@ -119,7 +124,7 @@ export function LinkDialog({ doing: { from, to }, desk, state: { now }, editing,
         <Labelled label={t('companyMap.graph.edit.link.word')}>
           {(ids) => (
             <>
-              <input {...ids} type="text" dir="auto" list={`${id}-words`} maxLength={SHORT} aria-required="true" value={word} onChange={({ target }) => keep({ word: target.value })} className={INPUT} data-link-word="" />
+              <input {...ids} ref={wordField} onFocus={({ target }) => { if (offered !== null) target.select() }} type="text" dir="auto" list={`${id}-words`} maxLength={SHORT} aria-required="true" value={word} onChange={({ target }) => keep({ word: target.value })} className={INPUT} data-link-word="" />
               <datalist id={`${id}-words`}>{words.map((text) => <option key={text} value={text} />)}</datalist>
             </>
           )}

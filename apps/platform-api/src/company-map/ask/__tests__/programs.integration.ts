@@ -81,6 +81,15 @@ describe('the sign-in of a computer', () => {
     expect((await call('ngat_nobody', 'GET', PLACES)).status).toBe(401)
   })
 
+  test('the desktop app of before the map hears where one more sign-in is worth it, and nothing where it is not', async () => {
+    const [slug, old, viewers] = [await slugOf(w.A), await signedIn(w.P.editor, ['workspaces:connect', 'skills:read']), await signedIn(w.P.viewer, ['workspaces:connect'])]
+    expect(await where(old)).toEqual({ [slug]: 'sign_in' })
+    expect(await where(viewers)).toEqual({ [slug]: 'rights' })
+    expect(await ask(old)).toMatchObject({ status: 403, error: { details: { requiredScopes: ['data:read'] } } })
+    await w.flag('cloud.company_map', true, { enabled: false })
+    expect(await where(old)).toEqual({ [slug]: 'off' })
+  })
+
   test('the other routes of Ask stay with the browser', async () => {
     for (const [method, rest] of [['GET', ''], ['GET', '/questions'], ['DELETE', '/questions'], ['DELETE', `/questions/${Bun.randomUUIDv7()}`]] as const) expect([method, rest, (await call(computer, method, w.at(rest))).status]).toEqual([method, rest, 401])
   })

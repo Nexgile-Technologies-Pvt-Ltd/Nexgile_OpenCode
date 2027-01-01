@@ -4,7 +4,9 @@ What the data of an organisation means, once for all of it: which table holds th
 
 The switch is `cloud.company_map`. It is off until the owner of the installation turns it on: [the switches, for whom, and what to watch](company-map-run.md). Whoever begins reads [from nothing to the first answer](company-map-begin.md).
 
-> The map is being built (plan #2424). What this page describes is there. [Versions](company-map-versions.md) can be read, compared and brought back through the API; their page follows with #2439. How right the answers are is measured on the page [Quality](company-map-quality.md), an answer that somebody calls [wrong](company-map-wrong-answers.md) becomes a change of the map, and the map as files [is there](company-map-as-code.md#the-map-as-files).
+How right the answers are is measured on the page [Quality](company-map-quality.md), and an answer that somebody calls [wrong](company-map-wrong-answers.md) becomes a change of the map. What counted when stands under [Versions](company-map-versions.md), and the map [can be files](company-map-as-code.md#the-map-as-files) too.
+
+![The map as a graph around the customer: boxes for things, numbers and words, lines that say how they belong together, and beside them what a customer is in the CRM and in the ERP](assets/company-map-graph.webp)
 
 ## What is in it
 
@@ -31,7 +33,7 @@ What is kept and for how long, what never is, and what goes to a model stands on
 ## The life of an entry
 
 1. **Draft.** Somebody writes it, or a program finds it. It counts for nobody. People who only read do not know that it is there.
-2. **Tested.** Its checks ran: are its table and its fields in the list that was read from the source, is the right answer of an example still right?
+2. **Tested.** Its checks ran: are its table and its fields in the list that was read from the source, is the right answer of an example still right? Three checks speak up only when something is wrong (`warnings.ts`): a word, a number or a thing has the same name as another one that means something else (a word that stands for a thing may be called as the number that counts it), and a field that links two sources may not be used to join them, so a question across both is refused, and a system leads for a field that is kept out of every answer there while another system has it open, so nobody gets an answer about it. The first one also speaks up when a thing and a table have one id: a question names both by their ids and means the table, so nobody gets an answer out of the thing. The map gives each an id of its own (`sharedIds`), and only a file or a program can bring the same one twice. None of them stops anybody: whoever approves reads it beside the entry, and decides that entry by itself and not together with others.
 3. **Approved.** A person who did not write it has said that it is right. From this moment it counts for everybody who may see it, and the map has a new version. A version is named by the moment in which it was made, which is the same for everybody. Its number is there only for people who may ask every source, because to anybody else the gaps would say how often something was approved that is not for them.
 4. **Outdated.** Somebody stopped it, or the daily look at the sources found that a table or a field is not there any more. Nobody gets an answer out of it until somebody approves it again, or says that [the change of the source](company-map-changes.md) is put right. It stays readable, with the reason.
 5. **Taken out.** It is gone for everybody who reads. People who write can bring it back, as a draft. An entry that names it, such as a link with this table at one end, says so, gives no answer, and cannot be approved again before the other one is back or the entry names something else.
@@ -58,6 +60,7 @@ They put in drafts, and nothing else. A file that says "approved" gives a draft.
 - What people wrote in notes on databases and in terms of Specs [becomes drafts](company-map-notes.md), and two that say something else about one word are shown.
 - The documents of Specs [mark its words](../specs/terms.md#words-of-the-company-map), say what a number should be, and are checked against it.
 - The same find again changes nothing. A draft that nobody touched takes the newer words.
+- A table has many numbers and many links. Another number of the same table is an entry of its own. Only the same formula over the same rows, or a link of the same columns, is the entry that is there, also under a new name.
 - What a person wrote or approved stays. The find waits beside it as a proposal, and a person takes it over or turns it down. What was turned down does not come again.
 - What somebody took out stays out. The entry says that it was found again.
 - Without a source, with values that no entry can have, or about a source that the sender may not ask, and everything that names such a find: it is not taken, and the answer says how many and why.

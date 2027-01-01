@@ -1,11 +1,11 @@
 /* A spec's header, below its title: one quiet line, then the four steps on the lower edge of the blue band. */
 .spec-line { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: .125rem .375rem; color: var(--text-secondary); font-size: var(--fs-label-sm); line-height: 1.5; }
-.spec-line > p { color: var(--foreground); font-weight: 500; overflow-wrap: anywhere; }
+.spec-line > p { color: var(--foreground); font-weight: var(--font-weight-medium, 500); overflow-wrap: anywhere; }
 .spec-line > h2, .spec-line dl > div { display: inline-flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: .375rem; font-weight: 400; }
 .spec-line > h2::before, .spec-line dl > div::before { content: "·"; content: "·" / ""; }
 .spec-line dl { display: contents; }
 .spec-line dt svg { display: none; }
-.spec-line button { min-height: 1.75rem; color: var(--product-specs); font-weight: 500; }
+.spec-line button { min-height: 1.75rem; color: var(--product-specs); font-weight: var(--font-weight-medium, 500); }
 .spec-line > button { display: inline-flex; align-items: center; gap: .375rem; margin-inline-start: auto; padding-inline: .5rem; border-radius: .5rem; color: var(--text-secondary); }
 .spec-line > button:hover { background: color-mix(in srgb, var(--product-specs) 9%, transparent); color: var(--foreground); }
 .spec-line > button:focus-visible { outline: 2px solid var(--product-specs); outline-offset: -1px; }
@@ -16,7 +16,7 @@
 .spec-steps > li > a { display: flex; min-width: 0; min-height: 2.5rem; align-items: center; gap: .625rem; padding: .25rem .25rem .25rem 0; color: var(--text-secondary); font-size: var(--fs-label); line-height: 1.25rem; }
 .spec-steps > li > a > span:first-child { display: grid; width: 1.75rem; height: 1.75rem; flex: none; place-items: center; border: 1px solid var(--border-control); border-radius: 999px; background: var(--surface-raised); font-size: var(--fs-label-sm); font-weight: 600; }
 .spec-steps > li > a svg { width: .875rem; height: .875rem; }
-.spec-steps > li > a > b { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.spec-steps > li > a > b { min-width: 0; font-weight: var(--font-weight-medium, 500); overflow-wrap: anywhere; }
 .spec-steps > li > a:hover { color: var(--foreground); }
 .spec-steps > li > a:focus-visible { border-radius: .375rem; outline: 2px solid var(--product-specs); outline-offset: 2px; }
 .spec-steps > :is([data-state="current"], [data-state="inReview"]) > a > span:first-child { border-color: var(--product-specs); color: var(--product-specs); }

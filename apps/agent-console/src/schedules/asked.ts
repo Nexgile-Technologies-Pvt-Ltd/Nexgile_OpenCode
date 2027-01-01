@@ -1,4 +1,5 @@
 /** What the address of `starts/clock` asks for, so that "back" and a link come to the same: `?open=refunds.refund.nightly`, `?new=yes`, `?new=call`, and what somebody looks for in the list. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { CallInput } from '../api/client.ts'
 import { areaPath } from '../state/address.ts'
 
@@ -22,7 +23,7 @@ const isState = (state: string): state is State => (STATES as readonly string[])
 export function askedOf(address: URLSearchParams): Asked {
   const read = (name: string): string => address.get(name)?.trim() ?? ''
   const schedule = read('open')
-  return { open: schedule !== '' ? { kind: 'schedule', schedule } : address.has('new') ? { kind: 'new', ...(read('new') === 'call' && { isCall: true }) } : { kind: 'nothing' }, search: read('search').slice(0, 200), state: isState(read('state')) ? read('state') : '', after: read('after') }
+  return { open: schedule !== '' ? { kind: 'schedule', schedule } : address.has('new') ? { kind: 'new', ...(read('new') === 'call' && { isCall: true }) } : { kind: 'nothing' }, search: startOf(read('search'), 200), state: isState(read('state')) ? read('state') : '', after: read('after') }
 }
 
 export function pathTo(area: string, asked: Partial<Asked> = {}): string {

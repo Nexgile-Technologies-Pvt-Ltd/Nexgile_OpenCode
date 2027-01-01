@@ -8,6 +8,7 @@
  *
  * Docs takes no key against repeats. So each change leaves a named range behind that nobody sees, and whoever comes back after a lost answer finds it.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, NotAllowed, NotDone } from '../../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../../json.ts'
 import { type Asks, jsonIn, refusalIn, sent, valuesFor } from '../../asking.ts'
@@ -54,7 +55,7 @@ export class Seen {
     const wanted = value.trim()
     const byTitle = this.doc.tabs.filter(({ title }) => title.trim().toLowerCase() === wanted.toLowerCase())
     const tab = this.doc.tabs.find(({ id }) => id === wanted) ?? (byTitle.length === 1 ? byTitle[0] : undefined)
-    if (!tab) throw new BadInput(byTitle.length > 1 ? `Several tabs of the document have the name "${wanted}". Say the number of the tab.` : `The document has no tab "${wanted.slice(0, 100)}". It has ${this.doc.tabs.map(({ title }) => `"${title}"`).join(', ')}.`)
+    if (!tab) throw new BadInput(byTitle.length > 1 ? `Several tabs of the document have the name "${wanted}". Say the number of the tab.` : `The document has no tab "${startOf(wanted, 100)}". It has ${this.doc.tabs.map(({ title }) => `"${title}"`).join(', ')}.`)
     return tab
   }
 }
@@ -127,7 +128,7 @@ export async function changeDocument(parts: FunctionParts, plan: (seen: Seen) =>
 const marksIn = ({ tabs }: Doc) => tabs.flatMap(({ named }) => named.filter(({ name }) => isOurMark(name)))
 export const messageIn = ({ value }: AskedAnswer): string => {
   const error = isObject(value) && isObject(value.error) ? value.error : {}
-  return (isText(error.message) ? error.message : 'It does not say why.').replace(/\s+/g, ' ').slice(0, 300)
+  return startOf((isText(error.message) ? error.message : 'It does not say why.').replace(/\s+/g, ' '), 300)
 }
 export const isTooOld = (answer: AskedAnswer): boolean => /revision/i.test(messageIn(answer))
 

@@ -5,6 +5,7 @@
  * Pure, and small enough for a page of a browser: the published schemas are 400 KB. `openapi.test.ts` compares both.
  */
 import { parseDocument } from 'yaml'
+import { startOf } from '../cut/index.ts'
 import { Check, Enough, isGroup, type Json, kindOf, MOST_PROBLEMS, own } from './check.ts'
 import type { Version } from './shapes.ts'
 import { nameTwice } from './single-texts.ts'
@@ -19,7 +20,7 @@ function read(text: string): { value: Json } | { problem: string } {
     try {
       const value = JSON.parse(text) as Json
       const twice = nameTwice(text)
-      return twice === null ? { value } : { problem: `${twice.slice(0, -1).map((part) => (/^[\w$.-]+$/.test(part) ? part : JSON.stringify(part.slice(0, 80)))).join(' > ') || 'At the top'}: The name ${JSON.stringify(twice.at(-1)!.slice(0, 80))} stands here twice, and only the last one counts.` }
+      return twice === null ? { value } : { problem: `${twice.slice(0, -1).map((part) => (/^[\w$.-]+$/.test(part) ? part : JSON.stringify(startOf(part, 80)))).join(' > ') || 'At the top'}: The name ${JSON.stringify(startOf(twice.at(-1)!, 80))} stands here twice, and only the last one counts.` }
     } catch {
       // it may be YAML with braces, and that reader also says where it ends
       if (text.length > MOST_CHARACTERS.yaml) return { problem: 'This is no JSON.' }

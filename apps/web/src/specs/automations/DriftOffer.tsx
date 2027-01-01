@@ -131,7 +131,7 @@ function Outcome({ place, p }: { place: DriftOfferPlace; p: DriftOfferProps }) {
     said.current = now
   })
   return (
-    <div ref={ref} tabIndex={-1} role="status" className="min-w-0 rounded-md outline-none empty:hidden focus-visible:ring-2 focus-visible:ring-accent" data-drift-offer-outcome={problem?.key ?? done?.what ?? ''}>
+    <div ref={ref} tabIndex={-1} role="status" data-press-result="" className="min-w-0 rounded-md outline-none empty:hidden focus-visible:ring-2 focus-visible:ring-accent" data-drift-offer-outcome={problem?.key ?? done?.what ?? ''}>
       {done && <Done done={done} p={p} />}
       {problem && <Notice>{t(problem.key, problem.values)}</Notice>}
     </div>

@@ -7,6 +7,7 @@
  */
 import type { FileProblem, OpenPackage } from '../files/index.ts'
 import { contentOf } from '../files/read.ts'
+import { meantPath } from '../files/paths.ts'
 import { decode } from '../files/text.ts'
 import { filesOfTest } from '../places/index.ts'
 import { filePath, PACKAGE_PARTS, partOfPath, pathText, readPart, startSchemaOf, TestFileSchema, type AgentPackage, type ProblemPath } from '../schema/index.ts'
@@ -73,6 +74,11 @@ export function repairOf({ file, path, code, message }: FileProblem): string {
   const parent = path.length > 1 ? `"${pathText(path.slice(0, -1))}" in ${file}` : file
   const name = path.at(-1)
   if (file === '') return 'Make the package smaller, or divide it into two.'
+  if (path.length === 0 && partOfPath(file) === null) {
+    const meant = meantPath(file)
+    if (meant !== null) return `Give ${file} the name "${meant}".`
+    if (askedIn(message) === null) return `Take ${file} out of the package, or give it a name that a file of a package has.`
+  }
   if (code === 'too_large') return `Make ${path.length === 0 ? file : `"${pathText(path)}" in ${file}`} smaller.`
   if (code === 'missing') return path.length === 0 ? `Write ${file}.` : typeof name === 'number' ? `Write a value at "${pathText(path)}" in ${file}.` : `Add the field "${name}" to ${parent}.`
   if (code === 'unknown_field' && path.length > 0) {
@@ -122,7 +128,9 @@ export function readingOf({ model, files, broken }: OpenPackage, problems: reado
     if (!whole.ok) continue
     ;(pkg[place.part] as Record<string, unknown>)[place.id] = content
   }
-  return { findings, pkg, broken }
+    // a file in the wrong place is there all the same: nobody has to hear of each name in it that nothing is there
+  const misplaced = problems.flatMap(({ file, path }) => (path.length === 0 && file !== '' && partOfPath(file) === null ? (meantPath(file) ?? []) : []))
+  return { findings, pkg, broken: misplaced.length === 0 ? broken : new Set([...broken, ...misplaced]) }
 }
 
 /**

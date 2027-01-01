@@ -3,6 +3,7 @@
  * shown: an empty field leaves it as it is. What was typed stays whatever the platform answers, and the value goes with the dialog. The rest is there again after
  * a sign-in that ended by itself (`kept-form.ts`).
  */
+import { afterComposing } from '@nexgile/ui/after-composing'
 import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -30,6 +31,7 @@ import { type Membership, useSession } from '../../shell/session'
 import { spaceWording } from '../../shell/space-wording'
 import { isBegun, keepForm, type KeptForm } from './kept-form'
 import { bodyOf, dayIn, faultsOf, formOf, isChangedMeanwhile, type OwnSecretFaults, type OwnSecretField, type OwnSecretForm, refusalOf } from './model'
+import { holdsWords } from '../../shell/find-words'
 
 const INPUT = 'w-full min-w-0 rounded-md border bg-background px-3 font-mono text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
@@ -150,7 +152,7 @@ export function OwnSecretDialog({ space, mine, one, kept = null, onSaved, onStal
         <TextField
           id={`${id}-name`} label={t('web.settings.secrets.name')} hint={mine.rules.names.length > 0 ? t('web.ownSecrets.nameHintOnly', { names: mine.rules.names.join(', '), ...spaceWording(space) }) : t('web.settings.secrets.nameHint')}
           value={form.name} disabled={isBusy} dir="ltr" className="w-full font-mono" autoComplete="off" spellCheck={false} autoCapitalize="characters" maxLength={128} data-own-secret-field="name" error={words(shown.name)}
-          onChange={(event) => change('name', { name: event.target.value.toUpperCase() })} onBlur={() => leave('name')}
+          {...afterComposing((name) => change('name', { name }), (typed) => typed.toUpperCase())} onBlur={() => leave('name')}
         />
       )}
       <Field id={`${id}-value`} label={t(one ? 'web.ownSecrets.newValue' : 'web.settings.secrets.value')} hint={t(one ? 'web.ownSecrets.newValueHint' : 'web.settings.secrets.valueHint')} fault={words(shown.value)}>
@@ -213,7 +215,7 @@ function Places({ space: { orgId }, id, form, fault, isBusy, onChange }: PlacesP
   const search = useSettled(typed.slice(0, 100), 250)
   const workspaces = useLoaded<Named[]>(`own-secret-workspaces:${orgId}`, async () => (await listAllWorkspaces(platform, orgId)).filter((one) => worksThere({ role: one.myAccess })).map(({ id, name }) => ({ id, name })))
   const repositories = useLoaded<Named[]>(`own-secret-repositories:${orgId}:${search}`, async () => repositoryChoices((await platform.call('repositories.list', { params: { orgId }, query: { limit: 100, ...(search ? { query: search } : {}) } })).items, new Set()))
-  const found = useMemo(() => (workspaces.state.status === 'ready' ? workspaces.state.data.filter((one) => one.name.toLowerCase().includes(typed.toLowerCase())) : []), [workspaces.state, typed])
+  const found = useMemo(() => (workspaces.state.status === 'ready' ? workspaces.state.data.filter((one) => holdsWords(typed, one.name)) : []), [workspaces.state, typed])
   const listed = repositories.state.status === 'ready' ? repositories.state.data : []
   const isLoading = [workspaces, repositories].some(({ state }) => state.status === 'loading')
   const failed = [workspaces, repositories].find(({ state }) => state.status === 'error')

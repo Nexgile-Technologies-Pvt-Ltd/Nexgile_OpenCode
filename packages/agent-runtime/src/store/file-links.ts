@@ -48,7 +48,3 @@ export async function openFileLink(tx: AreaTx, digest: string, { at, most, isLoo
   return { ...link, run: { id: runId, caseId, releaseDigest, workflow } }
 }
 
-/** With the files of a run go its links. */
-export async function forgetFileLinks(tx: AreaTx, runIds: readonly string[]): Promise<void> {
-  await sqlOf(tx)`delete from file_links where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))`
-}

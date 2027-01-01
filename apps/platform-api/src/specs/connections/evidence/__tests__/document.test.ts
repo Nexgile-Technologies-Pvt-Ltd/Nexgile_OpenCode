@@ -499,3 +499,16 @@ test('the parts of a page: each criterion, and a requirement without any', () =>
   expect([ids('1'), ids('2'), ids('1.2')]).toEqual([['1.1', '1.2'], ['2'], ['1.2']])
   expect(placesOf([], null)).toEqual([])
 })
+
+test('a name in Arabic keeps its place: a number behind it does not change sides with it, and a line that begins with it runs from the left (#2509)', () => {
+  const [kim, basket, sign] = ['كريم', 'سلة محفوظة', '\u200e']
+  const { number, document, job } = file(evidence({ org: kim, project: { key: 'SHOP', name: basket }, name: basket, madeBy: kim }, { agreed: [{ by: kim, at: new Date('2026-12-21T09:00:00Z'), revision: 14, step: null, isOld: false }], sources: [source({ name: basket })] }))
+  const { json } = document.text as { json: JSONContent }
+  const blocks = (at: JSONContent): string[] => (at.content?.some((c) => c.type === 'text') ? at.content.map((c) => (c.type === 'hardBreak' ? '\n' : (c.text ?? ''))).join('').split('\n') : (at.content ?? []).flatMap(blocks))
+  expect([job.head.title, ...job.head.subtitles]).toEqual([`Evidence: ${basket}${sign} 1.3`, `${sign}${basket} (SHOP), ${kim}`, `Made by ${kim} on 28 December 2026 at 06:30 (UTC)`])
+  expect(blocks(json)).toEqual(expect.arrayContaining([`${sign}${kim}, on 21 December 2026, to revision 14`, `${sign}${basket}: Knowledge, version 2`, kim]))
+  // the sign is no word: the number is that of the words alone
+  const isOfNumber = (at: JSONContent) => at.type === 'specTableRow' && texts(at).some((c) => c.text === number)
+  const bare = (at: JSONContent): JSONContent => ({ ...at, ...(at.content && { content: at.content.filter((c) => !isOfNumber(c)).map(bare) }), ...(at.text !== undefined && { text: at.text.replaceAll(sign, '') }) })
+  expect(checkNumber(bare(json), [job.head.title, ...job.head.subtitles].map((line) => line.replaceAll(sign, '')))).toBe(number)
+})

@@ -6,6 +6,7 @@
  */
 import { readForSingles, singleAt, singlesOf, withSingle, type Single } from '@nexgile/agent-spec/merge'
 import { secretsInWords } from '@nexgile/agent-spec/secrets'
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import type { Texts } from '../reading/tasks.ts'
 
 export const isYaml = (path: string): boolean => path.endsWith('.yaml') || path.endsWith('.yml')
@@ -88,7 +89,7 @@ const NEVER = /^(?:tests|notes)\//
 
 /** What can be a value of a step and has these words in its file, its place or its value: the likely ones first, then by file. */
 export function settingsOf({ files, search, named, limit }: SettingsTask): FoundSettings {
-  const words = search.toLowerCase().split(/\s+/).filter((word) => word !== '')
+  const words = lookedFor(search).split(/\s+/).filter((word) => word !== '')
   const known = new Set(named.map(({ file, path }) => JSON.stringify([file, ...path])))
   const whole = new Set(named.flatMap(({ file, path }) => (path.length === 0 ? [file] : [])))
   const found = files.filter(([file]) => !NEVER.test(file) && !whole.has(file)).flatMap(([file, content]): Array<Setting & { rank: number }> => {
@@ -99,7 +100,7 @@ export function settingsOf({ files, search, named, limit }: SettingsTask): Found
     ]
   })
   const fit = found.filter(({ file, path, value }) => {
-    const said = `${file} ${path.join(' ')} ${value ?? ''}`.toLowerCase()
+    const said = lookedFor(`${file} ${path.join(' ')} ${value ?? ''}`)
     return words.every((word) => said.includes(word))
   })
   return { settings: fit.toSorted((a, b) => a.rank - b.rank).slice(0, limit).map(({ rank: _, ...setting }) => setting), total: fit.length }

@@ -1,4 +1,4 @@
-/** Why a person is asked for a yes, what was read before, and whether it can be undone: on the page of the approval and in a conversation. */
+/** Why a person is asked for a yes, and what was read before: on the page of the approval and in a conversation. */
 import { useId } from 'react'
 import { checkIn } from '@nexgile/agent-spec/content'
 import { replacedText } from '../../runs/replaced.ts'
@@ -15,17 +15,6 @@ import { NowOfOne } from './Now.tsx'
 import { Section } from './parts.tsx'
 import { ProgramSeen } from './ProgramSeen.tsx'
 import { OutsideBox, Values } from './Values.tsx'
-
-/** Its words carry it: the colour and the sign only repeat them. */
-export function Undo({ effect, id }: { effect: Approval['effect']; id?: string }) {
-  const { t } = useTexts()
-  return (
-    <p id={id} className={effect === 'final' ? 'font-semibold text-destructive' : 'font-medium'}>
-      {effect === 'final' && <span aria-hidden>⚠ </span>}
-      {t(`inbox.effect.${effect}`)}
-    </p>
-  )
-}
 
 /** Which rule wants that a person looks, and what a server of the company said about it. */
 export function WhyAsked({ view }: { view: Approval }) {

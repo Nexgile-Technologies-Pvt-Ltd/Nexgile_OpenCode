@@ -14,14 +14,14 @@ import { useSettled } from '../../../settings/components/use-settled'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { ShellLink } from '../../../shell/ShellLink'
 import { CARD, SECTION_TITLE } from '../../../studio/layout'
-import { entryName, kindWord } from '../../../studio/ontology/entry-words'
+import { entryName, kindWord } from '../../../studio/ontology/entry-name'
 import { useMapText } from '../../../studio/ontology/map-text'
 import { FIELD, LINK } from '../../../studio/ontology/parts'
 import { CHIP } from '../../Chips'
 import { mapPath } from '../../paths'
 import { pageWords, usePaperHref } from '../../paper'
 import { draftProblem } from './problem'
-import { isActive, paperWords, type Tone } from './run-words'
+import { isActive, paperWords, readNone, type Tone } from './run-words'
 import type { DraftsClient } from './use-runs'
 
 const KIND_ICON = { file: FileText, folder: Folder, source: Library } as const
@@ -85,7 +85,7 @@ export function Papers({ run, org }: { run: CompanyMapDraftRun; org: CurrentOrg 
   const left = papers.length - SHOWN
   return (
     <section aria-labelledby={id} className={CARD} data-papers={papers.length}>
-      <h2 id={id} className={SECTION_TITLE}>{t(`companyMap.agent.papers.title.${!isActive(run) ? 'over' : run.sources.length === 0 ? 'alone' : 'too'}`)}</h2>
+      <h2 id={id} className={SECTION_TITLE}>{t(`companyMap.agent.papers.title.${!isActive(run) ? (readNone(run) ? 'none' : 'over') : run.sources.length === 0 ? 'alone' : 'too'}`)}</h2>
       <ul role="list" className="flex min-w-0 flex-col gap-3">{shown.map((paper, at) => <Paper key={paper.file ?? `closed ${at}`} paper={paper} org={org} isOpen={at === first} isOver={!isActive(run)} />)}</ul>
       {left > 0 && <button type="button" aria-expanded={isWhole} onClick={() => setWhole(!isWhole)} className={`${LINK} w-fit rounded-sm text-label-sm pointer-coarse:min-h-11`} data-more-papers="">{isWhole ? t('companyMap.agent.group.fewer') : t('companyMap.agent.group.more', { count: left, number: formatNumber(left) })}</button>}
     </section>

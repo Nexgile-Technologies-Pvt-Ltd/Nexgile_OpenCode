@@ -3,6 +3,7 @@
  *
  *   ?search=currency&state=all&severity=high&kind=value&project=<id>&agent=refunds&unit=<id>&owner=nobody&only=mine
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import {
   STUDIO_FINDING_KINDS, STUDIO_FINDING_STATES, STUDIO_SEVERITIES, StudioOwnerKey, type StudioFindingKind, type StudioFindingState, type StudioSeverity,
 } from '@nexgile/platform-client'
@@ -32,7 +33,7 @@ export function askedOf(query: string): Asked {
   const project = idOf(params.get('project'))
   const agent = params.get('agent')
   return {
-    search: (params.get('search') ?? '').slice(0, 200), state: oneOf([...STUDIO_FINDING_STATES, 'all' as const], params.get('state')), severity: oneOf(STUDIO_SEVERITIES, params.get('severity')),
+    search: startOf(params.get('search') ?? '', 200), state: oneOf([...STUDIO_FINDING_STATES, 'all' as const], params.get('state')), severity: oneOf(STUDIO_SEVERITIES, params.get('severity')),
     kind: oneOf(STUDIO_FINDING_KINDS, params.get('kind')), project, agent: project !== null && agent ? agent.slice(0, 100) : null, unit: idOf(params.get('unit')), owner: StudioOwnerKey.safeParse(params.get('owner')).data ?? null,
     only: oneOf(LIST_ONLY, params.get('only')),
   }

@@ -27,11 +27,11 @@ test('a mistake changes its entry and no other one, and the right map stays as i
 })
 
 test('known is the number as a person writes it, both counts where two systems write a customer in two ways, and nothing of an answer without one', () => {
-  expect(knownOf({}, [[null, 1203.456]], null)).toEqual({ kind: 'number', is: '1203.46', also: [] })
-  expect(knownOf({}, [[null, 40]], [[null, 38]])).toEqual({ kind: 'number', is: '40', also: ['38'] })
-  expect(knownOf({}, [[null, 40]], [[null, 40]])).toEqual({ kind: 'number', is: '40', also: [] })
-  expect(knownOf({ ranked: true }, [['West', 7], ['North', 1.5]], null)).toEqual({ kind: 'rows', rows: [{ label: 'West', is: '7' }, { label: 'North', is: '1.50' }], ranked: true })
-  expect([knownOf({}, [], null), knownOf({}, [['West', 1], [null, 2]], null)]).toEqual([null, null])
+  expect(knownOf({}, [[null, 1203.456]])).toEqual({ kind: 'number', is: '1203.46', also: [] })
+  expect(knownOf({}, [[null, 40]], [[[null, 41]], [[null, 38]], [[null, 41]]])).toEqual({ kind: 'number', is: '40', also: ['41', '38'] })
+  expect(knownOf({}, [[null, 40]], [[[null, 40]], []])).toEqual({ kind: 'number', is: '40', also: [] })
+  expect(knownOf({ ranked: true }, [['West', 7], ['North', 1.5]])).toEqual({ kind: 'rows', rows: [{ label: 'West', is: '7' }, { label: 'North', is: '1.50' }], ranked: true })
+  expect([knownOf({}, []), knownOf({}, [['West', 1], [null, 2]])]).toEqual([null, null])
 })
 
 const became = (id: string, over: object = {}) => ({ id, found: 'program' as const, at: true, right: true, why: null, told: 0, calls: 0, usd: 0, seconds: 4, ...over })
@@ -52,4 +52,9 @@ test('every number of the guide comes from a run that is in the file, and every 
   const runs = readWrongRuns()
   expect(WRONG_RUNS).toEndWith('docs/agents/company-map-wrong-measured.json')
   expect(guideWithWrong(guide, runs)).toBe(guide)
+  // at least eight of ten planted mistakes are repaired, and no answer that was right is wrong without a word about it
+  for (const { model, said, run, mistakes, worse } of runs) {
+    const repaired = mistakes.filter(({ right }) => right).length
+    expect([model, said, run, mistakes.length, repaired >= 8, Math.max(0, worse.length - mistakes.reduce((sum, { told }) => sum + told, 0))]).toEqual([model, said, run, 10, true, 0])
+  }
 })

@@ -6,7 +6,7 @@
  */
 import { withoutPapers } from '@nexgile/agent-ontology/checks'
 import type { EntryContent } from '@nexgile/agent-ontology/entry'
-import { type Askable, askableOf, type AskableTable, type CheckedQuestion, everyTableOf, type MapEntries, objectsOf as everyObjectOf, withMatches } from '@nexgile/agent-spec/asked'
+import { type Askable, askableOf, type AskableTable, type CheckedQuestion, everyTableOf, type MapEntries, objectsOf as everyObjectOf } from '@nexgile/agent-spec/asked'
 import { isObjectPlace, placeId, type Step } from '@nexgile/agent-spec/meanings'
 import { ExampleSchema, LinkSchema, MapThingSchema, NumberSchema, ObjectSchema } from '@nexgile/agent-spec/schema'
 import { type MatchEntry, MatchEntrySchema } from '@nexgile/data-across/match'
@@ -106,9 +106,9 @@ export async function askableTables(tx: OrgTx, viewer: Viewer, now: number | Dat
 
 /** The same out of entries that somebody has read already. */
 export function askableFrom(entries: readonly EntryToAsk[]): Pick<OpenMap, 'askable' | 'entries' | 'matches'> {
-  const map = { objects: {}, links: {}, numbers: {}, examples: {}, things: {} } as { -readonly [P in keyof Required<MapEntries>]: Record<string, unknown> }
-  // nothing is answered out of an entry that names something which does not count
-  const good = entries.filter(({ missing }) => missing.length === 0)
+  const map = { objects: {}, links: {}, numbers: {}, examples: {}, things: {} } as { -readonly [P in Exclude<keyof MapEntries, 'matches'>]: Record<string, unknown> }
+  // nothing is answered out of an entry that names something which does not count, and a word or a rule is no table: whoever takes a number into a project has read all kinds
+  const good = entries.filter(({ kind, missing }) => missing.length === 0 && (kind === 'match' || Object.hasOwn(PARTS, kind)))
   const matches = new Map<string, MatchEntry>()
   for (const entry of good) {
     const read = readOf(entry)
@@ -116,8 +116,7 @@ export function askableFrom(entries: readonly EntryToAsk[]): Pick<OpenMap, 'aska
     if (entry.kind === 'match') matches.set(entry.id, read as MatchEntry)
     else map[PARTS[entry.kind as keyof typeof PARTS]][entry.id] = read
   }
-  const read = map as unknown as Required<MapEntries>
-  const all = { ...read, things: withMatches(read.things, [...matches.values()], Object.fromEntries(Object.entries(read.objects).filter(([, { questions, table }]) => questions !== undefined && table !== undefined))) }
+  const all = { ...map, matches: Object.fromEntries(matches) } as unknown as Required<MapEntries>
   const connections = [...new Set(Object.values(all.objects).flatMap(({ questions }) => questions?.connection ?? []))]
   const askable = askableOf(all, Object.keys(all.objects), () => true, undefined, { things: Object.keys(all.things), connections, elsewhere: Object.fromEntries(good.flatMap(({ id, elsewhere }) => (elsewhere ? [[id, elsewhere]] : []))) })
   return { askable: { ...askable, tables: askable.tables.map(seenBySource) }, matches, entries: new Map(good.map(({ kind, id, title, digest, approvedAt }) => [nameOf({ kind, id }), { kind, id, title, digest, approvedAt }])) }
@@ -137,7 +136,7 @@ export function objectsOf({ tables }: Pick<Askable, 'tables'>, question: Checked
 }
 
 /** The entries over which a question about numbers of several sources goes, though it does not name them: the numbers in a number, and the links and things on the way of each sum. */
-function behindNumbers({ across }: CheckedQuestion): CompanyMapKey[] {
+export function behindNumbers({ across }: CheckedQuestion): CompanyMapKey[] {
   if (!across) return []
   const ways = across.asked.flatMap(({ number, wanted }): Array<readonly Step[]> => [
     ...number.parts.flatMap((part) => [...part.ways.values()]), ...wanted.splits.flatMap((split) => [...split.ways.values()]), ...[...(wanted.where?.ways.values() ?? [])].flatMap((ways) => [...ways.values()]),

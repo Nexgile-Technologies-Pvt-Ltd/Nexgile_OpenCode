@@ -1,4 +1,5 @@
 /** Days and times as the clock of a place shows them. A day in thousandths of a second is not always 24 hours long. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { clockAt, isZone, momentOf, writeMoment } from '@nexgile/agent-spec/expr'
 import { BadInput } from '../calls/fill.ts'
 import type { Json } from '../json.ts'
@@ -24,7 +25,7 @@ export const weekday = (day: number): number => ((((day + 3) % 7) + 7) % 7) + 1
 
 export function zoneIn(value: Json | undefined): string | null {
   if (value === undefined || value === null || value === '') return null
-  if (typeof value !== 'string' || !isZone(value)) throw new BadInput(`"${String(value).slice(0, 60)}" is no time zone. Write one such as "Europe/Berlin".`)
+  if (typeof value !== 'string' || !isZone(value)) throw new BadInput(`"${startOf(String(value), 60)}" is no time zone. Write one such as "Europe/Berlin".`)
   return value
 }
 /** `09:30` as the minutes since midnight. */

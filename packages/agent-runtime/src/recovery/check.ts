@@ -4,7 +4,7 @@
  */
 import { checkEngine } from '../engine/index.ts'
 import { type AreaCheck, type CheckOptions, verifyArea } from '../record/index.ts'
-import { type AreaFile, countKeyUses, countOpenWork, getAreaFiles, listNamedObjects, listRunsOfEngine, type NamedObject, type OpenWork, sha256 } from '../store/index.ts'
+import { type AreaFile, countKeyUses, countOpenWork, getAreaFiles, listNamedObjects, listRunsOfEngine, type NamedObject, type ObjectsFrom, type OpenWork, sha256 } from '../store/index.ts'
 
 export interface RestoredArea {
   record: AreaCheck
@@ -55,18 +55,18 @@ export async function checkRestored(options: RestoredOptions, areaId: string): P
     after = runIds.at(-1)!
   }
 
-  for (let after = ''; ; ) {
-    const page = await inArea(areaId, (tx) => listNamedObjects(tx, { after, limit: PAGE }), 'recovery.check')
-    objects.named += page.length
-    after = page.at(-1)?.object ?? ''
+  for (let from: ObjectsFrom | null = { of: 'files', after: '' }; from !== null; ) {
+    const at: ObjectsFrom = from
+    const { named, next } = await inArea(areaId, (tx) => listNamedObjects(tx, at, PAGE), 'recovery.check')
+    objects.named += named.length
+    from = next
     const lost = new Set<string>()
-    const left = [...page]
+    const left = [...named]
     await Promise.all(Array.from({ length: READ_AT_ONCE }, async () => {
       for (let one = left.shift(); one !== undefined; one = left.shift()) if (!(await isThere(options, one))) lost.add(one.object)
     }))
     // in the order of their names: when only the first ones are given, they are the same each time
-    for (const { object } of page) if (lost.has(object)) lose(object)
-    if (page.length < PAGE) break
+    for (const { object } of named) if (lost.has(object)) lose(object)
   }
   const ofFiles = new Set(objects.lost.flatMap((object) => /^[^/]+\/files\/([^/]+)\//.exec(object)?.[1] ?? []))
   objects.files = (await inArea(areaId, (tx) => getAreaFiles(tx, [...ofFiles]), 'recovery.check')).map(({ id, name, caseKey }) => ({ id, name, caseKey }))

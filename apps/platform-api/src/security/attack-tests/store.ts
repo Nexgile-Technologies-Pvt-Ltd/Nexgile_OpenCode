@@ -3,6 +3,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { AttackTestCheck, AttackTestOwnership, AttackTestProof, AttackTestReason, AttackTestRefusal, AttackTestStatus, CodeFindingSeverity } from '@nexgile/platform-client'
 
 import type { Spent } from './engine.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 export const RUN_JOB = 'attack_test.run'
 export const RUN_MAX_ATTEMPTS = 5
@@ -208,7 +209,7 @@ export function listRuns(tx: OrgTx, page: RunPage): Promise<RunRow[]> {
   return tx.named('attack_test.runs')<RunRow>`
     select ${runCols(tx)} from attack_tests r join attack_test_targets t on t.org_id = r.org_id and t.id = r.target_id
     where r.org_id = ${tx.orgId}
-      and (${page.q ?? null}::text is null or t.address ilike '%' || ${page.q ?? ''} || '%')
+      and ${holdsWords(tx, tx.fragment`t.address`, page.q)}
       and (${page.status ?? null}::text is null or r.status = ${page.status ?? null}::text)
       and (${page.targetId ?? null}::uuid is null or r.target_id = ${page.targetId ?? null}::uuid)
       and (${page.before === null} or (r.created_at, r.id) < (${page.before?.at ?? new Date(0)}::timestamptz, ${page.before?.id ?? '00000000-0000-0000-0000-000000000000'}::uuid))

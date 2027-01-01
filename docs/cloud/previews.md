@@ -94,6 +94,8 @@ What is different:
 - **A download has no known size** in the browser when the app streams it, so the browser shows no time that is left. Nothing is missing of the file.
 - **The app cannot be shown in a frame** of another site, whatever its own headers say.
 - **Cookies** with a `Domain` count for this address alone.
+- **An app does not learn who looks, nor from where.** What servers on the way write into a request of their own accord, such as a network address, a country or the
+  name that a company's own front door has checked, is taken out. The next part is the only way for an app to know somebody.
 
 ### An app that wants to know who looks
 

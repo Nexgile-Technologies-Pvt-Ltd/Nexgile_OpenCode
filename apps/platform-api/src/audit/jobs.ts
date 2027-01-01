@@ -8,7 +8,7 @@
  * - `audit.count`, every 10 minutes: count the days that are over for the overview (overview/counting.ts);
  * - `audit.prove`, when somebody asks for it: verify one organisation's chain (overview/seal.ts), with the same alarm as the weekly one;
  * - `audit.retention`, daily: per chain, write a `retention` anchor at the last row it will delete, then delete sealed
- *   rows older than PLATFORM_AUDIT_RETENTION_DAYS in batches of 5,000 (verify starts from that anchor).
+ *   rows older than PLATFORM_AUDIT_RETENTION_DAYS in batches of 5,000 (verify starts from that anchor), and the names of that time (named.ts).
  */
 import { retainActivity } from './activity.ts'
 import type { Db } from '@nexgile/db'
@@ -108,6 +108,20 @@ export async function retainAll(db: Db, cutoff: Date): Promise<RetentionResult[]
   return out
 }
 
+/** Names of what the log was about go with its entries: one that ended before the cutoff belongs to no entry that is left (migration 0848_audit_names.sql). */
+export async function forgetNames(db: Db, cutoff: Date, batchRows = AUDIT_RETENTION_BATCH_ROWS): Promise<number> {
+  for (let forgotten = 0; ; ) {
+    const gone = await db.system(
+      'audit.retention',
+      (tx) => tx.named('audit.names_forget')`
+        delete from audit_names where (org_id, id, until) in (select org_id, id, until from audit_names where until < ${cutoff} order by until limit ${batchRows}) returning 1`,
+      { name: 'audit.names_forget' },
+    )
+    forgotten += gone.length
+    if (gone.length < batchRows) return forgotten
+  }
+}
+
 export function registerAuditJobs(registry: JobRegistry, options: AuditJobOptions): void {
   const metrics = auditMetricsFor(options.metrics ?? new MetricsRegistry())
   /** A chain that does not match is an incident, whoever asked for the check. */
@@ -187,6 +201,7 @@ export function registerAuditJobs(registry: JobRegistry, options: AuditJobOption
       async handler(_payload, ctx) {
         const cutoff = new Date(ctx.now().getTime() - options.auditRetentionDays * 86_400_000)
         const results = await retainAll(ctx.db, cutoff)
+        const names = await forgetNames(ctx.db, cutoff)
         const deleted = results.reduce((n, r) => n + r.deleted, 0)
         const activityCutoff = new Date(ctx.now().getTime() - (options.activityRetentionDays ?? 90) * 86_400_000)
         const activityDeleted = await retainActivity(ctx.db, activityCutoff)
@@ -195,6 +210,7 @@ export function registerAuditJobs(registry: JobRegistry, options: AuditJobOption
           audit_rows_deleted: deleted,
           chains: results.filter((r) => r.deleted > 0).length,
           activity_rows_deleted: activityDeleted,
+          names_deleted: names,
         })
       },
     })

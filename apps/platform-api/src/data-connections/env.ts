@@ -44,6 +44,8 @@ export interface DataEnv {
   publicUrl: string
   /** So often it is written down that somebody waits for a question, and looked whether they may still have its rows. */
   seenEveryMs: number
+  /** So many lines a source gives at most in one portion of a part (company-map/across/parts.ts). Without it, as many as an answer may have at most. */
+  linesAtOnce?: number
 }
 
 /** ACR-8: a system that is no database is there only while the company map is on. Without it the connection is kept and neither shown nor asked nor checked. */

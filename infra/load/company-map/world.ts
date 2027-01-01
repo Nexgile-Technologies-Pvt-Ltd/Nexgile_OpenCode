@@ -17,6 +17,7 @@ import { insertToken } from '../../../apps/platform-api/src/modules/api-tokens/s
 import { acceptLegalDocuments } from '../../../apps/platform-api/test/helpers/sign-in.ts'
 import { addMember, BASE, type Person } from '../../../apps/platform-api/test/helpers/two-orgs.ts'
 import { scriptedAgent } from '../../../scripts/company-map/agent.ts'
+import { DATA_LIMITS } from '@nexgile/platform-client'
 import { type MeasuredWorld, openMeasuredWorld, readOneSource, readOverTheMap } from '../../../scripts/company-map/world.ts'
 import { Container, freePort, hasDocker, IMAGES } from '../agents/container.ts'
 import { until } from '../agents/installation.ts'
@@ -34,13 +35,18 @@ export interface Size {
   drafts: number
   /** Programs with a token that ask the numbers of the map. */
   programs: number
-  /** The made-up company with 1,200,000 orders, or with 60,000. */
-  company: 'full' | 'small'
+  /**
+   * The made-up company with 60,000 orders, or with 1,200,000. Its customers, contracts and products are the same. With the million one question keeps a processor of the ERP busy for ten seconds and
+   * longer, so 50 people who ask all the time need a larger machine for the databases alone than the one on which all of this runs (docs/agents/sizing.md).
+   */
+  company: 'small' | 'full'
+  /** Another company, with other names and amounts than the one in the repository. */
+  seed?: number
 }
-export const FULL: Size = { people: 50, schedules: 200, drafts: 5, programs: 10, company: 'full' }
-export function sizeAt(scale: number): Size {
+export const FULL: Size = { people: 50, schedules: 200, drafts: 5, programs: 10, company: 'small' }
+export function sizeAt(scale: number, company: Size['company'] = FULL.company): Size {
   const of = (n: number, least: number) => Math.max(least, Math.round(n * scale))
-  return { people: of(FULL.people, 6), schedules: of(FULL.schedules, 12), drafts: of(FULL.drafts, 1), programs: of(FULL.programs, 2), company: scale >= 1 ? 'full' : 'small' }
+  return { people: of(FULL.people, 6), schedules: of(FULL.schedules, 12), drafts: of(FULL.drafts, 1), programs: of(FULL.programs, 2), company }
 }
 
 /** What somebody may ask, as the three people of the company: everything; the customers of the North, without Support; those of the South and the West, without the ERP. */
@@ -114,7 +120,7 @@ export async function mapWorld({ size, log }: { size: Size; log: (line: string) 
 
     let doors!: Doors<SystemName>
     const made = await openMeasuredWorld({
-      way: 'map', model: null, size: size.company, say: log, sourcesUrl, at: Date.now(),
+      way: 'map', model: null, size: size.company, ...(size.seed !== undefined && { seed: size.seed }), say: log, sourcesUrl, at: Date.now(),
       before: async (places) => { doors = await Doors.before(places); ends.push(() => doors.close()); return doors.at },
     })
     ends.push(() => made.close())
@@ -144,6 +150,8 @@ export async function mapWorld({ size, log }: { size: Size; log: (line: string) 
     }
     for (const system of SYSTEMS) {
       const now = await x.get(connections[system])
+      // as whoever looks after a company with so many orders sets them: lists of 60,000 customers go from one system to the other, and somebody here asks in an hour what others ask in a month
+      await x.change(connections[system], { limits: { ...now.limits, rows: DATA_LIMITS.rowsMax, bytes: 1e12, personDayBytes: DATA_LIMITS.bytesMax } })
       if (now.audience !== 'people') continue
       const open = new Set(now.people.map(({ id }) => id))
       const kinds = new Set(people.filter(({ person }) => open.has(person.userId)).map(({ sees }) => sees))

@@ -15,8 +15,8 @@
  * `TRACE_VERSIONS` is not read: never a wrong count.
  */
 
-import { readFileSync } from 'node:fs'
 import { unzipSync } from 'fflate'
+import { readProjectBytes } from '../agent/core/project-files.ts'
 
 export const TRACE_VERSIONS = { oldest: 6, newest: 10 } as const
 
@@ -101,7 +101,7 @@ export function pageHealthFromTraceLines(lines: Iterable<string>): TracePageHeal
 export function readTracePageHealth(path: string): TracePageHealth {
   let files: Record<string, Uint8Array>
   try {
-    files = unzipSync(readFileSync(path), { filter: file => /\.(trace|network)$/.test(file.name) })
+    files = unzipSync(readProjectBytes(path), { filter: file => /\.(trace|network)$/.test(file.name) })
   } catch {
     return { ok: false, reason: 'the trace could not be read' }
   }

@@ -21,7 +21,7 @@
 import type { BudgetEndNotice } from '@nexgile/core/types'
 import { budgetEndText } from '../sessions/session-manager/budget-end'
 import { BudgetTimers, endOfBudget } from './budget-waits'
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, statSync } from '@nexgile/shared/utils/guarded-fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { expandPath } from '@nexgile/shared/utils'
@@ -184,6 +184,7 @@ import { coordinatorTurnArtifacts } from './coordinator-artifacts'
 import { newWorkRefusal } from '@nexgile/shared/utils/new-work-guard'
 import { OWNER_SETTINGS_REFUSAL } from '@nexgile/shared/agent/owner-settings-guard'
 import { mayChangeWorkspace } from '../handlers/message-author'
+import { readProjectText, writeProjectFile } from '@nexgile/shared/agent/project-files'
 
 /** THR-20: a thread the Daily cap refused to start: a scheduled run is skipped with the reason, not failed. */
 export class ThreadStartRefusal extends Error {
@@ -2959,7 +2960,7 @@ function sameFolder(a: string, b: string): boolean {
 /** THR-24: the lines a `.worktreeinclude` has, trimmed; none when there is no such file. */
 function readIncludeLines(file: string): string[] {
   let text = ''
-  try { text = readFileSync(file, 'utf8') } catch { return [] }
+  try { text = readProjectText(file) } catch { return [] }
   return text.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
 }
 
@@ -2969,7 +2970,7 @@ function readIncludeLines(file: string): string[] {
  */
 function appendIncludeLines(file: string, lines: readonly string[]): string[] {
   let existing = ''
-  try { existing = readFileSync(file, 'utf8') } catch { /* a new file */ }
+  try { existing = readProjectText(file) } catch { /* a new file */ }
   const have = new Set(existing.split(/\r?\n/).map(line => line.trim()))
   const added: string[] = []
   for (const written of lines) {
@@ -2983,6 +2984,6 @@ function appendIncludeLines(file: string, lines: readonly string[]): string[] {
   if (added.length === 0) return []
   const eol = existing.includes('\r\n') ? '\r\n' : '\n'
   const lead = existing.length > 0 && !existing.endsWith('\n') ? eol : ''
-  writeFileSync(file, `${existing}${lead}${added.join(eol)}${eol}`, 'utf8')
+  writeProjectFile(file, `${existing}${lead}${added.join(eol)}${eol}`)
   return added
 }

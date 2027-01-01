@@ -27,7 +27,7 @@ function partsOf(texts: readonly string[]): string[] {
   const all = texts.filter((text) => /\p{L}/u.test(text)).join('\n')
   const parts: string[] = []
   for (let at = 0; at < all.length; at += PART - 500) {
-    parts.push(all.slice(at, at + PART))
+    parts.push(all.slice(at, at + PART).toWellFormed())
     if (at + PART >= all.length) break
   }
   return parts

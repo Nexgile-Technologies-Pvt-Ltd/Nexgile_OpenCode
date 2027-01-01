@@ -26,6 +26,7 @@ Every guide for the cloud product — platform-api and the web app — in one pl
 - [Single sign-on with Microsoft Entra ID](single-sign-on-entra-id.md)
 - [Single sign-on with Google Workspace](single-sign-on-google-workspace.md)
 - [Single sign-on with Okta](single-sign-on-okta.md)
+- [What ends by itself](what-ends.md)
 - [Browser sign-ins for the whole organisation](browser-sign-ins.md)
 - [Sign-in only from your addresses](allowed-addresses.md)
 - [Each person signs in to a source with their own account](personal-sign-ins.md)

@@ -1,4 +1,5 @@
 /** The catalogue of models (MDL-4): what a person asks of a model, which ones have it, and what stands beside each. What the area does not know is never taken for a no. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { lookedFor } from '@nexgile/agent-spec/signs'
 import type { Answer } from '../api/client.ts'
 import { tokensIn } from './tokens.ts'
@@ -23,7 +24,7 @@ export const MOST_COMPARED = 4
 export const NOTHING_ASKED = { search: '', agent: '', connection: '', price: '', reads: '', tools: '', pictures: '', streams: '', kind: '', sort: '' }
 export type Asked = Record<keyof typeof NOTHING_ASKED, string>
 export function askedIn(query: URLSearchParams): Asked {
-  return Object.fromEntries(Object.keys(NOTHING_ASKED).map((name) => [name, (query.get(name) ?? '').slice(0, 200)])) as Asked
+  return Object.fromEntries(Object.keys(NOTHING_ASKED).map((name) => [name, startOf(query.get(name) ?? '', 200)])) as Asked
 }
 
 /** `azure-eu/large`. The name of a connection has no slash, and the one of a model can have some. */

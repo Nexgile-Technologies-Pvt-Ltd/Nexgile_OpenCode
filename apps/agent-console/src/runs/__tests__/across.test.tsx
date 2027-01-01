@@ -14,6 +14,7 @@ import { finished, NAMES, started, views, wordsFor } from './made-up.ts'
 
 type Asked = Extract<RunEvent, { type: 'database.asked' }>
 type Together = Extract<RunEvent, { type: 'database.put_together'; v: 2 }>
+type Counted = Extract<RunEvent, { type: 'database.put_together'; v: 3 }>
 
 const DESK: RunNames = { ...NAMES, tools: { 'read:ask-sales': 'Ask about customers' }, agents: { desk: 'Sales desk' }, connections: { support: 'Support', erp: 'ERP' } }
 const call = (requestKey = 'ask-1'): RunEvent => ({ type: 'action.asked', v: 1, requestKey, step: 'assess', tool: { kind: 'read', id: 'ask-sales' }, agentId: 'desk', forPerson: 'person-1', input: { question: 'Who owes us money and complained?' }, undoes: null })
@@ -27,6 +28,8 @@ const MAP: Together['map'] = [
   { entry: 'thing/customer', title: 'Customer', from: '2026-12-12T09:41:00.000Z' }, { entry: 'object/invoice', title: 'Open invoice', from: '2026-12-30T08:00:00.000Z' }, { entry: 'number/open-amount', title: 'Open amount', from: null },
 ]
 const together = (more: Partial<Together> = {}): Together => ({ type: 'database.put_together', v: 2, requestKey: 'ask-1', things: ['customer'], sources: [COMPLAINTS, INVOICES], rows: 23, ms: 700, together: { ms: 3, memoryBytes: 41_000_000 }, code: null, map: MAP, partners: null, ...more })
+/** As it is written since rows without a partner are counted. */
+const counted = (partners: Counted['partners'], more: Partial<Omit<Counted, 'v'>> = {}): Counted => ({ ...together(), ...more, v: 3, partners })
 const done = (requestKey = 'ask-1'): RunEvent => ({ type: 'action.done', v: 1, requestKey, receipt: `r-${requestKey}`, output: [], allowedBy: [], saw: null })
 const ALL: RunEvent[] = [started, call(), asks('p0', 'support'), asks('p1', 'erp', { partly: ['invoice'] }), together(), done(), finished]
 
@@ -79,6 +82,20 @@ test('the picture says in which order the sources were asked', () => {
   expect(stagesOf([part('p0', 'p1'), part('p1', 'p2'), part('p2', null), part('p3', null)]).map((stage) => stage.map(({ id }) => id))).toEqual([['p2', 'p3'], ['p1'], ['p0']])
   // a record that makes no sense still gets a picture
   expect(stagesOf([part('p0', 'p1'), part('p1', 'p0'), part('p2', 'gone')]).flat().length).toBe(3)
+})
+
+test('the picture of sources that wait for each other stays a picture: four go from the top to the bottom, and of forty the first eight are there', () => {
+  const chain = (count: number): string => {
+    const sources = Array.from({ length: count }, (_, at) => ({ ...COMPLAINTS, id: `p${at}`, keys: at === 0 ? null : { count: 5, from: `p${at - 1}` } }))
+    const markup = html(views([started, call(), asks('p0', 'support'), together({ sources }), done(), finished]))
+    expect(markup.match(/data-source="p/g)).toHaveLength(count)
+    return markup.slice(markup.lastIndexOf('<div', markup.indexOf('data-across-picture')))
+  }
+  const [three, four, forty] = [chain(3), chain(4), chain(40)]
+  expect([three, four, forty].map((markup) => markup.slice(0, markup.indexOf('>')).includes('@container/flow'))).toEqual([true, false, false])
+  expect([three, four, forty].map((markup) => markup.match(/data-box="p/g)!.length)).toEqual([3, 4, 8])
+  expect(textOf(forty)).toContain('|and 32 more|Here|')
+  expect(textOf(four)).not.toContain('more|')
 })
 
 test('the table has the sources in the order in which they were asked, whatever the order of the question', () => {
@@ -134,18 +151,56 @@ test('no answer: why, also when no source was asked, and when a source had nothi
 
 test('what found no partner: how many of how many, what became of them, and when nobody can say it', () => {
   const [of, partner] = [{ connection: 'erp', object: 'invoice', title: 'Open invoice' }, { connection: 'support', object: 'complaint', title: 'Customer' }]
-  const found = { kind: 'lost', of, partner, link: 'owes', rows: 2640, without: 61, share: 2.31, level: 'beside' } as const
-  const told = (partners: NonNullable<Together['partners']>, look?: Look) => said([started, call(), asks('p0', 'support'), together({ partners }), done()], look)
+  const found = { kind: 'lost', of, partner, link: 'owes', rows: 2640, without: 61, keys: 61, share: 2.31, level: 'beside', why: null } as const
+  const told = (partners: Counted['partners'], look?: Look) => said([started, call(), asks('p0', 'support'), counted(partners), done()], look)
   expect(told([found])).toContain('|stands beside the number|61 of 2,640 rows of “Open invoice” have no partner in “Customer” (2.3%), and are not in the answer.|')
-  expect(told([{ ...found, kind: 'empty', without: 1, share: 0.04, level: 'below' }])).toContain('|1 of 2,640 rows of “Open invoice” has no partner in “Customer” (0%), and what it would say is empty.|')
+  expect(told([{ ...found, kind: 'empty', without: 1, share: 0.04, level: 'below' }])).toContain('|1 of 2,640 rows of “Open invoice” has no partner in “Customer” (&lt; 0.1%), and what it would say is empty.|')
   expect(told([{ ...found, without: 900, share: 34.1, level: 'no_number' }])).toContain('|too many for a number|900 of 2,640')
-  expect(told([{ ...found, rows: null, without: null, share: null, level: 'not_counted' }])).toContain('|Nobody can say how many rows of “Open invoice” have no partner in “Customer”: not every row of it may be seen.|')
+  expect(told([{ ...found, without: 2_639, share: 99.96, level: 'no_number' }])).toContain('(&gt; 99%)')
+  expect(told([{ ...found, without: 2_640, share: 100, level: 'no_number' }])).toContain('(100%)')
+  // several of them ask for the same one
+  expect(told([{ ...found, keys: 3 }])).toContain('are not in the answer. They ask for 3 that are not there.|')
+  expect(told([{ ...found, keys: 1 }])).toContain('They ask for 1 that is not there.|')
+  for (const keys of [0, 61, null]) expect(told([{ ...found, keys }])).not.toContain('They ask for')
+  for (const [why, text] of [
+    ['rights', 'Nobody can say how many rows of “Open invoice” have no partner in “Customer”: not every row of it may be seen.'], ['too_large', 'Nobody counted how many rows of “Open invoice” have no partner in “Customer”: too much would have been read for that alone.'],
+    ['failed', 'a source did not answer in time.'], ['not_possible', 'a row counts here only together with others.'],
+  ] as const) expect(told([{ ...found, rows: null, without: null, keys: null, share: null, level: 'not_counted', why }])).toContain(`${text}|`)
   const none = { ...found, without: 0, share: 0, level: 'none' } as const
   expect(told([none, none])).toContain('|everything found its partner|')
   for (const partners of [[none, found], []]) expect(told(partners)).not.toContain('everything found its partner')
   // a run that nobody counted says nothing of it, and does not say that all is well
   expect(said(ALL)).not.toContain('partner')
   expect(told([found], { language: 'de' })).toContain('|steht neben der Zahl|61 von 2.640 Zeilen von „Open invoice“ haben keinen Partner in „Customer“ (2,3 %) und stehen nicht in der Antwort.|')
+})
+
+test('a source that was asked only to count them stands last and says so, and is not in the picture', () => {
+  const extra = { ...COMPLAINTS, id: 'x2', title: 'Customer', rows: 512 }
+  const markup = html(views([started, call(), asks('p0', 'support'), asks('x2', 'support'), asks('p1', 'erp'), counted([], { sources: [COMPLAINTS, extra, INVOICES] }), done(), finished]))
+  const text = textOf(markup)
+  expect(text).toContain('|3|Support|Customer, only to count the rows without a partner|512|')
+  expect(text).toContain('|2|ERP|')
+  expect(textOf(markup.slice(markup.indexOf('data-across-picture')))).not.toContain('512')
+  // while they work, nobody takes it for a second look at the same rows
+  expect(said([started, call(), asks('p0', 'support'), asks('x2', 'support')], { isGoing: true })).toContain('|2|Support|complaint, only to count the rows without a partner|')
+})
+
+test('a list that was read for a match stands behind the sources of the answer, with the match among the entries of the map', () => {
+  const list = (id: string, connection: string, title: string, rows: number) => ({ ...COMPLAINTS, id, connection, title, rows })
+  const map = [{ entry: 'match/client-account', title: 'Clients and accounts', from: null }]
+  const markup = html(views([started, call(), asks('p0', 'support'), asks('m2', 'support'), asks('m3', 'erp'), asks('p1', 'erp'), counted([], { map, sources: [COMPLAINTS, INVOICES, list('m2', 'support', 'Clients', 9_841), list('m3', 'erp', 'Accounts', 9_642)] }), done(), finished]))
+  const text = textOf(markup)
+  expect(text).toContain('|3|Support|Clients, read as a whole only to compare it with another list|9,841|')
+  expect(text).toContain('|4|ERP|Accounts, read as a whole only to compare it with another list|9,642|')
+  expect(text).toContain('put together by “Clients and accounts”')
+  expect(text).toContain('match')
+  expect(textOf(markup.slice(markup.indexOf('data-across-picture')))).not.toMatch(/9,841|9,642/)
+})
+
+test('no number because too many found no partner: the sources, how many, and why', () => {
+  const [of, partner] = [{ connection: 'erp', object: 'invoice', title: 'Open invoice' }, { connection: 'support', object: 'complaint', title: 'Customer' }]
+  const text = said([started, call(), asks('p0', 'support'), counted([{ kind: 'lost', of, partner, link: null, rows: 100, without: 40, keys: 40, share: 40, level: 'no_number', why: null }], { rows: null, together: null, code: 'no_partner' })])
+  for (const part of ['|There is no answer: Too many rows found no partner in another source, so a number would be wrong.|', '|too many for a number|40 of 100 rows of', '|Support|1,204 rows|']) expect(text).toContain(part)
 })
 
 test('a run of an older Runtime, and a connection that the package does not have any more', () => {

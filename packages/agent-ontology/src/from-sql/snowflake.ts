@@ -1,5 +1,5 @@
 /** Reads what a Snowflake says about itself. Only the tables of the database that the connection names. The same answers as `postgres.ts`. */
-import { asNumber, asText, type SqlConnection, type SqlFailed, type WhyOf } from './connection.ts'
+import { asNumber, asText, orNothing, type SqlConnection, type SqlFailed, type WhyOf } from './connection.ts'
 import { digitsOf, placeOf, tableKey, type AccountReport, type ColumnDescription, type ColumnKind, type DatabaseReader, type ForeignKey, type Found, type RowCount, type TableDescription, type TableListing, type TableName } from './describe.ts'
 import { plainReader, tableIn, type Catalogue, type PlainSql } from './plain.ts'
 
@@ -125,13 +125,15 @@ export function snowflakeReader(connection: SqlConnection, name: string): Databa
         const head = heads.get(tableKey(one))!
         const comment = asText(head.comment)
         const keys = isView(head) ? { primary: null, unique: [], links: [] } : await keysOf(one)
+        // it names the policy of a column, and not what the policy does for this account. Of rules for rows it tells an ordinary account nothing
+        const masked = new Set((await orNothing(() => connection.query(`describe ${isView(head) ? 'view' : 'table'} ${tableIn({ quoted }, one)}`, []))).filter((row) => asText(row['policy name'])).map((row) => String(row.name)))
         described.push({
           ...one,
           kind: isView(head) ? 'view' : 'table',
           ...(comment ? { comment } : {}),
           rows: rowsOf(head),
           readable: true,
-          columns: columns.filter((row) => row.schema === one.schema && row.table === one.name).map(columnFrom),
+          columns: columns.filter((row) => row.schema === one.schema && row.table === one.name).map(columnFrom).map((column) => (masked.has(column.name) ? { ...column, masked: 'maybe' as const } : column)),
           primaryKey: keys.primary,
           uniqueKeys: keys.unique,
           foreignKeys: keys.links,

@@ -11,6 +11,7 @@ import { DBOS, type DBOSConfig } from '@dbos-inc/dbos-sdk'
 import { DBOSExecutor } from '@dbos-inc/dbos-sdk/internal/dbos-executor'
 import { letGoSql } from '@nexgile/db/src/let-go.ts'
 import { Client, type Pool } from 'pg'
+import { forWhom, workFor } from '../clock/for-whom.ts'
 import { notJson, StepFailed, UnknownProgram, UnknownRun, type DurableContext, type DurableEngine, type Json, type RunState } from '../contracts/index.ts'
 import { Aside } from './aside.ts'
 import { AtWork } from './at-work.ts'
@@ -37,6 +38,8 @@ interface RunInput {
   program: string
   input: KeptValue
   startedAt: number
+  /** Left out: for the program itself. So did all that began before this was there. */
+  forWhom?: string
 }
 export type RunResult =
   | { status: 'done'; output: Json }
@@ -116,6 +119,8 @@ export class PostgresEngine implements DurableEngine {
   /** Tells that the database or the object store is away, once in ten seconds. */
   private readonly onAway: (err: unknown, code: string) => void
   private toldWaitingAt = -Infinity
+  /** How many runs are in the memory, for each of those for whom they are. */
+  private readonly runsOf = new Map<string, number>()
   /** When each line of the library went on for the last time. */
   private readonly saidAt = new Map<string, number>()
   private readonly patiently: Patiently
@@ -127,8 +132,12 @@ export class PostgresEngine implements DurableEngine {
   private readonly room: Room
   private readonly tools: ExecutionTools
   private workflow: ((input: RunInput) => Promise<KeptValue>) | undefined
-  /** Runs work outside of any run, also when a step of a run calls the engine. */
-  private outside: <T>(work: () => T) => T = (work) => work()
+  private bare: <T>(work: () => T) => T = (work) => work()
+  /** Runs work outside of any run, also when a step of a run calls the engine. It is still done for the same one. */
+  private readonly outside = <T>(work: () => T): T => {
+    const whom = forWhom()
+    return this.bare(() => workFor(whom, work))
+  }
   private state: 'new' | 'open' | 'closed' = 'new'
   /** By how much the clock of the machine was before its counter, at the last look at it. */
   private clockWasBefore = 0
@@ -170,7 +179,7 @@ export class PostgresEngine implements DurableEngine {
         leave: (runIds) => runIds.forEach((runId) => this.leave(runId)),
         takeUp: async (holder) => void (await this.outside(() => DBOS.recoverWorkflows([holder]))),
       },
-      { workerId, clock, lookEveryMs },
+      { workerId, clock, lookEveryMs, atOnce: () => (this.atHome.size < 2 * this.settings.mostRuns ? 200 : 20) },
       onError('aside'),
     )
     this.workers = new Workers(
@@ -236,8 +245,8 @@ export class PostgresEngine implements DurableEngine {
   }
 
   private async launch(): Promise<void> {
-    this.outside = AsyncLocalStorage.snapshot()
-    this.workflow = DBOS.registerWorkflow((input: RunInput) => this.run(input), {
+    this.bare = AsyncLocalStorage.snapshot()
+    this.workflow = DBOS.registerWorkflow((input: RunInput) => workFor(input.forWhom ?? '', () => this.run(input)), {
       name: WORKFLOW,
       // A run may wait for weeks, and every new version of the program starts it once more. What stops a step that ends the process again and again is `maxInterruptions`
       maxRecoveryAttempts: 1_000_000_000,
@@ -334,7 +343,7 @@ export class PostgresEngine implements DurableEngine {
     await this.connections.end()
   }
 
-  async start(input: { runId: string; program: string; input: Json }): Promise<'started' | 'exists'> {
+  async start(input: { runId: string; program: string; input: Json; forWhom?: string }): Promise<'started' | 'exists'> {
     this.mustBeOpen()
     if (!this.programs.has(input.program)) throw new UnknownProgram(input.program)
     if (input.runId.length === 0) throw new Error('A run needs an id')
@@ -349,9 +358,10 @@ export class PostgresEngine implements DurableEngine {
     }
   }
 
-  private async begin(input: { runId: string; program: string; input: Json }): Promise<'started' | 'exists'> {
-    const run: RunInput = { program: input.program, input: await this.values.keep(input.runId, input.input), startedAt: this.settings.clock.now().getTime() }
-    return this.outside(async () => {
+  private async begin(input: { runId: string; program: string; input: Json; forWhom?: string }): Promise<'started' | 'exists'> {
+    const whom = input.forWhom ?? forWhom()
+    const run: RunInput = { program: input.program, input: await this.values.keep(input.runId, input.input), startedAt: this.settings.clock.now().getTime(), ...(whom !== '' && { forWhom: whom }) }
+    return this.outside(() => workFor(whom, async () => {
       try {
         const handle = await DBOS.startWorkflow(this.workflow!, { workflowID: input.runId, workflowIDReusePolicy: 'reject', workflowAttributes: { program: input.program } })(run)
         // How a run ends is in the database; nobody waits for it here
@@ -361,7 +371,7 @@ export class PostgresEngine implements DurableEngine {
         if (err instanceof Error && err.name === 'DBOSWorkflowIDInUseError') return 'exists'
         throw err
       }
-    })
+    }))
   }
 
   async signal(input: { runId: string; name: string; signalId: string; value: Json }): Promise<'taken' | 'repeated' | 'run_over'> {
@@ -373,8 +383,8 @@ export class PostgresEngine implements DurableEngine {
     if (OVER.has(status.status)) return 'run_over'
     const value = JSON.stringify(await this.values.keep(input.runId, input.value))
     const { isNew, isAside } = await this.tables.keepSignal({ ...input, value })
-    // When this fails, the next look at the runs that were put aside finds the signal
-    if (isAside) await this.aside.wake(input.runId).catch(() => {})
+    // When this fails, or with too many in the memory, the next look at the runs that were put aside finds the signal
+    if (isAside && this.atHome.size < 2 * this.settings.mostRuns) await this.aside.wake(input.runId).catch(() => {})
     return isNew ? 'taken' : 'repeated'
   }
 
@@ -390,6 +400,19 @@ export class PostgresEngine implements DurableEngine {
     // it waits for room, and has nothing to do any more when there is some
     const place = this.atHome.get(runId)
     if (place?.state === 'waits') this.room.end(place, new LeftTheMemory())
+  }
+
+  /**
+   * So many new runs may still begin here. Each one in the memory takes some of it, so thousands that were handed in together could fill it, and would do so again after a new start. With
+   * `mostRuns` in it, or with so much that they hold, whoever begins new ones lets them wait where they are.
+   */
+  get freeRoom(): number {
+    return this.room.isFilled ? 0 : Math.max(0, this.settings.mostRuns - this.atHome.size)
+  }
+
+  /** So many of the runs in the memory are for this one. */
+  runsFor(whom: string): number {
+    return this.runsOf.get(whom) ?? 0
   }
 
   /** The program that was at the last step of a run, also of a canceled one. Null: there is none, or it has not shown itself for a while and may be gone. */
@@ -625,8 +648,13 @@ export class PostgresEngine implements DurableEngine {
     // What begins while the run is given back does not hold it any more. It has to know that before its first step
     if (this.givenBack.has(runId)) await this.givenBack.get(runId)
     const here = this.room.place(input.startedAt)
+    const whom = input.forWhom ?? ''
     this.atHome.set(runId, here)
+    this.runsOf.set(whom, (this.runsOf.get(whom) ?? 0) + 1)
+    let isHere = true
     const isGone = () => {
+      if (isHere) this.countOut(whom)
+      isHere = false
       this.room.end(here)
       if (this.atHome.get(runId) === here) this.atHome.delete(runId)
     }
@@ -658,11 +686,19 @@ export class PostgresEngine implements DurableEngine {
     }
   }
 
-  /** Runs of this process that only waited for a while. None of them moves from here on. */
+  private countOut(whom: string): void {
+    const left = this.runsOf.get(whom)! - 1
+    if (left > 0) this.runsOf.set(whom, left)
+    else this.runsOf.delete(whom)
+  }
+
+  /** Runs of this process that only waited for a while. None of them moves from here on. While others wait for room, a while is shorter. */
   private holdStill(atMost: number): string[] {
     const held: string[] = []
-    for (const runId of this.waits.still(this.settings.putAsideAfterMs)) {
-      if (!this.executions.get(runId)?.isStill(this.settings.putAsideAfterMs)) continue
+    const { putAsideAfterMs } = this.settings
+    const whileMs = this.freeRoom > 0 ? putAsideAfterMs : Math.min(putAsideAfterMs, ASIDE_WHEN_FULL_MS)
+    for (const runId of this.waits.still(whileMs)) {
+      if (!this.executions.get(runId)?.isStill(whileMs)) continue
       this.waits.hold(runId)
       if (held.push(runId) === atMost) break
     }
@@ -743,6 +779,8 @@ const SAME_NOTICE_MS = 10_000
 const SET_BACK_MS = 5_000
 /** On a busy day some wait and come back all the time. */
 const WAITING_NOTICE_MS = 600_000
+/** With no room left, runs that only wait leave the memory after so long. */
+const ASIDE_WHEN_FULL_MS = 5_000
 /** What an operator should hear, as far as it is always the same text. */
 const KNOWN = /^(?:Database connection failed|Error in notifications (?:client|listener)|LISTEN\/NOTIFY self-test failed|Exception (?:from|finding work|in background job|taking the)|Unexpected error (?:in|on|polling)|Error (?:polling|getting|listing|fetching|releasing)|Could not execute workflow|Failed to (?:find|deserialize|grant)|The system database lost a prepared statement|Notifier|Increasing polling interval)/
 

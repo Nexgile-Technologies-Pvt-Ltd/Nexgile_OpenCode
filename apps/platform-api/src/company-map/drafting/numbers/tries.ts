@@ -13,6 +13,7 @@ import type { MAP_DRAFT_NOT_TRIED } from '@nexgile/platform-client'
 import { WRITING } from '../../../data-connections/statement/systems.ts'
 import { askAcross } from '../../across/ask.ts'
 import { partWithout } from '../../across/asked.ts'
+import { OVER_LIMITS } from '../../across/source.ts'
 import { offersOf, questionFor } from '../../numbers/offers.ts'
 import { DRAFT_TITLE, type DraftWork, NoDraft } from '../run.ts'
 import { draftedMap, type NewNumber } from './map.ts'
@@ -46,12 +47,18 @@ export async function askPlace({ counts }: Pick<SourceOfNumbers, 'counts'>, numb
     let rows: Row[]
     try { rows = await counts.query(statement ?? overView(counts, group)) } catch (error) {
       if (!(error instanceof SqlFailed)) throw error
-      all('no_answer', group)
+      all(OVER_LIMITS.has(error.code) ? 'limit' : 'no_answer', group)
       continue
     }
     for (const one of group) told.set(one.column, newest(one, statement === null ? group.indexOf(one) : null, rows, today))
   }
   return told
+}
+
+/** How many different values a column has, as `n`. The names are those that the source itself told, each quoted as its system does. */
+export function howManyIn({ system }: SourceOfNumbers['counts'], table: readonly string[], column: string): string {
+  const { quoted } = WRITING[system]
+  return `select count(distinct ${quoted(column)}) as ${quoted('n')} from ${table.map(quoted).join('.')}`
 }
 
 function overView({ system }: SourceOfNumbers['counts'], numbers: readonly PlaceNumber[]): string {

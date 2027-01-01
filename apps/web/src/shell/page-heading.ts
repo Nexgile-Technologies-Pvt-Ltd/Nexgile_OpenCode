@@ -6,6 +6,9 @@
  * has the focus back when the agent was opened and closed again meanwhile.
  */
 import { useCallback, useEffect, useRef } from 'react'
+import { standInFor } from '@nexgile/ui/focus-soon'
+import { STAND_IN } from '@nexgile/ui/focus-when-gone'
+import { currentPath, onEveryMove } from './router'
 
 /** Input types that are not typed in (a person who clicked one has not started typing). */
 const NOT_TYPED = new Set(['button', 'checkbox', 'color', 'file', 'image', 'radio', 'range', 'reset', 'submit'])
@@ -39,11 +42,37 @@ export function isBusyElsewhere(heading: Element | null): boolean {
   return opened ? !opened.contains(heading) : activeElement?.matches?.(AGENT_BUTTON) === true
 }
 
+/**
+ * Whoever wrote in a document has the caret there still when a link or a button leads on. When that page goes, Chromium tells a screen reader
+ * that the caret has moved into the next one: Orca takes its heading for read then, and is silent when the focus comes there. So the caret
+ * goes with its page. Who is typing keeps it: an address also changes around a field, as of what was just saved for the first time.
+ */
+export function leaveCaretBehind(): () => void {
+  let at = currentPath()
+  return onEveryMove(() => {
+    if (currentPath() === at) return
+    at = currentPath()
+    if (!typingIn(document.activeElement)) document.getSelection()?.removeAllRanges()
+  })
+}
+
+/**
+ * The page begins at its heading. On a page that is slow to draw the heading can have the focus already, in place of what went with the view before it
+ * (`keepFocusIn`): Tab would go on from there then, and not to "Skip to main content" (`ShellFrame`).
+ */
+function beginAt(heading: HTMLElement): void {
+  if (heading.hasAttribute(STAND_IN)) {
+    heading.removeAttribute(STAND_IN)
+    standInFor(null)
+  }
+  heading.focus({ preventScroll: true })
+}
+
 export function usePageHeadingFocus<T extends HTMLElement = HTMLHeadingElement>() {
   const ref = useRef<T>(null)
   useEffect(() => {
     if (typeof document !== 'undefined' && isBusyElsewhere(ref.current)) return
-    ref.current?.focus({ preventScroll: true })
+    if (ref.current) beginAt(ref.current)
   }, [])
   return ref
 }
@@ -57,7 +86,7 @@ export function useLateHeadingFocus(): (heading: HTMLElement | null) => void {
   return useCallback((heading) => {
     if (!heading || hasCome.current) return
     hasCome.current = true
-    if (!isBusyElsewhere(heading)) heading.focus({ preventScroll: true })
+    if (!isBusyElsewhere(heading)) beginAt(heading)
   }, [])
 }
 

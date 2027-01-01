@@ -13,7 +13,7 @@ import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { loadWorkspaceSources } from '@nexgile/shared/sources'
 import type { CloudAccountSignInResult, CloudCodeSignIn, CloudGatewayToken, CloudSpecsSignInResult, CloudSpecsStatus, CloudTunnel, CloudTunnelTarget, CloudWorkspaceChoice, CloudWorkspaceList } from '@nexgile/shared/cloud/types'
-import type { CloudMapAnswer } from '@nexgile/shared/cloud/company-map'
+import type { CloudMapAnswer, OwnMapAnswers, OwnMapCall } from '@nexgile/shared/cloud/company-map'
 import type { CloudThreadsAnswer } from '@nexgile/shared/cloud/threads'
 import type { Workspace } from '@nexgile/core/types'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
@@ -22,6 +22,8 @@ import { nexgileCloudAccount } from '../../cloud/cloud-account'
 import type { DesktopOrgPlugins } from '../../cloud/desktop-org-plugins'
 import { startCloudLibrarySkills, type CloudLibrarySkills } from '../../cloud/cloud-library-skills'
 import { CloudMap } from '../../cloud/cloud-map'
+import { OwnMap } from '../../cloud/own-map'
+import { setMapQuestionsHost } from '@nexgile/shared/databases/offered'
 import { CloudThreads } from '../../cloud/cloud-threads'
 import { cloudSpecsService, type CloudSpecsService } from '../../cloud/cloud-specs-source'
 import type { ChatsToCloud } from '../../chat-moves/to-cloud'
@@ -47,6 +49,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.cloudAccount.SIGN_IN_WITH_CODE,
   RPC_CHANNELS.cloudAccount.WAIT_FOR_CODE,
   RPC_CHANNELS.cloudAccount.OPEN_TUNNEL,
+  RPC_CHANNELS.cloudAccount.COMPANY_MAP,
   RPC_CHANNELS.cloudAccount.ADD_WORKSPACE,
   RPC_CHANNELS.cloudAccount.GET_GATEWAY_TOKEN,
   RPC_CHANNELS.terminalProgram.CLOUD_THREADS,
@@ -90,7 +93,7 @@ function addressOf(value: unknown): string {
 }
 
 /** Makes the process's account and service with the push and log wiring (once; later calls get the same). */
-export function wireCloudSpecs(server: RpcServer, deps: HandlerDeps): { service: CloudSpecsService; toCloud: ChatsToCloud | null; toComputer: ChatsToComputer | null; allWork: AllWork | null; localFolders: LocalFolders | null } {
+export function wireCloudSpecs(server: RpcServer, deps: HandlerDeps): { service: CloudSpecsService; toCloud: ChatsToCloud | null; toComputer: ChatsToComputer | null; allWork: AllWork | null; localFolders: LocalFolders | null; ownMap: OwnMap | null } {
   const logger = deps.platform.logger
   const log = { info: (message: string) => logger.info(message), warn: (message: string) => logger.warn(message) }
   const changed = (workspaceId: string | null) => pushTyped(server, RPC_CHANNELS.cloudSpecs.CHANGED, { to: 'all' }, workspaceId)
@@ -98,6 +101,7 @@ export function wireCloudSpecs(server: RpcServer, deps: HandlerDeps): { service:
   let library: CloudLibrarySkills | null = null
   let orgPlugins: DesktopOrgPlugins | null = null
   let coworkSpecs: DesktopCoworkSpecs | null = null
+  let ownMap: OwnMap | null = null
   let toCloud: ChatsToCloud | null = null
   let allWork: AllWork | null = null
   let localFolders: LocalFolders | null = null
@@ -109,6 +113,7 @@ export function wireCloudSpecs(server: RpcServer, deps: HandlerDeps): { service:
     onChanged: () => {
       changed(null)
       coworkSpecs?.accountChanged()
+      ownMap?.accountChanged()
       toCloud?.accountChanged()
       allWork?.accountChanged()
       localFolders?.accountChanged()
@@ -152,16 +157,27 @@ export function wireCloudSpecs(server: RpcServer, deps: HandlerDeps): { service:
     })
     deps.sessionManager.setCoworkSpecsHost?.(coworkSpecs)
   }
+  // USE-2: the desktop's chats ask the company map, where an organisation of the person has one
+  if (deps.companyMap === 'account') {
+    const own = service
+    const map = ownMap = new OwnMap({ address: () => own.connectedAddress(), account, log })
+    setMapQuestionsHost(() => map.isOffered())
+    map.onChanged(() => {
+      setMapQuestionsHost(() => map.isOffered())
+      changed(null)
+    })
+    deps.sessionManager.setMapQuestionsHost?.(map)
+  }
   const connected = service
   toCloud = makeChatsToCloud(server, deps, account, () => connected.connectedAddress())
   const toComputer = toCloud && makeChatsToComputer(server, deps, account, () => connected.connectedAddress(), toCloud.offer)
   allWork = makeAllWork(server, deps, account, () => connected.connectedAddress())
   localFolders = makeLocalFolders(server, deps, account, () => connected.connectedAddress())
-  return { service, toCloud, toComputer, allWork, localFolders }
+  return { service, toCloud, toComputer, allWork, localFolders, ownMap }
 }
 
 export function registerCloudSpecsHandlers(server: RpcServer, deps: HandlerDeps): void {
-  const { service, toCloud, toComputer, allWork, localFolders } = wireCloudSpecs(server, deps)
+  const { service, toCloud, toComputer, allWork, localFolders, ownMap } = wireCloudSpecs(server, deps)
   registerChatToCloudHandlers(server, toCloud)
   registerChatToComputerHandlers(server, toComputer)
   registerAllWorkHandlers(server, allWork)
@@ -212,7 +228,8 @@ export function registerCloudSpecsHandlers(server: RpcServer, deps: HandlerDeps)
   // HND-05: the cloud workspaces the account may open (Settings' Cloud workspaces row, the Add workspace step)
   server.handle(RPC_CHANNELS.cloudAccount.LIST_WORKSPACES, async (): Promise<CloudWorkspaceList> => service.listWorkspaces())
 
-  server.handle(RPC_CHANNELS.cloudAccount.SIGN_IN, async (): Promise<CloudAccountSignInResult> => service.signInAccount())
+  server.handle(RPC_CHANNELS.cloudAccount.SIGN_IN, async (_ctx, options?: unknown): Promise<CloudAccountSignInResult> =>
+    service.signInAccount({ again: (options as { again?: unknown } | undefined)?.again === true }))
 
   // CLI-1: the same account, for a computer without a browser. The answer to the second one waits, so that nobody has to ask again and again
   server.handle(RPC_CHANNELS.cloudAccount.SIGN_IN_WITH_CODE, async (_ctx, address?: unknown): Promise<CloudCodeSignIn> =>
@@ -229,6 +246,11 @@ export function registerCloudSpecsHandlers(server: RpcServer, deps: HandlerDeps)
   // USE-2: a question to the company map from the terminal, in the same way
   const map = new CloudMap({ account: service.account, clientName: 'terminal-data' })
   server.handle(RPC_CHANNELS.terminalProgram.CLOUD_MAP, async (_ctx, call: unknown): Promise<CloudMapAnswer> => map.call(call))
+  // USE-2: and for a window of the desktop app, whose chats keep no answer
+  server.handle(RPC_CHANNELS.cloudAccount.COMPANY_MAP, async (_ctx, call: unknown): Promise<OwnMapAnswers[OwnMapCall['do']]> => {
+    if (!ownMap) throw new Error('This app does not ask the company map')
+    return ownMap.call(call)
+  })
   // CLI-4: the `nexgile` program reaches a workspace with SSH; it gets the ticket of one connection, never the sign-in
   server.handle(RPC_CHANNELS.cloudAccount.OPEN_TUNNEL, async (_ctx, at: unknown, to: unknown): Promise<CloudTunnel> =>
     service.openTunnel(tunnelPlaceOf(at), tunnelTargetOf(to)))

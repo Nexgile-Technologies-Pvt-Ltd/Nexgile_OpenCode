@@ -75,19 +75,25 @@ const FILES: Record<string, TableFile> = {
     // two statements, and up to 500 rows of numbers
     pageRows: PAGE,
     page: (tx, after, limit) => tx.named('privacy.export_t_data_pages')<Row>`
-      select t.id, t.org_id, t.connection_id, t.title, t.statement, t.check_statement, t.look, t.note_ids::text[] as note_ids, t.opens_with, t.kept, t.kept_at, t.created_by, t.workspace_id, t.session_id, t.version, t.created_at, t.updated_at
+      select t.id, t.org_id, t.connection_id, t.title, t.statement, t.check_statement, t.look, t.note_ids::text[] as note_ids, t.opens_with, t.kept, t.kept_at, t.created_by, t.workspace_id, t.session_id, t.version, t.created_at, t.updated_at, t.source_ids::text[] as source_ids, t.kept_asked, t.map_version_at
       from data_pages t where t.org_id = ${tx.orgId} and (${at(after)}::uuid is null or t.id > ${at(after)}::uuid) order by t.id limit ${limit}`,
   },
   data_schedules: {
     columns: DATA_ORG_COLUMNS.data_schedules,
     page: (tx, after, limit) => tx.named('privacy.export_t_data_schedules')<Row>`
-      select t.id, t.org_id, t.page_id, t.person_id, t.days, t.month_day, t.minute, t.time_zone, t.goes_to, t.program_id, t.room_id, t.when_away, t.paused, t.next_at, t.version, t.created_at, t.updated_at
+      select t.id, t.org_id, t.page_id, t.person_id, t.days, t.month_day, t.minute, t.time_zone, t.goes_to, t.program_id, t.room_id, t.when_away, t.paused, t.next_at, t.version, t.created_at, t.updated_at, t.map_told_at
       from data_schedules t where t.org_id = ${tx.orgId} and (${at(after)}::uuid is null or t.id > ${at(after)}::uuid) order by t.id limit ${limit}`,
+  },
+  data_page_changes_read: {
+    columns: DATA_ORG_COLUMNS.data_page_changes_read,
+    page: (tx, after, limit) => tx.named('privacy.export_t_data_page_changes_read')<Row>`
+      select org_id, page_id, person_id, map_version_at, read_at from data_page_changes_read
+      where org_id = ${tx.orgId} and (${at(after, 'page_id')}::uuid is null or (page_id, person_id) > (${at(after, 'page_id')}::uuid, ${at(after, 'person_id')}::uuid)) order by page_id, person_id limit ${limit}`,
   },
   data_schedule_runs: {
     columns: DATA_ORG_COLUMNS.data_schedule_runs,
     page: (tx, after, limit) => tx.named('privacy.export_t_data_schedule_runs')<Row>`
-      select t.id, t.org_id, t.schedule_id, t.due_at, t.state, t.reason, t.message, t.tries, t.question_id, t.check_question_id, t.map_version_at, t.ended_at, t.created_at
+      select t.id, t.org_id, t.schedule_id, t.due_at, t.state, t.reason, t.message, t.tries, t.question_id, t.check_question_id, t.map_version_at, t.ended_at, t.created_at, t.away_source
       from data_schedule_runs t where t.org_id = ${tx.orgId} and (${at(after)}::uuid is null or t.id > ${at(after)}::uuid) order by t.id limit ${limit}`,
   },
 }
@@ -127,7 +133,8 @@ interface Noted {
 
 interface Kept {
   title: string
-  database: string
+  /** Of a page over the company map (USE-3) all of its sources. Null: they are gone. */
+  database: string | null
   statement: string
   checkStatement: string | null
   opensWith: string
@@ -169,7 +176,8 @@ async function minePart(ctx: ExportPartContext): Promise<void> {
       orgId,
       async (tx) => [
         await tx.named('data.export_my_pages')<Kept>`
-          select p.title, c.name as database, p.statement, p.check_statement as "checkStatement", p.opens_with as "opensWith", p.kept_at as "keptAt" from data_pages p join data_connections c on c.org_id = p.org_id and c.id = p.connection_id
+          select p.title, (select string_agg(c.name, ', ' order by lower(c.name)) from data_connections c where c.org_id = p.org_id and (c.id = p.connection_id or c.id = any(p.source_ids))) as database, p.statement, p.check_statement as "checkStatement",
+            p.opens_with as "opensWith", p.kept_at as "keptAt" from data_pages p
           where p.org_id = ${tx.orgId} and p.created_by = ${ctx.userId} order by p.id`,
         await tx.named('data.export_my_schedules')<Ordered>`
           select p.title as page, s.days, s.month_day as "monthDay", s.minute, s.time_zone as "timeZone", s.goes_to as "goesTo", s.when_away as "whenAway", s.paused from data_schedules s join data_pages p on p.org_id = s.org_id and p.id = s.page_id

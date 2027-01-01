@@ -4,6 +4,7 @@ import { SQL } from 'bun'
 import type { OrganizationRules as Rules, RulesVersion } from '@nexgile/agent-spec/content-rules'
 import type { Signer, TrustedKey } from '@nexgile/agent-spec/release'
 import { type ContentPolicy, parseContentPolicy } from '../../content-checks/index.ts'
+import { keysInUse, type NotOpened, renewOnce } from '../../keys/index.ts'
 import type { RuntimeKeys } from '../../record/index.ts'
 import { listAreaEvents, listTroubles, putPerson } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
@@ -183,12 +184,48 @@ describe('what was taken holds', () => {
     const { rules } = await copy({ store })
     await rules.take(await fileOf(8), STUDIO)
     isAway = true
-    expect(rules.look()).rejects.toThrow('away')
+    await expect(rules.look()).rejects.toThrow('away')
     expect(holds(rules)).toEqual([8, 'hide'])
     isAway = false
     await rules.look()
     expect(holds(rules)).toEqual([8, 'hide'])
   })
+})
+
+test('what was decided still holds after "keys renew", when the key that sealed it is gone', async () => {
+  const one = keysOf('one').keys.get('one')!
+  const two = new Uint8Array(32).fill(9)
+  const [BOTH, NEW]: RuntimeKeys[] = [{ current: 'two', keys: new Map([['two', two], ['one', one]]) }, { current: 'two', keys: new Map([['two', two]]) }]
+  const { rules } = await copy()
+  await rules.choose(false, ADA, 'the rules come by file')
+  // more than one page of the renewal
+  const last = 43
+  for (let number = 1; number <= last; number++) await rules.take(await fileOf(number), ADA)
+  await rules.end({ kind: 'server', name: 'root' }, 'the company was sold')
+  const change = last + 2
+  const statesOf = async ({ rules: { held, now } }: Awaited<ReturnType<typeof copy>>) => [held?.version.number ?? null, now.takes, now.choice?.reason]
+  expect(await statesOf(await copy())).toEqual([null, false, 'the rules come by file'])
+
+  // somebody wrote this into the database: it gets no seal of ours now
+  await sql`insert into organization_rules (change, kind, takes, by_id, at, key_id, seal) values (${change + 1}, 'choice', true, 'ada', now(), 'one', ${Buffer.alloc(32)})`
+  const needsOf = async () => Object.fromEntries((await keysInUse({ store: t.store, keys: BOTH! })).map(({ name, needs }) => [name, needs]))
+  expect(await needsOf()).toEqual({ two: {}, one: { organization_rules: change + 1 } })
+  // whoever takes the old key away too early: nobody believes the end, and the signature of the last version is still right
+  expect(await statesOf(await copy({ keys: NEW! }))).toEqual([last, null, undefined])
+  const notOpened: NotOpened[] = []
+  const renew = () => renewOnce({ store: t.store, keys: BOTH!, renewSession: () => null }, { notOpened: (row) => void notOpened.push(row) })
+  // two of the command at once share the work
+  const done = await Promise.all([renew(), renew()])
+  expect(done[0] + done[1]).toBe(change)
+  expect(new Set(notOpened.map(({ use, id }) => `${use} ${id}`))).toEqual(new Set([`organization_rules change ${change + 1}`]))
+  expect(await needsOf()).toEqual({ two: { organization_rules: change }, one: { organization_rules: 1 } })
+
+  const after = await copy({ keys: NEW! })
+  expect(await statesOf(after)).toEqual([null, false, 'the rules come by file'])
+  expect(after.warned.map(({ change: which }) => which)).toEqual([change + 1])
+  // and nothing of a change itself can be another one
+  const may = (await sql`select attname as name from pg_attribute where attrelid = 'organization_rules'::regclass and attnum > 0 and has_column_privilege('nexgile_agents', attrelid, attnum, 'update') order by 1`) as Array<{ name: string }>
+  expect(may.map(({ name }) => name)).toEqual(['key_id', 'seal'])
 })
 
 describe('the administrator', () => {

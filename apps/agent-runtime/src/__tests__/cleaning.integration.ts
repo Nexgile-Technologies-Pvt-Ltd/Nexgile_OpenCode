@@ -1,7 +1,7 @@
 /** What the program deletes by itself, once a day. */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { StoredObservations } from '@nexgile/agent-runtime/observations'
-import { addEventArrival, addEventMessage, addStudioCounts, addTrouble, closeArea, getObservations, getRun, listTroubles, listUntoldDays, noteTrouble, putArea, putEventSecret, putTrigger, rolesInAreas, setGroupRoles, timesOfModels } from '@nexgile/agent-runtime/store'
+import { addEventArrival, addEventMessage, addHeardEvents, addStudioCounts, addTrouble, closeArea, getObservations, getRun, listTroubles, listUntoldDays, noteTrouble, putArea, putEventSecret, putTrigger, rolesInAreas, setGroupRoles, timesOfModels } from '@nexgile/agent-runtime/store'
 import { addTestRelease, addTestRun } from '@nexgile/agent-runtime/store/testing'
 import { ManualClock, until } from '@nexgile/agent-runtime/testing'
 import { cleaning } from '../cleaning.ts'
@@ -128,6 +128,17 @@ test('what a workflow keeps goes a day after its time, so that a run which began
   expect(await left()).toEqual({ values: 0, entries: 0 })
   expect(cleaned().at(-1)).toMatchObject({ kept: 4 })
 }, 30_000)
+
+test('which steps have heard an event goes after the 30 days for which its sender can send it again', async () => {
+  const { store } = program.runtime
+  const runId = await addTestRun(store, 'finance', { releaseId: await addTestRelease(store, 'finance') })
+  await store.inArea('finance', (tx) => addHeardEvents(tx, 'e-1', [{ runId, step: 'parcel' }], clock.now()))
+  const left = async () => (await t.owner`select id from heard_events`).length
+  await pass(29)
+  expect(await left()).toBe(1)
+  await pass(2)
+  expect(await left()).toBe(0)
+}, 60_000)
 
 test('a database that is away for a moment: it tries again after an hour', async () => {
   await t.owner`alter table troubles rename to troubles_away`

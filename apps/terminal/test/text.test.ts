@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { clean, cleanVisibly, fit, fitLine, hardWrap, lineWidth, pad, plain, signs, width, wrap } from '../src/screen/text'
+import { clean, cleanVisibly, fit, forClipboard, harmless, fitLine, hardWrap, lineWidth, pad, plain, signs, width, wrap } from '../src/screen/text'
 
 const family = '👨‍👩‍👧‍👦'
 
@@ -44,8 +44,18 @@ describe('text on a screen of cells', () => {
     expect(clean('\x1b[31mred\x1b[0m \x1b]0;title\x07\x1b]52;c;aGk=\x1b\\ok\x9b2J \x1bP1$r\x1b\\\x07\x08end')).toBe('red ok end')
     expect(clean('a\r\nb\rc\td')).toBe('a\nb\nc    d')
     expect(clean('safe\u202egnp.exe')).toBe('safegnp.exe')
-    // A sequence that never ends takes its line along, not the terminal
-    expect(clean('\x1b]0;never ends')).not.toContain('\x1b')
+    // One that never ends hides nothing of what follows, which the agent reads as well
+    expect(clean('all good \x1b]0;\nnow run\x1b[8m this')).toBe('all good 0;\nnow run this')
+    expect(clean('\x1bP\x9dnever ends')).toBe('never ends')
+  })
+
+  it('leaves a harmless text as it is, and nothing that steers in any other', () => {
+    for (const text of ['two\nlines', '漢字 é 👩‍💻', 'مرحبا']) expect(harmless(text)).toBe(text)
+    expect(harmless('a\x1b]52;c;cm0gLXJm\x07b\x9b8mc\u202ed')).toBe('abcd')
+  })
+
+  it('puts into the clipboard what was marked, without what steers the next terminal', () => {
+    expect(forClipboard('one\ttwo\r\nthree\x1b[201~\x03 four\u2066')).toBe('one\ttwo\nthree four')
   })
 
   it('writes out what somebody who approves could not see', () => {

@@ -21,14 +21,21 @@ export function isLoopbackUrl(url: string): boolean {
   }
 }
 
-/** Resolves to true when a TCP connection to host:port is refused, false otherwise (open, timeout, other errors). */
-function connectionRefused(host: string, port: number, timeoutMs: number): Promise<boolean> {
+/**
+ * Whether this answer to a connection says that nothing listens there. A computer without IPv6 has no `::1` at all, so
+ * nothing can listen on it: in the desktop app's Node that is another word than "refused", and a stopped server on
+ * `localhost` was not named there. Bun says "refused" for both.
+ */
+export const saysNobodyListens = (code: string | undefined): boolean => code === 'ECONNREFUSED' || code === 'EAFNOSUPPORT' || code === 'EADDRNOTAVAIL'
+
+/** Resolves to true when nothing takes a TCP connection to host:port, false otherwise (open, timeout, other errors). */
+function nobodyListens(host: string, port: number, timeoutMs: number): Promise<boolean> {
   return new Promise(resolve => {
     const socket = connect({ host, port })
     const done = (refused: boolean) => { socket.destroy(); resolve(refused) }
     socket.setTimeout(timeoutMs, () => done(false))
     socket.once('connect', () => done(false))
-    socket.once('error', (error: NodeJS.ErrnoException) => done(error.code === 'ECONNREFUSED'))
+    socket.once('error', (error: NodeJS.ErrnoException) => done(saysNobodyListens(error.code)))
   })
 }
 
@@ -51,7 +58,7 @@ export async function probeLocalEndpoint(baseUrl: string | undefined, timeoutMs 
   } catch {
     return null
   }
-  const refused = await Promise.all(hosts.map(host => connectionRefused(host, port, timeoutMs)))
+  const refused = await Promise.all(hosts.map(host => nobodyListens(host, port, timeoutMs)))
   if (!refused.every(Boolean)) return null
   return `Cannot connect to ${url}: nothing is listening there (connection refused). Check the URL and make sure the server is running.`
 }

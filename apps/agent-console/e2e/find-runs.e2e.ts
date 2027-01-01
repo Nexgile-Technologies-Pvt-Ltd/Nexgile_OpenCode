@@ -206,6 +206,17 @@ test('the whole way with the keyboard: a filter, another one, other days, two ru
   await expect(page.locator(':focus')).toHaveText('Tokens')
   await page.keyboard.press('Escape')
   await expect(main(page).getByRole('button', { name: 'Filter', exact: true })).toBeFocused()
+  // near the lower edge of a low window the list opens upwards, and every choice of it can be seen there
+  const size = page.viewportSize()!
+  await page.setViewportSize({ width: 1093, height: 500 })
+  const filter = main(page).getByRole('button', { name: 'Filter', exact: true })
+  await filter.evaluate((one) => scrollBy({ top: one.getBoundingClientRect().bottom - innerHeight + 40, behavior: 'instant' }))
+  await page.keyboard.press('Enter')
+  const [list, button] = await Promise.all([main(page).getByRole('group', { name: 'Which runs' }).getByRole('list').filter({ has: page.getByRole('button', { name: 'Tokens' }) }).boundingBox(), filter.boundingBox()])
+  expect(list!.y).toBeGreaterThan(0)
+  expect(list!.y + list!.height).toBeLessThan(button!.y)
+  await page.keyboard.press('Escape')
+  await page.setViewportSize(size)
   await page.keyboard.press('Enter')
   await main(page).getByRole('group', { name: 'Which runs' }).getByRole('button', { name: 'Workflow' }).press('Enter')
   await expect(chip(page, 'Workflow')).toBeFocused()

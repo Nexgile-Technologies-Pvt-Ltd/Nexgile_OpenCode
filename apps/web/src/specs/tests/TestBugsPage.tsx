@@ -49,6 +49,7 @@ function BugsController({ org, project, client }: { org: CurrentOrg; project: Sp
   const nav = <TestsNav orgSlug={org.slug} projectKey={project.key} current="bugs" />
   const own: OwnInBar = {
     fact: t('specs.tests.bugs.fact'),
+    waits: list.status === 'loading',
     action: rights.write && { id: 'new', label: t('specs.tests.bugs.new.inBar'), icon: Plus, data: { 'data-new-bug-open': '' }, onSelect: () => setCreating(true) },
   }
   return (

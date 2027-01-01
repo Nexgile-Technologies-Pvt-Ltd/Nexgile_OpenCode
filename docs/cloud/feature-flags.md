@@ -93,7 +93,9 @@ The two flag routes never return rules, organisation lists or another organisati
    - inside the runner: read it with `isFeatureDisabled('<key>')` (apps/cloud-runner/src/disabled-features.ts); the
      heartbeat already sends every key that is off.
 3. Hide what is off in the web app: a route row's `flag`, or `useFlag('<key>', orgId)` (apps/web/src/shell/flags.ts)
-   for a button.
+   for a button. `useFlagOffByDefault` answers `'wait'`, `'on'` or `'off'`: compare the answer, it is never a yes or a no by itself.
+   Look at the pages that were there before, too: the kinds of messages of a part name its switch in `SWITCHES_OF_KINDS`
+   (apps/web/src/notifications/catalogue.ts), its limits in `SWITCH_OF_LIMIT` (apps/web/src/settings/pages/usage-model.ts).
 4. Add its section to [kill-switches.md](../runbooks/kill-switches.md): when to use it, the command, what people see,
    what keeps working, how to turn it back on.
 5. `bun test ./apps/platform-api/src/flags` checks the owner, the expiry, the gates (every route in `ROUTES`, every

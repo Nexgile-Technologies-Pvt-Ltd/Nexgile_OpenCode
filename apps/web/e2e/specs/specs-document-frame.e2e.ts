@@ -556,16 +556,27 @@ test.describe('the page of a document', () => {
       for (const [i, one] of all.entries()) for (const two of all.slice(i + 1)) {
         if (Math.min(one.at.right, two.at.right) - Math.max(one.at.left, two.at.left) > 1 && Math.min(one.at.bottom, two.at.bottom) - Math.max(one.at.top, two.at.top) > 1) wrong.push(`${one.name} on ${two.name}`)
       }
-      for (const words of document.querySelectorAll<HTMLElement>('.frame-tab-words')) if (words.clientWidth > 2 && words.scrollWidth > words.clientWidth) wrong.push(`${words.textContent} is cut`)
-      return { wrong, places: all.map(({ name, at }) => `${name} ${Math.round(at.left)}-${Math.round(at.right)}`) }
+      for (const words of document.querySelectorAll<HTMLElement>('.frame-tab-words')) {
+        // To the fraction: a word that lacks a thirtieth of a pixel ends in "…" too, and `scrollWidth` knows only whole ones
+        const text = document.createRange()
+        text.selectNodeContents(words)
+        if (words.clientWidth > 2 && text.getBoundingClientRect().width > words.getBoundingClientRect().width + 0.005) wrong.push(`${words.textContent} is cut`)
+      }
+      // a word has room on both sides, and a picture is large enough for a finger
+      const tight = [...document.querySelectorAll<HTMLElement>('.frame-tabs > button')].filter((button) => {
+        const words = button.querySelector<HTMLElement>('.frame-tab-words')!
+        return button.clientWidth < 24 || (words.clientWidth > 2 && button.clientWidth < words.clientWidth + 6)
+      }).map((button) => button.textContent)
+      return { wrong, tight, places: all.map(({ name, at }) => `${name} ${Math.round(at.left)}-${Math.round(at.right)}`) }
     })
     for (const wide of [1100, 1280, 1440, 1920]) {
       await page.setViewportSize({ width: wide, height: 800 })
-      for (const which of ['comments', 'agent', 'history'] as const) {
+      for (const which of ['comments', 'agent', 'connections', 'history'] as const) {
         const at = `${wide} pixels, ${which}`
         await tab(page, which).click()
         await expect.poll(async () => (await looked()).wrong, at).toEqual([])
-        const { places } = await looked()
+        const { places, tight } = await looked()
+        expect(tight, `${at}, no room beside the words`).toEqual([])
         const spread = await page.addStyleTag({ content: '* { line-height: 1.5 !important; letter-spacing: .12em !important; word-spacing: .16em !important } p { margin-bottom: 2em !important }' })
         await expect.poll(async () => (await looked()).wrong, `${at}, the letters spread`).toEqual([])
         await spread.evaluate((element) => (element as HTMLElement).remove())

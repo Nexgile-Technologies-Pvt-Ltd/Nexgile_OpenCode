@@ -4,7 +4,7 @@
  */
 import { cellFormats, columnIndex, type CellFormat } from '@nexgile/sheet-cells'
 import { type FileBytes } from './bytes.ts'
-import { openPackage, partText, relationshipId, relationships, type Parts, type Relationship } from './office-package.ts'
+import { byId, openPackage, partText, relationshipId, relationships, type Parts, type Relationship } from './office-package.ts'
 import { themeColours } from './unseen.ts'
 import { attribute, child, children, descendants, parseXml, type XmlElement } from './xml.ts'
 import { SheetLooks } from './xlsx-unseen.ts'
@@ -90,10 +90,11 @@ export function openWorkbook(bytes: FileBytes): WorkbookParts {
   const text = partText(parts, main)
   if (text === null) throw new Error('the file holds no workbook')
   const related = relationships(parts, main).filter((r) => !r.external)
+  const named = byId(related)
   const workbook = parseXml(text).documentElement
   const tables: NamedRange[] = []
   const sheets = children(child(workbook, 'sheets')).flatMap((el) => {
-    const target = related.find((r) => r.id === relationshipId(el))
+    const target = named.get(relationshipId(el))
     if (target?.kind !== 'worksheet') return []
     const name = attribute(el, 'name')
     const own = tablesOf(parts, target.target, name)
@@ -108,7 +109,7 @@ export function openWorkbook(bytes: FileBytes): WorkbookParts {
     path: main,
     sheets,
     names: [...namesOf(workbook), ...tables],
-    otherFiles: otherFilesOf(parts, workbook, related),
+    otherFiles: otherFilesOf(parts, workbook, named),
     since1904: isOn(attribute(child(workbook, 'workbookPr'), 'date1904')),
     formats: cellFormats(styles ?? ''),
     looks: new SheetLooks(styles ?? null, themeColours(theme ? parseXml(theme).documentElement : null)),
@@ -146,9 +147,9 @@ function tablesOf(parts: Parts, path: string, sheet: string): Array<{ table: Nam
 }
 
 /** The files of other workbooks, without the folders that they were in on somebody's computer. */
-const otherFilesOf = (parts: Parts, workbook: XmlElement, related: Relationship[]): string[] =>
+const otherFilesOf = (parts: Parts, workbook: XmlElement, named: ReadonlyMap<string, Relationship>): string[] =>
   children(child(workbook, 'externalReferences')).map((el) => {
-    const link = related.find((r) => r.id === relationshipId(el))
+    const link = named.get(relationshipId(el))
     const address = link && relationships(parts, link.target).find((r) => r.external)?.target
     const file = address?.split(/[\\/]|%5C/i).at(-1) ?? ''
     try {

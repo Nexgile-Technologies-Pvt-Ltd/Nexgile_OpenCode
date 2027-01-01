@@ -37,7 +37,6 @@ export function AddTargetDialog({ client, orgId, onClose, onAdded }: {
   const choices = useChoices(client, orgId, true)
   const { busy, error, run } = useStep()
   const trimmed = address.trim()
-  const wrong = trimmed !== '' && !trimmed.toLowerCase().endsWith('.test') ? t('web.attackTests.addr.wrong') : null
   const submit = () => run(async () => {
     const detail = await client.call('attackTests.targets.add', { params: { orgId }, body: { address: trimmed, proof, repositoryId } })
     onAdded(trimmed, detail)
@@ -45,11 +44,11 @@ export function AddTargetDialog({ client, orgId, onClose, onAdded }: {
   return (
     <SettingsDialog
       title={t('web.attackTests.add.title')} name="add-target" onClose={onClose} busy={busy}
-      onSubmit={trimmed === '' || wrong ? undefined : submit}
-      actions={<><SecondaryButton onClick={onClose}>{t('cloud.common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy || trimmed === '' || wrong !== null} data-add="">{t('web.attackTests.add.do')}</PrimaryButton></>}
+      onSubmit={trimmed === '' ? undefined : submit}
+      actions={<><SecondaryButton onClick={onClose}>{t('cloud.common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy || trimmed === ''} data-add="">{t('web.attackTests.add.do')}</PrimaryButton></>}
     >
-      <Labelled id={`${id}-address`} label={t('web.attackTests.add.address')} hint={t('web.attackTests.add.addressHint')} problem={wrong}>
-        <input {...saidOf(`${id}-address`, true, wrong)} type="text" autoComplete="off" value={address} disabled={busy} maxLength={253} onChange={({ target }) => setAddress(target.value)} className={`${FIELD} h-9 w-full`} data-address="" />
+      <Labelled id={`${id}-address`} label={t('web.attackTests.add.address')} hint={t('web.attackTests.add.addressHint')}>
+        <input {...saidOf(`${id}-address`, true, null)} type="text" autoComplete="off" value={address} disabled={busy} maxLength={253} onChange={({ target }) => setAddress(target.value)} className={`${FIELD} h-9 w-full`} data-address="" />
       </Labelled>
       <fieldset className="flex min-w-0 flex-col gap-1">
         <legend className="text-label-sm font-medium">{t('web.attackTests.add.proof')}</legend>
@@ -157,9 +156,7 @@ export function AgreementDialog({ client, orgId, target, agreement, onClose, onS
 
 function problemOf(t: TFunction, { addressList, accountList, days, contact, isNever }: { addressList: string[]; accountList: string[]; days: readonly number[]; contact: string; isNever: boolean }): string | null {
   if (addressList.length === 0) return t('web.attackTests.agreement.needAddress')
-  if (addressList.some((one) => !one.toLowerCase().endsWith('.test'))) return t('web.attackTests.addr.wrong')
   if (accountList.length === 0) return t('web.attackTests.agreement.needAccount')
-  if (accountList.some((one) => !one.toLowerCase().endsWith('.test'))) return t('web.attackTests.agreement.accountWrong')
   if (days.length === 0) return t('web.attackTests.agreement.needDay')
   if (isNever) return t('web.attackTests.agreement.needHours')
   if (contact === '') return t('web.attackTests.agreement.needContact')

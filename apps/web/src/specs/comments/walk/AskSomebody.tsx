@@ -3,12 +3,15 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
+import { useUnsentText } from '../../../studio/unsent'
 import { PersonInput } from '../../components/PersonPicker'
 import type { Pickable } from '../../org-people'
 import { COMMENT_BUTTON } from '../buttons'
 import type { MentionCandidate, UnreadPeople } from '../model'
 
 export interface AskSomebodyProps {
+  /** Under which name the note is kept while another question is looked at (`studio/unsent.ts`). */
+  place: string
   people: readonly MentionCandidate[]
   /** They could not be read: without it none means that they are on their way. */
   unread?: UnreadPeople | undefined
@@ -22,11 +25,11 @@ export interface AskSomebodyProps {
   sendLabel?: string
 }
 
-export function AskSomebody({ people, unread, userId, isBusy, onAsk, onCancel, sendLabel }: AskSomebodyProps) {
+export function AskSomebody({ place, people, unread, userId, isBusy, onAsk, onCancel, sendLabel }: AskSomebodyProps) {
   const { t } = useTranslation()
   const id = useId()
   const [person, setPerson] = useState<Pickable | null>(null)
-  const [note, setNote] = useState('')
+  const [note, setNote] = useUnsentText(place)
   const [problem, setProblem] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
   const [isMissing, setIsMissing] = useState(false)
@@ -38,7 +41,13 @@ export function AskSomebody({ people, unread, userId, isBusy, onAsk, onCancel, s
       focusSoon(() => input.current)
       return
     }
-    setProblem(await onAsk({ userId: person.userId, name: person.displayName ?? '' }, note))
+    const failed = await onAsk({ userId: person.userId, name: person.displayName ?? '' }, note)
+    setProblem(failed)
+    if (!failed) setNote('')
+  }
+  const cancel = () => {
+    setNote('')
+    onCancel()
   }
   return (
     <form
@@ -51,7 +60,7 @@ export function AskSomebody({ people, unread, userId, isBusy, onAsk, onCancel, s
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || event.defaultPrevented) return
         event.stopPropagation()
-        onCancel()
+        cancel()
       }}
       data-walk-ask-form=""
     >
@@ -91,7 +100,7 @@ export function AskSomebody({ people, unread, userId, isBusy, onAsk, onCancel, s
         <PrimaryButton type="submit" className={COMMENT_BUTTON} disabled={isBusy} aria-busy={isBusy || undefined} data-walk-ask-send="">
           {sendLabel ?? t('specs.comments.walk.ask.send')}
         </PrimaryButton>
-        <SecondaryButton className={COMMENT_BUTTON} disabled={isBusy} onClick={onCancel} data-walk-ask-cancel="">
+        <SecondaryButton className={COMMENT_BUTTON} disabled={isBusy} onClick={cancel} data-walk-ask-cancel="">
           {t('specs.comments.kinds.cancel')}
         </SecondaryButton>
       </div>

@@ -286,7 +286,7 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
               <MessagesSquare className="size-6 text-tertiary" aria-hidden="true" />
               <div className="text-label-lg font-medium text-foreground">{projectName}</div>
               {goal && <div className="max-w-md text-label text-secondary">{goal}</div>}
-              <div className="max-w-md text-label text-tertiary">{t('threads.chat.empty')}</div>
+              {mayWrite && <div className="max-w-md text-label text-tertiary">{t('threads.chat.empty')}</div>}
             </div>
           ) : (
             <ol

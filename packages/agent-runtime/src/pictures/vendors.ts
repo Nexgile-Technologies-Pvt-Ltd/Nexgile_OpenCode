@@ -7,6 +7,7 @@
  * - Google: https://ai.google.dev/gemini-api/docs/generate-content/image-generation , on Vertex as `generateContent`. `imageConfig` has the shape of the picture,
  *   and the picture stands in the answer as `inlineData`. One question gives one picture
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { ModelUsage } from '../contracts/index.ts'
 import { addressOf, vertexPath } from '../models/kinds.ts'
 import { vertexRepair } from '../models/repair.ts'
@@ -47,7 +48,7 @@ export function askForPictures(name: string, connection: PictureConnection, choi
   return connection.kind === 'openai-compatible' ? likeOpenAi(name, connection, choice, tools, asked, signal) : ofGoogle(name, connection, choice, tools, asked, signal)
 }
 
-const versionOf = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value.slice(0, 200) : null)
+const versionOf = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? startOf(value, 200) : null)
 
 /** The words with which OpenAI says it, and before 2026 `content_policy_violation`. */
 const REFUSED_BY_OPENAI = /"code"\s*:\s*"(?:moderation_blocked|content_policy_violation|content_filter)"/

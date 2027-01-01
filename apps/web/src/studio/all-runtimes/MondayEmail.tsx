@@ -40,5 +40,5 @@ export function MondayEmail({ email: { isOn, isBusy, turn } }: { email: ReturnTy
 
 export function MondaySaid({ email: { isOn, wasTurned } }: { email: ReturnType<typeof useMondayEmail> }) {
   const { t } = useTranslation()
-  return <SaidHere>{wasTurned && <p className="text-label-sm text-secondary" data-monday-said="">{t(isOn ? 'studio.allRuntimes.email.isOn' : 'studio.allRuntimes.email.isOff')}</p>}</SaidHere>
+  return <SaidHere isResult>{wasTurned && <p className="text-label-sm text-secondary" data-monday-said="">{t(isOn ? 'studio.allRuntimes.email.isOn' : 'studio.allRuntimes.email.isOff')}</p>}</SaidHere>
 }

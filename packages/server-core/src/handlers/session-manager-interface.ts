@@ -32,6 +32,7 @@ import type {
 } from '@nexgile/shared/protocol'
 import type { ChatNow } from '../sessions/session-manager/all-work'
 import type { ChatReader } from '../sessions/session-manager/shared-chats'
+import type { MapQuestionsHost } from '../sessions/session-manager/map-questions'
 import type { SessionBundle, DispatchMode } from '@nexgile/shared/sessions'
 import type { OpenedFor, PersonGitHost, PullRequestName } from '@nexgile/shared/git/person-git'
 import type { CloudSignInHost, OwnSecretsHost } from '@nexgile/shared/sandbox'
@@ -224,6 +225,8 @@ export interface ISessionManager {
   /** Where the access to Specs comes from, when there is one here (CWK-1). */
   readonly coworkSpecsHost?: CoworkSpecsHost | null
   setCoworkSpecsHost?(host: CoworkSpecsHost | null): void
+  /** The company map for the chats of this computer (USE-2) */
+  setMapQuestionsHost?(host: MapQuestionsHost | null): void
   /** Whose name stands on commits and pull requests, where an organisation chose it (PRQ-6). */
   readonly personGitHost?: PersonGitHost | null
   setPersonGitHost?(host: PersonGitHost | null): void

@@ -29,8 +29,9 @@ function escapeHtml(value: string): string {
 
 /** The explanation shown in place of a refused site. */
 export function buildBlockedPageHtml(url: string, decision: RefusedDecision): string {
-  const heading = decision.reason === 'blocked' ? `${decision.host} is blocked` : `${decision.host} is not on the allow-list`
-  const detail = decision.reason === 'blocked'
+  const isFile = decision.reason === 'file'
+  const heading = isFile ? 'A page may not open this file' : decision.reason === 'blocked' ? `${decision.host} is blocked` : `${decision.host} is not on the allow-list`
+  const detail = isFile ? decision.message : decision.reason === 'blocked'
     ? `The built-in browser's site block-list includes "${decision.rule ?? decision.host}", so this site cannot be opened.`
     : 'The built-in browser only opens sites on its allow-list, and this site is not on it.'
   return `<!doctype html>
@@ -55,8 +56,7 @@ export function buildBlockedPageHtml(url: string, decision: RefusedDecision): st
         <h1>${escapeHtml(heading)}</h1>
         <p>${escapeHtml(detail)}</p>
         <p>Address: <code>${escapeHtml(url)}</code></p>
-        <p>To change which sites the browser can open, go to Settings &gt; Browser &gt; Sites.</p>
-      </div>
+${isFile ? '' : '        <p>To change which sites the browser can open, go to Settings &gt; Browser &gt; Sites.</p>\n'}      </div>
     </main>
   </body>
 </html>`

@@ -30,6 +30,7 @@ database: it gets rows only.
 ## Connect one
 
 1. Make an account in the database for this purpose alone, with the right to read the tables that chats may ask, and no other right.
+   With SQL Server [two rights more](#rights-that-help) let it say how a view counts and how much it reads.
 2. Open **Settings**, **Databases**, and choose **Connect a database**. This needs the right **Connect databases**, which Owners and Admins have.
 3. Choose the kind, and enter where it is and how the account signs in. The connection is encrypted, and the certificate of the server is checked. A
    server with a certificate of your own needs the certificate of its authority in **Certificate authority**.
@@ -47,6 +48,17 @@ counts there, and the pauses are so long that the account is not locked by the p
 
 The same pauses hold when a table is not there any more that people could ask: a right that somebody gives back, or a load of the night that makes a table
 anew, is noticed by itself, and what was chosen for the table counts again.
+
+### Rights that help
+
+The right to read is enough for questions over tables. Over a **view** SQL Server and Azure SQL say more to an account that has these rights too. None of them can change anything, and the check still ends with **Only reading, proven**.
+
+| What whoever looks after the database runs | What it is for |
+|---|---|
+| `grant select, view definition on schema::dbo to reader;` | The text of each view can be read, so the platform knows which tables stand behind it, and how large they are. Without it nobody knows how much a question over a view would read, and it is [not asked](#the-limits-of-a-question) |
+| `grant showplan to reader;`, when you may | The database says for each question what its plan reads. Without it the whole of each table counts |
+
+`reader` and `dbo` stand for your own names. The draft of the [company map](company-map-drafts.md) lives from the first one: it learns from the views how your company counts today, and compares its own numbers with them.
 
 ### A database inside your network
 
@@ -104,6 +116,8 @@ Everybody gets the same rows at first. [Who sees which rows](data-rows.md) says 
 | What one person may read in a day | 20 GB | 1 MB to 100 TB |
 | How long the database works on one question | 60 seconds | 5 to 60 seconds |
 | Rows of an answer | 1,000 | 1 to 10,000 |
+
+Of [a question over several sources](questions-over-several-sources.md#limits) nobody sees what each source gave, so more lines than that may come at once for it. All of them together are still limited by this number.
 
 Before a question is asked, the database says how much it would read, and nothing is read for that. A question that would read more than the limit is not
 asked, and the chat says how much it would have been. BigQuery and Snowflake hold the limit themselves too. PostgreSQL, Redshift and SQL Server say it by the size of the

@@ -1,3 +1,4 @@
+import { setMediumWeight } from '@nexgile/ui/medium-weight'
 import { createRoot } from 'react-dom/client'
 import { ConsoleApp } from './ConsoleApp.tsx'
 import { loadTexts, textsOf } from './i18n/index.ts'
@@ -12,6 +13,9 @@ dark.addEventListener('change', follow)
 addEventListener('beforeprint', () => document.documentElement.classList.remove('dark'))
 addEventListener('afterprint', follow)
 
+// The letters of Windows have no weight 500
+setMediumWeight()
+
 function start(): void {
   const build = document.querySelector<HTMLMetaElement>('meta[name="runtime-build"]')?.content ?? ''
   const console = createConsole({ base: document.baseURI, build })
@@ -20,6 +24,8 @@ function start(): void {
     const t = (key: 'shell.pasteCut' | 'shell.pasteLeft' | 'shell.pasteLeft.blank', values?: Record<string, string | number>): string => textsOf(languageNow(console)).t(key, values)
     lookAfterHabits(console.address, (count, max) => t('shell.pasteCut', { count, max }), (left) => t('shell.pasteLeft', { what: left.map((one) => one ?? t('shell.pasteLeft.blank')).join(', ') }))
   }, () => {})
+  // A button that does nothing because of a mistake of ours: the page stands, and nobody would hear of it
+  import('./shell/broken.ts').then(({ hearMistakes }) => hearMistakes(console), () => {})
   loadTexts(languageNow(console)).then(
     () =>
       createRoot(document.getElementById('root')!).render(

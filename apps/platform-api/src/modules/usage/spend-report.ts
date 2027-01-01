@@ -9,6 +9,7 @@ import type { OrgTx, SqlFragment } from '@nexgile/db'
 import { GROUP_BUDGET_LIMITS as L, SPEND_WORKS, type BudgetReport, type BudgetReportBy, type BudgetReportKind, type BudgetReportLine } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { showsPeople } from '../../studio/builders/store.ts'
+import { wordsStandIn } from '../../text-search/looked-for.ts'
 import { toUsd } from './budget-rules.ts'
 import { spendTimeZone } from './budgets.ts'
 import { localDayOf, spanOf, startOfDay, type Span } from './local-days.ts'
@@ -140,8 +141,7 @@ export async function report(tx: OrgTx, asked: { by: BudgetReportBy; month?: str
   const months = await monthsOf(tx, asked.month, now)
   const { lines, used, before } = await reportLines(tx, asked.by, months)
   const shown = asked.by !== 'person' || (await showsPeople(tx))
-  const q = asked.q?.trim().toLowerCase() ?? ''
-  const found = !shown ? [] : q === '' ? lines : lines.filter((l) => l.name?.toLowerCase().includes(q))
+  const found = !shown ? [] : lines.filter((l) => wordsStandIn(asked.q, l.name ?? ''))
   const from = offsetOf(asked.cursor)
   return {
     by: asked.by,

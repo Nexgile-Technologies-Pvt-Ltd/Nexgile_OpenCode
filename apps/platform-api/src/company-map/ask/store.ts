@@ -2,9 +2,11 @@
 import { createHash } from 'node:crypto'
 import type { OrgTx, Tx } from '@nexgile/db'
 import { type DataAnswerLook, MAP_ASK_LIMITS, type MapAnswer, type MapAskResult } from '@nexgile/platform-client'
-import { type Asker, isOpenFor } from '../../data-connections/store.ts'
-import { uuidArray } from '../../specs/work-items/rules.ts'
+import { wordsAsked } from '@nexgile/platform-client/ask-lines'
+import { isPageOpen, type PageAsker } from '../../data-connections/pages.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
+export const HOW_MANY = 'how many'
 /** How a question was counted. Nothing in it says what came out. */
 export interface Plan {
   statement: string
@@ -41,7 +43,7 @@ const columns = (tx: OrgTx) => tx.fragment`
 
 /** The same words, however they were typed, asked after the same question. */
 export const keyOf = (question: string, follows: string | null): string =>
-  createHash('sha256').update(JSON.stringify([question.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').replace(/[\s?!.]+$/u, '').trim(), follows])).digest('hex')
+  createHash('sha256').update(JSON.stringify([wordsAsked(question), follows])).digest('hex')
 
 /** Whoever it belongs to: that an id is taken has to be known before it is written. */
 export async function askedById(tx: OrgTx, id: string): Promise<AskedRow | null> {
@@ -125,21 +127,24 @@ export async function samePlans(tx: OrgTx, personId: string, key: string): Promi
 export interface AskedEntry extends Pick<AskedRow, 'id' | 'question' | 'state' | 'createdAt'> {
   before: { id: string; question: string } | null
 }
+/** The same words asked more than once, such as each morning or in the terminal too, stand there once, with the last time. */
 export async function pageOfAsked(tx: OrgTx, { personId, query, after, limit }: { personId: string; query?: string; after?: { at: string; id: string }; limit: number }): Promise<AskedEntry[]> {
-  const like = query === undefined ? null : `%${query.replace(/[\\%_]/g, '\\$&')}%`
   const rows = await tx.named('map_ask.page')<AskedEntry>`
     select a.id, a.question, a.state, a.created_at as "createdAt", case when b.id is null then null else jsonb_build_object('id', b.id, 'question', b.question) end as before
     from company_map_asked a left join company_map_asked b on b.org_id = a.org_id and b.id = a.follows
-    where a.org_id = ${tx.orgId} and a.person_id = ${personId} and not a.measured and (${like}::text is null or a.question ilike ${like}::text)
+    where a.org_id = ${tx.orgId} and a.person_id = ${personId} and not a.measured and ${holdsWords(tx, tx.fragment`a.question`, query)}
       and (${after?.at ?? null}::timestamptz is null or (a.created_at, a.id) < (${after?.at ?? null}::timestamptz, ${after?.id ?? null}::uuid))
+      and not exists (select 1 from company_map_asked n where n.org_id = a.org_id and n.person_id = a.person_id and n.question_key = a.question_key and not n.measured and (n.created_at, n.id) > (a.created_at, a.id))
     order by a.created_at desc, a.id desc limit ${limit}`
   return rows.map((row) => ({ ...row }))
 }
 
-/** Without `ids`: all of them. One that is being answered goes too, and its answer ends. */
-export async function forgetAsked(tx: OrgTx, personId: string, ids?: readonly string[]): Promise<number> {
+/** Without `id`: all of them. With it, each time that these words were asked: their list shows them once. One that is being answered goes too, and its answer ends. */
+export async function forgetAsked(tx: OrgTx, personId: string, id?: string): Promise<number> {
   const gone = await tx.named('map_ask.forget')<{ id: string }>`
-    delete from company_map_asked where org_id = ${tx.orgId} and person_id = ${personId} and not measured and (${ids === undefined} or id = any(${uuidArray(ids ?? [])}::uuid[])) returning id`
+    delete from company_map_asked a where a.org_id = ${tx.orgId} and a.person_id = ${personId} and not a.measured
+      and (${id === undefined} or a.question_key = (select b.question_key from company_map_asked b where b.org_id = a.org_id and b.person_id = a.person_id and not b.measured and b.id = ${id ?? null}::uuid))
+    returning a.id`
   return gone.length
 }
 
@@ -150,10 +155,13 @@ export async function dropOldAsked(tx: Tx, before: Date, limit: number): Promise
 }
 
 /** A page that people keep under these words, in a source that is open for this person: it says how they want it counted. */
-export async function pageFor(tx: OrgTx, asker: Asker, question: string): Promise<{ connectionId: string; plan: Plan } | null> {
-  const [row] = await tx.named('map_ask.page_for')<Plan & { connectionId: string }>`
-    select p.connection_id as "connectionId", p.statement, p.check_statement as "checkStatement", p.look, p.note_ids::text[] as "noteIds" from data_pages p join data_connections c on c.org_id = p.org_id and c.id = p.connection_id
-    where p.org_id = ${tx.orgId} and ${isOpenFor(tx, asker)} and lower(regexp_replace(${question}::text, '[?!.[:space:]]+$', '')) in (lower(regexp_replace(p.title, '[?!.[:space:]]+$', '')), lower(regexp_replace(p.look ->> 'question', '[?!.[:space:]]+$', '')))
+export async function pageFor(tx: OrgTx, asker: PageAsker, question: string): Promise<{ connectionId: string | null; plan: Plan } | null> {
+  const [row] = await tx.named('map_ask.page_for')<Plan & { connectionId: string | null }>`
+    select p.connection_id as "connectionId", p.statement, p.check_statement as "checkStatement", p.look, p.note_ids::text[] as "noteIds" from data_pages p
+    where p.org_id = ${tx.orgId} and ${isPageOpen(tx, asker)} and lower(regexp_replace(${question}::text, '[?!.[:space:]]+$', '')) in (lower(regexp_replace(p.title, '[?!.[:space:]]+$', '')), lower(regexp_replace(p.look ->> 'question', '[?!.[:space:]]+$', '')))
     order by p.updated_at desc, p.id desc limit 1`
-  return row ? { connectionId: row.connectionId, plan: { statement: row.statement, checkStatement: row.checkStatement, look: row.look, noteIds: [...row.noteIds] } } : null
+  if (!row) return null
+  const { connectionId, statement, checkStatement, look, noteIds } = row
+  // one over the company map (USE-3) keeps its question in the names of the map
+  return { connectionId, plan: { statement, checkStatement, look, noteIds: [...noteIds], ...(connectionId === null && { isMap: true as const, ...(look.valueColumn === HOW_MANY && { isCount: true as const }) }) } }
 }

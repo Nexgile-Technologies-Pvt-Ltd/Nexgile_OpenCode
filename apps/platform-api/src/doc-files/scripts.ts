@@ -11,7 +11,10 @@ const LETTER = /\p{L}/u
 /** Nothing outside Latin's neighbourhood: the usual text, which needs no look at each character. */
 const PLAIN = /^[\u0000-\u024f\u2010-\u2027\u2030-\u205e\u20ac]*$/
 
-const scriptOf = (char: string): Script | null => (RIGHT_TO_LEFT.test(char) ? 'right_to_left' : EAST_ASIAN.test(char) ? 'east_asian' : LETTER.test(char) ? 'latin' : null)
+/** U+200E, a letter that nobody sees: it runs from the left, and what stands behind it too (`languages/in-place.ts`). */
+const FROM_LEFT = '\u200e'
+
+const scriptOf = (char: string): Script | null => (char === FROM_LEFT ? 'latin' : RIGHT_TO_LEFT.test(char) ? 'right_to_left' : EAST_ASIAN.test(char) ? 'east_asian' : LETTER.test(char) ? 'latin' : null)
 
 /** The text cut where its script changes. */
 export function scriptRuns(text: string): { script: Script; text: string }[] {
@@ -35,6 +38,7 @@ export function isRightToLeft(text: string): boolean {
   for (const char of text) {
     if (char >= '\u2066' && char <= '\u2068') depth++
     else if (char === '\u2069') depth = Math.max(0, depth - 1)
+    else if (depth === 0 && char === FROM_LEFT) return false
     else if (depth === 0 && LETTER.test(char)) return RIGHT_TO_LEFT.test(char)
   }
   return false

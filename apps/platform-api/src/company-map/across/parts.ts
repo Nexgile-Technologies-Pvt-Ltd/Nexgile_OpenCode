@@ -2,16 +2,17 @@
  * ACR-3 (#2458): the parts of a question over several sources, each asked the one way to a database (`ask` of data-connections/ask.ts) in the name of one person: their rights, hidden columns,
  * rows, limits, record and audit log count for every single question, as if they had typed it. Nothing here makes one of them larger.
  *
- * A source gives so many rows at once, and takes a statement of so many letters. So a part is asked in portions of rows, and for some of its keys at a time. Keys and the place where a portion
+ * A source gives so many lines at once (`linesAtOnce`), and takes a statement of so many letters. So a part is asked in portions of lines, and for some of its keys at a time. Keys and the place where a portion
  * begins are values of a source: they go into the statement and not into the record.
  */
 import type { TableDescription } from '@nexgile/agent-ontology/from-sql'
 import { NotWritten, QUESTION_SQL, type QuestionTable, type WrittenQuestion, writeQuestion } from '@nexgile/agent-ontology/questions'
 import { type CheckedQuestion, everyTableOf } from '@nexgile/agent-spec/asked'
-import type { PlanPart } from '@nexgile/data-across/plan'
+import type { PlanPart, SeesSome } from '@nexgile/data-across/plan'
 import { type AmongKeys, ANY_CAPITALS, inPortions, portionsOf, type Source } from '@nexgile/data-across/run'
 import { DATA_ACROSS_LIMITS, DATA_LIMITS, type DataQuestionState, type DataReason, type DataRows } from '@nexgile/platform-client'
-import type { Asked } from '../../data-connections/ask.ts'
+import type { Asked, RowsPart } from '../../data-connections/ask.ts'
+import type { DataEnv } from '../../data-connections/env.ts'
 import type { ConnectionRow, QuestionRow } from '../../data-connections/store.ts'
 import { withValues } from '../../data-connections/statement/values.ts'
 import type { PartRecord } from './asked.ts'
@@ -45,6 +46,13 @@ export class NoPart extends Error {
 const MOST_KEYS = 2_000
 /** A portion of fewer rows is not worth a question. */
 const FEWEST_LINES = 20
+/** All portions of a part together have at most as many lines as so many answers of this source. */
+export const linesOfPart = ({ limits }: Pick<ConnectionRow, 'limits'>): number => DATA_ACROSS_LIMITS.questionsOfPart * limits.rows
+/**
+ * The lines of a part are no answer: no person and no agent sees them, they are put together here. So a portion may have more of them than an answer may have rows, and never so many that the part
+ * could have more than `linesOfPart`. A source that adds up reads the whole table for each portion, and so much counts for the day of the person: few portions are what protects it.
+ */
+export const linesAtOnce = (row: Pick<ConnectionRow, 'limits'>, { linesAtOnce: most = DATA_LIMITS.rowsMax }: Pick<DataEnv, 'linesAtOnce'>): number => Math.min(most, linesOfPart(row))
 
 const many = (count: number): string => count.toLocaleString('en-US')
 /** What the record says in place of them. */
@@ -98,8 +106,11 @@ export interface AskOfPart {
   recorded: string | undefined
   part: string
   connectionId: string
+  /** Of a part whose lines nobody sees: so many it may have. Without it, as many as an answer. */
+  lines?: number
 }
 export interface PartsOptions {
+  env: Pick<DataEnv, 'linesAtOnce'>
   places: ReadonlyMap<string, Place>
   records: ReadonlyMap<string, PartRecord>
   person: PersonAsks
@@ -109,6 +120,7 @@ export interface PartsOptions {
   onChange: () => void
 }
 
+const LESS = 'Ask for a shorter time, for fewer customers or products, or for totals.'
 const LOST = 'Its answer was lost on the way. Ask the whole question once more.'
 /** What the source says about its rows: that they are only those of this person, or that it is a copy which is behind. Once, whatever the number of its questions. */
 type Notes = Map<string, Set<string>>
@@ -118,15 +130,20 @@ export interface PartsSource extends Source {
   alone(part: PlanPart, signal: AbortSignal): Promise<{ rows: Array<Array<string | null>>; isCut: boolean }>
   /** What each source said beside its rows, in the order of the parts. */
   notes(): string[]
+  /** Of which tables only the rows of this person were read, and which those are. */
+  part(): RowsPart[]
+  /** Whether only the rows of this person were read of a table of a part. Of one that was not asked: no. */
+  seesSome: SeesSome
   /** Waits until no question of it runs any more. */
   settled(): Promise<void>
   /** Why there is no answer: the first part that had none. What was stopped because of it says nothing. */
   why(): NoPart | null
 }
 
-export function partsSource({ places, records, person, ask, onChange }: PartsOptions): PartsSource {
+export function partsSource({ env, places, records, person, ask, onChange }: PartsOptions): PartsSource {
   const running = new Set<Promise<unknown>>()
   const notes: Notes = new Map()
+  const ownRows = new Map<string, RowsPart>()
   let why: NoPart | null = null
   const fails = (part: PlanPart, no: NoPart, isStopped = false): NoPart => {
     Object.assign(records.get(part.id)!, { state: no.state, reason: no.reason, message: no.message })
@@ -138,22 +155,25 @@ export function partsSource({ places, records, person, ask, onChange }: PartsOpt
   const placeOf = ({ connection }: PlanPart): Place => places.get(connection)!
 
   /** One question. Throws `NoPart` where there is no answer. Null: its rows are too many for one answer, and fewer of them are asked for. */
-  async function one(part: PlanPart, statement: Pick<Statement, 'text' | 'recorded'>, signal: AbortSignal, mayBeLess: boolean): Promise<DataRows | null> {
+  async function one(part: PlanPart, statement: Pick<Statement, 'text' | 'recorded'>, signal: AbortSignal, mayBeLess: boolean, lines?: number): Promise<DataRows | null> {
     const [record, { row }] = [records.get(part.id)!, placeOf(part)]
     if (record.questions >= DATA_ACROSS_LIMITS.questionsOfPart) {
-      throw fails(part, new NoPart(part.id, 'over_limit', null, `"${part.title}" in "${row.name}" needs more than ${DATA_ACROSS_LIMITS.questionsOfPart} questions, because this source gives ${many(row.limits.rows)} rows at once. Ask for a shorter time, for fewer customers or products, or for totals. Whoever looks after the source can let it give more rows at once, under Settings, Databases.`))
+      throw fails(part, new NoPart(part.id, 'over_limit', null, `"${part.title}" in "${row.name}" needs more than ${DATA_ACROSS_LIMITS.questionsOfPart} questions. ${LESS}`))
     }
     record.questions++
     if (record.state !== 'running') { record.state = 'running'; onChange() }
-    const asked = ask({ statement: statement.text, recorded: statement.recorded, part: part.id, connectionId: row.id }, signal)
+    const asked = ask({ statement: statement.text, recorded: statement.recorded, part: part.id, connectionId: row.id, ...(lines !== undefined && { lines }) }, signal)
     running.add(asked)
     try {
-      const { question, answer, behind } = await asked
+      const { question, answer, behind, part: own = [] } = await asked
       addTo(record, question)
       if (behind !== undefined) record.behind = behind === 'unknown' || record.behind === 'unknown' ? 'unknown' : Math.max(behind, record.behind ?? 0)
       if (answer !== null) {
         const said = notes.get(part.id) ?? notes.set(part.id, new Set()).get(part.id)!
-        if (!part.isExtra) for (const note of answer.notes) said.add(`${row.name}: ${note}`)
+        if (!part.isExtra) {
+          for (const note of answer.notes) said.add(`${row.name}: ${note}`)
+          for (const one of own) ownRows.set(JSON.stringify([row.id, one.table]), one)
+        }
         return answer
       }
       if (question.reason === 'too_large' && mayBeLess) return null
@@ -189,20 +209,32 @@ export function partsSource({ places, records, person, ask, onChange }: PartsOpt
       // it was looked at with all the others, and would not be asked
       if (part.isExtra && record.state !== 'waiting') throw new NoPart(part.id, 'refused', record.reason, record.message ?? '')
       if (among !== null) record.keys = (record.keys ?? 0) + among.keys.length
-      let lines = row.limits.rows
-      for (const keys of fitting(part, among)) {
-        yield* inPortions(part, lines, async (asks, portion) => {
-          for (;;) {
-            const mine = portion && { ...portion, lines: Math.min(lines, portion.lines) }
-            const statement = written(part, () => statementOf(placeOf(part), part, asks, person, { among: keys, portion: mine }))
-            const answer = await one(part, statement, signal, portion !== null && lines > FEWEST_LINES)
-            if (answer === null) { lines = Math.max(FEWEST_LINES, Math.floor(lines / 2)); continue }
-            if (portion === null && answer.isCut && answer.rows.length < asks.limit) throw fails(part, new NoPart(part.id, 'over_limit', null, `"${row.name}" gives ${many(row.limits.rows)} rows at once, and this question needs more of them in their order. Ask for fewer lines.`))
-            return { written: statement.written, cells: mine ? answer.rows.slice(0, mine.lines) : answer.rows, isCut: answer.isCut || (mine !== null && answer.rows.length > mine.lines) }
-          }
-        })
+      let lines = linesAtOnce(row, env)
+      const isHeard = (): void => { if (record.state === 'running') { record.state = 'ok'; onChange() } }
+      let isBroken = false
+      try {
+        for (const keys of fitting(part, among)) {
+          yield* inPortions(part, lines, async (asks, portion) => {
+            for (;;) {
+              const left = linesOfPart(row) - (record.rows ?? 0)
+              if (left <= 0) throw fails(part, new NoPart(part.id, 'over_limit', null, `"${part.title}" in "${row.name}" has more than ${many(linesOfPart(row))} lines for this question, which is ${DATA_ACROSS_LIMITS.questionsOfPart} times the rows that this connection gives in one answer. ${LESS} Whoever looks after the source can let it give more rows, under Settings, Databases.`))
+              const mine = portion && { ...portion, lines: Math.min(lines, left, portion.lines) }
+              const statement = written(part, () => statementOf(placeOf(part), part, asks, person, { among: keys, portion: mine }))
+              const answer = await one(part, statement, signal, portion !== null && lines > FEWEST_LINES, mine?.lines ?? Math.min(lines, left))
+              if (answer === null) { lines = Math.max(FEWEST_LINES, Math.floor(lines / 2)); continue }
+              if (portion === null && answer.isCut && answer.rows.length < asks.limit) throw fails(part, new NoPart(part.id, 'over_limit', null, `"${row.name}" gives ${many(Math.min(lines, left))} lines at once, and this question needs more of them in their order. Ask for fewer lines.`))
+              return { written: statement.written, cells: mine ? answer.rows.slice(0, mine.lines) : answer.rows, isCut: answer.isCut || (mine !== null && answer.rows.length > mine.lines) }
+            }
+          })
+        }
+        isHeard()
+      } catch (error) {
+        isBroken = true
+        throw error
+      } finally {
+        // too many things fit, and nobody listens any longer: that is an answer too, and its source was not stopped
+        if (part.isForKeys && !isBroken) isHeard()
       }
-      if (record.state === 'running') { record.state = 'ok'; onChange() }
     },
     async alone(part, signal) {
       const statement = written(part, () => statementOf(placeOf(part), part, part.asks, person))
@@ -212,6 +244,13 @@ export function partsSource({ places, records, person, ask, onChange }: PartsOpt
       return { rows: answer.rows.slice(0, part.asks.limit).map((row) => statement.written.read(row)), isCut: answer.isCut || answer.rows.length > part.asks.limit }
     },
     notes: () => [...new Set([...records.keys()].flatMap((id) => [...(notes.get(id) ?? [])]))],
+    part: () => [...ownRows.values()],
+    seesSome: (part, { place }) => {
+      const own = [...ownRows].flatMap(([key, one]) => ((JSON.parse(key) as [string])[0] === placeOf(part).row.id ? [one.table.toLowerCase()] : []))
+      const [table, is] = [place.toLowerCase(), records.get(part.id)!.ownRows]
+      // the map can leave the name of the schema out, and some systems put one more name in front
+      return is && (part.tables.length === 1 || own.some((one) => one === table || one.endsWith(`.${table}`) || table.endsWith(`.${one}`)))
+    },
     async settled() { while (running.size > 0) await Promise.allSettled([...running]) },
     why: () => why,
   }

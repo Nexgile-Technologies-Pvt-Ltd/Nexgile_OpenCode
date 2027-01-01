@@ -3,6 +3,7 @@
  * `company_map.home` looks at one (run.ts). A program that stops in the middle is followed by another one after two minutes, which goes on where it was.
  */
 import type { OrgTx } from '@nexgile/db'
+import { unlessHalted } from '../../../authz/halted.ts'
 import type { JobRegistry } from '../../../jobs/registry.ts'
 import type { HomeEnv } from './env.ts'
 import { lookAtHome } from './run.ts'
@@ -45,10 +46,10 @@ export function registerHomeJobs(registry: JobRegistry, envOf: () => HomeEnv): v
   registry.register(HOME_JOB, {
     samplePayload: {},
     maxAttempts: 3,
-    async handler(_payload, ctx) {
+    handler: unlessHalted(async (_payload, ctx) => {
       if (!ctx.orgId) throw new Error(`${HOME_JOB} needs the job's organisation`)
       const outcome = await lookAtHome(envOf(), ctx.orgId)
       if (outcome !== 'nobody') ctx.log.info('The home of a company map was looked at', { event: HOME_JOB, outcome })
-    },
+    }),
   })
 }

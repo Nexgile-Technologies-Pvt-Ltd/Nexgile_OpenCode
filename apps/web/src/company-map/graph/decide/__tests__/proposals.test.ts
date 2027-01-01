@@ -115,4 +115,40 @@ describe('what was read for a line', () => {
     expect((await ahead.open(guest)).revision).toBe(3)
     expect(heard).toEqual([2])
   })
+  test('a reason that lay in another entry is not shown any more after that one was changed, and what could be approved is there at once', async () => {
+    let asked = 0
+    const says: Record<string, Partial<CompanyMapEntry>> = { overdue: { blocks: ['not_complete'], keeps: null }, twin: { blocks: [], keeps: 'against' }, guest: { blocks: [], keeps: null } }
+    const ahead = new ReadAhead({ get: async ({ id }) => { asked++; return { revision: asked, ...says[id] } as CompanyMapEntry } })
+    const [overdue, twin, guest] = [entry('number/overdue'), entry('word/twin'), entry('word/guest')]
+    for (const one of [overdue, twin, guest]) await ahead.look(one)
+    expect([asked, ahead.isOld(overdue)]).toEqual([3, false])
+    // nothing was decided yet: nobody asks again
+    for (const one of [overdue, twin, guest]) await ahead.look(one)
+    expect(asked).toBe(3)
+
+    ahead.changed()
+    for (const id of ['overdue', 'twin']) says[id] = { blocks: [], keeps: null }
+    expect(ahead.isOld(overdue)).toBe(true)
+    expect((await ahead.look(overdue)).blocks).toEqual([])
+    expect((await ahead.open(twin)).keeps).toBeNull()
+    // it is shown as it was read, and whoever shows it learns that it is old
+    expect([(await ahead.open(guest)).revision, asked, ahead.isOld(guest)]).toEqual([3, 5, true])
+    expect([(await ahead.open(guest)).revision, ahead.isOld(guest)]).toEqual([6, false])
+    // one that came anew from the graph, or that nobody has read, is not old
+    expect([ahead.isOld(entry('word/guest')), ahead.isOld(entry('word/other'))]).toEqual([false, false])
+  })
+  test('that somebody wrote it themselves does not change with another entry, so their lines are not read again', async () => {
+    let asked = 0
+    const ahead = new ReadAhead({ get: async () => { asked++; return { revision: asked, blocks: ['you_wrote'], keeps: 'yours' } as unknown as CompanyMapEntry } })
+    for (let at = 0; at < 3; at++) { await ahead.look(guest); ahead.changed() }
+    expect(asked).toBe(1)
+  })
+  test('one that could not be read while something changed is asked for once more', async () => {
+    let asked = 0
+    const ahead = new ReadAhead({ get: async () => { asked++; if (asked === 1) throw new Error('made up'); return { revision: asked, blocks: [], keeps: null } as unknown as CompanyMapEntry } })
+    const first = ahead.read(guest)
+    first.catch(() => undefined)
+    ahead.changed()
+    expect((await ahead.open(guest)).revision).toBe(2)
+  })
 })

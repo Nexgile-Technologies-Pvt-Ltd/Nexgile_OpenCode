@@ -6,6 +6,7 @@
  * employees (`../conversations`), in the name of one person for all visitors of the agent, so rules, limits, stops, the budget and the record are
  * the same. What is added stands around it: how much one visitor, one network and all together may write in a day.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { type Agent, type AgentPackage, durationMs } from '@nexgile/agent-spec/schema'
 import { isForVisitors, languageFor, languagesOfPublic, type PublicLanguage, type VisitorsAgent } from '@nexgile/agent-spec/public-agents'
 import { withoutSigns } from '../agent-step/index.ts'
@@ -209,7 +210,7 @@ export class PublicVisits {
     await this.deps.store.inArea(areaId, async (tx) => {
       const row = await getPublicAgent(tx, { name })
       if (row?.state !== 'open' || isSiteOf(row.sites, site)) return
-      await countPublicName(tx, { publicId: row.id, day: (await dayWindow(tx, this.deps.clock.now())).day, what: 'site' }, site.slice(0, 200), MOST_SITES_NOTED)
+      await countPublicName(tx, { publicId: row.id, day: (await dayWindow(tx, this.deps.clock.now())).day, what: 'site' }, startOf(site, 200), MOST_SITES_NOTED)
     }, 'public.site')
   }
 
@@ -352,7 +353,7 @@ export class PublicVisits {
   async prove(visit: Visit, proofId: string, typed: string): Promise<Typed> {
     const come = await this.comes(visit)
     if (!come?.visitor) return { kind: 'unknown' }
-    return this.deps.proofs.type(visit.areaId, { visitorId: come.visitor.id, publicId: come.opened.row.id, proofId, typed: typed.slice(0, 200), network: come.network })
+    return this.deps.proofs.type(visit.areaId, { visitorId: come.visitor.id, publicId: come.opened.row.id, proofId, typed: startOf(typed, 200), network: come.network })
   }
 
   async codeAgain(visit: Visit, proofId: string): Promise<SentAgain> {

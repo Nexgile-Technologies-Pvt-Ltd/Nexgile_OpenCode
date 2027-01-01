@@ -660,6 +660,8 @@ export interface RunAdminOptions {
   /** A configuration to use instead of reading the environment (tests). */
   config?: PlatformConfig
   now?: () => Date
+  /** Why the rows of several sources cannot be put together on this machine, or null (tests). */
+  whyNotTogether?: () => Promise<string | null>
 }
 
 /** Runs one command; resolves with the exit code. */
@@ -693,7 +695,7 @@ export async function runAdmin(argv: readonly string[], env: Record<string, stri
     return 1
   }
   try {
-    return await execute(cmd, db, config, logger, io, options.now)
+    return await execute(cmd, db, config, logger, io, options.now, options.whyNotTogether)
   } catch (e) {
     if (e instanceof FirstOwnerError || e instanceof FlagChangeError || e instanceof BetaChangeError || e instanceof SuspensionTargetNotFound || e instanceof DeleteTargetNotFound || e instanceof BreachNoticeOrgNotFound || e instanceof HandOverRefused || e instanceof SubprocessorNoticeError || e instanceof TestRuntimeError) {
       io.err(`admin: ${e.message}; nothing was changed`)
@@ -730,7 +732,13 @@ async function resolveOrgs(db: Db, slugs: string[]): Promise<string[]> {
   )
 }
 
-async function execute(cmd: AdminCommand, db: Db, config: PlatformConfig, logger: Logger, io: AdminIo, now?: () => Date): Promise<number> {
+/** The closed process that puts the rows of several sources together starts here, or this is why not (docs/agents/questions-across.md). */
+async function togetherHere(): Promise<string | null> {
+  const { closedProcess } = await import('@nexgile/data-across/join')
+  return closedProcess({ ready: 0 }).problem()
+}
+
+async function execute(cmd: AdminCommand, db: Db, config: PlatformConfig, logger: Logger, io: AdminIo, now?: () => Date, whyNotTogether = togetherHere): Promise<number> {
   const audit = createAuditSink({ db, env: config.env, logger })
   const env = config.env as FlagEnvironment
   switch (cmd.kind) {
@@ -772,6 +780,10 @@ async function execute(cmd: AdminCommand, db: Db, config: PlatformConfig, logger
       else logger.info('A feature flag changed', fields)
       io.out(`${cmd.key} changed (${result.changeId}): ${describeRules(def, result.after, env)}`)
       io.out('Every instance applies it within 30 s (at once when it hears the change); runners within one heartbeat.')
+      if (cmd.key === 'cloud.company_map' && cmd.kind === 'flags.set' && result.after.enabled) {
+        const why = await whyNotTogether()
+        if (why !== null) io.err(`${cmd.key}: ${why} Questions to one source are answered, and those over several sources are not. This was looked at on the machine where you ran this command.`)
+      }
       return 0
     }
     case 'flags.history': {

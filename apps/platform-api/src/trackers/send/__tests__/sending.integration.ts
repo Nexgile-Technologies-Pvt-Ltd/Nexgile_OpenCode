@@ -125,6 +125,28 @@ describe('a test, Start and Stop', () => {
     expect(cloud.see(keys[0]!).comments).toEqual([])
   })
 
+  test('who sets a field counts before the next call too: what Jira sets from now on is not written over, and the rest goes on at once (#2506)', async () => {
+    writerIn(cloud)
+    const { id, keys, items } = await shop([{ title: 'One' }, { title: 'Two' }, { title: 'Three' }], { status: 'nexgile', title: 'nexgile' })
+    await started(id)
+    await settle()
+    for (const [i, key] of items.entries()) await patch(key, { title: `Better ${i + 1}`, status: 'in_progress' })
+    const ways = server.fail({ method: 'GET', path: '/transitions' }, { kind: 'slow', ms: 400 })
+    const job = settle()
+    while (cloud.writes.length === 0) await Bun.sleep(5)
+    await set(id, { owners: { title: 'jira' } })
+    const outcomes = await job
+    ways()
+    await settle()
+    expect(keys.map((k) => [cloud.see(k).title, cloud.see(k).status, cloud.see(k).comments])).toEqual([['Better 1', 'In Progress', []], ['Two', 'In Progress', []], ['Three', 'In Progress', []]])
+    expect((await Promise.all(items.map((k) => read(k)))).map((d) => [d.title, d.status])).toEqual([['Better 1', 'in_progress'], ['Two', 'in_progress'], ['Three', 'in_progress']])
+    // the turn of before ended, and the one right behind it sent the rest
+    expect(outcomes.slice(0, 2)).toEqual(['stopped', 'done'])
+    const before = cloud.writes.length
+    await minutes(id, 6)
+    expect(cloud.writes).toHaveLength(before)
+  })
+
   test('the kill switch counts before the next call; once on again everything is sent', async () => {
     writerIn(cloud)
     const { id, keys, items } = await shop([{ title: 'One' }], { title: 'nexgile' })

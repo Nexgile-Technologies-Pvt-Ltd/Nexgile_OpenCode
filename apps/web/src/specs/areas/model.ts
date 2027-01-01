@@ -20,14 +20,14 @@ export interface AreaRow {
 }
 
 /** The features to choose from, in the order of the tree; with a filter the matching ones, and those that are chosen. */
-export function areaRows(nodes: readonly FeatureTreeNode[], selected: readonly string[], filter: string, locale?: string): AreaRow[] {
+export function areaRows(nodes: readonly FeatureTreeNode[], selected: readonly string[], filter: string): AreaRow[] {
   const children = childrenOf(nodes)
   const chosen = new Set(selected)
   const out: AreaRow[] = []
   const walk = (parent: string | null, level: number, covered: boolean) => {
     for (const node of children.get(parent) ?? []) {
       const own = chosen.has(node.id)
-      if (own || titleMatches(node.title, filter, locale)) out.push({ id: node.id, title: node.title, level, covered, chosen: own })
+      if (own || titleMatches(node.title, filter)) out.push({ id: node.id, title: node.title, level, covered, chosen: own })
       walk(node.id, level + 1, covered || own)
     }
   }

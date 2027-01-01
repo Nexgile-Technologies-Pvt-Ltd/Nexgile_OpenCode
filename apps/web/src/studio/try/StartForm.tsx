@@ -209,7 +209,7 @@ export function StartForm({ client, params, orgSlug, model, version, runtimes, i
             <li data-try-days="">{t('studio.try.start.deleted', { count: STUDIO_TRY_LIMITS.days })}</li>
           </ul>
           <Refused error={error} />
-          <p role="status" className="text-secondary empty:sr-only" data-too-early="">{isTooEarly && isSending(stands) && t('studio.files.waits')}</p>
+          <p role="status" data-press-result="" className="text-secondary empty:sr-only" data-too-early="">{isTooEarly && isSending(stands) && t('studio.files.waits')}</p>
           <PrimaryButton type="submit" disabled={busy} className="w-fit" data-start-try="">
             {busy ? t('studio.try.start.starting') : taken.length > 1 ? t('studio.try.start.goSeveral', { count: taken.length, number: formatNumber(taken.length) }) : t('studio.try.start.go')}
           </PrimaryButton>

@@ -14,6 +14,7 @@ import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-serve
 import { sendPrompt, setUpFakeModel, transcriptMessage } from './support/chat'
 import { findSessionDirs } from './support/session-dirs'
 import { actions } from '@nexgile/app-ui/renderer/actions/definitions.ts'
+import { isActionHidden } from '@nexgile/app-ui/renderer/actions/types.ts'
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
 const MAC = process.platform === 'darwin'
@@ -65,8 +66,10 @@ test('runs actions, opens files and goes to a line from the palette', async ({ l
   await expect(paletteInput(window)).toHaveValue('>')
   const commands = palette(window).getByRole('listbox', { name: 'Commands' })
   await expect(commands).toBeVisible()
-  // Every action in the registry is listed.
-  await expect(commands.getByRole('option')).toHaveCount(Object.keys(actions).length)
+  // Every action of the registry is listed, but for those of a part that is not here: All work comes with a sign-in to the cloud.
+  const here = Object.values(actions).filter(action => !isActionHidden(action, { threads: true, allWork: false }))
+  expect(here.length).toBeLessThan(Object.keys(actions).length)
+  await expect(commands.getByRole('option')).toHaveCount(here.length)
   // One that can't run here (a single panel) is listed but disabled.
   await expect(commands.locator('[data-action-id="panel.focusNext"]')).toHaveAttribute('aria-disabled', 'true')
   await screenshot(window, 'commands')

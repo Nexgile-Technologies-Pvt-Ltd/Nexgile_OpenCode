@@ -4,6 +4,7 @@
  */
 import { expect } from 'bun:test'
 import type { DataConnection, DataConnectionPatch } from '@nexgile/platform-client'
+import { isKnownNote } from '@nexgile/shared/databases/answer-notes'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { dataWorld, openShop } from '../../../data-connections/__tests__/data-world.ts'
 import type { DataEnv } from '../../../data-connections/env.ts'
@@ -69,9 +70,10 @@ const heldBack = (reader: string, ...tables: string[]): string => tables.map((ta
 
 type Shop = Awaited<ReturnType<typeof openShop>>
 /** `more`: other tables in the two databases, before Cowork knows them. `routes`: further ones, such as those that a token uses. */
-export async function acrossWorld(more: (shops: { crmShop: Shop; erpShop: Shop }) => Promise<void> = async () => undefined, routes: (deps: AppDeps, env: DataEnv) => object = () => ({})) {
+export async function acrossWorld(more: (shops: { crmShop: Shop; erpShop: Shop }) => Promise<void> = async () => undefined, routes: (deps: AppDeps, env: DataEnv) => object = () => ({}), /** Its map is written and approved at this time. Else: now. */ { at }: { at?: string } = {}) {
   let deps!: AppDeps
   const [x, crmShop, erpShop] = await Promise.all([dataWorld({}, (given, env) => { deps = given; return { ...companyMapHandlers(given), ...acrossRunnerHandlers(given, env), ...acrossHandlers(given, env), ...routes(given, env) } }), openShop(), openShop()])
+  if (at !== undefined) x.w.clock.now = Date.parse(at)
   await crmShop.admin.query(`
     create table sales.accounts (account_no text primary key, name text not null, region text, email text);
     create table sales.complaints (id int primary key, account_no text, state text);
@@ -104,7 +106,7 @@ export async function acrossWorld(more: (shops: { crmShop: Shop; erpShop: Shop }
   const { editor, admin } = x.P
   const map = async (who: Person, method: string, rest: string, body?: unknown, status = 200) => {
     const answer = await x.api.call(who, method, `/api/v1/orgs/${x.A}/company-map${rest}`, body)
-    expect([answer.status, answer.text.slice(0, 1_500)]).toEqual([status, expect.any(String)])
+    if (answer.status !== status) throw new Error(`${method} ${rest} answered ${answer.status} ${answer.text.slice(0, 1_500)}`)
     return answer.body
   }
   const approve = async (key: string) => { const { digest: seen, revision } = await map(admin, 'GET', `/entries/${key}`); await map(admin, 'POST', `/entries/${key}`, { decision: 'approve', seen, revision }) }
@@ -131,8 +133,12 @@ export async function acrossWorld(more: (shops: { crmShop: Shop; erpShop: Shop }
       await map(editor, 'PUT', `/entries/${key}`, { revision: now.revision, content: { ...now.content, ...content } })
       await approve(key)
     },
-    ask: (question: string, { who = editor, env = {}, signal = new AbortController().signal, ...more }: Partial<AskingAcross> & { who?: Person; env?: Partial<DataEnv>; signal?: AbortSignal } = {}): Promise<AskedAcross> =>
-      askAcross({ ...x.env, ...env }, { orgId: x.A, id: Bun.randomUUIDv7(), userId: who.userId, workspaceId: null, sessionId: null, title: 'A question over two sources', question, ...more }, signal),
+    async ask(question: string, { who = editor, env = {}, signal = new AbortController().signal, ...more }: Partial<AskingAcross> & { who?: Person; env?: Partial<DataEnv>; signal?: AbortSignal } = {}): Promise<AskedAcross> {
+      const asked = await askAcross({ ...x.env, ...env }, { orgId: x.A, id: Bun.randomUUIDv7(), userId: who.userId, workspaceId: null, sessionId: null, title: 'A question over two sources', question, ...more }, signal)
+      // whoever reads the card gets each of them in their language (ACR-6)
+      expect((asked.answer?.notes ?? []).filter((note) => !isKnownNote(note))).toEqual([])
+      return asked
+    },
     /** The questions that went to the sources for this one, in their order. */
     sent: async (id: string) => ((await sql`
       select part, connection_name as name, state, reason, row_count as rows, statement, title, user_id as "userId" from data_questions where across_id = ${id} order by asked_at, id`) as unknown as Array<{ part: string; name: string; state: string; reason: string | null; rows: number | null; statement: string; title: string; userId: string }>).map((row) => ({ ...row })),

@@ -13,7 +13,8 @@
  * organisation's provider too.
  *
  * A SAML provider that is on gets its next signing certificate on the same page, before the old one expires: the
- * two work side by side, so nobody is locked out meanwhile.
+ * two work side by side, so nobody is locked out meanwhile. An OpenID Connect provider gets its next client secret the same way: one that
+ * does not work locks nobody out.
  *
  * A company's directory (docs/cloud/directory.md) is connected on the same page: with the address and the token shown there it adds people
  * and a group over SCIM, the group gets a role, and somebody it switches off is out at once.
@@ -253,6 +254,77 @@ test.describe('single sign-on (PLT-18)', () => {
       await expect(row).toHaveAttribute('data-state', 'active')
       await expect(page.locator('[data-sso-metadata-form]')).toHaveCount(0)
     }
+  })
+
+  test('a provider that is on takes its next client secret: a wrong one locks nobody out, and its last day stands on the page', async ({ page, browser, org, signInAs }) => {
+    await platformScript(['scripts/plans.ts', 'assign', '--org', org.id, '--plan', 'sso-test', '--operator', 'e2e'])
+    await signInAs(page, org.owner.email, `/o/${org.slug}/settings/sso`, { fresh: true })
+    const domain = `next-${randomBytes(4).toString('hex')}.test`
+    await verifyDomain(page, domain)
+    const row = await addDevelopmentSignIn(page)
+    const press = (name: string) => row.getByRole('button', { name: en(name), exact: true }).click()
+    const tested = async (how: 'succeeded' | 'failed') => {
+      await press('web.sso.providers.action.test')
+      await expect(page).toHaveURL(url => url.searchParams.get('test') === how || url.pathname.endsWith('/settings/sso') && !url.search, { timeout: 20_000 })
+      await expect(row.getByText(en(how === 'succeeded' ? 'web.sso.testSucceededOnly' : 'web.sso.testFailed.token_invalid'))).toBeVisible()
+    }
+    await press('web.sso.providers.action.test')
+    await expect(row).toHaveAttribute('data-state', 'tested', { timeout: 20_000 })
+    await press('web.sso.providers.action.activate')
+    await expect(row).toHaveAttribute('data-state', 'active')
+
+    const day = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
+    const form = page.locator('[data-sso-secret-form]')
+    const secret = form.getByLabel(en('web.sso.providers.secret.label'), { exact: true })
+    const save = form.locator('[data-sso-secret-save]')
+    const next = row.locator('[data-sso-secret-next]')
+    await press('web.sso.providers.action.secret')
+    // nothing entered, and a day that is over
+    await save.click()
+    await expect(form.getByText(en('web.sso.providers.secret.nothing'))).toBeVisible()
+    await expect(secret).toBeFocused()
+    await form.locator('[data-sso-secret-day]').fill(day(-1))
+    await save.click()
+    await expect(form.getByText(en('web.sso.providers.secret.over'))).toBeVisible()
+    await expectNoSeriousViolations(page)
+    // the ID of the secret instead of its value: the mistake that people make
+    await secret.fill('7b1f0c52-not-the-value')
+    await form.locator('[data-sso-secret-day]').fill(day(700))
+    await save.click()
+    await expect(next).toHaveAttribute('data-sso-secret-next', 'waits')
+    await expect(row).toHaveAttribute('data-state', 'active')
+    await tested('failed')
+    await expect(next).toHaveAttribute('data-sso-secret-next', 'refused')
+    await expectNoSeriousViolations(page)
+    // everybody still gets in: somebody of the domain who has never been here, through this provider
+    const other = await browser.newContext()
+    const elsewhere = await other.newPage()
+    await elsewhere.goto(`/api/v1/auth/sso/${org.slug}?returnTo=${encodeURIComponent('/account/profile')}`)
+    await expect(elsewhere).toHaveURL(url => url.origin === new URL(stack.oidc).origin)
+    await elsewhere.getByLabel('Someone else:').fill(`kim@${domain}`)
+    await pressOnProvider(elsewhere, elsewhere.getByRole('button', { name: 'Sign in', exact: true }))
+    await expect(elsewhere).toHaveURL(url => url.origin === new URL(stack.web).origin && !url.searchParams.has('error') && !url.pathname.startsWith('/sign-in'), { timeout: 20_000 })
+    // signed in, and asked for the legal documents as everybody new is
+    expect((await (await other.request.get('/api/v1/me')).json()).error).toMatchObject({ code: 'legal_not_accepted' })
+    await other.close()
+
+    await next.locator('[data-sso-secret-take-away]').click()
+    await expect(next).toHaveCount(0)
+    // the right one, whose last day is near: the page says so aloud
+    await press('web.sso.providers.action.secret')
+    await secret.fill('dev-only')
+    await form.locator('[data-sso-secret-day]').fill(day(20))
+    await save.click()
+    await expect(next).toHaveAttribute('data-sso-secret-next', 'waits')
+    await tested('succeeded')
+    await expect(next).toHaveCount(0)
+    await expect(row.locator('[data-sso-secret-ends]')).toHaveAttribute('data-sso-secret-ends', 'soon')
+    // only the day, which the identity provider has put off
+    await press('web.sso.providers.action.secret')
+    await form.locator('[data-sso-secret-day]').fill(day(400))
+    await save.click()
+    await expect(row.locator('[data-sso-secret-ends]')).toHaveAttribute('data-sso-secret-ends', 'ends')
+    await expect(next).toHaveCount(0)
   })
 
   test('the directory of a company adds people and gives roles by group, and whom it switches off is out at once', async ({ page, browser, request, org, addMember, signInAs }) => {

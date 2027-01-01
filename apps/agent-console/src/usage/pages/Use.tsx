@@ -37,7 +37,7 @@ const WAITS_MS = 30_000
 
 export interface UseProps extends Pick<ConsolePageProps, 'area' | 'me'> {
   /** What stands around the report: what has to be known first, and the limits. */
-  around(parts: { report: ReactNode; cards: ReactNode }): ReactNode
+  around(parts: { report: ReactNode; cards: ReactNode; /** Its question waits for the report: what stands below it would move. */ last: ReactNode }): ReactNode
 }
 
 export function Use({ area, me, around }: UseProps) {
@@ -124,11 +124,11 @@ export function Use({ area, me, around }: UseProps) {
         ),
         cards: (
           <>
-            {report && <BesideRuns area={area} from={report.days.from} to={report.days.to} />}
             <PlannedCard area={area} me={me} asked={asked} columns={chosen} />
             <ForPrograms area={area} heading={box} asked={asked} />
           </>
         ),
+        last: report && <BesideRuns area={area} from={report.days.from} to={report.days.to} />,
       })}
     </Page>
   )

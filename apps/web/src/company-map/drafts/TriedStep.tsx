@@ -1,8 +1,9 @@
 /** The third step of "Bring in a model that you have" (DRF-4): the drafts are in the map, and each number can be worked out in its source. What it comes to is on this page alone. */
 import { Check, CircleDashed, TriangleAlert } from 'lucide-react'
-import { useId, useMemo, useState, type Ref } from 'react'
+import { useId, useMemo, type Ref } from 'react'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioMapDrafted } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
@@ -41,7 +42,7 @@ export function TriedStep({ store, snapshot, heading, hrefOf, lookHref, onAnothe
   const t = useMapText()
   const id = useId()
   const { name, report, tried, isTrying, tryError } = snapshot
-  const [rows, setRows] = useState(ROWS)
+  const [rows, setRows] = useMoreLines(ROWS)
   const numbers = report?.numbers ?? []
   const again = useMemo(() => [...tried.values()].flatMap((one) => (one.why !== null && CAN_COME.has(one.why) ? [one.id] : [])), [tried])
   if (!report) return null

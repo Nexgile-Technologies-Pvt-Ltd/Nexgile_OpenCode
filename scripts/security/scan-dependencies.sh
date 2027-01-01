@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The tool runs of the `dependencies` job of .github/workflows/security.yml (OPS-05 step 2), for one checkout
-# with its node_modules installed: `bun audit` and OSV-Scanner on its bun.lock.
+# with its node_modules installed: `bun audit`, and OSV-Scanner on its bun.lock and on the go.mod of each Go program.
 #
 #   bash scripts/security/scan-dependencies.sh <checkout> <out-dir>
 #
@@ -27,9 +27,14 @@ status=0
 (cd "$checkout" && bun audit --json --audit-level=high) > "$out/bun-audit.json" || status=$?
 [ "$status" -le 1 ] || fail "bun audit exited with $status in $checkout"
 
+# GO_MODULES of scripts/security/audit-deployables.ts; an older checkout may not have each of them
+go=()
+for module in apps/cloud-runner/engine integrations/terraform-provider-nexgile sdks/grpc/go; do
+  [ ! -f "$checkout/$module/go.mod" ] || go+=(--lockfile "$checkout/$module/go.mod")
+done
 status=0
-osv-scanner scan source --lockfile "$checkout/bun.lock" --format json --output-file "$out/osv.json" || status=$?
-[ "$status" -le 1 ] || fail "osv-scanner exited with $status for $checkout/bun.lock (127: error, 128: no packages found)"
+osv-scanner scan source --lockfile "$checkout/bun.lock" ${go[@]+"${go[@]}"} --format json --output-file "$out/osv.json" || status=$?
+[ "$status" -le 1 ] || fail "osv-scanner exited with $status for $checkout (127: error, 128: no packages found)"
 [ -s "$out/osv.json" ] || fail "osv-scanner wrote no report"
 
 echo "Scanned $checkout: $out/bun-audit.json, $out/osv.json"

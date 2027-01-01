@@ -40,7 +40,7 @@ import { resolvePhaseFilter } from './phase-filters.ts'
 import { itemJson, linkJson, readItemsByIds, type LinkRow } from './records.ts'
 import { isUuid, uuidArray } from './rules.ts'
 import { customStatuses } from './statuses.ts'
-import { likeWords } from '../../text-search/like-words.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 /** Whose items a query reads: one project, or every project the viewer can view ("My work"). */
 export interface QueryScope {
@@ -95,8 +95,6 @@ function scopeCondition(tx: OrgTx, scope: QueryScope): SqlFragment {
   if (scope.projectId !== null) return tx.fragment`w.org_id = ${tx.orgId} and w.project_id = ${scope.projectId} and ${live}`
   return tx.fragment`w.org_id = ${tx.orgId} and p.archived_at is null and ${live} and ${viewableProjectCondition(tx, scope.viewer.who)}`
 }
-
-/** `LIKE` text for `q`: the words as typed, wildcards taken literally. */
 
 /** The WHERE of a query: the scope and every filter given (`and`-ed; the values of one filter are `or`-ed). */
 export function whereClause(tx: OrgTx, scope: QueryScope, f: WorkItemFilters): SqlFragment {
@@ -196,7 +194,7 @@ export function whereClause(tx: OrgTx, scope: QueryScope, f: WorkItemFilters): S
     const key = /^([A-Z][A-Z0-9]{1,5})-([1-9][0-9]{0,8})$/i.exec(f.q)
     const number = key ? Number(key[2]) : /^[1-9][0-9]{0,8}$/.test(f.q) ? Number(f.q) : null
     const prefix = key ? (key[1] as string).toUpperCase() : null
-    and(tx.fragment`(w.title ilike all(${likeWords(f.q)}::text[]) or (w.number = ${number}::int and (${prefix}::text is null or p.key = ${prefix}::text)))`)
+    and(tx.fragment`(${holdsWords(tx, tx.fragment`w.title`, f.q)} or (w.number = ${number}::int and (${prefix}::text is null or p.key = ${prefix}::text)))`)
   }
   if (f.updatedSince) and(tx.fragment`w.updated_at >= ${f.updatedSince}::timestamptz`)
   return cond

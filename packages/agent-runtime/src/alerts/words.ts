@@ -43,6 +43,10 @@ const ENDS: Record<string, (about: Record<string, string>) => string> = {
   secret: ({ connection }) => `The secret of the connection "${connection}"`,
   named_secret: ({ named }) => `The time of the secret "${named}"`,
   certificate: ({ connection }) => `The certificate of the connection "${connection}"`,
+  bot_certificate: ({ channel }) => `The certificate of the bot of "${channel}"`,
+  model_certificate: ({ connection }) => `The certificate of the connection "${connection}" to models`,
+  sender_certificate: ({ certificate, trigger }) => `The certificate "${certificate}" of the address "${trigger}"`,
+  setting: ({ setting, certificate }) => (certificate === undefined ? `The time of "${setting}" of the settings file` : `The certificate "${certificate}" of "${setting}" of the settings file`),
   access_key: ({ key }) => `The access key "${key}"`,
   release_key: ({ name }) => `The release key "${name}"`,
   model: ({ model, connection }) => `The model "${model}" of the connection "${connection}"`,
@@ -105,7 +109,7 @@ export function titleOf(when: AlertWhen, { about, found }: Pick<AlertTimeRow, 'a
       if (about.try !== undefined) return `${name} failed at ${about.try === '1' ? 'the first run' : `try ${about.try}`} and is tried again`
       return found.state === 'asks' ? `${name} failed, and somebody has to go on with it` : `${name} did not go well${triesOf(found).length > 1 ? `, ${triesOf(found).length} times` : ''}`
     }
-    case 'calls_wrong': return about.what === 'slow' ? `The call "${text('title')}" took ${tookOf(found)}, which is too long` : `The call "${text('title')}" went wrong ${number('times') === 1 ? '' : `${number('times')} times one after the other`}`.trimEnd()
+    case 'calls_wrong': return about.what === 'slow' ? `The call "${text('title')}" took ${tookOf(found)}, which is too long` : `The call "${text('title')}" went wrong ${number('times') === 1 ? '' : `${found.isMore === true ? 'at least ' : ''}${number('times').toLocaleString('en-US')} times one after the other`}`.trimEnd()
   }
 }
 

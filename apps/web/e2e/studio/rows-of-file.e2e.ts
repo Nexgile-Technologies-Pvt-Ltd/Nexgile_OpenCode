@@ -177,12 +177,22 @@ test('an example can be changed for another one and forgotten, and what the pers
     await expect(says(page)).toContainText('order.xlsx — 2 sheets, 3 rows')
     await expect.poll(async () => (await cells(page))[1]).toEqual(['00472', '5', 'none', 'none'])
   }
-  // Now something was
+  // Now something was: it stays with this example and with each further one, also after the form was drawn anew
   await column(page, 0).locator('[data-column-words]').click()
   await column(page, 0).locator('[data-column-field]').fill('mine')
+  await choose(page, csv('mehr.csv', 'Teil;Menge\r\n00471;5\r\n00472;6\r\n'))
+  await expect(says(page)).toContainText('mehr.csv — 2 rows')
+  await expect(recipe(page).locator('[data-outcome="failed"]')).toContainText('Part number')
+  await expect(column(page, 0).locator('[data-column-field]')).toHaveValue('mine')
+  for (const [form, turned] of [['list', { width: 640, height: 900 }], ['picture', size]] as const) {
+    await page.setViewportSize(turned)
+    await expect(page.locator(`[data-canvas-form="${form}"]`)).toBeVisible()
+    await expect(says(page)).toContainText('mehr.csv — 2 rows')
+  }
+  await expect(recipe(page).locator('[data-outcome="failed"]')).toContainText('Part number')
   await choose(page, csv('teile.csv', 'Teil;Stueck\r\n00471;5\r\n'))
   await expect(says(page)).toContainText('teile.csv — 1 row')
-  await expect(column(page, 0).locator('[data-column-field]')).toHaveValue('mine')
+  await expect(column(page, 0).locator('[data-column-words]')).toContainText('mine')
   await expect(recipe(page).locator('[data-outcome="failed"]')).toContainText('Part number')
   await recipe(page).locator('[data-take-proposed]').click()
   expect(await words(page)).toEqual(['teil is the column “Teil”, a text', 'stueck is the column “Stueck”, a whole number'])

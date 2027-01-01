@@ -23,10 +23,25 @@ type Me = { id: string; displayName?: string | null; email?: string | null } | u
 /** What somebody wrote who knows it. */
 export const fromPerson = (me: Me) => ({ kind: 'person', ref: me?.displayName?.trim() || me?.email || me?.id || '' })
 
+/** The table of an object, as the source that the entry comes from. Null: nobody has said yet where it lies. */
+export function fromTable(kind: CompanyMapKind, content: Record<string, unknown>, source: string) {
+  const table = typeof content.table === 'string' ? content.table.trim() : ''
+  return kind === 'object' && source.trim() !== '' ? { kind: 'database', ref: source.trim(), ...(table !== '' && { place: table }) } : null
+}
+/**
+ * No form and no text asks where an entry comes from, so what somebody writes does not say it. One that is not saved yet still knows it: it comes from where it came before, and from the new table
+ * when it came from its table and has another one now.
+ */
+export function withSource(kind: CompanyMapKind, was: Record<string, unknown>, next: Record<string, unknown>): Record<string, unknown> {
+  const { source } = was
+  if (source === undefined || next.source !== undefined) return next
+  const [before, table] = [was.table, next.table].map((one) => (typeof one === 'string' ? one.trim() : ''))
+  const isMoved = kind === 'object' && isGroup(source) && source.kind === 'database' && source.place === before && table !== '' && table !== before
+  return { ...next, source: isMoved ? { ...source, place: table } : source }
+}
 /** Whoever reads the entry has to see where it comes from: the source that has the table, or the person who wrote it. */
 export function bodyOf(kind: CompanyMapKind, content: Record<string, unknown>, { owner, area, source }: SaidBeside, me: Me) {
-  const table = typeof content.table === 'string' ? content.table.trim() : ''
-  const from = kind === 'object' && source.trim() !== '' ? { kind: 'database', ref: source.trim(), ...(table !== '' && { place: table }) } : fromPerson(me)
+  const from = fromTable(kind, content, source) ?? fromPerson(me)
   return { kind, content: { ...content, ...(owner !== null && { owner }), source: from }, ...(area.trim() !== '' && { area: area.trim() }) }
 }
 

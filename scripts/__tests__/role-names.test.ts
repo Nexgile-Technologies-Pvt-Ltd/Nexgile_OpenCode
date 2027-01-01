@@ -71,7 +71,7 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
   'apps/platform-api/src/specs/demands/export.ts': { count: 1, why: 'a column of a file' },
   'apps/platform-api/src/studio/ontology/view.ts': { count: 1, why: 'a field of an entry, no role' },
   'apps/platform-api/src/modules/git/github/install.ts': { count: 1, why: 'a role at the code host' },
-  'apps/platform-api/src/drift/command.ts': { count: 1, why: 'a role at the code host' },
+  'apps/platform-api/src/drift/strangers.ts': { count: 1, why: 'a role at the code host' },
   'apps/platform-api/src/drift/differences/asked-too.ts': { count: 2, why: 'why somebody is asked, no role' },
   'apps/platform-api/src/modules/runners/threads/line-routes.ts': { count: 1, why: PLACE },
   'packages/platform-client/src/schemas/roles.ts': { count: 7, why: `${POLICY}, and its questions "an Owner?" and "a Viewer?"` },
@@ -104,6 +104,7 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
   'apps/web/src/cloud/agents/AgentsHomePage.tsx': { count: 1, why: PLACE },
   'apps/web/src/cloud/agents/agents-model.ts': { count: 4, why: PLACE },
   'apps/web/src/cloud/agents/first-message.ts': { count: 1, why: PLACE },
+  'apps/web/src/company-map/watched/tasks.ts': { count: 1, why: PLACE },
   'apps/web/src/cloud/agents/personal-workspace.ts': { count: 1, why: PLACE },
   'apps/web/src/cloud/agents/repository-search.ts': { count: 1, why: PLACE },
   'apps/web/src/settings/pages/WorkspacesPage.tsx': { count: 3, why: PLACE },
@@ -131,6 +132,7 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
   'apps/web/src/studio/agents/register/filter-words.ts': { count: 1, why: OWNER_OF },
   'apps/web/src/studio/agents/register/registry-words.ts': { count: 1, why: OWNER_OF },
   'apps/web/src/company-map/graph/words.ts': { count: 1, why: OWNER_OF },
+  'apps/web/src/studio/ontology/entry-changes.ts': { count: 1, why: OWNER_OF },
 }
 
 test('no code asks for the name of a role where it means a right', async () => {

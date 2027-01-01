@@ -240,6 +240,9 @@ Test scenarios for issues #9 to #17. See [README.md](README.md) for how to run t
 | 15.7 | Corner: app-owned folders (workspace, session folders) | Always trusted | e2e steering (workspace project root) + unit folder-trust-scope.test.ts › always trusts the app folders |
 | 15.8 | Corner: a chat is open while its folder is trusted, or no longer trusted | Its `@` menu lists the folder's skills, or no longer lists them, without opening the chat again | e2e folder-trust |
 | 15.9 | Corner: a command, or the tools Grep, Glob and Find, goes down into the home folder from a folder above it (`grep -r x /`, `find /home`), or writes the home folder another way (`${HOME}/…`, `/home/*/…`, a variable of the line, `cd /home && ls anna`) (#1806) | Asks in every mode that can ask; `ls /`, `find / -maxdepth 1` and a search in `/etc` do not | unit folder-trust-scope.test.ts › a read that goes down into the home folder from above it |
+| 15.10 | Corner: a repository holds what the Claude program would start by itself: `.mcp.json`, `apiKeyHelper`, a status line, hooks or a sub-agent with its own server in `.claude` | Nothing of it starts, in a folder that is trusted and in one that is not; `CLAUDE.md`, `.claude/rules` and `.claude/agents` count once the folder is trusted; what `permissions.deny` forbids stays forbidden ([ADR 0059](../adr/0059-the-claude-program-reads-nothing-of-a-repository.md)) | unit claude-own-files.test.ts (the real program) + claude-md.test.ts |
+| 15.11 | Corner: a message names a file with `@/path/of/a/file` | It stays a name; the agent opens it with its tools, which ask as always | unit claude-own-files.test.ts |
+| 15.12 | Corner: `AGENTS.md`, a steering file, a rule, a mode, an agent or its prompt file is a link out of the repository | It says nothing; a link to another file of the repository is followed | unit links-out-of-a-repository.test.ts |
 
 **End-to-end tests (real app)**
 

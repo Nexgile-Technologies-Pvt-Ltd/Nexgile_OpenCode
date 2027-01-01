@@ -22,6 +22,7 @@ import { checkableRules, HOLDS, RULES } from '../rule-certainty.ts'
 import { estimateOf } from './estimate.ts'
 import { asksForLines, hasLines, jobCosts, readCheck, repositoriesOf, ruleRows } from './store.ts'
 import { TRIES, worksByItself } from './work.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 const L = RULE_REASON_REVIEW_LIMITS
 
@@ -263,8 +264,6 @@ function valuesOf(cursor: string): unknown[] {
   }
   throw invalidCursor()
 }
-/** A text as a pattern of `ilike`: its own signs mean nothing. */
-const like = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
 
 interface StateRow {
   id: string
@@ -292,12 +291,11 @@ export async function ruleReasonRows(tx: OrgTx, projectId: string, viewer: Viewe
     if (typeof title !== 'string' || title.includes('\0') || typeof documentId !== 'string' || !UUID.test(documentId) || !Number.isSafeInteger(position) || Math.abs(position as number) > 2 ** 31 - 1 || typeof id !== 'string' || !UUID.test(id)) throw invalidCursor()
     after = { title, documentId, position: position as number, id }
   }
-  const search = query.search ? like(query.search.replaceAll('\0', '')) : null
   const rows = await tx.named('specs.rule_reasons.page')<StateRow>`
     with ${STATES(tx, projectId, hidden, { documentId: query.documentId ?? null })}
     select ${STATE_ROW(tx)} from states s
-    where (${query.state ?? null}::text is null or s.state = ${query.state ?? null} or (${query.state === 'fits'} and s.state in ('kept', 'reason'))) and (${search}::text is null or s.text ilike ${search} or s.ref ilike ${search} or s.title ilike ${search}
-        or exists (select 1 from fitting f join pairs p on p.id = f.id join rule_wishes w on w.org_id = p.org_id and w.id = p.wish_id where f.rule_id = s.id and w.name || ' ' || w.title ilike ${search}))
+    where (${query.state ?? null}::text is null or s.state = ${query.state ?? null} or (${query.state === 'fits'} and s.state in ('kept', 'reason'))) and (${holdsWords(tx, tx.fragment`concat_ws(' ', s.ref, s.text, s.title)`, query.search)}
+        or exists (select 1 from fitting f join pairs p on p.id = f.id join rule_wishes w on w.org_id = p.org_id and w.id = p.wish_id where f.rule_id = s.id and ${holdsWords(tx, tx.fragment`concat_ws(' ', w.name, w.title)`, query.search)}))
       and (${after === null} or (s.title collate "C", s.document_id, s.position, s.id) > (${after?.title ?? ''}::text collate "C", ${after?.documentId ?? null}::uuid, ${after?.position ?? 0}::int, ${after?.id ?? null}::uuid))
     order by s.title collate "C", s.document_id, s.position, s.id limit ${most + 1}`
   const page = rows.slice(0, most)
@@ -397,11 +395,10 @@ export async function wishesWithoutRule(tx: OrgTx, projectId: string, viewer: Vi
     if (typeof on !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(on) || Number.isNaN(Date.parse(on)) || typeof id !== 'string' || !UUID.test(id)) throw invalidCursor()
     after = { on, id }
   }
-  const search = query.search ? like(query.search.replaceAll('\0', '')) : null
   const rows = await tx.named('specs.rule_reasons.without_rule')<{ id: string; on: string }>`
     select w.id, to_char(coalesce(w.asked_on, date '1970-01-01'), 'YYYY-MM-DD') as on from rule_wishes w
     where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and ${query.kind ? tx.fragment`w.kind = ${query.kind}` : tx.fragment`w.kind <> 'change'`} and ${FIT_NONE(tx)} and ${SEEN(tx, hidden)}
-      and (${search}::text is null or w.title ilike ${search} or w.name ilike ${search})
+      and ${holdsWords(tx, tx.fragment`concat_ws(' ', w.name, w.title)`, query.search)}
       and (${after === null} or (coalesce(w.asked_on, date '1970-01-01'), w.id) < (${after?.on ?? null}::date, ${after?.id ?? null}::uuid))
     order by coalesce(w.asked_on, date '1970-01-01') desc, w.id desc limit ${most + 1}`
   const page = rows.slice(0, most)

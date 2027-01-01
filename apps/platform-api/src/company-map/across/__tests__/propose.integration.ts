@@ -149,7 +149,7 @@ describe('who may do it', () => {
     const [before, map] = [await questions(), await mapAsText()]
     for (const person of [undefined, null, {}, { orgId: x.A }, { orgId: x.A, userId: '' }, { userId: editor.userId }]) {
       await expect(propose(person as unknown as ForPerson)).rejects.toMatchObject({ code: 'forbidden' })
-      expect(() => draft(person as unknown as ForPerson, { proposals: { things: [], links: [], not: [], notLooked: [], tried: null! }, sources: [] })).toThrow('Nobody was named')
+      expect(() => draft(person as unknown as ForPerson, { proposals: { things: [], links: [], not: [], notLooked: [], unheard: [], tried: null! }, sources: [] })).toThrow('Nobody was named')
     }
     expect([await questions(), await mapAsText()]).toEqual([before, map])
   })

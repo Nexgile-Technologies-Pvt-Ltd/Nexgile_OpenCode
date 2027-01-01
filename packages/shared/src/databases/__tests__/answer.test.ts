@@ -151,6 +151,18 @@ describe('there is no card', () => {
     expect(problem(make({}, one, parts([['North', '10.25'], ['South', '2.25']], { isCut: true })))).toContain('several rows without the label_column')
     expect(problem(make({}, one, { ...second(['n', 'm'], [['1', '2'], ['3', '4']]), across: { id: 'b' } }))).toContain('Several columns of the second question have numbers')
   })
+  test('a second question to another source says which one: the number stands in two systems', () => {
+    const from = (...names: string[]) => ({ from: names.map((name) => ({ source: name, about: 'Orders', rows: 1, at: '2027-01-01T08:00:00.000Z' })) })
+    const of = (base: AnswerSource, ...names: string[]): AnswerSource => ({ ...base, rows: { ...base.rows, ...from(...names) } })
+    const [one, same, other] = [source(['n'], [['12']]), second(['n'], [['12']]), second(['n'], [['13']])]
+    expect(card(make({}, of(one, 'ERP'), of(same, 'CRM', 'ERP', 'CRM'))).check).toEqual({ state: 'same', statement: 'select 2', value: '12', how: null, because: null, sources: ['CRM'] })
+    expect(card(make({ because: 'The CRM has the tests too' }, of(one, 'ERP'), of(other, 'CRM'))).check).toMatchObject({ state: 'differs', value: '13', sources: ['CRM'] })
+    // the same source in another statement is no other system, and a number that was counted once has no second one
+    for (const check of [card(make({}, of(one, 'ERP', 'CRM'), of(same, 'CRM'))).check, card(make({}, one, same)).check, card(make({ because: 'There is one table' }, of(one, 'ERP'), null)).check]) expect(check).not.toHaveProperty('sources')
+    const whole = card(make({}, of(one, 'ERP'), of(same, 'CRM')))
+    expect(cardOf(JSON.parse(JSON.stringify(whole)))).toEqual(whole)
+    for (const sources of ['CRM', [5], null]) expect(cardOf({ ...JSON.parse(JSON.stringify(whole)), check: { ...whole.check, sources } })).toBeNull()
+  })
   test('the sum of rows keeps its digits, with cents and below zero', () => {
     const look = { labelColumn: 'w', row: 'all' as const }
     expect(card(make(look, source(['w', 'n'], [['a', '0.10'], ['b', '0.2'], ['c', '-0.05'], ['d', null]]), second(['n'], [['0.25']]))).check.state).toBe('same')

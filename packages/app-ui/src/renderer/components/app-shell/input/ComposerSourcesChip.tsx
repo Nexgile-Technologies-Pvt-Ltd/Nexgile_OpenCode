@@ -119,7 +119,8 @@ export function ComposerSourcesChip({
         : t("chat.sourcesCount", { count: enabledSources.length })
 
   return (
-    <div className="relative flex min-w-0 shrink overflow-hidden">
+    // What is too wide is cut off, and the line of the focus around the button is not
+    <div className="relative -m-1 flex min-w-0 shrink overflow-hidden p-1">
       {/* Icon only: the database icon, or the logos of the sources in use. The button is still
           named "Choose Sources" (or the sources in use), and its tooltip says the same. */}
       <FreeFormInputContextBadge

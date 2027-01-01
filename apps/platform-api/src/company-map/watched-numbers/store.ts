@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
 import type { NumberLookState, NumberWatchIs, NumberWatchPause, NumberWatchWhen } from '@nexgile/platform-client'
 import { nextCronTime } from '@nexgile/shared/automations/cron-next'
+import { isOpenOrg } from '../../authz/halted.ts'
 import { textArray } from '../../modules/directory/store.ts'
 import { headThatCounts } from '../store.ts'
 
@@ -34,6 +35,8 @@ export interface WatchRow {
   nextAt: Date | null
   version: number
   createdAt: Date
+  /** What a look found before was judged by another rule. Null: it has always had this one. */
+  ruleAt: Date | null
 }
 
 // ── when ─────────────────────────────────────────────────────────────────────
@@ -65,18 +68,20 @@ export function daysOf({ days, hourly, timeZone }: Pick<WatchRow, 'days' | 'hour
 const columns = (tx: Tx): SqlFragment => tx.fragment`
   w.id, w.person_id as "personId", w.number_id as "numberId", w.days, w.rule as "is", w.rule_limit as "limit", w.least_rows as "leastRows", w.twice, w.quiet_days as "quietDays", w.hourly, to_jsonb(w.week_days) as "weekDays",
   w.month_day as "monthDay", w.minute, w.time_zone as "timeZone", w.tells_me as me, w.meaning, w.in_a_row as "inARow", w.is_told as "isTold", w.last_value as "lastValue", w.told_due as "toldDue", w.told_at as "toldAt",
-  w.answered_at as "answeredAt", w.blind_at as "blindAt", w.paused, w.next_at as "nextAt", w.version, w.created_at as "createdAt"`
+  w.answered_at as "answeredAt", w.blind_at as "blindAt", w.paused, w.next_at as "nextAt", w.version, w.created_at as "createdAt",
+  w.rule_at as "ruleAt"`
 
 export async function watchById(tx: OrgTx, id: string, { lock = false } = {}): Promise<WatchRow | null> {
   const [row] = await tx.named('company_map.watched_number')<WatchRow>`
     select ${columns(tx)} from company_map_number_watches w where w.org_id = ${tx.orgId} and w.id = ${id} ${lock ? tx.fragment`for no key update` : tx.fragment``}`
   return row ? { ...row } : null
 }
-/** Those of a person, the last one first. `after`: the last one of the page before. */
+/** Those of a person, the last one first: by when it was made, because its id is made up by the page. `after`: the last one of the page before. */
 export async function watchesOf(tx: OrgTx, personId: string, { numberId, after, limit }: { numberId?: string | undefined; after?: string | undefined; limit: number }): Promise<WatchRow[]> {
   const rows = await tx.named('company_map.watched_numbers')<WatchRow>`
     select ${columns(tx)} from company_map_number_watches w where w.org_id = ${tx.orgId} and w.person_id = ${personId} and (${numberId ?? null}::text is null or w.number_id = ${numberId ?? null})
-      and (${after ?? null}::uuid is null or w.id < ${after ?? null}::uuid) order by w.id desc limit ${limit}`
+      and (${after ?? null}::uuid is null or (w.created_at, w.id) < (select b.created_at, b.id from company_map_number_watches b where b.org_id = ${tx.orgId} and b.person_id = ${personId} and b.id = ${after ?? null}))
+    order by w.created_at desc, w.id desc limit ${limit}`
   return rows.map((row) => ({ ...row }))
 }
 /** One after the other, so that nobody has more than the limit. */
@@ -94,12 +99,12 @@ export async function insertWatch(tx: OrgTx, row: WatchSettings & Pick<WatchRow,
     values (${tx.orgId}, ${row.id}, ${row.personId}, ${row.numberId}, ${row.days}, ${row.is}, ${row.limit}, ${row.leastRows}, ${row.twice}, ${row.quietDays}, ${row.hourly}, ${daysText(row.weekDays)}::smallint[], ${row.monthDay},
       ${row.minute}, ${row.timeZone}, ${row.me}, ${row.meaning}, ${row.nextAt}, ${at}, ${at})`
 }
-/** `isNew`: what was seen before says nothing about it any more, such as with another limit. */
-export async function updateWatch(tx: OrgTx, row: WatchSettings & Pick<WatchRow, 'id' | 'meaning' | 'paused' | 'nextAt'>, { isNew, at }: { isNew: boolean; at: Date }): Promise<void> {
+/** `isNew`: what was seen before says nothing about the next look any more, such as before a break. `isOther`: it has another rule now. */
+export async function updateWatch(tx: OrgTx, row: WatchSettings & Pick<WatchRow, 'id' | 'meaning' | 'paused' | 'nextAt'>, { isNew, isOther, at }: { isNew: boolean; isOther: boolean; at: Date }): Promise<void> {
   await tx.named('company_map.watched_update')`
     update company_map_number_watches set days = ${row.days}, rule = ${row.is}, rule_limit = ${row.limit}, least_rows = ${row.leastRows}, twice = ${row.twice}, quiet_days = ${row.quietDays}, hourly = ${row.hourly},
       week_days = ${daysText(row.weekDays)}::smallint[], month_day = ${row.monthDay}, minute = ${row.minute}, time_zone = ${row.timeZone}, tells_me = ${row.me}, meaning = ${row.meaning}, paused = ${row.paused}, next_at = ${row.nextAt},
-      ${isNew ? tx.fragment`in_a_row = 0, is_told = false, last_value = null, told_due = null, told_at = null, blind_at = null,` : tx.fragment``} version = version + 1, updated_at = ${at}
+      ${isNew ? tx.fragment`in_a_row = 0, is_told = false, last_value = null, told_due = null, told_at = null, blind_at = null,` : tx.fragment``} ${isOther ? tx.fragment`rule_at = ${at},` : tx.fragment``} version = version + 1, updated_at = ${at}
     where org_id = ${tx.orgId} and id = ${row.id}`
 }
 export const setNext = (tx: OrgTx, id: string, next: Date) => tx.named('company_map.watched_next')`update company_map_number_watches set next_at = ${next} where org_id = ${tx.orgId} and id = ${id} and paused is null`
@@ -189,7 +194,8 @@ export interface OfOrg {
 }
 /** Those where something can be due, also of a watch that was paused while it waited. */
 export const organisationsThatWatch = async (tx: Tx): Promise<string[]> =>
-  (await tx.named('company_map.watched_orgs')<{ id: string }>`select org_id as id from company_map_number_watches where next_at is not null union select org_id from company_map_number_looks where state = 'waiting'`).map(({ id }) => id)
+  (await tx.named('company_map.watched_orgs')<{ id: string }>`
+    select id from (select org_id as id from company_map_number_watches where next_at is not null union select org_id from company_map_number_looks where state = 'waiting') o where ${isOpenOrg(tx, tx.fragment`o.id`)}`).map(({ id }) => id)
 export async function dueWatches(tx: Tx, orgIds: readonly string[], at: Date, limit: number): Promise<OfOrg[]> {
   return [...(await tx.named('company_map.watched_due')<OfOrg>`select org_id as "orgId", id from company_map_number_watches where next_at <= ${at} and org_id = any(${textArray(orgIds)}::uuid[]) order by next_at limit ${limit}`)]
 }

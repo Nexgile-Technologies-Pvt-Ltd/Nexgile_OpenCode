@@ -14,7 +14,7 @@ import { ConnectionProblem } from '../../knowledge/connections/kinds.ts'
 import { noteConnection, openConnection, type ConnectionDeps } from '../../knowledge/connections/service.ts'
 import type { ConnectionSession } from '../../knowledge/connections/session.ts'
 import { personalDataOn, personalDataPolicy } from '../../knowledge/personal-data/policy.ts'
-import type { TrackerClient } from '../client.ts'
+import type { LabelsPutOn, TrackerClient } from '../client.ts'
 import { TrackerError } from '../errors.ts'
 import { commentRuleOf, readingOf } from '../comments.ts'
 import { markTheseGone, rowOf, storeTickets } from '../items.ts'
@@ -24,6 +24,7 @@ import { clientOf as productClient, READ_NOW } from '../products.ts'
 import { connectionProblem, NOT_THE_CONNECTION, PASSES, waitUntil, type TrackerMetrics } from '../read.ts'
 import { commentsMissed, copiedFieldsOf, findTracker, heldUntil, holdTracker, isUuid, type TrackerRow } from '../store.ts'
 import { applyTickets, type ApplyDeps } from './apply.ts'
+import { answerLabeled, labelsToAsk, type LabelToAsk } from './labeled.ts'
 import { enqueueHear, TRACKER_HEAR_JOB } from './queue.ts'
 import { forgetHints, hearNext, hints, moreToHear, stopHearing, syncOf } from './store.ts'
 
@@ -121,6 +122,7 @@ export function createHearHandler(deps: HearDeps, options: HearOptions = {}) {
       const client = clientOf(of.kind, session)
       return {
         some: client.some,
+        labelsPut: client.labelsPut,
         /** Whether the tracker shows the project, and the connection may read it: no ticket of another is marked. */
         async shows(): Promise<boolean> {
           const project = await client.project(of.externalId)
@@ -138,9 +140,13 @@ export function createHearHandler(deps: HearDeps, options: HearOptions = {}) {
       const found = new Set(tickets.map((t) => t.externalId))
       const missing = ids.filter((id) => !found.has(id))
       if (missing.length > 0 && !(await client.shows())) throw new TrackerError('project_gone')
+      const asks = client.labelsPut ? Map.groupBy(await inTx('labels_to_ask', (tx) => labelsToAsk(tx, of.id, [...found])), (l) => l.externalId) : new Map<string, LabelToAsk[]>()
+      const histories = new Map<string, LabelsPutOn[]>()
+      for (const id of asks.keys()) histories.set(id, await client.labelsPut!(of.externalId, id))
       const rows = tickets.map((t) => rowOf(withFormerKeys(t, of), hide, commentRuleOf(of.config)))
       const stored = await inTx('heard', async (tx) => {
         await holdTracker(tx, of.id)
+        for (const [id, asked] of asks) await answerLabeled(tx, of.id, id, asked, histories.get(id)!)
         const counts = await storeTickets(tx, of.id, rows, ctx.now())
         await noteRead(tx, of, tickets, ctx.now())
         if (!on) await commentsMissed(tx, of.id)

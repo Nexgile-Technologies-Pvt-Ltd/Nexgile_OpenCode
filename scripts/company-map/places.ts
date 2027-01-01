@@ -4,12 +4,20 @@
  *
  * A place that is built later gets its function here, and `__tests__/places.integration.ts` holds it against all others.
  */
-import { MapAnswer } from '@nexgile/platform-client'
+import type { DataAnswerCard, MapAnswer } from '@nexgile/platform-client'
 import { RunnerDataAcrossLine } from '@nexgile/platform-client/internal'
 import { lampsAsker, lampsClock, lampsIn, lampsSay, LampsWorld } from '../../apps/agent-runtime/src/__tests__/lamps-world.ts'
 import { createInstallation } from '../../apps/agent-runtime/src/__tests__/test-program.ts'
 import { chatWorld } from '../../apps/platform-api/test/helpers/chat-world.ts'
 import { slackChat } from '../../apps/platform-api/test/helpers/slack-chat.ts'
+import { teamsChat } from '../../apps/platform-api/test/helpers/teams-chat.ts'
+import { BASE } from '../../apps/platform-api/test/helpers/two-orgs.ts'
+import { openMap } from '../../apps/terminal/src/data/client.ts'
+import { answer as askFromTerminal } from '../../apps/terminal/src/data/data.ts'
+import { jsonOf } from '../../apps/terminal/src/data/show.ts'
+import { t } from '../../apps/terminal/src/words.ts'
+import { OwnMap } from '../../packages/server-core/src/cloud/own-map.ts'
+import { restsInWords } from '../../packages/shared/src/databases/missing.ts'
 import { ASKERS, readQuestions } from '../../infra/dev/company/questions.ts'
 import { type MeasuredWorld, readOverTheMap } from './world.ts'
 
@@ -54,7 +62,8 @@ export function placeQuestions(): PlaceQuestion[] {
 
 /** `''` is the one number of a question that has no names. Each value with two decimals, and each name, as a person reads it. */
 export type Given = { values: Record<string, string>; says: string[] } | { no: string }
-export interface Place { name: string; ask(question: PlaceQuestion): Promise<Given>; close?(): Promise<unknown> }
+/** Null: nobody can ask this there. A document of Specs holds one number, and never one for each country. */
+export interface Place { name: string; ask(question: PlaceQuestion): Promise<Given | null>; close?(): Promise<unknown> }
 
 const two = (value: string | null): string => (value === null ? 'nothing' : Number(value).toFixed(2))
 const NOBODY = 'belongs to none'
@@ -80,9 +89,11 @@ const ask = (world: MeasuredWorld): Place => ({
 function ofAnswer(answer: MapAnswer | null, isNamed: boolean): Given | null {
   const card = answer?.card
   if (!card) return answer?.no ? { no: answer.no.message } : null
-  const values = isNamed ? Object.fromEntries(card.points!.labels.map((name, at) => [name || NOBODY, two(card.points!.series[0]!.values[at]!)])) : { '': two(card.value) }
-  return { values, says: card.notes.map(({ note }) => note) }
+  return ofCard(card, isNamed)
 }
+const ofCard = (card: DataAnswerCard, isNamed: boolean): Given => ({
+  values: isNamed ? Object.fromEntries(card.points!.labels.map((name, at) => [name || NOBODY, two(card.points!.series[0]!.values[at]!)])) : { '': two(card.value) }, says: [...restsInWords(card, 'en', t).beside, ...restsInWords(card, 'en', t).below, ...card.notes.map(({ note }) => note)],
+})
 
 /** An agent of Cowork in a workspace, through the runner. */
 async function cowork({ inside: { x, people } }: MeasuredWorld): Promise<Place> {
@@ -100,12 +111,14 @@ async function cowork({ inside: { x, people } }: MeasuredWorld): Promise<Place> 
   }
 }
 
-/** The bot of Slack, asked by somebody alone. It answers with a card that people read. */
-async function slack({ inside: { x, people } }: MeasuredWorld): Promise<Place> {
-  const W = await chatWorld('places', slackChat, { w: x.w, c: x.c })
+/** One line of a list, as Slack and Teams show it. In Teams the question stands directly below the last one. */
+const LINE = /^[-•] (.*): (.*)$/
+/** The bot of a chat program, asked by somebody alone. It answers with a card that people read. */
+async function chat(name: 'Slack' | 'Teams', { inside: { x, people } }: MeasuredWorld): Promise<Place> {
+  const W = await chatWorld(`places-${name.toLowerCase()}`, name === 'Slack' ? slackChat : teamsChat, { w: x.w, c: x.c })
   await W.link(W.who.dana, people.get(WHO)!)
   return {
-    name: 'Slack',
+    name,
     async ask({ text, label }) {
       const at = W.fake.own(W.who.dana)
       // its jobs are due by the clock of the database
@@ -114,9 +127,10 @@ async function slack({ inside: { x, people } }: MeasuredWorld): Promise<Place> {
       const { text: said } = W.fake.shown(at).at(-1)!
       const blocks = said.split('\n\n').map((block) => block.split('\n'))
       // the rows of a number that much is missing in stand below the sentence that says so
-      const lines = label === undefined ? blocks[0]! : (blocks.find(([first]) => first!.startsWith('- ')) ?? [])
+      const lines = label === undefined ? blocks[0]! : (blocks.find(([first]) => LINE.test(first!)) ?? [])
       const number = (shown: string): string => two(shown.replaceAll(/[^0-9.-]/g, ''))
-      return { values: label === undefined ? { '': number(lines[0]!) } : Object.fromEntries(lines.map((line) => { const [, name, value] = /^- (.*): (.*)$/.exec(line)!; return [name || NOBODY, number(value!)] })), says: [said] }
+      const end = lines.findIndex((line) => !LINE.test(line))
+      return { values: label === undefined ? { '': number(lines[0]!) } : Object.fromEntries(lines.slice(0, end < 0 ? undefined : end).map((line) => { const [, name, value] = LINE.exec(line)!; return [name || NOBODY, number(value!)] })), says: [said] }
     },
     close: () => W.close(),
   }
@@ -150,6 +164,77 @@ async function api({ inside: { x, app, people } }: MeasuredWorld, numbers: reado
   }
 }
 
+/** In place of the sign-in of a computer: both programs on it ask over the same routes as the page Ask. */
+async function signIn({ inside: { x, app, people } }: MeasuredWorld, name: string): Promise<string> {
+  const made = await app.call(people.get(WHO)!, 'POST', `/api/v1/orgs/${x.A}/me/api-tokens`, { name, scopes: ['data:read'] })
+  if (made.status !== 201) throw new Error(`The token was not made: ${made.status} ${made.text.slice(0, 500)}`)
+  return made.body.token
+}
+/** A chat on somebody's own computer. The agent hears that it is answered, and the card of the app reads what is read here. */
+async function desktop(world: MeasuredWorld): Promise<Place> {
+  const { x, app } = world.inside
+  const token = await signIn(world, 'desktop')
+  const mine = async () => token
+  const own = new OwnMap({
+    address: () => BASE, fetch: app.fetch as typeof fetch, waits: [], log: { warn(line) { throw new Error(line) } },
+    account: {
+      status: () => ({ address: BASE, signedIn: true, needsSignIn: false, signInPending: false, profile: null }), hasMap: () => true, offersMap: async () => true, wantsMap() {}, forgetApiToken() {},
+      getMapToken: mine, getApiToken: mine,
+    },
+  })
+  if ((await own.where()).places.every(({ id }) => id !== x.A)) throw new Error('The app finds no company to ask.')
+  return {
+    name: 'Desktop app',
+    async ask({ text, label }) {
+      const { end } = await own.ask({ id: Bun.randomUUIDv7(), orgId: x.A, question: text, follows: null })
+      return ('answer' in end ? ofAnswer(end.answer, label !== undefined) : null) ?? { no: JSON.stringify(end) }
+    },
+  }
+}
+/** `nexgile data` in a terminal or a script. What is read here is its `--json`. */
+async function terminal(world: MeasuredWorld): Promise<Place> {
+  const map = openMap(null as never, { NEXGILE_TOKEN: await signIn(world, 'terminal'), NEXGILE_API: BASE }, { fetchFn: world.inside.app.fetch as typeof fetch, waits: [], looks: [] })
+  return {
+    name: 'Terminal',
+    async ask({ text, label }) {
+      const shown = await askFromTerminal(map, text, { org: undefined, asking: null, waiting: { on() {} }, say() {} }).catch((error: unknown) => error as Error)
+      if (shown instanceof Error) return { no: shown.message }
+      const { value, lines, notes } = jsonOf(shown)
+      return { values: label === undefined ? { '': two(value) } : Object.fromEntries((lines ?? []).map((line) => [line.of[0] || NOBODY, two(line.value)])), says: notes }
+    },
+  }
+}
+
+/** An answer that somebody kept, when a colleague opens its page: each source is asked anew. */
+async function kept({ inside: { x, app, people } }: MeasuredWorld): Promise<Place> {
+  const me = people.get(WHO)!
+  const runner = x.runner(await x.workspace(me))
+  return {
+    name: 'Kept answer',
+    async ask({ text, query, label }) {
+      const asked = Bun.randomUUIDv7()
+      const last = RunnerDataAcrossLine.parse(JSON.parse((await (await runner('data/ask-across', { personId: me.userId, id: asked, sessionId: 'places', title: text, question: query })).text()).trimEnd().split('\n').at(-1)!))
+      const titles = last.line === 'answer' ? last.answer.rows?.columns.map(({ name }) => name) : undefined
+      if (!titles) return { no: JSON.stringify(last) }
+      const look = { question: text, unit: null, period: null, dataUntil: null, why: null, valueColumn: titles.at(-1)!, labelColumn: label === undefined ? null : titles[0]!, seriesColumn: null, row: 'last', checkColumn: null, checkedHow: null, because: 'The number is approved.' }
+      const made = await app.call(me, 'POST', `/api/v1/orgs/${x.A}/data-pages`, { id: Bun.randomUUIDv7(), title: text, look, asked, checked: null })
+      if (!made.body?.page) return { no: made.text }
+      const opened = await app.call(me, 'POST', `/api/v1/orgs/${x.A}/data-pages/${made.body.page.id}/answers`, {})
+      return opened.body?.card ? ofCard(opened.body.card, label !== undefined) : { no: opened.text }
+    },
+  }
+}
+
+/** "Ask for its value" beside a number of the map in a document of Specs. */
+const specs = ({ inside: { x, app, people } }: MeasuredWorld): Place => ({
+  name: 'Specs',
+  async ask({ number, days, by }) {
+    if (by) return null
+    const { status, body, text } = await app.call(people.get(WHO)!, 'GET', `/api/v1/orgs/${x.A}/company-map/numbers/${number}/value${days ? `?from=${days[0]}&to=${days[1]}` : ''}`)
+    return status === 200 ? { values: { '': two(body.value) }, says: body.notes } : { no: body?.error?.message ?? text }
+  },
+})
+
 /** An agent of the company in a Runtime of its own, with the map in its package: another program, over the same rows. */
 async function runtime(): Promise<Place> {
   const world = await LampsWorld.open()
@@ -166,12 +251,14 @@ async function runtime(): Promise<Place> {
       const { parts } = await ina.answer(talk, undefined, 40_000)
       const tool = parts.findLast(({ kind, id }: { kind: string; id: string | null }) => kind === 'tool' && id !== null)
       const { body } = await ina.ask('GET', `/conversations/${talk.conversation}/tools/${tool.id}`)
-      return body.data?.rows ? asPeopleSay({ values: valuesOf(body.data.rows, label !== undefined), says: body.data.notes ?? [] }, body.data.facts ?? []) : { no: JSON.stringify(body).slice(0, 500) }
+      return body.data?.rows ? asPeopleSay({ values: valuesOf(body.data.rows, label !== undefined), says: body.query?.notes ?? [] }, body.data.facts ?? []) : { no: JSON.stringify(body).slice(0, 500) }
     },
     async close() { await t.drop(); await world.stop() },
   }
 }
 
+/** One process is the bot of one chat program at a time, so this one is opened when that of Slack is closed. */
+export const openTeams = (world: MeasuredWorld): Promise<Place> => chat('Teams', world)
 export async function openPlaces(world: MeasuredWorld, questions: readonly PlaceQuestion[]): Promise<Place[]> {
-  return [ask(world), await cowork(world), await otherTool(world), await api(world, questions), await slack(world), await runtime()]
+  return [ask(world), await cowork(world), await otherTool(world), await api(world, questions), await desktop(world), await terminal(world), await kept(world), specs(world), await chat('Slack', world), await runtime()]
 }

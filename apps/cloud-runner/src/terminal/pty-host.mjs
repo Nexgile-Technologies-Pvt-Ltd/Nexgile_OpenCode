@@ -1,4 +1,4 @@
-// The cloud runner's PTY host (RUN-07 step 1): one Node.js 22 child process of the runner that owns
+// The cloud runner's PTY host (RUN-07 step 1): one Node.js child process of the runner that owns
 // every terminal's node-pty instance. Bun 1.3.10 cannot run an interactive shell on node-pty (its
 // tty.ReadStream destroys the master on the first EAGAIN, so `bash -i` gets SIGHUP after a few ms),
 // while Node can; the runner itself stays on Bun and talks to this process.

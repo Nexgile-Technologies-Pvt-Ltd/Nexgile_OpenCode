@@ -8,6 +8,7 @@
 import type { ElectronAPI } from '../../../shared/types'
 import type { AppHost } from '../types'
 import { createDesktopCapabilities, desktopFilesPlatform } from './capabilities'
+import { createDesktopCompanyMap } from './company-map'
 import { createDesktopCrashReporter } from './crash'
 import { createDesktopDictation } from './dictation'
 import { createDesktopLogger } from './logger'
@@ -30,6 +31,8 @@ export function createDesktopHost(): AppHost {
     logger: createDesktopLogger(),
     crash: createDesktopCrashReporter(),
     filesPlatform: desktopFilesPlatform(),
+    // USE-2: what the chats of this computer asked the company map, and the way to it
+    ...createDesktopCompanyMap(api),
     ...(dictation ? { dictation } : {}),
     // HND-05: who the person is in a cloud workspace, and their role there
     get workspaceAccess() { return person.workspaceAccess },

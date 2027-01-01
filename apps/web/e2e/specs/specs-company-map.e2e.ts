@@ -30,12 +30,12 @@ const PHONE = { width: 390, height: 844 }
 const NINETY = 'A customer with at least one paid order in the last 90 days.'
 const ENTRIES = [
   { kind: 'object' as const, content: ORDER },
-  { kind: 'thing' as const, content: { id: 'shop-order', title: 'Shop order', description: 'What somebody bought in our shop.', in: { company: { object: 'shop-order', key: 'id' } }, leading: 'company' } },
+  { kind: 'thing' as const, content: { id: 'purchase', title: 'Shop order', description: 'What somebody bought in our shop.', in: { company: { object: 'shop-order', key: 'id' } }, leading: 'company' } },
   { kind: 'number' as const, content: TURNOVER },
   { kind: 'number' as const, content: { id: 'paid-on-time', title: 'Orders paid', description: 'Of a hundred orders, how many are paid.', object: 'shop-order', formula: "100 * count(state == 'paid') / count()", unit: '%', day: 'ordered_at', source: fromCompany('shop.orders') } },
   { kind: 'word' as const, content: { id: 'active-customer', title: 'Active customer', also: ['active buyer'], description: NINETY, source: { kind: 'person', ref: 'Olivia' } } },
 ]
-const KEYS = ['object/shop-order', 'thing/shop-order', 'number/turnover', 'number/paid-on-time', 'word/active-customer']
+const KEYS = ['object/shop-order', 'thing/purchase', 'number/turnover', 'number/paid-on-time', 'word/active-customer']
 const REQUIREMENTS = `# Requirements Document
 
 ## Introduction
@@ -260,8 +260,10 @@ test('a guest reads the meaning when the project says so and never more, and a v
     await expect(card(eddie.page).locator('[data-number-value]')).toBeVisible()
     // the guest reads the same document at this moment: the value is on the page of whoever pressed, and in no text
     const value = /[\d.]+ %/.exec(await card(eddie.page).locator('[data-number-value]').innerText())![0]
-    await expect(guest.page.locator('body')).not.toContainText(value)
-    expect(await storedMarkdown(team, target.documents.requirements!)).not.toContain(value)
+    // the requirement names a limit of its own, and on some days the value of the made-up shop is exactly that
+    const withoutLimit = (text: string) => { expect(text).toContain('SHALL stay above 95 %'); return text.replaceAll('SHALL stay above 95 %', '') }
+    expect(withoutLimit(await guest.page.locator('body').innerText())).not.toContain(value)
+    expect(withoutLimit(await storedMarkdown(team, target.documents.requirements!))).not.toContain(value)
     await eddie.page.keyboard.press('Escape')
   })
 

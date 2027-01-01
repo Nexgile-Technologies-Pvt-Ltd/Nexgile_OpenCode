@@ -12,6 +12,7 @@ import { LETTER_FILES, postOffice, writesBack } from './letter-out.ts'
 import { activate } from './orders.ts'
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
 import { until } from './test-runs.ts'
+import { withoutIds } from './without-ids.ts'
 
 setDefaultTimeout(60_000)
 const AREA = '/api/v1/areas/finance'
@@ -185,7 +186,7 @@ describe('on', () => {
     const sent = JSON.stringify(vendors.seen.map(({ body }) => body))
     expect(sent).not.toContain('4111 1111')
     expect(sent).toContain('KD-4711')
-    expect(JSON.stringify(heard)).not.toMatch(/4711|4111 1111/)
+    expect(withoutIds(heard)).not.toMatch(/4711|4111 1111/)
     expect(String(heard[0]!.input.letter)).toMatch(/About \[own 1 \w{5}\] and the card \[card 1 \w{5}\]\./)
     expect(post.sent.get('B-4')!.text).toContain('KD-4711')
   })

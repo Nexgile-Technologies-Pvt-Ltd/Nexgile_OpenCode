@@ -124,8 +124,10 @@ function Line({ entry, byKey, names, isOpen, read, isSending, isBusy, refused, h
   const { t } = useTranslation()
   const [Icon, said, title] = [KIND_ICON[entry.kind], saidOf(entry, byKey), nameOf(entry)]
   const name = said ? `${said.from} ${said.word} ${said.to}` : title
-  const { keeps, share } = entry
+  const { share } = entry
   const blocks = read && read !== 'failed' ? read.blocks : []
+  // what was read is newer than the graph, which hears of an entry when that one changes and not when another one with its name goes
+  const keeps = read && read !== 'failed' ? (read.keeps ?? undefined) : entry.keeps
   // what this person wrote somebody else has to approve. They see it before they press
   const isYours = keeps === 'yours' || blocks.includes('you_wrote')
   const why = isYours ? t('companyMap.graph.decide.youWrote') : keeps !== undefined ? t(`companyMap.graph.decide.keeps.${keeps}`) : blocks.length > 0 ? t('companyMap.graph.decide.notYet') : null

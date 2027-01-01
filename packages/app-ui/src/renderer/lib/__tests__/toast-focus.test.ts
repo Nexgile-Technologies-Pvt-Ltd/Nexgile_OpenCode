@@ -1,12 +1,14 @@
 /** Who goes from a notice to a field stays there (`toast-focus.ts`); a page of a few parts stands for the DOM. `inbox.e2e.ts` has it in a browser. */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
-import { watchToastFocus } from '../toast-focus'
+import { watchFocusInToasts, watchToastFocus } from '../toast-focus'
 
 class FakeElement extends EventTarget {
   constructor(readonly inList: boolean) { super() }
   closest() { return this.inList ? this : null }
   focus() { doc.activeElement = this }
   blur() { doc.activeElement = null }
+  scrolled: unknown[] = []
+  scrollIntoView(how: unknown) { this.scrolled.push(how) }
 }
 
 let doc: EventTarget & { activeElement: unknown }
@@ -48,6 +50,19 @@ describe('watchToastFocus', () => {
 
   const key = (type: string, name: string) => doc.dispatchEvent(Object.assign(new Event(type), { key: name }))
 
+  it('who goes back from a notice with Shift+Tab sees where they are now: it may be far below, and the library has taken the scrolling away', () => {
+    key('keydown', 'Tab')
+    for (const to of [next, before]) {
+      leave(notice, to)
+      expect([doc.activeElement, to.scrolled]).toEqual([to, [{ block: 'nearest', inline: 'nearest' }]])
+    }
+    // a click is beside the place, and the page stays as it is
+    key('keyup', 'Tab')
+    leave(notice, next)
+    leave(notice, new FakeElement(true))
+    expect(next.scrolled).toHaveLength(1)
+  })
+
   it('Tab from the last notice goes on, not back to the place before it', () => {
     key('keydown', 'Tab')
     leave(notice, null)
@@ -74,5 +89,30 @@ describe('watchToastFocus', () => {
     key('keydown', 'Tab')
     leave(notice, null)
     expect(doc.activeElement).toBe(before)
+  })
+
+  it('tells whether the keyboard is in a notice, and a step from one notice to the next is no moment outside', () => {
+    const told: boolean[] = []
+    const end = watchFocusInToasts((isIn) => told.push(isIn), doc as unknown as Document)
+    const go = (from: FakeElement | null, to: FakeElement | null) => {
+      for (const [type, target, relatedTarget] of [['focusout', from, to], ['focusin', to, from]] as const) {
+        if (target === null) continue
+        const event = Object.assign(new Event(type), { relatedTarget })
+        Object.defineProperty(event, 'target', { value: target })
+        doc.dispatchEvent(event)
+      }
+    }
+    go(before, notice)
+    expect(told.splice(0)).toEqual([true, true])
+    go(notice, new FakeElement(true))
+    expect(told.splice(0)).toEqual([true, true])
+    go(notice, next)
+    expect(told.splice(0)).toEqual([false, false])
+    go(null, notice)
+    go(notice, null)
+    expect(told.splice(0)).toEqual([true, false])
+    end()
+    go(before, notice)
+    expect(told).toEqual([])
   })
 })

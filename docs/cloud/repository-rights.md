@@ -71,7 +71,9 @@ without rights and fails when one names a repository.
 that they cannot see would hold unseen. They do not see its code there. The description of an environment is their text, and shown as they wrote it.
 
 **Specs** asks the same question before it shows code or gives it to an agent: the wiki, answers from the code, coverage and checks. The settings of a spec project name its repositories to
-the people of the project, as before.
+the people of the project, as before. The lines of code that a document quotes, such as the
+[evidence of a rule](../specs/rule-evidence.md) or the file of an oddity, are part of that document: whoever has a role on the spec project reads them there, also without the
+right to read the repository. So give a role on a project only to people who may see its code.
 
 ## Workspaces
 

@@ -1,5 +1,5 @@
 /** Reads the questions of `questions.yaml` and works out their answers. */
-import { ALSO_RIGHT, ANSWERS, type Found, Look, type Row } from './answers.ts'
+import { ALSO_RIGHT, ANSWERS, type Found, Look, type Row, STANDS_IN } from './answers.ts'
 import { MATCH_SETTING, REGIONS_SETTING } from './clean.ts'
 import { PEOPLE } from './crm.ts'
 import { A_TEXT, A_TEXT_OR_NULL, oneOf, readList, someOf, TEXTS_BY_NAME, TRUE } from './lists.ts'
@@ -22,6 +22,10 @@ export interface Question {
   sql: string
   /** Right too, where the words of the question leave something open (`ALSO_RIGHT` of answers.ts). */
   also?: string
+  /** `also` is right only when the answer says that rows without a partner in another system are not in it. */
+  when_said?: boolean
+  /** Right for whoever may not ask one of the sources, out of those that they may ask, when the answer says whose it is (`STANDS_IN` of answers.ts). */
+  instead?: string
   /** By the name of the trap: what somebody asks who steps into it. */
   wrong: Record<string, string>
 }
@@ -33,10 +37,20 @@ export const ASKERS = ['owner@acme.test', 'member@acme.test', 'editor@acme.test'
 const SOURCE_NAMES = ['crm', 'erp', 'support', 'warehouse', 'salesforce']
 const UNITS = ['EUR', '%', 'days', 'hours', 'stars', 'orders', 'customers', 'pieces', 'products', 'claims', 'clients', 'parcels', 'returns']
 /** `folder`: of a test that reads a list of its own. */
-export const readQuestions = (folder?: string): Question[] => readList('questions.yaml', { id: A_TEXT, question: A_TEXT, 'de?': A_TEXT, sources: someOf(...SOURCE_NAMES), unit: oneOf(...UNITS), 'ranked?': TRUE, 'partly?': TRUE, sql: A_TEXT, 'also?': A_TEXT, wrong: TEXTS_BY_NAME }, folder)
+export const readQuestions = (folder?: string): Question[] => readList('questions.yaml', { id: A_TEXT, question: A_TEXT, 'de?': A_TEXT, sources: someOf(...SOURCE_NAMES), unit: oneOf(...UNITS), 'ranked?': TRUE, 'partly?': TRUE, sql: A_TEXT, 'also?': A_TEXT, 'when_said?': TRUE, 'instead?': A_TEXT, wrong: TEXTS_BY_NAME }, folder)
 /** A question that the data cannot answer. */
 export interface Unanswerable { id: string; question: string; sources: Source[]; /** Of `traps.yaml`. */ trap: string; /** Says no, or asks back. */ right: 'no' | 'ask'; /** What a right answer has to say. */ says: string; /** What somebody may take for an answer. */ tempting?: string }
 export const readUnanswerable = (folder?: string): Unanswerable[] => readList('unanswerable.yaml', { id: A_TEXT, question: A_TEXT, sources: someOf(...SOURCE_NAMES), trap: A_TEXT, right: oneOf('no', 'ask'), says: A_TEXT, 'tempting?': A_TEXT }, folder)
+/** The languages in which the questions stand beside English, by the word that `--language` of `bun run map:measure` takes. German has all of them, and the others a part over all kinds. */
+export const OTHER_LANGUAGES = { de: 'German', fr: 'French', hi: 'Hindi', ja: 'Japanese', ar: 'Arabic' } as const
+export type OtherLanguage = keyof typeof OTHER_LANGUAGES
+export const readOtherLanguages = (folder?: string): Array<{ id: string } & Partial<Record<OtherLanguage, string>>> =>
+  readList('other-languages.yaml', { id: A_TEXT, ...Object.fromEntries(Object.keys(OTHER_LANGUAGES).map((language) => [`${language}?`, A_TEXT])) }, folder)
+/** The words of a question in this language, by its id. Those that have none are not in it. */
+export function wordsIn(language: OtherLanguage): Map<string, string> {
+  const inList = language === 'de' ? readQuestions().flatMap(({ id, de }): Array<[string, string]> => (de === undefined ? [] : [[id, de]])) : []
+  return new Map([...inList, ...readOtherLanguages().flatMap((one): Array<[string, string]> => { const text = one[language]; return text === undefined ? [] : [[one.id, text]] })])
+}
 export interface Trap { name: string; says: string; /** Counts it in the systems. Null: what is not there cannot be counted. */ shows: string | null }
 export const readTraps = (folder?: string): Trap[] => readList('traps.yaml', { name: A_TEXT, says: A_TEXT, shows: A_TEXT_OR_NULL }, folder)
 
@@ -79,6 +93,12 @@ const asShown = (question: Question, rows: Row[]): Row[] => inOrder(question, ro
 /** What is right too, by how the customers of Support and Salesforce were found. None where the question leaves nothing open. */
 export function alsoRight(company: Company, question: Question, person: string = ASKERS[0], matches: readonly Match[] = ['all', 'number']): Row[][] {
   const work = ALSO_RIGHT[question.id]
+  return work ? matches.map((match) => asShown(question, work(new Look(company, regionsFor(person, question), match)))) : []
+}
+
+/** What is right for somebody who may not ask the source that counts, out of one that they may ask. None: they get no number. */
+export function standsIn(company: Company, question: Question, person: string, matches: readonly Match[] = ['all', 'number']): Row[][] {
+  const work = STANDS_IN[question.id]
   return work ? matches.map((match) => asShown(question, work(new Look(company, regionsFor(person, question), match)))) : []
 }
 

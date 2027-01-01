@@ -2,6 +2,7 @@
 import type { Db } from '@nexgile/db'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { AppDeps } from '../../http/deps.ts'
+import { addressesOfName } from '../../http/name-addresses.ts'
 import type { KeyServices } from '../../modules/keys/index.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { DomainTxtResolver } from '../../modules/sso/dns.ts'
@@ -37,6 +38,8 @@ export interface AttackTestEnv {
   /** Both switches, for the organisation: without the list of findings there is nowhere to write a finding. */
   enabled(orgId: string): boolean
   reach: TargetReach
+  /** The domains besides `.test` whose names may be a target here (settings.ts). None: only `.test`. */
+  domains?: readonly string[]
   /** The list that the holes of a run go into. */
   findings: FindingsEnv
   /**
@@ -62,7 +65,7 @@ export function attackTestEnv(deps: AppDeps, reach: Partial<TargetReach> = deps.
     keys: deps.keys,
     enabled: (orgId) => deps.flags.isEnabled(ATTACK_TESTS_FLAG, { orgId }) && deps.flags.isEnabled(FINDINGS_FLAG, { orgId }),
     reach: {
-      resolve: reach?.resolve ?? rules.resolve ?? (async (host) => (await import('node:dns')).promises.lookup(host, { all: true }).then((rs) => rs.map((r) => r.address))),
+      resolve: reach?.resolve ?? rules.resolve ?? addressesOfName,
       readText:
         reach?.readText ??
         (async (url) => {
@@ -72,6 +75,7 @@ export function attackTestEnv(deps: AppDeps, reach: Partial<TargetReach> = deps.
         }),
       txt,
     },
+    domains: deps.config.attackTestDomains,
     findings: findingsEnv(deps),
     attackModel: (run) => attackModelFor(models, { orgId: run.orgId, checks: run.checks, target: run.address, accounts: run.accounts, again: run.again }),
     attackFetch: async (probe, addresses) => {

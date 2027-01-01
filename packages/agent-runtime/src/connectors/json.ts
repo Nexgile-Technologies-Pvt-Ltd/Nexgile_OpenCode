@@ -1,4 +1,5 @@
 /** What came over the network: read with a limit, and without losing a digit. */
+import { parseJson } from '@nexgile/agent-spec/json-text'
 import type { Turns } from '../clock/index.ts'
 import { isTooDeep } from '../content-checks/depth.ts'
 import type { Json } from '../contracts/index.ts'
@@ -25,30 +26,10 @@ export async function readLargeJson(text: string, turns: Turns): Promise<Json | 
 
 function parsed(text: string): Json | undefined {
   try {
-    // with a function for each value, 10 MB take three times as long
-    return (MAY_LOSE_DIGITS.test(text) ? JSON.parse(text, withAllDigits as (name: string, value: Json) => Json) : JSON.parse(text)) as Json
+    return parseJson(text)
   } catch {
     return undefined
   }
-}
-
-/** A number of 15 signs or more, or one with a power, may stand here. Within a text, only one between two commas looks like it. */
-const MAY_LOSE_DIGITS = /(?:^|[[:,])\s*-?(?:[\d.]{15}|\d[\d.]*e[+-]?\d)[\d.]*(?:e[+-]?\d+)?\s*(?:[\],}]|$)/i
-
-const withAllDigits = (_name: string, value: Json, context?: { source?: string }): Json =>
-  typeof value === 'number' && context?.source !== undefined && losesDigits(context.source, value) ? context.source : value
-
-function losesDigits(source: string, value: number): boolean {
-  if (source.length <= 15 && !/[eE]/.test(source)) return false
-  return !Number.isFinite(value) || plain(source) !== plain(String(value))
-}
-
-/** The digits of a number without zeros at the ends, and where its point stands. */
-function plain(text: string): string {
-  const [, sign, whole, fraction = '', power = '0'] = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(text)!
-  const digits = `${whole}${fraction}`.replace(/^0+/, '')
-  const bare = digits.replace(/0+$/, '')
-  return bare === '' ? '0' : `${sign}${bare}e${Number(power) - fraction.length + digits.length - bare.length}`
 }
 
 interface TextOptions {

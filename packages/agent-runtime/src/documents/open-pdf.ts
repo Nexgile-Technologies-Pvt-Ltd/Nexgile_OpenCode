@@ -67,6 +67,16 @@ export class PdfFile {
     return this.document.getMetaText(name) ?? ''
   }
 
+  /** What PDFium calls the open document. Another one after `page`. */
+  get number(): number {
+    return this.document['documentIdx']
+  }
+
+  /** What PDFium needs for the fields of a form on its pages. Another one after `page`. */
+  get form(): number {
+    return this.document.initializeFormFields()
+  }
+
   close(): void {
     this.document.destroy()
   }

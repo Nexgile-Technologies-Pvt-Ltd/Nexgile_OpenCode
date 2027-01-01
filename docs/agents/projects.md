@@ -199,6 +199,10 @@ name of a [Runtime](connect-studio.md), and who answers for a table of the [libr
 saw. When somebody else has changed the same field since, nothing is saved: 409 `conflict` with `reason: changed_meanwhile`, and `now` has what stands
 there. The page shows it and keeps what the person typed; the next press replaces it. Without `was` the change is written as it comes.
 
+The same holds for what somebody chooses: the way that a project goes from branch to branch, how many people an action needs that cannot be taken
+back, and for how many days a test report counts in the organisation. What everybody is told about findings is set one box at a time: with `was`
+only the boxes that differ from it are set, so two people who change different ones both keep theirs.
+
 ## The routes
 
 All of them are under `/api/v1/orgs/:orgId/studio/projects` and need a session. Every member reads; Owners, Admins and Editors change, as far as the

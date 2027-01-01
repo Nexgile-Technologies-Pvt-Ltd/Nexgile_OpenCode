@@ -1,4 +1,4 @@
-import { readFile, writeFile, unlink, mkdir, readdir, stat } from 'fs/promises'
+import { writeFile, unlink, mkdir, readdir, stat } from 'fs/promises'
 import { isAbsolute, join, resolve, dirname, parse as parsePath } from 'path'
 import { homedir } from 'os'
 import { validatePathFormat } from '../../utils/path-validation'
@@ -11,6 +11,7 @@ import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { getAgentIgnoreChecker } from '@nexgile/shared/ignore'
 import { resizeImageForAPI, inspectImageBuffer, isHeicMime, isHeicBuffer, decodeHeicToJpeg } from '@nexgile/server-core/services'
 import { sanitizeFilename, validateFilePath, getWorkspaceAllowedDirs } from '@nexgile/server-core/handlers'
+import { readAllowedAttachment, readAllowedFile } from '../allowed-files'
 import { findFiles } from '../../services/find-files'
 import { officeToMarkdown } from '../../services/office-markdown'
 import { isHostEntry } from '../../services/explorer'
@@ -60,8 +61,7 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
   server.handle(RPC_CHANNELS.file.READ, async (ctx, path: string) => {
     try {
       const workspaceId = ctx.workspaceId ?? deps.windowManager?.getWorkspaceForWindow(ctx.webContentsId!)
-      const safePath = await validateFilePath(path, getWorkbenchAllowedDirs(deps, workspaceId))
-      const bytes = await readFile(safePath)
+      const { path: safePath, bytes } = await readAllowedFile(path, getWorkbenchAllowedDirs(deps, workspaceId))
       // A source that is not UTF-8 is read in its own character set, as in the editor
       const text = readTextBytes(bytes)?.text ?? bytes.toString('utf-8')
       // The card of an answer: what the app did not write says nothing that only the app can know (USE-1)
@@ -84,8 +84,7 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
   server.handle(RPC_CHANNELS.file.READ_DATA_URL, async (ctx, path: string) => {
     try {
       const workspaceId = ctx.workspaceId ?? deps.windowManager?.getWorkspaceForWindow(ctx.webContentsId!)
-      const safePath = await validateFilePath(path, getWorkbenchAllowedDirs(deps, workspaceId))
-      const buffer = await readFile(safePath)
+      const { path: safePath, bytes: buffer } = await readAllowedFile(path, getWorkbenchAllowedDirs(deps, workspaceId))
       const ext = safePath.split('.').pop()?.toLowerCase() ?? ''
 
       // Map previewable image extensions to MIME types.
@@ -136,10 +135,9 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
   server.handle(RPC_CHANNELS.file.READ_BINARY, async (ctx, path: string) => {
     try {
       const workspaceId = ctx.workspaceId ?? deps.windowManager?.getWorkspaceForWindow(ctx.webContentsId!)
-      const safePath = await validateFilePath(path, getWorkbenchAllowedDirs(deps, workspaceId))
-      const buffer = await readFile(safePath)
+      const { bytes } = await readAllowedFile(path, getWorkbenchAllowedDirs(deps, workspaceId))
       // Return as Uint8Array (serializes to ArrayBuffer over IPC)
-      return new Uint8Array(buffer)
+      return new Uint8Array(bytes)
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error'
       deps.platform.logger.error('readFileBinary error:', message)
@@ -214,15 +212,14 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
   server.handle(RPC_CHANNELS.file.READ_ATTACHMENT, async (ctx, path: string) => {
     try {
       const workspaceId = ctx.workspaceId ?? deps.windowManager?.getWorkspaceForWindow(ctx.webContentsId!)
-      const safePath = await validateFilePath(path, getWorkspaceAllowedDirs(workspaceId))
       // Use shared utility that handles file type detection, encoding, etc.
-      const attachment = await readFileAttachment(safePath)
+      const attachment = await readAllowedAttachment(path, getWorkspaceAllowedDirs(workspaceId))
       if (!attachment) return null
 
       // Generate thumbnail for image preview
       // Only works for image formats the processor supports — PDFs/Office files get icon fallback
       try {
-        const thumbBuffer = await deps.platform.imageProcessor.process(safePath, {
+        const thumbBuffer = await deps.platform.imageProcessor.process(attachment.path, {
           resize: { width: 200, height: 200 },
           format: 'png',
         })

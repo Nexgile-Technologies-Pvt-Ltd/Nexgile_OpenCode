@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next'
 import type { ThemedToken } from 'shiki'
 import { readableTokenColor } from '../../../lib/code-colors'
 import { codeSurfaces } from '../../../lib/code-surface'
+import { usePageSearch } from '../../../lib/page-search'
 import { cn } from '../../../lib/utils'
 import { ensureArtifactFonts, useArtifactTheme } from '../artifact-theme'
 import { CODE_CHUNK_LINES, codeHighlighter, codeThemeFor, shikiLanguageOf, splitCodeLines, tokenizeChunks } from './code-tokens'
@@ -167,6 +168,7 @@ export function CodeArtifactRenderer({ artifact, content, theme, surface }: Arti
 
   // Which chunks are near the window. The first two draw at once so the top shows straight away.
   const [drawn, setDrawn] = React.useState<ReadonlySet<number>>(() => new Set([0, 1]))
+  const isSearched = usePageSearch()
   const heights = React.useRef(new Map<number, number>())
   const elements = React.useRef(new Map<number, HTMLDivElement>())
   const intersection = React.useRef<IntersectionObserver | null>(null)
@@ -272,7 +274,7 @@ export function CodeArtifactRenderer({ artifact, content, theme, surface }: Arti
               index={index}
               lines={chunkLines}
               tokens={tokens[index]}
-              drawn={drawn.has(index)}
+              drawn={isSearched || drawn.has(index)}
               height={heights.current.get(index) ?? chunkLines.length * LINE_HEIGHT}
               background={background}
               register={register}

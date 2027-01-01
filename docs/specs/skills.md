@@ -2270,7 +2270,7 @@ apply, and spec projects add it, while desktop apps and cloud workspaces never l
 [`apps/platform-api/README.md`](../../apps/platform-api/README.md#project-skills).
 
 - **Publish** (on a skill's row; Editors and above of the project, who are Editors or above of the organisation) asks
-  first, then packs the skill's text as a one-file bundle (`SKILL.md`, its front matter's `name` set to the library
+  first, then packs the skill's text, with everything typed up to that moment, as a one-file bundle (`SKILL.md`, its front matter's `name` set to the library
   skill's) and publishes it as a new version. The first publish makes the library skill under the skill's name; a copy
   of a library skill, and a skill published before, version that same library skill. The page answers with the version
   and whether it waits for an Admin or Owner to approve it (the library's **Admins approve new skills and versions**),
@@ -2282,6 +2282,7 @@ apply, and spec projects add it, while desktop apps and cloud workspaces never l
   | `name_taken` (`details.target`) | The library has a coding agent skill, or another Specs agent skill, of that name: rename the skill. |
   | `bundle_invalid` with rule `secret` | The text holds what looks like a credential: a key or a token of a known shape, a private key, or a password in a connection string or an address. Remove it from the line the page names. The check knows shapes, not every secret: a value that only stands next to its name (`password = …`) is for the reviewer to see. |
   | `scan_blocked` | The scan found a high finding and the organisation refuses them: change the lines the page names. |
+  | `stale_revision` | Somebody else changed the text after the question was opened. Nothing was published: read the text, then press **Publish** again. What the person typed themself a moment before does not count as such a change. |
   | `rate_limited` | 20 publishes a person an hour. |
 
   The skill's row then carries a **Library** badge and the line "In the Skills Library as `<name>`". The skill a team

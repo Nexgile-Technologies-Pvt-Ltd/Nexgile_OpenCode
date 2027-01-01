@@ -530,6 +530,40 @@ test('a phone on its side, where there is little height: the page scrolls, and t
   expect(await page.locator('[data-map-picture] canvas').evaluate((one) => getComputedStyle(one.parentElement!).touchAction)).toBe('pan-y')
 })
 
+test('whoever can press and not pull reaches an entry at the edge: Closer goes to what is chosen (WCAG 2.5.7)', async ({ page }) => {
+  await open(page)
+  await rests(page)
+  // the entry that is farthest from the middle
+  const key = await page.locator('[data-map-picture]').evaluate((picture) => {
+    const room = picture.getBoundingClientRect()
+    const far = (one: Element): number => {
+      const { x, y, width, height } = one.getBoundingClientRect()
+      return Math.hypot(x + width / 2 - room.x - room.width / 2, y + height / 2 - room.y - room.height / 2)
+    }
+    return [...picture.querySelectorAll('[data-stop]')].sort((a, b) => far(b) - far(a))[0]!.getAttribute('data-stop')!
+  })
+  const before = (await box(page, key).boundingBox())!
+  await box(page, key).focus()
+  await page.keyboard.press('Enter')
+  await expect(entry(page)).toBeVisible()
+  await rests(page)
+  for (let n = 0; n < 4; n++) await page.getByRole('button', { name: 'Closer' }).click()
+  await rests(page)
+  const after = (await box(page, key).boundingBox())!
+  expect(after.width).toBeGreaterThan(before.width * 1.5)
+  const room = (await page.locator('[data-map-picture]').boundingBox())!
+  expect(Math.abs(after.x + after.width / 2 - room.x - room.width / 2)).toBeLessThan(room.width / 4)
+  expect(Math.abs(after.y + after.height / 2 - room.y - room.height / 2)).toBeLessThan(room.height / 4)
+  // the same with the keys, from the box that has the keyboard
+  await page.getByRole('button', { name: 'Fit: show everything' }).click()
+  await rests(page)
+  await box(page, key).focus()
+  for (let n = 0; n < 4; n++) await page.keyboard.press('+')
+  await rests(page)
+  await expect(box(page, key)).toBeFocused()
+  await expect(box(page, key)).toBeInViewport({ ratio: 0.9 })
+})
+
 test('who wants less movement is there at once, and with colours of their own everything is still seen', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce', forcedColors: 'active' })
   await open(page)

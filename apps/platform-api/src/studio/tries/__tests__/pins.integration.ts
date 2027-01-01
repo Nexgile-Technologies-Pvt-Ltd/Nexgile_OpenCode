@@ -53,12 +53,12 @@ async function orderOf(sent: Sent): Promise<Extract<StudioLinkOrder, { do: 'try'
 
 const DONE = { state: 'done', endedAt: '2026-12-26T10:00:05.000Z' } as const
 /** A try that is over, with each kind of answer in it. */
-async function tried(over: Partial<StudioNewTry> = {}): Promise<string> {
+async function tried(over: Partial<StudioNewTry> = {}, letter: unknown = { invoice: 'R-17', amount: '40.00' }): Promise<string> {
   const { id } = await orderOf(await begin(over))
   await program.progress(id, {
     steps: [
       {
-        key: 'read-letter', kind: 'agent', ...DONE, output: { value: { invoice: 'R-17', amount: '40.00' } },
+        key: 'read-letter', kind: 'agent', ...DONE, output: { value: letter },
         tools: [
           { key: 'read-letter/tool-1', kind: 'read', id: 'get-invoice', input: { value: { id: 'R-17' } }, state: 'done', output: { value: { id: 'R-17', total: '40.00' } }, problem: null },
           { key: 'read-letter/tool-2', kind: 'read', id: 'get-customer', input: { value: {} }, state: 'refused', output: null, problem: { code: 'not_named', message: 'The agent may not read this.' } },
@@ -227,6 +227,17 @@ describe('an answer is pinned', () => {
     // the project has a room of its own
     expect((await add({ tryId, for: 'project' }, c.members.A.admin)).status).toBe(201)
     await w.t.admin`delete from studio_try_pins`
+  })
+
+  test('one answer can be as long as the limit says, and not a byte longer', async () => {
+    const long = (bytes: number) => ({ text: 'a'.repeat(bytes - JSON.stringify({ text: '' }).length) })
+    expect((await pin({ tryId: await tried({}, long(L.bytes)) })).output).toEqual(long(L.bytes))
+    w.clock.now += 61_000
+    const over = await add({ tryId: await tried({}, long(L.bytes + 1)) })
+    expect([...refusal(over), over.body.error.details.max]).toEqual([422, 'limit_reached', 'studio_try_pin_bytes', L.bytes])
+    expect(over.body.error.message).toContain('100 KB')
+    // the one before is still there
+    expect(await list()).toHaveLength(1)
   })
 })
 

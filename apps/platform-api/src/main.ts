@@ -18,7 +18,7 @@
 import { createObjectStore, createReplicaStore, ObjectStorageUnusableError, registerObjectStorageReadiness, storageState } from './modules/storage/index.ts'
 import { DbUnavailableError, isDbUnavailable, PostgresRateLimitStore, UnsafeDatabaseRoleError, type Db } from '@nexgile/db'
 import { takeAwayLeft } from '@nexgile/file-readers/folders'
-import { HEALTH_ROUTES, ROUTES, type RouteTable } from '@nexgile/platform-client'
+import { HEALTH_ROUTES, PERSONAL_SECRETS_FLAG, ROUTES, type FlagKey, type RouteTable } from '@nexgile/platform-client'
 import { ConfigError, loadConfig, redactedConfig, type PlatformConfig } from './config.ts'
 import {
   checkDatabaseRole,
@@ -219,6 +219,7 @@ import { watchTicketRuns } from './automations/ticket-starts/writing.ts'
 import { registerTaskLimitSinks } from './cowork/task-starts/limit-notices.ts'
 import { registerLookBackSink } from './cowork/look-back.ts'
 import { registerWorkstreamGoalSink } from './cowork/workstream-goals.ts'
+import { registerNumberGoalSink } from './company-map/watched-numbers/goals.ts'
 import { registerCloudRunResolver } from './handoff/handlers.ts'
 import { configureHandoff, registerHandoffClaimCheck } from './handoff/service.ts'
 import { watchWaitingRuns } from './handoff/stories.ts'
@@ -336,6 +337,7 @@ import { registerSourceRemovalJob } from './knowledge/connections/removal.ts'
 import { registerRemoveGoneJobs } from './knowledge/removal/gone.ts'
 import { registerRemovalJob } from './knowledge/removal/job.ts'
 import { registerTrackerJobs, TRACKERS_FLAG } from './trackers/read.ts'
+import { TRACKER_SENDING_FLAG } from './trackers/send/send.ts'
 import { commentsOnOf } from './trackers/comments.ts'
 import { registerTrackerRemovalJob } from './trackers/removal.ts'
 import { registerTrackerResolver } from './trackers/routes.ts'
@@ -352,6 +354,7 @@ import { registerRecogniseJobs } from './knowledge/recognise-job.ts'
 import { registerTranscribeJobs } from './knowledge/recordings/job.ts'
 import { registerReadPastVersionsKind } from './specs/past-versions/read-kind.ts'
 import { registerReconvertJob } from './knowledge/reconvert.ts'
+import { registerEndingJobs } from './endings/tell.ts'
 import { registerConnectionCareJobs } from './knowledge/connections/care.ts'
 import { registerMeetingJobs } from './knowledge/meetings/look.ts'
 import { registerRelayJobs } from './relay/jobs.ts'
@@ -419,6 +422,7 @@ import { registerQualityJobs } from './company-map/quality/jobs.ts'
 import { registerQualityExportParts } from './company-map/quality/privacy.ts'
 import { wrongEnv } from './company-map/wrong/env.ts'
 import { registerWrongJobs } from './company-map/wrong/jobs.ts'
+import { settleAll } from './company-map/wrong/work.ts'
 import { registerWrongExportParts } from './company-map/wrong/privacy.ts'
 import { registerMatchExportParts } from './company-map/matches/privacy.ts'
 import { registerCompanyModelExportParts } from './company-map/models/privacy.ts'
@@ -743,6 +747,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // AUT-7: what people did with the goal of a workstream (`workstream_goal.changed`)
   const removeGoalSink = registerWorkstreamGoalSink(deps.auditSink)
   deps.lifecycle.onShutdown('cowork.workstream_goal_sink', async () => removeGoalSink())
+  // USE-6: how the goals stand that numbers of the company map measure (`workstream_goal.number`)
+  const removeNumberGoalSink = registerNumberGoalSink()
+  deps.lifecycle.onShutdown('company_map.number_goal_sink', async () => removeNumberGoalSink())
   // WIS-6: what people decided about the proposals of a look back (`look_back.changed`)
   const removeLookBackSink = registerLookBackSink(deps.auditSink)
   deps.lifecycle.onShutdown('cowork.look_back_sink', async () => removeLookBackSink())
@@ -921,6 +928,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       logger.info('Single-organisation mode is on: PLATFORM_SINGLE_ORG=1 (no second organisation, no personal space, sign-in by invitation only)', {
         event: 'single_org_mode',
       })
+      await sessionAuth.store.noteOwnSignIn().catch((err: unknown) => logger.warn('Nobody could write down from which sign-in the accounts are: it is tried again at the next start', { event: 'own_sign_in_not_noted', err }))
     }
   }
 
@@ -1429,6 +1437,19 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerReadersJobs(registry, { db, connectors: deps.knowledgeConnectors, enabled: asksReaders, now: deps.now, logger })
     // SRC-9: each connection is checked once a day, and its people are told before its access ends
     registerConnectionCareJobs(registry, { connections: deps.knowledgeConnections, notifier: deps.notifier })
+    // END-5: whoever looks after something that ends by itself is told in time, and once it is over
+    registerEndingJobs(registry, {
+      notifier: deps.notifier,
+      logger,
+      now: deps.now,
+      enabled: (kind, orgId) => {
+        const isOn = (flag: FlagKey) => deps.flags.isEnabled(flag, { orgId })
+        if (kind === 'own_secret') return isOn(PERSONAL_SECRETS_FLAG)
+        if (kind === 'publishing') return isOn('specs.enabled') && isOn(PUBLISHING_FLAG)
+        if (kind === 'tracker') return isOn('specs.enabled') && isOn(TRACKERS_FLAG) && isOn(TRACKER_SENDING_FLAG)
+        return kind !== 'outside_agent' || studioRegistryOn(orgId)
+      },
+    })
     // KNW-6: the meetings that people chose are looked for every 5 minutes, with the account of each
     const readsMeetings = meetingsEnv(deps)
     registerMeetingJobs(registry, {
@@ -1623,7 +1644,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     const removeHomePushes = registerHomePushes({ bus: deps.git.bus, db, queue: deps.git.queue, now: deps.now, isOn: (orgId) => deps.flags.isEnabled(COMPANY_MAP_FLAG, { orgId }) })
     deps.lifecycle.onShutdown('company_map.home', async () => { removeHomePushes(); homeFiles.close() })
     // PRV-2: questions with known answers
-    registerQualityJobs(registry, () => qualityEnv(deps))
+    registerQualityJobs(registry, () => qualityEnv(deps), (orgId) => settleAll(wrongEnv(deps), orgId))
     // DRF-5: why an answer that somebody called wrong is as it is
     registerWrongJobs(registry, () => wrongEnv(deps))
     // PRQ-4, PRQ-5: the list of pull requests is read from the Git hosts when somebody looks at it, and reviews of people go there; what happens there is noted

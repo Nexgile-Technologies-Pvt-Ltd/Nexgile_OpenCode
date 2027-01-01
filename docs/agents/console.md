@@ -2,7 +2,7 @@
 
 The Console is the web page of the Runtime: people sign in there, choose an area and see what their roles allow. The Runtime serves it at its own address (`address` in the [settings](runtime.md#settings)), so there is nothing else to install, and it loads nothing from another host. It works in the [supported browsers](../cloud/supported-browsers.md), in English and German. Whoever only talks with agents, sends forms and looks at their own cases has [pages of their own](work.md) at `/work`.
 
-`apps/agent-console` holds its code: React, Tailwind and the design tokens of `packages/ui`. It is built into `apps/agent-console/dist`, which the Runtime reads once when it starts. Without that folder the Runtime works and its log says `no_console`.
+`apps/agent-console` holds its code: React, Tailwind and the design tokens of `packages/ui`. It is built into `apps/agent-console/dist`, which the Runtime reads once when it starts. Without that folder the Runtime works and its log says `no_console`. The files of other versions, for which a page asks during or after an update, come from the object store (`console-builds.ts`).
 
 ```sh
 bun run agents:dev --detach                      # the whole stack; open http://127.0.0.1:5182 and pick a person
@@ -32,6 +32,7 @@ TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:<port>/postgres bun run test:e2e 
 | The Runtime makes a mistake while it looks for what a page shows (an answer from 500 on) | One sentence with the number under which its log has more, and **Try again**, which asks for everything on the page that failed. When a part of the page is away and has no sentence of its own, the page says above that a part is missing. The page asks again by itself after 30 seconds too, also for what it asks for once an hour otherwise. Where somebody fills in a form, the form stays |
 | No answer comes to a click that changes something | The page says that nobody knows whether it was done, asks the Runtime, and says it as soon as it knows. What was written stays until it was done ([how a new button does it](#a-new-button-that-changes-something)) |
 | Somebody sends something, such as a yes, and goes on to another page before the answer comes | They stay where they went. When it was not done, or no answer came, a notice says so over that page: on which page they sent it, why it was not done, and the way back. It stays until they close it or go back (`src/state/left-behind.ts`) |
+| Somebody presses a button and types on in another field before the answer comes | The keyboard stays in that field, also where the page would bring it to what came of the press (`installFocusWhileTyping` in `@nexgile/ui/focus-soon`) |
 | **Sign out** gets no answer | A notice that it is not known whether the person is signed out, and not to leave the computer to others yet |
 | **Sign out**, with more than one tab open, and then the button Back | Every tab goes to the first page, and Back shows nothing of what was there. Only a tab in which something is not saved asks first. When the person stays there, it says within a minute that they are signed out |
 | Conversations stand open in many tabs, and the way to the Runtime speaks only HTTP/1.1 | Each tab opens. A browser has six lines to such a server, for all its tabs together, so a conversation in a tab that nobody sees gives its line back after three seconds. In front again, it shows at once what has come |
@@ -39,7 +40,7 @@ TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:<port>/postgres bun run test:e2e 
 | Another version of the Runtime answers | A notice with **Load again**. Nothing is loaded anew without a click. The answers of the Runtime to a signed-in caller have their build in the header `x-runtime-build` |
 | The database came back from a backup | Over every page of an area whose actions wait: since when, what waits, and for the role `operator` the way to [open the area](restore.md#what-an-operator-does) (`src/shell/AfterRestore.tsx`) |
 | The browser forbids storage | The language and the last area last as long as the tab |
-| The browser translates the page, for somebody who reads neither English nor German | The page goes on working, and what changes on it is translated again (`@nexgile/ui/translated-page`). What the person writes is not translated |
+| The browser translates the page, for somebody who reads neither English nor German | The page goes on working, and what changes on it is translated again (`@nexgile/ui/translated-page`). What the person writes is not translated, and neither is what they copy or type as it stands there: a command, a key, the name of a field, the name of an account |
 | Somebody pastes a text that is longer than its field | What fits stands in the field, and a notice says how many characters were left out |
 | Somebody pastes two lines or cells into a field of one line | They stay two words, with a blank between them |
 | Somebody pastes a name or a search out of a chat, a web page or a PDF, and signs that nobody sees come along | They are left out of every field of one line (`@nexgile/ui/one-line-paste`). What a language or a joined emoji needs stays: a name in Persian or Hindi is written as it was |
@@ -70,6 +71,18 @@ The address says which area and which page are open, `<address>/areas/<area>/<pa
   id=$(docker create mcr.microsoft.com/playwright:v1.33.0-jammy) && docker cp $id:/ms-playwright/chromium-1060 /tmp/ && docker rm $id
   NEXGILE_E2E_CHROMIUM=/tmp/chromium-1060/chrome-linux/chrome bun run test:e2e --project=chromium
   ```
+
+### The first day of an area
+
+As long as no release is active in an area, its first page begins with **What comes first** (`src/pages/FirstSteps.tsx`). It names the three things that an agent needs before it can work there, says of each whether it is there, and leads whoever may do it to the page for it. Everybody else reads who does it.
+
+| What | It is there when | Who does it |
+| --- | --- | --- |
+| Somebody who installs agents | somebody has the role `operator` in the area. Whoever gets it through a group counts from the first sign-in | An administrator, on the page [People and keys](#people-and-keys) |
+| A model | a role such as `main` has one | An administrator on the page [Models](#models), in an area with the parts `models` and `settings`. Elsewhere the [settings file](runtime.md) names it |
+| A release that is active | the list goes away | An operator, on the page [Releases](#releases), from a file or from Studio |
+
+`GET /api/v1/areas/<area>` says the same under `firstSteps`, and leaves it out once a release is active. Which connections an agent needs depends on its release, so [the page of the release](#releases) says that.
 
 ### Short tours
 
@@ -117,7 +130,7 @@ When an agent asked [several sources](questions-across.md) for one question, a c
 | **Statement** | What the source was sent, with a press, for whoever sees the values of the run. For everybody else the page says why it is not there |
 | The picture | The same as boxes and lines: who was asked first, and whose keys went on to whom. A screen reader hears the sentence that the table says |
 | Marks | Whether everything found its partner, and whether the person may see only some rows of a source, and whose rows they are |
-| What found no partner | For each two things that belong together, how many of how many rows, and whether the number said so or was not given because of it |
+| What found no partner | For each two things that belong together, how many of how many rows, for how many different keys, and whether the number said so or was not given because of it. Where nobody counted them, why. A source that was asked only for this stands last in the table and is not in the picture |
 | The entries of the map | Each thing, object, link and number on which it rests, and since when the version counts that it had then. At the top right stands the day of the newest of them |
 | No answer | Why, in one sentence, and whether any source was asked before. A question that was tried several times has a line for each time before the last one |
 
@@ -177,7 +190,7 @@ The list is a table (`src/runs/pages/RunTable.tsx`, SEE-2):
 | --- | --- |
 | **By run, By conversation, By case** | Each run for itself, or a row for all runs of a conversation or a case together, with their sums. The triangle in front of a row opens its runs below it. The page says how many of the runs that are found belong to no conversation |
 | The name of a column | The rows go by it, the largest first. With one more press the smallest come first |
-| **Columns 8 of 33** | Which columns stand there, and in which order: pulled at the handle, with the arrow keys on it, or with the buttons beside the name. They are kept for the person, for each area and each kind of row, so they are there in another browser too. The line between two names makes a column wider or narrower, with the pointer or with the arrow keys, and a double click gives it its own width back |
+| **Columns 8 of 33** | Which columns stand there, and in which order: pulled at the handle, with the arrow keys on it, or with the buttons beside the name. They are kept for the person, for each area and each kind of row, so they are there in another browser too. The line between two names makes a column wider or narrower, with the pointer or with the arrow keys, and a double click gives it its own width back. Whoever can press but not pull chooses the width from the list beside the name |
 | The columns of a view or a link | They come with it, and those of the person stay as they are. The page says how many of them are not for the role of whoever looks |
 | The sign at the end of a name | Opens the run beside the table (`src/runs/pages/RunBeside.tsx`): what went in and what came out, its numbers, what the judges say, and the way to its page. Of a row that adds up several runs, such as a conversation, it is the newest one, and the panel says so. The arrow keys go to the run above and below, and Escape goes back into its row. On a window narrower than 1,280 pixels it lies over the page |
 
@@ -361,7 +374,9 @@ Each agent has a **level**. **Native**: it runs in this Runtime. **Governed**: a
 
 **Let it go on** takes one stop away, with a reason. Two operators who stop the same thing set two stops, and it goes on when both are gone. A stop of the whole Runtime can only be taken away on the server.
 
-`ReasonDialog` in `src/ui` is the button with the question. Use it for everything that needs a reason and a confirmation.
+`ReasonDialog` in `src/ui` is the button with the question. Use it for everything that needs a reason and a confirmation. When it saves a form that stays open behind it, give it `stays`: then the dialog goes only when the page knows what holds now, or after three seconds. Without it the form shows for a moment what stood there before, and takes away what somebody writes into it meanwhile. Whoever presses such a button while the page has not heard yet what became of the last change gets the dialog as soon as it has, so nobody changes a value that they changed a moment ago from what it was before that.
+
+A dialog begins in its first field. In a low window, such as a telephone on its side, the text above the field can be higher than its room. Then the field has the keyboard all the same, but the text stays at its beginning, so that nobody misses it, and what somebody writes brings the field into sight (`beginAt` in `src/ui/open-dialog.ts`). A text that is higher than its room is a stop for Tab, and the arrow keys scroll it.
 
 ## Releases
 
@@ -445,7 +460,7 @@ An email links to `inbox/<id>`, an approval or a question.
 
 **Names from right to left.** A browser lays a number that follows a name in Arabic or Hebrew on the other side of the name: "Anna pays <name> 12.50 EUR" would read "Anna pays 12.50 <name> EUR". So `visible` (`src/ui/outside.ts`) and the values of `t` hold such a name in its place with two signs that nobody sees (`packages/ui/src/lib/from-right.ts`). They are for the eyes only: what somebody copies goes without them, and nothing that comes from `t` or `visible` goes to the Runtime or into a file. `e2e/from-right.e2e.ts` looks at pages whose names are all in Arabic.
 
-Studio does the same with each text whose key begins with `studio.` (`apps/web/src/names-in-place.ts`). Some of its texts are saved or sent: the message of a version, what it asks its assistant, the first title of something new. Those go without the signs. A text for a version has `message` in its key, and every other text that is saved stands in `SAVED` there. Where code puts two names beside each other itself, `apart` (`apps/web/src/shell/display.ts`) holds each of them. `apps/web/e2e/studio/from-right.e2e.ts` looks at Studio's pages.
+Studio and Specs do the same with each text whose key begins with `studio.` or `specs.` (`apps/web/src/names-in-place.ts`). Some of these texts are saved or sent: the message of a version, what Studio asks its assistant, the first title of something new. Those go without the signs. A text for a version has `message` in its key, and every other text that is saved stands in `SAVED` there. What a button of Specs asks the agent loses them in the chat (`specs/agent/chat/store.ts`), and what it copies in `copyText`. Where code puts two names beside each other itself, `apart` (`apps/web/src/shell/display.ts`) holds each of them. `apps/web/e2e/studio/from-right.e2e.ts` looks at Studio's pages.
 
 **What the Runtime itself asks**, such as whether a card number may go to a model, or whether an action happened before a restore, has no package behind it. Its title, its sentences and the words of its form stand in the language of the reader, outside that box, also in the list, in a conversation and in the story of the run. What a system, a model or a check has said about it stays as it was said, in the box, with a line that says whose words they are. The record and the API keep the English words. [One place](approvals.md#a-question-of-the-runtime-itself) holds all of these questions.
 
@@ -663,6 +678,8 @@ here with its days and one kind (`?from=2026-10-01&to=2026-12-31&kind=approvals`
 
 The page **People and keys** (`areas/<area>/access`) is for administrators and auditors. It lists who has which role, since when, who gave it and why, when they were here for the last time, and the [access keys](runtime.md#access-keys) of programs: what each one may do, who made it, until when it is valid, and when it was used for the last time.
 
+When somebody else signs in with the address of a person who was not here since then, the page says so beside that person, and since when: their account gets no emails any more, because they would reach the other one ([what else goes with an address](runtime.md#when-somebody-leaves)). Press **Has left** when they have.
+
 Both lists have 50 at a time. An area with more has a search above each: for people by a part of the name or the address, and by role; for keys by a part of the name or the beginning of the key, and those that still work alone.
 
 **Give a role, and take it back.** Administrators have **Give a role** at everybody in the list, and **Take back** at each role that was given by hand. Both ask for the reason. It stands beside the role and in the [record of the area](record.md), which nobody can change, so write what an auditor may read there and nothing private. Before the role is given, the page says for which approvals of the active packages people with it are asked. A role that comes from a group of the sign-in service or from an address in the settings has no such button: take the person out of the group, or change the [settings](runtime.md#who-may-do-what). When somebody has a role in both ways and it is taken back, the page says that they still have it, and why. The last administrator of an area keeps the role until somebody else has it.
@@ -670,6 +687,8 @@ Both lists have 50 at a time. An area with more has a search above each: for peo
 **Somebody without a role** is not in the list. An administrator writes the whole address with which they sign in, and gives the first role there. They must have signed in once, which shows them that they have no role here.
 
 **Who had which role, and when** (`areas/<area>/access/roles`) answers "who could approve payments on 3 November?". For each role it says from when until when somebody had it, who gave it and took it back, and with which words. Look for a person by a part of the name or the address, for a role, and for a day: then it lists whoever had the role at some time on that day, by the clock of the area. It is read from the record of the area. What the settings gave stands there since the update that brought this page: for the time before, their roles have the day on which they began, and those that ended before are not there.
+
+**Two people with the same name.** Wherever a page, a file or a message to a colleague names somebody of whom there are two, the address stands behind the name: "Anna Meyer (anna.meyer@acme.com)". It does so for who said yes to a payment, who changed a setting, whose costs these are, and in the files for an auditor. Small and large letters, a second space and the two ways to write an "ü" make no difference. Somebody who has left still counts, because old decisions name them. Two accounts with one address are one person, such as after a move to another sign-in service. Two of the same sign-in service are two people, so behind the address stands the day on which each was here first: "Anna Meyer (anna.meyer@acme.com, 2027-01-04)". Who has no address gets the end of their number instead. A name that only one person has stays as it is, and a greeting, the instructions of a model and a visitor of an open agent never get an address that was not there before.
 
 **Somebody has left.** Administrators have the button **Has left** at everybody but themselves. After a second look it takes every role in the area away at once, also those of a group, and no group gives one back. Close the account at the sign-in service too ([when somebody leaves](runtime.md#when-somebody-leaves)). **Who has left** below the list names them, with who said it, when, and whether they were here again since then. **Is here again** lets the groups count from their next sign-in on. Auditors read the list.
 
@@ -749,6 +768,8 @@ An answer can get lost, a request may never arrive, and a session can be over at
 - When the page cannot find out, a second press has to be harmless, and the page says so. To start a run by hand is the only one of this kind: the same values start no second run.
 - The name of the sentence for "nobody knows" ends in `.unsure`, by which the test finds it.
 - After each button a sentence is read out that says what became of it. The entry of the button in `e2e/support/buttons.ts` has it in `hears`, and the test fails when the page does not say it, says it twice, or moves the keyboard after it.
+- A button that stands there may be pressed. Who may press it is asked of its route, with `maySee({ needs: 'limits.set' }, area.roles)`, and not of a list of roles in the page. Somebody who reads that there is something to do, and may not do it, reads also who can: an administrator sees no memories, so the page says that it takes the role “Operator” or “Auditor” as well. `e2e/each-role.e2e.ts` opens one or two places of each part of the Console as somebody who has another role and no more; `NEXGILE_E2E_EACH_ROLE=all bunx playwright test --config e2e/playwright.config.ts each-role --project=chromium` opens every button with every such role, which takes an hour. A new part gets a line in its `ONE_OF_EACH`.
+- A sentence that says who does something, such as "An operator installs one", names a role that may do it, and in German by the name that the role has on the first page: “Verwaltung” (or *Administrator*), “Betrieb”, “Freigabe”, “Prüfung”, “Entwicklung”. `src/i18n/__tests__/who-does-it.test.ts` holds both. Where a new kind of sentence belongs to one route, add a line to its `DOES`.
 
 ### What stays in its place
 

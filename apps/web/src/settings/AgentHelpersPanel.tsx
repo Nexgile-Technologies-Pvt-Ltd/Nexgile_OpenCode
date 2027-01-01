@@ -79,7 +79,7 @@ export function AgentHelpersView({ saved, canEdit, busy, done, problem, onSave, 
         </div>
         <PrimaryButton type="submit" className="min-h-9" disabled={busy || !dirty} aria-disabled={busy || !dirty}>{t(busy ? 'web.settings.general.saving' : 'web.settings.ai.helpers.save')}</PrimaryButton>
       </div>
-      <p role="status" className="flex items-center gap-2 text-label-sm text-secondary empty:hidden">
+      <p role="status" data-press-result="" className="flex items-center gap-2 text-label-sm text-secondary empty:hidden">
         {done && !dirty && (
           <>
             <CheckCircle2 aria-hidden="true" className="size-4 shrink-0 text-success" />

@@ -164,7 +164,8 @@ export async function filesToAskRights(tx: AreaTx, source: string, number: numbe
 
 /**
  * One file of this reading for each group that nobody has read since then. Whoever asks about that file reads the group, too: so somebody who came into a group, or has left it, is known
- * after the next reading, and nobody has to ask about each file of the group.
+ * after the next reading, and nobody has to ask about each file of the group. Those that nobody has read for the longest time come first, so that a reading which does not come to all of
+ * them leaves others for the next one.
  */
 export async function filesOfOldGroups(tx: AreaTx, source: string, number: number, from: Date, limit: number): Promise<FileToAsk[]> {
   const sql = sqlOf(tx)
@@ -174,11 +175,11 @@ export async function filesOfOldGroups(tx: AreaTx, source: string, number: numbe
       select substring(r.reader from 7) as reader, min(p.place) as place from (select place, readers from knowledge_source_pages where ${ofSource} and reading = ${number} and there is not null) p cross join unnest(p.readers) as r (reader)
       where starts_with(r.reader, 'there:') group by r.reader),
     of_group as (
-      select g.number, min(n.place) as place from named n left join (select name, number from knowledge_reader_sets where ${ofSource}) s on s.name = n.reader
+      select g.number, g.asked_at, min(n.place) as place from named n left join (select name, number from knowledge_reader_sets where ${ofSource}) s on s.name = n.reader
         join (select number, asked_at from knowledge_readers where ${ofSource} and kind = 'group') g on g.number = coalesce(s.number, case when n.reader ~ '^[0-9]+$' then n.reader::bigint end)
-      where g.asked_at is null or g.asked_at < ${from} group by g.number)
-    select p.address, p.there->>'id' as id, p.there->>'attachedTo' as "attachedTo" from (select distinct place from of_group order by place limit ${limit}) o
-      join (select place, address, there from knowledge_source_pages where ${ofSource} and reading = ${number}) p on p.place = o.place`)
+      where g.asked_at is null or g.asked_at < ${from} group by g.number, g.asked_at)
+    select p.address, p.there->>'id' as id, p.there->>'attachedTo' as "attachedTo" from (select place, min(coalesce(asked_at, 'epoch')) as asked_at from of_group group by place order by 2, 1 limit ${limit}) o
+      join (select place, address, there from knowledge_source_pages where ${ofSource} and reading = ${number}) p on p.place = o.place order by o.asked_at, o.place`)
 }
 
 /** Of these files, those of which nobody has ever known who may read them. */

@@ -5,7 +5,7 @@
 
 import * as sets from './sets.ts'
 
-export { lookedFor, lookedForIn } from './looked.ts'
+export { lookedFor, lookedForIn, wordForm } from './looked.ts'
 
 const UNSEEN = new RegExp(sets.UNSEEN, 'gu')
 /** The flags of England, Scotland and Wales, the only ones that are written with tags. */

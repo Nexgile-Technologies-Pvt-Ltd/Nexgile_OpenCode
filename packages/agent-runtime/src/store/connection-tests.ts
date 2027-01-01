@@ -153,7 +153,3 @@ export async function listConnectionWaits(tx: AreaTx, connection: string, limit:
     where w.area_id = ${tx.area} and w.connection = ${connection} and w.told_at is null group by r.id, r.package, r.workflow order by since, r.id limit ${limit}`)
 }
 
-/** With the data of the case. */
-export async function forgetConnectionWaits(tx: AreaTx, runIds: readonly string[]): Promise<void> {
-  await sqlOf(tx)`delete from connection_waits where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))`
-}

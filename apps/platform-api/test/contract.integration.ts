@@ -444,6 +444,7 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
   // PLT-03. The client fetches the CSRF token through me.get on its first unsafe call (403 csrf_invalid, then retry).
   'auth.signOut': async () => (await signedIn('signout')).call('auth.signOut', {}),
   'me.get': async () => (await signedIn('me')).call('me.get', {}),
+  'me.broken_page': async () => (await signedIn('broken')).call('me.broken_page', { body: { page: '/o/:orgSlug/studio', error: 'TypeError', at: 'StudioPage-BxK2.js:1:20345', release: 'dev', isGone: true } }),
   'me.sessions.list': async () => (await signedIn('list')).call('me.sessions.list', {}),
   'me.sessions.revoke': async () => {
     const email = `revoke-${Date.now().toString(36)}@acme.test`
@@ -739,6 +740,10 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
   'audit.follow': async () => {
     const o = await shared()
     return o.c.call('audit.follow', { params: { orgId: o.orgId }, query: { after: 0, limit: 100 } })
+  },
+  'audit.things': async () => {
+    const o = await shared()
+    return o.c.call('audit.things', { params: { orgId: o.orgId }, query: { q: '' } })
   },
   'activity.list': async () => {
     const o = await shared()

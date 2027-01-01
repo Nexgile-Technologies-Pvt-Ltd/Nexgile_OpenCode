@@ -80,7 +80,7 @@ const CARD = /^answer-[0-9a-f]{12}\.json$/
 export const chatOfCard = (path: string): string | null => (CARD.test(basename(path)) && basename(dirname(path)) === 'data' ? basename(dirname(dirname(path))) : null)
 
 /** What a card says and only the app can know: what of the company map counted, and that its number is an approved one. */
-const ONLY_OURS = ['checkedNumber', 'counted', 'mapAt', 'signature', 'notOurs']
+const ONLY_OURS = ['checkedNumber', 'counted', 'mapAt', 'older', 'signature', 'notOurs']
 /** The text of a card for whoever shows it. */
 export function cardAsRead(text: string, chatSince: () => number | undefined): string {
   let card: unknown

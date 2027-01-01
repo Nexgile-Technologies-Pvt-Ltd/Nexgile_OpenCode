@@ -158,6 +158,8 @@ Every error of a library is a `NexgileError` (Java and C#: `NexgileException`).
 | A file was refused after a look into it, such as one with a virus | `FileRefused` | `NexgileException.FileRefused` | `FileRefusedException` |
 | A call is not from the Runtime, or it is old | `WrongSignature` | `NexgileException.WrongSignature` | `WrongSignatureException` |
 
+A "no" of the Runtime also has the number of the request (`requestId`, in Python `request_id`). With a mistake of the Runtime itself, a status of 500 and above, the number stands in the text of the error too, so it gets into the log of your program. Whoever runs the Runtime [finds the line with it](log.md#from-a-number-to-the-line).
+
 A run that is over with a result such as "refused by the rule" has not failed. That is in its `output`.
 
 ## Everything it can do

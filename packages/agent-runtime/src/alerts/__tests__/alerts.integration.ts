@@ -6,7 +6,7 @@ import { isSigned } from '../../programs/testing/index.ts'
 import { addAreaEvent } from '../../record/index.ts'
 import { tellSecretsToRenew } from '../../secrets/index.ts'
 import { sealSecret } from '../../secrets/stored.ts'
-import { type EndedRole, giveRole, listAlertMessages, listAreaEvents, listLastAlerts, listToldAlerts, listTroubles, putAlertSecret, takeAlertMessages, takeEveryRole, takeRole } from '../../store/index.ts'
+import { type EndedRole, giveRole, listAlertMessages, listAreaEvents, listLastAlerts, listToldAlerts, listTroubles, putAlertSecret, putPerson, takeAlertMessages, takeEveryRole, takeRole } from '../../store/index.ts'
 import { ALERT_TIMES, type AlertDesk, alertsOfBudgets, type AlertWay, NOT_SENT, wayKey, writeAlert } from '../index.ts'
 import { AlertsWorld, DAY, HOUR, KEYS, MINUTE, SECOND, SECRET } from './world.ts'
 
@@ -556,6 +556,25 @@ describe('an email', () => {
     } finally {
       await comesBack('otto', 'operator')
       await comesBack('fia', 'finance-lead')
+    }
+  })
+
+  test('reaches the new colleague who has the address of somebody who has left, and is theirs alone', async () => {
+    await leaves('otto')
+    await w.t.store.asAdministrator((tx) => putPerson(tx, { id: 'next-otto', issuer: 'https://id.example.com', subject: 'next-otto', email: 'otto@acme.test', name: 'Otto', at: new Date(w.clock.now().getTime() + 1) }))
+    try {
+      // without a role here they read it as anybody with an address does
+      await away({ tell: [{ by: 'email', people: ['otto@acme.test'] }], forMinutes: 1 })
+      await w.goOn(desk, 3 * MINUTE)
+      expect(w.mails.splice(0).map(({ to }) => to)).toEqual(['otto@acme.test'])
+      // the account of the one before has the role still: nobody has said that they left
+      await comesBack('otto', 'operator')
+      await away({ tell: [{ by: 'email', roles: ['operator'] }], forMinutes: 1 })
+      await w.goOn(desk, 3 * MINUTE)
+      expect(w.mails.filter(({ to }) => to === 'otto@acme.test')).toEqual([])
+    } finally {
+      await w.sql`delete from people where id = 'next-otto'`
+      await comesBack('otto', 'operator')
     }
   })
 

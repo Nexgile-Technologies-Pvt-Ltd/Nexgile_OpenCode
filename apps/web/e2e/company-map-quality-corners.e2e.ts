@@ -10,11 +10,12 @@ import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import type { MapKnownNew } from '@nexgile/platform-client'
 import { shopCompany } from '../../../infra/dev/fake-warehouses/shop-company.ts'
-import { answersWith, askable, counted, forgetOwnModel, questionOf, setCompanyMap, useModel } from './support/company-map-ask.ts'
+import { answersWith, askable, counted, forgetOwnModel, ownSpace, questionOf, setCompanyMap, useModel } from './support/company-map-ask.ts'
 import { ask, bodyOf, change, closeShop, connect, setDatabases, type Shop } from './support/databases.ts'
 import { inBothThemes, shot, WIDE } from './support/databases-page.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
 import { setLanguages } from './support/languages.ts'
+import { closeMessages } from './support/notices.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { budgetCounts, percentile } from './support/perf.ts'
 import { onPhone } from './support/phone.ts'
@@ -68,7 +69,7 @@ test('Enter twice, two tabs, Back and Forward and a reload in the middle: one qu
   await useModel(org, model)
   await open(page, org)
   await fill(page, CUSTOMERS, customers)
-  await Promise.all([page.keyboard.press('Enter'), page.keyboard.press('Enter'), dialog(page).locator('[data-save-question]').click({ force: true }).catch(() => {})])
+  await Promise.all([page.keyboard.press('Enter'), page.keyboard.press('Enter'), dialog(page).locator('[data-save-question]').click({ force: true, timeout: 5_000 }).catch(() => {})])
   await expect(dialog(page)).toHaveCount(0)
   await expect(row(page, CUSTOMERS)).toHaveCount(1)
   expect(await all(page, org)).toEqual([CUSTOMERS])
@@ -183,6 +184,8 @@ test('answers that take five seconds, a server that falls, a line that is gone a
 /** With letters of several scripts and signs that a browser could take for its own. */
 const ODD = `<b>Größe</b> 😀 כמה לקוחות & كم عدد العملاء "x" ${'w'.repeat(150)}`
 test('the longest words, other scripts and markup; 1280 pixels, 200 %, 390 and 360 pixels; in German', async ({ page, org }) => {
+  // one that comes while a screen is measured is not of this page
+  await closeMessages(page)
   await change(page.request, org, connectionId, { name: ODD.slice(0, 60) })
   const source = await sourceOf(page, org)
   await add(page, org, ODD, { kind: 'rows', rows: Array.from({ length: 100 }, (_, at) => ({ label: `${ODD.slice(0, 190)} ${at}`, is: `${'9'.repeat(30)}.${at + 10}` })), ranked: true }, [source])
@@ -291,11 +294,8 @@ test('the whole way with the keyboard alone, with less movement: add, measure, l
 test('a personal space: one person has the whole of it, and no word is about an organisation', async ({ org, browser, scriptedModel }) => {
   const context = await browser.newContext({ viewport: WIDE })
   const page = await context.newPage()
-  const email = 'member@acme.test'
-  await signInAs(page, email)
+  const space = await ownSpace(page, org)
   const client = platformClient(page.request)
-  const { org: personal } = await client.call('me.personalSpace.create', {})
-  const space: TestOrg = { ...org, id: personal.id, slug: personal.slug, name: personal.name, owner: { ...org.owner, email } }
   const speaksOfNoOrganisation = async (where: string) =>
     expect(await page.locator('main, [role="dialog"]').allInnerTexts().then((texts) => texts.join('\n')), where).not.toMatch(/organisation|\bowners?\b|\badmins?\b|colleague|everybody|whoever|\bothers\b/i)
   await Promise.all([setDatabases(page.request, space, true), setCompanyMap(page, space, true)])

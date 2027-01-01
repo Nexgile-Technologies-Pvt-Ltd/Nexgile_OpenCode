@@ -1003,6 +1003,12 @@ describe('what is shared, all of it', () => {
     const ws = await workspace()
     const share = await shared(ws, P.viewer, 'read', {}, P.editor)
     await shared(ws, P.vera)
+    const r = await runnerOf(ws)
+    await shared(ws, P.admin, 'write', {}, P.editor)
+    runner.onCall('sharedChats:say', () => { throw new RunnerCallError('workspace_unavailable', 'x', 'starting') })
+    const said = words()
+    expect((await app.call(P.admin, 'POST', path(`/${share.id}/messages`), said)).body).toEqual({ result: 'waits' })
+    expect((await r.list()).words.map(({ id }) => id)).toEqual([said.id])
     const groupId = Bun.randomUUIDv7()
     await w.t.admin`insert into org_groups (id, org_id, name) values (${groupId}, ${A}, 'Outside help')`
     await w.t.admin`insert into org_group_members (org_id, group_id, user_id) values (${A}, ${groupId}, ${P.editor.userId})`
@@ -1019,6 +1025,8 @@ describe('what is shared, all of it', () => {
       expect(await lastDenied()).toEqual({ actor_id: P.editor.userId, details: expect.objectContaining({ action: 'rule_set.sharing', reason: 'rule_set' }) })
       expect(SharedChatOfChat.parse((await app.call(P.editor, 'GET', chatPath(ws))).body).most).toBe('nobody')
       expect(SharedChatOfChat.parse((await app.call(P.owner, 'GET', chatPath(ws))).body).most).toBe('write')
+      // what waits for the workspace does not go in by what they shared, also before the sweep
+      expect((await r.list()).words).toEqual([])
       expect(await sweepSharedChats(app.deps)).toMatchObject({ ended: 0 })
       expect(SharedChatOfChat.parse((await app.call(P.owner, 'GET', chatPath(ws))).body).share!.people.map(({ to: whom }) => idOfPerson(whom))).toEqual([P.vera.userId])
       expect((await app.call(P.admin, 'DELETE', `/api/v1/orgs/${A}/rule-sets/${made.body.id}?expectedVersion=1&evenInUse=true`)).status).toBe(204)

@@ -10,8 +10,8 @@
 //   host give <name> <folder>                    the folder belongs to the account, the system and the administrators, and to nobody else
 //   host lock <folder>                           the folder is for the system and the administrators
 //   host share <folder>                          as lock, and every user may read it
-//   host network <name> on|off                   on: the account reaches nothing outside of this machine
-//   host remove-account <name>
+//   host network <name> on <addresses> | off     on: the account reaches nothing outside of this machine, and Windows itself opens nothing for it at those addresses
+//   host remove-account <name>                   answers with the folder of it that only goes with the next start of Windows, when something holds it
 //
 // It answers on its output, and a mistake is one line on the error output with exit code 1.
 using System;
@@ -26,6 +26,7 @@ using System.Security.Principal;
 using System.ServiceProcess;
 using System.Text;
 using System.Threading;
+using Microsoft.Win32;
 
 static class Host
 {
@@ -47,7 +48,7 @@ static class Host
                 case "give": Give(args[2], SidOf(args[1]), FileSystemRights.FullControl); return 0;
                 case "lock": MustKeepRights(args[1]); Give(args[1], null, FileSystemRights.Read); return 0;
                 case "share": Give(args[1], new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null), FileSystemRights.ReadAndExecute); return 0;
-                case "network": Network(args[1], args[2] == "on"); return 0;
+                case "network": Network(args[1], args[2] == "on" ? args[3] : null); return 0;
                 case "remove-account": RemoveAccount(args[1]); return 0;
                 default: Console.Error.WriteLine("unknown work"); return 2;
             }
@@ -158,16 +159,117 @@ static class Host
 
     static void RemoveAccount(string name)
     {
-        Network(name, false);
+        Network(name, null);
         using (DirectoryEntry computer = Computer())
         {
             DirectoryEntry user = Find(computer, name);
             if (user == null) return;
             string sid = SidOf(name).Value;
+            string home = HomeOf(sid);
             computer.Children.Remove(user);
-            // its profile; a file of it may be held open for a moment
-            for (int tries = 0; tries < 10 && !Native.DeleteProfile(sid, null, null) && Marshal.GetLastWin32Error() != 2; tries++) Thread.Sleep(500);
+            // Its profile. A file of it may be held open for a moment; and where a program of ours was killed, nobody gave back the part of the registry that
+            // Windows loaded from it.
+            string said = "";
+            int error = 0;
+            for (int tries = 0; tries < 20; tries++)
+            {
+                said = LetGoOfRegistry(sid);
+                if (Native.DeleteProfile(sid, null, null)) break;
+                error = Marshal.GetLastWin32Error();
+                if (error == 2) break;
+                Thread.Sleep(500);
+            }
+            if (home == null || !Directory.Exists(home)) return;
+            // What is still held goes when Windows starts again, as with every program that is taken off
+            string by = HoldersOf(home);
+            GoesAtNextStart(home);
+            Registry.LocalMachine.DeleteSubKeyTree(Profiles + sid, false);
+            if (Directory.Exists(home)) Console.Out.WriteLine(home + " (" + error + (by.Length > 0 ? ", " + by : "") + (said.Length > 0 ? ", " + said : "") + ")");
         }
+    }
+
+    // Everything that can go goes at once, and the rest with the next start of Windows. A link goes, and not what it leads to.
+    static void GoesAtNextStart(string path)
+    {
+        FileAttributes about;
+        try { about = File.GetAttributes(path); } catch (Exception) { return; }
+        bool isFolder = (about & FileAttributes.Directory) != 0;
+        if (isFolder && (about & FileAttributes.ReparsePoint) == 0)
+        {
+            string[] inside = new string[0];
+            try { inside = Directory.GetFileSystemEntries(path); } catch (UnauthorizedAccessException) { }
+            foreach (string one in inside) GoesAtNextStart(one);
+        }
+        try
+        {
+            if ((about & FileAttributes.ReadOnly) != 0) File.SetAttributes(path, about & ~FileAttributes.ReadOnly);
+            if (isFolder) Directory.Delete(path, false); else File.Delete(path);
+            return;
+        }
+        catch (Exception) { }
+        if (!Native.MoveFileEx(path, null, 4)) throw new Win32Exception(Marshal.GetLastWin32Error(), "The account is gone, and its folder " + path + " is still there. Delete it after the next start of this Windows.");
+    }
+
+    // The programs that have a file below this folder open, as Windows names them to an installer. Empty: it does not know.
+    static string HoldersOf(string folder)
+    {
+        List<string> files = new List<string>();
+        Collect(folder, files);
+        int session;
+        if (files.Count == 0 || Native.RmStartSession(out session, 0, new StringBuilder(64)) != 0) return "";
+        try
+        {
+            if (Native.RmRegisterResources(session, files.Count, files.ToArray(), 0, IntPtr.Zero, 0, IntPtr.Zero) != 0) return "";
+            Native.Holder[] holders = new Native.Holder[20];
+            int count = holders.Length;
+            int needed, reasons;
+            if (Native.RmGetList(session, out needed, ref count, holders, out reasons) != 0) return "";
+            List<string> names = new List<string>();
+            for (int i = 0; i < count; i++) names.Add(holders[i].Name + (string.IsNullOrEmpty(holders[i].Service) ? "" : " " + holders[i].Service) + " " + holders[i].Id);
+            return string.Join(", ", names.ToArray());
+        }
+        finally { Native.RmEndSession(session); }
+    }
+
+    static void Collect(string folder, List<string> files)
+    {
+        try
+        {
+            files.AddRange(Directory.GetFiles(folder));
+            foreach (string below in Directory.GetDirectories(folder))
+                if (files.Count < 1000 && (File.GetAttributes(below) & FileAttributes.ReparsePoint) == 0) Collect(below, files);
+        }
+        catch (Exception) { }
+    }
+
+    const string Profiles = "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList\\";
+
+    // Null: the account never ran a program here, so it has none.
+    static string HomeOf(string sid)
+    {
+        using (RegistryKey key = Registry.LocalMachine.OpenSubKey(Profiles + sid))
+            return key == null ? null : key.GetValue("ProfileImagePath") as string;
+    }
+
+    // What Windows says when it does not let go.
+    static string LetGoOfRegistry(string sid)
+    {
+        string said = "";
+        foreach (string name in new string[] { sid + "_Classes", sid })
+        {
+            using (RegistryKey key = Registry.Users.OpenSubKey(name)) if (key == null) continue;
+            ProcessStartInfo how = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "reg.exe"), "unload HKU\\" + name);
+            how.UseShellExecute = false;
+            how.CreateNoWindow = true;
+            how.RedirectStandardOutput = how.RedirectStandardError = true;
+            using (Process reg = Process.Start(how))
+            {
+                // two short lines at most, which its pipes hold
+                if (!reg.WaitForExit(10000)) { reg.Kill(); said = "reg.exe did not end"; }
+                else if (reg.ExitCode != 0) said = (reg.StandardError.ReadToEnd() + " " + reg.StandardOutput.ReadToEnd()).Replace("\r", " ").Replace("\n", " ").Trim();
+            }
+        }
+        return said;
     }
 
     // On a disk without rights of files every user of this computer reads and changes everything.
@@ -190,31 +292,71 @@ static class Host
         Directory.SetAccessControl(folder, security);
     }
 
-    // The firewall of Windows does not look at what stays on the machine, so the account still reaches the gateway of its workspace.
-    static void Network(string name, bool on)
+    // The firewall of Windows does not look at what stays on the machine, so the account still reaches the gateway of its workspace. It knows a connection by the
+    // process that made it, and some are made by Windows itself for whoever asks: the kernel opens the folders that other computers share, on any port that somebody
+    // names, and services print, open folders of the web and read how to find a proxy. So these get rules of their own, for everybody on this machine; `others` are the addresses that they
+    // are kept from. Null: all rules go.
+    static void Network(string name, string others)
     {
         dynamic policy = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FwPolicy2"));
-        List<string> there = new List<string>();
-        foreach (dynamic rule in policy.Rules) if (rule.Name != null && ((string)rule.Name) == RulePrefix + name) there.Add((string)rule.Name);
-        if (on && there.Count == 1)
+        string first = RulePrefix + name;
+        string system = Environment.SystemDirectory;
+        Dictionary<string, Action<dynamic>> wanted = new Dictionary<string, Action<dynamic>>();
+        string mark = "";
+        if (others != null)
         {
+            string sid = SidOf(name).Value;
             // one of an account that was made anew has another number in it
-            dynamic known = policy.Rules.Item(RulePrefix + name);
-            if (((string)known.LocalUserAuthorizedList ?? "").IndexOf(SidOf(name).Value, StringComparison.OrdinalIgnoreCase) >= 0 && known.Enabled) return;
+            mark = " (" + sid + ", " + Short(others) + ")";
+            wanted.Add(first, delegate(dynamic rule) { rule.LocalUserAuthorizedList = "O:LSD:(A;;CC;;;" + sid + ")"; });
+            wanted.Add(first + ", shared folders", delegate(dynamic rule) { rule.ApplicationName = "System"; rule.Protocol = 6; rule.RemoteAddresses = others; });
+            wanted.Add(first + ", shared folders (QUIC)", delegate(dynamic rule) { rule.ApplicationName = "System"; rule.Protocol = 17; rule.RemoteAddresses = others; });
+            wanted.Add(first + ", printers", delegate(dynamic rule) { rule.ApplicationName = Path.Combine(system, "spoolsv.exe"); rule.RemoteAddresses = others; });
+            // a service asks for the file that says which proxy to take, wherever a program says that it is; Windows Server comes without the one for folders of the web
+            foreach (string[] one in new string[][] { new string[] { "WebClient", "web folders" }, new string[] { "WinHttpAutoProxySvc", "proxy files" } })
+            {
+                string service = one[0];
+                using (RegistryKey key = Registry.LocalMachine.OpenSubKey("SYSTEM\\CurrentControlSet\\Services\\" + service))
+                    if (key != null) wanted.Add(first + ", " + one[1], delegate(dynamic rule) { rule.ApplicationName = Path.Combine(system, "svchost.exe"); rule.ServiceName = service; rule.RemoteAddresses = others; });
+            }
         }
-        foreach (string one in there) policy.Rules.Remove(one);
-        if (!on) return;
-        dynamic made = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FwRule"));
-        made.Name = RulePrefix + name;
-        made.Description = "Workspaces reach the network only through the gateway of nexgile-machine, which lets through what the organisation allows.";
-        made.Direction = 2; // out
-        made.Action = 0; // block
-        made.Profiles = 0x7FFFFFFF;
-        made.LocalUserAuthorizedList = "O:LSD:(A;;CC;;;" + SidOf(name).Value + ")";
-        made.Enabled = true;
-        policy.Rules.Add(made);
+        List<string> there = new List<string>();
+        bool asWanted = true;
+        foreach (dynamic rule in policy.Rules)
+        {
+            string called = rule.Name as string;
+            if (called == null || (called != first && !called.StartsWith(first + ", ", StringComparison.Ordinal))) continue;
+            there.Add(called);
+            string description = rule.Description as string;
+            if (!wanted.ContainsKey(called) || description == null || !description.EndsWith(mark, StringComparison.Ordinal) || !(bool)rule.Enabled) asWanted = false;
+        }
+        if (!asWanted || there.Count != wanted.Count)
+        {
+            foreach (string one in there) policy.Rules.Remove(one);
+            foreach (KeyValuePair<string, Action<dynamic>> one in wanted)
+            {
+                dynamic made = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FwRule"));
+                made.Name = one.Key;
+                made.Description = (one.Key == first
+                    ? "Workspaces reach the network only through the gateway of nexgile-machine, which lets through what the organisation allows."
+                    : "Windows opens this for every program that asks, also for those of workspaces. network.windows in the settings of nexgile-machine names the addresses that it still reaches.") + mark;
+                made.Direction = 2; // out
+                made.Action = 0; // block
+                made.Profiles = 0x7FFFFFFF;
+                one.Value(made);
+                made.Enabled = true;
+                policy.Rules.Add(made);
+            }
+        }
+        if (others == null) return;
         foreach (int profile in new int[] { 1, 2, 4 }) if (((int)policy.CurrentProfileTypes & profile) != 0 && !(bool)policy.FirewallEnabled[profile]) { Console.Out.WriteLine("off"); return; }
         Console.Out.WriteLine("on");
+    }
+
+    static string Short(string text)
+    {
+        using (System.Security.Cryptography.SHA256 hash = System.Security.Cryptography.SHA256.Create())
+            return BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(text)), 0, 6).Replace("-", "").ToLowerInvariant();
     }
 }
 
@@ -344,6 +486,7 @@ static class Starter
     public static int Start(string name, string password, string folder, string[] command)
     {
         IntPtr token = IntPtr.Zero;
+        IntPtr registry = IntPtr.Zero;
         string desktop = "";
         int session = name == null ? -1 : SessionOf(name);
         if (name == null)
@@ -361,6 +504,7 @@ static class Starter
             profile.Flags = 1; // no window when something is wrong
             profile.UserName = name;
             if (!Native.LoadUserProfile(token, ref profile)) throw new Win32Exception(Marshal.GetLastWin32Error(), "the profile of \"" + name + "\" could not be loaded: " + new Win32Exception(Marshal.GetLastWin32Error()).Message);
+            registry = profile.Profile;
         }
 
         IntPtr job = Native.CreateJobObject(IntPtr.Zero, null);
@@ -400,6 +544,8 @@ static class Starter
         Native.GetExitCodeProcess(process.Process, out code);
         // with the job ends what the program left behind
         Native.CloseHandle(job);
+        // else Windows holds the files of the account's registry until it starts again
+        if (registry != IntPtr.Zero) Native.UnloadUserProfile(token, registry);
         return code;
     }
 
@@ -448,12 +594,34 @@ static class Native
     [StructLayout(LayoutKind.Sequential)]
     public struct JobLimits { public BasicLimits Basic; public ulong Io1, Io2, Io3, Io4, Io5, Io6; public UIntPtr ProcessMemory, JobMemory, PeakProcess, PeakJob; }
 
+    // With the id of the process comes when it started
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct Holder
+    {
+        public int Id; public int StartedLow, StartedHigh;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string Name;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string Service;
+        public int Kind, Status, Session, Restartable;
+    }
+
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)]
+    public static extern int RmStartSession(out int session, int flags, StringBuilder key);
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)]
+    public static extern int RmRegisterResources(int session, int files, string[] names, int programs, IntPtr list, int services, IntPtr others);
+    [DllImport("rstrtmgr.dll")]
+    public static extern int RmGetList(int session, out int needed, ref int count, [In, Out] Holder[] holders, out int reasons);
+    [DllImport("rstrtmgr.dll")]
+    public static extern int RmEndSession(int session);
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "MoveFileExW")]
+    public static extern bool MoveFileEx(string from, string to, int flags);
     [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     public static extern bool LogonUser(string user, string domain, string password, int type, int provider, out IntPtr token);
     [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     public static extern bool CreateProcessAsUser(IntPtr token, string program, StringBuilder line, IntPtr processSecurity, IntPtr threadSecurity, bool inherit, int flags, IntPtr environment, string folder, ref StartupInfo startup, out ProcessInfo process);
     [DllImport("userenv.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     public static extern bool LoadUserProfile(IntPtr token, ref ProfileInfo profile);
+    [DllImport("userenv.dll", SetLastError = true)]
+    public static extern bool UnloadUserProfile(IntPtr token, IntPtr profile);
     [DllImport("userenv.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     public static extern bool DeleteProfile(string sid, string path, string computer);
     [DllImport("userenv.dll", SetLastError = true)]

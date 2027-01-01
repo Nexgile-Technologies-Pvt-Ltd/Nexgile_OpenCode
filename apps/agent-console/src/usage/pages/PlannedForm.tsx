@@ -257,6 +257,7 @@ export function PlannedForm({ area, all, one, first, changing, close, onDone, to
               at={changing.at}
               hasArrived={hasArrived}
               said={() => ''}
+              stays={one !== null}
               goesAway={toHeading}
               onDone={() => {
                 undo()

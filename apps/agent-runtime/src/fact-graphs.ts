@@ -9,7 +9,7 @@ import { type Around, IndexAway, testOfStore } from '@nexgile/agent-runtime/conn
 import { FactGraphLines, type FactGraphSettings, graphPlace, type GraphLineParts, NEO4J } from '@nexgile/agent-runtime/connectors/fact-graph'
 import type { Clock, ConnectionTest, Json, OfTexts, Stops, TestAsked } from '@nexgile/agent-runtime/contracts'
 import { StoredSignIns } from '@nexgile/agent-runtime/gateway'
-import type { Network } from '@nexgile/agent-runtime/http'
+import type { Network, OpenNetwork } from '@nexgile/agent-runtime/http'
 import { type FactGraphPlace, type FactGraphPlaces, type GraphThere, lookAtGraph, seesGraph, type TriedGraph, tryToKeep, tryToRead, writtenLike } from '@nexgile/agent-runtime/knowledge-facts'
 import { type AreaSecrets, localSecrets } from '@nexgile/agent-runtime/secrets'
 import { getConnection, listFactGraphs, namesToTry, type Store } from '@nexgile/agent-runtime/store'
@@ -29,7 +29,7 @@ interface Base {
   settings: Settings
   now: Pick<ConnectionsNow, 'of'>
   store: Store
-  network: Pick<Network, 'fetch'>
+  network: Pick<Network, 'fetch'> & Partial<Pick<OpenNetwork, 'mayCall'>>
   secrets: Pick<AreaSecrets, 'toTry'>
   env: Readonly<Record<string, string | undefined>>
   search: Pick<SearchInProgram, 'forSystem'>
@@ -56,7 +56,7 @@ export class FactGraphs implements FactGraphPlaces {
 
   constructor(private readonly base: Base) {
     const { settings, store, network, secrets, env, clock, log } = base
-    this.lineParts = { fetch: network.fetch, now: () => clock.now(), secrets: localSecrets(env, settings.folder) }
+    this.lineParts = { fetch: network.fetch, mayCall: network.mayCall, now: () => clock.now(), secrets: localSecrets(env, settings.folder) }
     this.lines = new FactGraphLines({
       ...this.lineParts,
       async connectionOf(areaId, name) {

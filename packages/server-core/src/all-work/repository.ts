@@ -1,5 +1,5 @@
 /** Which repository a folder belongs to and which branch is open in it, read from Git's own files: no program is started for a list (CLI-8). */
-import { readFileSync, statSync } from 'node:fs'
+import { readFileSync, statSync } from '@nexgile/shared/utils/guarded-fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { repositoryAddress } from '@nexgile/shared/chat-moves/addresses'
 

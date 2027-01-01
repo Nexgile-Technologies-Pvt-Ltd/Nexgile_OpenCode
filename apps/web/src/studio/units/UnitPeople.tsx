@@ -69,20 +69,22 @@ function Row({ entry, detail: { unit }, orgSlug, mayChange, isBusy, onChange, on
         <Avatar name={name} isGroup={who.kind !== 'person'} />
         <span className="min-w-0 pt-0.5 text-label wrap-anywhere"><bdi className="font-semibold">{name}</bdi> {about && <bdi className="text-label-sm text-secondary">{about}</bdi>}</span>
       </span>
-      <div className="flex min-w-0 flex-col gap-x-4 gap-y-2 lg:flex-row lg:items-start lg:justify-between">
-        <div className="min-w-0 pt-0.5 text-label wrap-anywhere">
-          <p data-unit-entry-words="">{runs ? t(runs, { name: place }) : t(isHere ? UNIT_RIGHT[may] : 'studio.unit.people.rightIn', { right: t(UNIT_RIGHT[may]), name: place })}</p>
-          <p className="text-label-sm text-secondary"><span dir="auto">{sinceWords(t, { how: 'added', at: entry.at, by: entry.by })}</span>{mayChange && !isHere && <> · <ShellLink href={studioUnitsPath(orgSlug, entry.unit.id)} className="font-medium text-accent underline underline-offset-2">{t('studio.unit.people.changeThere', { name: place })}</ShellLink></>}</p>
-          {who.kind === 'person' && entry.roleForbids && <p className="text-label-sm text-secondary" data-role-forbids="">{t('studio.unit.people.roleForbids', { role: t(ROLE[who.role]) })}</p>}
+      <div className="@container min-w-0">
+        <div className="flex min-w-0 flex-col gap-x-4 gap-y-2 @md:flex-row @md:items-start @md:justify-between">
+          <div className="min-w-0 pt-0.5 text-label wrap-anywhere">
+            <p data-unit-entry-words="">{runs ? t(runs, { name: place }) : t(isHere ? UNIT_RIGHT[may] : 'studio.unit.people.rightIn', { right: t(UNIT_RIGHT[may]), name: place })}</p>
+            <p className="text-label-sm text-secondary"><span dir="auto">{sinceWords(t, { how: 'added', at: entry.at, by: entry.by })}</span>{mayChange && !isHere && <> · <ShellLink href={studioUnitsPath(orgSlug, entry.unit.id)} className="font-medium text-accent underline underline-offset-2">{t('studio.unit.people.changeThere', { name: place })}</ShellLink></>}</p>
+            {who.kind === 'person' && entry.roleForbids && <p className="text-label-sm text-secondary" data-role-forbids="">{t('studio.unit.people.roleForbids', { role: t(ROLE[who.role]) })}</p>}
+          </div>
+          {canChange && (
+            <span className="flex min-w-0 flex-wrap items-center gap-2 @md:shrink-0 @md:justify-end">
+              <select value={may} aria-label={t('studio.access.rightOf', { name })} aria-disabled={isBusy || undefined} onChange={(event) => onChange(event.target.value as StudioUnitRight)} className={`${FIELD} h-8 max-w-full text-label-sm max-md:h-11`} data-unit-right="">
+                {STUDIO_UNIT_RIGHTS.filter((right) => mayGive(unit, right)).map((right) => <option key={right} value={right}>{t(UNIT_RIGHT[right])}</option>)}
+              </select>
+              <SecondaryButton onClick={onTake} aria-disabled={isBusy || undefined} aria-label={t('studio.unit.people.takeOf', { name })} className="h-8 whitespace-nowrap text-label-sm max-md:h-11" data-unit-take="">{t('studio.access.take')}</SecondaryButton>
+            </span>
+          )}
         </div>
-        {canChange && (
-          <span className="flex min-w-0 flex-wrap items-center gap-2 lg:shrink-0 lg:justify-end">
-            <select value={may} aria-label={t('studio.access.rightOf', { name })} aria-disabled={isBusy || undefined} onChange={(event) => onChange(event.target.value as StudioUnitRight)} className={`${FIELD} h-8 max-w-full text-label-sm max-md:h-11`} data-unit-right="">
-              {STUDIO_UNIT_RIGHTS.filter((right) => mayGive(unit, right)).map((right) => <option key={right} value={right}>{t(UNIT_RIGHT[right])}</option>)}
-            </select>
-            <SecondaryButton onClick={onTake} aria-disabled={isBusy || undefined} aria-label={t('studio.unit.people.takeOf', { name })} className="h-8 whitespace-nowrap text-label-sm max-md:h-11" data-unit-take="">{t('studio.access.take')}</SecondaryButton>
-          </span>
-        )}
       </div>
     </li>
   )
@@ -139,7 +141,7 @@ export function UnitPeopleCard({ which, client, orgId, orgName, orgSlug, detail,
       </div>
       {mayChange && total > 0 && <NextWhy of={`${id}-title`} value={why} onChange={setWhy} />}
       <Refused error={refused} />
-      <SaidHere>{said && refused === null && <p className="text-label-sm" data-unit-people-said="">{said}</p>}</SaidHere>
+      <SaidHere isResult>{said && refused === null && <p className="text-label-sm" data-unit-people-said="">{said}</p>}</SaidHere>
       {error !== null && <Problem error={error} reading={reading} onRetry={() => void again()} />}
       {!value && error === null && <LoadingRows label={t('studio.unit.people.reading')} />}
       {value && (total > 12 || q !== '') && <Find name={`unit-${which}`} label={t('studio.access.findHere')} asked={q} onSearch={setQ} />}

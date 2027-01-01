@@ -11,7 +11,7 @@ import { NoAnswer } from '../../ui/NoAnswer.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Question } from '../../ui/Question.tsx'
 
-export interface SayOfProps<T extends { id: string; name: string }> {
+export interface SayOfProps<T extends { id: string; shownName: string }> {
   person: T
   texts: { label: TextKey; of: TextKey; more: TextKey; sure: TextKey; unsure: TextKey }
   /** When the list came. */
@@ -23,11 +23,11 @@ export interface SayOfProps<T extends { id: string; name: string }> {
   onLost(person: T): void
 }
 
-export function SayOf<T extends { id: string; name: string }>({ person, texts, at, send, refresh, onDone, onLost }: SayOfProps<T>) {
+export function SayOf<T extends { id: string; shownName: string }>({ person, texts, at, send, refresh, onDone, onLost }: SayOfProps<T>) {
   const { t } = useTexts()
   const [state, setState] = useState<'idle' | 'asks' | 'sends' | Lost | ApiError>('idle')
   const wasAsked = useRef(false)
-  const name = visible(person.name)
+  const name = visible(person.shownName)
   const say = async (): Promise<void> => {
     setState('sends')
     try {

@@ -4,6 +4,7 @@
  * Nothing here changes anything. The newer services say with a status that something is wrong, the older ones (maps as a picture, time zones) with
  * a word inside of a good answer. What the answers may be used for and how long they may be kept stands in `leaves_record` of the description.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import type { AppRequest } from '../schema/index.ts'
@@ -326,7 +327,7 @@ const mapPicture: AppFunction = async ({ input, ask, keep }) => {
   const { file, headerOf } = await ask({ at: 'maps', method: 'GET', path: '/staticmap', query: Object.fromEntries(Object.keys(query).map((name) => [name, `\${input.${name}}`])) }, query, { asFile: MOST_PICTURE })
   // "you can identify the warning": the map comes, with a yellow bar over it, and something is missing on it
   const warning = headerOf('x-staticmap-api-warning')
-  if (isText(warning)) throw new BadInput(`Google did not find everything for this map. It says: ${warning.slice(0, 300)}`)
+  if (isText(warning)) throw new BadInput(`Google did not find everything for this map. It says: ${startOf(warning, 300)}`)
   if (file?.type?.startsWith('image/') !== true) throw new BadInput('Google gave no picture for this map.')
   return { picture: keep({ name: 'map.png', type: file.type, bytes: file.bytes }) }
 }

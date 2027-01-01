@@ -199,7 +199,7 @@ Rules specific to script grants:
 - **Match by descriptor** the same way as other kinds, but on `script` + `runtime` (defaulting to `bun`) + ordered `args` — there is no `sourceSlug`/`toolName`.
 - **Always mutating** — only fire from a real click handler; it will be rejected without fresh user activation.
 - **Exports stay inert.** An exported copy of a page with a script grant still can't run the script: exports never reach the user's computer or sources.
-- The script's working directory is the workspace root; `NEXGILE_PAGE_DIR` / `NEXGILE_PAGE_DATA_DIR` / `NEXGILE_WORKSPACE_PATH` point it at the page's own data. Running a script does **not** touch the page's scheduled-refresh status.
+- The script's working directory is the workspace root; `NEXGILE_PAGE_DIR` / `NEXGILE_PAGE_DATA_DIR` / `NEXGILE_WORKSPACE_PATH` point it at the page's own data. In a cloud workspace it runs in the sandbox and writes only to `NEXGILE_SCRIPT_DATA_DIR`. Running a script does **not** touch the page's scheduled-refresh status.
 
 ## Scheduled refresh
 
@@ -211,7 +211,7 @@ refresh: { cron: "*/15 * * * *", script: "scripts/refresh-build-health.ts" }
 
 The cron expression is validated on write: it must parse, must actually fire, and must not run more often than **every 5 minutes** (`*/5 * * * *` is the fastest accepted schedule) — an invalid spec makes `create_page`/`update_page` fail with the reason.
 
-The script must live **inside the workspace** and runs under **Bun** with a minimal environment: `NEXGILE_WORKSPACE_PATH`, `NEXGILE_PAGE_SLUG`, `NEXGILE_PAGE_DIR`, `NEXGILE_PAGE_DATA_DIR` (plus other `NEXGILE_*` vars). Flow: update the store → export the snapshot → exit 0. The executor stamps `page.json` afterwards, which pushes the new snapshot to open renders.
+The script must live **inside the workspace** and runs under **Bun** with a minimal environment: `NEXGILE_WORKSPACE_PATH`, `NEXGILE_PAGE_SLUG`, `NEXGILE_PAGE_DIR`, `NEXGILE_PAGE_DATA_DIR` (plus other `NEXGILE_*` vars). In a cloud workspace it runs in the sandbox, as the agent's commands do: it writes to `NEXGILE_PAGE_DATA_DIR` and `NEXGILE_SCRIPT_DATA_DIR`, and reaches the hosts that the workspace allows. Flow: update the store → export the snapshot → exit 0. The executor stamps `page.json` afterwards, which pushes the new snapshot to open renders.
 
 ```ts
 // scripts/refresh-build-health.ts  (Bun)

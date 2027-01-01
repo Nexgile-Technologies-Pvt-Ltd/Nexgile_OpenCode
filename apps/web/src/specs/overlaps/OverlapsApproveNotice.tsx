@@ -21,7 +21,8 @@ export function OverlapsApproveView({ items }: { items: readonly SpecOverlap[] }
 }
 
 export function OverlapsApproveNotice({ client, orgId, specId }: { client: Pick<SpecsClient, 'call'>; orgId: string; specId: string }) {
-  const { list, error, reload } = useOverlaps(client, orgId, specId, 0)
+  const { list, error, isReading, reload } = useOverlaps(client, orgId, specId, 0)
   if (list) return <OverlapsApproveView items={list.items} />
+  if (isReading) return <div data-answer-waits="" />
   return error ? <WarningNotRead of="overlaps" error={error} again={() => void reload()} /> : null
 }

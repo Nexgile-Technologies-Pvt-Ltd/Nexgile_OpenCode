@@ -7,6 +7,7 @@
  *   when the area lets its operators read those of others. No file is ever given out.
  */
 import { countRunsSince } from '@nexgile/agent-runtime/store'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { HELP_LOOKS, type HelpDoors, type HelpLook } from '../help-doors.ts'
 import type { Caller } from '../http/caller.ts'
 import { requestHandler } from '../http/handler.ts'
@@ -79,7 +80,7 @@ export function helpLooks({ doors, log, state, program }: HelpOf): (id: string, 
     if (found instanceof Refused) return { refused: found.why }
     if (!found) return { refused: 'not_found' }
     const text = JSON.stringify(found.shown, null, 2)
-    return { text: text.length > MOST ? `${text.slice(0, MOST)}\n… (longer than one look shows)` : text, next: found.next }
+    return { text: text.length > MOST ? `${startOf(text, MOST)}\n… (longer than one look shows)` : text, next: found.next }
   }
 }
 

@@ -38,11 +38,29 @@ async function entriesOfSide(tx: OrgTx, viewer: Viewer, id: string, of: CompanyM
   const counted: Side = at === undefined ? { version: null, entries: [] } : await countingEntries(tx, viewer, { now: null, at, kinds: ASKED_KINDS })
   if ('at' in of) return counted
   const entries = await withWritten(tx, viewer, { kind: 'number', id }, of.revision, counted.entries)
-  if (mapOf(viewer, { version: null, entries }).askable.overThings!.numbers.some((one) => one.id === id)) return { version: null, entries }
-  // the links of a map that somebody has just written wait as well, and no number names the links that it goes over
+  const isMade = (all: readonly EntryToAsk[]): boolean => mapOf(viewer, { version: null, entries: all }).askable.overThings!.numbers.some((one) => one.id === id)
+  if (isMade(entries)) return { version: null, entries }
+  // no number names the links that it goes over, or a table that it only passes on its way. In a map that somebody has just written those wait as well: first the links between what is there, and then whatever waits
+  const seen = (await seenEntries(tx, viewer)).filter((one) => ON_THE_WAY.has(one.kind) && mayCome(one))
+  const withLinks = await also(entries, seen.filter(({ kind }) => kind === 'link'))
+  if (isMade(withLinks)) return { version: null, entries: withLinks }
+  const withAll = await also(withLinks, seen)
+  return { version: null, entries: isMade(withAll) ? withAll : withLinks }
+}
+const ON_THE_WAY: ReadonlySet<string> = new Set(['object', 'thing', 'link'])
+/** With those of them that are not there yet and whose own names are all there, and with a link that somebody approved before its table. */
+async function also(entries: readonly EntryToAsk[], waiting: readonly SeenEntry[]): Promise<EntryToAsk[]> {
   const has = new Set(entries.map(nameOf))
-  const links = (await seenEntries(tx, viewer)).filter((one) => one.kind === 'link' && mayCome(one) && !has.has(nameOf(one)) && namesIn('link', one.content).every((key) => has.has(nameOf(key))))
-  return { version: null, entries: [...entries, ...(await Promise.all(links.map(asWritten)))] }
+  let left = waiting.filter((one) => !has.has(nameOf(one)))
+  const more: SeenEntry[] = []
+  for (let isNew = true; isNew;) {
+    const come = left.filter((one) => namesIn(one.kind, one.content).every((key) => has.has(nameOf(key))))
+    for (const one of come) has.add(nameOf(one))
+    more.push(...come)
+    left = left.filter((one) => !has.has(nameOf(one)))
+    isNew = come.length > 0
+  }
+  return [...entries.map((one) => (one.kind === 'link' && one.missing.length > 0 ? { ...one, missing: one.missing.filter((key) => !has.has(nameOf(key))) } : one)), ...(await Promise.all(more.map(asWritten)))]
 }
 
 /** A number that nobody has approved can be about something that nobody has approved either, but not about what somebody stopped. */
@@ -174,7 +192,7 @@ export async function askSide(env: NumberEnv, { orgId, userId }: Reader, { title
   throw no
 }
 
-const WHY: Readonly<Partial<Record<DataAcrossReason, CompanyMapNoValue>>> = { not_understood: 'not_complete', too_much: 'too_long', rights: 'closed' }
+const WHY: Readonly<Partial<Record<DataAcrossReason, CompanyMapNoValue>>> = { not_understood: 'not_complete', too_much: 'limit', rights: 'closed' }
 function whyNone({ question: { reason, message, parts } }: AskedAcross): { no: NoNumber; connectionId?: string } {
   const text = message ?? 'The sources were asked, and the answer was lost on the way. Ask once more.'
   const part = reason === 'part' ? partWithout(parts) : undefined

@@ -6,6 +6,7 @@
  * - An Admin, an Editor, a Viewer and somebody of another organisation.
  * - What goes wrong: the proof is gone on the second day, somebody else's proof, an app that answers with errors only, hours that are over, two people at the same agreement.
  * - On a phone and with the keyboard alone, many targets, and the switch turned off.
+ * - In German and in Japanese.
  * - A thousand targets and runs.
  */
 import { readFile } from 'node:fs/promises'
@@ -19,6 +20,7 @@ import { savedAt } from './support/downloads.ts'
 import { expect, signedInRequestContext, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { budgetCounts, percentile } from './support/perf.ts'
+import { englishLeft, said, setLanguages } from './support/languages.ts'
 import { platformClient } from './support/platform.ts'
 import { gate } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
@@ -96,7 +98,9 @@ const findingsOf = async (page: Page, org: TestOrg) =>
   (await platformClient(page.request).call('security.findings.list', { params: { orgId: org.id }, query: { state: 'all' } })).items.map(({ title, state }) => `${state}: ${title}`).sort()
 const shown = MOVES.flatMap((move) => move.shows ?? [])
 
-test('the whole way: prove a target, agree, stop a run in the middle, run to the end, read the report, repair one weakness and try it again', async ({ page, org, scriptedModel }) => {
+test('the whole way: prove a target, agree, stop a run in the middle, run to the end, read the report, repair one weakness and try it again', async ({ page, org, scriptedModel, consoleGuard }) => {
+  // a name and an account with an ending that is not allowed here
+  consoleGuard.allow(/status of 400/)
   test.setTimeout(180_000)
   await page.setViewportSize({ width: 1440, height: 900 })
   const shop = madeUpShop()
@@ -118,8 +122,9 @@ test('the whole way: prove a target, agree, stop a run in the middle, run to the
   await test.step('a target, and the token that proves it', async () => {
     await page.locator('[data-add-target]').click()
     await dialog(page).locator('[data-address]').fill('shop.example.com')
-    await expect(dialog(page)).toContainText(words('addr.wrong'))
-    await expect(dialog(page).locator('[data-add]')).toBeDisabled()
+    // which endings are allowed is the installation's: the answer says them
+    await dialog(page).locator('[data-add]').click()
+    await expect(dialog(page).locator('[data-refused]')).toContainText(words('addr.wrong'))
     await dialog(page).locator('[data-address]').fill(shop.host)
     await expectNoSeriousViolations(page)
     await dialog(page).locator('[data-add]').click()
@@ -145,9 +150,6 @@ test('the whole way: prove a target, agree, stop a run in the middle, run to the
   await test.step('the agreement', async () => {
     await target(page).locator('[data-agreement]').last().click()
     await expect(dialog(page).locator('[data-save]')).toBeDisabled()
-    await dialog(page).locator('[data-accounts]').fill('somebody@example.com')
-    await expect(dialog(page).locator('[data-problem]')).toHaveText(words('agreement.accountWrong'))
-    await dialog(page).locator('[data-accounts]').fill('tester@shop.test')
     await dialog(page).locator('[data-rate]').fill('20')
     const { fromHour, toHour } = allDay()
     await dialog(page).locator('[data-zone]').fill('UTC')
@@ -155,6 +157,10 @@ test('the whole way: prove a target, agree, stop a run in the middle, run to the
     await dialog(page).locator('[data-to]').fill(String(toHour))
     await dialog(page).locator('[data-contact]').fill('The people of the shop, room 3')
     await expectNoSeriousViolations(page)
+    await dialog(page).locator('[data-accounts]').fill('somebody@example.com')
+    await dialog(page).locator('[data-save]').click()
+    await expect(dialog(page).locator('[data-refused]')).toContainText(words('agreement.accountWrong'))
+    await dialog(page).locator('[data-accounts]').fill('tester@shop.test')
     await shot(page, 'attack-3-agreement')
     await dialog(page).locator('[data-save]').click()
     await expect(dialog(page)).toHaveCount(0)
@@ -547,6 +553,60 @@ test('on a phone and with the keyboard alone, with many targets, and with the sw
     await expect(page.locator('[data-open-scanners]')).toBeVisible()
     await expect(page.locator('[data-open-attack-tests]')).toHaveCount(0)
   })
+})
+
+test('in German, wide and on a phone, and in Japanese: the whole page, its dialogs and a run that is done', async ({ page, org, scriptedModel }) => {
+  test.setTimeout(240_000)
+  await page.setViewportSize({ width: 1280, height: 900 })
+  const shop = madeUpShop()
+  const model = await scriptedModel(attacker(shop.host))
+  await shareModel(org, { baseUrl: model.baseUrl, model: `direct/${model.model}` })
+  await signInAs(page, org.owner.email, pathOf(org), { fresh: true })
+  await agreed(page, org, shop)
+  await open(page, org)
+  await startRun(page)
+  await expect(status(page)).toHaveAttribute('data-status', 'completed', { timeout: 60_000 })
+  await setLanguages(page.request, org, true)
+  const client = platformClient(page.request)
+  const inWords = (code: string, key: string) => said(code, `web.attackTests.${key}`)
+  // what the attacker wrote, and the name of a person, an address and a time zone are in nobody's language
+  const theirs = '[data-hole], [data-report], [data-address], [data-agreed-by], [data-agreement-summary]'
+  const left: Record<string, string[]> = {}
+  try {
+    // not on a phone in Japanese: a line there ends in the middle of a word, as it does in print, and `expectNoSidewaysScroll` would call that broken
+    for (const [code, widths] of [['de', [1280, 390]], ['ja', [1280]]] as const) {
+      await client.call('me.update', { body: { language: code } })
+      for (const width of widths) {
+        await page.setViewportSize({ width, height: 900 })
+        await page.goto(pathOf(org))
+        const look = async (place: string) => {
+          const english = await englishLeft(page, code, theirs)
+          if (english.length > 0) left[`${code}, ${width} px, ${place}`] = english
+          await expectNoSidewaysScroll(page, `${place} in ${code} at ${width} px`)
+        }
+        await expect(page.getByRole('heading', { level: 1, name: inWords(code, 'title') })).toBeVisible()
+        await expect(page.locator('html')).toHaveAttribute('lang', code)
+        await expect(run(page).locator('[data-hole]').first()).toBeVisible()
+        await look('the page')
+        await shot(page, `attack-8-${code}-${width}`)
+        for (const [name, button] of [['the agreement', target(page).locator('button[data-agreement]')], ['a new target', page.locator('[data-add-target]')], ['a new run', startButton(page)]] as const) {
+          await button.click()
+          await expect(dialog(page)).toBeVisible()
+          await look(name)
+          await shot(page, `attack-8-${code}-${width}-${name.split(' ').at(-1)}`)
+          await page.keyboard.press('Escape')
+          await expect(dialog(page)).toHaveCount(0)
+        }
+        await run(page).locator('[data-report] summary').click()
+        await look('the report')
+        await inBothThemes(page)
+      }
+    }
+    expect(left).toEqual({})
+  } finally {
+    await client.call('me.update', { body: { language: null } })
+    await setLanguages(page.request, org, false)
+  }
 })
 
 test('@speed a thousand targets, a thousand runs and two hundred holes: the page opens within a second, and everything is found', async ({ page, org }) => {

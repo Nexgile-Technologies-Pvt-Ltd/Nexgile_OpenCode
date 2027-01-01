@@ -7,11 +7,14 @@ import type { Json } from '@nexgile/agent-spec/expr'
 import { ApprovalMailSchema, bordersOf, type Missing } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
 import { i18n } from '@nexgile/shared/i18n'
-import { formatList, formatNumber, formatPercent } from '../../format'
+import { lengthInWords } from '@nexgile/shared/databases/answer-words'
+import { activeLanguage, formatList, formatNumber, formatPercent } from '../../format'
 import * as v from '../changes/values'
 import type { Phrase, Speaker } from '../changes/values'
-import { limitLines, objectLines, shapeLines, speakerOf } from '../data-words'
+import { speakerOf } from '../changes/phrase'
+import { limitLines, objectLines, shapeLines } from '../data-words'
 import { mailWords } from '../words'
+import { kindWord } from './entry-name'
 import type { MapEntry, MapKind } from './map-entry'
 import { variantFields, variantsLines } from './variant-words'
 
@@ -126,6 +129,7 @@ const HOW: Readonly<Record<string, Lines>> = {
   where: one(v.rowsCondition),
   unit: one(v.plain),
   day: one(v.plain),
+  looks_back: (value) => [lengthInWords(String(value), activeLanguage())],
   known: one(v.known),
   rates: (value, say) => [(fieldsOf(value).object === undefined ? v.ratesOfObject : v.ratesOfNumber)(value, say)],
   question: one(v.plain),
@@ -170,7 +174,7 @@ const MATCH_HOW: Readonly<Record<string, Lines>> = {
 /** The fields of each kind in the order in which a person reads them. What is not here comes behind them. */
 const ORDER: Readonly<Record<MapKind, readonly string[]>> = {
   object: ['description', 'questions', 'rates', 'fields', 'key', 'table'],
-  number: ['description', 'object', 'thing', 'formula', 'where', 'unit', 'rates', 'day', 'also', 'known'],
+  number: ['description', 'object', 'thing', 'formula', 'where', 'unit', 'rates', 'day', 'looks_back', 'also', 'known'],
   example: ['description', 'question', 'also', 'query'],
   link: ['description', 'from', 'to', 'many', 'when', 'missing'],
   thing: ['description', 'in', 'leading', 'leads'],
@@ -226,6 +230,10 @@ function variantLabel(t: TFunction, field: string): string {
 export const titlesOfColumns = (object: Readonly<Record<string, unknown>>): ReadonlyMap<string, string> =>
   new Map(Object.entries(fieldsOf(object.fields)).flatMap(([name, field]) => { const { title } = fieldsOf(field); return typeof title === 'string' && title.trim() !== '' ? [[name, title] as const] : [] }))
 
+/** The company map names a person who is responsible by an id. Where it is known who that is, they have their name. */
+export const withOwnerName = ({ content, ownerPerson }: { content: Readonly<Record<string, unknown>>; ownerPerson?: { id: string; name: string | null } | null | undefined }): Readonly<Record<string, unknown>> =>
+  (ownerPerson?.name != null && content.owner === `person:${ownerPerson.id}` ? { ...content, owner: `person:${ownerPerson.name}` } : content)
+
 /** `columns`: the titles of the columns over which a number goes. An object knows its own. */
 export function rowsOf(t: TFunction, kind: MapKind, content: Readonly<Record<string, unknown>>, columns?: ReadonlyMap<string, string>): EntryRow[] {
   const titles = kind === 'object' ? titlesOfColumns(content) : kind === 'number' ? columns : undefined
@@ -273,18 +281,7 @@ function tableEnd(value: Json, say: Speaker): string[] {
   return [...(otherwise === undefined ? [] : [say.t('studio.map.say.otherwise', { value: v.any(otherwise, say).replace(/\.$/, '') })]), v.word('fits')(fits ?? 'one', say), ...(order === undefined ? [] : [say.t('studio.map.say.importance', { value: v.importance(order, say) })])]
 }
 
-export const kindWord = (t: TFunction, kind: MapKind): string => t(`studio.map.kind.${kind}`)
-/** `role:finance-lead` as "the role finance-lead", and a person by their address. Null is nobody. */
-export const ownerWords = (t: TFunction, owner: string | null): string => (owner === null ? t('studio.map.noOwner') : written(v.who(owner, speaker(t))))
-/** `database orders` as "the database orders". */
-export function sourceWords(t: TFunction, source: string): string {
-  const [, kind, ref] = /^(\S+) (.*)$/s.exec(source) ?? []
-  return written(kind && ref ? v.sources({ kind, ref }, speaker(t)) : source)
-}
 export const valueWords = (t: TFunction, value: unknown): string => written(v.any(value as Json | undefined, speaker(t)))
-
-/** What people call it, or else its id. */
-export const entryName = ({ title, id }: { title: string | null; id: string }): string => written(title?.trim() || id)
 
 /** The button of an approval, with its number where one person is not enough. */
 export const approveWords = (t: TFunction, { approvals: { needed, given } }: Pick<MapEntry, 'approvals'>): string => (needed > 1 ? t('studio.map.decide.approveOf', { at: given.length + 1, of: needed }) : t('studio.map.decide.approve'))
@@ -295,7 +292,7 @@ export const CHECK_WORDS = {
   read: 'read', answer: 'answer', action: 'action', check: 'check', call: 'call', records: 'records', source: 'source', formula: 'formula', 'known answer': 'knownAnswer', 'second way': 'secondWay', query: 'query',
   'common key': 'commonKey', partners: 'partners',
   // what the company map tries of each entry (docs/cloud/company-map.md)
-  complete: 'complete', names: 'names', tables: 'tables', days: 'days',
+  complete: 'complete', names: 'names', tables: 'tables', days: 'days', 'one name': 'oneName', joins: 'joins', leads: 'leads',
 } as const
 const isKnownCheck = (name: string): name is keyof typeof CHECK_WORDS => Object.hasOwn(CHECK_WORDS, name)
 /** What a check has looked at. One that only a newer program knows has its name. */

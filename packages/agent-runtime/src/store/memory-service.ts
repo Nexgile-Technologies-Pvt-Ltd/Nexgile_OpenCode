@@ -2,7 +2,7 @@
  * The memory of an area in a service of another company (#2083, docs/agents/memory.md): how far each entry is on its way there or back. A trigger
  * writes down what is to be sent, corrected or deleted, whoever changes an entry (migration `memory_service`).
  */
-import { all, one, sqlOf, type AreaTx } from './internal.ts'
+import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { MemoryRow } from './agent-memory.ts'
 import type { MemoryOfAgent } from './memory-search.ts'
 import type { MemoryEntryKey } from './memory-seen.ts'
@@ -395,13 +395,14 @@ export interface MemoryDifference extends MemoryEntryKey, Pick<MemoryRow, 'packa
   there: string | null
 }
 /** What somebody has changed or deleted in the service, and nobody has decided about yet. One more than `limit` when there are more. */
-export async function listMemoryDifferences(tx: AreaTx, service: string, { after = null, limit }: { after?: MemoryEntryKey | null; limit: number }): Promise<MemoryDifference[]> {
+export async function listMemoryDifferences(tx: AreaTx, service: string, { after = null, limit, among }: { after?: MemoryEntryKey | null; limit: number; /** Only of these. */ among?: readonly MemoryEntryKey[] }): Promise<MemoryDifference[]> {
   return all(await sqlOf(tx)<MemoryDifference>`
     select o.memory_id as memory, o.number, o.state, o.there, m.package, m.agent, nullif(m.field, '') as field, m.subject, e.text
     from memory_outside o join agent_memories m on m.area_id = o.area_id and m.id = o.memory_id join agent_memory_state s on s.area_id = o.area_id and s.memory_id = o.memory_id and s.number = o.number
       join agent_memory_entries e on e.area_id = s.area_id and e.memory_id = s.memory_id and e.number = s.number and e.version = s.version
     where o.area_id = ${tx.area} and o.service = ${service} and o.state in ('differs', 'missing') and s.deletion_id is null
       and (${after?.memory ?? null}::text is null or (o.memory_id, o.number) > (${after?.memory ?? null}::text, ${after?.number ?? null}::int))
+      ${among ? partOf(tx)`and (o.memory_id, o.number) in (select memory, number from jsonb_to_recordset(${JSON.stringify(among)}::text::jsonb) as e(memory text, number int))` : partOf(tx)``}
     order by o.memory_id, o.number limit ${limit}`)
 }
 

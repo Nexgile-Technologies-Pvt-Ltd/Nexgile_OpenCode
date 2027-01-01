@@ -6,10 +6,10 @@ import { useRef, useState } from 'react'
 import { addPath } from '../../connections/address.ts'
 import { freeName } from '../../connections/names.ts'
 import type { ApiError } from '../../api/client.ts'
+import { Refused } from '../../settings/pages/Refused.tsx'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { failureOf, Lost } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
-import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { Said } from '../../ui/Voice.tsx'
@@ -67,9 +67,8 @@ export function ConnectNow({ area, app: { id, name: system }, onDone }: ConnectN
         {state === 'sends' ? t('connections.now.sends', { system }) : state === 'waits' ? t('connections.now.waits') : null}
       </Said>
       <div role="alert" className="empty:hidden">
-        {state instanceof Lost && <Notice kind="bad">{t('connections.now.unsure')}</Notice>}
+        {state instanceof Lost ? <Notice kind="bad">{t('connections.now.unsure')}</Notice> : typeof state === 'object' && <Refused failure={{ error: state, isHeard: true }} />}
       </div>
-      {typeof state === 'object' && !(state instanceof Lost) && <ErrorNotice error={state} />}
     </div>
   )
 }

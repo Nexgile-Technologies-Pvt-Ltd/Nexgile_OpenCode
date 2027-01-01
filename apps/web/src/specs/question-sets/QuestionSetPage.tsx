@@ -100,7 +100,7 @@ function Screen({ org, project, setId, client }: { org: CurrentOrg; project: Spe
     <ProjectFrame orgSlug={org.slug} project={project} current="questionSets">
       <div className="flex min-w-0 flex-col gap-5" data-question-set={set?.id ?? (setId === null ? 'new' : setId)}>
         <ShellLink href={questionSetsPath(org.slug, project.key)} className={`${LINK} w-fit text-label-sm`}>{t('specs.questionSets.all')}</ShellLink>
-        <p role="status" className="text-label-sm empty:sr-only" data-set-said="">{said}</p>
+        <p role="status" data-press-result="" className="text-label-sm empty:sr-only" data-set-said="">{said}</p>
         {state.status === 'loading' && <SkeletonRows rows={6} label={t('specs.questionSets.loading')} />}
         {state.status === 'error' && <SpecsProblemNotice problem={questionSetsProblem(state.error)} onRetry={() => void load(false)} />}
         {state.status === 'ready' && (state.set && isSent(state.set.state) ? (

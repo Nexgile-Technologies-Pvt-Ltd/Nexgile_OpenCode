@@ -6,7 +6,7 @@
  * file on disk only the number of lines is read, so the card never shows what the agent did not send.
  */
 
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync, statSync } from '../../utils/guarded-fs.ts';
 import { isAbsolute, resolve } from 'node:path';
 import type { PermissionFileChange } from '@nexgile/core/types';
 import { diffLines } from '../../artifacts/version-diff.ts';

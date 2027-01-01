@@ -76,7 +76,7 @@ function Compare({ client, page, asking }: { client: StudioClient; page: StudioC
         <Choice<Language> name="beside-language" label={t('studio.contentRules.personal.beside.language')} value={language} disabled={isBusy} options={LANGUAGES.map((one) => [one, t(`studio.contentRules.personal.beside.language.${one}`)] as const)} onChange={setLanguage} />
         <SecondaryButton onClick={() => void compare()} disabled={isBusy} className="h-9 max-md:h-11" data-beside-compare="">{t(isBusy ? 'studio.contentRules.personal.beside.asking' : 'studio.contentRules.personal.beside.compare')}</SecondaryButton>
       </div>
-      <p role="status" className="text-label-sm text-secondary empty:sr-only">{isBusy ? t('studio.contentRules.try.runtime.waiting', { name: place.name }) : ''}</p>
+      <p role="status" data-press-result="" className="text-label-sm text-secondary empty:sr-only">{isBusy ? t('studio.contentRules.try.runtime.waiting', { name: place.name }) : ''}</p>
       <Refused error={error} problemOf={tryProblem} stays />
       {answered && isOld && <p className="text-label-sm text-secondary" data-rules-is-old="">{t('studio.contentRules.personal.beside.old')}</p>}
       {answered?.answer.services.length === 0 && <p className="text-label-sm" data-beside-none="">{t('studio.contentRules.personal.beside.noService')}</p>}

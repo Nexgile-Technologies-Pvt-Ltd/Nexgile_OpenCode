@@ -199,6 +199,8 @@ which chance drew them:
 - A column that would be empty for every rule is left out: an example is a test case with numbers that a person accepted for the rule, and the handbook is quoted
   for who may read it. When a source is restricted, whoever takes the file out is asked first, as before every download.
 - The **lines of the program** are in it only when somebody ticks that. Nothing says what others answered.
+- **On paper** the table is one page wide with the headings on each page, so a verdict can be written beside its rule. With the lines of the program or many other
+  columns it goes on beside that page, with the number of the rule again.
 - The headings and the lists are in English, German or French. **Only what nobody graded yet** leaves out the rules that have an answer.
 
 **What to write to the expert.** For example:

@@ -37,7 +37,7 @@ A short answer is spoken, and what is longer stands below it. Code, tables, pict
 - Whoever may make a workspace may talk. A Viewer has no button: a talk costs the organisation money, and there is nothing that a Viewer could tell an agent.
 - A talk can do what you can do, and nothing more. It hears of the workspaces that you may open; it answers and tells only where you may; a task that it
   starts is one [from outside](threads-from-outside.md) like any other, in the mode **Guarded**, with the same limits. It never merges, never changes a right and
-  never raises a limit.
+  never raises a limit. When an agent asks whether it may merge, push to the main branch, push by force or end a branch, the talk shows you the place, and you answer there.
 - The [rules for messages](message-rules.md) look at what you say, at what the chats say and at what is read aloud. A [set of rules](rule-sets.md) that keeps a
   repository from a model keeps its chats from the talk too, and the talk says so.
 - The audit log has every answer (`workspace.work_answered`), every message (`workspace.work_told`), whether you agreed by voice or with a tap, and every thread

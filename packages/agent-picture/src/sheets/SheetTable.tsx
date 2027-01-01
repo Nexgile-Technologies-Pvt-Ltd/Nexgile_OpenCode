@@ -1,11 +1,12 @@
 /**
  * The numbers of a sheet as a table: sorted and filtered by whoever looks at it, and changed cell by cell. It is a grid, so the arrow keys go from cell to cell, a screen
- * reader says where one is, and of ten thousand lines only those in sight are in the page.
+ * reader says where one is, and of ten thousand lines only those in sight are in the page, until somebody prints it or searches it with the browser.
  */
 import { type Cell, type ColumnSummary, isAmountColumn, isFiltered, isOfTime, linesOf, type SheetColumn, type SheetData, type SheetView, summaryOf, viewOf } from '@nexgile/agent-spec/sheets'
 import { type KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { cellText } from '@nexgile/ui/figures'
+import { usePageSearch } from '@nexgile/ui/page-search'
 import { BUTTON, FIELD, LINK, Sign, useBeforePaint } from './parts.tsx'
 import { headed, nameOf, type SheetSentence, type SheetWords } from './words.ts'
 
@@ -42,7 +43,8 @@ export function SheetTable({ title, data, view, onView, words, onCell, room, few
   const [isNear, setNear] = useState(false)
   const [edited, setEdited] = useState<{ line: number; column: number; text: string; why: SheetSentence | null } | null>(null)
   const isPrinted = usePrinting()
-  const isWhole = lines.length <= WHOLE || isPrinted
+  const isSearched = usePageSearch()
+  const isWhole = lines.length <= WHOLE || isPrinted || isSearched
   const [from, to] = useSight(box, lines.length, isWhole)
   const at = { line: Math.min(active.line, Math.max(lines.length - 1, 0)), column: Math.min(active.column, data.columns.length - 1) }
   const cellAt = (line: number, column: number): Cell => rows[lines[line]!]?.[column] ?? null

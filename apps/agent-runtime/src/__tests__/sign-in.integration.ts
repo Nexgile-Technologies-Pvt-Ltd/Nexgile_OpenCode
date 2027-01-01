@@ -145,6 +145,32 @@ describe('the way in', () => {
     expect(await me(other)).toMatchObject({ status: 200, email: null, roles: {} })
   })
 
+  test('a new colleague with the address of somebody who has left does not get the roles that the settings give to it', async () => {
+    const as = async (sub: string) => {
+      claims = { sub, email: 'owner@acme.test' }
+      const browser = newBrowser()
+      await signIn(browser, 'OWNER@acme.test')
+      return { browser, ...(await me(browser)) }
+    }
+    const before = await as('owner-before')
+    expect(before.roles).toEqual({ finance: ['administrator'] })
+    const [{ id }] = await t.owner`select id from people where subject = 'owner-before'`
+    await t.owner`update people set deactivated_at = ${clock.now()}, closed_by_service = true where id = ${id}`
+    try {
+      await pass(MINUTE)
+      const after = await as('owner-after')
+      expect(after).toMatchObject({ status: 200, email: 'owner@acme.test', roles: {} })
+      expect(t.lines.filter(({ event }) => event === 'address_of_who_left')).toEqual([expect.objectContaining({ area: 'finance', role: 'administrator', before: id })])
+      // nor while they are signed in
+      await pass(15 * MINUTE)
+      expect((await me(after.browser)).roles).toEqual({})
+      // the one before comes back: the address was theirs in the settings, and is
+      expect((await as('owner-before')).roles).toEqual({ finance: ['administrator'] })
+    } finally {
+      await t.owner`update people set deactivated_at = null, closed_by_service = false where id = ${id}`
+    }
+  })
+
   test('signing in again makes no second person, ends the old session of the browser, and takes the new name', async () => {
     const browser = newBrowser()
     await signIn(browser, 'max@acme.test')
@@ -658,7 +684,13 @@ describe('while somebody is signed in', () => {
     const said = t.lines.slice(before)
     expect(said.filter(({ event }) => event === 'sign_in_service_down')).not.toEqual([])
     expect(said.filter(({ event, code }) => event === 'sign_in_service_down' && code !== 'wrong_client')).toEqual([])
-    expect(said.filter(({ event }) => event === 'sign_in_failed')).toMatchObject([{ kind: 'wrong', reason: 'The sign-in service does not know this Runtime by its client id and secret.' }])
+    expect(said.filter(({ event }) => event === 'sign_in_failed')).toMatchObject([{ kind: 'wrong', reason: 'The sign-in service does not know this Runtime by its client id and secret. The secret may have ended there.' }])
+    // Microsoft Entra ID says why in a number: the time of the secret is over (AADSTS7000222)
+    const [newerWord, later] = [broken, t.lines.length]
+    broken = (to) => (to.endsWith('/token') ? Promise.resolve(Response.json({ error: 'invalid_client', error_codes: [7000222] }, { status: 401 })) : null)
+    expect(await signIn(newBrowser(), 'max@acme.test')).toMatchObject({ status: 502, text: expect.stringContaining('The sign-in is not set up correctly') })
+    expect(t.lines.slice(later).filter(({ event }) => event === 'sign_in_failed')).toMatchObject([{ kind: 'wrong', reason: 'The client secret of this Runtime has ended at the sign-in service. Make a new one there, and put it in the place of signIn.clientSecret.' }])
+    broken = newerWord
 
     await program.stop()
     t.env.CLIENT_SECRET = 'newer-word'

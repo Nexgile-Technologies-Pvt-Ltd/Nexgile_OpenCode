@@ -1,6 +1,7 @@
 /** What `AfterRestore.tsx` shows: that the actions of an area wait, how many nobody can tell about, what was done outside since, and the form with which an operator opens it. */
 import { lookedFor } from '@nexgile/agent-spec/signs'
 import { useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useLinesShown } from '@nexgile/ui/page-search'
 import { ApiError, type Answer } from '../api/client.ts'
 import { areaPath } from '../state/address.ts'
 import { useConsole, useTexts } from '../state/console.tsx'
@@ -79,7 +80,8 @@ const STEP = 50
 /** What the Runtime did outside after the moment to which it went back: what an operator looks for in the business systems. */
 function Since({ since: { count, actions }, timeZone }: { since: NonNullable<Answer<'recovery.get'>['since']>; timeZone: string }) {
   const { t, language } = useTexts()
-  const [shown, setShown] = useOpened('restored', STEP)
+  const [soMany, setShown] = useOpened('restored', STEP)
+  const shown = useLinesShown(soMany)
   const [words, setWords] = useState('')
   const wanted = lookedFor(words.trim())
   const found = useMemo(() => (wanted === '' ? actions : actions.filter(({ action, about, key }) => [action, about.join(', '), key ?? ''].some((one) => lookedFor(one).includes(wanted)))), [actions, wanted, language])
@@ -132,6 +134,9 @@ function Since({ since: { count, actions }, timeZone }: { since: NonNullable<Ans
   )
 }
 
+/** Why it stays closed, as the page says it above too, once it has heard of it. */
+const NOT_OPENED: Readonly<Record<string, 'yes' | 'unknown'>> = { other_runs: 'yes', not_known_yet: 'unknown' }
+
 /** `at`: when the page heard last whether the area is open. */
 function OpenForm({ areaId, at, refresh, onSend }: { areaId: string; at: number | null; refresh(): Promise<void>; onSend(): void }) {
   const { t } = useTexts()
@@ -142,6 +147,7 @@ function OpenForm({ areaId, at, refresh, onSend }: { areaId: string; at: number 
   const [isMissing, setMissing] = useState(false)
   const [state, setState] = useState<'asked' | 'sends' | Lost | ApiError>('asked')
   const field = useRef<HTMLTextAreaElement>(null)
+  const notOpened = state instanceof ApiError ? NOT_OPENED[state.reason ?? ''] : undefined
   if (!isShown) {
     return (
       <Button className="mt-3" onClick={() => setShown(true)}>
@@ -195,7 +201,7 @@ function OpenForm({ areaId, at, refresh, onSend }: { areaId: string; at: number 
       </div>
       <div role="alert" className="mt-2 empty:hidden">
         {state instanceof Lost && <NoAnswer text="restore.unsure" at={at} lost={state} />}
-        {state instanceof ApiError && <ErrorWords error={state} />}
+        {notOpened ? <Notice kind="bad">{t(`restore.other.${notOpened}`)}</Notice> : state instanceof ApiError && <ErrorWords error={state} />}
       </div>
     </form>
   )

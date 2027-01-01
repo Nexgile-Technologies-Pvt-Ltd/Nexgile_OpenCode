@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { lookedFor, lookedForIn } from '../index.ts'
+import { lookedFor, lookedForIn, wordForm } from '../index.ts'
 
 /** PostgreSQL writes a sign above U+FFFF in another way than JavaScript. */
 const patternOf = (typed: string): RegExp => new RegExp(lookedForIn(typed).replace(/\\U0*([0-9a-f]+?)(?=[^0-9a-f]|$)/g, '\\u{$1}'), 'u')
@@ -63,4 +63,32 @@ describe('what somebody looks for', () => {
     expect(patternOf(`${'f'.repeat(499)}x`).test('ﬀ'.repeat(5_000))).toBe(false)
     expect(performance.now() - began).toBeLessThan(2_000)
   })
+})
+
+/** What is typed into a search of a list, what it finds, and what it does not find. */
+const WORDS: Array<[typed: string, finds: string[], not?: string[]]> = [
+  ['oconnor', ['O’Connor', "O'Connor", 'O´Connor', 'O`Connor', 'OʼCONNOR', 'Oconnor'], ['O Connor', 'O-Connor']],
+  ["o'connor", ['O’Connor', 'OConnor'], ['O Connor']],
+  ['rules house', ['House rules', 'HOUSE\nof the rules'], ['House', 'rule house']],
+  ['  gross   ä ', ['Große Ämter', 'GROSS, a'], ['Groß']],
+  ['d’ete', ['L’été à Dété', "d'Été"], ['l’été']],
+  ['dont', ["Don't", 'Do­n’t']],
+  ['ﬁn', ['FIN', 'f­i’n'], ['fn']],
+  ['محمد', ['مُحَمَّد']],
+  ['مُحَمَّد', ['محمد']],
+  ['שלום', ['שָׁלוֹם']],
+  ['한국 서울', ['서울, 한국']],
+  ['कि', ['कि'], ['का', 'क']],
+  ["'", ['anything']],
+  ["’ 50%", ['50 %, 50%'], ['500']],
+  ['', ['', 'anything']],
+  [' \t ', ['', 'anything']],
+]
+describe('the words of a search of a list', () => {
+  const isFound = (typed: string, text: string): boolean => wordForm(typed).split(/\s+/).every((word) => wordForm(text).includes(word))
+  for (const [typed, finds, not = []] of WORDS)
+    test(`${JSON.stringify(typed)} finds each text that has all of them, in any order, without the signs that people leave out`, () => {
+      expect(finds.filter((text) => !isFound(typed, text))).toEqual([])
+      expect(not.filter((text) => isFound(typed, text))).toEqual([])
+    })
 })

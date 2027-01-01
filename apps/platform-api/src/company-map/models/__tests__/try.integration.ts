@@ -12,7 +12,7 @@ beforeAll(async () => {
   erp = await w.connect('erp')
   await w.bring(DBT)
 }, 120_000)
-afterAll(() => w?.close())
+afterAll(() => w?.close(), 60_000)
 const inShop = async (sql: string) => Object.values((await w.shop.admin.query(sql)).rows[0]!)[0] as string
 
 describe('a number is worked out in its source', () => {
@@ -178,6 +178,7 @@ describe('a number over a thing, which can lie in several sources', () => {
     await w.shop.admin.query(`alter role ${w.shop.reader} nologin`)
     expect(['not_ready', 'failed']).toContain((await w.tryThem(['bought-by-each'], w.P.editor, w.makeApp()))[0]!.why!)
     await w.shop.admin.query(`alter role ${w.shop.reader} login`)
+    await w.halfAMinute()
     expect(await one('bought-by-each')).toMatchObject({ why: null, value: '93768.75' })
   })
 

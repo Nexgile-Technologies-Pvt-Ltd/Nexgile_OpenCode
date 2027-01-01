@@ -3,7 +3,7 @@
  * effective activation, install state, validation issues).
  */
 
-import { existsSync, readFileSync, readdirSync, statSync } from 'fs';
+import { existsSync, readFileSync, readdirSync, statSync } from '../utils/guarded-fs.ts';
 import { join, relative } from 'path';
 import { loadSkillsFromDir } from '../skills/storage.ts';
 import { loadSourceConfig, sourceExists } from '../sources/storage.ts';

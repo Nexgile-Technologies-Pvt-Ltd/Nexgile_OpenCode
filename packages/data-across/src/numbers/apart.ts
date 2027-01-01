@@ -53,14 +53,15 @@ export function apart(question: CheckedQuestion, known: ReadonlyMap<string, Pick
     const goes: Expr = { kind: 'not', of: fits, from: 0, to: 0 }
     const left = conditions.filter((expr) => !its.includes(expr))
     const more = [...columns, count([])]
+    const inAll = needed(tables, [...shown, ...left.flatMap(placesOf)])
     return {
       other: other.id,
       size: {
         ...question, tables: [{ as: 't0', id: other.id, isOptional: false, on: null }], where: null, keys: [], isGrouped: true, order: [],
         columns: [count([]), count([renamed(goes, (path) => `t0.${fieldOf(path)}`)])],
       },
-      all: { ...question, tables: needed(tables, [...shown, ...left.flatMap(placesOf)]), where: together(left), columns: more },
-      out: { ...question, where: together([...left, goes]), columns: more },
+      all: { ...question, tables: inAll, where: together(left), columns: more },
+      out: { ...question, stays: tables.filter((one) => !inAll.includes(one)).map(({ as }) => as), where: together([...left, goes]), columns: more },
     }
   }
   return null

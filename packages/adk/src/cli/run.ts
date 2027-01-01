@@ -1,4 +1,5 @@
 /** The command line: finds the command that somebody has typed. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { Surroundings } from './command.ts'
 import { COMMANDS } from './commands/index.ts'
 import { EXIT, wrongUse, type ExitCode } from './exit.ts'
@@ -35,13 +36,13 @@ function find(args: string[], streams: Streams): Found | ExitCode {
   // "map" is only the name of a group, and "stops" is a command too
   const group = COMMANDS.some((one) => one.name === name) ? [] : COMMANDS.filter((one) => one.name.startsWith(`${name} `))
   if (group.length > 0) {
-    if (rest.length > 0 && !['--help', '-h'].includes(rest[0]!)) throw wrongUse(`There is no command "${name} ${rest[0]!.slice(0, 40)}". There are: ${group.map((one) => one.name).join(', ')}.`)
+    if (rest.length > 0 && !['--help', '-h'].includes(rest[0]!)) throw wrongUse(`There is no command "${name} ${startOf(rest[0]!, 40)}". There are: ${group.map((one) => one.name).join(', ')}.`)
     streams.out(`${table(group.map((one) => [one.name, one.summary]))}\n`)
     return rest.length > 0 ? EXIT.ok : EXIT.wrongUse
   }
   if (name === '' || (name.startsWith('-') && name !== '--version')) throw wrongUse(`Name a command: ${COMMANDS.map((command) => command.name).join(', ')}. See "${NAME} --help".`)
   const wanted = name === 'help' ? split(rest).name : name === '--version' ? 'version' : name
   const command = COMMANDS.find((one) => one.name === wanted)
-  if (!command) throw wrongUse(`There is no command "${wanted.slice(0, 40)}". There are: ${COMMANDS.map((one) => one.name).join(', ')}.`)
+  if (!command) throw wrongUse(`There is no command "${startOf(wanted, 40)}". There are: ${COMMANDS.map((one) => one.name).join(', ')}.`)
   return { command, typed: `${NAME} ${command.name}`, rest: name === 'help' ? ['--help'] : rest }
 }

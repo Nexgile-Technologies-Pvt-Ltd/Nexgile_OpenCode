@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next'
 import type { ContractChangeJson, ContractComparisonResult, DocumentVersionSummary, SpecContract } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { useKeptMost } from '../../shell/kept-place'
 import { ChangeCallers } from '../api-callers/ChangeCallers'
 import { ChangePlan } from '../api-callers/ChangePlan'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -197,7 +198,7 @@ export function Comparison({ result, base, onShowLine }: { result: ContractCompa
 
 function ChangeList({ title, group, changes, callers = null, onShowLine }: { title: string; group: string; changes: readonly ContractChangeJson[]; callers?: ContractComparisonResult['callers']; onShowLine?: (line: number) => void }) {
   const { t } = useTranslation()
-  const [shown, setShown] = useState(CHANGES_SHOWN)
+  const [shown, setShown] = useKeptMost(`contract-${group}`, CHANGES_SHOWN)
   const touched = new Map(callers?.changes.map((c) => [c.changeId, c]))
   return (
     <section className="flex flex-col gap-2" data-contract-change-group={group}>
@@ -218,7 +219,7 @@ function ChangeList({ title, group, changes, callers = null, onShowLine }: { tit
       </ul>
       {changes.length > shown && (
         <div>
-          <SecondaryButton onClick={() => setShown((n) => n + CHANGES_SHOWN)}>{t('specs.contracts.compare.more', { count: Math.min(CHANGES_SHOWN, changes.length - shown) })}</SecondaryButton>
+          <SecondaryButton onClick={() => setShown(shown + CHANGES_SHOWN)}>{t('specs.contracts.compare.more', { count: Math.min(CHANGES_SHOWN, changes.length - shown) })}</SecondaryButton>
         </div>
       )}
     </section>

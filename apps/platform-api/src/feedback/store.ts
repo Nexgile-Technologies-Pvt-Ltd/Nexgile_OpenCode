@@ -56,7 +56,7 @@ import { readOnlyRow } from '../specs/authz.ts'
 import { HAS_LEFT } from '../specs/guests/former.ts'
 import { textArray } from '../specs/requirement-sources.ts'
 import { attachmentsOfItem, missingFilesOfItem } from './attachment-store.ts'
-import { likeWords } from '../text-search/like-words.ts'
+import { holdsWords } from '../text-search/looked-for.ts'
 
 const DAY_MS = 86_400_000
 
@@ -316,7 +316,6 @@ function inInbox(tx: OrgTx, projectId: string, q: Pick<FeedbackListQuery, 'statu
   const theme = q.theme && q.theme !== 'none' ? q.theme : null
   const noTheme = q.theme === 'none'
   const since = q.days === undefined ? null : new Date(now - q.days * DAY_MS)
-  const like = q.query ? likeWords(q.query) : null
   // a key typed in the search (`FB-12`, any case) also finds that item, whatever its text says
   const keyed = q.query ? /^fb-([1-9][0-9]{0,8})$/i.exec(q.query.trim()) : null
   const keyNumber = keyed ? Number(keyed[1]) : null
@@ -326,7 +325,7 @@ function inInbox(tx: OrgTx, projectId: string, q: Pick<FeedbackListQuery, 'statu
       and (${since}::timestamptz is null or i.created_at >= ${since}::timestamptz)
       and (${theme}::uuid is null or i.theme_id = ${theme}::uuid)
       and (not ${noTheme}::boolean or i.theme_id is null)
-      and (${like}::text[] is null or concat_ws(' ', i.title, i.body) ilike all(${like}::text[]) or i.number = ${keyNumber}::int))`
+      and (${holdsWords(tx, tx.fragment`concat_ws(' ', i.title, i.body)`, q.query)} or i.number = ${keyNumber}::int))`
 }
 
 /**
@@ -1133,7 +1132,7 @@ export async function formByToken(tx: OrgTx, token: string, opts: { forUpdate?: 
           p.name as "projectName", (p.archived_at is not null or ${readOnlyRow(tx)}) as "projectClosed"
         from feedback_forms f join spec_projects p on p.org_id = f.org_id and p.id = f.project_id
         join organizations o on o.id = f.org_id
-        where f.org_id = ${tx.orgId} and f.token = ${token} and o.deleted_at is null
+        where f.org_id = ${tx.orgId} and f.token = ${token} and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null
         for update of f`
     : await tx.named('feedback.form_by_token')<PublicFormRow>`
         select f.org_id as "orgId", f.project_id as "projectId", f.token, f.enabled, f.allow_anonymous as "allowAnonymous", f.intro, f.tell_by_itself as "tellByItself",
@@ -1141,7 +1140,7 @@ export async function formByToken(tx: OrgTx, token: string, opts: { forUpdate?: 
           p.name as "projectName", (p.archived_at is not null or ${readOnlyRow(tx)}) as "projectClosed"
         from feedback_forms f join spec_projects p on p.org_id = f.org_id and p.id = f.project_id
         join organizations o on o.id = f.org_id
-        where f.org_id = ${tx.orgId} and f.token = ${token} and o.deleted_at is null`
+        where f.org_id = ${tx.orgId} and f.token = ${token} and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null`
   return rows[0] ?? null
 }
 

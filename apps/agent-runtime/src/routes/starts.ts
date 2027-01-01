@@ -12,6 +12,8 @@ import { SIGN_FORMS } from '@nexgile/agent-runtime/event-addresses'
 import { CALL_PACKAGE } from '@nexgile/agent-runtime/schedules'
 import { type EventFromSender, listStarts, noSuchStart, noSuchWorkflow, type StartRefusal, type StartRefused, type StartToSee } from '@nexgile/agent-runtime/triggers'
 import { INFORMATION_CLASSES, type InformationClass } from '@nexgile/agent-spec/classes'
+import { startOf } from '@nexgile/agent-spec/cut'
+import { parseJson } from '@nexgile/agent-spec/json-text'
 import { z } from 'zod'
 import { addressOfEvents } from '../event-secrets.ts'
 import { MAX_BODY, MOST_OF_ANY_BODY } from '../http/body.ts'
@@ -243,7 +245,7 @@ async function formOf(pieces: AsyncIterable<Uint8Array>, contentType: string | n
       continue
     }
     const field = FORM_FIELDS.find((one) => one === name)
-    if (!field) throw wrong(name.slice(0, 100), 'is no file and no part of this form. The fields of the input stand in "input", as JSON')
+    if (!field) throw wrong(startOf(name, 100), 'is no file and no part of this form. The fields of the input stand in "input", as JSON')
     if (texts.has(field)) throw wrong(field, 'is there twice')
     texts.set(field, await textOf(field, bytes))
   }
@@ -251,7 +253,7 @@ async function formOf(pieces: AsyncIterable<Uint8Array>, contentType: string | n
     const text = texts.get(field)
     if (text === undefined) return undefined
     try {
-      return JSON.parse(text)
+      return parseJson(text)
     } catch {
       throw wrong(field, 'is not JSON')
     }
@@ -597,9 +599,10 @@ export const startRoutes = [
     answer: z.object({ heard: z.number() }),
     async handle({ runtime, request, caller, area, body: { event, key, value } }) {
       // The same name of another caller, or for another event, means something else
-      const eventId = sha256(JSON.stringify([actorOf(caller), event, key, idempotencyKey(request) ?? crypto.randomUUID()]))
-      const heard = await runtime.workflows.events.tell({ areaId: area, event, key, value: value as JsonObject, eventId, by: actorOf(caller) })
-      if (heard > 0) runtime.recording?.tape.told({ event, key, value: value as JsonObject }, runtime.clock.now())
+      const name = idempotencyKey(request)
+      const eventId = name === undefined ? undefined : sha256(JSON.stringify([actorOf(caller), event, key, name]))
+      const heard = await runtime.workflows.events.tell({ areaId: area, event, key, value: value as JsonObject, ...(eventId !== undefined && { eventId }), by: actorOf(caller) })
+      if (heard > 0) runtime.recording?.tape.told({ event, key, value: value as JsonObject }, runtime.clock.now(), eventId)
       return { heard }
     },
   }),

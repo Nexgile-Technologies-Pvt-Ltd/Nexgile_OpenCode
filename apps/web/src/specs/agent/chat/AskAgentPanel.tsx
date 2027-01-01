@@ -89,7 +89,7 @@ import { moveToHeading } from './cited-heading'
 import { AgentSetupCard } from '../AgentSetupCard'
 import { OrConnectAi } from '../missing-ai'
 import { NOT_READY_PROBLEMS, type AgentProblem } from '../model'
-import { needsSetup, readinessStoreFor, useAgentReadiness, useBecameReady, type ReadinessClient } from '../readiness'
+import { isReadinessOnTheWay, needsSetup, readinessStoreFor, useAgentReadiness, useBecameReady, type ReadinessClient } from '../readiness'
 import { useWithoutPrice } from '../without-price'
 import { ConnectionTrouble } from './ConnectionTrouble'
 import { useLineInChat, type LineInChat } from './LineInChat'
@@ -121,7 +121,7 @@ import { KnowledgeRead } from './KnowledgeRead'
 import { PersonMessage } from './PersonMessage'
 import { QuotedCode } from './QuotedCode'
 import { ChatHistoryList, ChatMenu, RenameChatDialog, type ChatAction, type ChatMenuItem } from './ChatHistory'
-import { QuestionBox, SuggestedSkills, type SkillOffer } from './SkillPicker'
+import { isOnTheWay, QuestionBox, SuggestedSkills, type SkillOffer } from './SkillPicker'
 import { draftLines } from '../../feedback/case-model'
 import { skillsSourceFor, skillTitles, suggestedSkills, useSkills, type ChatSkill, type SkillsClient } from './skill-menu'
 import { SpecStarters } from './SpecStarters'
@@ -200,6 +200,8 @@ export interface AskAgentViewProps {
   trouble?(message: AgentChatMessage): ReactNode
   /** ACC-2: the card went away on this page: "The agent is ready." */
   setupDone?: boolean
+  /** Nobody knows yet whether that card is needed. */
+  isSetupOnTheWay?: boolean
   /** AGT-1: the drawer's context chip, above the question box. */
   chip?: ReactNode
   /** EDT-1.2: the open chat's Agent changes box, above the chip and the question box. */
@@ -1405,13 +1407,14 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
     // the question is still to be written
     if (skill) document.getElementById(questionId)?.focus()
   }
-  const suggestions = isDocked && offer && onChooseSkill && <SuggestedSkills skills={suggestedSkills(offer.state.skills, offer.categories)} chosen={state.skill} onChoose={onSuggested} />
+  const suggestions = isDocked && offer && onChooseSkill && <SuggestedSkills skills={suggestedSkills(offer.state.skills, offer.categories)} isLoading={isOnTheWay(offer)} chosen={state.skill} onChoose={onSuggested} />
   // DPH-8: a picture that the model cannot look at
   const work = state.skill ? 'build' : workOfQuestion(state.draft)
   const holdsPicture = state.files.some((f) => isKnowledgeImageType(f.contentType) && f.status !== 'failed' && f.status !== 'refused')
   const blind = props.withText && props.onChooseModel && holdsPicture ? blindModel(props.models ?? null, work) : null
   return (
     <>
+      {props.isSetupOnTheWay && <div data-answer-waits="" />}
       {props.setup}
       {props.setupDone && !props.setup && (
         <div data-agent-setup-done="">
@@ -1518,6 +1521,8 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
         {/* the place in line is read out from beside its card */}
         {inLine ? '' : openingLiveWords(state.messages, t)}
       </p>
+      {/* #2500: on the page of its own the box stands at the lower end of the window while the chat is short, and an answer that grows takes this room instead of pushing it down (project-frame.css) */}
+      {props.layout === 'split' && isUnderWay && !props.setup && !isFull && <div className="project-ask-room -mt-3 grow" data-chat-room="" />}
       {!isDocked && working}
       {props.withText && !state.opening && (
         <Decided
@@ -1849,14 +1854,14 @@ export function lastAnswerKey(messages: readonly AgentChatMessage[]): string {
 }
 
 /** ACC-2: the setup card while the project's agent has no AI connection it can use, and whether it just went away. */
-function useSetupCard(r: AskAgentProps['readiness']): { setup: ReactNode; setupDone: boolean } {
+function useSetupCard(r: AskAgentProps['readiness']): { setup: ReactNode; setupDone: boolean; isSetupOnTheWay: boolean } {
   const state = useAgentReadiness(r?.client ?? null, r?.orgId ?? '', r?.projectId ?? '')
   const setupDone = useBecameReady(state, 'chat')
   const setup =
     r && needsSetup(state, 'chat') && state.readiness ? (
       <AgentSetupCard client={r.client} orgId={r.orgId} orgSlug={r.orgSlug} readiness={state.readiness} onChanged={() => readinessStoreFor(r.client, r.orgId, r.projectId).reload()} />
     ) : null
-  return { setup, setupDone }
+  return { setup, setupDone, isSetupOnTheWay: r !== undefined && r !== null && isReadinessOnTheWay(state) }
 }
 
 /** The view with its store: the editor's tab and the project page. */
@@ -2024,7 +2029,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
   useEffect(() => {
     if (modelRefused) loadModels?.({ force: true })
   }, [modelRefused, loadModels])
-  const { setup, setupDone } = useSetupCard(readiness)
+  const { setup, setupDone, isSetupOnTheWay } = useSetupCard(readiness)
   // LIV-2: what an answer does while it is written
   const progress: ChatProgress | undefined = { steps: state.steps ?? NO_ANSWER_STEPS, onRead: store.readSteps, helpers: { notes: state.helperNotes ?? NO_HELPER_NOTES, onRead: store.readHelper, onStop: store.stopHelper }, onGoOn: (request) => void store.ask(request), onGoOnWork: () => void store.ask(t('specs.agent.chat.work.goOnRequest'), { task: 'go_on' }), onStop: () => void store.cancel(), connectingAgain: state.connectingAgain === true }
   // LIV-6: how much of the chat the agent knows, read again when the chat changes
@@ -2235,6 +2240,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         {...(onCiteHere ? { onCiteHere } : {})}
         setup={setup}
         setupDone={setupDone}
+        isSetupOnTheWay={isSetupOnTheWay}
         {...(readiness ? { trouble: (message: AgentChatMessage) => <ConnectionTrouble {...readiness} message={message} /> } : {})}
         chip={chip}
         code={code.state}

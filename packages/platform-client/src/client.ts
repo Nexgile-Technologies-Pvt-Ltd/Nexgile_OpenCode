@@ -50,6 +50,8 @@ export const IDEMPOTENCY_KEY_PATTERN = /^[\x21-\x7e]{1,255}$/
 /** Where cookie mode refreshes its CSRF token (PLT-03: `GET /api/v1/me` answers `{ …, csrfToken }`). */
 export const CSRF_TOKEN_SOURCE = { routeId: 'me.get', method: 'GET', path: '/api/v1/me', field: 'csrfToken' } as const
 
+/** `details.reason` of the `network` error of a call that was never sent: the file with its route did not come, for a page of an older release never again. */
+export const ROUTES_NOT_LOADED = 'routes_not_loaded'
 export const DEFAULT_TIMEOUT_MS = 15_000
 export const DEFAULT_RETRY_DELAYS_MS: readonly number[] = [200, 1000]
 /** How long a press that nobody answered is remembered (`samePress`). */
@@ -134,6 +136,9 @@ export interface PlatformClientOptions<T extends RouteTable = Routes> {
   retryDelaysMs?: readonly number[]
 }
 
+/** By what the ids of the routes begin with, longer ones first: what loads the part of the table that has them. */
+export type RouteParts<T extends RouteTable> = Readonly<Record<string, () => Promise<Partial<T>>>>
+
 /** `createClient`'s options: `routes` may hold a part of the table when `moreRoutes` loads all of it. */
 export interface ClientOptions<T extends RouteTable> extends Omit<PlatformClientOptions<T>, 'routes'> {
   routes: T | Partial<T>
@@ -146,7 +151,12 @@ export interface ClientOptions<T extends RouteTable> extends Omit<PlatformClient
    * Parts of the table that load alone, by what the ids of their routes begin with (`studio.`): at the first call of such a route its part is
    * loaded, and the whole table only when the route is not in it.
    */
-  routesOf?: Readonly<Record<string, () => Promise<Partial<T>>>>
+  routesOf?: RouteParts<T>
+  /**
+   * Loads the parts of every other route, which are many: asked once, at the first call of a route that no part of `routesOf` has. Only what
+   * is in none of them loads the whole table.
+   */
+  otherRoutesOf?: () => Promise<RouteParts<T>>
   /** For a client whose buttons people press: the same request again, after one without an answer, is the same press. */
   samePress?: boolean
 }
@@ -479,21 +489,32 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
     return now
   }
   let hasAll = false
+  let others: RouteParts<T> = {}
+  /** Loads the first part that says it has the route, if one does. */
+  async function loadPart(id: string, kind: string, parts: RouteParts<T> | undefined): Promise<void> {
+    const [name, part] = Object.entries(parts ?? {}).find(([start]) => id.startsWith(start)) ?? []
+    if (part) await loadOnce(`${kind} ${name}`, async () => {
+      const some = await part()
+      // The whole table has them too, and may have come first
+      if (!hasAll) routes = { ...routes, ...some }
+    })
+  }
   /** Before a call of a route the table does not hold yet: loads the part that has it, or the whole table. */
   async function loadMoreRoutes(id: string): Promise<void> {
-    const [name, part] = Object.entries(options.routesOf ?? {}).find(([start]) => id.startsWith(start)) ?? []
     try {
-      if (part) await loadOnce(name!, async () => {
-        const some = await part()
-        // The whole table has them too, and may have come first
-        if (!hasAll) routes = { ...routes, ...some }
-      })
-      if (!Object.hasOwn(routes, id)) await loadOnce('', async () => {
+      await loadPart(id, 'part', options.routesOf)
+      if (!Object.hasOwn(routes, id) && options.otherRoutesOf) {
+        await loadOnce('others', async () => {
+          others = await options.otherRoutesOf!()
+        })
+        await loadPart(id, 'other', others)
+      }
+      if (!Object.hasOwn(routes, id)) await loadOnce('all', async () => {
         routes = await (options.moreRoutes as () => Promise<T>)()
         hasAll = true
       })
     } catch (error) {
-      throw new PlatformApiError({ status: 0, code: 'network', message: `${id}: the route table did not load (${error instanceof Error ? error.message : 'network error'})`, routeId: id })
+      throw new PlatformApiError({ status: 0, code: 'network', message: `${id}: the route table did not load (${error instanceof Error ? error.message : 'network error'})`, details: { reason: ROUTES_NOT_LOADED }, routeId: id })
     }
   }
   const notHere = (id: string) => options.moreRoutes !== undefined && !Object.hasOwn(routes, id)

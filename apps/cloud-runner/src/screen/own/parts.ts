@@ -94,10 +94,15 @@ function read(value: Address | null): string | number | boolean | [number, numbe
   return null
 }
 
-/** Asks an element for everything at once, and calls `then` while the answer lives. */
+/** What the service says when a program did not answer in time. An element that went meanwhile has another number. */
+const NO_ANSWER = -25204
+
+/** Asks an element for everything at once, and calls `then` while the answer lives. Fails at once when the simulator is too busy to answer: each question would wait as long. */
 function ask<T>(element: Address, then: (said: Partial<Record<Asked, ReturnType<typeof read>>>) => T): T | null {
   const into = new BigUint64Array(1)
-  if (access.AXUIElementCopyMultipleAttributeValues(element, askedList(), 0, into) !== 0) return null
+  const code = access.AXUIElementCopyMultipleAttributeValues(element, askedList(), 0, into)
+  if (code === NO_ANSWER) throw new Error('the simulator does not answer')
+  if (code !== 0) return null
   const list = Number(into[0]) as Address
   if (!list) return null
   try {

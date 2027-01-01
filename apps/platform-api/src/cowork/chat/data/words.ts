@@ -7,7 +7,8 @@
 import { type Button, type Chart, CHART_LIMITS, type Message, plain } from '@nexgile/agent-runtime/chat'
 import type { DataAnswerCard, DataNoAnswer, MapAnswer, MapAskReason } from '@nexgile/platform-client'
 import { OWN_ROWS } from '@nexgile/shared/databases/answer'
-import { changeOf, isInTime, isSafe, unitBeside } from '@nexgile/shared/databases/answer-words'
+import { changeOf, EMPTY_LINE, isInTime, isSafe, unitBeside } from '@nexgile/shared/databases/answer-words'
+import { insteadInWords } from '@nexgile/shared/databases/missing'
 import type { RowsPart } from '../../../data-connections/ask.ts'
 import { checkInWords, restsSaid, rowsOf, said, timeIn, withUnit } from '../../../data-connections/answer-says.ts'
 import { emailTranslator } from '../../../notifications/email/templates/layout.ts'
@@ -46,16 +47,23 @@ export interface DataContent {
   end: DataEnd | null
   /** Of an answer that stands there: where somebody writes down what is right. */
   source?: { id: string; table: { schema: string; name: string } | null }
+  /** It has several rows, and no number of them stands for all. */
+  hasRows?: true
 }
-/** "This is wrong": what somebody writes below an answer about its source. */
+/** "This is wrong": what somebody writes below an answer. Their words and their number are not kept here: they go to the agent that looks why (company-map/wrong), or become a note about the source. */
 export interface DataNoteContent {
   /** The message with the answer. */
   of: string
-  connectionId: string
-  source: string
-  table: { schema: string; name: string }
+  /** The agent can look why. Without it there is only the note. */
+  isLooked?: true
+  hasRows?: true
+  /** The table of a source that a note can be about. */
+  connectionId?: string
+  source?: string
+  table?: { schema: string; name: string }
   problem?: string
   kept?: { by: string }
+  told?: { by: string; link: string }
 }
 export interface DataContents {
   data: DataContent
@@ -105,8 +113,9 @@ export function whyAlone({ why, whose }: Pick<DataContent, 'why' | 'whose'>, roo
 export const ME_LABEL = 'Ask with my rights, only for me'
 const AGAIN_LABEL = 'Try again'
 export const WRONG_LABEL = 'This is wrong'
-/** The name of the field in which somebody writes what is right. */
+/** The names of the fields in which somebody writes what is right, and the number. */
 export const RIGHT_FIELD = 'right'
+export const NUMBER_FIELD = 'number'
 /** Slack takes 3,000 characters, and some browsers a little more than 2,000. */
 const LONGEST_LINK = 2000
 /**
@@ -166,15 +175,15 @@ export function chartIn({ points, question, unit }: Pick<DataAnswerCard, 'points
   if (!points || points.isCut || points.labels.length < 3 || points.labels.length > CHART_LIMITS.labels || points.series.length > CHART_LIMITS.series) return null
   if (points.series.some(({ values }) => values.some((value) => value === null || !isSafe(value)))) return null
   return {
-    title: said(question, CHART_LIMITS.titleChars), isLine: isInTime(points, row) && points.labels.length > 6, labels: points.labels,
-    series: points.series.map(({ name, values }) => ({ name: name || unitBeside(unit) || unit || 'Number', values: values.map(Number) })),
+    title: said(question, CHART_LIMITS.titleChars), isLine: isInTime(points, row) && points.labels.length > 6, labels: points.labels.map((label) => label.trim() || EMPTY_LINE),
+    series: points.series.map(({ name, values }) => ({ name: name || (points.series.length > 1 ? EMPTY_LINE : unitBeside(unit)) || unit || 'Number', values: values.map(Number) })),
   }
 }
 
 const meButton = (id: string): Button => ({ label: ME_LABEL, choice: `dme:${id}` })
 const openButton = (link: string): Button => ({ label: 'Open', link })
 
-export function answerShown(card: DataAnswerCard, part: readonly RowsPart[], { id, agent, to, link, timeZone, aside, isLess, rows: most, hasTable }: Shown & { hasTable: boolean }): Message {
+export function answerShown(card: DataAnswerCard, part: readonly RowsPart[], { id, agent, to, link, timeZone, aside, isLess, rows: most }: Shown): Message {
   const change = changeOf(card, 'en')
   const chart = chartIn(card, card.look?.row ?? (card.kind === 'rows' ? 'all' : 'last'))
   const { rows, more } = card.kind === 'rows' ? rowsOf(card, most) : { rows: [], more: 0 }
@@ -182,14 +191,14 @@ export function answerShown(card: DataAnswerCard, part: readonly RowsPart[], { i
   const list = rows.map(({ label, value }) => `- ${said(label, 100)}: ${value === null ? 'nothing' : withUnit(value, card.unit)}`).join('\n')
   const asked = said(card.question, 200)
   const { beside, below, from } = restsSaid(card, timeZone)
-  const about = `${asked.replace(/[\s?？!.]+$/, '')}${card.period ? `, ${said(card.period, 120)}` : ''}${/[?？]\s*$/.test(asked) ? '?' : '.'}${from === null ? ` Out of **${said(card.connection, 100)}**, ${plain(timeIn(card.askedAt!, timeZone))}.` : ''}`
+  const about = `${asked.replace(/[\s?？!.]+$/, '')}${card.period && !card.question.toLowerCase().includes(card.period.toLowerCase()) ? `, ${said(card.period, 120)}` : ''}${/[?？]\s*$/.test(asked) ? '?' : '.'}${from === null ? ` Out of **${said(card.connection, 100)}**, ${plain(timeIn(card.askedAt!, timeZone))}.` : ''}`
   const words = partInWords(part)
   const only = to === 'all' ? (words !== null ? `Only what everybody in this channel may see: ${words}.` : card.ownRows || isLess ? 'Only what everybody in this channel may see.' : null)
     : card.ownRows ? `${plain(OWN_ROWS)}${words === null ? '' : `: ${words}`}.` : null
   return {
-    text: lines(aside, number, beside, list, more > 0 && `And ${more} more in the app.`, (card.differs ?? []).slice(0, 3).map((one) => said(one, 400)).join('\n'), about, from, below, only, plain(checkInWords(card.check, card.unit))),
+    text: lines(aside, number, beside, list, more > 0 && `And ${more} more in the app.`, (card.differs ?? []).slice(0, 3).map((one) => said(one, 400)).join('\n'), about, from, below, only, plain(checkInWords(card))),
     agent, ...(chart && { chart }),
-    buttons: [...(to === 'all' && (isLess || only !== null) ? [meButton(id)] : []), openButton(link), ...(hasTable ? [{ label: WRONG_LABEL, choice: `dx:${id}` }] : [])],
+    buttons: [...(to === 'all' && (isLess || only !== null) ? [meButton(id)] : []), openButton(link), { label: WRONG_LABEL, choice: `dx:${id}` }],
   }
 }
 
@@ -225,11 +234,12 @@ const NO: Readonly<Record<DataNoAnswer['why'], string>> = {
   other: 'The source was asked, and it could not be counted.',
 }
 /** There is no number. In a channel nothing is said of what is somewhere else, because nobody there knows it from here. */
-export function noNumber({ result, reasons, no }: Pick<MapAnswer, 'result' | 'reasons' | 'no'>, { id, agent, to, link, aside, isLess }: Pick<Shown, 'id' | 'agent' | 'to' | 'link' | 'aside' | 'isLess'>): Message {
+export function noNumber({ result, reasons, no, closest }: Pick<MapAnswer, 'result' | 'reasons' | 'no' | 'closest'>, { id, agent, to, link, aside, isLess }: Pick<Shown, 'id' | 'agent' | 'to' | 'link' | 'aside' | 'isLess'>): Message {
+  const instead = no?.instead && (to === 'me' || no.instead.missing) ? insteadInWords(no.instead, 'en', (key, values) => String(emailTranslator()(key, values))).map((one) => said(one, 700)).join(' ') : ''
   const why = result === 'none' ? reasons.map((one) => REASON[one.why](one.of === null ? null : `“${said(one.of, 100)}”`)).join(' ') 
-    : no === null ? null : no.why === 'away' && no.source !== undefined && to === 'me' ? `“${said(no.source, 100)}” does not answer now. Try it again in a moment.` : `${NO[no.why]}${to === 'me' && ['changed', 'stopped', 'limit', 'other'].includes(no.why) ? ` ${said(no.message, 400)}` : ''}`
+    : no === null ? null : no.instead?.missing ? instead : no.why === 'away' && no.source !== undefined && to === 'me' ? [`“${said(no.source, 100)}” does not answer now. Try it again in a moment.`, instead].filter(Boolean).join(' ') : `${NO[no.why]}${to === 'me' && ['changed', 'stopped', 'limit', 'other'].includes(no.why) ? ` ${said(no.message, 400)}` : ''}`
   return {
-    text: lines(aside, '**I have no number for this.**', why),
+    text: lines(aside, '**I have no number for this.**', why, to === 'me' && closest.length > 0 ? `Closest that can be answered: ${closest.map(({ text }) => `“${said(text, 200)}”`).join(', ')}.` : null),
     agent,
     buttons: [...(to === 'all' && isLess ? [meButton(id)] : []), ...(result === 'no' && no?.why === 'away' ? [{ label: AGAIN_LABEL, choice: `dr:${id}` }] : []), ...(to === 'me' ? [openButton(link)] : [])],
   }
@@ -238,17 +248,34 @@ export function noNumber({ result, reasons, no }: Pick<MapAnswer, 'result' | 're
 // ── what is right ──────────────────────────────────────────────────────────
 
 export const RIGHT_CHARS = 600
-export function noteMessage({ source, table, problem, kept, of }: DataNoteContent, { id, agent }: { id: string; agent: string }): Message {
-  const about = `${table.schema}.${table.name}`
-  if (kept) return { text: `**${said(kept.by, 100)}** wrote down what is right about ${said(about, 200)} in **${said(source, 100)}**. It counts for everybody who asks it.`, agent, buttons: [{ label: 'Ask again', choice: `dr:${of}`, isMain: true }] }
-  const how = `Say it in a sentence that is true, such as “Orders with the state test do not count.” It counts for everybody who asks ${source}.`
+const PROMISE = 'The agent looks why. When the company map is the reason, it proposes a better one, and a person decides.'
+/** A sentence for the agent, and the right number for whoever knows it. Whoever knows a rule of the source writes it down as a note instead, which counts at once. */
+export function noteMessage({ source, table, problem, kept, told, of, isLooked, hasRows }: DataNoteContent, { id, agent }: { id: string; agent: string }): Message {
+  if (told) return { text: `**${said(told.by, 100)}** said that this is wrong. The agent looks why, and ${said(told.by, 100)} hears in the app what comes of it.`, agent, buttons: [{ label: 'What became of it', link: told.link }] }
+  const about = table && source !== undefined ? `${table.schema}.${table.name}` : null
+  if (kept) return { text: `**${said(kept.by, 100)}** wrote down what is right about ${said(about ?? '', 200)} in **${said(source ?? '', 100)}**. It counts for everybody who asks it.`, agent, buttons: [{ label: 'Ask again', choice: `dr:${of}`, isMain: true }] }
+  const rows = about === null ? [] : [{ name: 'About', value: `${about}, ${source}` }]
+  const why = problem === undefined ? {} : { problem }
+  const keep = { label: isLooked ? 'Write it down as a note' : 'Write it down', choice: `dn:${id}` }
+  if (!isLooked) {
+    const how = `Say it in a sentence that is true, such as “Orders with the state test do not count.” It counts for everybody who asks ${source}.`
+    return {
+      text: lines('**What is right?**', plain(how)), agent,
+      card: { title: 'What is right?', asked: null, text: how, rows, notes: [], ...why, fields: [{ kind: 'text', name: RIGHT_FIELD, label: 'What is right', isLong: true, isRequired: true, longest: RIGHT_CHARS }] },
+      buttons: [{ ...keep, isMain: true }],
+    }
+  }
+  const rule = about === null ? [] : [`Do you know a rule of ${source} that always holds, such as “Orders with the state test do not count”? Write it down as a note. Then it counts at once for everybody who asks ${source}.`]
   return {
-    text: lines('**What is right?**', plain(how)), agent,
+    text: lines('**What is wrong?**', plain(PROMISE)), agent,
     card: {
-      title: 'What is right?', asked: null, text: how, rows: [{ name: 'About', value: `${about}, ${source}` }], notes: [], ...(problem === undefined ? {} : { problem }),
-      fields: [{ kind: 'text', name: RIGHT_FIELD, label: 'What is right', isLong: true, isRequired: true, longest: RIGHT_CHARS }],
+      title: 'What is wrong?', asked: null, text: PROMISE, rows, notes: rule, ...why,
+      fields: [
+        { kind: 'text', name: RIGHT_FIELD, label: 'What is wrong', hint: hasRows ? 'Write which row it is, and the right number when you know it.' : 'In your own words, without names of people.', isLong: true, longest: RIGHT_CHARS },
+        ...(hasRows ? [] : [{ kind: 'text' as const, name: NUMBER_FIELD, label: 'The right number, if you know it', hint: 'Without a currency or a unit, such as 1234.5. As many digits as you write have to be right.', longest: 60 }]),
+      ],
     },
-    buttons: [{ label: 'Write it down', choice: `dn:${id}`, isMain: true }],
+    buttons: [{ label: 'Send', choice: `dt:${id}`, isMain: true }, ...(about === null ? [] : [keep])],
   }
 }
 
@@ -256,5 +283,6 @@ export const DATA_WORDS = {
   no_right: 'To ask for a number you need the role Editor. An owner or an admin can give it to you.',
   room_full: (most: number) => `In this channel ${most} questions for a number were asked in the last 24 hours, which is the most. Ask in the app, or in our own chat.`,
   person_full: (most: number) => `You have asked ${most} questions for a number here in the last 24 hours, which is the most. Ask in the app.`,
+  no_look: 'This answer cannot be looked at any more: it is old, the company map has changed since, or its sources are not open for you. Ask the question yourself, and say it of your answer.',
   no_question: 'This question is not there any more. Ask it once more in your own words.',
 } as const

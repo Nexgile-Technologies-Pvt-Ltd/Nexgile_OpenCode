@@ -14,7 +14,7 @@ import { KeyNotHere, newCaseKey, type RuntimeKeys, unwrapCaseKey, wrapCaseKey } 
 import { digestOf, jsonDigest, runEventDigest } from './digest.ts'
 import { checkEvent, hasPersonalPart, hasUnmarked, isKnownForm, joinPersonal, newerEvent, splitPersonal, withoutPersonal } from './event-schemas.ts'
 import { secretsHidden } from './hide-secrets.ts'
-import { closePrivate, isDeletedPart, openPrivate, sizeOfPrivate } from './private-part.ts'
+import { closePrivate, isDeletedPart, isLostValue, openPrivate, sizeOfPrivate } from './private-part.ts'
 
 const MAX_KEY_BYTES = 1000
 /** For `each`. */
@@ -46,6 +46,8 @@ export class NotRecorded extends Error {
 export interface PageEvent extends KeptEvent {
   /** Its personal fields are empty here, because they have so many bytes. */
   leftOutBytes?: number
+  /** Its personal fields are empty here, because the object store has lost their bytes. When it has lost the others too, the event says only which one it was, as a `NewerEvent` without fields. */
+  isLost?: true
 }
 
 /** How much a page may take from the memory of the Runtime, which works for every area meanwhile. */
@@ -155,7 +157,7 @@ export class StoredRunRecord implements RunRecord {
 
   /**
    * Events for somebody who looks at them, in their order and as many as fit into `size`: the first ones after a number, or the last ones before
-   * one. `isCut`: there are more on that side.
+   * one. `isCut`: there are more on that side. Only here, one whose values are lost stands between the others and says so.
    */
   async page({ areaId, runId, size, ...from }: { areaId: string; runId: string; size: PageSize; limit: number } & ({ after: number } | { before: number })): Promise<{ events: PageEvent[]; isCut: boolean }> {
     let isCut = false
@@ -170,7 +172,7 @@ export class StoredRunRecord implements RunRecord {
     let bytes = 0
     for (const row of isUp ? found.rows : found.rows.toReversed()) {
       if (bytes >= size.ofAll) break
-      const event = await this.openWithin(found, row, size.ofOne)
+      const event = await this.openOrLost(found, row, size.ofOne)
       bytes += sizeOf(row) - (event.leftOutBytes ?? 0)
       events.push(event)
     }
@@ -213,6 +215,26 @@ export class StoredRunRecord implements RunRecord {
     if (!hidden || !found.caseKey || bytes <= most) return this.open(found, { ...row, ...(hidden && { private: hidden }) })
     const { personalDataDeleted: _, ...event } = await this.open(found, row)
     return { ...event, leftOutBytes: bytes }
+  }
+
+  /** One value that is lost takes nobody the rest of the page. */
+  private async openOrLost(found: Parameters<StoredRunRecord['openWithin']>[0], row: RunEventRow, most: number): Promise<PageEvent> {
+    try {
+      return await this.openWithin(found, row, most)
+    } catch (err) {
+      if (!isLostValue(err)) throw err
+      // large values go with the personal data of the case, and somebody can have deleted that since the row was read
+      const { areaId, caseId } = found.scope
+      const key = found.caseKey && (await this.options.store.inArea(areaId, (tx) => getCaseKey(tx, caseId), 'record.read'))
+      if (key?.kind === 'destroyed') return this.openOrLost({ ...found, caseKey: null }, row, most)
+    }
+    const { private: _, ...without } = row
+    const { personalDataDeleted: __, ...event } = await this.open(found, without).catch((err: unknown): KeptEvent => {
+      if (!isLostValue(err)) throw err
+      const { number, actor, releaseDigest, previousDigest, digest } = row
+      return { ...found.scope, releaseDigest, number, at: row.at.toISOString(), actor, event: newerEvent({ type: row.type, v: row.v }, null), previousDigest, digest }
+    })
+    return { ...event, isLost: true }
   }
 
   private async prepareWith(input: EventInput, caseKey: () => Promise<Uint8Array | null>): Promise<PreparedEvent> {

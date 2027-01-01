@@ -2,6 +2,7 @@
  * The tools of an MCP server as a memory service (REM-2, docs/agents/memory.md): what an administrator chooses for each of the seven calls, as a form has
  * it, and as the Runtime takes it. What goes into a field of a tool is JSON with words in braces, such as `{owner}`. In the form it is one line of text.
  */
+import { parseJson } from '@nexgile/agent-spec/json-text'
 import type { MemoryCall } from '@nexgile/agent-spec/memory-service'
 import type { Answer } from '../api/client.ts'
 import type { TextKey } from '../i18n/index.ts'
@@ -37,7 +38,7 @@ const kindOf = (value: unknown): string => (value === null ? 'null' : Array.isAr
 /** What JSON says. Undefined: it is none. */
 function jsonIn(text: string): Json | undefined {
   try {
-    return JSON.parse(text) as Json
+    return parseJson(text)
   } catch {
     return undefined
   }

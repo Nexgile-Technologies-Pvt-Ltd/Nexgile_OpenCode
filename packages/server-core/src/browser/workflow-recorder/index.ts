@@ -4,7 +4,7 @@
  * the steps with its browser tool (in the built-in browser or, when chosen, the user's Chrome).
  */
 
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'fs'
+import { existsSync, readdirSync } from 'fs'
 import { join, relative, sep } from 'path'
 import type { SaveJourneyTestResult, SaveWorkflowRequest, SaveWorkflowResult, RecordedStep } from '@nexgile/shared/browser-workflow/types'
 import { buildWorkflowSkill, workflowSlug } from '@nexgile/shared/browser-workflow/steps'
@@ -12,6 +12,7 @@ import { buildJourneyTest, journeyFileName, type JourneyAccount } from '@nexgile
 import { journeyFolder } from '@nexgile/shared/journeys'
 import { readBrowserProjectFile } from '@nexgile/shared/config/browser-project-approval'
 import { parseSecretRef } from '@nexgile/shared/config/browser-project-file'
+import { createProjectFile, makeProjectFolder } from '@nexgile/shared/agent/project-files'
 
 export { BROWSER_EMPTY_STATE_PAGE, WorkflowRecorder, isAppPageUrl, isRecordablePageUrl, parseDialogAnswer, parseReportedStep, type RecordableContents } from './recorder'
 export { PAGE_DIALOG_ANSWERED_EVENT } from '@nexgile/shared/browser-workflow/types'
@@ -23,13 +24,13 @@ export function saveWorkflowSkill(skillsDir: string, request: SaveWorkflowReques
   const name = request.name.replace(/\s+/g, ' ').trim()
   if (!name) throw new Error('Give the workflow a name')
   if (request.steps.length === 0) throw new Error('The recording has no steps')
-  mkdirSync(skillsDir, { recursive: true })
+  makeProjectFolder(skillsDir)
   const taken = new Set(existsSync(skillsDir) ? readdirSync(skillsDir) : [])
   const slug = workflowSlug(name, taken)
   const dir = join(skillsDir, slug)
-  mkdirSync(dir, { recursive: true })
+  makeProjectFolder(dir)
   const path = join(dir, 'SKILL.md')
-  writeFileSync(path, buildWorkflowSkill({ ...request, name }, recordedAt), { encoding: 'utf8', flag: 'wx' })
+  createProjectFile(path, buildWorkflowSkill({ ...request, name }, recordedAt))
   return { slug, name, path }
 }
 
@@ -63,7 +64,7 @@ export function saveJourneyTest(folder: string, request: { name: string; steps: 
   if (!name) throw new Error('Give the test a name')
   if (request.steps.length === 0) throw new Error('The recording has no steps')
   const dir = journeyFolder(folder)
-  mkdirSync(dir, { recursive: true })
+  makeProjectFolder(dir)
   const accounts = journeyAccounts(folder)
   // The number goes behind the file's name, not into the text the name is made of: a name in Chinese leaves nothing of
   // it there, and a long one is cut
@@ -73,7 +74,7 @@ export function saveJourneyTest(folder: string, request: { name: string; steps: 
     if (existsSync(path)) continue
     const title = attempt === 1 ? name : `${name} ${attempt}`
     const test = buildJourneyTest({ name: title, steps: request.steps, accounts, recordedAt })
-    writeFileSync(path, test.file, { encoding: 'utf8', flag: 'wx' })
+    createProjectFile(path, test.file)
     return { path, relative: relative(folder, path).split(sep).join('/'), variables: test.variables, stepCount: test.stepCount }
   }
   throw new Error(`There are already 100 tests named ${fileName}`)

@@ -247,7 +247,7 @@ describe('who gets one', () => {
     const ended = new Promise<any>((resolve) => line.once('error', resolve))
     await w.t.admin`update runner_instances set stopped_at = now() where workspace_id = ${id}`
     expect((await ended).code).toBe('closed')
-    expect(dial(session, HOST, 5432)).rejects.toThrow('refused')
+    await expect(dial(session, HOST, 5432)).rejects.toThrow('refused')
   })
 
   test('nobody without the credential, from a page, or on the other listener', async () => {

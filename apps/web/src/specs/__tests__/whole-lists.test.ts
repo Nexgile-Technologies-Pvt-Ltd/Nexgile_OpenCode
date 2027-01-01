@@ -72,6 +72,7 @@ const FIRST_PAGE_IS_ENOUGH: Readonly<Record<string, string>> = {
   'feedback/desk/FeedbackDeskPage.tsx specs.feedback.list': ONE,
   'feedback/lookups.ts specs.feedback.list': ONE,
   'home/WaitsPage.tsx specs.projects.waits': PASSES_ON,
+  'items/DeleteItemDialog.tsx specs.workItems.comments': 'counts whether somebody wrote one since the dialog opened: with a hundred there already, nobody takes the item for an empty one',
   'items/ItemKeyChoices.tsx specs.workItems.list': SEARCH,
   'items/ItemOnScreen.tsx specs.testCases.list': SEARCH,
   'items/done-waits.ts specs.workItems.list': PASSES_ON,

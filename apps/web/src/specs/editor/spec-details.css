@@ -77,7 +77,7 @@
   padding: .4rem .15rem;
   line-height: 1.35;
   overflow-wrap: anywhere;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
 }
 
 [data-grouped-editor] [data-side-panel-tab]:hover {
@@ -138,7 +138,7 @@
 [data-spec-editor-content="system_design"] .spec-front-matter .spec-text-block-label {
   margin-block-end: .375rem;
   font-size: .8125rem;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
   color: var(--text-secondary);
 }
 

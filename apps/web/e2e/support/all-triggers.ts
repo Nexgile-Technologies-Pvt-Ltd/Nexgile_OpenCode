@@ -1,6 +1,6 @@
 /**
  * Everything that starts a task (AUT-1 to AUT-3, docs/cloud/start-a-task.md), as it really happens: a push at GitHub, a pipeline at GitLab, a word in a channel
- * of Slack, a label in Jira, an alarm of Grafana, and everything in Specs. For the walk over the whole epic (`cowork-automations-walk.e2e.ts`).
+ * of Slack, a label in Jira, an alarm of Grafana, a number of the company map that falls, and everything in Specs. For the walk over the whole epic (`cowork-automations-walk.e2e.ts`).
  */
 import { createHash, randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
@@ -8,6 +8,7 @@ import { TASK_TRIGGER_TYPES, type PlatformClient, type TaskTrigger, type TaskTri
 import { connected, copied, inStep, order as orderJira, ownJira } from '../specs/support/own-jira.ts'
 import { openDocument } from '../specs/support/spec-editor.ts'
 import type { SpecsTeam } from '../specs/support/specs-fixtures.ts'
+import { deliveries, makeWatch } from './company-map-watched.ts'
 import { expect, type FakeGithubHelpers } from './fixtures.ts'
 import { REVIEW_HOSTS } from './review-hosts.ts'
 import { connectSlack, linkSlackAccount, slack, SLACK_BOT } from './slack.ts'
@@ -28,8 +29,11 @@ const once = () => ({ idempotencyKey: randomUUID() })
 const NAMED: Partial<Record<TaskTriggerType, string>> = { pr_opened: 'title', issue_opened: 'title', ci_finished: 'name' }
 const about = (type: TaskTriggerType, name = '') => ({ filters: NAMED[type] ? [{ field: NAMED[type], op: 'starts_with', value: name }] : [], requireWriteAccess: false })
 
-/** One of each kind, each in a place of its own: what one of them does would start the task of another. `page` is the owner's, for what only a page can do. */
-export async function allTriggers(page: Page, ws: StartsWorkspace, github: FakeGithubHelpers, repository: { id: string; fullName: string }, tag: string): Promise<Record<TaskTriggerType, Happening>> {
+/**
+ * One of each kind, each in a place of its own: what one of them does would start the task of another. `page` is the owner's, for what only a page can do.
+ * `atTheEnd` takes what has to be put away after the test.
+ */
+export async function allTriggers(page: Page, ws: StartsWorkspace, github: FakeGithubHelpers, repository: { id: string; fullName: string }, tag: string, atTheEnd: (work: () => Promise<void>) => void): Promise<Record<TaskTriggerType, Happening>> {
   const org = { orgId: ws.org.id }
   const ask = <T>(fn: (client: PlatformClient) => Promise<T>): Promise<T> => asOwner(ws.org, fn)
   let made = 0
@@ -137,6 +141,11 @@ export async function allTriggers(page: Page, ws: StartsWorkspace, github: FakeG
   const shop = await project()
   const alarms = await ask((client) => client.call('specs.feedbackAlarms.make', { params: { ...org, projectId: shop.id }, body: { madeAt: null } }))
 
+  // a number of the company map, of a database with the deliveries of yesterday
+  const source = await deliveries(page, ws.org)
+  atTheEnd(source.close)
+  const watch = await makeWatch(page, ws.org)
+
   const pulls: number[] = []
   // these were there before: what happens before the first look at a pull request belongs to its opening
   const known: Record<'pr_updated' | 'pr_draft', number[]> = { pr_updated: [], pr_draft: [] }
@@ -158,6 +167,21 @@ export async function allTriggers(page: Page, ws: StartsWorkspace, github: FakeG
         const { ts } = await slack.does('say', { person: 'mia', channel: CHANNEL, text: `The page is slow, number ${n} ${tag}`, mention: false })
         await slack.does('react', { person: 'olivia', channel: CHANNEL, ts, reaction: 'bug' })
         return `The page is slow, number ${n} ${tag}`
+      },
+    },
+    number_watched: {
+      trigger: { type: 'number_watched', watchId: watch.id },
+      async happens(n) {
+        const params = { ...org, watchId: watch.id }
+        const onTime = 31 - 2 * n
+        await source.yesterday(40, onTime)
+        // what was told is not told again for three days. Another limit begins anew
+        const { version } = (await ask((client) => client.call('companyMapWatched.one', { params }))).watch
+        await ask((client) => client.call('companyMapWatched.change', { params, body: { expectedVersion: version, rule: { is: 'under', limit: String(95 - n) } } }))
+        await ask((client) => client.call('companyMapWatched.lookNow', { params }))
+        const value = `${(100 * onTime) / 40}`
+        await expect.poll(async () => { const { last } = (await ask((client) => client.call('companyMapWatched.one', { params }))).watch; return last && !last.isOld ? [last.state, last.value] : null }, { timeout: 60_000, message: 'the look told of it' }).toEqual(['told', value])
+        return value
       },
     },
     alarm: {

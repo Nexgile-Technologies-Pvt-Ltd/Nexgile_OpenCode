@@ -10,6 +10,7 @@ import { createReadStream } from 'node:fs'
 import { open, type FileHandle } from 'node:fs/promises'
 import { Readable } from 'node:stream'
 import type { PackEntry } from '@nexgile/shared/chat-moves/types'
+import { readProjectPieces } from '@nexgile/shared/agent/project-files'
 
 const MAGIC = Buffer.from('NXMOVE1\n', 'latin1')
 const TAIL_BYTES = 8 + MAGIC.length
@@ -43,7 +44,7 @@ export class PackWriter {
 
   get bytes(): number { return this.position }
 
-  async add(name: string, content: Buffer | string | Readable): Promise<PackEntry> {
+  async add(name: string, content: Buffer | string | AsyncIterable<Buffer>): Promise<PackEntry> {
     const hash = createHash('sha256')
     const from = this.position
     const write = async (chunk: Buffer) => {
@@ -54,14 +55,14 @@ export class PackWriter {
     }
     if (typeof content === 'string') await write(Buffer.from(content, 'utf8'))
     else if (Buffer.isBuffer(content)) await write(content)
-    else for await (const chunk of content) await write(chunk as Buffer)
+    else for await (const chunk of content) await write(chunk)
     const entry = { name, size: this.position - from, sha256: hash.digest('hex') }
     this.entries.push(entry)
     return entry
   }
 
   addFile(name: string, path: string): Promise<PackEntry> {
-    return this.add(name, createReadStream(path))
+    return this.add(name, readProjectPieces(path))
   }
 
   /** Writes what the entries are and closes the file. Answers its size. */

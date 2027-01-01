@@ -41,6 +41,12 @@ export function orderedScopes(scopes: readonly string[]): OAuthScope[] {
   return OAUTH_SCOPES.filter((s) => scopes.includes(s))
 }
 
+/**
+ * Those that a newer release gave. An older one works beside it while an update is put in place, and after a step back: it gives nothing for them and keeps them, or the program
+ * would have lost them for good when the newer one is back.
+ */
+export const ofNewer = (scopes: readonly string[]): string[] => scopes.filter((s) => !(OAUTH_SCOPES as readonly string[]).includes(s))
+
 /** The resources of a list in registry order, each once. */
 export function orderedResources(resources: readonly string[]): OAuthResourcePath[] {
   return OAUTH_RESOURCE_PATHS.filter((r) => resources.includes(r))
@@ -285,7 +291,7 @@ async function upsertGrant(tx: Tx, audit: AuditSink, g: UpsertGrant): Promise<st
     const resources = orderedResources([...existing.resources, ...g.resources])
     const grew = scopes.length > orderedScopes(existing.scopes).length || resources.length > orderedResources(existing.resources).length
     await tx.named('oauth.grant.extend')`
-      update oauth_grants set scopes = ${textArray(scopes)}::text[], resources = ${textArray(resources)}::text[], last_used_at = ${g.now}
+      update oauth_grants set scopes = ${textArray([...scopes, ...ofNewer(existing.scopes)])}::text[], resources = ${textArray(resources)}::text[], last_used_at = ${g.now}
       where id = ${existing.id}`
     if (grew) {
       await audit.record(
@@ -367,6 +373,8 @@ export interface IssueInput {
   familyId: string
   resource: OAuthResourcePath
   scopes: readonly OAuthScope[]
+  /** Scopes of a newer release that the token had: they stay with it, and the answer does not name them. */
+  kept?: readonly string[]
   /** When the family ends (its code exchange plus OAUTH_REFRESH_ABSOLUTE_DAYS). */
   familyEnd: Date
   now: Date
@@ -380,7 +388,7 @@ export interface IssueInput {
 export async function issuePair(tx: Tx, i: IssueInput): Promise<IssuedPair> {
   const accessToken = newCredential('access')
   const refreshToken = newCredential('refresh')
-  const scopes = textArray(i.scopes)
+  const scopes = textArray([...i.scopes, ...(i.kept ?? [])])
   await tx.named('oauth.token.issue')`
     insert into oauth_tokens (token_hash, grant_id, kind, resource, scopes, family_id, created_at, expires_at, absolute_expires_at) values
       (${hashCredential(accessToken)}, ${i.grantId}, 'access', ${i.resource}, ${scopes}::text[], ${i.familyId}, ${i.now}, ${accessExpiry(i.now, i.lifetimes)}, null),
@@ -610,6 +618,7 @@ export async function exchangeCode(db: Db, x: CodeExchange): Promise<TokenResult
         familyId,
         resource,
         scopes: orderedScopes(c.scopes),
+        kept: ofNewer(c.scopes),
         familyEnd: familyEnd(x.now, x.lifetimes),
         now: x.now,
         lifetimes: x.lifetimes,
@@ -685,7 +694,7 @@ export async function refreshTokens(db: Db, x: RefreshInput): Promise<TokenResul
       if (!resource || !usable.includes(resource)) return refuse('invalid_target', 'The grant does not cover this resource.', 'resource_not_granted')
       await tx.named('oauth.refresh.rotate')`update oauth_tokens set rotated_at = ${x.now} where token_hash = ${hash}`
       const end = t.absolute_expires_at ?? t.expires_at
-      const pair = await issuePair(tx, { grantId: t.grant_id, familyId: t.family_id, resource, scopes, familyEnd: end, now: x.now, lifetimes: x.lifetimes })
+      const pair = await issuePair(tx, { grantId: t.grant_id, familyId: t.family_id, resource, scopes, kept: x.scopes ? [] : ofNewer(t.scopes), familyEnd: end, now: x.now, lifetimes: x.lifetimes })
       await recordClientInfo(tx, t.grant_id, x.meta.userAgent)
       return { ok: true, pair, grantId: t.grant_id, clientKind: t.client_kind, userId: t.user_id }
     },

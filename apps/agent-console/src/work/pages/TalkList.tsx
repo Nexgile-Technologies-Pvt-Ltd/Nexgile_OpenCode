@@ -1,4 +1,5 @@
 /** The own conversations, the one with the newest message first, with a search in everything that was said. Beside a conversation it has the agents above it. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import type { Answer } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
@@ -8,6 +9,7 @@ import { Dot } from '../../runs/pages/StateMark.tsx'
 import { workPath } from '../../state/address.ts'
 import type { Known } from '../../state/answers.ts'
 import { EVERY_MS, useAnswer, useNow, useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Icon } from '../../ui/Icon.tsx'
@@ -43,10 +45,10 @@ export interface TalkListProps {
 export function TalkList({ area, agents, open, chosen, isWide, changes }: TalkListProps) {
   const { t } = useTexts()
   const id = useId()
-  const [text, setText] = useState('')
-  const [search, setSearch] = useState('')
+  const [text, setText] = useOpened('find a talk', '')
+  const [search, setSearch] = useState(startOf(text.trim(), 200))
   useEffect(() => {
-    const timer = setTimeout(() => setSearch(text.trim().slice(0, 200)), REST_MS)
+    const timer = setTimeout(() => setSearch(startOf(text.trim(), 200)), REST_MS)
     return () => clearTimeout(timer)
   }, [text])
   const talks = (
@@ -56,7 +58,7 @@ export function TalkList({ area, agents, open, chosen, isWide, changes }: TalkLi
         className="relative"
         onSubmit={(event) => {
           event.preventDefault()
-          setSearch(text.trim().slice(0, 200))
+          setSearch(startOf(text.trim(), 200))
         }}
       >
         <label htmlFor={`${id}-search`} className="sr-only">

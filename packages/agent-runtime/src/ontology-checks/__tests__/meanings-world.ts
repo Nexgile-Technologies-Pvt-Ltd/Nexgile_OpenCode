@@ -63,6 +63,8 @@ export const ROWS: Row[] = Array.from({ length: 84 }, (_, index): Row => {
     placed: pick(MOMENTS, index), sent: pick(MOMENTS, index * 7 + 3),
   }
 })
+/** A `timestamp` of MySQL and MariaDB ends in the year 2038: there the year that never comes is the last moment that one can hold. */
+export const rowsOn = (engine: string): Row[] => (engine === 'mysql' || engine === 'mariadb' ? ROWS.map((row) => (String(row.sent) < '2038' || row.sent === null ? row : { ...row, sent: '2038-01-19T03:14:07.000Z' })) : ROWS)
 
 // --- What has to come out, without a database -----------------------------------------------------------------------------
 

@@ -72,12 +72,23 @@ describe('giving to the company map', () => {
     expect((await m.refused(m.send(DISCOUNT, { decision: 'approve', seen: digest, revision }, m.admin))).reason).toBe('you_wrote')
   })
 
+  test('of a table in which seventy fields have another name it shows fifty of them, and says how many more there are', async () => {
+    const fields = (title: string) => Array.from({ length: 70 }, (_, n) => `  field_${n}: { type: string, title: ${title} ${n}, agents_may: [show] }\n`).join('')
+    const wide = (title: string): StudioFileInput => ({ ...contract(), content: contract().content.replace('fields:\n', `fields:\n${fields(title)}`) })
+    const files = (title: string) => OWN.map((file) => (file.path === contract().path ? wide(title) : file))
+    await t.give(await t.project(files('Part')), ['object/contract'])
+    await m.approve('object/contract')
+    const [entry] = (await t.given(await t.project(files('Piece'), m.editor, 'Key customers'), ['object/contract'])).entries
+    expect([entry!.becomes, entry!.changes.length, entry!.moreChanges]).toEqual(['beside', 50, 20])
+  })
+
   test('two projects that say different things stand beside each other, each with the project that it comes from, and a person decides', async () => {
     const [one, two] = [await t.project(OWN), await t.project([...OWN.slice(0, -1), discount('sum(rebate) / 2')], m.editor, 'Key customers')]
     await t.give(one, [DISCOUNT])
     await m.approve('object/contract')
     await m.approve(DISCOUNT)
     const effect = await t.given(two, [DISCOUNT])
+    expect(effect.entries[0]).not.toHaveProperty('moreChanges')
     expect([becomes(effect.entries), effect.entries[0]!.changes]).toEqual([['number/discount beside'], [{ path: ['formula'], before: 'sum(rebate)', after: 'sum(rebate) / 2' }]])
     await t.give(two, [DISCOUNT])
     const both = await m.entry(DISCOUNT)

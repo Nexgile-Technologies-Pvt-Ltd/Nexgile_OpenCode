@@ -81,7 +81,7 @@ export default function SayDialog({ store, about, card, before, note, onClose }:
                 id={`${place}-number`} className="max-sm:h-11" label={t('companyMap.wrong.dialog.right')} hint={t('companyMap.quality.dialog.numberHint')} value={number} maxLength={60} inputMode="decimal" autoComplete="off" dir="ltr" required={false}
                 error={isTried && isNumberWrong ? t('companyMap.quality.dialog.noNumber') : null} onChange={({ target }) => setNumber(target.value)} data-wrong-number=""
               />
-              {is !== null && <span role="status" className="text-label-sm text-secondary" data-understood="">{t('companyMap.quality.dialog.understood')} <bdi>{numberWords(is)}</bdi></span>}
+              {is !== null && <span role="status" className="min-w-0 text-label-sm text-secondary wrap-anywhere" data-understood="">{t('companyMap.quality.dialog.understood')} <bdi>{numberWords(is)}</bdi></span>}
             </span>
           </div>
         )}

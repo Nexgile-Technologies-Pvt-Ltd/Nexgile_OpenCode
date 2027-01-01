@@ -16,7 +16,7 @@
 - id: turnover-this-year-so-far
   query: select turnover from order where during('2026')
 - id: customers
-  query: select count(*) from customer c where not c.is_test and c.left_at is null and c.merged_into is null and exists (select 1 from "order" o where o.customer_no = c.customer_no and o.state <> 'X' and o.ordered_on >= '2024-01-01')
+  query: select customers from customer
 - id: active-customers
   query: select active_customers from order where during('2026-10-03 to 2026-12-31')
 - id: active-customers-france
@@ -154,7 +154,7 @@
   query: select c.branch, sum(s.cost) from parcel s left join customer c on c.account_no = s.customer_key where during(s.sent_at, '2026-Q4') group by c.branch
   label: branch
 - id: parcels-december-by-region
-  query: select c.region, count(*) from parcel s join customer c on c.account_no = s.customer_key where during(s.sent_at, '2026-12') group by c.region
+  query: select c.region, count(*) from parcel s left join customer c on c.account_no = s.customer_key where during(s.sent_at, '2026-12') group by c.region
   label: region
 - id: days-on-the-way-key-accounts
   query: select avg(days_between(s.sent_at, s.arrived_at)) from parcel s join customer c on c.account_no = s.customer_key where c.key_account and s.arrived_at is not null and during(s.sent_at, '2026-Q4')

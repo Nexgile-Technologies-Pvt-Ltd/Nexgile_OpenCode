@@ -6,6 +6,7 @@
  * description signs that request. n8n answers it without the number of the run. So the request carries a mark of ours in a header, and the run that has
  * it is ours: n8n keeps the headers with the first step of each run.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, NotDone, NotYet, StillAtWork, TookLonger } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { type Asks, each, got, sent } from './asking.ts'
@@ -113,7 +114,7 @@ async function workflowIn(asks: Asks, input: JsonObject): Promise<Workflow> {
   if (found) return found
   if (linked !== undefined) throw new BadInput(`This n8n has no workflow with the number "${linked}", or its key may not see it.`)
   const { all } = await workflowsBy(asks, ({ name }) => same(name, named), 5)
-  if (all.length === 0) throw new BadInput(`This n8n has no workflow with the name or the number "${named.slice(0, 200)}", or its key may not see it. "list-workflows" shows those that there are.`)
+  if (all.length === 0) throw new BadInput(`This n8n has no workflow with the name or the number "${startOf(named, 200)}", or its key may not see it. "list-workflows" shows those that there are.`)
   if (all.length > 1) throw new BadInput(`${all.length} workflows have this name. Take the number of one: ${all.map((one) => one.id).filter(isText).join(', ')}.`)
   // a list can leave out parts of a workflow
   return (await workflowBy(asks, inAnswer(all[0]!.id, 'the number of the workflow'))) ?? all[0]!
@@ -251,7 +252,7 @@ function endOf({ data }: Run, note: (words: string) => void): JsonObject {
   if (error) {
     const words = [error.message, error.description].filter(isText).join(' ')
     const step = error.node?.name ?? last
-    return { problem: words === '' ? 'The run does not say what.' : words.slice(0, 4_000), ...(step !== undefined && { problemIn: step }) }
+    return { problem: words === '' ? 'The run does not say what.' : startOf(words, 4_000), ...(step !== undefined && { problemIn: step }) }
   }
   const items = last === undefined ? [] : itemsIn(runData[last]?.at(-1)?.data?.main)
   if (items.length === 0) return {}
@@ -262,7 +263,7 @@ function endOf({ data }: Run, note: (words: string) => void): JsonObject {
   const text = JSON.stringify(found.length === 1 ? found[0] : found)
   if (text.length > LONGEST_RESULT) note(`The result has ${text.length} signs, and only the first ${LONGEST_RESULT} stand here.`)
   const [first] = found
-  return { result: text.slice(0, LONGEST_RESULT), values: isObject(first) ? Object.entries(first).slice(0, 200).map(([name, value]) => ({ name, value: textIn(value).slice(0, 20_000) })) : [] }
+  return { result: startOf(text, LONGEST_RESULT), values: isObject(first) ? Object.entries(first).slice(0, 200).map(([name, value]) => ({ name, value: startOf(textIn(value), 20_000) })) : [] }
 }
 
 const runIn = ({ run }: JsonObject): string => {
@@ -285,9 +286,9 @@ const answerIn = (bytes: Uint8Array | undefined): string | undefined => {
   } catch {
     // it is a text of its own
   }
-  return text.trim() === '' ? undefined : text.slice(0, LONGEST_RESULT)
+  return text.trim() === '' ? undefined : startOf(text, LONGEST_RESULT)
 }
-const saidIn = (value: Json | undefined): string => (isObject(value) && isText(value.message) ? value.message : isText(value) ? value : '').slice(0, 500)
+const saidIn = (value: Json | undefined): string => startOf(isObject(value) && isText(value.message) ? value.message : isText(value) ? value : '', 500)
 
 const beganFrom = ({ workflow, mark, after }: JsonObject): Began => ({ workflow: String(workflow), mark: String(mark), after: isText(after) ? after : null })
 const start: AppFunction = async (parts) => {
@@ -432,7 +433,7 @@ const turnOn: AppFunction = async (parts) => {
       if (ms > 0) await wait(ms)
       const { status, value } = await parts.ask({ method: 'GET', path: '/workflows/{id}/publication-status' }, { id: workflow.id }, { takes: [404] })
       const { status: how, errorMessage, liveVersionId } = (status === 404 || !isObject(value) ? { status: 'published' } : value) as { status: string; errorMessage?: string | null; liveVersionId?: string | null }
-      const why = isText(errorMessage) ? ` n8n says: ${errorMessage.slice(0, 500)}` : ''
+      const why = isText(errorMessage) ? ` n8n says: ${startOf(errorMessage, 500)}` : ''
       if (how === 'failed' || how === 'not_published') throw new NotDone(`This n8n could not turn "${workflow.name}" on.${why}`)
       if (how === 'partial') note(`Not everything that starts "${workflow.name}" could be turned on.${why}`)
       if (how !== 'in_progress') return switchedFrom(parts, workflow, liveVersionId ?? version ?? workflow.versionId)

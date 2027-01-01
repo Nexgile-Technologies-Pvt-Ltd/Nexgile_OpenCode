@@ -4,6 +4,7 @@
  */
 import { lookedFor } from '@nexgile/agent-spec/signs'
 import { useState } from 'react'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import type { TextKey } from '../i18n/index.ts'
 import { useTexts } from '../state/console.tsx'
 import { Button } from '../ui/Button.tsx'
@@ -150,7 +151,7 @@ const MORE = 200
 export function StaysReadable({ readable, organization }: Pick<Content, 'readable' | 'organization'>) {
   const { t, language } = useTexts()
   const [search, setSearch] = useState('')
-  const [most, setMost] = useState(FIRST)
+  const [most, setMost] = useMoreLines(FIRST)
   const words = lookedFor(search.trim())
   const found = words === '' ? readable : readable.filter((entry) => lookedFor(entry).includes(words))
   const shown = found.length <= most + 2 ? found : found.slice(0, most)

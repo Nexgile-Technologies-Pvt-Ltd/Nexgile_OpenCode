@@ -718,9 +718,9 @@ describe('RUN-19: a host that opens the merge requests', () => {
     })
     expect(await hostRunner.prText('ws', project.id, th.id, { number: 1 })).toEqual({ text: '## Summary\n\nOff once.', template: 'Default.md' })
     expect(read).toEqual(['!1', `Fix login of ${get(project.slug, th.id).branch}`])
-    expect(hostRunner.prText('ws', project.id, th.id, { number: 2 })).rejects.toThrow('no longer on this card')
-    expect(hostRunner.prText('ws', project.id, th.id, { number: 1, folder: '/elsewhere' })).rejects.toThrow('no longer on this card')
-    expect(hostRunner.prText('ws', project.id, 'th_none', { number: 1 })).rejects.toThrow()
+    await expect(hostRunner.prText('ws', project.id, th.id, { number: 2 })).rejects.toThrow('no longer on this card')
+    await expect(hostRunner.prText('ws', project.id, th.id, { number: 1, folder: '/elsewhere' })).rejects.toThrow('no longer on this card')
+    await expect(hostRunner.prText('ws', project.id, 'th_none', { number: 1 })).rejects.toThrow()
     expect(read).toHaveLength(2)
   })
 
@@ -745,8 +745,8 @@ describe('RUN-19: a host that opens the merge requests', () => {
     })
 
     expect(await hostRunner.prJobLog('ws', project.id, th.id, { number: 1, name: 'test / unit', url })).toMatchObject({ text: '✗ login keeps the session', failures: [0] })
-    expect(hostRunner.prJobLog('ws', project.id, th.id, { number: 2, name: 'test / unit', url })).rejects.toThrow('no longer on this card')
-    expect(hostRunner.prJobLog('ws', project.id, th.id, { number: 1, name: 'test / unit', url, folder: '/elsewhere' })).rejects.toThrow('no longer on this card')
+    await expect(hostRunner.prJobLog('ws', project.id, th.id, { number: 2, name: 'test / unit', url })).rejects.toThrow('no longer on this card')
+    await expect(hostRunner.prJobLog('ws', project.id, th.id, { number: 1, name: 'test / unit', url, folder: '/elsewhere' })).rejects.toThrow('no longer on this card')
     expect((await getThreadReportCallbacks('s1')!.failedChecks!({ job: '41' })).message).toContain('✗ login keeps the session')
 
     const before = sessions.sent.get('s1')!.length

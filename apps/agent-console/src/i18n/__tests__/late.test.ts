@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
-import { partOf } from '../../../scripts/late-texts.ts'
+import { hashOf, lateFileName, partOf } from '../../../scripts/late-texts.ts'
 import { LOCALES } from '../all.ts'
 import { LATE, lateOf } from '../late.ts'
 
@@ -74,4 +74,15 @@ test('the parts of a language are the whole, and the titles of the pages come wi
     expect([Object.hasOwn(first!, 'budgets.title'), Object.hasOwn(partOf(locale, 'budgets'), 'budgets.new')]).toEqual([true, true])
     for (const [index, part] of late.entries()) expect([LATE[index], Object.keys(part).length > 0]).toEqual([LATE[index], true])
   }
+})
+
+test('the late files of a language have one hash in their names, which changes with the texts and with the way they are cut', () => {
+  const named = (query: string): string | null => lateFileName(`/src/i18n/locales/de.json?${query}&late`, (file) => `of-${file.at(-7)}`)
+  expect([named('bases'), named('bases.facts')]).toEqual(['assets/de.bases-of-d.js', 'assets/de.bases.facts-of-d.js'])
+  // a start, a language that is not cut, a page, and a part that has no page
+  expect([named('start'), ...['/src/i18n/locales/de.json', '/src/pages/Home.tsx', null, undefined].map((id) => lateFileName(id, () => 'x'))]).toEqual([null, null, null, null, null])
+  const now = hashOf('{"bases.a":"A"}')
+  expect(now).toMatch(/^[\w-]{8}$/)
+  expect(hashOf('{"bases.a":"A"}')).toBe(now)
+  expect([hashOf('{"bases.a":"B"}'), hashOf('{"bases.a":"A"}', LATE.slice(1))]).not.toContain(now)
 })

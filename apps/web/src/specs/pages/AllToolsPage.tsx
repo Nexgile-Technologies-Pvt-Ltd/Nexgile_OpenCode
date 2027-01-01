@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
 import { Pin } from 'lucide-react'
 import { holdsWords } from '../../shell/find-words'
+import { useFlagOffByDefault } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { useSession } from '../../shell/session'
@@ -37,6 +38,8 @@ function AllTools({ org, project }: { org: CurrentOrg; project: SpecProjectDetai
   const { t } = useTranslation()
   const { session } = useSession()
   const { places } = useProjectPlaces(project)
+  // half of the tools come with this switch
+  const isComing = useFlagOffByDefault('specs.full_depth', org.orgId) === 'wait'
   const has = useCallback((id: PlaceId) => places.some(place => place.id === id), [places])
   const pins = usePins({ userId: session?.user.id ?? null, orgId: org.orgId, projectId: project.id }, has)
   const text = (new URLSearchParams(useShellSearch()).get(FIND) ?? '').slice(0, FIND_MAX)
@@ -58,7 +61,7 @@ function AllTools({ org, project }: { org: CurrentOrg; project: SpecProjectDetai
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="tools">
       <div className="all-tools" data-all-tools="">
-        <div className="all-tools-top">
+        <div className="all-tools-top" data-answer-waits={isComing ? '' : undefined}>
           <p>{t('specs.menu.tools.intro')}</p>
           <form role="search" aria-label={t('specs.menu.tools.find')} onSubmit={open}>
             <ListSearch value={text} maxLength={FIND_MAX} onChange={event => find(event.target.value)} placeholder={t(useIsPhone() ? 'specs.menu.tools.findShort' : 'specs.menu.tools.find')} aria-label={t('specs.menu.tools.find')} autoComplete="off" data-tools-find="" />

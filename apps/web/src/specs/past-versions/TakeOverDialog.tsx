@@ -239,7 +239,7 @@ export function TakeOverDialog({ client, orgId, projectId, documentId, data, rel
       actions={<SecondaryButton onClick={onClose} disabled={busy} data-past-versions-close="">{t('specs.pastVersions.dialog.close')}</SecondaryButton>}
     >
       <div ref={area} className="flex min-w-0 flex-col gap-4">
-        <p role="status" className={said ? 'text-label-sm' : 'sr-only'} data-past-versions-said="">{said ? t(said.key, said.values) : ''}</p>
+        <p role="status" data-press-result="" className={said ? 'text-label-sm' : 'sr-only'} data-past-versions-said="">{said ? t(said.key, said.values) : ''}</p>
         <SpecsProblemNotice problem={problemAt('list')} />
         {proposed.length > 0 && (
           <section className="flex min-w-0 flex-col gap-3" aria-labelledby={`${id}-review`} data-past-proposals={proposed.length}>

@@ -12,10 +12,10 @@ import { areaRows, toggled } from './model'
 const FIELD = 'h-9 w-full min-w-0 rounded-md border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 export function AreaPicker({ nodes, selected, onChange, busy, error }: { nodes: readonly FeatureTreeNode[]; selected: readonly string[]; onChange(next: string[]): void; busy: boolean; error?: string | null }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const id = useId()
   const [filter, setFilter] = useState('')
-  const rows = areaRows(nodes, selected, filter, i18n.language || 'en')
+  const rows = areaRows(nodes, selected, filter)
   const full = selected.length >= SPECS_AREA_LIMITS.areasPerMember
   return (
     <fieldset className="flex min-w-0 flex-col gap-1.5" aria-describedby={[`${id}-hint`, error ? `${id}-error` : null].filter(Boolean).join(' ')} data-area-picker={nodes.length}>

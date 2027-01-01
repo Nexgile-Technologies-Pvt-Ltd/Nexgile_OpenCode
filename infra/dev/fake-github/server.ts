@@ -32,7 +32,7 @@ import { INSTALL_PAGE_HEADERS, accountLoginProblem, installRedirect, renderInsta
 import { ensureAppKey, publicKeyOf, verifyAppJwt } from './keys.ts'
 import { ensureFixtureRepos, git } from './repos.ts'
 import { reviewCommentJson, reviewsRoute } from './reviews.ts'
-import { apiRootJson, appJson, authorJson, botJson, checkRunJson, installationJson, loginJson, paginate, pullFilesJson, pullCounts, pullJson, pushCommitFiles, repoJson, statusJson, userJson, type Bases } from './rest.ts'
+import { activityJson, apiRootJson, appJson, authorJson, botJson, checkRunJson, installationJson, loginJson, paginate, pullFilesJson, pullCounts, pullJson, pushCommitFiles, repoJson, statusJson, userJson, type Bases } from './rest.ts'
 import { newPageValues, renderNewPage } from './new-page.ts'
 import { devSigningRoute } from './signatures.ts'
 import { accessTokenRoute, applicationRoute, devPeopleRoute, type PersonTokenRoutes, type UserToken } from './person-tokens.ts'
@@ -102,6 +102,8 @@ export interface FakeGitHubFault {
   body?: unknown
   /** How many requests it answers (default: every one until removed). */
   times?: number
+  /** The request is done first, and this stands in place of its answer: an answer that got lost (END-5). */
+  isDone?: boolean
   /**
    * Wait this long before answering (SPC-12: a GraphQL read that times out). With `status` 0 the request is then
    * answered as usual, so a fault can delay without changing the answer.
@@ -781,6 +783,15 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       const { page, link } = paginate(list, url)
       return json({ total_count: list.length, installations: page }, 200, link ? { link } : {})
     }
+    if (method === 'GET' && path === '/user/memberships/orgs') {
+      if (actor.kind !== 'user') return forbidden()
+      const list = state.memberships(actor.user.login).map(({ account, role }) => ({
+        url: `${b.api}/orgs/${account.login}/memberships/${actor.user.login}`, state: 'active', role, organization_url: `${b.api}/orgs/${account.login}`,
+        organization: { login: account.login, id: account.id, url: `${b.api}/orgs/${account.login}` }, user: loginJson(state, actor.user.login, b),
+      }))
+      const { page, link } = paginate(url.searchParams.get('state') === 'pending' ? [] : list, url)
+      return json(page, 200, link ? { link } : {})
+    }
     // CTL-5: "The authenticated user has explicit permission to access repositories they own, repositories where they are a collaborator, and repositories that they can access through an organization membership."
     if (method === 'GET' && seg[0] === 'user' && seg[1] === 'installations' && seg[3] === 'repositories' && seg.length === 4) {
       if (actor.kind !== 'user') return forbidden('You must authenticate with an access token authorized to a GitHub App in order to list installations')
@@ -846,6 +857,12 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         const name = role && role !== 'none' ? role : repo.private ? 'none' : 'read'
         const permission = name === 'maintain' ? 'write' : name === 'triage' ? 'read' : name
         return json({ permission, role_name: name, user: authorJson(state, login, b) })
+      }
+      // PRQ-9: with `contents: read`, as the documents say
+      if (method === 'GET' && rest[0] === 'activity' && rest.length === 1) {
+        if (actor.kind === 'installation' && !actor.token.permissions.contents) return json({ message: 'Resource not accessible by integration', documentation_url: 'https://docs.github.com/rest' }, 403)
+        const { page, link } = activityJson(state, repo.fullName, url, b)
+        return json(page, 200, link ? { link } : {})
       }
       // SCN-3: what GitHub itself found, and what a pipeline left there (alerts.ts)
       const alerts = await state.alerts.answer(req, repo.fullName, rest, actor.kind === 'installation' ? actor.token.permissions : null, b)
@@ -996,8 +1013,9 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       if (fault?.delayMs) await Bun.sleep(fault.delayMs)
       const onRepository = gitPath && !fault ? repositoryFaults.get(gitPath.fullName.toLowerCase()) : undefined
       if (onRepository?.delayMs) await Bun.sleep(onRepository.delayMs)
-      if (fault && fault.status !== 0) {
-        res = json(fault.body ?? { message: `fault ${fault.status}`, documentation_url: 'https://docs.github.com/rest' }, fault.status, fault.headers ?? {})
+      const failed = () => json(fault!.body ?? { message: `fault ${fault!.status}`, documentation_url: 'https://docs.github.com/rest' }, fault!.status, fault!.headers ?? {})
+      if (fault && fault.status !== 0 && !fault.isDone) {
+        res = failed()
       } else if (gitPath && onRepository?.status) {
         const f = onRepository
         res = new Response(`fault ${f.status} for ${f.repository} (POST /_dev/faults; DELETE /_dev/faults clears it)\n`, { status: f.status, headers: { 'content-type': 'text/plain' } })
@@ -1031,6 +1049,7 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         if (req.method !== 'GET' && onRepo) mayMove(onRepo)
         res = await route(req, url, path, b, auth)
       }
+      if (fault?.isDone) res = failed()
     } catch (error) {
       if (error instanceof FakeGitHubError) res = json({ message: error.message, ...(error.errors ? { errors: error.errors } : {}), documentation_url: 'https://docs.github.com/rest' }, error.status)
       else {

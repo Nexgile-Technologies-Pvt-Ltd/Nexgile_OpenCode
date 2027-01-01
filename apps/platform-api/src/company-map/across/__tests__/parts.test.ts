@@ -8,7 +8,7 @@ import { DATA_ACROSS_LIMITS, DATA_LIMITS, type DataRows } from '@nexgile/platfor
 import type { Asked } from '../../../data-connections/ask.ts'
 import type { ConnectionRow, QuestionRow } from '../../../data-connections/store.ts'
 import { ENTRIES } from './across-world.ts'
-import { type AskOfPart, NoPart, partsSource, type Place, recordOf } from '../parts.ts'
+import { type AskOfPart, linesAtOnce, NoPart, partsSource, type Place, recordOf } from '../parts.ts'
 import { describeTable } from '../source.ts'
 
 const HEAD = { description: 'Made up.', source: { kind: 'person', ref: 'Adam' }, state: 'approved', owner: 'role:finance-lead', valid: { from: '2026-01-01', until: null } }
@@ -26,7 +26,7 @@ const AT = new Date('2026-12-31T08:12:00Z')
 
 interface Answers { rows?: number; no?: Partial<QuestionRow>; isCut?: boolean; notes?: string[] }
 /** The part of the invoices, whose keys come from the accounts, and a source that answers as `says` tells. */
-function world(question: string, { rows = 1_000, says }: { rows?: number; says: (asks: AskOfPart, count: number) => Answers }) {
+function world(question: string, { rows = 1_000, atOnce = rows, says }: { rows?: number; atOnce?: number | null; says: (asks: AskOfPart, count: number) => Answers }) {
   const checked = checkQuestion(question, { ...askable, tables }, { today: () => '2026-12-31', limit: 1_000 })
   if (!checked.ok) throw new Error(checked.problems.map(({ message }) => message).join(' '))
   const planned = planQuestion({ question: checked.question, tables, rowsOf: (object) => (object === 'invoice' ? 1_000_000 : 400) })
@@ -37,7 +37,7 @@ function world(question: string, { rows = 1_000, says }: { rows?: number; says: 
   const sent: AskOfPart[] = []
   let changes = 0
   const source = partsSource({
-    places, records, person: { id: 'p', email: null }, onChange: () => { changes++ },
+    env: atOnce === null ? {} : { linesAtOnce: atOnce }, places, records, person: { id: 'p', email: null }, onChange: () => { changes++ },
     ask: async (asks) => {
       sent.push(asks)
       const { rows: count = 0, no, isCut = false, notes = [] } = says(asks, sent.length)
@@ -105,12 +105,35 @@ describe('a source', () => {
     expect(never.record).toMatchObject({ state: 'over_limit', reason: 'too_large' })
   })
   test('is asked 60 times for a part and not once more', async () => {
-    const one = world(BY_NAME, { rows: 2, says: () => ({ rows: 3 }) })
+    const one = world(BY_NAME, { rows: 1_000, atOnce: 2, says: () => ({ rows: 3 }) })
     const no = await one.all(one.part, null).catch((error: unknown) => error)
     expect(no).toBeInstanceOf(NoPart)
-    expect(no).toMatchObject({ state: 'over_limit', reason: null, message: expect.stringContaining(`more than ${DATA_ACROSS_LIMITS.questionsOfPart} questions, because this source gives 2 rows at once`) })
+    expect(no).toMatchObject({ state: 'over_limit', reason: null, message: expect.stringContaining(`needs more than ${DATA_ACROSS_LIMITS.questionsOfPart} questions. Ask for a shorter time`) })
     expect(one.sent.length).toBe(DATA_ACROSS_LIMITS.questionsOfPart)
     expect(one.source.why()).toBe(no as NoPart)
+  })
+  // ACR (#2504): a source that adds up reads its whole table for each portion
+  test('gives 10,000 lines at once, however few rows an answer may have, and is told so', async () => {
+    const portionOf = (statement: string) => Number(/limit (\d+)\s*$/.exec(statement)![1]) - 1
+    const one = world(BY_NAME, { atOnce: null, says: ({ statement }, count) => ({ rows: count < 3 ? portionOf(statement) : 400, isCut: count < 3 }) })
+    expect((await one.all(one.part, null)).length).toBe(20_400)
+    expect(one.sent.map(({ statement, lines }) => [portionOf(statement), lines])).toEqual([[10_000, 10_000], [10_000, 10_000], [10_000, 10_000]])
+    expect([linesAtOnce({ limits: { rows: 1_000 } } as never, {}), linesAtOnce({ limits: { rows: 10_000 } } as never, {}), linesAtOnce({ limits: { rows: 5 } } as never, {})]).toEqual([10_000, 10_000, 300])
+  })
+  test('gives all portions of a part together as many lines as 60 answers and not one more', async () => {
+    const portionOf = (statement: string) => Number(/limit (\d+)\s*$/.exec(statement)![1]) - 1
+    const all = (lines: number) => world(BY_NAME, { rows: 5, atOnce: 200, says: ({ statement, lines: most }, count) => { const left = lines - (count - 1) * 200; return { rows: Math.min(left, most!), isCut: left > portionOf(statement) } } })
+    const fits = all(300)
+    expect((await fits.all(fits.part, null)).length).toBe(300)
+    expect(fits.sent.map(({ lines }) => lines)).toEqual([200, 100])
+    const no = all(301)
+    expect(await no.all(no.part, null).catch((error: unknown) => error)).toMatchObject({ state: 'over_limit', reason: null, message: expect.stringContaining('has more than 300 lines for this question, which is 60 times the rows that this connection gives in one answer') })
+    expect(no.sent.length).toBe(2)
+  })
+  test('that answers alone gives the rows of an answer and no more', async () => {
+    const one = world(BY_NAME, { atOnce: 10_000, says: () => ({ rows: 1 }) })
+    await one.source.alone(one.part, new AbortController().signal)
+    expect(one.sent[0]!.lines).toBeUndefined()
   })
   test('that has no answer gives its own word, and one that was lost without a word says that', async () => {
     const one = world(BY_NAME, { says: () => ({ no: { state: 'refused', reason: 'hidden_column', message: 'The column "email" is hidden.' } as never }) })

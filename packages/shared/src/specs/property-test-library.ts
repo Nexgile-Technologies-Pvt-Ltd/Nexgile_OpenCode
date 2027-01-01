@@ -6,8 +6,9 @@
  * language most of the project's own code is written in, else the first manifest found.
  */
 
-import { existsSync, readFileSync, readdirSync, type Dirent } from 'fs';
+import { existsSync, readdirSync, type Dirent } from '../utils/guarded-fs.ts';
 import { dirname, join } from 'path';
+import { readProjectText } from '../agent/core/project-files.ts';
 
 export interface PbtFramework {
   language: string;
@@ -109,7 +110,7 @@ function most(counts: ReadonlyMap<Language, number>): Language | null {
 function textOf(paths: readonly string[] = []): string {
   return paths.slice(0, MAX_MANIFESTS).map((path) => {
     try {
-      return readFileSync(path, 'utf-8');
+      return readProjectText(path);
     } catch {
       return '';
     }

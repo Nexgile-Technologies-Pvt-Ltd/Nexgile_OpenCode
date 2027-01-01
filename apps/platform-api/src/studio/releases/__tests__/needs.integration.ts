@@ -201,6 +201,18 @@ describe('each condition', () => {
     expect(await r.refused(limit(3, A.editor))).toMatchObject({ status: 403 })
   })
 
+  test('two people say for how many days at the same time: the second one is told, and the first one holds', async () => {
+    const limit = (who: Person, reportDays: number | null, was: number | null) => r.signing(who, 'PATCH', '', { reportDays, was: { reportDays: was } })
+    expect((await limit(A.owner, 30, null)).body).toMatchObject({ reportDays: 30 })
+    expect(await r.refused(limit(A.admin, 60, null))).toMatchObject({ status: 409, details: { reason: 'changed_meanwhile', now: { reportDays: 30 } } })
+    // the same wish, or the same request twice, is no conflict
+    expect((await limit(A.admin, 30, null)).body).toMatchObject({ reportDays: 30 })
+    // whoever knows it replaces it, and takes it away
+    expect((await limit(A.admin, 60, 30)).body).toMatchObject({ reportDays: 60 })
+    expect(await r.refused(limit(A.owner, null, 30))).toMatchObject({ status: 409, details: { now: { reportDays: 60 } } })
+    expect((await limit(A.owner, null, 60)).body).toMatchObject({ reportDays: null })
+  })
+
   test('a number that stands for other files already, that has a word behind it, or that is not there', async () => {
     const draft = await r.ready(REFUND.map((file) => (file.path === HEAD ? { ...file, content: file.content.replace('"1.0.0"', '"3.0.0-draft.1"') } : file)))
     await expectMissing(draft, 'number', '"3.0.0-draft.1" is the number of a draft')
@@ -384,6 +396,15 @@ describe('a test report', () => {
     // the lowest first, and what nobody could judge last; of a locked case nothing
     expect(notGood.map(({ result, reason }) => [result, reason])).toEqual([...Array(open).fill([1, 'The amount is missing.']), ...Array(open).fill([null, 'The judge gave no result.'])])
     for (const one of notGood) expect(locked.map((test) => test.id)).not.toContain(one.caseId)
+  })
+
+  test('of 240 results that no judge found good it shows the 100 lowest, and says how many there are', async () => {
+    const id = await r.approved()
+    const judges = Array.from({ length: 40 }, (_, n): JudgeResult => ({ judge: `judge-${n}`, title: `Judge ${n}`, version: 1, result: n === 39 ? 0 : 1, least: 0, most: 4, goodFrom: 3, good: false, reason: `It is not ${n}.`, asked: 1, costUsd: '0.001' }))
+    const { notGood, allNotGood } = await r.addReport(id, { judges: [judges, judges, judges] })
+    expect([notGood.length, allNotGood, notGood[0]!.judge, notGood[0]!.result]).toEqual([100, 240, 'Judge 39', 0])
+    // where all of them are shown, nothing more is said
+    expect(await r.addReport(id, { judges: [judges.slice(0, 2)] })).not.toHaveProperty('allNotGood')
   })
 
   test('one critical finding holds a release whose answers are good on average, until a second person says why (EVA-2)', async () => {

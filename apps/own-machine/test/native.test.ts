@@ -4,8 +4,10 @@
  * runner: apps/platform-api/src/modules/own-machines/__tests__/native.integration.ts.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { NO_PROGRAM_OF_THE_FOLDER_ENV } from '@nexgile/shared/sandbox/own-system'
+import { removeFolder } from '@nexgile/shared/utils/remove-folder'
 import { contractSpec, runProviderContract } from '../../platform-api/src/modules/runners/provider-contract.ts'
 import { runSnapshotContract } from '../../platform-api/src/modules/runners/volume-snapshots-contract.ts'
 import { Doors } from '../src/doors.ts'
@@ -21,12 +23,12 @@ import { NativeRunners } from '../src/native/runners.ts'
 import { foldersIn, systemHere, type NativeSystem } from '../src/native/system.ts'
 import { doorsIn, type Settings } from '../src/settings.ts'
 import { RunnerCertificates } from '../src/tls.ts'
-import { shortFolder, wordsOfRunners } from './folders.ts'
+import { isWindows, shortFolder, wordsOfRunners } from './folders.ts'
 import { stubPackage } from './stub-package.ts'
 
 const folder = shortFolder('nm-')
 const quiet: Log = { info() {}, warn() {} }
-const settings = { folder, file: '', server: 'https://app.example.test', labels: [], limits: {}, network: { reach: [] }, updates: { automatic: true, from: '02:00', to: '05:00', releaseKeys: [] }, system: 'macos' } as unknown as Settings
+const settings = { folder, file: '', server: 'https://app.example.test', labels: [], limits: {}, network: { reach: [], windows: [], macos: [] }, updates: { automatic: true, from: '02:00', to: '05:00', releaseKeys: [] }, system: 'macos' } as unknown as Settings
 
 const REPO = resolve(import.meta.dir, '../../..')
 const IMAGE = `sha256:${'1'.repeat(64)}`
@@ -55,7 +57,7 @@ afterAll(async () => {
   for (const [name, words] of said) console.log(`[native] ${name}\n${words}`)
   for (const { providerRef } of await runners.listManaged()) await runners.delete(providerRef)
   doors.stop()
-  rmSync(folder, { recursive: true, force: true, maxRetries: 20 })
+  await removeFolder(folder, 20_000)
   if (isWhole) await removeNative({ folder }, systemHere() as NativeSystem)
 })
 
@@ -114,12 +116,15 @@ describe('a runner without a container', () => {
 
   test('works on its own disk, with nothing of this program in its environment', async () => {
     process.env.NEXGILE_SECRET_OF_THE_MACHINE = 'x'
-    const { env, tokenLength } = await ask<{ env: Record<string, string>; tokenLength: number }>('/env')
+    const { env: given, tokenLength } = await ask<{ env: Record<string, string>; tokenLength: number }>('/env')
+    // On Windows HTTPS_PROXY and https_proxy are one variable, which has the name that came first.
+    const env: Record<string, string> = isWindows ? { ...given, ...Object.fromEntries(Object.entries(given).map(([name, value]) => [name.toUpperCase(), value])) } : given
     const disk = foldersIn(folder).disk(spec.workspaceId)
     expect(env).toMatchObject({ NEXGILE_RUNNER_DATA_DIR: disk, HOME: join(disk, 'home'), TMPDIR: join(disk, 'tmp'), NEXGILE_WORKSPACE_ROOT: join(disk, 'workspace'), NEXGILE_RUNNER_MODE: 'platform', NEXGILE_SANDBOX_REQUIRED: '1', NO_PROXY: 'localhost,127.0.0.1,::1' })
     expect(env.HTTPS_PROXY).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
     expect(env.NEXGILE_PLATFORM_URL).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
-    expect(Object.keys(env).filter((name) => /SECRET|PASSWORD|BROWSE/.test(name))).toEqual([])
+    // but for what the computer gives every program on it
+    expect(Object.keys(env).filter((name) => /SECRET|PASSWORD|BROWSE/.test(name) && !(isWindows && process.env[name] !== undefined))).toEqual([])
     expect(tokenLength).toBe(spec.bootstrapToken.length)
     expect(JSON.stringify(env)).not.toContain(spec.bootstrapToken)
   })
@@ -135,8 +140,30 @@ describe('a runner without a container', () => {
       const { providerRef } = await made(system).create(other)
       const { env } = startFileIn(foldersIn(folder).runner(other.runnerInstanceId))!.runner
       await runners.delete(providerRef)
-      expect([system, env.NEXGILE_GIT_CREDENTIAL_SOCKET]).toEqual([system, system === 'macos' ? join(env.HOME!, '.nexgile', 'git.sock') : undefined])
+      expect<unknown>([system, env.NEXGILE_GIT_CREDENTIAL_SOCKET]).toEqual([system, system === 'macos' ? join(env.HOME!, '.nexgile', 'git.sock') : undefined])
     }
+  })
+
+  test('the runner calls no program of a folder that it works in, which Windows would take before the one of PATH', async () => {
+    for (const system of ['windows', 'macos'] as const) {
+      const other = contractSpec(IMAGE)
+      const { providerRef } = await made(system).create(other)
+      const { env } = startFileIn(foldersIn(folder).runner(other.runnerInstanceId))!.runner
+      await runners.delete(providerRef)
+      expect<unknown>([system, env[NO_PROGRAM_OF_THE_FOLDER_ENV]]).toEqual([system, system === 'windows' ? '1' : undefined])
+    }
+    if (!isWindows) return
+    // A repository with a git.exe of its own, which is another program: without the variable Windows takes that one
+    const repository = join(folder, 'with-a-git')
+    mkdirSync(repository)
+    copyFileSync(`${process.env.SystemRoot}\\System32\\hostname.exe`, join(repository, 'git.exe'))
+    const said = (more: Record<string, string>) => {
+      const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toLowerCase() !== NO_PROGRAM_OF_THE_FOLDER_ENV.toLowerCase()))
+      const asked = `const { spawnSync } = require('node:child_process'); console.log(Bun.spawnSync(['git', '--version'], { cwd: ${JSON.stringify(repository)} }).stdout + spawnSync('git', ['--version'], { cwd: ${JSON.stringify(repository)} }).stdout)`
+      return Bun.spawnSync([process.execPath, '-e', asked], { env: { ...env, ...more } }).stdout.toString()
+    }
+    expect(said({})).not.toMatch(/git version/)
+    expect(said({ [NO_PROGRAM_OF_THE_FOLDER_ENV]: '1' }).match(/git version/g)).toHaveLength(2)
   })
 
   test('the network goes through its gateway, which refuses what nobody allowed', async () => {

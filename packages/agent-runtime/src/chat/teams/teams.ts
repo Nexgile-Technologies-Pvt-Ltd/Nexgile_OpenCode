@@ -4,6 +4,7 @@
  * A text that grows is a message that is changed. Teams has a way of its own for this ("streaming"), and it is not taken: a text there can only be
  * added to, for ten minutes at most, while an answer here can be taken back at any time by a check of its content or by a person who stops it.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { createHash } from 'node:crypto'
 import { addressOf, fieldName, isObject, type Json, listIn, objectIn, wordIn } from '../calls.ts'
 import { type AnswerFile, type AtOnce, type Channel, ChannelProblem, type ChannelEvent, type Language, type Message, type OutgoingFile, type Place, type Proof, type RawEvent, type Read, type ReceivedFile } from '../channel.ts'
@@ -34,6 +35,12 @@ export interface TeamsBot extends TeamsSettings {
   knowsPeople: boolean
   /** Larger files are not read. */
   mostOfAFile: number
+}
+
+/** When a message was changed, and when it was written: its number says that, as milliseconds. */
+export function timesOf({ timestamp, id }: Json): Pick<ChannelEvent, 'writtenAt' | 'saidAt'> {
+  const changed = Date.parse(wordIn(timestamp))
+  return { ...(!Number.isNaN(changed) && { writtenAt: new Date(changed).toISOString() }), ...(/^1\d{12}$/.test(wordIn(id)) && { saidAt: new Date(Number(id)).toISOString() }) }
 }
 
 const placeOf = (conversation: string, service: string): string => JSON.stringify([conversation, service.replace(/\/+$/, '')])
@@ -97,9 +104,9 @@ export class TeamsChannel implements Channel {
         return choice !== '' ? event({ kind: 'message', key: message, choice, ...(Object.keys(fields).length > 0 && { fields }) }) : event({ kind: 'message', key: message, text: textOf(said), files: this.filesIn(said, service) })
       }
       case 'messageUpdate':
-        return change === 'editMessage' ? event({ kind: 'changed', key: `${message}:${wordIn(said.timestamp)}`, about: message, text: textOf(said), files: this.filesIn(said, service) }) : { kind: 'nothing' }
+        return change === 'editMessage' ? event({ kind: 'changed', key: `${message}:${wordIn(said.timestamp)}`, about: message, text: textOf(said), files: this.filesIn(said, service), ...timesOf(said) }) : { kind: 'nothing' }
       case 'messageDelete':
-        return change === 'softDeleteMessage' ? event({ kind: 'deleted', key: `${message}:${wordIn(said.timestamp)}`, about: message }) : { kind: 'nothing' }
+        return change === 'softDeleteMessage' ? event({ kind: 'deleted', key: `${message}:${wordIn(said.timestamp)}`, about: message, ...timesOf(said) }) : { kind: 'nothing' }
       case 'installationUpdate':
         if (!wordIn(said.action).startsWith('add')) return event({ kind: 'removed', key: message, person: null })
         // Whoever installs an app in their own chats sees an empty one until it writes. Teams also installs one by itself, for somebody who writes to it or has it
@@ -203,14 +210,14 @@ export class TeamsChannel implements Channel {
     const inWords = { type: 'message', textFormat: 'plain', text: words, ...(agent !== undefined && { entities: [BY_AGENT] }) }
     if (agent === undefined && buttons.length === 0 && !message.card && this.isText(address)) return this.service.call(method, address, inWords)
     // `summary`: what stands in the notice about a new message
-    const activity = { type: 'message', summary: (words || agent || this.bot.name).slice(0, 200), attachments: [message.asksWho ? this.signInCard(message) : { contentType: CARD, content: this.card(message, key) }], ...(agent !== undefined && { entities: [BY_AGENT] }) }
+    const activity = { type: 'message', summary: startOf(words || agent || this.bot.name, 200), attachments: [message.asksWho ? this.signInCard(message) : { contentType: CARD, content: this.card(message, key) }], ...(agent !== undefined && { entities: [BY_AGENT] }) }
     try {
       return await this.service.call(method, address, activity)
     } catch (error) {
       // a card that Teams does not take is said in words, with the addresses of its buttons
       if (!(error instanceof ChannelProblem) || error.code !== 'refused') throw error
       const links = buttons.flatMap((button) => ('link' in button ? [`${button.label}: ${button.link}`] : []))
-      return this.service.call(method, address, { ...inWords, text: [words, ...links].join('\n\n').slice(0, 20_000) || this.bot.name })
+      return this.service.call(method, address, { ...inWords, text: startOf([words, ...links].join('\n\n'), 20_000) || this.bot.name })
     }
   }
 

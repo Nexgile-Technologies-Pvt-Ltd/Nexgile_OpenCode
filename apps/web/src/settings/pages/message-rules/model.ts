@@ -9,6 +9,7 @@ import {
 } from '@nexgile/platform-client'
 import { whyNoPattern } from '@nexgile/agent-spec/content-rules'
 import { formatNumber, lowerCase } from '../../../format'
+import { holdsWords } from '../../../shell/find-words'
 
 // ── words ───────────────────────────────────────────────────────────────────
 
@@ -84,13 +85,12 @@ export function whatWords(what: MessageRuleWhat, t: TFunction, list: (words: str
 
 /** Everything that a person can look for in the table: the name, what it looks for and where it holds. */
 export function matching(rules: readonly MessageRule[], text: string, t: TFunction, locale: string): readonly MessageRule[] {
-  const needle = lowerCase(text.trim(), locale)
-  if (needle === '') return rules
+  if (text.trim() === '') return rules
   return rules.filter(({ name, what, then, set }) =>
-    [
+    holdsWords(text,
       name, set?.name ?? '', thenWords(then, t), whatWords(what, t, (words) => words.join(' ')).text,
       ...(what.kind === 'words' ? what.words : what.kind === 'files' ? what.names : what.kind === 'personal' ? what.kinds.map((kind) => personalWords(kind, t)) : what.kind === 'pattern' ? [what.pattern] : what.kind === 'service' ? [what.url] : []),
-    ].some((one) => lowerCase(one, locale).includes(needle)))
+    ))
 }
 
 // ── the form ────────────────────────────────────────────────────────────────

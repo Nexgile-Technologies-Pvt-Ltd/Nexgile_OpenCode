@@ -7,6 +7,7 @@ import { personFrom } from '../asked/who.ts'
 import { type Caller, callerByHash, KEY_START, type KeyCaller, keyCaller, type PersonCaller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import type { Runtime } from '../runtime.ts'
+import { sameNumbers } from '../sign-in/former.ts'
 import { type ProvenProgram, ServiceDown, SignInRefused } from '../sign-in/service.ts'
 import type { GrpcSettings, JoinedProgram } from './settings.ts'
 
@@ -68,7 +69,7 @@ async function withToken(runtime: Runtime, programs: readonly JoinedProgram[], c
   came.until = proven.endsAt
   if (proven.person === null) return key
   const { subject, directoryId } = proven.person
-  const row = await store.asAdministrator((tx) => findPersonOfToken(tx, { issuer: settings.signIn!.issuer, subject, directoryId }), 'grpc.person')
+  const row = await store.asAdministrator((tx) => findPersonOfToken(tx, { issuers: sameNumbers(settings.signIn!), subject, directoryId }), 'grpc.person')
   const person: PersonCaller | null = row && (await personFrom(runtime, row))
   if (!person) throw new HttpError('forbidden', 'The person of this token has never signed in here, or does not work here any more. They sign in to this Runtime in a browser once.')
   return { ...person, through: key.name }

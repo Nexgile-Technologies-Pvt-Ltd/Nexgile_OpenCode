@@ -47,6 +47,8 @@ export interface NumberPart {
   where: Expr | null
   /** By which day a row counts, for "last month" and for a split by months. Null: nobody has said one. */
   day: FieldAt | null
+  /** `90 days`: the time that ends with the day which somebody asks for. Without it, its rows count on the days that are asked for. */
+  looksBack?: string
   /** The other objects that it needs, each with the way that leads there. */
   ways: Map<string, readonly Step[]>
   /** For each call the field that names the currency of its amount, or the currency itself. Null: nothing of it is changed. */
@@ -132,6 +134,7 @@ class Across {
     if (currency !== null && number.unit !== undefined && number.unit !== currency) this.say(['unit'], 'wrong_currency', `This number comes out in ${currency}, and "unit" says "${number.unit}". Write ${currency}${CURRENCY.test(number.unit) ? `, or name a table of rates that changes into ${number.unit}` : ''}.`)
     if (type !== null && number.known?.from !== undefined && this.parts.every(({ day }) => day === null)) this.say(['day'], 'not_allowed', 'The known answer is about some days, and nobody knows on which day a row counts. Name the field with "day".')
     else if (type !== null && number.known?.from !== undefined) { const why = whyNoDays(this.map, this.parts); if (why !== null) this.say(['known', 'from'], 'not_allowed', `The known answer is about some days. ${why}`) }
+    if (type !== null && number.looks_back !== undefined && !this.parts.some((part) => part.number === id)) this.say(['looks_back'], 'not_allowed', 'It is made of other numbers alone, and each of them looks back as its own file says. Take "looks_back" out here, and write it there.')
     if (type !== null && number.known?.where !== undefined) this.knownRows(number.known.where)
     const isGood = type !== null && !this.problems.some(({ severity }) => severity === 'error')
     this.used.delete(id)
@@ -524,7 +527,7 @@ class Across {
     if (changing && isChanged && !lead(changing.day.object, changing.day.over, (reason) => this.say(['rates', 'day'], 'not_allowed', `The day of the rate is no day of these amounts. ${reason}`))) return null
     if (this.problems.some(({ severity }) => severity === 'error') && isTop) return null
     const all = conditions.reduce<Expr | null>((left, right) => (left === null ? right : { kind: 'logic', op: 'and', left, right, from: 0, to: 0 }), null)
-    this.parts.push({ name, number, object, ...(once !== undefined && { once }), calls: inside, where: all, day, ways, changed, with: isChanged ? changing : null })
+    this.parts.push({ name, number, object, ...(once !== undefined && { once }), calls: inside, where: all, day, ...(file?.looks_back !== undefined && { looksBack: file.looks_back }), ways, changed, with: isChanged ? changing : null })
     return formulas
   }
 

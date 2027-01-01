@@ -117,6 +117,24 @@ describe('whose it is', () => {
     try { await t.settle() } finally { await m.sql`update memberships set role = 'owner' where org_id = ${m.x.A} and user_id = ${owner.userId}` }
     expect(t.runs(ws)).toEqual([])
   })
+  test('a task starts to wait for it while the source is asked: the value of whoever watches it alone is not for the others who read there, so it is asked once more', async () => {
+    const one = await watch()
+    await m.day(YESTERDAY, 20, 10)
+    await m.to(SEVEN)
+    const asks = Promise.withResolvers<void>(), may = Promise.withResolvers<void>()
+    const slow = { ...m.x.env, sessions: new Proxy(m.x.env.sessions, { get: (target, key) => (key !== 'read' ? Reflect.get(target, key) : async (...args: unknown[]) => {
+      asks.resolve()
+      await may.promise
+      return (Reflect.get(target, key) as (...all: unknown[]) => Promise<unknown>).apply(target, args)
+    }) }) }
+    const looks = m.work(slow)
+    await asks.promise
+    const ws = await starts(one)
+    may.resolve()
+    expect(await looks).toEqual(['waiting', 'told'])
+    await t.settle()
+    expect(t.runs(ws)).toHaveLength(1)
+  })
   test('a source with each person\'s own rows: a task is read by others, so its watch stops', async () => {
     const one = await watch({ me: false })
     const ws = await starts(one)

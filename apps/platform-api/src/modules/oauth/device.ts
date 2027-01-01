@@ -22,7 +22,7 @@ import type { Logger } from '../../observability/logger.ts'
 import { findClientIn } from './clients.ts'
 import { issuerOf } from './metadata.ts'
 import { resolveResources, resolveScopes } from './resources.ts'
-import { DEVICE_REDIRECT, holderRefusal, insertRequest, issuePair, orderedResources, orderedScopes, recordClientInfo, type Holder, type IssuedPair } from './store.ts'
+import { DEVICE_REDIRECT, holderRefusal, insertRequest, issuePair, ofNewer, orderedResources, orderedScopes, recordClientInfo, type Holder, type IssuedPair } from './store.ts'
 import type { FormRead } from './token.ts'
 import { isTurnedOn, type ToolScopes, turnedOffWords } from './tool-scopes.ts'
 import { CODE_TTL_SECONDS, familyEnd, hashCredential, newCredential, REQUEST_TTL_SECONDS, type TokenLifetimes } from './tokens.ts'
@@ -217,7 +217,7 @@ export async function exchangeDeviceCode(db: Db, x: { deviceCode: string; client
       if (!resource || !usable.includes(resource)) return refused('invalid_target', 'The sign-in did not ask for this resource.', 'resource_not_requested')
       const familyId = randomUUID()
       await tx.named('oauth.device.use')`update oauth_device_codes set used_at = ${x.now}, family_id = ${familyId} where device_hash = ${hash}`
-      const pair = await issuePair(tx, { grantId: d.grant_id, familyId, resource, scopes: orderedScopes(d.scopes), familyEnd: familyEnd(x.now, x.lifetimes), now: x.now, lifetimes: x.lifetimes })
+      const pair = await issuePair(tx, { grantId: d.grant_id, familyId, resource, scopes: orderedScopes(d.scopes), kept: ofNewer(d.scopes), familyEnd: familyEnd(x.now, x.lifetimes), now: x.now, lifetimes: x.lifetimes })
       await recordClientInfo(tx, d.grant_id, x.userAgent)
       return { ok: true, pair, grantId: d.grant_id, clientKind: d.client_kind, userId: d.user_id }
     },

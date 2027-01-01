@@ -18,6 +18,7 @@ import {
   type ContentsTotals,
   type CountedItem,
 } from '@nexgile/spec-model/spec-contents'
+import { holdsWords } from '../../shell/find-words'
 import { documentsApart } from '../by-name'
 import { designDocPath, projectDocPath, specPath } from '../paths'
 import { phaseOf, type PhaseFilter } from '../phase'
@@ -72,14 +73,8 @@ export interface PartFilter {
 export const NO_FILTER: PartFilter = { text: '', type: 'all', phase: 'all' }
 export const isFiltered = (f: PartFilter): boolean => f.text.trim() !== '' || f.type !== 'all' || f.phase !== 'all'
 
-const plain = (s: string) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
-
 function matcher(filter: PartFilter): (row: { folder?: SpecFolder; item?: PartItem }) => boolean {
-  const words = plain(filter.text).split(/\s+/).filter(Boolean)
-  const byText = (...texts: (string | null | undefined)[]) => {
-    const all = plain(texts.filter(Boolean).join(' '))
-    return words.every((w) => all.includes(w))
-  }
+  const byText = (...texts: (string | null | undefined)[]) => holdsWords(filter.text, ...texts.filter((text) => typeof text === 'string'))
   return ({ folder, item }) => {
     // a folder is no spec: with a type or a phase asked for it shows only what is in it
     if (folder) return filter.type === 'all' && filter.phase === 'all' && byText(folder.name, folder.description)

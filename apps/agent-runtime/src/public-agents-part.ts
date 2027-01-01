@@ -13,7 +13,7 @@ import type { MailDesigns } from '@nexgile/agent-runtime/mail-designs'
 import type { Mailer } from '@nexgile/agent-runtime/people'
 import { budgetsOfPublic, KEPT_FOR_VISITORS, PublicDesk, PublicVisits, type PublicWindow, VisitorProofs } from '@nexgile/agent-runtime/public-agents'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
-import { deleteOldPublic, getArea, keepsAllAfterRestore, listPublicAgents, type PublicAgentRow, type Store } from '@nexgile/agent-runtime/store'
+import { deleteOldPublic, getArea, keepsAllAfterRestore, listAreas, listPublicAgents, type PublicAgentRow, type Store } from '@nexgile/agent-runtime/store'
 import type { Starts } from '@nexgile/agent-runtime/triggers'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { DoorLimit } from './door-limit.ts'
@@ -149,8 +149,12 @@ export function createPublicAgents(needs: PublicAgentsNeeds, given: Partial<Publ
       await lookAtAll()
       if (performance.now() - cleanedAt >= times.cleanEveryMs) {
         cleanedAt = performance.now()
-        // also where the part was switched off: what is over goes
-        for (const { id: area } of settings.areas) await clean(area).catch((err: unknown) => log.warn('visitors_not_deleted', { area, ...errorWords(err) }))
+        // also where the part was switched off, and in a closed area: what is over goes
+        const areas = await store.asAdministrator((tx) => listAreas(tx), 'public_agents.areas').catch((err: unknown) => {
+          log.warn('visitors_not_deleted', errorWords(err))
+          return []
+        })
+        for (const { id: area } of areas) await clean(area).catch((err: unknown) => log.warn('visitors_not_deleted', { area, ...errorWords(err) }))
       }
       await pause(clock, times.lookEveryMs, stopped.signal).catch(() => {})
     }

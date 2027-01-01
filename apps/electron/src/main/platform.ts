@@ -7,6 +7,7 @@
 
 import type { PlatformServices } from '../runtime/platform'
 import { ensureDecodableImage } from '@nexgile/server-core/services'
+import { openAddress, openFileOutside } from './open-outside'
 
 export interface ElectronPlatformOptions {
   app: Electron.App
@@ -29,8 +30,9 @@ export function createElectronPlatform(opts: ElectronPlatformOptions): PlatformS
     resourcesPath: process.resourcesPath,
     isPackaged: app.isPackaged,
     appVersion: app.getVersion(),
-    openExternal: (url) => shell.openExternal(url),
-    openPath: (p) => shell.openPath(p).then(() => {}),
+    // Both can lead to something that came with a folder, such as a link that is called SKILL.md
+    openExternal: (url) => openAddress(url, { open: (address) => shell.openExternal(address) }).then(() => {}),
+    openPath: (p) => openFileOutside(p, { sh: shell }).then(() => {}),
     showItemInFolder: (p) => shell.showItemInFolder(p),
     trashItem: (p) => shell.trashItem(p),
     quit: () => app.quit(),

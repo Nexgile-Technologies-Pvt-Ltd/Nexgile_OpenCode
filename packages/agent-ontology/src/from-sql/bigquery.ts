@@ -13,6 +13,8 @@ export interface BigQueryField {
   maxLength?: string
   collation?: string
   description?: string
+  /** A policy of who may read it. Somebody who may not is refused, or gets something else in its place. */
+  policyTags?: { names?: string[] }
   fields?: BigQueryField[]
 }
 /** Google has two names for some of its types. This is the one that its answers have. */
@@ -221,5 +223,7 @@ function columnFrom(field: BigQueryField): ColumnDescription {
     ...(kind === 'integer' ? { big: true } : {}),
     ...(isNumeric && precision !== null ? digitsOf(kind, scale) : {}),
     ...(comment ? { comment } : {}),
+    // whether it was so for this account says the answer of a question (`hides` in packages/agent-runtime/src/connectors/sql/driver.ts)
+    ...((field.policyTags?.names ?? []).length > 0 ? { masked: 'maybe' as const } : {}),
   }
 }

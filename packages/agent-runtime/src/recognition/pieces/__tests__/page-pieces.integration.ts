@@ -9,7 +9,7 @@ import type { Clock } from '../../../contracts/index.ts'
 import { systemClock } from '../../../clock/index.ts'
 import { dayOf } from '../../../ledger/index.ts'
 import { deletePersonalData, StoredRunRecord, verifyRecord } from '../../../record/index.ts'
-import { addFile, addFilePart, endLook, forgetPagePieces, giveFilesToRun, listPagePieces, pageMoneyOf } from '../../../store/index.ts'
+import { addFile, addFilePart, endLook, giveFilesToRun, listPagePieces, pageMoneyOf } from '../../../store/index.ts'
 import { createTestStore, type TestStore } from '../../../store/testing/index.ts'
 import { KEYS, newOwner, pageOf } from '../../__tests__/support.ts'
 import { AskedPages, linesOfPage, type OwnerOfFile, type PageOfFile, PagePieces, PieceCorrections, type PiecesPlan, ReadPages, textOfPages, WordCorrections } from '../../index.ts'
@@ -581,7 +581,7 @@ describe('a person asks', () => {
     finder.answer = () => { stop.abort(new Error('It stops.')); throw new Error('It stops.') }
     await expect(pages.read(less, bytes(id), [1], stop.signal)).rejects.toThrow('It stops.')
     expect([await statesOf(id), (await rowsOf(id))[0]!.tries, (await pieces.due('finance')).length]).toEqual([['1 waiting away'], 1, 1])
-    await t.store.inArea('finance', (tx) => forgetPagePieces(tx, [owner.runId]), 'test')
+    await sql`delete from page_pieces`
   })
 })
 

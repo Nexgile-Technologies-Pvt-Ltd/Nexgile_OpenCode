@@ -139,6 +139,7 @@ function Refusal({ found }: { found: Extract<Found, { is: 'refused' | 'failed' }
       {!('kind' in refused) && refused.why === 'files' && (
         <ul role="list" tabIndex={0} aria-label={words} className={LIST} data-taken-problems={refused.problems.length}>
           {refused.problems.slice(0, MOST_NAMES).map((problem, index) => <li key={index} className="min-w-0 wrap-anywhere"><ProblemLine of={problem} /></li>)}
+          {refused.problems.length > MOST_NAMES && <li>{t('studio.asFile.more', { count: refused.problems.length - MOST_NAMES, number: formatNumber(refused.problems.length - MOST_NAMES) })}</li>}
         </ul>
       )}
     </div>

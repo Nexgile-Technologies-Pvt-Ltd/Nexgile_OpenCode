@@ -48,6 +48,14 @@ test('a program starts runs with its key, and can send a request again', async (
   expect(await start(shop, { order: 'B-2' }, {}, { 'idempotency-key': 'request 1' })).toMatchObject({ status: 409, body: { error: { code: 'conflict', reason: 'other_input' } } })
 })
 
+test('a number with 19 digits keeps all of them, and two that differ in the last one are two cases', async () => {
+  const written = (input: string) => call(program, shop, 'POST', PATH, new Blob([`{"input":${input}}`], { type: 'application/json' }))
+  const orders = ['1234567890123456789', '1234567890123456788']
+  const runs = await Promise.all(orders.map(async (order) => await run((await written(`{"order":${order}}`)).body.runId)))
+  expect(runs.map(({ caseKey }) => caseKey)).toEqual(orders)
+  expect((await written('{"order":"D-1","pieces":1234567890123456789}')).body.error.fields).toMatchObject([{ field: 'pieces', message: expect.stringContaining('not 1234567890123456789') }])
+})
+
 test('what is refused says why, and names each field', async () => {
   expect(await start(shop, { pieces: 'two' })).toMatchObject({
     status: 400, body: { error: { code: 'bad_request', reason: 'input_wrong', fields: [{ field: 'order', message: 'The field "order" is missing.', code: 'missing' }, { field: 'pieces', code: 'wrong_kind', message: 'Here has to be a whole number, not a text.' }] } },

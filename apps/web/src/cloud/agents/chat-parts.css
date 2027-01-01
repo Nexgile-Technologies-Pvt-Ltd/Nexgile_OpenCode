@@ -1,5 +1,5 @@
 /* What stands around the box where a chat begins: files, "Where is the code?" and "Set for you". Home uses them too. */
-.chat-tool { display: inline-flex; min-height: 2.5rem; max-width: 100%; align-items: center; gap: .5rem; padding: .375rem .8125rem; border: 1px solid color-mix(in srgb, var(--border-control) 45%, var(--border)); border-radius: .75rem; background: var(--surface-raised); color: var(--text-secondary); font-size: var(--fs-label); font-weight: 500; line-height: 1.25rem; text-align: start; }
+.chat-tool { display: inline-flex; min-height: 2.5rem; max-width: 100%; align-items: center; gap: .5rem; padding: .375rem .8125rem; border: 1px solid color-mix(in srgb, var(--border-control) 45%, var(--border)); border-radius: .75rem; background: var(--surface-raised); color: var(--text-secondary); font-size: var(--fs-label); font-weight: var(--font-weight-medium, 500); line-height: 1.25rem; text-align: start; }
 .chat-tool:hover { background: var(--surface-sunken); color: var(--foreground); }
 .chat-tool svg { flex: none; }
 .chat-tool > span { min-width: 0; overflow-wrap: anywhere; }
@@ -22,7 +22,7 @@
 .chat-where[data-alone] { grid-template-columns: minmax(0, 1fr); }
 .chat-note { color: var(--text-secondary); font-size: var(--fs-label); line-height: 1.375rem; }
 .chat-note + .chat-note { margin-top: .5rem; }
-.chat-note a, .chat-note button { border-radius: .25rem; color: var(--accent-text); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
+.chat-note a, .chat-note button { border-radius: .25rem; color: var(--accent-text); font-weight: var(--font-weight-medium, 500); text-decoration: underline; text-underline-offset: 2px; }
 .chat-note :is(a, button):focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 
 .code-picker { display: grid; min-width: 0; align-content: start; gap: .625rem; }
@@ -53,7 +53,7 @@
 .chat-set dt { display: flex; flex: none; align-items: center; gap: .75rem; color: var(--text-secondary); }
 .chat-set dt svg { color: var(--accent-text); }
 .chat-set dd { min-width: 0; font-weight: 600; text-align: end; overflow-wrap: anywhere; }
-.chat-set select { width: 100%; min-height: 2.5rem; margin-block: .25rem; padding-inline: .625rem; border: 1px solid var(--border-control); border-radius: .625rem; background: var(--surface-raised); font-weight: 500; }
+.chat-set select { width: 100%; min-height: 2.5rem; margin-block: .25rem; padding-inline: .625rem; border: 1px solid var(--border-control); border-radius: .625rem; background: var(--surface-raised); font-weight: var(--font-weight-medium, 500); }
 .chat-set select:focus-visible { border-color: var(--accent-text); outline: 2px solid var(--accent-text); outline-offset: -1px; }
 
 @media (max-width: 43rem) {

@@ -5,6 +5,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { ORG_ROLES, StudioSkill, type StudioSkillChange, type StudioSkillFollows } from '@nexgile/platform-client'
+import { whileShut } from '../../../../../test/helpers/shut-organisation.ts'
 import type { OpenRepository } from '../../../../../test/fakes/open-repositories.ts'
 import { oneAfterTheOther } from '../../../../../test/helpers/at-once.ts'
 import { auditRows } from '../../../../../test/helpers/audit-rows.ts'
@@ -435,6 +436,7 @@ describe('the job', () => {
     s.w.clock.now += 25 * 3_600_000
     const env = { ...skillsEnv(s.w.deps), now: () => s.w.clock.now }
     expect(await lookAtSources({ env, enabled: () => false })).toEqual({ looked: 0, failed: 0 })
+    await whileShut(s.w.t.admin, s.A, async () => expect(await lookAtSources({ env, enabled: () => true })).toEqual({ looked: 0, failed: 0 }))
     s.server.fail({ host: 'github.com', path: `${one.repo.name}.git`, times: Infinity }, { kind: 'cut' })
     expect(await lookAtSources({ env, enabled: (org) => org === s.A })).toEqual({ looked: 1, failed: 1 })
     expect([(await problem(one.id))?.[0], (await follows(two.id)).newer?.files]).toEqual(['away', 1])

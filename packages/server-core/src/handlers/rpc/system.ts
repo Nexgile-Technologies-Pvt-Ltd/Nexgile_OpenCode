@@ -1,7 +1,7 @@
 import { resolve } from 'path'
 import { join } from 'path'
 import { homedir } from 'os'
-import { execSync } from 'child_process'
+import { programsOnPath } from '@nexgile/session-tools-core/program-on-path'
 import { CodedError, isErrorCode, RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getGitBashPath, setGitBashPath, clearGitBashPath } from '@nexgile/shared/config'
 import { classifyExternalUrl, formatBlockedUrlError } from '@nexgile/shared/utils/url-safety'
@@ -134,20 +134,11 @@ export function registerSystemCoreHandlers(server: RpcServer, deps: HandlerDeps)
       }
     }
 
-    try {
-      const result = execSync('where bash', {
-        encoding: 'utf-8',
-        stdio: ['pipe', 'pipe', 'pipe'],
-        timeout: 5000,
-      }).trim()
-      const firstPath = result.split('\n')[0]?.trim()
-      if (firstPath && firstPath.toLowerCase().includes('git') && await isUsableGitBashPath(firstPath)) {
-        process.env.CLAUDE_CODE_GIT_BASH_PATH = firstPath
-        setGitBashPath(firstPath)
-        return { found: true, path: firstPath, platform }
-      }
-    } catch {
-      // where command failed
+    const firstPath = programsOnPath('bash')[0]
+    if (firstPath && firstPath.toLowerCase().includes('git') && await isUsableGitBashPath(firstPath)) {
+      process.env.CLAUDE_CODE_GIT_BASH_PATH = firstPath
+      setGitBashPath(firstPath)
+      return { found: true, path: firstPath, platform }
     }
 
     delete process.env.CLAUDE_CODE_GIT_BASH_PATH

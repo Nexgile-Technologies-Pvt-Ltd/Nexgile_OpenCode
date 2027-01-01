@@ -172,7 +172,8 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       const { sources, rows, ms } = event
       const { language } = words.texts
       const number = new Intl.NumberFormat(language)
-      const gave = sources.map(({ id, connection, title, rows: count, times, ms: own }) => (times === 0 ? words.t('runs.value.sourceNotAsked', { part: id, connection, title }) : words.t('runs.value.sourceGave', { part: id, connection, title, count, rows: number.format(count), time: lengthIn(language, own) })))
+      // what was asked only to count rows without a partner, or for a match, gave none of the rows
+      const gave = sources.filter(({ id }) => !/^[xm]/.test(id)).map(({ id, connection, title, rows: count, times, ms: own }) => (times === 0 ? words.t('runs.value.sourceNotAsked', { part: id, connection, title }) : words.t('runs.value.sourceGave', { part: id, connection, title, count, rows: number.format(count), time: lengthIn(language, own) })))
       const values = { systems: words.list([...new Set(sources.map(({ connection }) => words.quoted(connection)))]), count: rows ?? 0, lines: number.format(rows ?? 0) }
       const why = event.code === null ? null : fact('runs.fact.reason', whyNoAnswer(words, event.code))
       // it was refused before a source was asked: nothing came from any of them
@@ -628,8 +629,8 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       }
       return newer(event)
     }
-    // the program went back to an older version, or both run side by side: only that it happened can be said
-    case 'newer': return say('plain', sentence('runs.story.newer', { type: event.wrote.type }))
+    // the program went back to an older version, or both run side by side, or its bytes are lost: only that it happened can be said
+    case 'newer': return say('plain', sentence(view.values === 'lost' ? 'runs.story.lost' : 'runs.story.newer', { type: event.wrote.type }))
     default:
       return newer(event)
   }

@@ -1,6 +1,7 @@
 /** From the documents that were read to the answer of a call: the parts that fit the question, each with what is needed to name it later. */
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import type { DocumentPart, FoundDocument, Json, LeftOut } from '../contracts/index.ts'
+import { type AboutPart, lineOfAbout, rowsOfAbout } from '../document-records/in-search.ts'
 import { chooseParts, type Part } from '../documents/index.ts'
 
 /** What a decision has to be able to name later. */
@@ -48,6 +49,8 @@ interface Entry {
   place: string
   text: string
   isRead: boolean
+  /** The records of the business map that it names, for whoever may see them. Not there: nobody asked for any. */
+  about?: AboutPart
 }
 
 /** For a decision, each document gives this many parts, whatever the others say about the question. */
@@ -61,7 +64,7 @@ export async function bestParts(question: string, { title, parts }: ReadDocument
  * `documents` in the order of the search. `most`: the most parts in the answer. `isForDecision`: each document gets a part before one gets a
  * second one, so that none hides another that says something else.
  */
-export async function answerOf(question: string, documents: readonly Document[], most: number, schema: DataSchema | null, { isForDecision = false, weighs, signal }: { isForDecision?: boolean; /** How much each document counts, from 0 to 1. */ weighs?: (document: Document) => number; signal: AbortSignal }): Promise<Found> {
+export async function answerOf(question: string, documents: readonly Document[], most: number, schema: DataSchema | null, { isForDecision = false, weighs, about, signal }: { isForDecision?: boolean; /** What stands beside each part about the records that it names. */ about?: AboutPart; /** How much each document counts, from 0 to 1. */ weighs?: (document: Document) => number; signal: AbortSignal }): Promise<Found> {
   const read: Array<ReadDocument & { alsoAt: string[] }> = []
   for (const document of documents) {
     if (!('parts' in document)) continue
@@ -76,12 +79,12 @@ export async function answerOf(question: string, documents: readonly Document[],
   const room = most - shown.length
   const { chosen, more } = await chooseParts(question, read.map((document) => ({ of: document, parts: document.parts })), room, { isFromEach: isForDecision, ...(weighs && { weighs }), signal })
 
-  const entries = entriesOf(chosen.map(({ of, place, text }) => ({ of, alsoAt: of.alsoAt, place, text })))
+  const entries = entriesOf(chosen.map(({ of, place, text }) => ({ of, alsoAt: of.alsoAt, place, text, ...(about && { about }) })))
   const left = unread.slice(shown.length)
   entries.push(...shown.map((of, i): Entry => {
     // the last one names those for which there is no room
     const others = i === shown.length - 1 && left.length > 0 ? ` The same holds for: ${left.map(({ title, address, unread }) => `"${title}" (${address}): ${unread}`).join(' ')}` : ''
-    return { of, alsoAt: [], place: '', text: `This document was found, and its text could not be read. ${of.unread} Do not guess what it says: name it, so that a person can open it.${others}`, isRead: false }
+    return { of, alsoAt: [], place: '', text: `This document was found, and its text could not be read. ${of.unread} Do not guess what it says: name it, so that a person can open it.${others}`, isRead: false, ...(about && { about }) }
   }))
 
   return {
@@ -98,25 +101,25 @@ export async function answerOf(question: string, documents: readonly Document[],
 }
 
 /** The answer out of parts that an index has chosen, the best one first. Each document is one and the same object in all of them. `alsoIn`: others with the same text. */
-export function answerWith(chosen: ReadonlyArray<{ of: ReadDocument; alsoIn: readonly ReadDocument[]; place: string; text: string }>, more: boolean, schema: DataSchema | null): Found {
-  const entries = entriesOf(chosen.map(({ of, alsoIn, place, text }) => ({ of, alsoAt: alsoIn.map(({ address }) => address), place, text })))
+export function answerWith(chosen: ReadonlyArray<{ of: ReadDocument; alsoIn: readonly ReadDocument[]; place: string; text: string; about?: AboutPart }>, more: boolean, schema: DataSchema | null): Found {
+  const entries = entriesOf(chosen.map(({ of, alsoIn, place, text, about }) => ({ of, alsoAt: alsoIn.map(({ address }) => address), place, text, ...(about && { about }) })))
   const shown = new Set(chosen.flatMap(({ of, alsoIn }) => [of, ...alsoIn]))
   return { output: writtenAs(schema, entries), shown, places: new Map([...shown].map((one) => [one, placesIn(chosen.filter(({ of, alsoIn }) => of === one || alsoIn.includes(one as ReadDocument)))])), more, notes: [] }
 }
 
 /** What is missing in a document has to be read together with its text, and once is enough. */
-function entriesOf(chosen: ReadonlyArray<{ of: ReadDocument; alsoAt: string[]; place: string; text: string }>): Entry[] {
+function entriesOf(chosen: ReadonlyArray<{ of: ReadDocument; alsoAt: string[]; place: string; text: string; about?: AboutPart }>): Entry[] {
   const told = new Set<ReadDocument>()
-  return chosen.map(({ of, alsoAt, place, text }) => {
+  return chosen.map(({ of, alsoAt, place, text, about }) => {
     const notes = told.has(of) ? '' : of.notes.map((note) => `[Note: ${note}]\n`).join('')
     told.add(of)
-    return { of, alsoAt, place, text: notes + text, isRead: true }
+    return { of, alsoAt, place, text: notes + text, isRead: true, ...(about && { about }) }
   })
 }
 
 const placesIn = (texts: ReadonlyArray<{ place: string }>): string[] => [...new Set(texts.flatMap(({ place }) => (place === '' ? [] : [place])))]
 
-const writtenAs = (schema: DataSchema | null, entries: readonly Entry[]): Json => entries.map(wantsText(schema) ? textOf : fieldsOf)
+const writtenAs = (schema: DataSchema | null, entries: readonly Entry[]): Json => entries.map(wantsText(schema) ? textOf : wantsAbout(schema) ? fieldsOf : (entry) => fieldsOf(besideText(entry)))
 
 /** Two texts can have millions of signs, so nothing is made of them only to compare them. */
 const isSameText = (a: readonly Part[], b: readonly Part[]): boolean => a.length === b.length && a.every(({ place, text }, i) => text === b[i]!.text && place === b[i]!.place)
@@ -124,15 +127,23 @@ const isSameText = (a: readonly Part[], b: readonly Part[]): boolean => a.length
 /** Whether the package takes the parts as a list of texts. */
 const wantsText = (schema: DataSchema | null): boolean => schema?.type === 'array' && schema.items.type === 'string'
 
-const addressIn = (of: Document, place: string): string => of.addressAt?.(place) ?? of.address
-
-function fieldsOf({ of, alsoAt, place, text, isRead }: Entry): Json {
-  const { base, title, version, changedAt } = of
-  return { ...(base !== undefined && { base }), title, address: addressIn(of, place), version, changed_at: changedAt, place, text, is_read: isRead, also_at: alsoAt }
+/** Whether the package has a field for the records that a part names. */
+const wantsAbout = (schema: DataSchema | null): boolean => schema?.type !== 'array' || schema.items.type !== 'object' || Object.hasOwn(schema.items.properties, 'about')
+/** Without one they stand in front of the text, so that whoever reads it hears of them. */
+function besideText({ about, ...entry }: Entry): Entry {
+  const line = about ? lineOfAbout(about) : null
+  return line === null ? entry : { ...entry, text: `[This is ${line}.]\n${entry.text}` }
 }
 
-function textOf({ of, alsoAt, place, text }: Entry): string {
+const addressIn = (of: Document, place: string): string => of.addressAt?.(place) ?? of.address
+
+function fieldsOf({ of, alsoAt, place, text, isRead, about }: Entry): Json {
   const { base, title, version, changedAt } = of
-  const facts = [...(base === undefined ? [] : [`in "${base}"`]), addressIn(of, place), `version ${version}`, ...(changedAt === null ? [] : [`changed ${changedAt}`]), ...alsoAt.map((other) => `the same text is at ${other}`)]
+  return { ...(base !== undefined && { base }), title, address: addressIn(of, place), version, changed_at: changedAt, place, text, is_read: isRead, also_at: alsoAt, ...(about && { about: rowsOfAbout(about) }) }
+}
+
+function textOf({ of, alsoAt, place, text, about }: Entry): string {
+  const { base, title, version, changedAt } = of
+  const facts = [...(base === undefined ? [] : [`in "${base}"`]), addressIn(of, place), `version ${version}`, ...(changedAt === null ? [] : [`changed ${changedAt}`]), ...alsoAt.map((other) => `the same text is at ${other}`), ...(about ? [lineOfAbout(about) ?? []].flat() : [])]
   return `${title}${place === '' ? '' : `, ${place}`}\n${facts.join(', ')}\n\n${text}`
 }

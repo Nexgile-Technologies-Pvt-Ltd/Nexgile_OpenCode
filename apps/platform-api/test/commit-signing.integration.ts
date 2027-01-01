@@ -401,6 +401,12 @@ describe('what a runner gets', () => {
     g.w.clock.now += 21 * MINUTE
     expect(await signerOf(Buffer.from('again'), { userId: eddie.userId })).toEqual([400, 'not_a_commit'])
     expect((await audits('git.commit_signature_refused')).slice(3)).toMatchObject([{ details: { reason: 'not_a_commit' }, actor_type: 'user', actor_id: eddie.userId }])
+    // whoever does not work here stands in no entry, whatever the runner says
+    for (const [nth, { userId }] of [victor, { userId: Bun.randomUUIDv7() }].entries()) {
+      g.w.clock.now += 21 * MINUTE
+      expect(await signerOf(Buffer.from('again'), { userId })).toEqual([400, 'not_a_commit'])
+      expect((await audits('git.commit_signature_refused')).slice(4 + nth)).toMatchObject([{ details: { reason: 'not_a_commit' }, actor_type: 'system', actor_id: null }])
+    }
   })
 
   test('a long message, up to the size that is said', async () => {

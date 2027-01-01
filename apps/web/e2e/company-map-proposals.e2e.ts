@@ -47,6 +47,40 @@ const pickBox = async (page: Page, key: string): Promise<void> => {
 }
 const stateOf = async (page: Page, org: TestOrg, key: string): Promise<string> => (await readEntry(page, org, key)).state
 
+test('what holds one back in another entry goes as soon as that one is decided, on its line and on its open page', async ({ page, org }) => {
+  const word = (id: string, title: string, stands_for?: Record<string, string>): Draft => ({ kind: 'word', content: { id, title, description: 'As the shop says it.', ...(stands_for && { stands_for }), source: { kind: 'person', ref: 'Olivia', place: `the word ${title}` } } })
+  // one means a number that waits too, and the other one gives the name of a number a second meaning. Neither of them says so itself
+  await propose(page, org, [word('questions', 'Questions', { number: 'tickets' }), word('paid-back', 'Paid back')])
+  const decide = async (key: string, body: Record<string, unknown>): Promise<void> => {
+    const [kind, entryId] = key.split('/')
+    await platformClient(page.request).call('companyMap.decide', { params: { orgId: org.id, kind, entryId }, body: { ...body, revision: (await readEntry(page, org, key)).revision } } as never)
+  }
+  await decide('number/tickets', { decision: 'reject', note: 'Not now.', means: 'out' })
+  await openProposals(page, org)
+  await list(page).locator('[data-proposals-more]').click()
+  const [waiting, twin] = [line(page, 'word/questions'), line(page, 'word/paid-back')]
+  await expect(waiting.locator('[data-line-why]')).toHaveText(say('notYet'))
+  await expect(twin.locator('[data-line-why="against"]')).toHaveText(say('keeps.against'))
+  await expect(page.locator('[data-proposal-line^="word/"] [data-line-approve]')).toHaveCount(0)
+
+  await expect(list(page).locator('[data-approve-sure]')).toHaveAttribute('data-approve-sure', String(SURE.length))
+  await test.step('a colleague brings the number back, and its word can be approved at once', async () => {
+    await decide('number/tickets', { decision: 'bring_back' })
+    await expect(waiting.locator('[data-line-approve]')).toBeEnabled({ timeout: 15_000 })
+    await expect(waiting.locator('[data-line-why]')).toHaveCount(0)
+  })
+  await test.step('while somebody has one open, a colleague takes the other meaning out', async () => {
+    await twin.locator('[data-proposal-open]').click()
+    const against = proposal(page, 'word/paid-back').locator('[data-evidence-part="against"]')
+    await expect(against).toContainText('The map also has the number "Paid back".')
+    await decide('number/refunded', { decision: 'reject', note: 'Nobody asks for it.', means: 'out' })
+    await expect(line(page, 'number/refunded')).toHaveCount(0, { timeout: 15_000 })
+    await expect(against).toHaveCount(0)
+    await expect(twin.locator('[data-line-approve]')).toBeEnabled()
+  })
+  expect(await Promise.all(['word/questions', 'word/paid-back'].map((key) => stateOf(page, org, key)))).toEqual(['draft', 'draft'])
+})
+
 test('somebody goes through the proposals, and sees what each of them rests on', async ({ page, org }) => {
   await openProposals(page, org)
   await expect(list(page)).toHaveAttribute('data-proposals', String(PROPOSALS.length))
@@ -310,6 +344,16 @@ test('who wrote all of them is offered no press for the sure ones, who does not 
     await openProposals(page, org)
     await expect(page.locator('[data-line-why="you_wrote"]').first()).toBeVisible()
     await expect(page.locator('[data-proposal-line]:not(:has([data-line-why="you_wrote"])), [data-approve-sure], [data-proposals-left], [data-line-approve]')).toHaveCount(0)
+  })
+  await test.step('the key for "approve" finds no button: it opens the entry, and then it goes to the reason, which is read out', async () => {
+    await box(page, 'thing/customer').focus()
+    await page.keyboard.press('a')
+    await expect(proposal(page, 'thing/customer').locator('[data-entry-blocks]')).toBeVisible()
+    await expect(async () => {
+      await page.keyboard.press('a')
+      await expect(page.locator('[data-entry-blocks~="you_wrote"]:focus')).toHaveAccessibleDescription(/Somebody else has to approve it/, { timeout: 700 })
+    }).toPass({ timeout: 10_000 })
+    expect((await readEntry(page, org, 'thing/customer')).state).not.toBe('approved')
   })
   const openAs = async (email: string, use: (page: Page) => Promise<void>): Promise<void> => {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })

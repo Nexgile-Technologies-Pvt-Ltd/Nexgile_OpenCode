@@ -121,8 +121,9 @@ const loginOf = (system: SystemName, end: string): string => `lamps_${system}_${
 
 /** A release has to have a test. Nobody runs this one here. */
 const TEST = `id: knows-the-orders\ntitle: Somebody asks for the orders\nagent: ${LAMPS.agent}\nperson: { account: mia, roles: [role:staff] }\ninput: {}\nexpect: { state: done }\n`
+/** Without the matches, unless somebody wants them: then what somebody counts by hand over the numbers of the customers is the answer. */
 export const lampsFiles = (options: Parameters<typeof filesOfAgent>[0] = {}): Map<string, Uint8Array> =>
-  new Map([...filesOfAgent(options), [`tests/knows-the-orders.yaml`, TEST] as const].map(([path, text]) => [path, new TextEncoder().encode(text)]))
+  new Map([...filesOfAgent({ withMatches: false, ...options }), [`tests/knows-the-orders.yaml`, TEST] as const].map(([path, text]) => [path, new TextEncoder().encode(text)]))
 
 /** Installs the release, and activates it when `isActive`. */
 export async function lampsIn(program: Program, { areaId = 'finance', files = lampsFiles(), connections = SYSTEMS }: { areaId?: string; files?: Map<string, Uint8Array>; connections?: readonly string[] } = {}) {

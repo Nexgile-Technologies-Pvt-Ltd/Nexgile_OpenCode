@@ -62,7 +62,7 @@ export class Computers {
   constructor(o: ComputersOptions) {
     const { config, db, auditSink, logger, keys, now, enabled, timing } = o
     this.metrics = metricsOf(o.registry)
-    this.service = new ComputerService({ db, auditSink, logger, now, enabled })
+    this.service = new ComputerService({ db, auditSink, logger, now, enabled, ssoEnforcementOff: config.sso.enforcementOff })
     this.hub = new ComputerHub({ config, keys, logger, now, ...(timing?.quietMs ? { quietMs: timing.quietMs } : {}) })
     this.lines = new ComputerLines({
       db, service: this.service, hub: this.hub, logger, now, trustProxyHops: config.trustProxyHops, isOutside: o.isOutside, ...(timing ? { timing } : {}),

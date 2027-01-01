@@ -372,6 +372,8 @@ business map stays.
 
 **Every version waits until somebody else has looked at it**, an owner or an admin who did not write it. Before that no other project can take
 it. Whoever is alone in an organisation approves their own. Refusing a version needs a reason, and its writer reads it on the page of the table.
+Whoever may approve it and wrote nothing in it gets a message that it waits, once a day for each table, and its writers get one when somebody has
+decided ([messages](../cloud/notifications.md)).
 
 A table with a mistake does not go in, nor one that holds something like a password. A table keeps its name (the id of the rule) for good, and
 the library has each name once.

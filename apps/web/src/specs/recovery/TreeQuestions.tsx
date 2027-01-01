@@ -13,6 +13,7 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD, SPECS_LINK_ACTION } from '../components/specs-styles'
 import { useSendOf } from '../hooks/use-send'
+import { useUnsaved } from '../hooks/useUnsaved'
 import { answerWords, questionShown, treeProblem } from './product-tree'
 import type { TreeAnswered } from './product-tree-store'
 import { TREE_CARD } from './ProductTreeCards'
@@ -34,17 +35,30 @@ export interface TreeQuestionsProps {
   isSettled?: boolean
 }
 
+/** An answer that is begun and not taken. */
+interface Begun {
+  pick: number | 'own'
+  own: string
+  /** When the answer was given that stood there as it was begun. */
+  first: string | null
+}
+
 export function TreeQuestions({ questions, mayAnswer, isAsked, onAnswer, onRead, version, onUndo = null, isSettled = false }: TreeQuestionsProps) {
   const { t } = useTranslation()
   const id = useId()
   const [chosen, setChosen] = useState<string | null>(null)
   const [passed, setPassed] = useState<ReadonlySet<string>>(new Set())
+  /** What is begun, by question: it is there again when the person looked at another one meanwhile. */
+  const [begun, setBegun] = useState<Readonly<Record<string, Begun>>>({})
+  const begin = (of: string, form: Begun | null) => setBegun(({ [of]: _before, ...others }) => (form ? { ...others, [of]: form } : others))
   const [said, setSaid] = useState('')
   /** The version of the tree that an answer changed at once. */
   const [changed, setChanged] = useState<number | null>(null)
   const undo = useSendOf(treeProblem, onRead)
   const shown = mayAnswer ? questionShown(questions, chosen, passed) : null
   const others = questions.filter((q) => q.id !== shown?.id)
+  // the words in the field that is shown are there again after a look at another page; those of the others stand nowhere
+  useUnsaved(others.some((q) => (begun[q.id]?.own ?? '').trim() !== ''))
   const heading = useRef<HTMLHeadingElement>(null)
   // the button that was pressed goes with its question: the person goes on at the next one, or at what is decided
   // once the tree went on, or somebody took the answer back, what it changed is not said any more
@@ -98,10 +112,15 @@ export function TreeQuestions({ questions, mayAnswer, isAsked, onAnswer, onRead,
           question={shown}
           isAsked={isAsked}
           onRead={onRead}
-          onBegin={() => setChosen(shown.id)}
+          begun={begun[shown.id]}
+          onBegin={(form) => {
+            setChosen(shown.id)
+            begin(shown.id, form)
+          }}
           onTake={async (answer) => {
             const isAsMade = answer.option === shown.recommended && shown.answer === null
             const done = await onAnswer(answer)
+            begin(shown.id, null)
             const asked = done?.asked ?? []
             setSaid(asked.length > 0 ? t('specs.recovery.tree.question.asked', { count: asked.length, number: formatNumber(asked.length), name: asked[0] }) : t(isAsMade ? 'specs.recovery.tree.question.kept' : 'specs.recovery.tree.question.sent'))
             setChanged(asked.length > 0 ? done!.version : null)
@@ -109,6 +128,7 @@ export function TreeQuestions({ questions, mayAnswer, isAsked, onAnswer, onRead,
           }}
           onPass={() => {
             if (shown.answer === null) setPassed((now) => new Set(now).add(shown.id))
+            else begin(shown.id, null)
             next()
           }}
         />
@@ -146,11 +166,13 @@ export function TreeQuestions({ questions, mayAnswer, isAsked, onAnswer, onRead,
 }
 
 /** One question. What is typed in own words counts instead of the options as long as it is the last that somebody touched. */
-function Question({ question: q, isAsked, onBegin, onTake, onPass, onRead }: {
+function Question({ question: q, isAsked, begun, onBegin, onTake, onPass, onRead }: {
   question: RecoveryTreeQuestion
   isAsked: boolean
+  /** What was begun here before the person looked at another question. */
+  begun: Begun | undefined
   /** Somebody chooses or writes: the question stays with them, also when a colleague answers it first. */
-  onBegin(): void
+  onBegin(form: Begun): void
   onTake(answer: AnswerRecoveryTreeBody): Promise<void>
   onPass(): void
   onRead(): void
@@ -159,10 +181,10 @@ function Question({ question: q, isAsked, onBegin, onTake, onPass, onRead }: {
   const id = useId()
   const given = q.answer
   /** The answer that was there when the question came up. */
-  const first = useRef(given?.at ?? null)
+  const first = useRef(begun ? begun.first : (given?.at ?? null))
   const isOther = given !== null && given.at !== first.current
-  const [pick, setPick] = useState<number | 'own'>(given ? (given.option ?? 'own') : q.recommended)
-  const [own, setOwn] = useState(given?.option === null ? given.text : '')
+  const { pick, own } = begun ?? { pick: given ? (given.option ?? 'own') : q.recommended, own: given?.option === null ? given.text : '' }
+  const change = (form: Pick<Begun, 'pick' | 'own'>) => onBegin({ ...form, first: first.current })
   const { busy, problem, send } = useSendOf(treeProblem, onRead)
   const field = useRef<HTMLTextAreaElement>(null)
   const words = own.trim()
@@ -170,7 +192,7 @@ function Question({ question: q, isAsked, onBegin, onTake, onPass, onRead }: {
   const take = () => {
     if (busy || isAsked) return
     if (pick === 'own' && (words === '' || isLong)) return field.current?.focus()
-    onBegin()
+    change({ pick, own })
     void send(() => onTake({ questionId: q.id, ...(pick === 'own' ? { text: words } : { option: pick }), seen: given?.at ?? null }))
   }
   return (
@@ -190,7 +212,7 @@ function Question({ question: q, isAsked, onBegin, onTake, onPass, onRead }: {
         {q.options.map((o, i) => (
           <label key={i} className={`flex min-w-0 cursor-pointer flex-col gap-1 rounded-lg border px-3 py-2.5 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent ${pick === i ? 'border-accent bg-accent-tint/40' : 'border-border hover:bg-fill-hover'}`} data-tree-question-option={i}>
             <span className="flex min-w-0 items-start gap-2">
-              <input type="radio" name={`${id}-answer`} value={i} checked={pick === i} onChange={() => { onBegin(); setPick(i) }} className="mt-0.5 size-4 shrink-0 accent-[var(--color-accent)]" />
+              <input type="radio" name={`${id}-answer`} value={i} checked={pick === i} onChange={() => change({ pick: i, own })} className="mt-0.5 size-4 shrink-0 accent-[var(--color-accent)]" />
               <span className="flex min-w-0 flex-wrap items-center gap-2">
                 <span dir="auto" className="min-w-0 font-semibold wrap-anywhere">{o.label}</span>
                 {i === q.recommended && <span className="rounded-md bg-accent-tint px-1.5 py-0.5 text-caption font-medium text-accent" data-tree-question-recommended="">{t('specs.recovery.tree.question.recommended')}</span>}
@@ -213,9 +235,8 @@ function Question({ question: q, isAsked, onBegin, onTake, onPass, onRead }: {
           className={`${SPECS_FIELD} field-sizing-content max-h-48 min-h-11 py-2.5 ${pick === 'own' ? 'border-accent' : ''}`}
           value={own}
           onChange={(event) => {
-            onBegin()
-            setOwn(event.target.value)
-            setPick(event.target.value.trim() === '' ? q.recommended : 'own')
+            const next = event.target.value
+            change({ pick: next.trim() === '' ? q.recommended : 'own', own: next })
           }}
           onKeyDown={(event) => {
             if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return

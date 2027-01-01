@@ -153,7 +153,7 @@ export function GuestDocumentPage({ org, documentId, client = platform }: { org:
             </div>
           )}
           <DrawingsOfSharedDocument client={client} orgId={org.orgId} documentId={ready.documentId} path={guestDocumentPath(org.slug, ready.documentId)} />
-          <GuestSigning orgId={org.orgId} orgSlug={org.slug} doc={ready} client={client} onChanged={value => { round.current += 1; setDoc({ status: 'ready', value }) }} onReload={() => void load(true)} />
+          <GuestSigning orgId={org.orgId} orgSlug={org.slug} doc={ready} client={client} onChanged={value => { round.current += 1; setDoc({ status: 'ready', value }) }} onReload={() => load(true)} />
           <SpecDocumentEditor
             key={ready.documentId}
             orgId={org.orgId}

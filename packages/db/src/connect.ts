@@ -27,7 +27,7 @@ import { inTransaction, openTransaction } from './open.ts'
 import { asPatientAsAsked } from './outage.ts'
 import { ownRolesSetting } from './own-roles.ts'
 import { PoolGate } from './pool-gate.ts'
-import { ANSWER_GRACE_MS, askWhetherThere, orSilent, ReplaceablePool, type SilenceWatch } from './pool.ts'
+import { ANSWER_GRACE_MS, askWhetherThere, orSilent, OWN_SETTINGS, ReplaceablePool, type SilenceWatch } from './pool.ts'
 import { currentlyLeftOut, currentModel, currentPrivateArea, currentReader, currentRepositoryReader, type RepositoryReader } from './reader.ts'
 import { createFragmentTag, createSqlTag, QUERY_NAME, type QueryObserver, type QueryPlans, type QueryWatch } from './sql-tag.ts'
 import { noteOnlyReads } from './upkeep.ts'
@@ -133,7 +133,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
   const poolOptions = {
     max: poolMax, idleTimeout: options.idleSeconds ?? 30, connectionTimeout: 5, maxLifetime: 1800,
     // for a question that is asked alone; a transaction sets its own
-    connection: { statement_timeout: statementTimeoutMs },
+    connection: { ...OWN_SETTINGS, statement_timeout: statementTimeoutMs },
   }
   const observer = options.observer
   const appPool = new ReplaceablePool(appUrl, poolOptions, (why) => observer?.onPoolReplaced?.('app', why))

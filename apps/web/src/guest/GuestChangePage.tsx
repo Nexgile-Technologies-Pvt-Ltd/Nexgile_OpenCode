@@ -49,7 +49,11 @@ export function GuestChangePage({ org, requestId, client = platform }: { org: Gu
         if (mine === round.current) setState({ status: 'ready', request })
       } catch (error) {
         if (mine !== round.current) return
-        if (changeProblem(error).gone) setState({ status: 'gone' })
+        if (changeProblem(error).gone) {
+          setState({ status: 'gone' })
+          // sent again, it is another request: the question does not come back by itself
+          setDeciding(false)
+        }
         // a quiet read that failed otherwise keeps what is shown
         else if (!quiet) setState({ status: 'error', error })
       }
@@ -109,7 +113,11 @@ export function GuestChangePage({ org, requestId, client = platform }: { org: Gu
       {request && <GuestChangeView request={request} orgSlug={org.slug} onDecide={() => setDeciding(true)} />}
       {request && deciding && session && (
         session.user.displayName?.trim() ? (
-          <DecideDialog requestKey={request.key} onClose={() => setDeciding(false)} onDecide={(decision, reason) => decide({ decision, reason, version: request.version })} />
+          <DecideDialog
+            request={{ ...request, release: request.releaseName, named: request.documents.map((d) => d.document) }}
+            onClose={() => setDeciding(false)}
+            onDecide={(decision, reason, version) => decide({ decision, reason, version })}
+          />
         ) : (
           <GuestName onClose={() => setDeciding(false)} />
         )

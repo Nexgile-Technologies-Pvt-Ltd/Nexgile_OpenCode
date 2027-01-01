@@ -21,6 +21,7 @@
  * problems are read out (`role="alert"`), and it works with the keyboard alone.
  */
 import { EMAIL_SIGN_IN_CODE_LENGTH } from '@nexgile/platform-client'
+import { afterComposing } from '@nexgile/ui/after-composing'
 import { ArrowRight, ChevronRight, KeyRound, Mail } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -324,7 +325,7 @@ export function EmailSignIn({ returnTo, primary, hint, label, knownEmail, onStep
           className="auth-code tabular-nums tracking-[0.12em]"
           value={code}
           error={codeError}
-          onChange={event => setCode(cleanCode(event.target.value))}
+          {...afterComposing(setCode, cleanCode)}
         />
         <PrimaryButton type="submit" disabled={busy !== null} aria-busy={busy === 'checking' || busy === 'leaving' || undefined}>
           {busy === 'checking' || busy === 'leaving' ? t('web.signIn.code.checking') : t('web.signIn.code.submit')}

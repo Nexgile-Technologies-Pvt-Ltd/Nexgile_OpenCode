@@ -433,7 +433,7 @@ test('a second administrator has to agree, the settings file has locked it, or i
   const alone = await browser.newContext()
   const { page: sonata } = await open(bench, alone, 'sonata', { path: 'quality/judged' })
   await expect(entry(sonata, 'Refunds')).toBeVisible()
-  await expect(main(sonata)).toContainText('This stands in the settings file of the Runtime, and is changed there.')
+  await expect(main(sonata)).toContainText('Pages may not change settings in this area, so nothing can be set up here. An administrator turns the part “Changing settings” on')
   await expect(main(sonata).getByRole('button')).toHaveCount(0)
   await alone.close()
 })

@@ -109,6 +109,6 @@ export function studioReleaseHandlers(deps: AppDeps): Handlers<typeof STUDIO_REL
         return setKey(env, orgScope(ctx).tx, actorOf(ctx), body)
       },
     },
-    'studio.signing.update': { authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { body }) => updateSigning(env, orgScope(ctx).tx, actorOf(ctx), body.reportDays) },
+    'studio.signing.update': { authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { body }) => updateSigning(env, orgScope(ctx).tx, actorOf(ctx), body) },
   }
 }

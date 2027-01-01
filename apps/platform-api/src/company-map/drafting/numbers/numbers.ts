@@ -12,7 +12,7 @@
  */
 import {
   calledIn, type CountingPlace, type Days, daysBetween, groupNumbers, idOfPlace, isOfModel, isSame, type Measure, measureIn, measuresOf, type NumberGroup, NUMBERS_PROMPT_VERSION, numberToFind, type OpenRows, openRows, type PlaceLeft, placeOfModel, type PlaceNumber,
-  readPlaces, type ReadPlaces, rowsToFind, sayPlace, sayRows, withLimit, withNeeds, withoutRows, type WithRows,
+  readPlaces, type ReadPlaces, rowsToFind, sayPlace, sayRows, shareOfAll, whereToday, withAllRows, withLimit, withNeeds, withoutRows, type WithRows,
 } from '@nexgile/agent-ontology/drafting/numbers'
 import { objectsIn } from '@nexgile/agent-ontology/drafting'
 import { entryKey, type EntryContent } from '@nexgile/agent-ontology/entry'
@@ -22,15 +22,14 @@ import { idOfName, type MapForNumbers, nameOfId, namesInText } from '@nexgile/ag
 import type { BusinessObject, MapThing } from '@nexgile/agent-spec/schema'
 import type { OrgTx } from '@nexgile/db'
 import { type CompanyMapDraftNumber, MAP_DRAFT_LIMITS as L, MAP_DRAFT_UNKNOWN } from '@nexgile/platform-client'
-import { WRITING } from '../../../data-connections/statement/systems.ts'
-import { type CompanyFind, mapSeenBy, putFinds } from '../../drafts.ts'
+import { type CompanyFind, mapSeenBy, putFinds, takeBack } from '../../drafts.ts'
 import { lockMap } from '../../store.ts'
 import type { DraftWork } from '../run.ts'
 import * as store from '../store.ts'
 import { draftedMap, type NewNumber } from './map.ts'
 import { answersOf, questionsOf, readProcedures, readQuery, readViews, type SourceOfNumbers } from './places.ts'
 import type { SaidByModel, SaidNumbers } from './said.ts'
-import { askNumberOf, askPlace, isTheSame, percentMore, shorter, type Told } from './tries.ts'
+import { askNumberOf, askPlace, howManyIn, isTheSame, percentMore, shorter, type Told } from './tries.ts'
 
 /** Asked so often, a number is one that people need. */
 const OFTEN = 3
@@ -40,11 +39,12 @@ const NOT_USED = 400
 const MOST_CHOICES = L.options - 1
 /** So many limits a person is asked about: a list of them is work that nobody does. */
 const MOST_LIMITS = 6
-/** And about so many kinds of rows, such as cancelled orders: each answer holds for all numbers over the same table of which it is open. */
-const MOST_ROWS = 5
+/** And about so many kinds of rows, such as cancelled orders: each answer holds for all numbers over the same table of which it is open, and for a mark for all of one system. */
+const MOST_ROWS = 6
 const KEPT = 'numbers'
 /** The answers about rows of which nobody has written down whether they count. */
 const LEFT_OUT = 'out'
+const COUNTED = 'in'
 const LEAVE_OUT = 'No, leave it out'
 const COUNTS = 'Yes, it counts'
 const EACH = 'each'
@@ -122,6 +122,7 @@ export class DraftNumbers {
     this.isAsking = rows.some(({ state }) => state === 'asks')
     await work.save('numbers', async (tx) => {
       await this.write(tx, toWrite, looked, all)
+      await this.takeDoublesBack(tx, groups, rows, known)
       for (const one of news) await store.putQuestion(tx, work.run.id, one)
       await store.putNumbers(tx, work.run.id, rows.toSorted((a, b) => ORDER[a.state] - ORDER[b.state]).slice(0, L.numbers))
       await store.putWork(tx, work.run.id, KEPT, this.kept)
@@ -208,9 +209,10 @@ export class DraftNumbers {
     const isOpen = ({ number }: OfModel): boolean => !groups.some(({ places }) => places.some(({ measure }) => isSame(measure, number.measure)))
     // what one of them needs of a table is there for all
     const map = withObjects(now.flatMap(({ number }) => number.objects))
-    for (const [at, open] of openRows(now.filter(isOpen).map(({ number }) => number), groups.map(({ id, title, places: [first] }) => ({ id, title, said: first!.said })), map).entries()) this.withRows(now, open, { before, map, isAsked: at < MOST_ROWS })
+    for (const [at, open] of openRows(now.filter(isOpen).map(({ number }) => number), groups.map(({ id, title, places: [first] }) => ({ id, title, said: first!.said })), map, await this.said.sentences()).entries()) this.withRows(now, open, { before, map, isAsked: at < MOST_ROWS })
     const placeIn = new Map(all.flatMap(({ objects, source }) => [...objects].map(([place, { id }]) => [id, { place, connection: source.connection }] as const)))
-    return now.filter(({ number, paper, means }) => {
+    const parts = now.map(({ number }) => number)
+    return now.flatMap((one) => { const number = shareOfAll(one.number, parts, map); return number ? [{ ...one, number }] : [] }).filter(({ number, paper, means }) => {
       const first = placeIn.get(number.tables[0]!)
       if (!first) return false
       for (const object of number.objects) { looked.map = withObjects([object]); looked.changed.add(object.id) }
@@ -226,11 +228,13 @@ export class DraftNumbers {
       const asked = before.find(({ question: { rows } }) => rows?.key === open.key && rows.numbers.includes(one.number.id))
       const answer = asked ? asked.answer ?? (asked.isUsed ? MAP_DRAFT_UNKNOWN : null) : isAsked ? null : MAP_DRAFT_UNKNOWN
       if (answer === null) { one.rows.push(open); continue }
-      const said = answer === LEFT_OUT ? withoutRows(one.number, open, map) : null
+      const counted = withAllRows(one.number, open, map)
+      const said = answer === LEFT_OUT && counted === null ? withoutRows(one.number, open, map) : answer === COUNTED ? counted : null
       const measure = said && measureIn(said, map)
       if (said && measure) one.number = { ...one.number, said, measure }
       const question = sayRows(open, [one.number.title], map)
-      if (answer === MAP_DRAFT_UNKNOWN) one.unsaid.push(question)
+      // a sentence of the company stands for as long as nobody was asked whether it holds here
+      if (answer === MAP_DRAFT_UNKNOWN) { if (asked || counted === null) one.unsaid.push(question) }
       else one.answers.push({ question, answer: answer === LEFT_OUT ? LEAVE_OUT : COUNTS })
     }
   }
@@ -243,7 +247,7 @@ export class DraftNumbers {
       if (own.length === 0) return []
       const object = map.objects[open.object]!
       const question: store.AskedQuestion = {
-        text: sayRows(open, own.map(({ title }) => title), map), because: '', ...(own[0]!.source !== null && { source: own[0]!.source }), numbers: own.map(({ id }) => id), options: [{ id: LEFT_OUT, text: LEAVE_OUT }, { id: 'in', text: COUNTS }],
+        text: sayRows(open, own.map(({ title }) => title), map), because: '', ...(own[0]!.source !== null && { source: own[0]!.source }), numbers: own.map(({ id }) => id), options: [{ id: LEFT_OUT, text: LEAVE_OUT }, { id: COUNTED, text: COUNTS }],
         rows: { key: open.key, numbers, like: open.like, table: object.title, column: object.fields[open.field]?.title ?? open.field, values: open.values },
       }
       return [{ id: Bun.randomUUIDv7(), asks: 'limit' as const, question, at: new Date(this.work.env.now()) }]
@@ -258,9 +262,9 @@ export class DraftNumbers {
       if (!number || work.questions.some(({ question }) => question.numbers?.includes(row.id))) return []
       if (asked++ >= MOST_LIMITS) { Object.assign(row, { state: 'left', why: { code: 'nobody_knows', name: null } }); return [] }
       const { question: own, choices, formula, where } = number.limit!
-      // whoever sees the draft may not open the document out of which the model has these words
-      const text = number.sentences.length === 0 ? own : `"${number.title}" has a limit that nobody has written down. Which one counts?`
-      const question: store.AskedQuestion = { text, because: '', ...(row.source !== null && { source: row.source }), numbers: [row.id], options: choices.map((choice, at) => ({ id: String(at + 1), text: String(choice) })), limit: { number: number.id, formula, where } }
+      const text = `Nobody has written down where the limit of "${number.title}" is. Which one counts?`
+      // the words of the model stand below it. Whoever sees the draft may not open the document out of which it has them
+      const question: store.AskedQuestion = { text, because: number.sentences.length === 0 ? own : '', ...(row.source !== null && { source: row.source }), numbers: [row.id], options: choices.map((choice, at) => ({ id: String(at + 1), text: String(choice) })), limit: { number: number.id, formula, where } }
       return [{ id: Bun.randomUUIDv7(), asks: 'limit' as const, question, at: new Date(work.env.now()) }]
     })
   }
@@ -294,7 +298,7 @@ export class DraftNumbers {
     const of = all.find(({ source }) => source.connection === connection)!
     const others = [...new Set(group.places.flatMap(({ model }) => model?.tables ?? []))].flatMap((id) => all.flatMap(({ source, objects }) => (source.connection === connection ? [] : [...objects].flatMap(([table, entry]) => (entry.id === id ? [{ source: source.connection, table }] : [])))))
     const base: NumberRow = {
-      id: group.id, title: group.title, unit: group.unit, state: 'proposed', entry: null, formula: said.formula, where: said.where ?? null, day: said.day ?? null, source: connection, tables: [...new Set(group.places.flatMap(({ tables }) => tables))], ...(others.length > 0 && { others }),
+      id: group.id, title: group.title, unit: group.unit, state: 'proposed', entry: null, formula: said.formula, where: whereToday(said) ?? null, day: said.day ?? null, source: connection, tables: [...new Set(group.places.flatMap(({ tables }) => tables))], ...(others.length > 0 && { others }),
       places: group.places.slice(0, L.numberPlaces).map(({ place, column, model }) => ({ kind: place.kind, source: connection, name: place.kind === 'paper' ? null : place.name, column: model ? null : column, answer: place.answer ?? null, times: place.times ?? null, file: place.file ?? null })), tried: null, differs: null, notTried: null, why: null,
     }
     const left = (code: string, name: string | null = null, more: Partial<NumberRow> = {}): NumberRow => ({ ...base, state: 'left', why: { code, name }, ...more })
@@ -453,11 +457,8 @@ export class DraftNumbers {
       for (const { name } of table.columns.filter((column) => column.kind === 'text' && isCurrency(column.name))) {
         const key = `${connection} ${placeOf(table)} ${name}`
         if (!(key in this.kept.currencies)) {
-          const { quoted } = WRITING[counts.system]
           try {
-            // the names are those of the customer's own table as its database gave them, each quoted as that database does. No value is in the text
-            // nosemgrep: sql-built-from-strings
-            const [row] = await counts.query(`select count(distinct ${quoted(name)}) as ${quoted('n')} from ${[table.schema, table.name].filter(Boolean).map(quoted).join('.')}`)
+            const [row] = await counts.query(howManyIn(counts, [table.schema, table.name].filter(Boolean), name))
             this.kept.currencies[key] = Number(row?.n ?? 0)
           } catch (error) { if (!(error instanceof SqlFailed)) throw error; this.kept.currencies[key] = null }
         }
@@ -575,6 +576,28 @@ export class DraftNumbers {
       await store.putEntries(tx, run.id, placed.flatMap((key) => (key && written.has(key) && now.has(key) && (key.startsWith('number/') || things.some(({ id, isNew }) => isNew && key === entryKey('thing', id))) ? [{ kind: key.slice(0, key.indexOf('/')) as 'number' | 'thing', id: key.slice(key.indexOf('/') + 1), ...PART }] : [])), at)
     }
   }
+  /**
+   * The answer of a person can make two numbers one, and it can make the model read one of them anew. What this run wrote before the answer then stands in the map beside the same number under another
+   * name, or beside another one of the same name, and a person would have to decide on both. The older draft goes, as long as nobody has looked after it.
+   */
+  private async takeDoublesBack(tx: OrgTx, groups: readonly NumberGroup[], rows: readonly NumberRow[], known: ReadonlyMap<string, InMapAlready>): Promise<void> {
+    const made = Object.entries(this.kept.made)
+    const now = new Set(groups.map(({ id }) => id))
+    const written = new Map(rows.flatMap((row) => (row.state === 'proposed' && row.entry !== null ? [[row.id, { entry: row.entry, name: calledIn(row.title, null).name }] as const] : [])))
+    const stay = new Set([...written.values()].map(({ entry }) => entry))
+    const isDouble = (of: string, entry: string): boolean => {
+      const own = groups.find((group) => group.places.some((place) => idOfPlace(place) === of))
+      if (own) return written.has(own.id)
+      const names = known.get(entry)?.names
+      return names !== undefined && [...written.values()].some(({ name }) => name !== '' && names.has(name))
+    }
+    const old = made.filter(([of, { id }]) => !now.has(of) && !stay.has(id) && isDouble(of, id))
+    if (old.length === 0) return
+    const { env } = this.work
+    const act = { audit: { type: 'system' as const, id: null }, meta: { requestId: null, ip: null, userAgent: null } }
+    await takeBack(env, tx, act, await this.work.rights(tx), { from: 'agent', keys: old.map(([, { id }]) => ({ kind: 'number', id })), note: '' })
+    for (const [of] of old) delete this.kept.made[of]
+  }
   /** The number of the map that stands for this one. */
   private entryOf({ id }: NumberGroup): string | null { return this.kept.made[id]?.id ?? this.there.get(id) ?? null }
   private readonly there = new Map<string, string>()
@@ -624,6 +647,7 @@ function triedInWords({ tried, notTried }: NumberRow): string {
   if (tried && tried.isSame !== null) return `${tried.from === null || tried.to === null ? 'Over all rows' : `From ${tried.from} to ${tried.to}`} it gives the same as there.`
   const why: Record<NonNullable<NumberRow['notTried']>, string> = {
     by_group: 'that place only says it for each of several groups', no_time: 'that place counts by no time that could be read', still_open: 'every time that it shows is still going on', no_rows: 'there was nothing to count', no_answer: 'that place gave no answer',
+    limit: 'the limits of this source did not allow the question',
     changes: 'that place gives something else each time', no_place: 'nobody counts it anywhere yet', never_run: 'a procedure is read here and never run', own_rows: 'whoever started the draft sees only some rows of its tables',
   }
   return `It was worked out, and not compared: ${why[notTried ?? 'no_answer']}.`

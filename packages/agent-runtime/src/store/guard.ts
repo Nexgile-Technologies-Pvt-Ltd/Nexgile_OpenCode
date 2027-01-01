@@ -130,7 +130,7 @@ export interface GuardCallsQuestion {
 export async function listGuardCalls(tx: AreaTx, { byId, result, kind, policy, isFound, before, limit }: GuardCallsQuestion): Promise<Array<GuardCallRow & { byName: string | null }>> {
   const part = partOf(tx)
   const rows = await sqlOf(tx)<Omit<GuardCallRow, 'found'> & { found: string; byName: string | null }>`
-    select c.id, c.at, c.by_kind as "byKind", c.by_id as "byId", coalesce(k.name, p.name) as "byName", c.kind, c.is_piece as "isPiece", c.policies, c.result, c.found::text as found, c.gaps, c.chars, c.took_ms as "tookMs",
+    select c.id, c.at, c.by_kind as "byKind", c.by_id as "byId", coalesce(k.name, shown_name(p)) as "byName", c.kind, c.is_piece as "isPiece", c.policies, c.result, c.found::text as found, c.gaps, c.chars, c.took_ms as "tookMs",
       c.yes_by as "yesBy", c.cost_usd::text as "costUsd"
     from guard_calls c left join access_keys k on c.by_kind = 'access_key' and k.area_id = c.area_id and k.id = c.by_id left join people p on c.by_kind = 'person' and p.id = c.by_id
     where c.area_id = ${tx.area} ${byId === undefined ? part`` : part`and c.by_id = ${byId}`} ${result === undefined ? part`` : part`and c.result = ${result}`} ${kind === undefined ? part`` : part`and c.kind = ${kind}`}
@@ -157,7 +157,7 @@ export interface GuardDaySum {
 export async function listGuardDays(tx: AreaTx, { from, to, byId }: { from: string; to: string; byId?: string | undefined }): Promise<GuardDaySum[]> {
   const part = partOf(tx)
   return all(await sqlOf(tx)<GuardDaySum>`
-    select d.day::text as day, d.by_kind as "byKind", d.by_id as "byId", coalesce(k.name, p.name) as "byName", d.policies, d.kind, d.result, d.took::int as took, d.calls::float8 as calls, d.found::float8 as found, d.cost_usd::text as "costUsd"
+    select d.day::text as day, d.by_kind as "byKind", d.by_id as "byId", coalesce(k.name, shown_name(p)) as "byName", d.policies, d.kind, d.result, d.took::int as took, d.calls::float8 as calls, d.found::float8 as found, d.cost_usd::text as "costUsd"
     from guard_days d left join access_keys k on d.by_kind = 'access_key' and k.area_id = d.area_id and k.id = d.by_id left join people p on d.by_kind = 'person' and p.id = d.by_id
     where d.area_id = ${tx.area} and d.day between ${from}::text::date and ${to}::text::date ${byId === undefined ? part`` : part`and d.by_id = ${byId}`}
     order by d.day, d.by_id, d.policies, d.kind, d.result, d.took`)

@@ -440,3 +440,61 @@ test.describe('with a runner container', () => {
     await expect(answer(ana).locator('p[data-answer-sum]')).toHaveText('Read 2 documents, searched once')
   })
 })
+
+test('#2500: on the page of its own the question box stands still at the lower end of the window while the answer grows', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
+  const target = await setUp(team, scriptedModel, consoleGuard, 'LVS')
+  const ana = team.people[ANA]!.page
+  const form = chat(ana).locator('[data-chat-form]')
+  const stands = async () => { const { y, height } = (await form.boundingBox())!; return { from: Math.round(y), to: Math.round(y + height) } }
+  /** How far the page is scrolled, and how high the window of it is. */
+  const scrolled = () => ana.locator('[data-page-scroll]').evaluate((el) => Math.round(el.scrollTop))
+  const text = 'The requirement says one day, the meeting said two. I changed the criterion and the design, and left the tasks as they are.\n\n'
+  const grows = async (player: AnswerPlayer, words: string) => {
+    const lengthOf = () => answer(ana).evaluate((el) => el.textContent!.length)
+    const before = await lengthOf()
+    await player.play({ text: words })
+    await expect.poll(lengthOf).toBeGreaterThan(before)
+  }
+
+  for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    await ana.setViewportSize(size)
+    await openShown(ana, team, askPage(team, target), box(ana))
+    const { player } = await ask(ana, team, target.project.id, `On a window of ${size.width}.`)
+    try {
+      // whoever asked writes on meanwhile
+      await box(ana).fill('And the tasks?')
+      const first = await stands()
+      expect(first.to, 'near the lower end').toBeGreaterThan(size.height - 220)
+      for (let line = 0; line < 3; line++) {
+        await grows(player, text)
+        expect(await stands()).toEqual(first)
+      }
+      // on a phone the list of the chats stands above, and the page is at its end from the first line on
+      if (size.width > 1000) expect(await scrolled()).toBe(0)
+      const short = await scrolled()
+      // a longer one scrolls, and who was at its end is taken along: the box is where it was
+      await grows(player, text.repeat(20))
+      await expect.poll(scrolled).toBeGreaterThan(short + 300)
+      await expect.poll(stands).toEqual(first)
+      await expect(box(ana)).toBeFocused()
+      await expectNoSeriousViolations(ana)
+    } finally {
+      await player.close()
+    }
+  }
+
+  // in a low window there is no room between the two
+  await ana.setViewportSize({ width: 1440, height: 560 })
+  await chat(ana).locator('[data-chat-new]').first().click()
+  await expect(box(ana)).toBeVisible()
+  const { player } = await ask(ana, team, target.project.id, 'In a low window.')
+  try {
+    await grows(player, text)
+    const gap = await ana.evaluate(() => document.querySelector('[data-chat-room]')!.getBoundingClientRect().height)
+    expect(gap).toBe(0)
+  } finally {
+    await player.close()
+  }
+})

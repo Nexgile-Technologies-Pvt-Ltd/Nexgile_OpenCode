@@ -136,6 +136,15 @@ test('@slow a chat asks a database, and the panel beside it shows what was asked
   await page.keyboard.press('ArrowRight')
   await expect(panel(page)).toBeVisible()
   await expect(views.getByRole('radio', { name: en('cloud.databases.view') })).toBeFocused()
+  // … also when the second key comes before the page was drawn again
+  await page.evaluate(async () => {
+    for (const key of ['ArrowLeft', 'ArrowRight']) {
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+      await new Promise((done) => { setTimeout(done) })
+    }
+  })
+  await expect(panel(page)).toBeVisible()
+  await expect(views.getByRole('radio', { name: en('cloud.databases.view') })).toBeFocused()
 
   // the switch is off: no view, and a new chat has no tool for it. The panel hears of it by a no
   consoleGuard.allow(/status of 403/)

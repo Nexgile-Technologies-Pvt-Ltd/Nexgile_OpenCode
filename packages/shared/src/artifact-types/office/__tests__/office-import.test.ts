@@ -55,6 +55,40 @@ describe('docxToMarkdown (ART-44)', () => {
     expect(dropped[0]).toStartWith('tracked changes')
   })
 
+  it('keeps code, quotes, page breaks, boxes to tick and where a column stands', () => {
+    const mono = (text: string, props = '', font = 'Courier New') => `<w:r><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/>${props}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`
+    const side = (text: string, jc: string) => `<w:tc>${p(text, undefined, `<w:jc w:val="${jc}"/>`)}</w:tc>`
+    const styles = '<w:styles><w:style w:styleId="Zitat"><w:name w:val="Quote"/></w:style><w:style w:styleId="Code"><w:name w:val="HTML Preformatted"/></w:style></w:styles>'
+    const body =
+      `<w:p><w:r><w:t xml:space="preserve">Run </w:t></w:r>${mono('bun ')}${mono('test')}<w:r><w:t xml:space="preserve">, </w:t></w:r>${mono('a`b', '<w:b/>')}</w:p>` +
+      // code as people write it, each line a paragraph, with an empty one between
+      `<w:p>${mono('if (a &lt; b) {')}</w:p><w:p/><w:p>${mono('\treturn [a_b]')}</w:p>` +
+      p('Said', 'Zitat') + p('twice', 'Zitat') +
+      '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' +
+      `<w:p>${mono('alone')}</w:p>` + p('x\ty', 'Code') +
+      li('☐ open', 1) + li('☒ done', 1) +
+      `<w:tbl><w:tr>${cell('Name')}${cell('Sum')}${cell('Way')}${cell('Mixed')}</w:tr><w:tr>${cell('a')}${side('1', 'right')}${side('x', 'center')}${side('1', 'right')}</w:tr><w:tr>${cell('b')}${side('2', 'end')}${side('y', 'center')}${cell('2')}</w:tr></w:tbl>` +
+      p('2026. was good') + p('Costs $5 a_b or $6, and $x_1^2$')
+    expect(docxToMarkdown(docx(body, { 'word/styles.xml': styles })).content).toBe(
+      [
+        'Run `bun test`, **`` a`b ``**',
+        '```\nif (a < b) {\n\n\treturn [a_b]\n```',
+        '> Said\n>\n> twice',
+        '---',
+        '```\nalone\nx\ty\n```',
+        '- [ ] open\n- [x] done',
+        '| Name | Sum | Way | Mixed |\n| --- | --- | :---: | --- |\n| a | 1 | x | 1 |\n| b | 2 | y | 2 |',
+        '2026\\. was good',
+        'Costs $5 a\\_b or $6, and $x_1^2$',
+      ].join('\n\n') + '\n',
+    )
+  })
+
+  it('a numbered list begins with its own number', () => {
+    const numbering = '<w:numbering><w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/></w:lvl></w:abstractNum><w:num w:numId="7"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="5"/></w:lvlOverride></w:num></w:numbering>'
+    expect(docxToMarkdown(docx(li('five', 7) + li('six', 7), { 'word/numbering.xml': numbering })).content).toBe('5. five\n6. six\n')
+  })
+
   it('text that looks like a tag or an entity stays the text it is', () => {
     const { content } = docxToMarkdown(docx(p('List&lt;String&gt; &amp; Map&lt;K, V&gt;, written &amp;lt;b&amp;gt;') + p('R&amp;D at AT&amp;T;')))
     expect(content).toBe('List&lt;String> & Map&lt;K, V>, written &amp;lt;b&amp;gt;\n\nR&D at AT&amp;T;\n')

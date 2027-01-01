@@ -8,6 +8,7 @@ import { z } from 'zod'
 import { compareDecimals, FILE_FIELDS, type DataSchema, type ObjectData, type ReadingLevel } from './data.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { FieldNameSchema, text } from './text.ts'
+import { kindMeant } from './unknown-field.ts'
 import { DateSchema, DecimalSchema, isRealDate } from './values.ts'
 
 const name = {
@@ -48,7 +49,7 @@ export const FormFieldSchema = z
         max_bytes: z.int().min(1).max(PACKAGE_LIMITS.answerFileBytes).describe('The largest file, in bytes.').optional(),
       }),
     ],
-    { error: (issue) => (issue.code === 'invalid_union' && (issue.input as { kind?: unknown } | null)?.kind !== undefined ? 'The kind of a field is one of "choice", "number", "date", "text" and "file".' : undefined) },
+    { error: (issue) => (issue.code === 'invalid_union' && (issue.input as { kind?: unknown } | null)?.kind !== undefined ? `The kind of a field is one of "choice", "number", "date", "text" and "file".${kindMeant(issue.input, ['choice', 'number', 'date', 'text', 'file'])}` : undefined) },
   )
   .superRefine((field, ctx) => {
     if ((field.kind !== 'number' && field.kind !== 'date') || field.min === undefined || field.max === undefined) return

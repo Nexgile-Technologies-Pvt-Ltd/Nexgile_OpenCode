@@ -14,9 +14,10 @@ const TONES: Readonly<Record<Tone, string>> = {
   busy: 'bg-accent-tint text-accent',
   quiet: 'bg-fill-selected text-secondary',
 }
+/** Its words are ours, so its longest word stays whole: with `wrap-anywhere` Safari makes the column of a table one letter wide. */
 export function Pill({ said: { key, tone }, name }: { said: Said; name?: string }) {
   const { t } = useTranslation()
-  return <span className={`inline-block max-w-full shrink-0 rounded-full px-2.5 py-0.5 text-caption font-medium wrap-anywhere ${TONES[tone]}`} data-said={name ?? key.split('.').at(-1)} data-tone={tone}>{t(key)}</span>
+  return <span className={`inline-block max-w-full shrink-0 rounded-full px-2.5 py-0.5 text-caption font-medium wrap-break-word ${TONES[tone]}`} data-said={name ?? key.split('.').at(-1)} data-tone={tone}>{t(key)}</span>
 }
 
 /** What a page says of an error, when it is about something else than a database. */

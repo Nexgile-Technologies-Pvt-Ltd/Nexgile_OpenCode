@@ -266,8 +266,6 @@ export const OAuthConsentRequest = z.strictObject({
     askedAt: Timestamp,
     program: z.string().max(200).nullable(),
   }).optional(),
-  /** A first-party client whose live grant covers the request: the page allows it without asking. */
-  covered: z.boolean(),
   expiresAt: Timestamp,
 })
 export type OAuthConsentRequest = z.infer<typeof OAuthConsentRequest>
@@ -299,8 +297,9 @@ export const OAuthLastClientInfo = z.strictObject({ userAgent: z.string().max(20
 export const OAuthGrantItem = z.strictObject({
   id: Id,
   client: OAuthGrantClient,
-  scopes: z.array(z.enum(OAUTH_SCOPES)).min(1).max(OAUTH_SCOPES.length),
-  resources: z.array(z.enum(OAUTH_RESOURCE_PATHS)).min(1).max(OAUTH_RESOURCE_PATHS.length),
+  /** Empty when it has only what a newer release gave it, which this one does not know: it can still be disconnected. */
+  scopes: z.array(z.enum(OAUTH_SCOPES)).max(OAUTH_SCOPES.length),
+  resources: z.array(z.enum(OAUTH_RESOURCE_PATHS)).max(OAUTH_RESOURCE_PATHS.length),
   createdAt: Timestamp,
   lastUsedAt: Timestamp.nullable(),
   lastClientInfo: OAuthLastClientInfo.nullable(),

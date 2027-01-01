@@ -15,9 +15,7 @@
  *
  * Its changes go to the platform with `outside-events.ts`. docs/cloud/threads-from-outside.md says how the whole works.
  */
-import { collectShellCommands } from '@nexgile/shared/agent/core/shell-commands'
 import { readThreadsIndex } from '@nexgile/shared/threads'
-import { threadCommandNeverCovered } from '@nexgile/shared/threads/approvals'
 import {
   landsOnBase,
   outsideThreadChange,
@@ -99,10 +97,6 @@ function once<T>(running: Map<string, Promise<T>>, key: string, run: () => Promi
 /** Answers from outside that are remembered, for whoever did not hear that one was taken. */
 const PRESSES_KEPT = 200
 
-/** Whether a part of a command does what no standing approval covers: a merge, a push by force, the end of a branch. Words that sound like it in a call of Git or its hosts count too. */
-export const isNeverCovered = (command: string): boolean =>
-  collectShellCommands(command).some(({ argv }) => threadCommandNeverCovered(argv)) || (/\b(?:git|gh|glab|hub|curl|wget)\b/i.test(command) && /merge|force|mirror|delete|prune|\bpull\b/i.test(command))
-
 const cut = (text: string, max: number): string => (text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`)
 
 export class OutsideThreads {
@@ -131,7 +125,7 @@ export class OutsideThreads {
     const { request } = read
     const found = this.find(this.deps.root(workspaceId), request.id)
     if (!found) return this.refuse('thread_gone', 'The thread is no longer in the workspace.')
-    if (request.what === 'now') return { ok: true, what: 'now', report: outsideReport(found.thread), asks: outsideAsks(found.thread.asks ?? [], isNeverCovered, { edits: request.edits }) }
+    if (request.what === 'now') return { ok: true, what: 'now', report: outsideReport(found.thread), asks: outsideAsks(found.thread.asks ?? [], { edits: request.edits }) }
     if (request.what === 'patch') return this.patch(found)
     return request.what === 'messages' ? this.messages(found, request) : this.changes(found)
   }
@@ -148,12 +142,12 @@ export class OutsideThreads {
     if (key !== undefined && this.pressed.get(press) === key) return { result: 'taken' }
     const root = this.deps.root(workspaceId)
     const found = project === undefined ? this.find(root, id) : this.findInChannel(root, project, id)
-    const ask = found && outsideAsks(found.thread.asks ?? [], isNeverCovered, { edits }).find((one) => one.id === askId)
+    const ask = found && outsideAsks(found.thread.asks ?? [], { edits }).find((one) => one.id === askId)
     if (!ask) return { result: 'over' }
     // whoever says no needs to see less than whoever says yes
     if (ask.inApp && answer !== 'deny') return { result: 'in_app' }
     try {
-      this.deps.runner().answerAsk(workspaceId, found.project.config.id, found.thread.id, askId, answer)
+      this.deps.runner().answerAsk(workspaceId, found.project.config.id, found.thread.id, askId, answer, 'outside')
     } catch {
       return { result: 'over' }
     }

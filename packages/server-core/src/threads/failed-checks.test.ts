@@ -84,26 +84,26 @@ describe('the tool failed_checks', () => {
     await failedChecksAnswer(h, [OWN], { job: '1', to_line: 30 })
     expect(h.asked.map(([, lines]) => lines)).toEqual([{ from: 10, to: 12 }, { from: 5, to: 404 }, { from: 301, to: 700 }, { from: 1, to: 30 }])
     expect(await failedChecksAnswer(h, [OWN], { job: '1', from_line: 900, to_line: 905 })).not.toContain(SECRET)
-    expect(failedChecksAnswer(h, [OWN], { job: '1', from_line: 9, to_line: 3 })).rejects.toThrow('"to_line" is before "from_line"')
+    await expect(failedChecksAnswer(h, [OWN], { job: '1', from_line: 9, to_line: 3 })).rejects.toThrow('"to_line" is before "from_line"')
   })
 
   it('reads nothing but the newest jobs of the session\'s own requests', async () => {
     const h = host([job(1), job(2)])
     const other: OwnRequest = { cwd: '/api', pr: { number: 3, url: 'https://gitlab.com/acme/api/-/merge_requests/3', repo: 'acme/api' } }
-    expect(failedChecksAnswer(h, [], {})).rejects.toThrow('no pull request yet')
-    expect(failedChecksAnswer(h, [OWN], { pr: 99 })).rejects.toThrow('#99 is no pull request of this session. It has: 12 (acme/shop).')
-    expect(failedChecksAnswer(h, [OWN, other], {})).rejects.toThrow('Say which one with "pr": 12 (acme/shop), 3 (acme/api).')
+    await expect(failedChecksAnswer(h, [], {})).rejects.toThrow('no pull request yet')
+    await expect(failedChecksAnswer(h, [OWN], { pr: 99 })).rejects.toThrow('#99 is no pull request of this session. It has: 12 (acme/shop).')
+    await expect(failedChecksAnswer(h, [OWN, other], {})).rejects.toThrow('Say which one with "pr": 12 (acme/shop), 3 (acme/api).')
     expect(await failedChecksAnswer(h, [OWN, other], { pr: 3 })).toContain('Merge request !3 on GitLab')
-    for (const asked of ['77', '../../2', 'job 1 of another project']) expect(failedChecksAnswer(h, [OWN], { job: asked })).rejects.toThrow(`There is no job "${asked}"`)
+    for (const asked of ['77', '../../2', 'job 1 of another project']) await expect(failedChecksAnswer(h, [OWN], { job: asked })).rejects.toThrow(`There is no job "${asked}"`)
     expect(h.asked).toEqual([])
-    expect(failedChecksAnswer({}, [OWN], {})).rejects.toThrow('cannot tell why a check failed')
+    await expect(failedChecksAnswer({}, [OWN], {})).rejects.toThrow('cannot tell why a check failed')
   })
 
   it('takes the failed one of two jobs with one name, and says when a right is missing', async () => {
     const h = host([job(1, { name: 'unit', state: 'passed' }), job(2, { name: 'unit' })])
     await failedChecksAnswer(h, [OWN], { job: 'unit' })
     expect(h.asked.map(([id]) => id)).toEqual(['2'])
-    expect(failedChecksAnswer(host([job(1, { name: 'unit' }), job(2, { name: 'unit' })]), [OWN], { job: 'unit' })).rejects.toThrow('There is no job "unit"')
+    await expect(failedChecksAnswer(host([job(1, { name: 'unit' }), job(2, { name: 'unit' })]), [OWN], { job: 'unit' })).rejects.toThrow('There is no job "unit"')
     const text = await failedChecksAnswer(host([job(1, { name: 'pipeline', hasLog: false })], { lacks: 'the scope "read_api"' }), [OWN], {})
     expect(text).toContain('1 of 1 checks failed')
     expect(text).toContain('The connection to GitLab lacks the scope "read_api"')
@@ -157,7 +157,7 @@ describe('what the card of a request shows', () => {
 
   it('says the missing right, and refuses a request that is not the card\'s', async () => {
     expect(await cardJobLog(host([job(1)], { lacks: 'the scope "read_api"' }), [OWN], asked)).toEqual({ lacks: 'the scope "read_api"' })
-    for (const other of [{ number: 13 }, { repo: 'globex/shop' }, { repo: '' }]) expect(cardJobLog(host([job(1)]), [OWN], { ...asked, ...other })).rejects.toThrow('no longer on this card')
+    for (const other of [{ number: 13 }, { repo: 'globex/shop' }, { repo: '' }]) await expect(cardJobLog(host([job(1)]), [OWN], { ...asked, ...other })).rejects.toThrow('no longer on this card')
   })
 
   it('takes only a job as the card has it', () => {

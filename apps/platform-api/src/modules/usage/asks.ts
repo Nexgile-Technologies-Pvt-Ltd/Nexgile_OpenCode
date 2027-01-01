@@ -20,6 +20,7 @@ import { inWork, onTheWay, rulesChanged, sum, type OnTheWay } from './budget-sto
 import { isSubjectOf, readBudgets, rulesWith, spendTimeZone, subjectOf, type Rules } from './budgets.ts'
 import { dayText, localDayOf, parseDay, spanOf, startOfDay } from './local-days.ts'
 import { lockSpend, sumsOf } from './spend.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 const DAY_MS = 86_400_000
 /** Whoever was asked first has this long before everybody who may decide is told. */
@@ -317,7 +318,6 @@ const mayRead = (tx: OrgTx, me: Answerer) => tx.fragment`(${me.manages} or b.own
 const waits = (tx: OrgTx, now: Date) => tx.fragment`(r.state = 'waiting' and r.until_at > ${now})`
 
 export async function listRequests(tx: OrgTx, me: Answerer, now: Date, page: { q?: string | undefined; cursor?: string | undefined }): Promise<BudgetAskList> {
-  const like = page.q?.trim() ? `%${page.q.trim().toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null
   const after = decodeCursor(page.cursor)
   // One number to go by: what waits, the oldest first, and behind all of it what does not, the newest first
   const rows = await tx.named('budgets.requests')<Row & { us: string }>`
@@ -325,7 +325,7 @@ export async function listRequests(tx: OrgTx, me: Answerer, now: Date, page: { q
       select ${columns(tx)}, (case when ${waits(tx, now)} then extract(epoch from r.created_at) * 1000000
         else 8000000000000000 - extract(epoch from coalesce(r.decided_at, r.until_at)) * 1000000 end)::bigint::text as us
       from ${from(tx)} and ${mayRead(tx, me)} and r.state <> 'withdrawn' and (${waits(tx, now)} or coalesce(r.decided_at, r.until_at) > ${new Date(now.getTime() - SHOWN_DAYS * DAY_MS)})
-        and (${like}::text is null or lower(concat_ws(chr(10), u.display_name, u.primary_email, r.reason, coalesce(g.name::text, d.display_name::text, n.name))) like ${like})
+        and ${holdsWords(tx, tx.fragment`concat_ws(' ', u.display_name, u.primary_email, r.reason, coalesce(g.name::text, d.display_name::text, n.name))`, page.q)}
     ) x where ${after?.us ?? null}::bigint is null or (us::bigint, id::uuid) > (${after?.us ?? null}::bigint, ${after?.id ?? null}::uuid)
     order by us::bigint, id::uuid limit ${L.page + 1}`
   const shown = rows.slice(0, L.page)

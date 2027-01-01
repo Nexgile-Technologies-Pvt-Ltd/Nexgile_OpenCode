@@ -86,6 +86,8 @@ open (AGT-9), and its button becomes two:
 - **The box** keeps its place at the lower end of the drawer from the first question on, with **Cancel** over it: you
   can stop or add something wherever you read. **@** and the paper clip are pictures there, and what Queue and Steer do is said over
   the box as soon as something stands in it. In a window that is lower than 576 px the box follows the text instead.
+  On the project's **Agent** page it stands at the lower end of the window in the same way: an answer that grows does not
+  push it down, and a chat that is longer than the window scrolls with it.
 - **At most 3 messages wait** in a chat. With 3 waiting, **Queue** and **Steer** are turned off and the box says "3 messages are
   waiting. Remove one to queue another."; the server refuses a fourth too.
 - **Remove** takes a waiting message away before it is asked: it is deleted, and its files come back to the box. A

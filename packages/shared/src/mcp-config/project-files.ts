@@ -19,10 +19,12 @@
  */
 
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { statSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from '../utils/guarded-fs.ts'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { resolveConfigDir } from '../config/paths.ts'
 import { normalizeFolderPath, isPathInside } from '../config/trusted-folders.ts'
+import { readProjectText } from '../agent/core/project-files.ts'
 import { parseMcpConfig, type McpJsonServer } from './parse.ts'
 
 export interface ProjectMcpFileKind {
@@ -101,7 +103,7 @@ function readProjectFile(projectRoot: string, kind: ProjectMcpFileKind): { state
   if (cached && cached.stamp === stamp) return cached
   let entry: FileCacheEntry
   try {
-    const parsed = parseMcpConfig(readFileSync(path, 'utf-8'))
+    const parsed = parseMcpConfig(readProjectText(path))
     entry = { stamp, state: { ...kind, path, exists: true, valid: parsed.valid, errors: parsed.errors }, servers: parsed.servers }
   } catch (error) {
     entry = { stamp, state: { ...kind, path, exists: true, valid: false, errors: [`Cannot read the file: ${error instanceof Error ? error.message : String(error)}`] }, servers: [] }

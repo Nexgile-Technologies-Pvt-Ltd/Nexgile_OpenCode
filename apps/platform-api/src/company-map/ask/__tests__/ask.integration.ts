@@ -143,6 +143,44 @@ describe('a question', () => {
     expect(w.model.asked).toHaveLength(1)
     expect(later.answer!.card!.statement).toContain(day(-7))
   })
+
+  test('"this year" is never answered with all years or with the one before, and nothing yet is 0', async () => {
+    const year = new Date(w.w.clock.now).getUTCFullYear()
+    const orders = (where: string, more: object = {}) => count({ sql: `select count(*) as n from sales.orders${where}`, check_sql: null, no_check: 'one table', unit: 'orders', ...more })
+    const from = (one: number, sign = '<') => ` where paid_at >= date '${one}-01-01' and paid_at ${sign} '${one + 1}-01-01'`
+    const right = orders(from(year), { period: String(year) })
+    w.model.reset(first([orders('')], [orders(from(year - 1), { period: String(year - 1) })], [orders(from(year - 1), { period: String(year - 1) })], [right]))
+    const got = await w.ask('How many orders did we get this year?')
+    // neither of the three was asked of the source
+    expect(got.steps).toEqual(['count'])
+    expect(got.answer!.card).toMatchObject({ period: String(year), statement: expect.stringContaining(`'${year}-01-01'`) })
+    expect(w.told()).toMatch(new RegExp(`names a time \\("this year"\\)[\\s\\S]*"this year" is ${year} as far as it has come[\\s\\S]*counts other days than the question names[\\s\\S]*counts other days than the question names`))
+
+    // whoever stays with the year before gets no number
+    w.model.reset(first([orders(from(year - 1))], [orders(from(year - 1))]))
+    expect((await w.ask('How many orders came in so far this year?')).answer).toMatchObject({ result: 'none', card: null })
+
+    // no row at all is no reason to take another year
+    const byDay = (sql: string) => count({ sql, check_sql: null, no_check: 'one table', label_column: null, unit: 'orders' })
+    w.model.reset(first([byDay(`select date_trunc('month', paid_at) as m, count(*) as n from sales.orders where paid_at >= '${year}-01-01' and id < 0 group by 1`)], [byDay(`select count(*) as n from sales.orders where paid_at >= '${year}-01-01' and id < 0`)]))
+    const none = await w.ask('How many orders without a number did we get by month this year?')
+    expect(w.told()).toContain(`"this year" is ${year} as far as it has come, and never the one before. When there is nothing in it yet, 0 is the answer`)
+    expect(numberOf(none)).toBe('0')
+  })
+
+  test('0 for a time before the first row of a table is no answer, and 0 of a time that it knows is one', async () => {
+    const year = new Date(w.w.clock.now).getUTCFullYear()
+    const orders = (where: string, period: string) => count({ sql: `select count(*) as n from sales.orders where ${where}`, check_sql: null, no_check: 'one table', unit: 'orders', period })
+    // the first order of this source is of December of the year before
+    for (const where of [`paid_at >= date '${year - 2}-01-01' and paid_at < '${year - 1}-01-01'`, `extract(year from paid_at) = ${year - 2}`]) {
+      w.model.reset(first([orders(where, String(year - 2))]))
+      const got = await w.ask(`How many orders did we get in ${year - 2}${where.startsWith('extract') ? ' altogether' : ''}?`)
+      expect(got.answer).toMatchObject({ result: 'no', no: { why: 'no_rows', message: expect.stringContaining(`is of ${year - 1}-12-01`) } })
+    }
+    // within the days that it knows, nothing is 0
+    w.model.reset(first([orders(`paid_at >= date '${year - 1}-01-01' and paid_at < '${year}-01-01' and id < 0`, String(year - 1))]))
+    expect(numberOf(await w.ask(`How many orders without a number did we get in ${year - 1}?`))).toBe('0')
+  })
 })
 
 describe('a question after another one', () => {
@@ -159,6 +197,18 @@ describe('a question after another one', () => {
     expect(three.answer!.card!.question).toBe('How many customers do we have in Berlin? And in Köln?')
     expect(w.model.asked[0]!.instructions).toContain('2. "How many customers do we have in Berlin?"')
     expect((await w.list()).items.map(({ question, follows }) => [question, follows?.question ?? null])).toEqual([['And in Köln?', 'And in Berlin?'], ['And in Berlin?', 'How many customers do we have?'], ['How many customers do we have?', null]])
+  })
+  test('that is whole by itself keeps its own words, and the one before it is not written in front of it', async () => {
+    const after = async (question: string, whole: string | null) => {
+      w.model.reset(first([count()]))
+      const one = await w.ask('How many customers do we have?')
+      w.model.reset(first([count({ whole_question: whole })]))
+      return (await w.ask(question, { follows: one.id })).answer!.card!.question
+    }
+    expect(await after('How many people buy from us today?', null)).toBe('How many people buy from us today?')
+    // these say nothing alone, whatever the model leaves out
+    expect(await after('And how many of them do we still have today?', null)).toBe('How many customers do we have? And how many of them do we still have today?')
+    expect(await after('By city?', null)).toBe('How many customers do we have? By city?')
   })
   test('the same short words after another question are another question', async () => {
     w.model.reset(first([count()], [count()], [count()], [count()]))
@@ -273,7 +323,7 @@ describe('a model that makes something up', () => {
     w.model.reset(() => ({ calls: [['find_tables', { source: 'shop', words: 'customer' }]] }))
     const got = await w.ask('How many customers do we have?')
     expect(got.error).toBe('steps')
-    expect(w.model.asked).toHaveLength(7)
+    expect(w.model.asked).toHaveLength(9)
     expect(w.model.asked.at(-1)!.tools).toEqual(['count', 'cannot_answer', 'ask_back'])
   })
 })

@@ -147,7 +147,7 @@ describe('what a model proposes', () => {
     let asked = 0
     let saved: DraftProgress | undefined
     const breaks: DraftModel = { ask: async () => { if (++asked === 3) throw new ConnectionLost('away'); return { text: '{"tables":[],"links":[]}', model: MODEL, usage: { input: 1, output: 1 } } } }
-    expect(run(many, breaks, { save: (progress) => { saved = structuredClone(progress) } })).rejects.toThrow('away')
+    await expect(run(many, breaks, { save: (progress) => { saved = structuredClone(progress) } })).rejects.toThrow('away')
     await Bun.sleep(5)
     expect(Object.keys(saved!.answers)).toHaveLength(2)
     asked = 10

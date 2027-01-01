@@ -8,7 +8,7 @@ import { usePeriodicRefresh } from '../../settings/components/use-periodic-refre
 import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink } from '../../shell/ShellLink'
-import { CARD, LINK } from '../looks'
+import { CARD, GUIDE_LINK } from '../looks'
 import { useStep } from '../use-step'
 import { attackTestsPath } from './address'
 import { NotRead, Refused, StatusMark } from './parts'
@@ -44,7 +44,7 @@ export function CardOf({ run, href, mayStop, busy = false, onStop, children }: {
           <p className="text-label-sm text-secondary">{t('web.attackTests.startedAt', { at: formatDateTime(run.startedAt ?? run.createdAt) })}</p>
         </>
       )}
-      <ShellLink href={href} className={LINK} data-open-attack-tests="">{t('web.attackTests.open')}</ShellLink>
+      <ShellLink href={href} className={GUIDE_LINK} data-open-attack-tests="">{t('web.attackTests.open')}</ShellLink>
     </section>
   )
 }

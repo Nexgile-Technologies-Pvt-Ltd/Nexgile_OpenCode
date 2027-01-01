@@ -4,6 +4,7 @@
  */
 import type { Page } from '@playwright/test'
 import { lostInHighContrast } from '@nexgile/ui/high-contrast'
+import { lostInLowWindow } from '@nexgile/ui/low-window'
 import { lostOnPaper } from '@nexgile/ui/on-paper'
 import { palePartsOf } from '@nexgile/ui/pale-parts'
 import { allowsNothing, hasNoRoom } from '@nexgile/ui/strict-browser'
@@ -233,12 +234,31 @@ for (const part of PARTS) {
       await isThere(page, path)
       for (const colorScheme of ['dark', 'light'] as const) {
         await page.emulateMedia({ colorScheme })
-        lost.push(...(await palePartsOf(page)).map((what) => `${path}, ${colorScheme}: ${what}`))
+        // with the line of the focus, at so many presses of Tab
+        lost.push(...(await palePartsOf(page, { stops: 25 })).map((what) => `${path}, ${colorScheme}: ${what}`))
       }
       lost.push(...(await lostInHighContrast(page, { stops: 0 })).map((what) => `${path}, in a contrast theme: ${what}`))
       for (const width of [1280, 320]) {
         await page.setViewportSize({ width, height: 2600 })
         lost.push(...(await lostWithWideText(page)).map((what) => `${path} at ${width}, with wider spaces: ${what}`))
+      }
+    }
+    expect(lost).toEqual([])
+  })
+}
+
+// an office laptop that draws everything at 125 %, and a telephone on its side
+for (const part of PARTS) {
+  test(`${part}: in a low window each button and field of a page can be reached, and what stays in its place leaves room`, async ({ page, org, browserName }) => {
+    test.skip(browserName !== 'chromium', 'one browser says it for all')
+    test.setTimeout(900_000)
+    const lost: string[] = []
+    for (const path of await pagesOf(page, org, part)) {
+      await page.goto(path)
+      await isThere(page, path)
+      for (const [width, height] of [[1093, 500], [844, 390]] as const) {
+        await page.setViewportSize({ width, height })
+        lost.push(...(await lostInLowWindow(page)).map((what) => `${path} at ${width} x ${height}: ${what}`))
       }
     }
     expect(lost).toEqual([])

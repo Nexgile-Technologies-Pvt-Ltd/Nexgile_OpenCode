@@ -243,6 +243,8 @@ message Run {
   LimitWait budget = 35;
   ThroughKey through_key = 36;
   repeated Connection connections = 37;
+  map<string, string> bases = 38;
+  optional int64 more_children = 39;
 
   message Connection {
     string name = 1;
@@ -557,7 +559,7 @@ message Event {
   string at = 4;
   Actor actor = 5;
   google.protobuf.Struct event = 6;
-  // One of: shown, hidden, other_person, conversation, deleted, left, too_large.
+  // One of: shown, hidden, other_person, conversation, deleted, left, too_large, lost.
   string values = 7;
   optional int64 bytes = 8;
   // With "run.waits": "approval" or "question".

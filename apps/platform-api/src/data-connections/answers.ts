@@ -81,8 +81,8 @@ export async function notesNow(tx: OrgTx, env: Pick<DataEnv, 'mapIsOn' | 'now'>,
  * ACR-5: what the agent said about the numbers of whoever kept a page (where a change comes from, why two ways differ, until when there is data) is about their rows. Whoever gets other rows
  * gets the question without it. `rules`, `keptRules`: the digests of `rulesOf` (ask.ts) for whoever looks, and for whoever kept the numbers.
  */
-export const lookFor = (look: DataAnswerLook, { rowRules, rules, keptRules }: { rowRules: DataRowRules; rules: string | null; keptRules: string }): DataAnswerLook =>
-  rowRules.by === 'everyone' || rules === keptRules ? look : { ...look, why: null, because: null, dataUntil: null }
+export const lookFor = (look: DataAnswerLook, { rowRules, rules, keptRules }: { /** Not there: of several sources. */ rowRules?: DataRowRules; rules: string | null; keptRules: string }): DataAnswerLook =>
+  rowRules?.by === 'everyone' || rules === keptRules ? look : { ...look, why: null, because: null, dataUntil: null }
 
 /** Throws `not_found` when the connection is not open for the person. */
 export async function askForAnswer(env: DataEnv, asking: AskingAnswer, signal: AbortSignal): Promise<Answered> {
@@ -97,7 +97,8 @@ export async function askForAnswer(env: DataEnv, asking: AskingAnswer, signal: A
   const [first, second] = await Promise.allSettled([one(asked, asking.statement, asking.title), asking.checkStatement === null ? null : one(checked, asking.checkStatement, `${asking.title.slice(0, DATA_LIMITS.titleChars - 14)} (second way)`)])
   if (first.status === 'rejected') throw first.reason
   if (second.status === 'rejected') throw second.reason
-  for (const answered of [first.value, second.value]) {
+  // what the source itself said comes first. That the other one was not asked any more is only what follows from it
+  for (const answered of first.value.hadNoTurn ? [second.value, first.value] : [first.value, second.value]) {
     if (!answered || answered.question.state === 'ok') continue
     const { reason, message } = answered.question
     // a column was there when somebody kept this question. A table can also be one that nobody may ask any more

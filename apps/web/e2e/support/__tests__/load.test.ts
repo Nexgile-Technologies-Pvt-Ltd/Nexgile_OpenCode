@@ -63,6 +63,17 @@ describe('gotoReady', () => {
     expect(emitter.listenerCount('requestfailed')).toBe(0)
   })
 
+  it('does first what has to come before another load, and nothing of it before the first one', async () => {
+    const order: string[] = []
+    const { page, visited } = standIn([
+      p => { order.push('first'); p.emit('requestfailed', failed('http://localhost:5180/src/main.tsx', NETWORK_CHANGED)) },
+      () => { order.push('second') },
+    ])
+    await gotoReady(page, '/api/v1/auth/sign-in', async () => {}, { log, beforeAgain: async () => { order.push('leaves') } })
+    expect(order).toEqual(['first', 'leaves', 'second'])
+    expect(visited).toHaveLength(2)
+  })
+
   it("loads again when Safari's engine has no answer for the page; one that was answered may take longer, and another browser waits", async () => {
     const never = () => new Promise<null>(() => {})
     const answer = { request: () => ({ isNavigationRequest: () => true }), frame: () => 'main' }
@@ -195,7 +206,8 @@ describe('gotoReady', () => {
     const cutModule = (p: EventEmitter) => { p.emit('requestfailed', failed('http://localhost:5180/assets/AccountLayout-BDlM2LzR.js', NETWORK_CHANGED)) }
     const goneModule = (p: EventEmitter) => { p.emit('requestfailed', failed('http://localhost:5180/assets/ProfileTab-B-NALWWW.js', 'net::ERR_SOCKET_NOT_CONNECTED')) }
     const cutAnswer = (p: EventEmitter) => { p.emit('requestfailed', failed('http://localhost:5180/api/v1/me', NETWORK_CHANGED, 'fetch')) }
-    for (const [loads, visits] of [[[cutModule], 2], [[cutModule, cutModule, cutModule, cutModule], 3], [[cutAnswer], 1], [[goneModule], 2]] as const) {
+    const cutStyles = (p: EventEmitter) => { p.emit('requestfailed', failed('http://localhost:5180/assets/ProfileTab-B-NALWWW.css', NETWORK_CHANGED, 'stylesheet')) }
+    for (const [loads, visits] of [[[cutModule], 2], [[cutModule, cutModule, cutModule, cutModule], 3], [[cutAnswer], 1], [[goneModule], 2], [[cutStyles], 2]] as const) {
       const { page, emitter, visited } = standIn([...loads])
       const allowed: RegExp[] = []
       const stop = rescueCutLoads(page, { guard: { allow: (pattern: RegExp) => { allowed.push(pattern) } }, log })
@@ -400,6 +412,14 @@ describe('rescueCutLoads', () => {
     expect(seen.reloads).toBe(3)
   })
 
+  it('a page that got no answer is known by its words: those of a list, and those of Retry in place of the whole page', () => {
+    const says = (innerText: string): boolean => new Function('document', `return ${SAYS_OFFLINE}`)({ body: { innerText } }) as boolean
+    expect(says("Chats\nCan't reach the server. Check your connection and try again.")).toBe(true)
+    expect(says('Could not connect\nThe cloud service did not answer. Check your connection and try again.\nRetry')).toBe(true)
+    expect(says('Could not connect\nThe cloud service did not answer. Check your connection and try again. Reference: 01a2')).toBe(true)
+    expect(says('Chats\nNo chats yet')).toBe(false)
+  })
+
   it('loads a page again that says it cannot reach the server, when a read that nothing answered yet was cut each of the three times', async () => {
     const { page: p, emitter, seen, state } = page({ started: true, offline: true })
     const stop = rescueCutLoads(p, fast)
@@ -517,6 +537,24 @@ describe('rescueCutLoads', () => {
       emitter.emit('console', message)
       await settle()
       expect(seen.reloads).toBe(reloads)
+      stop()
+    }
+  })
+
+  it('the same when it was the style sheet of a part that was cut: a built app asks for it before the module, and the part does not open', async () => {
+    const sheet = 'http://localhost:5180/assets/renderer-DHLWiugA.css'
+    const threw = { type: () => 'error', text: () => `Error: Unable to preload CSS for ${sheet}\n    at HTMLLinkElement.r (http://localhost:5180/assets/preload-helper-CcJL2XWe.js:1:1290)` }
+    for (const leaves of [false, true]) {
+      const { page: p, emitter, seen } = page({ started: true })
+      const g = guard()
+      const stop = rescueCutLoads(p, { ...fast, guard: g })
+      emitter.emit('requestfailed', request(sheet, { type: 'stylesheet' }))
+      emitter.emit('console', threw)
+      // the test opens the next page before this one is loaded again: its error is still in the console
+      if (leaves) emitter.emit('framenavigated', MAIN)
+      await settle()
+      expect(seen.reloads).toBe(leaves ? 0 : 1)
+      expect(g.allowed).toEqual([CUT_IMPORT])
       stop()
     }
   })

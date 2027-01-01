@@ -31,7 +31,7 @@ import { CRM_BY_REGION, PEOPLE } from '../../infra/dev/company/crm.ts'
 import { ERP_BY_REGION } from '../../infra/dev/company/erp.ts'
 import { ask as askSource, installInPostgres, LOGINS, removeFromPostgres, SCHEMAS, SYSTEMS, type SystemName } from '../../infra/dev/company/install.ts'
 import { ASKERS } from '../../infra/dev/company/questions.ts'
-import { entriesOf, readMatches } from '../../infra/dev/company/right-map.ts'
+import { approvedOf, entriesOf, readMatches } from '../../infra/dev/company/right-map.ts'
 import { accountId } from '../../infra/dev/company/salesforce.ts'
 import { makeCompany, type Company } from '../../infra/dev/company/truth.ts'
 
@@ -161,10 +161,10 @@ export function notesOf(system: SystemName): Array<{ about: { term: string } | {
 
 /** The entries of the right map as somebody writes them into the product, in an order in which each one names only what is there. All systems lie in one PostgreSQL here, each in its schema. */
 export function mapEntries(): Array<{ kind: string; content: Record<string, unknown> }> {
-  const numbers = [...entriesOf('numbers')]
+  const numbers = [...approvedOf('numbers')]
   /** A number that is made of others comes after them. */
   const isMade = ({ formula }: Record<string, any>): boolean => numbers.some(([id]) => ((String(formula).match(/[a-z0-9_]+/g) ?? []) as string[]).includes(id.replaceAll('-', '_')))
-  const all = { objects: [...entriesOf('objects')], things: [...entriesOf('things')], links: [...entriesOf('links')], numbers: numbers.toSorted(([, a], [, b]) => Number(isMade(a)) - Number(isMade(b))), words: [...entriesOf('words')], matches: readMatches().map((match): [string, Record<string, any>] => [match.id, match]) }
+  const all = { objects: [...entriesOf('objects')], things: [...entriesOf('things')], links: [...entriesOf('links')], numbers: numbers.toSorted(([, a], [, b]) => Number(isMade(a)) - Number(isMade(b))), words: [...approvedOf('words')], matches: readMatches().map((match): [string, Record<string, any>] => [match.id, match]) }
   return Object.entries(all).flatMap(([folder, entries]) => entries.map(([id, { state: _state, ...entry }]) => ({
     kind: folder === 'matches' ? 'match' : folder.slice(0, -1),
     content: {
@@ -319,6 +319,7 @@ export async function openMeasuredWorld({ way, model, seed, size = 'small', ever
         for (const paper of papers) files.push(await addPaper({ x, P: x.P }, { ...paper, by: me }))
         const before = await x.w.t.admin`select count(*)::int as n from data_questions`
         const env = draftEnv(app.deps)
+        const { now } = x.w.clock
         try {
           const { start } = await call<CompanyMapDraftRuns>('GET', '')
           const id = Bun.randomUUIDv7()
@@ -337,7 +338,8 @@ export async function openMeasuredWorld({ way, model, seed, size = 'small', ever
           const entries = (await x.w.t.admin`select kind, entry_id as id, state, content from company_map_entries where org_id = ${x.A} and state <> 'removed' order by kind, entry_id`) as unknown as DraftCame['entries']
           const asked = (await x.w.t.admin`select coalesce(reason, state) as what, count(*)::int as n from (select * from data_questions order by asked_at, id offset ${before[0]!.n as number}) later group by 1 order by 1`) as unknown as Array<{ what: string; n: number }>
           return { run, entries, seconds: Math.round((performance.now() - began) / 100) / 10, asked: Object.fromEntries(asked.map(({ what, n }) => [what, n])) }
-        } finally { env.sessions.close() }
+          // a minute of waiting can end the day, and then other invoices are overdue than those that the right map was asked about
+        } finally { env.sessions.close(); x.w.clock.now = now }
       },
       async valueOf(number, days) {
         const env = draftEnv(app.deps)

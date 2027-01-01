@@ -19,7 +19,7 @@
   min-height: 2.125rem;
   padding-inline: min(1rem, 2.5vw);
   border: 1px solid var(--border);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
 }
 
 .legal-width {
@@ -35,6 +35,12 @@
 .legal-header .legal-width {
   position: relative;
   padding-block: 3rem;
+}
+
+/* The line takes no room: as a border, Firefox keeps up to a pixel less for a picture than it needs, and the page moves as they come. */
+.legal-body img {
+  outline: 1px solid var(--border);
+  outline-offset: -1px;
 }
 
 .legal-action {
@@ -129,7 +135,7 @@
 }
 
 .legal-page [data-legal-text] a {
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
   text-decoration-color: color-mix(in srgb, currentColor 42%, transparent);
 }
 
@@ -170,7 +176,7 @@
 
 .legal-page [data-legal-text] td:first-child {
   color: var(--text);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
 }
 
 .legal-page [data-legal-text] tbody tr:nth-child(even) {
@@ -252,7 +258,7 @@
 
 .legal-page [data-notice-files] a {
   align-self: start;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
 }
 
 .legal-page [data-subprocessor-list] {

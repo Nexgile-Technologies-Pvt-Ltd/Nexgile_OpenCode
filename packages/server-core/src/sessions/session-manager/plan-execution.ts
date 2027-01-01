@@ -14,7 +14,7 @@ import {
   getPendingPlanExecution as getStoredPendingPlanExecution,
 } from '@nexgile/shared/sessions'
 import { createHash } from 'node:crypto'
-import { readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { readFileSync, realpathSync } from '@nexgile/shared/utils/guarded-fs'
 import { Marked } from 'marked'
 import { parse as parseHtml } from 'node-html-parser'
 import { resolve as resolvePath } from 'node:path'
@@ -34,6 +34,7 @@ import { PLAN_APPROVAL_MESSAGE } from './constants'
 import type { SessionManager } from '../SessionManager'
 import { acquireSessionMiniAgent } from './mini-completion'
 import { validateFilePath } from '../../handlers/utils'
+import { readProjectText, writeProjectFile } from '@nexgile/shared/agent/project-files'
 
 const previewEdits = new Map<string, { session: ManagedSession; controller: AbortController }>()
 const previewUndo = new WeakMap<ManagedSession, Map<string, Array<{ before: string; after: string; annotations: Message['annotations']; annotationId?: string; quote?: string }>>>()
@@ -61,7 +62,7 @@ export async function editPlanPreview(
   if (document && /(?:^|[\\/])\.nexgile[\\/]specs[\\/][^\\/]+[\\/](requirements|bugfix|design|tasks)\.md$/i.test(file)) throw new Error('Review this specification through its own checkpoint.')
   const key = process.platform === 'win32' ? file.toLowerCase() : file
   const history = previewUndo.get(managed)?.get(key) ?? []
-  const current = readFileSync(file, 'utf8')
+  const current = readProjectText(file)
   const canUndo = !!history.length && history.at(-1)!.after === current
   if (request.action === 'status') return { canUndo, busy: previewEdits.has(key) }
   if (request.action === 'cancel') {
@@ -86,7 +87,7 @@ export async function editPlanPreview(
   if (request.action === 'undo') {
     if (!canUndo) throw new Error('The file changed after the edit, or there is nothing to undo.')
     const last = history.at(-1)!
-    writeFileSync(file, last.before, 'utf8')
+    writeProjectFile(file, last.before)
     history.pop()
     publish(last.before, plan.annotations?.map(annotation => annotation.id === last.annotationId
       ? last.annotations?.find(original => original.id === annotation.id) ?? annotation : annotation))
@@ -96,7 +97,7 @@ export async function editPlanPreview(
     if (!document || typeof document.replacement !== 'string' || document.replacement.length > 200000) throw new Error('Provide Markdown source of at most 200,000 characters.')
     const after = document.replacement
     if (after === current) return { canUndo, busy: false, content: current }
-    writeFileSync(file, after, 'utf8')
+    writeProjectFile(file, after)
     history.push({ before: current, after, annotations: undefined })
     if (history.length > 20) history.shift()
     if (!previewUndo.has(managed)) previewUndo.set(managed, new Map())
@@ -163,14 +164,14 @@ export async function editPlanPreview(
     const after = current.slice(0, start) + replacement + current.slice(start + find.length)
     if (after === current) throw new Error('The model returned unchanged text. Try a more specific comment.')
     if (controller.signal.aborted || !this.sessions.has(sessionId)) throw new Error('The edit was cancelled. Nothing was changed.')
-    if (managed.isProcessing || readFileSync(file, 'utf8') !== current || realpathSync.native(resolvePath(managed.workingDirectory ?? managed.workspace.rootPath, plan.planPath)) !== file) throw new Error('The plan changed while the edit was being prepared. Nothing was overwritten; try again on the updated plan.')
+    if (managed.isProcessing || readProjectText(file) !== current || realpathSync.native(resolvePath(managed.workingDirectory ?? managed.workspace.rootPath, plan.planPath)) !== file) throw new Error('The plan changed while the edit was being prepared. Nothing was overwritten; try again on the updated plan.')
     const annotations = plan.annotations?.map(item => item.id !== request.annotationId ? item : ({
       ...item,
       target: { ...item.target, selectors: [{ type: 'text-quote' as const, exact: rendered(replacement), prefix: '', suffix: '' }] },
       meta: { ...item.meta, planPreviewAppliedAt: Date.now(), planPreviewQuote: quote, followUp: { text: instruction, lastSentText: instruction, lastSentAt: Date.now() } },
     }))
     const snapshot = structuredClone(plan.annotations)
-    writeFileSync(file, after, 'utf8')
+    writeProjectFile(file, after)
     history.push({ before: current, after, annotations: snapshot, annotationId: request.annotationId, quote })
     if (history.length > 20) history.shift()
     if (!previewUndo.has(managed)) previewUndo.set(managed, new Map())
@@ -495,7 +496,7 @@ export function checkPlanReviewToolUse(managed: ManagedSession, toolName: string
       }
       return true
     }
-    const current = readFileSync(resolvePath(base, plan.planPath), 'utf-8')
+    const current = readProjectText(resolvePath(base, plan.planPath))
     if (!preservesUnselectedText(current)) return 'The plan changed outside the selected passages since this review. Read it again and ask for a new review; do not overwrite those changes.'
     let candidate: string
     if (name === 'write') {

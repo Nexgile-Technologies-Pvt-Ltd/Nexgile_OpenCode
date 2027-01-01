@@ -1,6 +1,7 @@
 /** Names and values as they stand in a sentence. */
 import type { ApprovalDecision, Json, Problem, ToolRef } from '@nexgile/agent-runtime/contracts'
 import { checkIn } from '@nexgile/agent-spec/content'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { channelName } from '../channels/kinds.ts'
 import { keyNamed, type TextKey, type Texts, type TextValues } from '../i18n/index.ts'
 import { visible } from '../ui/outside.ts'
@@ -24,7 +25,7 @@ export interface Fact {
 
 const MAX_VALUES = 8
 const MAX_LENGTH = 300
-export const shortened = (text: string, longest = MAX_LENGTH): string => (text.length > longest ? `${text.slice(0, longest).trimEnd()}…` : text)
+export const shortened = (text: string, longest = MAX_LENGTH): string => (text.length > longest ? `${startOf(text, longest).trimEnd()}…` : text)
 
 /**
  * `book/2/3`: the step `book`, its places from the outside to the inside. `assess/credit/1`: the helper `credit` of the step `assess`.

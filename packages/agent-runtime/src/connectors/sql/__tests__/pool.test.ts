@@ -110,11 +110,11 @@ describe('the pool of connections', () => {
 
   test('a mistake of the work or of the opening frees the place', async () => {
     const { pool } = poolOf(1)
-    expect(pool.use(never, () => Promise.reject(new Error('work')))).rejects.toThrow('work')
+    await expect(pool.use(never, () => Promise.reject(new Error('work')))).rejects.toThrow('work')
     expect(await pool.use(never, async () => 'next')).toBe('next')
     let count = 0
     const broken = poolOf(1, () => (count++ === 0 ? Promise.reject(new Error('opening')) : Promise.resolve(new Double()))).pool
-    expect(broken.use(never, async () => 'a')).rejects.toThrow('opening')
+    await expect(broken.use(never, async () => 'a')).rejects.toThrow('opening')
     expect(await broken.use(never, async () => 'b')).toBe('b')
   })
 
@@ -126,7 +126,7 @@ describe('the pool of connections', () => {
     const second = pool.use(controller.signal, async () => 'second')
     const third = pool.use(never, async () => 'third')
     controller.abort(new Error('too long'))
-    expect(second).rejects.toThrow('too long')
+    await expect(second).rejects.toThrow('too long')
     release.resolve()
     await first
     expect(await third).toBe('third')
@@ -148,6 +148,6 @@ describe('the pool of connections', () => {
     release.resolve()
     await running
     expect(opened.map(({ destroyed }) => destroyed)).toEqual([1, 1])
-    expect(pool.use(never, async () => 'late')).rejects.toMatchObject({ kind: 'not_sent', code: 'closed' })
+    await expect(pool.use(never, async () => 'late')).rejects.toMatchObject({ kind: 'not_sent', code: 'closed' })
   })
 })

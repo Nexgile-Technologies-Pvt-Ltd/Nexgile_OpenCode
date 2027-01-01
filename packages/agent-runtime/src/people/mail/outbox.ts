@@ -14,13 +14,14 @@ import { needOf } from '../../knowledge/holds.ts'
 import { dayOf } from '../../ledger/index.ts'
 import type { DesignInUse } from '../../mail-designs/index.ts'
 import { askedOf, askedOfQuestion, votesOf } from '../change.ts'
+import { isLostValue } from '../../record/private-part.ts'
 import { OPERATOR_ROLE, type PeopleDeps } from '../deps.ts'
 import { allowsInMail } from '../outside/invite.ts'
 import { withoutForeignLinks } from '../outside/words.ts'
 import { stepDue } from '../times.ts'
 import { mayDecide, namesOf } from '../who.ts'
 import { inDesign } from './in-design.ts'
-import { MailRefused, type Mailer } from './mailer.ts'
+import { MailDelayed, MailRefused, type Mailer } from './mailer.ts'
 import { mailText, MOST_LINES, type Line, wordsOfMail } from './texts.ts'
 
 const MINUTE = 60_000
@@ -131,7 +132,7 @@ export async function sendNext(deps: PeopleDeps, areaId: string, options: Outbox
   } catch (error) {
     const isRefused = error instanceof MailRefused
     const tries = Math.max(...taken.notices.map(notice => notice.tries))
-    deps.log.warn('people.mail_failed', { person: taken.person.id, tries, ends: isRefused ? 'refused' : tries >= MOST_TRIES ? 'given_up' : null, error: codeOf(error) })
+    deps.log.warn('people.mail_failed', { person: taken.person.id, tries, ends: isRefused ? 'refused' : tries >= MOST_TRIES ? 'given_up' : null, ...failureOf(error) })
     const at = deps.clock.now()
     await deps.store.inArea(areaId, async tx => {
       if (isRefused) return await endNotices(tx, ids, 'refused', at)
@@ -158,7 +159,16 @@ const WAITS: ReadonlySet<NoticeKind> = new Set(['asked', 'remind', 'stand_in'])
 async function withOwnWords(deps: PeopleDeps, areaId: string, lines: readonly LineOf[]): Promise<{ lines: Line[]; design: DesignInUse | null }> {
   const { outside } = deps
   if (!outside?.isOn(areaId)) return { lines: [...lines], design: null }
-  const mails = await Promise.all(lines.map(async ({ kind, request }) => (request && WAITS.has(kind) ? ((await deps.store.load(areaId, request)) as unknown as Pick<ApprovalRequest, 'mail'>).mail : undefined)))
+  const mailOf = async (request: Kept): Promise<ApprovalRequest['mail']> => {
+    try {
+      return ((await deps.store.load(areaId, request)) as unknown as Pick<ApprovalRequest, 'mail'>).mail
+    } catch (err) {
+      // the email still says that something waits, and what else waits for this person
+      if (isLostValue(err)) return undefined
+      throw err
+    }
+  }
+  const mails = await Promise.all(lines.map(({ kind, request }) => (request && WAITS.has(kind) ? mailOf(request) : undefined)))
   if (!outside.designs && mails.every((mail) => mail === undefined)) return { lines: [...lines], design: null }
   return await deps.store.inArea(areaId, async (tx) => {
     const own: Line[] = []
@@ -191,6 +201,9 @@ export const codeOf = (error: unknown): string => {
   const code = (error as { code?: unknown } | null)?.code
   return typeof code === 'string' && /^\w{1,60}$/.test(code) ? code : error instanceof Error ? error.name : 'unknown'
 }
+
+/** What a log says of it: with the words of this program where it knows what a person has to repair. */
+export const failureOf = (error: unknown): { error: string; why?: string } => ({ error: codeOf(error), ...(error instanceof MailDelayed && error.why !== undefined && { why: error.why }) })
 
 /** What the person reads. An answer to what they asked back is about its question, and what still waits for them is the approval. */
 async function asRead(tx: AreaTx, notice: NoticeRow): Promise<NoticeRow> {

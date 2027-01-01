@@ -1,6 +1,7 @@
 /** PRV-2 (#2477): the file with every measurement of the company map, and the table for people that is made of it. A test holds the two together, so no number in the guide is one that nobody measured. */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { OTHER_LANGUAGES, type OtherLanguage } from '../../infra/dev/company/questions.ts'
 import { answered, type Counted, type Result, type Share } from './count.ts'
 import type { Proposed, ProposalCounts } from './proposals.ts'
 
@@ -28,6 +29,8 @@ export interface Run {
   /** `scripted`: the programs alone. */
   model: string
   way: string
+  /** The questions were asked in this language. Without it: in English. */
+  language?: OtherLanguage
   /** The how manieth of one measurement. */
   run: number
   /** Of the made-up company. */
@@ -44,25 +47,27 @@ export interface Run {
 
 export const readRuns = (file = RUNS): Run[] => (existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Run[]) : [])
 
+/** What the agent knew, and the language of the questions where it was not English. */
+export const knewOf = ({ way, language }: Pick<Run, 'way' | 'language'>): string => (language ? `${way}, asked in ${OTHER_LANGUAGES[language]}` : way)
 const of = ({ right, of: all }: Share): string => `${right} of ${all}`
-export function saidOf({ model, way, run, counts, seconds, calls, usd, proposals }: Run): string {
+export function saidOf({ model, run, counts, seconds, calls, usd, proposals, ...knew }: Run): string {
   const { one, two, three, refusal, wrongSilent, wrongWarned, open, failed, rights } = counts
   const drafted = proposals ? `; ${proposals.right} of ${proposals.proposed} proposals right` : ''
-  return `${model}, ${way}, run ${run}: ${of(answered(counts))} right (one source ${of(one)}, two ${of(two)}, three ${of(three)}), ${of(refusal)} refused that nobody can answer, ${wrongSilent} wrong and ${wrongWarned} wrong with a warning, ${open} without an answer, ${failed} failed; ` +
+  return `${model}, ${knewOf(knew)}, run ${run}: ${of(answered(counts))} right (one source ${of(one)}, two ${of(two)}, three ${of(three)}), ${of(refusal)} refused that nobody can answer, ${wrongSilent} wrong and ${wrongWarned} wrong with a warning, ${open} without an answer, ${failed} failed; ` +
     `rights ${of(rights)}, too much ${rights.tooMuch}; ${seconds.all} s in all, 19 of 20 within ${seconds.most.toFixed(1)} s; ${calls} calls, US$${usd}${drafted}`
 }
 
 const HEAD = '| Day | Commit | Model | Knows | Run | Right, one source | Two sources | Three sources | Refused that nobody can answer | Wrong without a warning | Wrong with a warning | No answer | Failed | Rights | 19 of 20 answers within | US$ |'
 /** The table for people: the newest measurement first. */
 export function tableOf(runs: readonly Run[]): string {
-  const rows = runs.toReversed().map(({ at, commit, model, way, run, counts, seconds, usd }) =>
-    `| ${[at.slice(0, 10), `\`${commit}\``, `\`${model}\``, way, run, of(counts.one), of(counts.two), of(counts.three), of(counts.refusal), counts.wrongSilent, counts.wrongWarned, counts.open, counts.failed, counts.rights.of === 0 ? 'not asked' : `${of(counts.rights)}, ${counts.rights.tooMuch} saw too much`, `${seconds.most.toFixed(1)} s`, usd.toFixed(2)].join(' | ')} |`)
+  const rows = runs.toReversed().map(({ at, commit, model, run, counts, seconds, usd, ...knew }) =>
+    `| ${[at.slice(0, 10), `\`${commit}\``, `\`${model}\``, knewOf(knew), run, of(counts.one), of(counts.two), of(counts.three), of(counts.refusal), counts.wrongSilent, counts.wrongWarned, counts.open, counts.failed, counts.rights.of === 0 ? 'not asked' : `${of(counts.rights)}, ${counts.rights.tooMuch} saw too much`, `${seconds.most.toFixed(1)} s`, usd.toFixed(2)].join(' | ')} |`)
   return [HEAD, `|${' --- |'.repeat(HEAD.split('|').length - 2)}`, ...rows].join('\n')
 }
-/** The newest measurement of each model and way, with all its runs. */
+/** The newest measurement of each model, way and language, with all its runs. */
 function newest(runs: readonly Run[]): Array<[string, Run[]]> {
   const last = new Map<string, Run[]>()
-  for (const run of runs) { const key = `\`${run.model}\`, ${run.way}`; last.set(key, run.run === 1 ? [run] : [...(last.get(key) ?? []), run]) }
+  for (const run of runs) { const key = `\`${run.model}\`, ${knewOf(run)}`; last.set(key, run.run === 1 ? [run] : [...(last.get(key) ?? []), run]) }
   return [...last]
 }
 /** The mistakes of the newest measurement of each model and way, for whoever repairs them: the most frequent ones first. */

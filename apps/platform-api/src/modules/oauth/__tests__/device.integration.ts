@@ -76,7 +76,7 @@ describe('the whole way', () => {
     // as people type: small letters, a space instead of the dash
     const id = await opened(olivia, ` ${codes.user_code.toLowerCase().replace('-', ' ')} `)
     const asked = (await look(olivia, id)).body
-    expect(asked).toMatchObject({ client: { id: FIRST_PARTY_CLIENT_ID, verified: true }, redirectHost: '', loopbackOnly: false, covered: false, device: { userCode: codes.user_code, program: 'nexgile/1.2.3 (linux)' } })
+    expect(asked).toMatchObject({ client: { id: FIRST_PARTY_CLIENT_ID, verified: true }, redirectHost: '', loopbackOnly: false, device: { userCode: codes.user_code, program: 'nexgile/1.2.3 (linux)' } })
     expect(asked.scopes.map((one: { scope: string }) => one.scope)).toEqual(SCOPE.split(' '))
     later(DEVICE_INTERVAL_SECONDS)
     expect(await hears(codes.device_code)).toBe('authorization_pending')
@@ -102,7 +102,6 @@ describe('the whole way', () => {
     const codes = await begun()
     const id = await opened(olivia, codes.user_code)
     const asked = (await look(olivia, id)).body
-    expect(asked.covered).toBe(false)
     expect(asked.scopes.every((one: { granted: boolean }) => one.granted)).toBe(true)
     expect(await hears(codes.device_code)).toBe('authorization_pending')
   })
@@ -204,7 +203,8 @@ describe('questions to the company map (USE-2)', () => {
       await setSwitch([acme.id, globex.id])
       const hers = await signIn(grace, `${SCOPE} ${ASKS}`)
       expect([hers.asked, hers.tokens.scope]).toEqual([SCOPE.split(' '), SCOPE])
-      expect(await places(hers.tokens.access_token)).toBe(403)
+      // the desktop app asks with such a sign-in whether another one is worth it: not where there is no map
+      expect(await places(hers.tokens.access_token)).toEqual([[globex.id, 'off']])
       await turn([])
       expect(await places(tokens.access_token)).toEqual([[acme.id, 'off']])
       expect((await bearer(tokens.access_token)).status).toBe(200)

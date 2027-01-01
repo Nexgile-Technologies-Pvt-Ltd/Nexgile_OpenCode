@@ -168,7 +168,7 @@ describe('an answer', () => {
     expect(before).toEqual(all)
     await a.limits(a.crm, { rows: 90 })
     await a.limits(a.erp, { rows: 70 })
-    const asked = await a.ask(MONTHS)
+    const asked = await a.ask(MONTHS, { env: { linesAtOnce: 70 } })
     expect([asked.question.message, asked.answer?.rows]).toEqual([null, before])
     expect(asked.question.parts.reduce((sum, { questions }) => sum + questions, 0)).toBeGreaterThan(asked.question.parts.length)
   }, 30_000)
@@ -189,6 +189,34 @@ describe('an answer', () => {
   }, 60_000)
 })
 
+test('for somebody who sees only their invoices and all calls, a number of both says that the two do not count the same, and one of them alone does not', async () => {
+  await a.fields(a.editor, { own_invoices: [debtorNo(1)] })
+  const all = (name: string) => ({ schema: 'sales', name, sees: 'all' as const, column: null, is: null, field: null })
+  await a.set(a.erp, { rows: { by: 'column', tables: [{ schema: 'sales', name: 'invoices', sees: 'own', column: 'customer_no', is: 'field', field: 'own_invoices' }, ...['debtors', 'abroad', 'rates'].map(all)] } })
+  const { answer } = await a.ask('SELECT calls_per_hundred')
+  const own = INVOICES.filter(({ customer }) => customer === 1).length
+  expect(answer!.rows).toEqual([[perHundred(CALLS.length, own)]])
+  expect(answer!.notes[0]).toBe('"Calls" counts all rows, and "Invoices" only those that the person who asks may see. So they are not about the same, and what is worked out of both can be wrong. Say this right beside the number.')
+  const apart = async (query: string): Promise<boolean> => { const asked = await a.ask(query); expect(asked.question.message).toBe(null); return asked.answer!.notes.some((note) => note.includes('not about the same')) }
+  expect([await apart('SELECT calls, turnover'), await apart('SELECT calls, minutes'), await apart('SELECT turnover, invoices'), await apart('SELECT turnover')]).toEqual([true, false, false, false])
+  await a.set(a.erp, { rows: { by: 'column', tables: ['invoices', 'debtors', 'abroad', 'rates'].map(all) } })
+  expect(await apart('SELECT calls_per_hundred')).toBe(false)
+}, 60_000)
+test('for somebody who sees all invoices and only their accounts, a number that looks for the account of each invoice says beside it that it can be wrong', async () => {
+  const NOTE = '"Turnover in the North" counts all rows of "Invoice", and the person who asks may see only some rows of "Account". What they may not see counts here as if it were not there, so this number can be wrong. Say this right beside the number.'
+  const north = INVOICES.find(({ customer }) => regionOf(customer) === 'North')!.customer
+  const ofOne = euros(INVOICES.filter(({ customer }) => customer === north).reduce((sum, { cents }) => sum + cents, 0))
+  await a.fields(a.editor, { own_accounts: [accountNo(north)] })
+  const sees = (own: boolean) => a.set(a.crm, { rows: { by: 'column', tables: ['accounts', 'complaints', 'calls'].map((name) => (own && name === 'accounts'
+    ? { schema: 'sales', name, sees: 'own' as const, column: 'account_no', is: 'field' as const, field: 'own_accounts' } : { schema: 'sales', name, sees: 'all' as const, column: null, is: null, field: null })) } })
+  await sees(true)
+  const { answer } = await a.ask('SELECT turnover_north')
+  expect([answer!.rows, answer!.notes.filter((note) => note === NOTE)]).toEqual([[[ofOne]], [NOTE]])
+  expect((await a.ask('SELECT turnover')).answer!.notes).not.toContain(NOTE)
+  await sees(false)
+  const whole = (await a.ask('SELECT turnover_north')).answer!
+  expect([whole.rows, whole.notes.filter((note) => note === NOTE)]).toEqual([[[euros(centsOf((n) => regionOf(n) === 'North'))]], []])
+}, 60_000)
 test('two organisations with the same names and the same question at the same moment: each gets the number of its own rows, and nothing of the other', async () => {
   const shop = await openShop()
   try {

@@ -55,6 +55,47 @@ describe('ROUTES', () => {
   })
 })
 
+/**
+ * The names of what gives a right to whoever has it. Another `token` is no secret: beside the `name` of a person it is the name of the API token through which they did it.
+ */
+const SECRET_NAME = /^(?:token|secret|password|passphrase|credential|cookie|authorization|private_?key|api_?key|\w*(?:Token|Secret|Password|PrivateKey|ApiKey))$/
+interface JsonSchema { type?: unknown; enum?: unknown; const?: unknown; anyOf?: JsonSchema[]; properties?: Record<string, JsonSchema> }
+const isText = (one: JsonSchema): boolean => (one.type === 'string' && one.enum === undefined && one.const === undefined) || (one.anyOf ?? []).some(isText)
+function secretsIn(schema: z.ZodType): string[] {
+  const found = new Set<string>()
+  const visit = (node: unknown, path: string): void => {
+    if (typeof node !== 'object' || node === null) return
+    if (Array.isArray(node)) return node.forEach((one) => visit(one, path))
+    const { properties, ...rest } = node as JsonSchema
+    for (const [name, one] of Object.entries(properties ?? {})) {
+      const isName = name === 'token' && properties!.name !== undefined
+      if (SECRET_NAME.test(name) && !isName && isText(one)) found.add(`${path}${name}`)
+      visit(one, `${path}${name}.`)
+    }
+    for (const one of Object.values(rest)) visit(one, path)
+  }
+  visit(z.toJSONSchema(schema, { unrepresentable: 'any' }), '')
+  return [...found]
+}
+
+describe('the answer that is kept for an Idempotency-Key', () => {
+  // it stands in clear text in `idempotency_keys` for a day, where nothing else of the database would show the secret
+  test('holds no secret: such a route refuses the key', () => {
+    const kept = Object.values<AnyRouteDef>(ROUTES).filter(({ idempotency }) => idempotency === 'supported')
+    expect(kept.length).toBeGreaterThan(200)
+    const found = kept.flatMap(({ id, response }) => (response instanceof z.ZodType ? secretsIn(response).map((name) => `${id}: ${name}`) : []))
+    expect(found, "declare idempotency: { refuse: 'the answer holds …' }").toEqual([])
+  })
+
+  test('the check sees a secret wherever it stands, and no name of a token', () => {
+    const answer = z.strictObject({
+      secretSetAt: z.string(), by: z.strictObject({ id: z.string(), name: z.string().nullable(), token: z.string().optional() }), credential: z.enum(['set', 'none']),
+      items: z.array(z.strictObject({ webhookSecret: z.string() })), one: z.union([z.strictObject({ token: z.string().max(20).nullable() }), z.strictObject({ password: z.string() })]),
+    })
+    expect(secretsIn(answer).sort()).toEqual(['items.webhookSecret', 'one.password', 'one.token'])
+  })
+})
+
 describe('each rule fires and names the route', () => {
   test('a well-formed table has no problems', () => {
     const good = table(

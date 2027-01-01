@@ -10,6 +10,7 @@
 import { APPS } from '@nexgile/agent-connectors/all'
 import { type Connectors, systemWithFields } from '@nexgile/agent-runtime/connectors'
 import { OrderFailed, OrderLeft, type OrderRunner } from '@nexgile/agent-runtime/studio-link'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { type CompanyChoices, type CompanyField, type CompanyFields, type CompanyKinds, FIELDS_LIMITS as L, STUDIO_LINK_LIMITS, type SystemWithFields } from '@nexgile/agent-spec/studio-link'
 import type { ConnectionsNow } from './connectors-part.ts'
 import type { Log } from './log.ts'
@@ -57,7 +58,7 @@ type Kinds = Extract<Awaited<ReturnType<Connectors['kindsOf']>>, { ok: true }>['
 type Choices = Extract<Awaited<ReturnType<Connectors['choicesOf']>>, { ok: true }>['found']
 type Kind = Extract<Awaited<ReturnType<Connectors['fieldsOf']>>, { ok: true }>['found']
 
-const upTo = (text: string, most: number): string => (text.length <= most ? text : `${text.slice(0, most - 1)}…`)
+const upTo = (text: string, most: number): string => (text.length <= most ? text : `${startOf(text, most - 1)}…`)
 /** As one line: a name comes from outside. */
 const named = (text: string, orElse: string): string => upTo(text.replaceAll(/\s+/gu, ' ').trim() || orElse, L.name)
 const isName = (text: string): boolean => text !== '' && text.length <= L.name

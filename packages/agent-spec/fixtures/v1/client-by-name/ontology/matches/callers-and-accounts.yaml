@@ -1,0 +1,18 @@
+id: callers-and-accounts
+title: Callers and accounts
+description: The same company writes its name in two ways when it calls and when it buys. Nobody typed the number of its account into the support system.
+from: { object: caller, changed: changed_on }
+to: { object: account, changed: updated_on }
+compare:
+  # "Lamp House Ltd" and "LAMP HOUSE LIMITED" are the same name for a match
+  - { as: name, from: [name], to: [company] }
+  - { as: town, from: [town], to: [town] }
+# two companies of one name in one town are rare here, so a pair counts a little earlier than elsewhere
+sure: "0.9"
+look: "0.55"
+company_map: 2027-01-04T09:00:00Z
+state: approved
+source: { kind: person, ref: The head of the support, quote: We look them up by their name and their town. }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }
+approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef, tested: true }

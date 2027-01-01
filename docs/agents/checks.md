@@ -250,6 +250,38 @@ A file holds a sign that no page shows, or one that turns the text around it. A 
 - **The check says:** The word "pаypal" is not written in Latin letters alone: "а" is U+0430.
 - **Repair:** Type the word again in line 6 of skills/refund-letters/SKILL.md, unless you mean this letter.
 
+### BLANK_AT_AN_END
+
+**A warning.** A name or a text begins or ends with a blank. It came along when somebody copied it. The table "incident " is another one than "incident" for the system that is asked, and a value with a blank is never the one that a rule compares it with.
+
+`ontology/reads/get-invoice.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ id: get-invoice
+-title: Read an invoice
++title: Read an invoice
+ object: invoice
+```
+
+- **The check says:** "Read an invoice " ends with a blank that nobody sees (U+00A0).
+- **Repair:** Write "Read an invoice" in line 2 of ontology/reads/get-invoice.yaml.
+
+### TEXT_CUT_OFF
+
+**A warning.** A text without quotes has a "#" in it, and what stands behind it is a comment. `title: Order #5` is the title "Order". People and agents read half a sentence, and nobody sees in the file that the rest is lost.
+
+`workflows/refund.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ id: refund
+-title: Refund a customer of shop #5
++title: "Refund a customer of shop #5"
+ time_zone: Europe/Berlin
+```
+
+- **The check says:** This text ends at the "#": it is "Refund a customer of shop", and "#5" is a comment that nobody gets.
+- **Repair:** Put the whole text in quotes in line 2 of workflows/refund.yaml. For a comment, write a blank behind the "#".
+
 ### SAME_TITLE
 
 **A warning.** Two choices of a field, two fields beside each other, two ways of a step, or two actions, agents or workflows have the same title. A person reads titles and no ids. They choose, type or approve the one and mean the other.
@@ -1866,6 +1898,27 @@ A number is worked out over an object that agents are not asked about, or a read
 - **The check says:** Nobody has said one right answer of the number "turnover", so nothing shows when it is worked out in a wrong way.
 - **Repair:** Add "known" to ontology/numbers/turnover.yaml: the days of a time that is over ("from" and "to"), and the answer that finance or its owner has for them ("is").
 
+### NUMBER_NOT_ASKED
+
+**A warning.** A number is worked out over a thing of the map, and no read names this thing. No agent is told that the number is there. Whoever asks for it gets a sum that the model made up by itself, with other rows than those that count, and the answer does not look wrong.
+
+`ontology/numbers/bills.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+-id: bills
+-title: Number of bills
+-thing: bill
+-formula: count()
+-known: { is: "12" }
+-state: approved
+-source: { kind: person, ref: The head of sales }
+-owner: role:sales-head
+-valid: { from: 2027-01-01, until: null }
+```
+
+- **The check says:** The number "bills" is worked out over the thing "bill", and no read names this thing. So no agent has the number, also not with the read "ask-company", which can ask its table.
+- **Repair:** Add "bill" to "things" in ontology/reads/ask-company.yaml, or delete the number when nobody asks for it.
+
 ### EXAMPLE_NOT_USED
 
 **A warning.** The query of an example names something that agents may not ask about, or that is not there any more. An example is a pattern for later questions. One that cannot be asked is told to no agent, so the questions that it answered well can go wrong again, and nobody sees why.
@@ -2012,6 +2065,44 @@ The key rules of two parts of a thing, or of a link and its thing, make two diff
 - **The check says:** By "account_no" of "account" this part finds the others, and the field does not say "join". A question that goes across the sources is refused.
 - **Repair:** Add "join" to "agents_may" of "account_no" in ontology/objects/account.yaml.
 
+### MATCH_ELSEWHERE
+
+A part of a thing names a match that does not go from its object to the object of another part. None of its records would find its partner, so every number over this part would leave all of them out.
+
+`ontology/matches/callers-and-accounts.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ from: { object: caller, changed: changed_on }
+-to: { object: branch }
+-compare:
+-  # "Lamp House Ltd" and "LAMP HOUSE LIMITED" are the same name for a match
+-  - { as: name, from: [name], to: [name] }
++to: { object: account, changed: updated_on }
++compare:
++  # "Lamp House Ltd" and "LAMP HOUSE LIMITED" are the same name for a match
++  - { as: name, from: [name], to: [company] }
+   - { as: town, from: [town], to: [town] }
+```
+
+- **The check says:** The match "callers-and-accounts" goes from "caller" to "branch", and not from "caller" to another part of "customer".
+- **Repair:** Name a match in line 7 of ontology/things/customer.yaml that goes from "caller" to the object of another part.
+
+### MATCH_NOT_USED
+
+**A warning.** No question can use the pairs of a match: it compares a field that may not join two tables, or the records of a list have no key of one field. To compare two lists by a name or a phone is a way to join them. Where nobody has allowed it, records without a number stay without a partner.
+
+`ontology/objects/caller.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ id: { type: integer, title: Number of the caller, description: A number of the support alone., agents_may: [show, join] }
+-name: { type: string, title: Name, agents_may: [show] }
++name: { type: string, title: Name, agents_may: [show, join] }
+ town: { type: string, title: Town, agents_may: [show, group, join] }
+```
+
+- **The check says:** "name" of "caller" is compared here, and the field does not say "join". No question gets a pair of this match.
+- **Repair:** Add "join" to "agents_may" of "name" in ontology/objects/caller.yaml, or take "name" out in line 8 of ontology/matches/callers-and-accounts.yaml.
+
 ### NO_FIRST_ROW
 
 Of several rows that are one thing the first one counts, and the field by which it is the first holds no day, or agents may not use it. Another row could count each time, and with it another month, another number of stars and another answer.
@@ -2084,9 +2175,37 @@ A read lets an agent ask about a thing of several sources, and does not ask the 
 - **The check says:** Questions of the read "ask-company" can be about "customer", and its leading part lies in "crm", which this read does not ask.
 - **Repair:** Add "crm" to "across" in line 7 of ontology/reads/ask-company.yaml, or take "customer" out.
 
+### THING_NOT_IN_DOCUMENTS
+
+A search says of a document about which thing it is, and the key of this thing has several fields. A document names a customer or an order by one number. What takes two of them, such as the line of an order, is found in no text for sure.
+
+`ontology/reads/find-contracts.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+-id: find-contracts
+-title: Find a contract
+-description: The parts of the contracts that say something about a question.
+-connection: contracts
+-call: { search: "${input.question}", things: [order-line], across: [erp], about: "${input.customer}" }
+-input: { type: object, properties: { question: { type: string }, customer: { type: string, maxLength: 200 } }, required: [question] }
+-output:
+-  type: array
+-  items:
+-    type: object
+-    properties: { text: { type: string }, title: { type: string }, place: { type: string }, address: { type: string }, about: { type: array, items: { type: string } } }
+-    required: [text, title, address]
+-state: approved
+-source: { kind: person, ref: The head of sales }
+-owner: role:sales-head
+-valid: { from: 2027-01-01, until: null }
+```
+
+- **The check says:** A document names a thing by one number, and "order-line" has a key of 2 fields in "erp".
+- **Repair:** Take "order-line" out in line 5 of ontology/reads/find-contracts.yaml, or name another thing, such as the order in place of its lines.
+
 ### SOURCE_NOT_NEEDED
 
-**A warning.** A read may ask a source in which nothing lies that its questions can be about. The agent gets a way to a system that it does not need, and whoever lets the package in has to allow it.
+**A warning.** A read may ask a source in which nothing lies that it can be about. The agent gets a way to a system that it does not need, and whoever lets the package in has to allow it.
 
 `ontology/reads/ask-company.yaml`, where `-` is wrong and `+` is right:
 
@@ -2534,7 +2653,7 @@ How they are written is in [Expressions](expressions.md). In a file, a code of t
 
 | Code | What is wrong | Such as | The check says |
 | --- | --- | --- | --- |
-| `unknown_reference` | A reference names a step that is not always finished before, or something that there is not. | `status: ${steps.bill.output.status}` | There is no step "bill" in this workflow. At "steps[2].with.status" in workflows/refund.yaml: correct the name inside "${…}", or let the step that it names be finished before. |
+| `unknown_reference` | A reference names a step that is not always finished before, or something that there is not. | `status: ${steps.bill.output.status}` | There is no step "bill" in this workflow. At "steps[2].with.status" in workflows/refund.yaml: write the name of a step that is there. |
 | `unknown_field` | A reference names a field that the schema does not have. | `status: ${steps.invoice.output.state}` | ${steps.invoice.output} has no field "state". It has invoiceId, customerId, amount, status. At "steps[2].with.status" in workflows/refund.yaml: correct the name of the field, or add the field to the schema that it comes from. |
 | `bad_reference` | What stands in `${…}` is no reference. | `decimal(${amount}) > 500` | "amount" is not known. References are ${steps.&lt;id>.output.&lt;field>}, ${input.&lt;field>}, ${output.&lt;field>}, ${item}, ${index}, ${kept.&lt;name>}, ${run.id}, ${run.caseId}, ${run.startedAt} and ${run.person.email}. At "approval.when" in ontology/actions/book-refund.yaml: write the reference as "${input.&lt;field>}" or "${steps.&lt;id>.output.&lt;field>}". |
 | `other_notation` | A reference is written as in another tool, such as `{{input.letter}}`, or a whole calculation such as `sum(…)` stands where only values are filled in, and it stays in the text. A warning. | `letter: "{{input.letter}}"` | Nothing is filled in here, and "{{input.letter}}" stays in the text. Write "${input.letter}". At "steps[0].with.letter" in workflows/refund.yaml: write "${input.letter}". |
@@ -2550,14 +2669,14 @@ How they are written is in [Expressions](expressions.md). In a file, a code of t
 | `wrong_currency` | Amounts in two currencies are compared or added. | `limit: { sum_of: "${input.amount}", currency: USD, max: "5000.00", per: day, for: agent }` | This amount is in EUR, and the limit counts USD. Nothing is converted. At "limit.sum_of" in ontology/actions/book-refund.yaml: use amounts of one currency, because nothing is converted. |
 | `never_equal` | A field is compared with a value that it never has. | `check: { read: get-refund, expect: "${output.status} == 'done'" }` | This value is never "done". It is one of "none", "booked". At "check.expect" in ontology/actions/book-refund.yaml: write one of "none", "booked". |
 | `not_allowed` | A formula or a condition over the rows of a table uses something that is not possible there, or a column that agents may not use for it. | `pieces: { type: integer, title: Pieces, column: qty, also: [...` | "pieces" may not be added up: its table does not say "add_up" for it. A price of one piece or the number of an order has no sum. Take another column, or add "add_up" when a sum of it means something. At "formula" in ontology/numbers/turnover.yaml: take another column, or add "add_up" when a sum of it means something. |
-| `unknown_function` | There is no function with this name. | `abs(${input.amount}) > 500` | There is no function "abs". There are contains, starts_with, ends_with, matches, lower, trim, len, number, decimal, round, min, max, days_between, minutes_between, today, where, sort, first, unique, pick, sum, join, merge, group, group_sum, chunk, flatten, keys, values, date_add, working_days_between, month_start, month_end, format_date, parse_date, hash, base64_encode, base64_decode, url_encode, url_decode, parse_json, parse_csv, to_csv, to_short_table, parse_short_table, format_number, parse_number, one_of, is_missing. At "approval.when" in ontology/actions/book-refund.yaml: write the name of a function that there is. |
+| `unknown_function` | There is no function with this name. | `abs(${input.amount}) > 500` | There is no function "abs". There are contains, starts_with, ends_with, matches, lower, trim, len, number, decimal, round, min, max, days_between, minutes_between, today, where, sort, first, unique, pick, sum, join, merge, group, group_sum, chunk, flatten, keys, values, date_add, working_days_between, month_start, month_end, format_date, parse_date, hash, base64_encode, base64_decode, url_encode, url_decode, parse_json, parse_csv, to_csv, to_short_table, parse_short_table, format_number, parse_number, one_of, is_missing. At "approval.when" in ontology/actions/book-refund.yaml: write the name of a function that is there. |
 | `wrong_arguments` | A function gets too much or too little. | `decimal() > 500` | Write decimal(text). Nothing stands between its brackets. At "approval.when" in ontology/actions/book-refund.yaml: write decimal(text). |
 | `bad_pattern` | The pattern of `matches` cannot be read. | `matches(${input.invoiceId}, 'INV-(')` | A "(" is not closed. Write "\\(" for the sign itself. At "approval.when" in ontology/actions/book-refund.yaml: write "\\(" for the sign itself. |
 | `division_by_zero` | Something is divided by zero. | `decimal(${input.amount}) / 0 > 500` | This divides by zero. At "approval.when" in ontology/actions/book-refund.yaml: divide by something else than zero. |
 | `mixed_and_or` | `and` and `or` stand side by side, and nobody sees which comes first. | `${input.amount} > 500 or ${input.amount} > 100 and ${input.invoiceId} == 'INV-1'` | "and" and "or" stand next to each other. Put brackets around the part that belongs together. At "approval.when" in ontology/actions/book-refund.yaml: put brackets around the part that belongs together. |
 | `chained_comparison` | A comparison has three sides. | `100 < ${input.amount} < 500` | A comparison has two sides. Write "a &lt; b and b &lt; c". At "approval.when" in ontology/actions/book-refund.yaml: write "a &lt; b and b &lt; c". |
 | `bad_number` | A number is not written as one. | `decimal(${input.amount}) > 1.2.3` | "1.2.3" is not a number. Write it like 5000 or 5000.00. At "approval.when" in ontology/actions/book-refund.yaml: write it like 5000 or 5000.00. |
-| `bad_date` | There is no such day. | `today() > 2027-02-30` | There is no day "2027-02-30". A date is written as year, month and day: 2027-03-31. At "approval.when" in ontology/actions/book-refund.yaml: write a day that exists as year, month and day, without quotes, such as 2027-01-31. |
+| `bad_date` | There is no such day. | `today() > 2027-02-30` | There is no day "2027-02-30". A date is written as year, month and day: 2027-03-31. At "approval.when" in ontology/actions/book-refund.yaml: write the name of a day that is there. |
 | `bad_text` | A text holds a sign that it cannot hold. | `${input.invoiceId} == '\q'` | "\q" is not known in a text. Write "\\" for a backslash. At "approval.when" in ontology/actions/book-refund.yaml: write "\\" for a backslash. |
 | `unfinished` | A bracket, a quotation mark or a `${` is not closed. | `decimal(${input.amount} > 500` | "decimal(" has no ")". At "approval.when" in ontology/actions/book-refund.yaml: close the bracket, the quotation mark or the "${". |
 | `unexpected` | A sign or a word stands where it has no meaning. | `${input.amount} = 500` | "=" is not known here. Write "==" to compare. At "approval.when" in ontology/actions/book-refund.yaml: write "==" to compare. |

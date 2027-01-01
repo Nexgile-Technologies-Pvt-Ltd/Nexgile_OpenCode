@@ -23,10 +23,13 @@ class Refused(NexgileError):
         """The words of the area for whoever has written the text."""
         self.retry_after = retry_after
         self.request_id: str | None = error.get("requestId")
+        """The number of the request. The log of the Runtime has its line under it, so give it to whoever runs the Runtime."""
         self.details = error
         self._may_be_done = False
         places = "".join(f"\n  {one.get('field')}: {one.get('message')}" for one in self.fields)
-        super().__init__(f"{status} {self.reason or self.code}: {self.message}{places}")
+        # mostly only the text of an error gets into a log
+        number = f" (request {self.request_id})" if status >= 500 and self.request_id else ""
+        super().__init__(f"{status} {self.reason or self.code}: {self.message}{number}{places}")
 
 
 class NotReached(NexgileError):

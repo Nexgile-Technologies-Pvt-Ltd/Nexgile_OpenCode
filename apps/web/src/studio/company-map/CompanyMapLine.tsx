@@ -13,7 +13,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { Problem, SaidHere } from '../changes/parts'
 import type { StudioClient } from '../home-store'
-import { entryName } from '../ontology/entry-words'
+import { entryName } from '../ontology/entry-name'
 import type { EarlyAnswer } from './early'
 import { MapDialogs, type OpenDialog } from './MapDialogs'
 import { Newer } from './Newer'
@@ -83,7 +83,7 @@ function Line({ client, project, version, isMap, onReload, of, again }: CompanyM
         {newer.length > 0 && <p className="text-secondary wrap-anywhere" data-map-changed="">{t('studio.companyMap.line.changed', { names: names(t, newer) })}{has}</p>}
         {gone.length > 0 && <p className="wrap-anywhere" data-map-gone={gone.length}>{t('studio.companyMap.line.gone', { ...counted(gone.length), names: names(t, gone) })}</p>}
         {copies.length > 0 && isOffered && isMap && <p className="text-secondary wrap-anywhere" data-map-offers={offers.length}>{offered}</p>}
-        <SaidHere>{said !== null && <p className="font-medium" data-map-said="">{said}</p>}</SaidHere>
+        <SaidHere isResult>{said !== null && <p className="font-medium" data-map-said="">{said}</p>}</SaidHere>
         {refused}
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-2">

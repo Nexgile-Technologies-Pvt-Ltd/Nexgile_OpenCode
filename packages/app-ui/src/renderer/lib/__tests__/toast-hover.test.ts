@@ -88,4 +88,30 @@ describe('watchToastHover', () => {
     await later()
     expect(told).toEqual([])
   })
+
+  /** The focus goes from one part to another, or to none. */
+  const go = (from: FakeElement, to: FakeElement | null, isThen: unknown = to) => {
+    const event = new FakeMouseEvent('focusout', { relatedTarget: to })
+    Object.defineProperty(event, 'target', { value: from })
+    doc.dispatchEvent(event)
+    doc.activeElement = isThen
+  }
+
+  it('the keyboard that leaves the open notices closes them', async () => {
+    go(notice, box)
+    await later()
+    expect(told).toEqual(['mouseout'])
+  })
+
+  it('they stay open from one notice to the next, for a window that lost the keyboard, under the pointer, and when something else lost the focus', async () => {
+    for (const [from, to, isThen] of [[notice, new FakeElement(true)], [notice, null, notice], [box, null]] as const) {
+      go(from, to, isThen)
+      await later()
+    }
+    expect(told).toEqual([])
+    under = notice
+    go(notice, box)
+    await later()
+    expect(told).toEqual([])
+  })
 })

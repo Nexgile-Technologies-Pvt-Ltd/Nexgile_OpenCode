@@ -3,7 +3,7 @@
  * answers the pages of the map as the service does, in this tab alone, and is gone with it. Every question and every answer goes through the schemas of the
  * routes, so nobody sees here what the service would never send.
  */
-import { aloneBecause, ANSWERED_BY_A_LOOK, diffContents, fieldOf, freeId, idFrom, keepsAlone, namedInNumber, referencesIn, reviewRank, riskOf, type EntryContent, type MapEntry as OntologyEntry } from '@nexgile/agent-ontology/entry'
+import { aloneBecause, ANSWERED_BY_A_LOOK, diffContents, fieldOf, freeId, idFrom, keepsAlone, namedInNumber, referencesIn, reviewRank, riskOf, sharedIds, type EntryContent, type MapEntry as OntologyEntry } from '@nexgile/agent-ontology/entry'
 import { PACKAGE_PARTS, readPart } from '@nexgile/agent-spec/schema'
 import {
   COMPANY_MAP_ROUTES, COMPANY_MAP_STATES, COMPANY_SOURCE_ROUTES, CompanyMapDecide, MEMBER_ROUTES, type CompanyMapDecideMany, type CompanyMapConflict, type CompanyMapDecision, type CompanyMapDecisionKind, type CompanyMapEntry, type CompanyMapEvent, type CompanyMapItem,
@@ -11,6 +11,7 @@ import {
 } from '@nexgile/platform-client'
 import type { StudioClient } from '../../studio/home-store'
 import type { EventsClient } from '../live'
+import { folded, holdsWords } from '../../shell/find-words'
 import type { MapClient } from '../map'
 import type { SourcesClient } from '../sources'
 import { partOfKind } from '../write/package'
@@ -251,11 +252,11 @@ export class MapInMemory {
     const states = Object.fromEntries(COMPANY_MAP_STATES.map((state) => [state, items.filter(({ item }) => item.state === state).length])) as CompanyMapList['states']
     const inState = items.filter(({ item }) => (query.state === 'all' ? item.state !== 'removed' : query.state === 'open' ? isOpen(item.state) || item.leaving || item.proposed : item.state === query.state))
     /** The riskiest first, and in a search what is called so before what only speaks of it. */
-    const rankOf = ({ kind, id, title }: CompanyMapItem): number => { const { content, open, origins } = this.rows.get(`${kind}/${id}`)!; const name = title.toLowerCase(); return (words.length === 0 || name === words.join(' ') ? 0 : words.every((word) => name.includes(word)) ? 1000 : 2000) + reviewRank(asEntry(kind, { ...content, source: origins.map(({ foundBy }) => ({ found_by: foundBy })) as never }, open)) }
-    const words = query.search.toLowerCase().split(/\s+/).filter(Boolean)
+    const rankOf = ({ kind, id, title }: CompanyMapItem): number => { const { content, open, origins } = this.rows.get(`${kind}/${id}`)!; return (words === '' || folded(title) === words ? 0 : holdsWords(words, title) ? 1000 : 2000) + reviewRank(asEntry(kind, { ...content, source: origins.map(({ foundBy }) => ({ found_by: foundBy })) as never }, open)) }
+    const words = folded(query.search).trim()
     const left = inState
       .filter(({ row, item }) => (!query.kind || item.kind === query.kind) && (!query.risk || item.risk === query.risk) && (!query.owner || (query.owner === 'none' ? item.owner === null : item.owner === query.owner)))
-      .filter(({ row, item }) => (!query.source || item.sources.includes(query.source)) && (!query.area || (query.area === 'none' ? item.area === null : item.area === query.area)) && words.every((word) => `${item.id} ${LETTERS(row.content)}`.includes(word)))
+      .filter(({ row, item }) => (!query.source || item.sources.includes(query.source)) && (!query.area || (query.area === 'none' ? item.area === null : item.area === query.area)) && holdsWords(words, item.id, LETTERS(row.content)))
       .map(({ item }) => item)
       .sort((a, b) => rankOf(a) - rankOf(b) || (a.title < b.title ? -1 : 1))
     const from = query.after ? Number(query.after) : 0
@@ -275,7 +276,7 @@ export class MapInMemory {
   /** As the service does it: an entry that does not say where it comes from is made, and nobody can approve it. */
   private create(who: Person, { kind, content, area }: Created): unknown {
     if (!who.write) throw new Refused(403, 'forbidden')
-    const taken = new Set([...this.rows.values()].filter((row) => row.kind === kind).map((row) => row.content.id))
+    const taken = new Set([...this.rows.values()].filter((row) => sharedIds(kind).includes(row.kind)).map((row) => row.content.id))
     const asked = typeof content.id === 'string' ? content.id : null
     if (asked && taken.has(asked)) throw new Refused(409, 'conflict', { reason: 'taken', entry: this.entryOf(who, this.row(kind, asked)) } satisfies CompanyMapConflict)
     const row = this.add(kind, { ...content, id: asked ?? freeId(idFrom(String(content.title), kind as Exclude<CompanyMapKind, 'thing' | 'word' | 'match'>), taken) }, { writers: [who.id], area: area ?? null, ...(!content.source && { sources: [] }) })
@@ -412,12 +413,11 @@ function sourceAnswer({ sources, tables: all, now }: SourcesInMemory & Pick<Memo
   const from = Number(query.cursor ?? 0)
   const page = <T>(rows: readonly T[]) => ({ items: rows.slice(from, from + query.limit!), nextCursor: rows.length > from + query.limit! ? String(from + query.limit!) : null })
   const tables = all[key ?? '']
-  const words = query.query?.toLowerCase() ?? ''
   switch (id) {
     case 'companySources.list': return { ...page(sources), total: sources.length, waiting: null, may: { manage: false } }
     case 'companySources.tables': {
       if (!tables) return null
-      const found = tables.filter(({ schema, name, about }) => `${schema}.${name} ${about ?? ''}`.toLowerCase().includes(words))
+      const found = tables.filter(({ schema, name, about }) => holdsWords(query.query ?? '', `${schema}.${name}`, about ?? ''))
       return { ...page(found.map(({ primaryKey: _key, references: _references, columns, ...one }) => ({ ...one, columns: columns.length, hidden: columns.filter(({ shown }) => shown === 'nothing').length }))), schemas: [], readAt: tables.length > 0 ? now() : null }
     }
     case 'companySources.table': { const one = tables?.find(({ schema, name }) => schema === query.schema && name === query.name); return one ? { table: one } : null }

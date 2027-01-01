@@ -228,6 +228,33 @@ describe('damaged and very large pages', () => {
     expect(textOf(Array.from({ length: 2_000 }, (_, i) => `<b><i>Rule ${i}<p>text</p>`).join('')).match(/Rule \d+/g)).toHaveLength(2_000)
   }, 30_000)
 
+  test('tags that are never closed are read once, not once for each tag around them', () => {
+    // each line of preformatted text ends once, however many `<pre>` it stands in
+    expect(textOf('<pre>a<br><pre>b<br><pre>c<br>d')).toBe(textOf('<pre>a\n<pre>b\n<pre>c\nd'))
+    expect(textOf('<p><code>a <code>b <code>c</p>')).toBe('`a b c`')
+    const started = performance.now()
+    textOf('<pre><br>'.repeat(500))
+    textOf('<code a><br>'.repeat(480))
+    expect(performance.now() - started).toBeLessThan(5_000)
+  }, 60_000)
+
+  test('a text that is read between the requests of others keeps less depth, and all of its words', () => {
+    const quick = (html: string) => convertHtml(html, { isQuick: true }).markdown
+    const listed = `<ul>${Array.from({ length: 30 }, (_, i) => `<li>${i}<ul>`).join('')}<li>last`
+    expect(quick(listed)).toBe(textOf(listed))
+    const started = performance.now()
+    const quoted = quick(Array.from({ length: 20_000 }, (_, i) => `<blockquote>a${i}`).join(''))
+    expect(performance.now() - started).toBeLessThan(5_000)
+    expect([...quoted.matchAll(/a\d+/g)].map(([word]) => word)).toEqual(Array.from({ length: 20_000 }, (_, i) => `a${i}`))
+    expect(Math.max(...quoted.split('\n').map((line) => /^[> ]*/.exec(line)![0].replaceAll(' ', '').length))).toBeGreaterThanOrEqual(10)
+    expect(quoted.length).toBeLessThan(2_000_000)
+    // tags that end nothing, in a pile of open ones
+    quick('</h2><dl>'.repeat(110_000))
+    expect(performance.now() - started).toBeLessThan(8_000)
+    const long = Array.from({ length: 5_000 }, (_, i) => `<div><div><p>Rule ${i}: <b>paid</b><br>in <i>days</i>.</div></div>\n`).join('')
+    expect(quick(long)).toBe(textOf(long))
+  }, 60_000)
+
   test('a page of 5 MB, and one that is a table of 5,000 rows, are read in seconds', () => {
     const started = performance.now()
     const rules = Array.from({ length: 60_000 }, (_, i) => `<p>Rule ${i}: a refund is <b>paid</b> within ${i} days of the request, <s>by letter</s>.</p>\n`).join('')

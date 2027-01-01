@@ -7,83 +7,30 @@
  * - The button stands at each answer: in Ask, over several sources, at a kept answer and in the chat of Cowork. Without the switch there is none.
  * - Light, dark, 390 pixels, the keyboard alone, refusals, a line that is gone.
  */
-import { randomUUID } from 'node:crypto'
-import type { Locator, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from './support/axe.ts'
-import { answersWith, ask as askIt, asked, call, ended, openAsk, pathOf, questionOf, setCompanyMap, useModel } from './support/company-map-ask.ts'
-import { approveAll, asPerson, readEntry, sendDrafts } from './support/company-map.ts'
+import { answersWith, ask as askIt, call, ended, openAsk, questionOf, setCompanyMap, useModel } from './support/company-map-ask.ts'
+import { ALL_INVOICES, ANSWERS, became, BILLED, button, dialog, EDITOR, INVOICES, isLook, known, openBefore, openQuality, plantMistake, say, takeAway, words, wrongs } from './support/company-map-wrong.ts'
+import { approveAll, asPerson, readEntry } from './support/company-map.ts'
 import { inBothThemes, shot, WIDE } from './support/databases-page.ts'
-import { change, keep, setDatabases } from './support/databases.ts'
-import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
+import { keep } from './support/databases.ts'
+import { expect, test } from './support/fixtures.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
-import { CUSTOMERS, twoSources, type TwoSources } from './support/two-sources.ts'
+import { CUSTOMERS, type TwoSources } from './support/two-sources.ts'
 import { expectNoSidewaysScroll } from './studio/support/studio.ts'
-
-const words = (key: string, values?: Record<string, string | number>): string => en(`companyMap.wrong.${key}`, values)
-const EDITOR = 'editor@acme.test'
-const BILLED = 'How many customers did we bill?'
-const INVOICES = 'How many invoices did we send?'
-const ALL_INVOICES = CUSTOMERS * 3
-const source = { kind: 'database', ref: 'erp', place: 'sales.invoices' }
-/** Each customer has three invoices, and the number counts the invoices: that is the mistake. */
-const WRONG = { kind: 'number', content: { source, id: 'billed-customers', title: 'Billed customers', description: 'How many customers got an invoice.', object: 'invoice', formula: 'count()', day: 'sent_on' } } as const
-const RIGHT = { kind: 'number', content: { source, id: 'invoices', title: 'Invoices', description: 'How many invoices were sent.', object: 'invoice', formula: 'count()', day: 'sent_on' } } as const
-const counts = (query: string) => call('count_with_map', { query, row: 'last', no_check: 'There is only one table of them.' })
-const ANSWERS = [[BILLED, counts('SELECT billed_customers FROM invoice')], [INVOICES, counts('SELECT invoices FROM invoice')]] as const
 
 let sources: TwoSources | undefined
 test.beforeEach(async ({ page, org, addMember, browser }) => {
   test.skip(!!STAGING_DIR(), 'it changes two switches, which the staging run may not')
   test.setTimeout(300_000)
-  sources = await twoSources(page, org)
-  await addMember(org, EDITOR, 'editor')
-  for (const id of [sources.support, sources.erp]) await change(page.request, org, id, { audience: { of: 'everyone', people: [] } })
-  await asPerson(browser, org, EDITOR, async (editor) => { expect(await sendDrafts(editor, org, [WRONG, RIGHT])).toMatchObject({ added: 2 }) })
-  await approveAll(page, org, ['number/billed-customers', 'number/invoices'])
+  sources = await plantMistake(page, org, { addMember, browser })
   await page.setViewportSize(WIDE)
 })
 test.afterEach(async ({ page, org }) => {
-  if (!sources) return
-  await page.goto('about:blank').catch(() => {})
-  await signInAs(page, org.owner.email, '/account')
-  await Promise.all([setCompanyMap(page, org, false), setDatabases(page.request, org, false)])
-  await sources.close()
+  if (sources) await takeAway(page, org, sources)
   sources = undefined
 })
-
-const openQuality = async (page: Page, org: TestOrg, search = ''): Promise<void> => {
-  await page.goto(`/o/${org.slug}/map/quality${search}`)
-  await expect(page.locator('[data-quality-page]')).toBeVisible({ timeout: 60_000 })
-}
-/** A question that was asked before, opened again. */
-async function openBefore(page: Page, org: TestOrg, id: string): Promise<Locator> {
-  await page.goto(pathOf(org, id))
-  const one = asked(page).first()
-  await ended(one, 'card')
-  return one
-}
-const button = (one: Locator) => one.locator('[data-this-is-wrong]')
-const became = (one: Locator) => one.locator('[data-answer-card] [data-wrong-state]')
-const dialog = (page: Page) => page.locator('[data-settings-dialog="map-wrong"]')
-const wrongs = (page: Page) => page.locator('[data-somebody-said] [data-wrong]')
-const sourceKey = async (page: Page, org: TestOrg, name: string): Promise<string> => (await platformClient(page.request).call('companySources.list', { params: { orgId: org.id }, query: {} })).items.find((one) => one.name === name)!.key
-const known = async (page: Page, org: TestOrg, question: string, is: number): Promise<void> => {
-  await platformClient(page.request).call('companyMap.quality.add', { params: { orgId: org.id }, body: { id: randomUUID(), question, known: { kind: 'number', is: String(is), also: [] }, sources: [await sourceKey(page, org, 'ERP')] } })
-}
-/** Somebody asks, and says what is right. */
-async function say(page: Page, org: TestOrg, { question = BILLED, said = '', right = '' }: { question?: string; said?: string; right?: string }): Promise<Locator> {
-  await openAsk(page, org)
-  const one = await askIt(page, question)
-  await ended(one, 'card')
-  await button(one).click()
-  if (said) await dialog(page).locator('[data-wrong-words]').fill(said)
-  if (right) await dialog(page).locator('[data-wrong-number]').fill(right)
-  await dialog(page).locator('[data-send-wrong]').click()
-  await expect(dialog(page)).toHaveCount(0)
-  return one
-}
 
 test('a planted mistake is said, found, shown with what it does, approved, and whoever said it gets the right number', async ({ page, org, browser, scriptedModel }) => {
   await useModel(org, await scriptedModel(answersWith(ANSWERS)))
@@ -200,7 +147,7 @@ test('a planted mistake is said, found, shown with what it does, approved, and w
 })
 
 test('a right answer is explained; what the agent does not find is for people: no, once more, and a known question', async ({ page, org, browser, scriptedModel }) => {
-  await useModel(org, await scriptedModel((body) => (questionOf(body).startsWith('The question was: ') ? call('finish', { verdict: 'unknown' }) : answersWith(ANSWERS)(body))))
+  await useModel(org, await scriptedModel((body) => (isLook(questionOf(body)) ? call('finish', { verdict: 'unknown' }) : answersWith(ANSWERS)(body))))
   let id = ''
   const before = JSON.stringify((await readEntry(page, org, 'number/billed-customers')).content)
   await asPerson(browser, org, EDITOR, async (editor) => {
@@ -254,7 +201,7 @@ test('a right answer is explained; what the agent does not find is for people: n
 
 test('the button stands at each answer, what was said can be changed and taken back, and without the switch there is none', async ({ page, org, scriptedModel, consoleGuard }) => {
   consoleGuard.allow(/net::ERR_FAILED/)
-  await useModel(org, await scriptedModel((body) => (questionOf(body).startsWith('The question was: ') ? call('finish', { verdict: 'unknown' }) : answersWith([...ANSWERS, ['by region', call('count_with_map', {
+  await useModel(org, await scriptedModel((body) => (isLook(questionOf(body)) ? call('finish', { verdict: 'unknown' }) : answersWith([...ANSWERS, ['by region', call('count_with_map', {
     query: 'SELECT c.region, count(*) AS n FROM complaint t JOIN customer c ON c.account_no = t.account_no GROUP BY c.region ORDER BY c.region', row: 'all', value_column: 'n', label_column: 'region', no_check: 'There is only one table of them.',
   })]])(body))))
   // one row of several: which one is asked, and has to be said

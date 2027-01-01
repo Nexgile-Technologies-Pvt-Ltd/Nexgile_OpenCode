@@ -118,7 +118,7 @@ export async function answerAboutCode(q: CodeQuestion): Promise<void> {
     `\n\n${aboutRepositories(tools, { open, named, closed, isChosen, now: q.now() })}`,
   ].join(' ')
   const offers = [...tools.tools, OFFER, ...(q.offersData ? [COMPANY_DATA] : [])]
-  const talk: Message[] = messagesOf(asked, question)
+  const talk: Message[] = messagesOf(asked, question, q.offersData)
 
   let [chars, calls, usd, isRepaired] = [questionChars, 0, 0, false]
   let ended: CoworkCodeSaid['ended']

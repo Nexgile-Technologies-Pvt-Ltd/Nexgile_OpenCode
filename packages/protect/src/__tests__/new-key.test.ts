@@ -38,8 +38,8 @@ describe('a new key', () => {
     const text = await newKeyText('openpgp', { user: ` ${USER} `, at, until })
     expect(await aboutKey(text)).toMatchObject({ users: [USER], until, can: ['lock', 'sign'], fingerprint: expect.stringMatching(/^[0-9a-f]{40}$/) })
     const locking = { way: 'openpgp', layout: null, boundTo: null, signer: null, rings: [{ name: 'own', keys: [await readProtectKey(text)] }] } as const
-    expect(lockValue(utf8('x'), { ...locking, now: new Date('2028-01-05T00:00:00Z') })).rejects.toMatchObject({ code: 'key_ended' })
-    for (const user of ['', '  ', 'a\nb', 'x'.repeat(201)]) expect(newKeyText('openpgp', { user, at })).rejects.toMatchObject({ code: 'key_not_right' })
+    await expect(lockValue(utf8('x'), { ...locking, now: new Date('2028-01-05T00:00:00Z') })).rejects.toMatchObject({ code: 'key_ended' })
+    for (const user of ['', '  ', 'a\nb', 'x'.repeat(201)]) await expect(newKeyText('openpgp', { user, at })).rejects.toMatchObject({ code: 'key_not_right' })
   })
 })
 
@@ -50,5 +50,5 @@ test('what a key can do is told by the key itself', async () => {
   expect(await can(madeUpKeyText('a', 'ed25519'))).toEqual(['sign'])
   expect(await can(await madeUpPublicText('a', 'openpgp'))).toEqual(['lock', 'sign'])
   expect(await aboutKey(madeUpKeyText('a', 'rsa-oaep-256'))).toMatchObject({ bits: 2048, can: ['lock', 'sign'], isWhole: true })
-  expect(aboutKey('-----BEGIN PRIVATE' + ' KEY-----\nabc')).rejects.toMatchObject({ code: 'key_not_right' })
+  await expect(aboutKey('-----BEGIN PRIVATE' + ' KEY-----\nabc')).rejects.toMatchObject({ code: 'key_not_right' })
 })

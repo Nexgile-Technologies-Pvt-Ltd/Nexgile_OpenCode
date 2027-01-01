@@ -143,6 +143,7 @@ export function OneQuestion(props: OneQuestionProps) {
       <QuestionBody id={id} q={q} pick={pick} isLocked={busy} isAsking={isAsking} locale={locale} titleRef={title} onPick={choose} onTake={take} />
       {isAsking && props.ask ? (
         <AskHere
+          place={`question.ask.${messageId}.${q.id}`}
           ask={props.ask}
           isBusy={busy}
           sendLabel={isLast ? t('specs.agent.chat.course.askSend') : undefined}
@@ -331,10 +332,11 @@ export function QuestionBody({ id, q, pick, isLocked, isAsking = false, locale, 
 }
 
 /** Who may know it: the form of the walk through a document, with the people of the project, who are read when it opens. */
-function AskHere({ ask, isBusy, sendLabel, onAsk, onCancel }: { ask: AskPeople; isBusy: boolean; sendLabel: string | undefined; onAsk(personId: string, note: string): void; onCancel(): void }): ReactNode {
+function AskHere({ place, ask, isBusy, sendLabel, onAsk, onCancel }: { place: string; ask: AskPeople; isBusy: boolean; sendLabel: string | undefined; onAsk(personId: string, note: string): void; onCancel(): void }): ReactNode {
   const { mention, unread } = useCommentPeople(ask.client, ask.orgId, { projectId: ask.projectId }, 'ask')
   return (
     <AskSomebody
+      place={place}
       people={mention}
       unread={unread}
       userId={ask.userId}

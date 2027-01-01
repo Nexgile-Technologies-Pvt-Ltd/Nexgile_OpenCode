@@ -10,7 +10,7 @@
 import { randomUUID } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
 import { MAP_WRONG_LIMITS, type MapWrongState } from '@nexgile/platform-client'
-import { standingIn } from '../../authz/own-roles.ts'
+import { memberNow } from '../../authz/own-roles.ts'
 import type { Asker } from '../quality/known.ts'
 import { Away } from '../quality/known.ts'
 import { Ends } from './count.ts'
@@ -74,7 +74,7 @@ export async function workOnWrong(env: WrongEnv, orgId: string, id: string, sign
   try {
     outcome = await lookWhy({
       env, wrong, voice, asker, signal: both, cost: (of) => inOrg('cost', (tx) => store.addCost(tx, id, of)),
-      mayGoOn: () => inOrg('may_go_on', async (tx) => maySay(await standingIn(tx, asker.userId)) && (await store.goesOn(tx, id, holder, until()))),
+      mayGoOn: () => inOrg('may_go_on', async (tx) => maySay(await memberNow(tx, asker.userId)) && (await store.goesOn(tx, id, holder, until()))),
     })
   } catch (error) {
     if (lost.signal.aborted) return 'nothing'
@@ -115,6 +115,15 @@ async function ends(env: WrongEnv, tx: OrgTx, { id, holder, needs }: { id: strin
 
 // ── by the clock ─────────────────────────────────────────────────────────────
 
+/** Brings every change of an organisation up to what the map says now: each minute, and as soon as a measurement is done, so that whoever said it hears at once that it is better. */
+export async function settleAll(env: WrongEnv, orgId: string): Promise<number> {
+  let settled = 0
+  for (const { id, state } of await env.db.withOrg(orgId, (tx) => store.withChange(tx, 500), { name: 'map_wrong.with_change' })) {
+    if ((await env.db.withOrg(orgId, (tx) => settle(env, tx, id), { name: 'map_wrong.settle' })) !== state) settled += 1
+  }
+  return settled
+}
+
 export async function lookForWrong(env: WrongEnv): Promise<{ again: number; settled: number; dropped: number }> {
   const at = new Date(env.now())
   const { waiting, orgs, dropped } = await env.db.system('company_map.wrong_due', async (tx) => ({
@@ -124,10 +133,6 @@ export async function lookForWrong(env: WrongEnv): Promise<{ again: number; sett
   const due = waiting.filter(({ orgId }) => isOn(orgId))
   for (const { orgId, id } of due) await env.db.withOrg(orgId, (tx) => enqueue(env, tx, id, at), { name: 'map_wrong.again' })
   let settled = 0
-  for (const orgId of orgs.filter(isOn)) {
-    for (const { id, state } of await env.db.withOrg(orgId, (tx) => store.withChange(tx, 500), { name: 'map_wrong.with_change' })) {
-      if ((await env.db.withOrg(orgId, (tx) => settle(env, tx, id), { name: 'map_wrong.settle' })) !== state) settled += 1
-    }
-  }
+  for (const orgId of orgs.filter(isOn)) settled += await settleAll(env, orgId)
   return { again: due.length, settled, dropped }
 }

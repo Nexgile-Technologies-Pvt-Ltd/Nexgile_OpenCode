@@ -50,6 +50,13 @@ export const QUERIES = [
 ]
 
 /** Of these a person sees another answer than the next one. */
+/** Of each the first column is that of the order. The last three have an order that no index has: of a part of a day, of a number that is worked out, and of a second column behind minutes. */
+export const IN_AN_ORDER = [
+  'select opened, complaint_no from complaint order by opened desc', 'select opened, complaint_no from complaint order by opened', 'select order_day, order_no from order order by order_day desc',
+  'select shipped_day, order_no, net_amount from order order by shipped_day desc', "select net_amount, order_no from order where state <> 'open' order by net_amount", 'select name, customer_no from customer order by name desc', 'select city from customer order by city',
+  'select o.order_day, o.order_no, c.name from order o join customer c on o.customer = c.customer_no order by o.order_day desc',
+  "select date_trunc('month', order_day) as month, order_no from order order by 1 desc", 'select net_amount * 2 as twice, order_no from order order by 1 desc', 'select opened, complaint_no from complaint order by opened desc, complaint_no',
+]
 export const OF_A_PERSON = ['select region, count(*), sum(net_amount) from order group by region', 'select turnover', 'select order_no from order order by net_amount desc limit 500', 'select c.name, turnover from order o join customer c on o.customer = c.customer_no group by c.name', 'select c.name, count(o.order_no) from customer c left join order o on o.customer = c.customer_no group by c.name']
 
 /** Questions put together by chance, the same ones in each run. Some of them are refused, and most are not. */

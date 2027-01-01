@@ -11,7 +11,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SYSTEMS, type SystemName, tablesOf } from './install.ts'
 import { answersOf, inOrder, readQuestions, readUnanswerable } from './questions.ts'
-import { entriesOf, KINDS, readMatches } from './right-map.ts'
+import { approvedOf, KINDS, readMatches } from './right-map.ts'
 import { type Dialect, typeOf } from './tables.ts'
 import { type Company, makeCompany } from './truth.ts'
 
@@ -69,7 +69,7 @@ const WAITING: Readonly<Record<string, Waiting>> = {
   },
   'link/claim-product': { state: 'draft', foundBy: { method: 'match', share: 97 } },
   'link/target-region': { state: 'draft', foundBy: { method: 'match', share: 100 } },
-  'object/rate': { state: 'draft', foundBy: { method: 'description' } },
+  'object/call': { state: 'draft', foundBy: { method: 'description' } },
   'object/refund': { state: 'draft', foundBy: { method: 'key' } },
   'word/quiet': { state: 'draft', foundBy: { method: 'model' } },
   'word/contact': { state: 'draft', foundBy: { method: 'model' } },
@@ -140,7 +140,7 @@ export const EXAMPLE_QUESTIONS: Readonly<Record<string, readonly string[]>> = {
 const exampleEntry = (kind: string, { state: _state, ...content }: Record<string, unknown> & { id: string }): ExampleEntry =>
   ({ kind, area: AREAS[String(content.owner)]!, ...WAITING[`${kind}/${content.id}`], content })
 export const exampleEntries = (): ExampleEntry[] => [
-  ...KINDS.flatMap((folder) => [...entriesOf(folder)].map(([id, entry]) => exampleEntry(folder.slice(0, -1), { id, ...entry }))),
+  ...KINDS.flatMap((folder) => [...approvedOf(folder)].map(([id, entry]) => exampleEntry(folder.slice(0, -1), { id, ...entry }))),
   ...readMatches().map((match) => exampleEntry('match', match)),
   ...MORE,
 ]

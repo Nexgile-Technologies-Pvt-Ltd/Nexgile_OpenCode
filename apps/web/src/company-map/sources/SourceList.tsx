@@ -1,8 +1,9 @@
 /** The list of the sources (CMP-3): each one with its system, who reaches it, when it was read, how many entries stand on it, and how it is. */
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus, Waypoints } from 'lucide-react'
 import type { CompanySource } from '@nexgile/platform-client'
+import { useDrawnEachMinute } from '../../shell/use-now'
 import { NotRead, Pill } from '../../cloud/data/parts'
 import { loadWords } from '../../cloud/data/words'
 import { LINK } from '../../cloud/looks'
@@ -63,8 +64,15 @@ export function SourceList({ isShown, onOff }: { isShown: boolean; onOff(): void
       throw error
     }
   }, ({ key }) => key)
-  usePeriodicRefresh(() => { if (isShown) rows.again() }, REREAD_MS)
+  usePeriodicRefresh(() => { if (isShown && !rows.reading) rows.again() }, REREAD_MS)
   const changes = useChanges(null, isShown)
+  // the list stays while one source is open. What somebody did there is in it when they come back, and not after the next look
+  const wasShown = useRef(isShown)
+  useEffect(() => {
+    if (isShown && !wasShown.current) { rows.again(); changes.again() }
+    wasShown.current = isShown
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when it comes back
+  }, [isShown])
   const { items } = rows
   const manages = about?.manages ?? false
   const isRefused = rows.error !== null && sourceProblem(rows.error).notAllowed === true
@@ -140,6 +148,7 @@ function Table({ items, labelledBy, isOther, manages, changed }: { items: readon
 }
 
 function Row({ source, isRuntimeSaid, manages, changes }: { source: CompanySource; isRuntimeSaid: boolean; manages: boolean; changes: number }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const { slug } = useCurrentOrg()
   const { key, name, about, readAt, entries, state, ways } = source
@@ -172,7 +181,7 @@ function Row({ source, isRuntimeSaid, manages, changes }: { source: CompanySourc
         {state === 'partly' && ways.filter((way) => way.state !== 'ready').map((way) => (
           <span key={way.id} className="mt-1 block text-label-sm text-secondary wrap-anywhere" data-way-down={way.kind}>{t('companyMap.sources.wayIs', { place: placeOfWay(way, t), state: t(stateOfWay(way.state).key) })}</span>
         ))}
-        {ways.flatMap(({ id, state: its, share }) => (share && its === 'ready' ? [[id, loadWords(share, t)] as const] : [])).map(([id, words]) => words && <span key={id} className="mt-1 block text-label-sm text-secondary wrap-anywhere" data-source-load="">{words}</span>)}
+        {ways.flatMap(({ id, state: its, share }) => (share && (its === 'ready' || share.away) ? [[id, loadWords(share, t)] as const] : [])).map(([id, words]) => words && <span key={id} className="mt-1 block text-label-sm text-secondary wrap-anywhere" data-source-load="">{words}</span>)}
       </td>
     </tr>
   )

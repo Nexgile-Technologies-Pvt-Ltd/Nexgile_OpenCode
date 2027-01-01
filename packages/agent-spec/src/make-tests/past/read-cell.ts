@@ -1,4 +1,5 @@
 /** Makes a value of a package out of the cell of a table: an amount, a day, yes or no, one of a few words. */
+import { startOf } from '../../cut/index.ts'
 import { parseDay } from '../../expr/dates.ts'
 import type { DataSchema } from '../../schema/data.ts'
 import type { Json } from '../../schema/values.ts'
@@ -16,7 +17,7 @@ export interface Writing {
 export type CellValue = { value: Json | undefined } | { code: UnusableCode; message: string }
 
 const wrong = (code: UnusableCode, message: string): CellValue => ({ code, message })
-const shown = (text: string): string => `"${text.length > 40 ? `${text.slice(0, 40)}…` : text}"`
+const shown = (text: string): string => `"${text.length > 40 ? `${startOf(text, 40)}…` : text}"`
 
 /** `=A1*2`, `=HYPERLINK(…)`, `@SUM(…)`, `+cmd|…`. A phone number, an amount and a list with dashes are none. */
 const FORMULA = /^(?:=|[@+-][\p{L}_.]+ ?[(|!])/u

@@ -151,6 +151,8 @@ describe('what the runner refuses before any gateway', () => {
     ['http://172.16.5.4/', 'private_address'],
     ['http://169.254.169.254/latest/meta-data/', 'private_address'],
     ['http://100.100.100.200/', 'private_address'],
+    ['http://168.63.129.16/machine/?comp=goalstate', 'private_address'],
+    ['http://[::ffff:168.63.129.16]:32526/vmSettings', 'private_address'],
     ['http://[::1]/', 'private_address'],
     ['http://[fd00::1]/', 'private_address'],
     ['http://[fe80::1]/', 'private_address'],

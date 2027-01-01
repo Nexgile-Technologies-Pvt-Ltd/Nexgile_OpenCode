@@ -112,6 +112,9 @@ export function useDeciding(deciding: GraphDeciding | undefined, at: DecidingAt)
   // whoever sees the list opens one of them next
   useEffect(() => { if (hasSome) void fetchCode(proposalCode).catch(() => undefined) }, [hasSome])
   const ahead = useMemo(() => new ReadAhead(calls ?? NO_CALLS), [calls])
+  // before the lines are drawn, which ask it
+  const isOf = useRef(entries)
+  if (isOf.current !== entries) { isOf.current = entries; ahead.changed() }
   /** Where somebody is at the time of an answer, and not where they were when they pressed. */
   const now = useRef({ open, order })
   now.current = { open, order }
@@ -129,6 +132,7 @@ export function useDeciding(deciding: GraphDeciding | undefined, at: DecidingAt)
     setDone({ words: t(isWaiting ? 'studio.map.done.needsMore' : `studio.map.done.${decision}`, { title: nameOf(from) }), key: decision === 'reject' ? null : key })
     setGone((before) => new Set([...before, from]))
     if (isWaiting) setLater((before) => [...before.filter((one) => one !== key), key])
+    ahead.changed()
     void again([key])
     if (now.current.open === key) goOn(key)
   }
@@ -200,8 +204,9 @@ export function useDeciding(deciding: GraphDeciding | undefined, at: DecidingAt)
       const isRejecting = letter === 'r'
       const button = (line ?? card)?.querySelector<HTMLButtonElement>(line ? `[data-line-${isRejecting ? 'reject' : 'approve'}]` : isRejecting ? '[data-open="reject"]' : '[data-decide="approve"]')
       if (button) button.click()
-      // what it rests on comes first. Where it is open already, the page says why there is no button
+      // what it rests on comes first. Where it is open already, the page says why there is no button, and the focus goes to that
       else if (open !== key) look(entry, isRejecting)
+      else if (!isRejecting) card?.querySelector<HTMLElement>('[data-entry-blocks]')?.focus()
       return true
     },
     isJustMine,
@@ -239,6 +244,7 @@ export function useDeciding(deciding: GraphDeciding | undefined, at: DecidingAt)
               noted(keys)
               setDone({ words: t('studio.map.done.together', { count: keys.length }), key: null })
               setGone((before) => new Set([...before, ...keys.flatMap((key) => byKey.get(key) ?? [])]))
+              ahead.changed()
               void again(keys)
               if (now.current.open !== null && keys.includes(now.current.open)) goOn(now.current.open, { without: keys })
             }}

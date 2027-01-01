@@ -408,11 +408,11 @@ describe('a round', () => {
 
   test('what cannot begin says what to do', async () => {
     const no = (options: Partial<TalkWorld['options']>, order = {}) => round(world({}, options), { ...ONE, ...order })
-    expect(no({}, { users: ['nobody'] })).rejects.toThrow('There is no simulated user "nobody" in this package.')
-    expect(no({}, { users: ['ready:nobody'] })).rejects.toThrow(NoRound)
-    expect(no({}, { wishes: ['nothing'] })).rejects.toThrow('There is no wish "nothing" in this package.')
-    expect(no({ modelOf: (role) => (role === 'main' ? 'big-1' : null) })).rejects.toThrow('This area has no model for the role "judge"')
-    expect(no({ pkg: { ...pkg, agents: { ...pkg.agents, refunds: { ...pkg.agents.refunds!, chat: undefined } } } as never })).rejects.toThrow('Nobody can talk with what the wish "is-it-paid" names')
+    await expect(no({}, { users: ['nobody'] })).rejects.toThrow('There is no simulated user "nobody" in this package.')
+    await expect(no({}, { users: ['ready:nobody'] })).rejects.toThrow(NoRound)
+    await expect(no({}, { wishes: ['nothing'] })).rejects.toThrow('There is no wish "nothing" in this package.')
+    await expect(no({ modelOf: (role) => (role === 'main' ? 'big-1' : null) })).rejects.toThrow('This area has no model for the role "judge"')
+    await expect(no({ pkg: { ...pkg, agents: { ...pkg.agents, refunds: { ...pkg.agents.refunds!, chat: undefined } } } as never })).rejects.toThrow('Nobody can talk with what the wish "is-it-paid" names')
   })
 
   test('without a model of their own, the one that judges plays the users', async () => {

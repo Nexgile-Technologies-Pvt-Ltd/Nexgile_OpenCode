@@ -4,6 +4,7 @@
  */
 import { asksAsMuch, BY_SEVERITY, hidesMore, joinHiddenAs, joinJudged, joinOnlyTopics, joinSenseRules, joinSeverityRules, looserJudged, milderFollows, severerOf, type Severity, writeJudged, WHOLLY_HIDDEN, joinSourcesRules, looserSense, looserSources, MARK_RULES, type OnlyTopics, OUTSIDE_FAILS, TOPIC_RULES } from '@nexgile/agent-spec/content-rules'
 import { joinClassRules, looserClasses, nameOfClass } from '@nexgile/agent-spec/classes'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, type ContentPlace, type ContentRule, type ContentShape, ORDER_MARKS } from '../contracts/index.ts'
 import type { Json } from '../contracts/json.ts'
 import { tableOf, withTable } from './follows.ts'
@@ -38,7 +39,7 @@ function named<Rule extends { name: string }>(rules: readonly Rule[]): Rule[] {
   const taken = new Set<string>()
   return rules.map((rule) => {
     let name = rule.name
-    for (let number = 2; taken.has(name); number++) name = `${rule.name.slice(0, MOST_NAME - 5)} (${number})`
+    for (let number = 2; taken.has(name); number++) name = `${startOf(rule.name, MOST_NAME - 5)} (${number})`
     taken.add(name)
     return name === rule.name ? rule : { ...rule, name }
   })

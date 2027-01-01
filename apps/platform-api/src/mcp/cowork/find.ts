@@ -92,7 +92,7 @@ export async function threadsNamed(deps: McpToolDeps, ctx: McpToolContext, ref: 
     const address = addressOf(ref)
     return address ? listed(deps, ctx, organisation, address, false) : []
   }
-  const filter = { titleWords: plain(ref).split(' ').slice(0, 20) }
+  const filter = { titleWords: plain(ref).split(' ').slice(0, 20).join(' ') }
   const own = await listed(deps, ctx, organisation, filter, true)
   const all = own.length > 0 ? own : await listed(deps, ctx, organisation, filter, false)
   const same = all.filter(({ thread }) => plain(thread.title) === plain(ref))

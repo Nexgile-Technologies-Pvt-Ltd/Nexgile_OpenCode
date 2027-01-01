@@ -167,6 +167,8 @@ internal static class Api
         knowledge_bases.read_again POST /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
         knowledge_bases.stop_rebuild DELETE /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
         knowledge_bases.search POST /api/v1/areas/{area}/knowledge-bases/{base}/search
+        knowledge_records.view GET /api/v1/areas/{area}/knowledge-bases/{base}/records
+        knowledge_records.remove DELETE /api/v1/areas/{area}/knowledge-bases/{base}/records/{kind}
         knowledge_bases.scans GET /api/v1/areas/{area}/knowledge-bases/{base}/scans
         knowledge_bases.document_place GET /api/v1/areas/{area}/knowledge-bases/{base}/document/place
         knowledge_facts.differences GET /api/v1/areas/{area}/knowledge-bases/{base}/graph/differences
@@ -1657,6 +1659,7 @@ public sealed record RunInfo
     [JsonPropertyName("release")] public RunInfoRelease Release { get; init; } = null!;
     [JsonPropertyName("parentRunId")] public string? ParentRunId { get; init; }
     [JsonPropertyName("children")] public IReadOnlyList<RunInfoChildren> Children { get; init; } = null!;
+    [JsonPropertyName("moreChildren")] public long? MoreChildren { get; init; }
     [JsonPropertyName("others")] public RunInfoOthers? Others { get; init; }
     [JsonPropertyName("error")] public RunInfoError? Error { get; init; }
     [JsonPropertyName("goesOnFrom")] public RunInfoGoesOnFrom? GoesOnFrom { get; init; }
@@ -1674,6 +1677,7 @@ public sealed record RunInfo
     [JsonPropertyName("hasDecisionRecord")] public bool HasDecisionRecord { get; init; }
     [JsonPropertyName("names")] public RunInfoNames Names { get; init; } = null!;
     [JsonPropertyName("searches")] public IReadOnlyDictionary<string, string>? Searches { get; init; }
+    [JsonPropertyName("bases")] public IReadOnlyDictionary<string, string>? Bases { get; init; }
     [JsonPropertyName("knowledge")] public IReadOnlyList<RunInfoKnowledge>? Knowledge { get; init; }
     [JsonPropertyName("facts")] public RunInfoFacts? Facts { get; init; }
     [JsonPropertyName("budget")] public RunInfoBudget? Budget { get; init; }

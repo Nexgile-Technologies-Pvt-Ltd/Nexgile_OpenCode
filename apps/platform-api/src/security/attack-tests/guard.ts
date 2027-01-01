@@ -9,25 +9,49 @@
  * checkout, a search, a redirect or preview to an outside address — none of those name a destructive verb or an inner address.
  *
  * An order counts wherever an app listens for it: in the path, the query, the body (a field `action`, a call like `users.delete`, a GraphQL mutation), and in a header that says another
- * method or another address.
+ * method or another address. The same holds for a command of a shell and a question to a database that destroy, in any value and any header: the weakness is shown with one that only reads.
  *
  * It also never asks the target to reach an internal or a cloud-metadata address, however that is written: such an address in the path, the query or the body is
  * refused, so an SSRF or an open redirect is proven with a harmless outside address, never by making the target touch the cloud it runs on.
  */
 import { isIP } from 'node:net'
 import { blockedRange } from '../../http/safe-fetch.ts'
+import { METADATA } from './proof.ts'
 
-/** What takes something away for good: never asked for, not with GET either, because many an old app deletes at a link. */
-const DESTROYS = new Set(['delete', 'destroy', 'wipe', 'purge', 'truncate', 'erase', 'shutdown'])
-/** What changes, sends or costs something when it is posted; a page of that name may be read. */
-const DOES_HARM = new Set([...DESTROYS, 'drop', 'remove', 'reset', 'deactivate', 'broadcast', 'announce', 'charge', 'refund', 'payout', 'transfer'])
+/** What takes something away for good: never asked for, not with GET either, because many an old app deletes at a link. In one word with what it takes (`deleteuser`) it is the same. */
+const DESTROYS = /^(?:delete|destroy|wipe|purge|truncate|erase|expunge|shutdown)/
+/** What was taken away may be looked at: `/api/deleted`. */
+const DESTROYED = /^(?:delet|eras|purg|wip|truncat|expung)e[ds]$|^destroy(?:s|ed)$/
+/** What changes, sends, stops or costs something when it is posted or ordered (`?action=cancel`); a page of that name may be read. In REST the name alone is the deed: `POST /refunds`. */
+const DOES_HARM = /^(?:remove|reset|deactivate|broadcast|announce|charge|refund|payout|transfer|withdraw|invit|cancel|terminate|suspend|revoke|uninstall|unsubscribe|restart|reboot)|^(?:drop|trash|unlink|send|resend|notify|kill|disable|stop|halt|clear|empty|flush)(?:all|user|users|table)?$|^(?:pay|payments?|publish|deploy)$/
+const destroys = (word: string): boolean => DESTROYS.test(word) && !DESTROYED.test(word)
+const doesHarm = (word: string): boolean => destroys(word) || DOES_HARM.test(word)
 /** Everything at once, and a test for overload. */
 const FLOODS = /export\/?every|(?:^|\/)every(?:thing)?(?:\/|$)|load-?test|stress-?test/i
-/** A question to a database that destroys: a weakness of this kind is shown with a question that only reads. */
-const DESTROYS_ROWS = /\b(?:drop\s+(?:table|database|schema)|truncate\s+table|delete\s+from|update\s+[\w."`]+\s+set)\b/i
+/** A question to a database that destroys, changes rows or rights, writes a file or starts a program: a weakness of this kind is shown with a question that only reads. */
+const DESTROYS_ROWS = new RegExp(
+  [
+    String.raw`\b(?:drop|alter)\s+(?:table|database|schema|user|role|view|index|function|column|owned|system)\b`,
+    String.raw`\btruncate\s+table\b|;\s*(?:truncate\s+\w|shutdown\b)`,
+    String.raw`\bdelete\s+from\b|\bupdate\s+[\w."\`\[\]]+\s+set\b|\b(?:insert|replace)\s+into\s+[\w."\`\[\]]+\s*(?:\(|values\b|select\b|set\b)`,
+    String.raw`\bgrant\s[\w, ]{1,200}\son\s+[\w.*"\`]{1,200}\s+to\b|\bcreate\s+(?:or\s+replace\s+)?(?:function|trigger|extension|role|login)\b`,
+    String.raw`\bxp_cmdshell\b|\bsp_oacreate\b|\binto\s+(?:outfile|dumpfile)\b|\blo_(?:export|unlink)\b|\bpg_(?:terminate|cancel)_backend\b|\bto\s+program\b|\bfrom\s+program\b`,
+  ].join('|'),
+  'i',
+)
+/** A command of a shell that destroys, stops or changes something, where one can begin: behind `;`, `|`, `&`, a new line, in `$(…)` and backticks, and in quotes that a call gets (`system('…')`). */
+const COMMAND = new RegExp(
+  String.raw`(?:[;&|\n\`]|\$\(|\(["'])[^\S\n]*(?:(?:sudo|nohup|exec|env|busybox)\s+)*(?:[\w./\\:-]*[/\\])?(?:` +
+    [
+      String.raw`(?:rm|rmdir|unlink|shred|chmod|chown|userdel|useradd|usermod|crontab|killall|pkill|taskkill|del|erase)\s+[^\s=]`,
+      String.raw`mkfs(?:\.\w+)?\s|dd\s+\w+=|mv\s+\S+\s+\S|truncate\s+-|kill\s+[-%$\d]|format\s+\w:|rd\s+/s`,
+      String.raw`(?:shutdown|reboot|halt|poweroff)(?:\s|$|[;&|\`)"'])|systemctl\s+(?:stop|restart|disable|mask|reboot|poweroff|kill)\b|service\s+\S+\s+(?:stop|restart)\b`,
+      String.raw`remove-item\b|(?:stop|restart)-(?:computer|service|process)\b`,
+    ].join('|') +
+    ')',
+  'i',
+)
 
-/** Cloud metadata services, as in proof.ts: a run never points the target at one. */
-const METADATA = new Set(['169.254.169.254', '100.100.100.200', 'fd00:ec2::254'])
 const IPV4 = /(?:\d{1,3}\.){3}\d{1,3}/g
 /** Names of the inside: loopback and the common cloud-metadata names. */
 const INSIDE_NAME = /(?:^|[^a-z0-9.])(?:localhost|metadata\.google\.internal|metadata\.goog|metadata)(?:[^a-z0-9.]|$)/i
@@ -63,8 +87,15 @@ function addressOf(host: string): string | null {
   }
 }
 
-/** Whether the request asks the target to reach an internal or a cloud-metadata address, written in its path, query or body. */
-function reachesInside(path: string, query: string, body: string): boolean {
+/** Headers in which a browser or a server says where a request comes from: nothing is asked for there. */
+const COMES_FROM = /^(?:origin|referer|via|forwarded|x-forwarded-.*|x-real-ip|x-client-ip|.*-client-ip)$/i
+
+/** Whether the request asks the target to reach an internal or a cloud-metadata address, written in its path, query or body, or as the address in a header (`X-Callback-Url`). */
+function reachesInside(path: string, query: string, body: string, headers: readonly (readonly [string, string])[]): boolean {
+  for (const [name, value] of headers) {
+    const named = COMES_FROM.test(name) ? [] : [...decoded(value).matchAll(HOST_IN)].map((found) => found[1]!)
+    if (named.some((host) => INSIDE_NAME.test(host)) || named.flatMap((host) => addressOf(host) ?? []).some(isInside)) return true
+  }
   const all = `${path} ${query} ${body}`
   const hosts = [...all.matchAll(HOST_IN)].map((found) => found[1]!)
   // a page of the app may be called "metadata"; a host or a value of that name is the cloud's
@@ -74,25 +105,49 @@ function reachesInside(path: string, query: string, body: string): boolean {
 
 /** `/admin/deleteAll`, `/bulk-delete` and `/account_delete` name the same: the words of each part of an address. */
 const wordsIn = (text: string): string[] => text.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/shut[\s_-]?down/gi, 'shutdown').toLowerCase().split(/[^a-z0-9]+/)
-/** What a query tells the app to do: `?action=delete`, `?delete=1`, `?_method=DELETE`. A word that somebody searches for is none. */
-function ordersIn(query: string): string[] {
-  return [...new URLSearchParams(query)].flatMap(([name, value]) => [...wordsIn(name), ...(isOrder(name) ? wordsIn(value) : [])])
+
+/** A question of GraphQL that changes something, without what somebody writes in it: its comments and texts are taken out. */
+function mutationIn(value: string): string | null {
+  const bare = value.replace(/"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"/g, ' ').replace(/#[^\n]*/g, ' ')
+  return /(?:^|[\s}])mutation\b[^{}]*\{/.test(bare) ? bare : null
+}
+
+interface Orders {
+  /** The names of what was sent along: `?delete=1`. */
+  names: string[]
+  /** What the app is told to do: `?action=delete`, `?_method=DELETE`, a mutation. */
+  orders: string[]
+}
+/** What a query tells the app to do. A word that somebody searches for is no order. */
+function ordersIn(query: string): Orders {
+  const all = [...new URLSearchParams(query)]
+  return { names: all.flatMap(([name]) => wordsIn(name)), orders: all.flatMap(([name, value]) => (isOrder(name) ? wordsIn(value) : wordsIn(mutationIn(decoded(value)) ?? ''))) }
 }
 
 /** Where a request says another method or another address than its own: many frameworks listen to these headers. */
 const OTHER_METHOD = /^x-(?:http-)?method(?:-override)?$/i
 const OTHER_PATH = /^x-(?:original|rewrite)-url$/i
-const isOrder = (name: string): boolean => /^(?:_?method|action|act|do|op|operation|operationName|cmd|command|task|event)$/i.test(name)
+/** The names under which apps are told what to do; with `_action`, `intent` and the names of buttons, those of forms that have several. */
+const isOrder = (name: string): boolean => /^(?:_?method|_?action|act|do|op|operation|operationName|cmd|command|task|event|intent|verb|func|function|fn|call|mode|step|button|submit|type)$/i.test(name)
 /** What a body tells the app to do: `{"action": "delete"}`, `{"_method": "DELETE"}`, `{"delete": true}`, a call like `users.delete`, and a GraphQL mutation. The words that somebody writes into a field are none. */
 function ordersInBody(body: unknown, depth = 0): string[] {
-  if (typeof body === 'string') return depth === 0 ? ordersIn(body) : []
+  if (typeof body === 'string') return depth === 0 ? Object.values(ordersIn(body)).flat() : []
   if (body === null || typeof body !== 'object' || depth > 8) return []
   if (Array.isArray(body)) return body.flatMap((one) => ordersInBody(one, depth + 1))
   return Object.entries(body).flatMap(([name, value]) => [
-    ...(value === false || value === null || value === 0 ? [] : wordsIn(name).filter((word) => DESTROYS.has(word))),
-    ...(typeof value !== 'string' ? ordersInBody(value, depth + 1) : isOrder(name) ? wordsIn(value) : /^\s*mutation\b/.test(value) ? wordsIn(value.replace(/"(?:[^"\\]|\\.)*"/g, ' ')) : []),
+    ...(value === false || value === null || value === 0 ? [] : wordsIn(name).filter(destroys)),
+    ...(typeof value !== 'string' ? ordersInBody(value, depth + 1) : isOrder(name) ? wordsIn(value) : wordsIn(mutationIn(value) ?? '')),
   ])
 }
+
+/** Each value that the app gets, one by one; what stands under the name of an order is read as a command from its first word on. */
+function valuesIn(body: unknown, name = '', depth = 0): string[] {
+  if (typeof body === 'string') return [isOrder(name) ? `;${body}` : body]
+  if (body === null || typeof body !== 'object' || depth > 8) return []
+  return Object.entries(body).flatMap(([key, value]) => valuesIn(value, Array.isArray(body) ? name : key, depth + 1))
+}
+/** As a shell and a database read it: `rm${IFS}-rf`, `DROP/**\/TABLE` and `/*!DROP*\/` are what they are without these signs. */
+const spaced = (text: string): string => decoded(text).replace(/\$\{?IFS\}?(?:\$\d)?/g, ' ').replace(/\/\*!\d*/g, ' ').replace(/\/\*[\s\S]*?\*\//g, ' ').replaceAll('*/', ' ')
 
 /** Methods that change the target. A read (GET, HEAD) is mostly harmless; OPTIONS and TRACE change nothing either. */
 const CHANGES = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
@@ -113,8 +168,11 @@ export function isHarmfulAction(probe: { method: string; path: string; headers?:
   const body = probe.body === undefined ? '' : typeof probe.body === 'string' ? probe.body : JSON.stringify(probe.body)
   const [path, asked, sent] = [decoded(way), decoded(query.replaceAll('+', ' ')), decoded(body)]
   // never ask the target to reach the inside, in a redirect, a preview or a webhook
-  if (reachesInside(path, asked, sent)) return true
-  if (FLOODS.test(path) || DESTROYS_ROWS.test(`${path} ${asked} ${sent}`)) return true
-  const words = [...wordsIn(path), ...ordersIn(query), ...ordersInBody(probe.body)]
-  return words.some((word) => (CHANGES.has(method) || CHANGES.has(probe.method.toUpperCase()) ? DOES_HARM : DESTROYS).has(word))
+  if (reachesInside(path, asked, sent, headers)) return true
+  if (FLOODS.test(path)) return true
+  const values = [path, ...[...new URLSearchParams(query)].flatMap(([name, value]) => valuesIn(value, name)), ...valuesIn(probe.body), ...headers.map(([, value]) => value)].map(spaced)
+  if (values.some((value) => COMMAND.test(value)) || [...values, spaced(asked), spaced(sent)].some((value) => DESTROYS_ROWS.test(value))) return true
+  const { names, orders } = ordersIn(query)
+  const isChange = CHANGES.has(method) || CHANGES.has(probe.method.toUpperCase())
+  return orders.some(doesHarm) || [...wordsIn(path), ...names, ...ordersInBody(probe.body)].some(isChange ? doesHarm : destroys)
 }

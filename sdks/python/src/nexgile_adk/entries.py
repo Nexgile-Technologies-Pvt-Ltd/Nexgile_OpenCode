@@ -310,6 +310,7 @@ def number(
     unit: str | None = None,
     rates: BusinessObject | tuple[BusinessObject, str] | None = None,
     day: str | None = None,
+    looks_back: str | None = None,
     also: Sequence[str] | None = None,
     known: KnownAnswer | None = None,
     state: State = "draft",
@@ -335,7 +336,8 @@ def number(
     ``lambda c: c.sum(c.row_of(order_line).pieces)``. ``rates`` is the table of rates with which its amounts are changed into one currency, alone
     or with the field of the day whose rate counts: ``rates=(rate, "sent_on")``. Without that field it is ``day``.
     ``where`` says which rows count, always. ``day`` is the field that says on which day a row counts, for "in 2025" or "last month".
-    The checks of the map work the number out and compare it with the ``known`` answer.
+    ``looks_back`` is for a number that counts over the time up to the day somebody asks for, such as ``"90 days"`` or ``"12 months"`` for the
+    customers who have ordered in them. The checks of the map work the number out and compare it with the ``known`` answer.
     """
     if (object is None) == (thing is None):
         raise WrongPackage(f'The number "{id}" goes over the rows of one object or over one thing: give "object" or "thing", and not both.')
@@ -343,6 +345,8 @@ def number(
         raise WrongPackage(
             f'The number "{id}" changes amounts with a table of rates, and only a number over a thing does that: give "thing".'
         )
+    if looks_back is not None and thing is None:
+        raise WrongPackage(f'The number "{id}" looks back from a day, and only a number over a thing does that: give "thing".')
     used = Used()
     words, rows_across = Formula(), RowsAcross()
     table, day_of_rate = rates if isinstance(rates, tuple) else (rates, None)
@@ -355,7 +359,7 @@ def number(
             where=maybe_expression(where, rows_across),
         ),
         **written(unit=unit, rates=None if table is None else written(object=used.id(table), day=day_of_rate)),
-        **written(day=day, also=also, known=None if known is None else known.value),
+        **written(day=day, looks_back=looks_back, also=also, known=None if known is None else known.value),
         **rest_of(state, source, owner, valid_from, valid_until, approved, company_map),
     }
     return Number(id, value, place_of_caller(), (*used.parts, *words._parts, *rows_across._parts))
@@ -464,6 +468,8 @@ def read(
         ),
         **rest_of(state, source, owner, valid_from, valid_until, approved),
     }
+    if isinstance(call, ReadCall):
+        used.parts.extend(call.parts)
     return Read(id, value, place_of_caller(), tuple(used.parts))
 
 
@@ -503,7 +509,8 @@ def ask_tables(
     adds to a conversation can be asked too, by that person alone: ``about`` may then be ``[]``.
 
     With ``across`` one question may ask several sources: these connections beside ``connection``. ``things`` are those of
-    ``nexgile_adk.things`` that it can be about, and of each one the parts come along that lie in these connections.
+    ``nexgile_adk.things`` that it can be about, with the numbers over them, and of each one the parts come along that lie in
+    these connections. A thing can lie in ``connection`` alone: then ``across`` is not needed.
     """
     used = Used()
     asked: Json = written(

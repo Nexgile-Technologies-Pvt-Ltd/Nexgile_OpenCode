@@ -9,6 +9,7 @@ import type { WorkItemDetail } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatDateTime } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
+import { useKeptOpen } from '../../shell/kept-place'
 import { CommentMarkdown } from '../comments/markdown'
 import { plainMarkdown } from '../comments/plain-markdown'
 import { ChangedWords, wordings } from '../components/ChangedWords'
@@ -27,7 +28,7 @@ export interface ChangedSinceProps {
 export function ChangedSince({ item, onFits, now, locale }: ChangedSinceProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [isAll, setAll] = useState(false)
+  const [isAll, setAll] = useKeptOpen('changed-since')
   const [isBusy, setBusy] = useState(false)
   const { reworded } = item
   if (!reworded || item.status === 'canceled') return null

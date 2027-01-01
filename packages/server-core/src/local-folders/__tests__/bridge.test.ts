@@ -54,6 +54,22 @@ it('takes no folder that keys are in, also when only a link in the home folder l
   for (const path of [picked, join(picked, 'dotfiles'), join(picked, 'dotfiles', 'ssh')]) expect(await local.look(path)).toEqual({ why: 'private' })
 })
 
+it('a share that is stopped in the moment before the app ends does not go on at the next start', async () => {
+  const { app, secret, share } = computer()
+  for (let i = 0; i < 20; i++) {
+    const local = app()
+    expect(await share(local)).toEqual({ ok: true })
+    // Stop in the bar of the system, and Quit right after it: nobody waits for the first one
+    void local.stop()
+    await local.close()
+    expect(secret()).toBeNull()
+    const again = app()
+    await again.start()
+    expect(again.state()).toMatchObject({ share: null, ended: null })
+    await again.close()
+  }
+})
+
 describe('a disk that takes nothing any more', () => {
   it('ends a share all the same: the platform hears of it, and the next start does not go on with it', async () => {
     const { app, asked, warnings, secret, share, full, free } = computer()

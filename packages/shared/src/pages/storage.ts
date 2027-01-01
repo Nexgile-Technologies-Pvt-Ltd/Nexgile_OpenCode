@@ -35,7 +35,8 @@ import type {
   PageClaudeArtifactInfo,
   PageThumbnailInfo,
 } from '@nexgile/core';
-import { atomicWriteFileSync, readJsonFileSync } from '../utils/files.ts';
+import { readProjectText } from '../agent/core/project-files.ts';
+import { atomicWriteFileSync, readJsonFileSync, stripBom } from '../utils/files.ts';
 import { generateUniqueSlug } from '../utils/slug.ts';
 import { debug } from '../utils/debug.ts';
 import { validatePageConfig, assertValidPageSlug, isValidPageSlug } from './validation.ts';
@@ -527,7 +528,8 @@ export function readPageDataSnapshot(
   if (!existsSync(snapshotPath)) return null;
 
   try {
-    return readJsonFileSync<PageDataSnapshot>(snapshotPath);
+    // The page's own script writes in this folder
+    return JSON.parse(stripBom(readProjectText(snapshotPath))) as PageDataSnapshot;
   } catch (error) {
     debug('[readPageDataSnapshot] Failed to read snapshot:', pageSlug, error);
     return null;

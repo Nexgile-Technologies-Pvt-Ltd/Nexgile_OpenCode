@@ -11,7 +11,7 @@
 import { finderIn } from '@nexgile/agent-spec/graph'
 import { OF_NO_CASE, withTextsOf } from '../classes/index.ts'
 import { Ones, pause } from '../clock/index.ts'
-import type { Clock, ModelFailure } from '../contracts/index.ts'
+import type { Clock } from '../contracts/index.ts'
 import { type Drafts, NoDraft } from '../knowledge-bases/drafts.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
@@ -39,7 +39,6 @@ const MOST_TRIES = 4
 const REST_MS = 15_000
 const MOST_RESTS = 6
 const COMPARED_AT_ONCE = 500
-const OF_THE_TEXT: ReadonlySet<ModelFailure> = new Set(['filtered', 'too_long', 'bad_request'])
 
 export interface FactKeeperParts {
   store: Store
@@ -223,8 +222,7 @@ export class FactKeeper {
     signal.throwIfAborted()
     if (got instanceof NoDraft) {
       if (got.why === 'kept') return { facts: [], dropped: 0, isKeptBack: true }
-      // the vendor answers, and does not take this text: the next one can be all right
-      if (got.failure !== null && OF_THE_TEXT.has(got.failure)) return { facts: [], dropped: 0, isUnread: true }
+      if (got.isOfText) return { facts: [], dropped: 0, isUnread: true }
       if (got.why === 'no_money') {
         // there is money, and the reading belongs to somebody else by now, or was stopped
         if (!(await store.inArea(areaId, (tx) => holdFactReading(tx, one, this.holder, this.until()), 'facts.hold'))) throw new NotOurs()

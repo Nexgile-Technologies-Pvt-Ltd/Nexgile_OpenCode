@@ -14,6 +14,7 @@ import { LoaderCircle, Minus, Plus } from 'lucide-react'
 import { FLAG_REASON_CHARS } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useUnsentText } from '../../studio/unsent'
 import { documentPath } from '../agent/chat/answer-changes'
 import { ShellLink } from '../components/parts'
 import { SPECS_FIELD } from '../components/specs-styles'
@@ -136,6 +137,7 @@ export function FlagDecision({ finding, name, offers, isWhole, onStays, asking }
       )}
       {open === 'stays' && mayStay && (
         <StaysForm
+          id={finding.id}
           name={`${t(bothWords(finding.kind))} ${name}`}
           onClose={() => close('stays')}
           onReason={async (reason) => {
@@ -147,6 +149,7 @@ export function FlagDecision({ finding, name, offers, isWhole, onStays, asking }
       )}
       {open === 'ask' && asking && (
         <AskSomebody
+          place={`comment.ask.${finding.id}`}
           sendLabel={t('specs.comments.flags.ask')}
           people={asking.people}
           userId={offers.userId}
@@ -262,10 +265,14 @@ function AlsoOn({ finding, isAlso, isBusy, onAlso }: { finding: Flagged; isAlso:
 }
 
 /** "Both are right, because …": the reason stays with the decision. */
-function StaysForm({ name, onClose, onReason }: { name: string; onClose(): void; onReason(reason: string): Promise<string | null> }) {
+function StaysForm({ id: findingId, name, onClose, onReason }: { id: string; name: string; onClose(): void; onReason(reason: string): Promise<string | null> }) {
   const { t } = useTranslation()
   const id = useId()
-  const [reason, setReason] = useState('')
+  const [reason, setReason] = useUnsentText(`comment.stays.${findingId}`)
+  const close = () => {
+    setReason('')
+    onClose()
+  }
   const [problem, setProblem] = useState<string | null>(null)
   const [isSending, setIsSending] = useState(false)
   const isUnderWay = useRef(false)
@@ -281,6 +288,7 @@ function StaysForm({ name, onClose, onReason }: { name: string; onClose(): void;
     isUnderWay.current = false
     setIsSending(false)
     if (failed) setProblem(failed)
+    else setReason('')
   }
   return (
     <form
@@ -289,7 +297,7 @@ function StaysForm({ name, onClose, onReason }: { name: string; onClose(): void;
         if (event.key !== 'Escape') return
         event.preventDefault()
         event.stopPropagation()
-        onClose()
+        close()
       }}
       aria-label={name}
       aria-busy={isSending}
@@ -321,7 +329,7 @@ function StaysForm({ name, onClose, onReason }: { name: string; onClose(): void;
         <PrimaryButton type="submit" className={COMMENT_BUTTON} disabled={isSending} data-flag-stays-send="">
           {t(isSending ? 'specs.comments.kinds.sending' : 'specs.comments.flags.keep')}
         </PrimaryButton>
-        <SecondaryButton className={COMMENT_BUTTON} disabled={isSending} onClick={onClose}>
+        <SecondaryButton className={COMMENT_BUTTON} disabled={isSending} onClick={close}>
           {t('specs.comments.kinds.cancel')}
         </SecondaryButton>
       </div>

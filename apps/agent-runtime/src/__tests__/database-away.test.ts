@@ -13,6 +13,15 @@ test('why a database does not answer: its name, its port, or something else that
   expect(await whyAway('postgres://agents:hidden-word@db.agents.invalid/agents')).toEqual({ host: 'db.agents.invalid', port: 5432, says: 'No machine has this name in the network of this program.' })
 })
 
+test('a name service that says it cannot, or says nothing, is not taken for a name that no machine has', async () => {
+  const url = 'postgres://agents:hidden-word@db.acme.test/agents'
+  const answers = (code: string) => whyAway(url, { find: () => Promise.reject(Object.assign(new Error(code), { code })) })
+  const silent = { host: 'db.acme.test', port: 5432, says: expect.stringContaining('The service that knows the names of machines does not answer this program') }
+  expect(await answers('EAI_AGAIN')).toEqual(silent)
+  expect(await whyAway(url, { nameWaitMs: 20, find: () => new Promise(() => undefined) })).toEqual(silent)
+  expect((await answers('ENOTFOUND'))?.says).toBe('No machine has this name in the network of this program.')
+})
+
 test('an address of another form, as one with two machines in it, has no answer', async () => {
   expect(await whyAway('postgres://agents:hidden-word@one:5432,two:5432/agents')).toBeNull()
   expect(await whyAway('no address')).toBeNull()

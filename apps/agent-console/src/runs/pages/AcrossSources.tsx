@@ -25,7 +25,7 @@ import { AcrossPicture } from './AcrossPicture.tsx'
 /** An agent can ask all day long. */
 const FIRST = 3
 const LINK = 'inline-flex min-h-6 items-center underline underline-offset-2 pointer-coarse:min-h-11'
-const KINDS: Readonly<Record<string, TextKey>> = { thing: 'runs.across.kind.thing', object: 'runs.across.kind.object', link: 'runs.across.kind.link', number: 'runs.across.kind.number' }
+const KINDS: Readonly<Record<string, TextKey>> = { thing: 'runs.across.kind.thing', object: 'runs.across.kind.object', link: 'runs.across.kind.link', number: 'runs.across.kind.number', match: 'runs.across.kind.match' }
 
 export interface AcrossSourcesProps {
   area: string
@@ -55,6 +55,9 @@ export function AcrossSources({ events, isGoing, isPrint, ...rest }: AcrossSourc
   )
 }
 
+/** As they were asked, and those last that give no row of the answer. */
+const inOrder = (parts: readonly PartOfAnswer[]): PartOfAnswer[] => stagesOf(parts).flat().sort((a, b) => Number(a.onlyFor !== null) - Number(b.onlyFor !== null))
+
 const nameOf = ({ names }: Words, { tool }: AnswerAcross): string | null => tool && visible(nameIn(names.tools, `${tool.kind}:${tool.id}`) ?? tool.id)
 
 function OneAnswer({ area, run, words, times, isPrint, answer, title, level }: Omit<AcrossSourcesProps, 'events' | 'isGoing'> & { answer: AnswerAcross; title: string; level: 2 | 3 }) {
@@ -80,7 +83,7 @@ function OneAnswer({ area, run, words, times, isPrint, answer, title, level }: O
       <End of={last} words={words} />
       {last.parts.length > 0 && (
         <>
-          <SourcesAsked isNumbered label={t('figures.how.sources.label')} sources={stagesOf(last.parts).flat().map((part) => lineOf(part))} together={last.together} count={last.rows} words={{ ...sourcesWords(texts), ...(togetherBy() && { together: togetherBy()! }) }} />
+          <SourcesAsked isNumbered label={t('figures.how.sources.label')} sources={inOrder(last.parts).map((part) => lineOf(part))} together={last.together} count={last.rows} words={{ ...sourcesWords(texts), ...(togetherBy() && { together: togetherBy()! }) }} />
           <AcrossPicture of={last} titleOf={titleOf} />
         </>
       )}
@@ -102,14 +105,15 @@ function OneAnswer({ area, run, words, times, isPrint, answer, title, level }: O
 
   function lineOf(part: PartOfAnswer) {
     const more = [
+      ...(part.onlyFor === null ? [] : [t(part.onlyFor === 'count' ? 'runs.across.onlyCounted' : 'runs.across.onlyMatched')]),
       ...((part.times ?? 0) > 1 ? [t('runs.across.times', { count: part.times! })] : []),
       ...(part.partly.length > 0 && last.person !== null ? [t('runs.across.rowsOf', { who: words.person(last.person) })] : []),
     ]
     return { part: part.id, connection: { title: titleOf(part) }, title: part.title ?? part.tables.join(', '), sql: part.statement?.sql ?? null, values: part.statement?.values ?? null, rows: part.rows, readBytes: part.readBytes, times: part.times, keys: part.keys, ms: part.ms, more }
   }
-  /** By the links and the things of the map whose keys bring the rows together. */
+  /** By the links and the things of the map whose keys bring the rows together, and by the matches that find those without a common key. */
   function togetherBy(): string | null {
-    const by = (last.map ?? []).filter(({ entry }) => entry.startsWith('link/') || entry.startsWith('thing/')).map(({ title: name }) => words.quoted(name))
+    const by = (last.map ?? []).filter(({ entry }) => /^(?:link|thing|match)\//.test(entry)).map(({ title: name }) => words.quoted(name))
     return by.length === 0 ? null : t('runs.across.togetherBy', { names: words.list(by) })
   }
   function marks(): ReactNode {
@@ -138,17 +142,21 @@ function Partners({ of: { partners }, words }: { of: TryOfAnswer; words: Words }
   const { t, language } = useTexts()
   const number = new Intl.NumberFormat(tagOf(language))
   const percent = new Intl.NumberFormat(tagOf(language), { style: 'percent', maximumFractionDigits: 1 })
+  /** Never 0 % where one is missing, nor 100 % where one is there. */
+  const shareOf = (share: number, isOneThere: boolean): string =>
+    share > 0 && share < 0.1 ? `< ${percent.format(0.001)}` : share > 99 && isOneThere ? `> ${percent.format(0.99)}` : percent.format(share / 100)
   const told = (partners ?? []).filter(({ level }) => level !== 'none')
   if (told.length === 0) return null
   return (
     <ul className="space-y-1 text-label" data-across-partners="">
-      {told.map(({ kind, of, partner, rows, without, share, level }, at) => {
+      {told.map(({ kind, of, partner, rows, without, keys, share, level, why }, at) => {
         const names = { of: words.quoted(of.title), partner: words.quoted(partner.title) }
         const isMuch = level === 'beside' || level === 'no_number'
         return (
           <li key={at} className="wrap-anywhere" data-level={level}>
             {isMuch && <><Pill tone="bad">{t(level === 'beside' ? 'runs.across.partners.beside' : 'runs.across.partners.noNumber')}</Pill> </>}
-            {without === null || rows === null || share === null ? t('runs.across.partners.notCounted', names) : t(kind === 'lost' ? 'runs.across.partners.lost' : 'runs.across.partners.empty', { ...names, count: without, without: number.format(without), rows: number.format(rows), share: percent.format(share / 100) })}
+            {why !== null || without === null || rows === null || share === null ? t(`runs.across.partners.notCounted.${why ?? 'rights'}`, names) : t(kind === 'lost' ? 'runs.across.partners.lost' : 'runs.across.partners.empty', { ...names, count: without, without: number.format(without), rows: number.format(rows), share: shareOf(share, without < rows) })}
+            {keys !== null && without !== null && keys > 0 && keys < without && ` ${t('runs.across.partners.keys', { count: keys, number: number.format(keys) })}`}
           </li>
         )
       })}

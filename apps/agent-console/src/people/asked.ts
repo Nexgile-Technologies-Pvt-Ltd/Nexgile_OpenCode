@@ -1,4 +1,5 @@
 /** Which of the people and which of the access keys somebody wants to see, and who had which role before. Both lists stand on one page, so a step in one leaves the other as it is. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { CallInput } from '../api/client.ts'
 import { areaPath } from '../state/address.ts'
 
@@ -58,7 +59,7 @@ const isDay = (text: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(text) && !Nu
 export function timesAsked(address: URLSearchParams): AskedTimes {
   const { people: { role, after } } = askedOf(address)
   const day = address.get('day')?.trim() ?? ''
-  return { search: (address.get('search')?.trim() ?? '').slice(0, 200), role, day: isDay(day) ? day : '', after }
+  return { search: startOf(address.get('search')?.trim() ?? '', 200), role, day: isDay(day) ? day : '', after }
 }
 export function pathToTimes(area: string, asked: Partial<AskedTimes> = {}): string {
   const text = new URLSearchParams(Object.entries({ ...ALL_TIMES, ...asked }).filter(([, value]) => value !== '')).toString()

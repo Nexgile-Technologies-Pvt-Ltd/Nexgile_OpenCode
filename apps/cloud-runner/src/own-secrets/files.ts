@@ -4,7 +4,7 @@
  */
 import { randomBytes } from 'node:crypto'
 import { renameSync, writeFileSync } from 'node:fs'
-import { personalSecretNameProblem } from '@nexgile/platform-client'
+import { personalSecretNameProblem } from '@nexgile/platform-client/schemas/personal-secrets'
 
 export interface OwnValues {
   /** What the commands get. */

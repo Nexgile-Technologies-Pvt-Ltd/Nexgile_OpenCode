@@ -10,8 +10,8 @@
  */
 
 import { checkDashboard, compileDataArtifact, dashboardCheckText } from '@nexgile/shared/artifacts/data'
-import { existsSync } from 'node:fs'
-import { readFile, realpath, stat } from 'node:fs/promises'
+import { existsSync } from '@nexgile/shared/utils/guarded-fs'
+import { readFile, realpath, stat } from '@nexgile/shared/utils/guarded-fs-promises'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import {
   ARTIFACT_LIMITS,
@@ -911,7 +911,7 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
       const applied = loadPageConfig(deps.workspace.rootPath, id)
         ? (await writePageData(deps.workspace.rootPath, id, patch)).result
         : await applyDataPatchAt(
-          { cwd: deps.workspace.rootPath, dbPath: join(paths.data, 'store.sqlite'), snapshotPath: join(paths.data, 'snapshot.json') },
+          { dbPath: join(paths.data, 'store.sqlite'), snapshotPath: join(paths.data, 'snapshot.json') },
           patch,
         )
       service.notifyData(deps.workspace, config)

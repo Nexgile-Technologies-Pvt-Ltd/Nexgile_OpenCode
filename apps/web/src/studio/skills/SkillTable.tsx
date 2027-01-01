@@ -1,8 +1,8 @@
 /** The skills of the organisation, one in each line (LIB-2): what it holds and who answers for it, its version, and how many projects have it. */
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioSkillInfo } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatNumber } from '../../format'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK } from '../changes/parts'
@@ -63,7 +63,7 @@ function Row({ skill, all, isShown, href }: { skill: StudioSkillInfo; all: numbe
 
 export function SkillTable({ skills, projects, shown, pathOf }: SkillTableProps) {
   const { t } = useTranslation()
-  const [most, setMost] = useState(LINES)
+  const [most, setMost] = useMoreLines(LINES)
   const [body, goOn] = useFirstNew<HTMLTableSectionElement>()
   const hidden = skills.length - most
   return (

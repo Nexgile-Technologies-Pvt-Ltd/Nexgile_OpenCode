@@ -11,6 +11,7 @@ import { globListProblem, linesOf, linesText } from '../settings/ai-settings-org
 import { BUILT_IN_HOSTS } from '../settings/pages/network-model'
 import { settingsProblem, type SettingsProblem } from '../settings/settings-errors'
 import { codeOf, detailsOf, invalidPaths, reasonOf } from '../shell/errors'
+import { holdsWords } from '../shell/find-words'
 
 export const RULE_SETS_FLAG = 'cloud.rule_sets'
 /** What is looked for before a message goes to a model (CTL-13). */
@@ -229,10 +230,7 @@ export function startOf(from: string, list: RuleSetList, t: (key: string) => str
 /** The ready sets that are not there yet. */
 export const readyLeft = (list: RuleSetList): ReadySet[] => (['strict', 'trying'] as const).filter((ready) => !list.items.some((set) => set.ready === ready))
 
-export const matches = (set: Pick<RuleSet, 'name' | 'description' | 'places'>, search: string): boolean => {
-  const words = wordOf(search)
-  return words === '' || [set.name, set.description, ...set.places.first.map(({ name }) => name)].some((one) => wordOf(one).includes(words))
-}
+export const matches = (set: Pick<RuleSet, 'name' | 'description' | 'places'>, search: string): boolean => holdsWords(search, set.name, set.description, ...set.places.first.map(({ name }) => name))
 
 // ── refusals ─────────────────────────────────────────────────────────────────
 

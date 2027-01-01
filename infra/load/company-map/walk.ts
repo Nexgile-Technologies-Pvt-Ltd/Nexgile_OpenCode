@@ -18,6 +18,8 @@ import { mapWorld, type MapWorld, type Size } from './world.ts'
 
 /** As long after a trouble somebody may still get a sentence instead of an answer, because their question was on its way. */
 const GRACE_MS = 30_000
+/** So long the kept answers, the drafts and half of the people that began together are at work. */
+const AFTER_HOUR_MS = 30_000
 
 interface Sample { at: number; programs: Record<string, Usage | null>; closed: number; closedMemory: number; sources: number; platform: number }
 
@@ -33,6 +35,8 @@ export interface Quiet {
   three: Times
   /** Of those over two sources: without the time in which a source worked. */
   twoOver: Times
+  /** The same without the questions of the half minute after a full hour, in which everything falls due at once. */
+  twoBetween: Times
   numbers: Times
   /** From the time at which a kept answer was due until it was said, in milliseconds. */
   clock: Times
@@ -118,6 +122,7 @@ export async function walk({ size, quietMs, troubles = ORDER, breaks = 0, questi
     const load = new Load(world, log)
     const learned = await load.learn(questions)
     log(`${learned.questions} answers are known, and ${learned.left.length} are left out`)
+    for (const one of learned.left) log(`  ${one.slice(0, 300)}`)
     await load.orders()
     load.start()
     const watch = new Watch(world).start()
@@ -145,6 +150,7 @@ export async function walk({ size, quietMs, troubles = ORDER, breaks = 0, questi
     const quiet: Quiet = {
       minutes: Math.round(quietMs / 6_000) / 10, asked: calm.length, without: calm.filter((one) => one.end !== 'answer' && one.end !== 'closed').map(told), wrong: calm.flatMap((one) => { const why = load.wrong(one); return why ? [`${told(one)}: ${why}`] : [] }),
       one: timesOf(page(1).map(({ ms }) => ms)), two: timesOf(page(2).map(({ ms }) => ms)), three: timesOf(page(3).map(({ ms }) => ms)), twoOver: timesOf(await overTheSources(world, page(2))),
+      twoBetween: timesOf(await overTheSources(world, page(2).filter(({ at }) => !load.hours.some((full) => at >= +full && at < +full + AFTER_HOUR_MS)))),
       numbers: timesOf(calm.filter(({ by }) => by === 'program').map(({ ms }) => ms)), clock: timesOf(clock.map(({ ms }) => ms)),
       drafts: { ended: drafts.length, failed: drafts.filter(({ state }) => state === 'failed').length, seconds: timesOf(drafts.map(({ seconds }) => seconds)) },
       memoryMb: { ...Object.fromEntries(programs.map((name) => [name, Math.round(most(samples.map((one) => one.programs[name]?.memoryBytes ?? 0)) / MB)])), closed: Math.round(most(samples.map(({ closedMemory }) => closedMemory)) / MB) },
@@ -152,7 +158,7 @@ export async function walk({ size, quietMs, troubles = ORDER, breaks = 0, questi
       processors: Object.fromEntries(programs.map((name) => [name, Math.round(((last.programs[name]?.processorSeconds ?? 0) - (first.programs[name]?.processorSeconds ?? 0)) / ((last.at - first.at) / 100_000)) / 100])),
       closed: most(samples.map(({ closed }) => closed)), connections: { sources: most(samples.map((one) => one.sources)), platform: most(samples.map(({ platform }) => platform)) },
     }
-    log(`without trouble: ${quiet.asked} asked, ${quiet.without.length} without an answer, ${quiet.wrong.length} wrong; over two sources 95 of 100 within ${quiet.two.p95} ms, ${quiet.twoOver.p95} ms of it not at a source; a kept answer after ${Math.round(quiet.clock.p95 / 1000)} s`)
+    log(`without trouble: ${quiet.asked} asked, ${quiet.without.length} without an answer, ${quiet.wrong.length} wrong; over two sources 95 of 100 within ${quiet.two.p95} ms, ${quiet.twoOver.p95} ms of it not at a source (${quiet.twoBetween.p95} ms outside the half minute after a full hour); a kept answer after ${Math.round(quiet.clock.p95 / 1000)} s`)
     for (const one of [...quiet.without, ...quiet.wrong].slice(0, 10)) log(`  ${one}`)
     for (const line of await slowest(world, page(2))) log(`  ${line}`)
 

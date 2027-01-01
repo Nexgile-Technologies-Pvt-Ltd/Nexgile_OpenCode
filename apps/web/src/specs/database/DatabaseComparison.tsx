@@ -7,6 +7,7 @@
  * The platform compares after each new version, after a push and after a repository was connected or disconnected; the
  * last result stays while a new one is made. **Compare again** is for everyone who reads the project.
  */
+import { useKeptOpen } from '../../shell/kept-place'
 import { SpecsIcon } from '../components/SpecsIcon'
 import { SPECS_LIST } from '../components/specs-styles'
 import { useCallback, useId, useState, type ReactNode } from 'react'
@@ -32,8 +33,8 @@ const LINK = 'font-medium text-accent underline underline-offset-4'
 export function OpenList<T>({ name, title, note, total, items, open: opened = false, row }: { name: string; title: string; note?: string; total: number; items: readonly T[]; open?: boolean; row(item: T): ReactNode }) {
   const { t } = useTranslation()
   const id = useId()
-  const [open, setOpen] = useState(opened)
-  const [all, setAll] = useState(false)
+  const [open, setOpen] = useKeptOpen(`database.${name}`, opened)
+  const [all, setAll] = useKeptOpen(`database-all.${name}`)
   if (total === 0) return null
   const shown = all ? items : items.slice(0, LIST_FIRST)
   const Chevron = open ? ChevronDown : ChevronRight
@@ -181,7 +182,8 @@ export function DatabasePanel({ orgId, orgSlug, projectId, projectKey, client }:
   const read = useCallback(async () => databasesOf((await client.call('specs.codeImports.list', { params: { orgId, projectId } })).items), [client, orgId, projectId])
   const { state, reload } = useQuietRead(read, orgId, projectId)
   const items = state.status === 'ready' ? state.value.filter((i) => i.current) : []
-  if (state.status === 'loading' || (state.status === 'ready' && items.length === 0)) return null
+  if (state.status === 'loading') return <div data-answer-waits="" />
+  if (state.status === 'ready' && items.length === 0) return null
   return (
     <section aria-labelledby={`${id}-title`} className={`${SPECS_PANEL} min-w-0`} data-database-panel={items.length}>
       {items.some(importIsWorking) && <Again run={() => void reload(true)} />}

@@ -36,7 +36,7 @@ describe('who wrote a card', () => {
     return answerDatabases(host, chat(), 'database_answer', { question: 'Turnover of December', asked: '00000000acac', because: 'It is the approved number.' })
   }
   const write = (name: string, what: object) => { mkdirSync(folder(), { recursive: true }); writeFileSync(join(folder(), name), JSON.stringify(what)); return join(folder(), name) }
-  beforeEach(async () => { root = mkdtempSync(join(tmpdir(), 'own-answers-')); createdAt = Date.now(); setDatabasesHost(host as never) })
+  beforeEach(async () => { root = mkdtempSync(join(tmpdir(), 'own-answers-')); createdAt = Date.now(); setDatabasesHost(() => true, () => true) })
   afterEach(() => { rmSync(root, { recursive: true, force: true }); setDatabasesHost(null) })
 
   it('one of the app says what counted, and that the number is an approved one', async () => {

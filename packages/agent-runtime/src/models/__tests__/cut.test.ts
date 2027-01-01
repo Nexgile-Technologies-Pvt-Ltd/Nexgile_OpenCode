@@ -82,8 +82,8 @@ describe('nothing was sent', () => {
 test('who does not ask for it gets the reason as before', async () => {
   const end = new AbortController()
   vendors.plan({ kind: 'text', text: ['Good ', 'morning.'], pauseMs: 100 })
-  expect(make('chat').client.call(request(), end.signal, atFirstWord(end))).rejects.toThrow('The run is canceled.')
-  expect(make('chat').client.call(request(), AbortSignal.abort(new Error('Too late.')))).rejects.toThrow('Too late.')
+  await expect(make('chat').client.call(request(), end.signal, atFirstWord(end))).rejects.toThrow('The run is canceled.')
+  await expect(make('chat').client.call(request(), AbortSignal.abort(new Error('Too late.')))).rejects.toThrow('Too late.')
 })
 
 test('in the pause after a try that failed: that try is told, and no other one is made', async () => {

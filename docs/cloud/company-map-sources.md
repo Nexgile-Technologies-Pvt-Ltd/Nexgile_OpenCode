@@ -4,6 +4,8 @@ One list of the systems of a company that can be asked, whoever reaches them. Th
 
 It belongs to the company map (#2424) and stands behind its switch, `cloud.company_map`, which is off. The words of this page are those of [the word list](company-map-words.md).
 
+![Two sources with their systems, when each was read, how many entries rest on it, and that both are ready](assets/company-map-sources.webp)
+
 ## The page Sources
 
 **Map**, **Sources** shows every source that is open for you: its system, who reaches it, when its tables were read last, how many entries of the map stand on it, and [its state](#the-states). From 8 sources on there is a search, by name, sentence and system. The page reads itself anew every 10 seconds.
@@ -15,7 +17,7 @@ What people wrote before there was a map is a place that it comes from too: unde
 Whoever looks after the databases finds more there:
 
 - **Connect a source** leads to the two ways: a database of Cowork, or a connection in an area of a Runtime.
-- **Not in Cowork** and **Not in a Runtime** stand at a source that only one of them reaches, with a link to where the other way is added.
+- **Not in Cowork** and **Not in a Runtime** stand at a source that only one of them reaches, with a link to where the other way is added. Where Studio is switched off there are no Runtimes, and nothing is said of them.
 - **Waits for your word** has what may be one, and what is not in the list yet ([below](#for-who-looks-after-it)).
 - **Change** sets the name, the sentence, who is responsible, and who sees a source that only Runtimes reach. Where Cowork has a way, who sees it is set at the database.
 - **Same as another one** joins two by hand, **Take it away** at a way takes them apart again, and **Take out** takes one that is not needed any more out of the list. That button is there when nothing leads to the source any more: end its connection first, under **Settings**, **Databases**.
@@ -50,7 +52,7 @@ Two names of one machine are not noticed (a second name, or an address on one si
 
 **Who sees which rows.** At a source that Cowork reaches, whoever looks after the databases also says whose its rows are, table by table, and tries it as somebody: the same two cards as under **Settings**, **Databases** ([who sees which rows](data-rows.md)). If a source has two connections in Cowork, each has its own choice. Beside them stands how many ways around it were tried, and how many get through: the numbers are those of [the list of tries](../security/company-map-tries.md), and each try is a test.
 
-**What is in a source.** The names of its schemas, tables and columns with their types, comments, keys and links to other tables, and how many rows a table has, as the database itself believes. Cowork reads them once a day, and when somebody presses **Check**. Where Cowork has no way, they are what the Runtime told. Where it has one, nobody but those who look after the databases hears what a Runtime tells of the same database, not even how many tables it has, also while Cowork has not read it yet. Columns that are hidden and tables that nobody chose follow the settings of the database. No row is read for this, and none is kept.
+**What is in a source.** The names of its schemas, tables and columns with their types, comments, keys and links to other tables, and how many rows a table has, as the database itself believes. Cowork reads them once a day, and when somebody presses **Check now** at the database, under **Settings**, **Databases**. Where Cowork has no way, they are what the Runtime told. Where it has one, nobody but those who look after the databases hears what a Runtime tells of the same database, not even how many tables it has, also while Cowork has not read it yet. Columns that are hidden and tables that nobody chose follow the settings of the database. No row is read for this, and none is kept.
 
 **How many questions it gets.** Each way says how many questions it asks at once: Cowork for all people, orders by the clock and programs together, as its [budget](data-connections.md#the-budget-of-a-source) says, and a Runtime by its own setting `at_once`. The two do not know of each other, so a source with two ways can get both numbers at the same time. The page says so, and then you can lower one. It also says since when a source gives no answer, and when it answers slower than usual and therefore gets fewer questions.
 

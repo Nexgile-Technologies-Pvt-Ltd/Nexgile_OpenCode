@@ -24,7 +24,9 @@ export interface StatementFrame {
   limit: number
 }
 export interface StatementsFrame {
-  /** They change the tables, before the questions: a column that is made out of others. */
+  /** They change the tables, before the questions: a column that is made out of others. Each of these lists is about a table of its own. */
+  ofEach: Array<Array<Omit<StatementFrame, 'limit'>>>
+  /** After those, one after the other. */
   first: Array<Omit<StatementFrame, 'limit'>>
   questions: StatementFrame[]
   /** Asked after them, for so long at the most, and not when all statements took `until` already. One without an answer takes nothing from the others. */

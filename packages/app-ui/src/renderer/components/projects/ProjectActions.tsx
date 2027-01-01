@@ -150,7 +150,7 @@ function ProjectDeleteDialog({
       // THR-23: thread worktrees with unpushed work stay, named here.
       const keptWorktrees = result?.keptWorktrees ?? []
       if (keptWorktrees.length > 0) {
-        toast.info(t('projectDelete.worktreesKept', { count: keptWorktrees.length }), { description: keptWorktrees.join('\n'), duration: 15_000 })
+        toast.info(t('projectDelete.worktreesKept', { count: keptWorktrees.length }), { description: keptWorktrees.join('\n') })
       }
       onDeleted(project, goFromHere)
     } catch (err) {

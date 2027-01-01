@@ -5,6 +5,7 @@
  */
 import { createHash, randomBytes } from 'node:crypto'
 import type { Page } from '@playwright/test'
+import { FIRST_PARTY_CLIENT_ID } from '@nexgile/platform-client'
 import { expect } from './fixtures.ts'
 import { stack } from './stack.ts'
 
@@ -15,7 +16,12 @@ export const ISSUER = new URL(stack.web).origin
 export interface Client {
   clientId: string
   name: string
+  /** Where its answer goes, when that is not `REDIRECT`. */
+  redirect?: string
 }
+
+/** Our own desktop app and terminal program, or whoever takes their id, which is no secret. */
+export const OUR_PROGRAM: Client = { clientId: FIRST_PARTY_CLIENT_ID, name: 'Nexgile Code desktop app', redirect: `${CLIENT_ORIGIN}/oauth/callback` }
 
 export async function registerClient(name = `E2E agent ${randomBytes(3).toString('hex')}`): Promise<Client> {
   const res = await fetch(`${stack.web}/api/v1/oauth/register`, {
@@ -36,7 +42,7 @@ export function pkce() {
 
 /** The authorize request's answer (a 302, not followed): the consent page's path, or the app's address with what was refused. */
 export async function authorize(client: Client, challenge: string, state: string, scope = 'specs:read specs:write'): Promise<string> {
-  const q = new URLSearchParams({ response_type: 'code', client_id: client.clientId, redirect_uri: REDIRECT, code_challenge: challenge, code_challenge_method: 'S256', state, scope })
+  const q = new URLSearchParams({ response_type: 'code', client_id: client.clientId, redirect_uri: client.redirect ?? REDIRECT, code_challenge: challenge, code_challenge_method: 'S256', state, scope })
   const res = await fetch(`${stack.web}/api/v1/oauth/authorize?${q}`, { redirect: 'manual' })
   expect(res.status).toBe(302)
   return res.headers.get('location') ?? ''
@@ -58,7 +64,7 @@ export async function decide(page: Page, requestGuard: { allow(origin: string): 
   requestGuard.allow(CLIENT_ORIGIN)
   await page.route(`${CLIENT_ORIGIN}/**`, route => route.fulfill({ status: 200, contentType: 'text/plain', body: 'The client got the answer.' }))
   await page.locator(button).click()
-  await page.waitForURL(url => url.href.startsWith(REDIRECT))
+  await page.waitForURL(url => url.origin === CLIENT_ORIGIN)
   return new URL(page.url())
 }
 
@@ -75,7 +81,7 @@ export async function opens(page: Page, signInAs: SignInAs, email: string, scope
 
 /** What the app has after the person pressed Allow. */
 export async function exchange(back: URL, tool: Client, verifier: string): Promise<{ access: string; scope: string }> {
-  const { status, body } = await token({ grant_type: 'authorization_code', code: back.searchParams.get('code')!, client_id: tool.clientId, redirect_uri: REDIRECT, code_verifier: verifier })
+  const { status, body } = await token({ grant_type: 'authorization_code', code: back.searchParams.get('code')!, client_id: tool.clientId, redirect_uri: tool.redirect ?? REDIRECT, code_verifier: verifier })
   expect(status).toBe(200)
   return { access: String(body.access_token), scope: String(body.scope) }
 }

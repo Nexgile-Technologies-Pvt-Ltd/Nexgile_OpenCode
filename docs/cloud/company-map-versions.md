@@ -4,10 +4,13 @@ Each approval makes a new version of [the company map](company-map.md). Any vers
 
 The switch is the one of the map, `cloud.company_map`.
 
+![Two versions beside each other: in words what is different in Turnover, and what it was and is for December and for the year](assets/company-map-versions.webp)
+
 ## Where to find it
 
 - **The tab Versions of the map** has the list on one side, the last version first, with what changed, who did it and when. On the other side stands what is different between the version that is open and the one before it, or any other one under "Compared with". Below it is who uses what changed.
 - **The page of an entry** says in how many places it is used and which, leads to its versions alone ("All its versions"), and shows what a change of a number does before somebody approves it.
+- **What counted on** a day: with more versions than the first part of the list shows, a field above it takes a day and opens the version that counted at its end, by the clock of the reader. An older version says since when it counted.
 - A link to a version or to a pair of them opens the same two for everybody who may see them. On a phone the list and the two versions are one page each.
 - **Below the two versions**, on a phone below the list, stands each project of Studio that has a copy of the map: of which version, what is newer for it, and the buttons to take it ([a project and the company map](../agents/from-company-map.md)).
 
@@ -33,6 +36,8 @@ Before somebody approves a number they see what it was and what it will be: for 
 
 Both values are counted now, in the source, and with the rights of the person who looks. Each question stands in the record of questions as theirs, under "Before and after: Turnover", and counts for their limits. Nothing of a value is kept. Where the source shows somebody only some of the rows (docs/cloud/data-rows.md), the values are theirs and not those of the company, and the page says so.
 
+When the text that waits has a known answer, its value for the days of that answer is counted too, and the page says whether the two are the same. A change that makes a known answer wrong can still be approved: perhaps the answer was wrong. A known answer for some of the rows only (`known.where`) is left to the check of the map, and for somebody who sees only some of the rows there is nothing to compare.
+
 A side without a value says why:
 
 | Reason | What it means |
@@ -41,7 +46,8 @@ A side without a value says why:
 | `not_complete` | Something is missing in the text or in its object, or the source shows no such table or column |
 | `closed` | The person may not ask for something in it, such as a hidden column |
 | `away` | The source did not answer. It is not asked for the other values then |
-| `too_long` | A limit of the connection for time or reading, or 40 seconds for all values together |
+| `too_long` | The time of a question is over, its answer is too large, or 40 seconds for all values together are over |
+| `limit` | A limit leaves no room for it, such as what one person may read at this source in a day. The sentence beside it says which one. |
 | `no_day` | The text does not say on which day a row counts, or the days of its sources begin by different clocks, and the other side has a month |
 | `other` | The message says it, such as: questions to databases are switched off |
 
@@ -66,10 +72,9 @@ On the page both values of the first changed number are asked for by themselves,
 | Studio | a project that has a [copy](../agents/from-company-map.md) of it | whoever may open the project |
 | Cowork | a kept answer, and an answer that somebody gets by the clock | whoever may ask the database; a schedule only its own person |
 | The map itself | a [number that somebody watches](company-map-watched-numbers.md) | only its own person |
-| Specs | an automation, a term, a document that names it | whoever may open the project |
+| Cowork | the [goal of a workstream](workstream-goals.md#a-goal-that-a-number-of-the-company-map-measures) that it measures | whoever may open the workspace |
+| Specs | an automation, a term, a document that names it, with [the requirements in which it stands](../specs/terms.md#words-of-the-company-map) | whoever may open the project |
 | Other programs | a token that asked for it | its own person; of a service whoever looks after the tokens |
-
-Goals and requirements follow with the tasks that connect them to the map (#2470, #2469).
 
 A place works with what counts now, or with one version, such as an answer that was kept in October. When the entry says something else since then, or another entry that it rests on, the place is **behind**.
 

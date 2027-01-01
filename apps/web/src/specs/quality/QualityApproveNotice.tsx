@@ -61,5 +61,5 @@ export function QualityApproveView({ value }: { value: QualityApproval }) {
 export function QualityApproveNotice({ client, orgId, documentId, on = qualityTargetsOn }: { client: Pick<SpecsClient, 'call'>; orgId: string; documentId: string; on?: (orgId: string) => boolean }) {
   const shown = on(orgId)
   const quality = useReading('quality', useMemo(() => (shown ? () => readQualityApproval(client, orgId, documentId) : null), [client, documentId, orgId, shown]))
-  return quality.value ? <QualityApproveView value={quality.value} /> : <NotRead choices={quality} />
+  return quality.value ? <QualityApproveView value={quality.value} /> : <NotRead choices={quality} waits={quality.isReading} />
 }

@@ -2,6 +2,7 @@
  * The programs that `dev` starts. Each ends when its standard input ends, so none is left over when `dev` itself is killed. They are in a
  * group of their own: Ctrl+C in the terminal reaches `dev` alone, which stops them one after the other.
  */
+import { endOf } from '@nexgile/agent-spec/cut'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { closeSync, openSync } from 'node:fs'
 import { createInterface } from 'node:readline'
@@ -25,8 +26,8 @@ export function runToEnd(file: string, args: readonly string[], env: Surrounding
     const child = spawn(file, args, { env, stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32', windowsHide: true })
     const stop = () => void child.kill()
     signal?.addEventListener('abort', stop, { once: true })
-    child.stdout.setEncoding('utf8').on('data', (text: string) => (out = (out + text).slice(-MOST)))
-    child.stderr.setEncoding('utf8').on('data', (text: string) => (error = (error + text).slice(-MOST)))
+    child.stdout.setEncoding('utf8').on('data', (text: string) => (out = endOf(out + text, MOST)))
+    child.stderr.setEncoding('utf8').on('data', (text: string) => (error = endOf(error + text, MOST)))
     const end = (exit: number | null, isMissing = false) => {
       signal?.removeEventListener('abort', stop)
       resolve({ exit, out, error, isMissing })

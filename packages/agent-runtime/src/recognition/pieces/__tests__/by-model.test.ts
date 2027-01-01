@@ -107,7 +107,7 @@ describe('what it gets', () => {
     expect([await none.answer, await never.answer, await away.answer]).toMatchObject([{ kind: 'failed', why: 'not_allowed' }, { kind: 'failed', why: 'not_allowed' }, { kind: 'failed', why: 'later', message: 'The check "words" does not answer.' }])
     expect([none, never, away].flatMap(({ model }) => model.asked)).toEqual([])
     const wrong = read([], { rules: { ...NOTHING_HIDDEN, forModel: async () => { throw new TypeError('a mistake of ours') } } })
-    expect(wrong.answer).rejects.toThrow('a mistake of ours')
+    await expect(wrong.answer).rejects.toThrow('a mistake of ours')
   })
 })
 
@@ -176,8 +176,8 @@ describe('what is taken of its answer', () => {
     for (const [failed, why] of WHY) expect([failed, await read([{ failed, costUsd: '0.001' }]).answer]).toMatchObject([failed, { kind: 'failed', why, message: 'It did not work.', costUsd: '0.001' }])
   })
 
-  test('whoever stops it hears no answer', () => {
-    expect(read([answerOf()], { signal: AbortSignal.abort(new Error('The run was stopped.')) }).answer).rejects.toThrow('The run was stopped.')
+  test('whoever stops it hears no answer', async () => {
+    await expect(read([answerOf()], { signal: AbortSignal.abort(new Error('The run was stopped.')) }).answer).rejects.toThrow('The run was stopped.')
   })
 
   test('a fence around the answer changes nothing, and a list of a million entries is none', () => {

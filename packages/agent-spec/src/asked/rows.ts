@@ -2,6 +2,7 @@
  * What a query says about each row: its conditions, and the values that are worked out in each of them. It makes trees of the same language as the conditions
  * of a package, so that one program writes both for every database. A column stands in them as `t0.region`.
  */
+import { startOf } from '../cut/index.ts'
 import type { CompareOp, Expr, Spot } from '../expr/tree.ts'
 import { allOf } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
@@ -29,6 +30,8 @@ export interface RowValue {
 /** Functions of a day that give a number, as they are called in the trees. */
 export const DAY_PARTS: Readonly<Record<string, string>> = { year: 'year_of', quarter: 'quarter_of', month: 'month_of', day: 'day_of', dayofmonth: 'day_of', day_of_month: 'day_of', dow: 'weekday_of', isodow: 'weekday_of', weekday: 'weekday_of', dayofweek: 'weekday_of', dayofweekiso: 'weekday_of' }
 const SAME_CASE = new Set(['lower', 'upper', 'trim', 'btrim', 'ltrim', 'rtrim', 'lcase', 'ucase', 'initcap'])
+/** TRUE and FALSE, as people write them too. */
+const YES_NO: ReadonlyMap<string, boolean> = new Map([['true', true], ['yes', true], ['1', true], ['false', false], ['no', false], ['0', false]])
 const DIFFERENCES = new Set(['days_between', 'datediff', 'date_diff', 'timestampdiff'])
 /** Between two times. `hours_between` is the minutes of 60 each, so that an hour and a half is 1.5. */
 const TIMES_BETWEEN = new Set(['minutes_between', 'hours_between'])
@@ -114,9 +117,15 @@ export class Rows {
         return value.expr
       }
       case 'call': return this.called(expr)
-      case 'rows': return this.fail('not_allowed', 'EXISTS and IN (SELECT …) stand in WHERE, with AND before and behind them, and never inside of OR, CASE, FILTER or ON. NOT EXISTS is true for a row whose column is empty too, so it needs no OR for these.', expr)
+      case 'rows': return this.fail('not_allowed', `EXISTS and IN (SELECT …) stand in WHERE, with AND before and behind them, and never inside of OR, CASE, FILTER or ON. NOT EXISTS is true for a row whose column is empty too, so it needs no OR for these.${this.besideFilter()}`, expr)
       default: return this.fail('wrong_type', 'A condition has to stand here, such as region = \'DE\'.', expr)
     }
+  }
+
+  /** A share of the rows that have another row: only a number of the company takes EXISTS behind it. */
+  private besideFilter(): string {
+    const name = this.scope.askable.numbers.find(({ table }) => this.scope.used.some((used) => used.table.id === table))?.name
+    return name === undefined ? '' : ` Only a number of the company takes it in its FILTER: ${name} FILTER (WHERE EXISTS (…)) / ${name}.`
   }
 
   private called(expr: Extract<AskedExpr, { kind: 'call' }>): Expr {
@@ -141,15 +150,21 @@ export class Rows {
   private during(expr: Extract<AskedExpr, { kind: 'call' }>): Expr {
     const { args } = expr
     const isNamed = args[0] !== undefined && args[0].kind !== 'text'
-    const column = isNamed ? this.dayColumn(args[0]!) : (this.dayOfNumbers() ?? this.fail('wrong_arguments', 'Say which column holds the day: during(order_day, \'last month\').', expr))
+    const column = isNamed ? this.dayColumn(args[0]!) : (this.dayOfNumbers() ?? this.fail('wrong_arguments', `Say which column holds the day: ${this.daysHere(args[0])}.`, expr))
     const spans = args.slice(isNamed ? 1 : 0)
     if (spans.length === 0) this.fail('wrong_arguments', 'Say which days: during(order_day, \'last month\').', expr)
     return either(spans.map((span) => this.within(column, this.daysOf(span, column.path), span)))
   }
+  /** `during(order.ordered_on, '2025')`, for each day by which the company counts what is asked here. */
+  private daysHere(span: AskedExpr | undefined): string {
+    const words = span?.kind === 'text' ? startOf(span.value, 60).replaceAll("'", "''") : 'last month'
+    const days = this.scope.used.flatMap(({ table, called }) => [...new Set(this.scope.askable.numbers.flatMap((one) => (one.table === table.id && one.day !== null ? [`${called}.${one.day}`] : [])))])
+    return (days.length === 0 ? ['order_day'] : days.slice(0, 4)).map((one) => `during(${one}, '${words}')`).join(' or ')
+  }
   /** The days that stand there in words, for the day in this place. */
   daysOf(span: AskedExpr, path: string): Days {
     if (span.kind !== 'text') return this.fail('wrong_arguments', `Days stand in quotes. There are ${PERIOD_HELP}`, span)
-    const days = periodOf(span.value, this.today()) ?? this.fail('bad_date', `Nobody knows which days "${span.value.slice(0, 60)}" are. There are ${PERIOD_HELP}`, span)
+    const days = periodOf(span.value, this.today()) ?? this.fail('bad_date', `Nobody knows which days "${startOf(span.value, 60)}" are. There are ${PERIOD_HELP}`, span)
     if (!this.periods.some(({ words, field }) => words === span.value && field === path)) this.periods.push({ words: span.value, field: path, ...days })
     return days
   }
@@ -178,7 +193,7 @@ export class Rows {
     if (inside === undefined || inside.includes('_')) return this.fail('bad_pattern', 'LIKE knows a beginning (\'Mu%\') and a part (\'%ler%\'), and no other pattern.', spot)
     if (inside.trim() === '') { const missing = call('is_missing', [this.textIn(of).expr], spot); return begin === '' && end === '' ? missing : not(missing) }
     if (begin === '' && end === '') return this.compared('=', { kind: 'call', name: 'lower', args: [of], isDistinct: false, only: null, from: of.from, to: of.to }, { kind: 'text', value: inside, ...spot }, spot)
-    if (begin !== '' && end === '') this.fail('bad_pattern', `An end cannot be asked for alone. Write '%${inside.slice(0, 40)}%' for a part.`, spot)
+    if (begin !== '' && end === '') this.fail('bad_pattern', `An end cannot be asked for alone. Write '%${startOf(inside, 40)}%' for a part.`, spot)
     return this.holds(begin === '' ? 'begins_word' : 'holds_word', of, inside, spot)
   }
   /** Big and small letters are the same here: who asks for a part of a name does not know how it is written. */
@@ -221,7 +236,7 @@ export class Rows {
         return wanted === null ? this.fail('wrong_type', 'A day has to stand beside a column that holds a day: \'2026-03-31\'.', given) : compare(TREE_OP[op], value.expr, day(wanted, given), spot)
       }
       case 'flag': {
-        const isYes = given.kind === 'flag' ? given.value : given.kind === 'number' && (given.value === '1' || given.value === '0') ? given.value === '1' : null
+        const isYes = given.kind === 'flag' ? given.value : given.kind === 'number' || given.kind === 'text' ? (YES_NO.get(given.value.trim().toLowerCase()) ?? null) : null
         if (isYes === null || (op !== '=' && op !== '<>')) return this.fail('wrong_type', 'This column says yes or no. Compare it with TRUE or FALSE.', given)
         return isYes === (op === '=') ? value.expr : not(value.expr)
       }

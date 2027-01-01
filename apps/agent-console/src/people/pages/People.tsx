@@ -61,14 +61,14 @@ export function People({ area, me, asked, go }: PeopleProps) {
   const isAdministrator = area.roles.includes('administrator')
   const isThere = ({ id }: Person): boolean => data?.people.some((one) => one.id === id) !== false
   const [onGone, onLost] = useLostRemoval(JSON.stringify(asked), known.at, isThere, (person) => {
-    setDone(t('access.hasLeft.done', { name: visible(person.name) }), person)
+    setDone(t('access.hasLeft.done', { name: visible(person.shownName) }), person)
     // its button is not there any more
     heading.current?.focus()
   })
   const hasStill = ({ person, role }: TakenRole): boolean => data?.people.some(({ id, roles }) => id === person.id && roles.some((given) => given.role === role && given.source === 'hand')) !== false
   const [onTaken, onTakeLost] = useLostRemoval(JSON.stringify(asked), known.at, hasStill, ({ person, role }) => {
     const stays = person.roles.some((given) => given.role === role && given.source !== 'hand')
-    setDone(t(stays ? 'access.take.stays' : 'access.take.done', { name: visible(person.name), role: roleName(texts, role) }))
+    setDone(t(stays ? 'access.take.stays' : 'access.take.done', { name: visible(person.shownName), role: roleName(texts, role) }))
     heading.current?.focus()
   })
   return (
@@ -116,6 +116,11 @@ export function People({ area, me, asked, go }: PeopleProps) {
               <li key={person.id} className="px-4 py-3">
                 <p className="font-medium break-words">{visible(person.name)}</p>
                 {person.email && <p className="text-label wrap-anywhere text-secondary">{person.email}</p>}
+                {person.addressTakenAt && (
+                  <div className="my-2">
+                    <Notice>{t('access.addressTaken', { at: momentIn(language, Date.parse(person.addressTakenAt)), name: visible(person.name) })}</Notice>
+                  </div>
+                )}
                 <ul className="my-2 space-y-2">
                   {person.roles.map((given) => (
                     <li key={`${given.role} ${given.source}`} data-role={given.role} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
@@ -131,7 +136,7 @@ export function People({ area, me, asked, go }: PeopleProps) {
                 {person.lastSeenAt && <p className="text-label text-secondary">{t('access.lastSeen', { at: momentIn(language, Date.parse(person.lastSeenAt)) })}</p>}
                 <p className="mt-1 text-label">
                   <Link to={pathToTimes(area.id, { search: person.email ?? person.name })} className="text-link underline underline-offset-2 hover:no-underline">
-                    {t('access.times.of', { name: visible(person.name) })}
+                    {t('access.times.of', { name: visible(person.shownName) })}
                   </Link>
                 </p>
                 {isAdministrator && (

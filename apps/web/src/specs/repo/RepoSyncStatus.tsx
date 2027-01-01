@@ -251,7 +251,7 @@ export function RepoSyncStatus({
     title: t('specs.frame.alert.repository.title'),
     text: t('specs.frame.alert.repository.text', { repository: s.repository, count: item.count }),
     main: { label: t('specs.frame.alert.repository.main'), onPress: () => setDialog({ kind: 'import', repositoryId: s.repositoryId, importId: item.importId }) },
-  }])))
+  }])), mayImport && statuses === null && !failed)
   return (
     <section aria-label={t('specs.repo.status.label')} className="flex flex-col gap-1 text-label-sm empty:hidden" data-repo-sync-status={statuses ? 'ready' : failed ? 'error' : 'loading'}>
       <StatusRows

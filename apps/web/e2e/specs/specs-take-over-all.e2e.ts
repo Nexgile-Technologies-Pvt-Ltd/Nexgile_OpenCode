@@ -296,7 +296,7 @@ test('two people take over pages of the same names at the same moment: each is t
   const title = (await taken(first).first().locator('[dir=auto]').innerText()).trim()
   const held = (await parts()).find((d) => d.name === title.toLowerCase().replace(' ', '-'))!
   const writing = await second.context().newPage()
-  await openShown(writing, team, `${home}/features/${held.name}`, writing.locator('[data-editor-ready]'))
+  await openShown(writing, team, `${home}/features/${held.name}`, writing.locator('[data-editor-ready="true"]'))
   await caretAtEndOf(writing, 'say why.')
   await writing.keyboard.type(' Nobody waits for it.')
   await untilStored(team, held.id, (text) => text.includes('Nobody waits for it.'), 'the sentence of the other person')

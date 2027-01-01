@@ -172,6 +172,8 @@ export function NewTestRunDialog({ orgId, projectId, client, people, start, vari
       title={t('specs.tests.runs.new.title')}
       busy={busy}
       wide="xl"
+      scrollBody
+      steady
       onClose={onClose}
       onSubmit={(event) => void submit(event)}
       actions={

@@ -75,7 +75,7 @@ It needs the role `operator` or `builder` in the area, or for a person [one that
 
 | Field | Meaning |
 | --- | --- |
-| `input` | The input of the workflow |
+| `input` | The input of the workflow. A number with more than 15 digits, such as the id of an order, is best sent as a text. Sent as a number of JSON, it is taken as the text of the same digits, in an event too |
 | `package` | Only needed when two packages of the area have a workflow of this name |
 | `trigger` | Only needed when the workflow has several starts of this kind |
 | `inMyName` | The run acts in the name and with the rights of the person who calls. Without it, the agents act as themselves, and what [needs a person](person-access.md#who-the-person-is) is refused. This person reads [what is theirs](database.md#who-reads-what-was-read) in the run, also without a role for the values. It always holds for somebody who may use the start only because of `open_to`. Not for an access key |
@@ -203,7 +203,7 @@ Most systems sign in a way of their own and send messages with other names than 
 
 ### For a run that waits
 
-A step of the kind `wait` can wait for an event of a name and a key. A program with an access key, or a person, brings it with `POST /api/v1/areas/<area>/events` and `{ "event": "parcel-came", "key": "A-17", "value": { … } }`. It needs the role `operator` or `builder`. The answer is `{ "heard": 1 }`: so many steps waited for it. With `heard: 0` nobody did, and nobody keeps the event: send it again later. With `Idempotency-Key`, a request that is sent again is heard once. The value is [looked at](content-checks.md) before anything of it is kept, and only the fields are kept that the step names in its `output`. The [record](record.md) of the area says who brought it and which runs heard it (`event.told`), and leaves out the key, because it can be the number of a customer.
+A step of the kind `wait` can wait for an event of a name and a key. A program with an access key, or a person, brings it with `POST /api/v1/areas/<area>/events` and `{ "event": "parcel-came", "key": "A-17", "value": { … } }`. It needs the role `operator` or `builder`. The answer is `{ "heard": 1 }`: so many steps waited for it. With `heard: 0` nobody did, and nobody keeps the event: send it again later. With `Idempotency-Key`, send the same request again when no answer came: you get the answer of the first time, and no step hears it twice, also not the next step of a run that waits for another event with the same name and key, such as the second payment of an invoice. This holds for 30 days. Without it, the second request is another event. The value is [looked at](content-checks.md) before anything of it is kept, and only the fields are kept that the step names in its `output`. The [record](record.md) of the area says who brought it and which runs heard it (`event.told`), and leaves out the key, because it can be the number of a customer.
 
 ## Something that happens in a ready connection
 

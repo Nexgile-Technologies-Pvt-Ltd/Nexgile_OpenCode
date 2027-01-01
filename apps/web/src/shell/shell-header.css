@@ -64,7 +64,11 @@
 }
 .shell-search { flex: none; }
 .shell-search:empty { display: none; }
-.shell-tools [data-notification-bell], .shell-tools [data-help-menu] {
+/* In a window without room for the field, the button of the search takes its place from the name of the organisation: it is kept for it */
+@media (max-width: 77.99rem) {
+  .shell-search[data-in-specs]:empty { display: block; width: 2.375rem; }
+}
+.shell-tools [data-notification-bell], .shell-bell-place, .shell-tools [data-help-menu] {
   flex: none;
   height: 2.375rem;
   min-width: 2.375rem;
@@ -72,6 +76,9 @@
   padding-inline: .625rem;
 }
 .shell-tools [data-help-menu] span { display: inline; }
+/* Not seen before its place is known, and for two seconds at most (as `packages/ui/src/lib/from-above.ts` does below the bar). */
+.shell-waits { display: contents; animation: shell-waits 0s 2s both; }
+@keyframes shell-waits { from { visibility: hidden; } }
 .shell-tools nav {
   min-width: 0;
   display: flex;
@@ -157,7 +164,7 @@
 
 /* A thumb needs 44 pixels. What the controls grow by, the bar and the gaps between them give, so that the header stays as high as it is. */
 @media (pointer: coarse) {
-  .shell-brand a, .shell-tools :is([data-notification-bell], [data-help-menu], [data-org-switcher]) { height: 2.75rem; min-width: 2.75rem; }
+  .shell-brand a, .shell-tools :is([data-notification-bell], .shell-bell-place, [data-help-menu], [data-org-switcher]) { height: 2.75rem; min-width: 2.75rem; }
   .shell-tools { gap: 0; }
   @media (max-width: 43rem) { .shell-bar { padding-block: .3125rem; } }
 }
@@ -171,5 +178,5 @@
 
 /* The smallest window has no room for the name of the product beside the search of Specs (EAS-5): the sign stays, and the header is one line. */
 @media (max-width: 22rem) {
-  .shell-bar:has(.header-search, a[data-header-search]) .shell-name { display: none; }
+  .shell-bar:has(.header-search, a[data-header-search], .shell-search[data-in-specs]) .shell-name { display: none; }
 }

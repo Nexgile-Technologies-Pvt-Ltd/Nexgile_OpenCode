@@ -19,6 +19,7 @@
 
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, parse, relative, resolve } from 'node:path';
+import { followed } from '../utils/file-place.ts';
 import { resolveConfigDir } from './paths.ts';
 
 export const TRUSTED_FOLDERS_FILE_NAME = 'trusted-folders.json';
@@ -46,31 +47,12 @@ const caseInsensitive = process.platform === 'win32' || process.platform === 'da
  * "Reads outside the connected folders (C:\)") and a trusted `C:\` covered only the current folder.
  * A path that does not exist yet (a file about to be written) gets the real path of the nearest
  * folder that does, so it compares with its folder: on macOS /var and /tmp are links into /private,
- * and a new file in a working folder there was read as outside it (DSK-12).
+ * and a new file in a working folder there was read as outside it (DSK-12). A link to something that
+ * does not exist yet counts as what it leads to: whoever writes to it makes the file there.
  */
 export function normalizeFolderPath(path: string): string {
-  const abs = realPathOfNearest(resolve(path));
+  const abs = followed(resolve(path), realpathSync);
   return abs === parse(abs).root ? abs : abs.replace(/[\\/]+$/, '');
-}
-
-/** `abs` with its longest existing ancestor (itself included) resolved; unchanged when none resolves. */
-function realPathOfNearest(abs: string): string {
-  const rest: string[] = [];
-  let current = abs;
-  for (;;) {
-    try {
-      if (existsSync(current)) {
-        const real = realpathSync(current);
-        return rest.length ? join(real, ...rest.reverse()) : real;
-      }
-    } catch {
-      return abs;
-    }
-    const parent = dirname(current);
-    if (parent === current) return abs;
-    rest.push(relative(parent, current));
-    current = parent;
-  }
 }
 
 /** `child` is `parent` or inside it. Both absolute and normalized. */

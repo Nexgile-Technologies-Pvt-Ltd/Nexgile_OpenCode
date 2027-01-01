@@ -91,7 +91,7 @@ export function Noted({ client, orgId, item, mayEdit, by, at, onChanged }: Noted
         {row('tags', t('studio.registry.tags'), t('studio.registry.note.tags'), item.tags.length === 0 ? t('studio.registry.noTags') : <ul role="list" className="flex min-w-0 flex-wrap gap-1 pt-1">{item.tags.map((tag) => <li key={tag} className="min-w-0 max-w-full"><Tag>{tag}</Tag></li>)}</ul>)}
       </ul>
       {mayEdit && item.onlyLooks && <p className="text-label-sm text-secondary" data-only-looks="">{t('studio.registry.page.onlyLooks')}</p>}
-      <SaidHere>{isDone && <p className="text-label-sm" data-note-done="">{t('studio.registry.note.doneHere')}</p>}</SaidHere>
+      <SaidHere isResult>{isDone && <p className="text-label-sm" data-note-done="">{t('studio.registry.note.doneHere')}</p>}</SaidHere>
       {at && <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{t('studio.registry.page.notedBy', { name: by?.name ?? t('studio.changes.maker.nobody'), time: formatDateTime(at) })}</p>}
       {dialog && <NoteHere client={client} orgId={orgId} kind={dialog} item={item} onChanged={onChanged} onDone={() => setDone(true)} onClose={() => setDialog(null)} />}
     </Section>

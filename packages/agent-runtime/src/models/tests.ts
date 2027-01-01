@@ -9,7 +9,7 @@ import { type ModelClientParts, createModelClient } from './client.ts'
 import { listedModel } from './price-list.ts'
 import { type AskModel, callsTheTool, type ModelLines, type ModelTried, tryModel, whyNoTool } from './questions.ts'
 import { type ModelChoice, type ModelSettings, modelsOfLevels, type NextModel } from './settings.ts'
-import { digestOfTest, type TestedAs } from './test-of.ts'
+import { digestOfTest, testedAs, type TestedAs } from './test-of.ts'
 import type { ModelStates } from './states.ts'
 
 const MINUTE = 60_000
@@ -165,7 +165,6 @@ export class ModelTests {
   async round(areaId: string, signal?: AbortSignal): Promise<void> {
     const { store, clock, settingsOf } = this.parts
     const { connections, roles } = settingsOf(areaId)
-    await store.inArea(areaId, (tx) => deleteOldLevels(tx, new Date(clock.now().getTime() - KEEP_LEVELS_MS)), 'levels.old')
     const models = new Map<string, ModelChoice>()
     // without a list nobody steps in, so nobody pays for a test
     for (const role of Object.values(roles)) if ((role.next ?? []).length > 0) for (const one of modelsInOrder(role)) {
@@ -182,7 +181,18 @@ export class ModelTests {
       return !away.some((state) => state.connection === connection && state.model === model && now - state.triedAt.getTime() < 60 * MINUTE)
     })
     for (let index = 0; index < due.length && !signal?.aborted; index += AT_ONCE) await Promise.all(due.slice(index, index + AT_ONCE).map(([, one]) => this.test(areaId, one, null, signal, true)))
-    if (due.length > 0) await store.inArea(areaId, (tx) => deleteOldModelTests(tx, new Date(now - KEEP_MS)), 'model_tests.old')
+  }
+
+  /** What was written down about models that no setting has any more. One that has no list is tested by hand alone, and its test stays. */
+  async clean(areaId: string): Promise<void> {
+    const { store, clock, settingsOf } = this.parts
+    const before = (ms: number): Date => new Date(clock.now().getTime() - ms)
+    const { connections, roles } = settingsOf(areaId)
+    const used = Object.entries(roles).flatMap(([role, choice]) => everyModel(choice).flatMap((one) => this.digestOf(one, connections, testedAs(role, one)) ?? []))
+    await store.inArea(areaId, async (tx) => {
+      await deleteOldLevels(tx, before(KEEP_LEVELS_MS))
+      await deleteOldModelTests(tx, before(KEEP_MS), used)
+    }, 'model_tests.old')
   }
 
   private async goodBefore(areaId: string, what: string): Promise<ModelTestRow | null> {

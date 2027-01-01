@@ -87,6 +87,7 @@
 
   & > span { min-width: 0; }
   & > [data-kind=business] { background: var(--accent-mark); }
-  & > [data-kind=mixed] { background: color-mix(in srgb, var(--accent) 45%, var(--surface-raised)); }
+  /* paler than the first one, so that the two can be told apart, and with a line around it, so that it is seen at all */
+  & > [data-kind=mixed] { border: 1px solid var(--accent-mark); background: color-mix(in srgb, var(--accent) 45%, var(--surface-raised)); }
   @media (forced-colors: active) { border: 1px solid; & > [data-kind=business] { background: Highlight; forced-color-adjust: none; } }
 }

@@ -136,7 +136,7 @@ export function TemplateList({ template, selected, onSelect, shows }: { template
               id={`${id}-text`}
               rows={14}
               spellCheck={false}
-              readOnly={!editable}
+              readOnly={!editable || busy === 'reset'}
               value={text}
               onChange={event => edit(event.target.value)}
               aria-describedby={`${id}-state ${id}-size`}

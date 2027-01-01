@@ -44,17 +44,26 @@ WHERE EXISTS (SELECT 1 FROM complaint t WHERE t.customer = c.number AND t.state 
 
 **Every number of a thing names it.** The customer is `C-004711` in the CRM, `0000004711` in the ERP and the client 318 in Support. A link of the map to any of them leads to the whole customer, and behind ON or in `IN` each of these numbers can stand: `i.customer = c.customer_no` and `i.customer = c.number` are the same. A complaint names a client of Support, and Support may have two clients for one customer: the complaints of both are those of this customer. That holds in a list, in `EXISTS` and in the sum of a number, and also when the complaint itself is a thing that lies in several sources.
 
-**Without a number in common.** Every fourth client of Support has no customer number. Where the map has an approved [match](matching.md) between the clients and the accounts of the CRM, each pair of it that is surely the same gives the client the number of its account, whatever stands in the field of its own number: so an empty one and a wrong one do no harm. The pairs are found before the sources of the question are asked: the kept ones, those that were found for a question of the same person in the last ten minutes, or the two lists are matched for this question. Then one source more can be asked, for the accounts that got another number. The answer says for how many records the match was needed. Where it gives no pairs, such as for lists that are too long to be matched for one question, the answer is the one that the numbers alone give, and it says that too. A record that somebody still has to look at counts as one without a partner, and keeps its own number.
+**One customer out of millions.** A source whose numbers are read by a rule has no index for them, so it would work out the key of each row: 5 million customers take seven seconds. Is it asked for at most 20 keys, a cheap condition stands in front: the column has the longest piece of the key in it, letter by letter, or a sign that no keyboard has, which the rule may read as another one. What passes it goes through the whole rule as before, so no row is lost and none is there too much, and the key is worked out for one row and not for 5 million. PostgreSQL, MySQL, MariaDB, SQL Server and Oracle do so. In the other systems, and where the rule has `only` or `values`, or a key has no piece of at least three signs that stands in the column as it is, each key is worked out as before.
+
+Where the map says which of several rows counts (`moved_to`, `first_by`), a condition is looked at only when all rows of a thing are there. Of a table with more than 100,000 rows its source is therefore asked twice: first for the keys of the rows that fit, and then for every row of these things, with the same cheap condition for the old and for the new number. A table that is too large to come as a whole was refused before, and now only when more than 50,000 of its rows fit. A row without a number stands for itself and no key finds it, so such rows are asked for once more by what they fit.
+
+"Whose name is Miller" fits one row of five million, "is in Germany" a quarter of them, and both read the same before anybody has looked. So of a table with more than 500,000 rows a condition that can be about a few is tried: the next source waits for its keys, and it is asked for all of its rows only when more than 50,000 keys come.
+
+With 5 million customers in each of two PostgreSQL databases, one customer by the number takes 1.1 seconds and by the name 1.4, and where numbers were put together 2.1 and 2.4 (19 of 20 questions are faster, on one machine with 4 cores). In that time the other system is asked too whether it says the same.
+
+**Without a number in common.** Every fourth client of Support has no customer number. Where the map has an approved [match](matching.md) between the clients and the accounts of the CRM, each pair of it that is surely the same gives the client the number of its account, whatever stands in the field of its own number: so an empty one and a wrong one do no harm. The pairs are found before the sources of the question are asked: the kept ones, those that were found for a question of the same person in the last ten minutes, or the two lists are matched for this question. When Cowork has read both lists for somebody and they are, letter by letter, the ones that it has compared for somebody else in the last ten minutes, they are not compared once more: fifty people who ask on a Monday at eight wait for one comparison. Then one source more can be asked, for the accounts that got another number. The answer says for how many records the match was needed. Where it can give no pairs, such as for lists that are too long to be matched for one question, the answer is the one that the numbers alone give, and it says that too. When it gives none only at this moment, because a source broke while its list was read or the machine has no room, there is no answer, and the sentence says why: a minute later the number would be another one. A record that somebody still has to look at counts as one without a partner, and keeps its own number.
 
 Which records of a source are in none of the others is asked from that source: `select count(*) from client c where not exists (select 1 from customer k where k.number = c.ref)`. Nobody has to write down this link between a part and its thing, because it is the rule of the key. The one that leads has none: it says which ones there are.
 
-A part of a thing can also name the match in place of a rule (`{ object: client, key: id, match: clients-of-support }`), when its source has no number of the others at all. The match goes from this object to that of another part, and the one that leads cannot be found by one. In a package of a Runtime there are no pairs, so there such a part is left out.
+A part of a thing can also name the match in place of a rule (`{ object: client, key: id, match: clients-of-support }`), when its source has no number of the others at all. The match goes from this object to that of another part, and the one that leads cannot be found by one. The agents of a [Runtime](#in-a-runtime) go over a match in the same way, when their package has it ([what is different there](matching.md#in-a-runtime)).
 
 **What is refused before anybody is asked**, always with what to ask in its place:
 
 | Limit | Value | What somebody reads |
 | --- | --- | --- |
 | Keys from one source to the next | 50,000. With more of them the next source is asked for all of its rows, when somebody knows that these are not too many | "… gives more than 50,000 keys, and … is too large to be asked for everything." |
+| Rows of a large thing that fit, where the map says which of several rows counts | 50,000. With more of them all of its rows come, when these are not too many | "More than 50,000 rows of … fit, and it is too large to be asked for everything. Ask for fewer of them, such as one customer or one product." |
 | Rows that are put together | 5 million | "… has about 6.2 million rows, and nothing in this question chooses among them. … Ask for a part of "Invoice", such as the last month by "booked", or for totals." |
 | Rights | | "Nobody knows which rows of … the one who asks may see, so the question has no answer." |
 
@@ -63,6 +72,19 @@ With 5 million invoices in one PostgreSQL and 200,000 customers in each of two o
 300 questions put together by chance over two and three sources, every other one with `EXISTS`, have the same answer with a plan as in one database that holds all tables, line by line, for a person who sees everything and for one who does not. So have those in which numbers changed, and those in which a match knows the partner. The same is tried with the parts asked in a real PostgreSQL, MySQL, MariaDB, SQL Server and Oracle.
 
 The [made-up company](../../infra/dev/company/asked.ts) has 100 questions with a known answer, over a CRM, an ERP, Support, a warehouse and Salesforce. Written over the names of its map, they are 111 queries, and all of them have the answer of one database. Half of the questions have the known answer with one query. For the others the file names what keeps them from it: customers of Support without a number (they are found by name, which is the work of a `match`, and these queries are tried without one), a claim with several letters, or two numbers for one customer.
+
+
+## Who has no partner in the other source
+
+Whoever plans with `partners: { extraParts }` gets beside the answer how many rows find nobody in another source (`packages/data-across/src/plan/partners.ts`, `src/run/partners.ts`). Cowork and the Runtime both do.
+
+- **Counted are the rows that are in the question whatever the partner says**: of "claims about lamps, by region" the claims about lamps. Mostly the parts have all that it takes. Where they do not, at most a few parts more are asked, for keys and counts alone. They are marked `isExtra`, they are waited for at most 5 seconds after the others, and an answer never fails because of them: then it says that nobody counted.
+- **Where the question chooses by what another source knows** ("turnover of customers with an open complaint"), those that were chosen are looked for in the source of the rows, and not the other way round: that most customers have no complaint is nothing that is missing.
+- **When many of those that were chosen have no partner either**, such as customers with a contract who never had a claim, the rows are counted from their own side too (`Plan.instead`, parts with `isIfNeeded`). What is missing has no partner on both sides, so it is never more than the fewer of the two.
+- **Each link and each part of a thing can have its own borders** (`missing: { beside, no_number }` in the [map](package-format.md)). Without them it is said below the answer up to 2 %, beside the number above that, and above 20 % there is no number. A list is given in any case, because it shows who is there.
+- **Who may see only some of the partners** hears that nobody counted, and not how many.
+- **Who may see only some rows of one table and all of another one** hears what that does to the answer (`packages/data-across/src/plan/rights.ts`): that two numbers in it do not count the same rows, that one number looks for each row of a table which they see whole into one which they see in part, and where a row without a partner can have one that they may not see. Cowork and the Runtime both say it.
+- **Rows that a join inside one source leaves out are not counted.** That source joins them itself, as in each question to it alone.
 
 ## What happens
 
@@ -138,6 +160,8 @@ Measured with `bun packages/data-across/bench/join/speed.ts` on a machine with 4
 
 One process waits for the next question for 5 minutes. It holds about 90 MB. When the machine is short of memory, it is ended first.
 
+What a machine carries when many people ask all the time, and how much memory to give it: [the company map](sizing.md#the-company-map).
+
 ## Numbers that are made of several sources
 
 "Claims for each 1,000 orders" is a [number of the company map](questions.md#a-number-over-several-sources). A question about it has no single plan: each of its sums is a question of its own, with its own table, its own day and its own way to what the lines are split by. So no row of one sum meets a row of another one before both are added up. Amounts in several currencies need a second look: first which currencies and months there are, then the rates for just these. The first look goes to the rows of the amounts alone, without what other tables say about them: a currency too many does no harm, and no other source has to give a row for each amount.
@@ -150,6 +174,8 @@ One process waits for the next question for 5 minutes. It holds about 90 MB. Whe
 SELECT turnover FROM customer c
 WHERE during('2026') AND EXISTS (SELECT 1 FROM complaint t WHERE t.customer = c.number AND t.state = 'open')
 ```
+
+A number that [looks back](questions.md#a-number-over-several-sources) 90 days or 12 months is asked with days that the program worked out from the end of the time in the question. By months or quarters the times of two lines overlap, and a row that counts in both cannot be in one sum with groups. So each line is asked by itself, and a question that would have more than 12 of them is refused.
 
 What the answer says by itself, without a word of a model: that amounts were changed and with which table of rates, since when a source has something, and for how many lines there is no number, and why.
 
@@ -172,9 +198,17 @@ call:
 
 An agent with this read needs the right to each of these connections, and the check of a package warns about one from which nothing can be asked.
 
+**One source alone.** A number of the map often stands over a thing (`thing: order`), also where the thing lies in one system. An agent has such a number when its read names the thing: `things: [order]`, without `across`. The part `across` is then needed too. Without `things` the agent can read the tables and does not know the number, so it would work it out itself. The check of a package warns about that (`NUMBER_NOT_ASKED`).
+
 **How each source is asked.** As in any other question, over the connection of the area and with its account, or with the one of the person where the connection says `access: person`. So the database sees a login that it knows, the rules of a database about rows hold, and the limits of each connection count for each part. What holds for a read holds for every source of it, before the first one hears of the question: a stop of the area or of one connection, the rights of the agent, the classes of information, the access of the person, and the rows that the roles of this person may see. Is one of them missing, no source is asked.
 
 **What the record says.** Each query that a source got, as for one source ([record](record.md)), with its part of the question, and at the end how many rows and bytes came from each, how long each took, and how long it took to put them together. No row is in it, and of the keys that went from one source to the next only how many there were. The Console and **Try it** show the sources of an answer one by one.
+
+**Rows that find no partner.** An order whose customer the CRM does not have is not in a turnover by customer, and nobody would see it. So the Runtime counts for each link that goes from one source to another how many rows have nothing on the other side, and the agent reads it in the notes of the answer, with what became of them: "190 of 8,200 rows of "Order" in the connection "warehouse" (2.3 %) have no "Customer" in the connection "crm", so they are not in this answer." Above 2 % it is told to say this beside the number. Above 20 % there is no number: the question is refused with `no_partner`, and the message says what can be asked in its place. A list is given however many they are, and so is an answer in which these rows stand with an empty place. So is a number that only leaves out what was found on the other side, such as a turnover without test customers: an order of somebody whom the CRM does not know is in it, and the answer says that too. A link says with [`missing`](package-format.md) where its two borders are. Sometimes a source is asked once or a few times more for this alone: these parts have the names `x2`, `x3` in the record. When such a part gets no answer within five seconds, the answer stays, and it says that nobody counted.
+
+Nobody counts them where a person may see only some rows of the partner, or where each person has an account of their own there (`access: person`): that one is missing would tell them of a row that is not for them. The answer says that too.
+
+**Two lists without a number in common.** When a thing of the package names a [match](matching.md#in-a-runtime), or its package has one for two of its parts, the question reads both lists as a whole and finds the same customers by name, address and phone. Each list is one more query to its source, which counts against its limits and stands in the record.
 
 **Numbers that are made of several sources** work in the same way ([Numbers that are made of several sources](#numbers-that-are-made-of-several-sources)). Each of their sums is asked where it lies. The sums have one time limit together and stand as one question in the record, with each query that a source got.
 

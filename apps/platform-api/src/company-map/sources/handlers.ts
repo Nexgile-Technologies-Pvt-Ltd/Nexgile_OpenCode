@@ -84,8 +84,8 @@ export function sourceHandlers(deps: AppDeps, env: SourcesEnv = sourcesEnv(deps)
     return rows.map((row) => {
       const all = ways.get(row.id)!
       const told = new Set(toldWays(all, who))
-      // that it came with another source says that there is one
-      const own = all.map((way) => ({ ...way, ...(told.has(way) ? {} : { tables: null, readAt: null }), ...(who.manages ? {} : { part: null }) }))
+      // that it came with another source says that there is one. Where the last question got no answer, nobody gets one until the next try, whatever the check of before has found
+      const own = all.map((way) => ({ ...way, ...(way.state === 'ready' && way.share?.away ? { state: 'failing' as const } : {}), ...(told.has(way) ? {} : { tables: null, readAt: null }), ...(who.manages ? {} : { part: null }) }))
       const readAt = own.map((way) => way.readAt?.getTime() ?? 0).reduce((most, at) => Math.max(most, at), 0)
       const tables = own.flatMap((way) => way.tables ?? [])
       return {

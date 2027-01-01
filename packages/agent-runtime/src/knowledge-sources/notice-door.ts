@@ -5,6 +5,7 @@
  * - Each brings the proof that this Runtime gave the system for this one channel. Without it the answer is the same whether area, channel and part are there or not.
  * - Neither a name nor an address of a notice goes into the log.
  */
+import { startOfMaybe } from '@nexgile/agent-spec/cut'
 import { timingSafeEqual } from 'node:crypto'
 import type { Clock } from '../contracts/index.ts'
 import { getChannel, type HeardNotice, hearNotices, refuseNotice, type Store } from '../store/index.ts'
@@ -67,7 +68,7 @@ export class NoticeDoor {
     const number = Number(headerOf('x-goog-message-number') ?? Number.NaN)
     if (!Number.isSafeInteger(number) || number < 1) return this.refuse(asked, 'google_drive')
     const what = headerOf('x-goog-resource-state') === 'sync' ? 'sync' : 'change'
-    return this.take(asked, 'google_drive', headerOf('x-goog-channel-token'), headerOf('x-goog-channel-id'), headerOf('x-goog-resource-id')?.slice(0, 500) ?? null, [{ what, number, id: null }])
+    return this.take(asked, 'google_drive', headerOf('x-goog-channel-token'), headerOf('x-goog-channel-id'), startOfMaybe(headerOf('x-goog-resource-id'), 500) ?? null, [{ what, number, id: null }])
   }
 
   private async take(asked: ChannelAsked, system: string, token: string | null, there: string | null, aboutThere: string | null, notices: readonly HeardNotice[]): Promise<NoticeResult> {

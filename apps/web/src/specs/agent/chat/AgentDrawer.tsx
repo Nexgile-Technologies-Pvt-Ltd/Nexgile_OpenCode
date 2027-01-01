@@ -63,8 +63,10 @@ import {
   type AgentProject,
   type AgentTarget,
 } from './drawer-state'
+import { draftToAskAgain } from './model'
 import { offersStarters } from './SpecStarters'
 import { chatStoreFor, type ChatClient, type ChatStore } from './store'
+import { keepSetupInSight } from './setup-in-sight'
 import { contextSkillCategories } from './skill-menu'
 import type { SkillCategoryName } from '@nexgile/platform-client'
 
@@ -378,7 +380,9 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
     }
     if (node || !was || typeof document === 'undefined' || document.activeElement !== was) return
     queueMicrotask(() => {
-      if (aside.current?.isConnected && isFocusLost()) aside.current.querySelector<HTMLElement>('[data-agent-drawer-title]')?.focus()
+      if (!aside.current?.isConnected || !isFocusLost()) return
+      aside.current.querySelector<HTMLElement>('[data-agent-drawer-title]')?.focus()
+      keepSetupInSight()
     })
   }, [])
   const titleId = useId()
@@ -398,7 +402,10 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
     const asked = hasFingers() ? aside.current?.querySelector<HTMLElement>('[data-course-question]') : null
     if (asked) asked.focus({ preventScroll: true })
     else if (box) box.focus()
-    else aside.current?.querySelector<HTMLElement>('[data-agent-drawer-title]')?.focus()
+    else {
+      aside.current?.querySelector<HTMLElement>('[data-agent-drawer-title]')?.focus()
+      return keepSetupInSight()
+    }
   }, [s.focusRequest, isHidden])
 
   // AGT-6: Start agent chat on a work item: a new chat (its first question carries the item)
@@ -407,7 +414,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
     handledNewChat = s.newChatRequest
     begun.add(store)
     const question = s.newChatQuestion
-    void store.open(null).then(() => question && store.setDraft(question))
+    void store.open(null).then(() => question && store.setDraft(draftToAskAgain(question, store.snapshot().draft)))
   }, [s.newChatRequest, s.newChatQuestion, store])
 
   // Escape inside the drawer closes it (not one in a dialog the drawer opened, which closes the dialog)

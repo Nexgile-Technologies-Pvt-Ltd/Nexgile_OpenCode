@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { afterMs } from '@nexgile/ui/steady-clock'
 import type { SigningRequest, SigningResult } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -80,8 +81,7 @@ export function SignDialog({ client, orgId, id, onClose, onSigned }: SignReturnP
   const signBy = request?.signBy ?? null
   useEffect(() => {
     if (!signBy) return
-    const timer = setTimeout(() => void read(), Math.max(0, Date.parse(signBy) - serverNow()) + 500)
-    return () => clearTimeout(timer)
+    return afterMs(Math.max(0, Date.parse(signBy) - serverNow()) + 500, () => void read())
   }, [signBy, read])
 
   async function sign() {

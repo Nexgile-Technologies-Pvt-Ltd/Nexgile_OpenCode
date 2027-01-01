@@ -283,13 +283,13 @@ export default function DirectChat({ book, org, orgId, userId, slug, mayCreate, 
             {thread?.turns.map((turn, index) => <div key={index} className="flex min-w-0 flex-col gap-5">
               <p className="home-chat-bubble" dir="auto"><TextWithSigns text={ownWords(turn.question)} /></p>
               {turn.underRules && <UnderRulesNote underRules={turn.underRules} className="-mt-3 self-end" />}
-              {turn.answer && <div className="min-w-0 overflow-x-auto [overflow-wrap:anywhere]" data-direct-answer="">
+              {turn.answer && !turn.asked && <div className="min-w-0 overflow-x-auto [overflow-wrap:anywhere]" data-direct-answer="">
                 {turn.code ? <CodeAnswer text={turn.answer} code={turn.code} depth={turn.depth ?? 'quick'} steps={turn.steps ?? []} isLast={turn === last} isBusy={busy} open={opened?.place ?? null}
                   onOpen={place => setOpened({ place, from: document.activeElement as HTMLElement | null })} onGoOn={() => goOnInWorkspace(turn)} />
                   : <AnswerMarkdown text={turn.answer} citations={[]} place={null} />}
               </div>}
               {turn.asked && <Suspense fallback={<LoaderCircle aria-hidden="true" className="size-4 text-accent motion-safe:animate-spin" />}>
-                <AskedInChat key={turn.asked.id} orgId={orgId} slug={slug} userId={userId} question={turn.question} asked={turn.asked} rules={thread.rules} isNew={book.isNewlyAsked(turn.asked.id)} isLast={turn === last}
+                <AskedInChat key={turn.asked.id} orgId={orgId} slug={slug} userId={userId} question={turn.question} asked={turn.asked} kept={turn.answer} rules={thread.rules} isNew={book.isNewlyAsked(turn.asked.id)} isLast={turn === last}
                   onAsk={(question, follows) => void book.askMap(question, follows)} />
               </Suspense>}
               {turn.cut && turn === last && !busy && <div className="flex flex-wrap items-center gap-3 text-label text-secondary">
@@ -355,7 +355,8 @@ export default function DirectChat({ book, org, orgId, userId, slug, mayCreate, 
           </section>}
         </div>
       </div>
-      <div className="relative mx-auto w-full max-w-[60rem] shrink-0 px-4 pb-2 pt-3 sm:px-6">
+      {/* 8px below the row of choices: it has 4 of them itself, for the focus rings */}
+      <div className="relative mx-auto w-full max-w-[60rem] shrink-0 px-4 pb-1 pt-3 sm:px-6">
         {storageFailed && <p className="mb-2 text-label-sm text-secondary">{t('cloud.cowork.direct.temporary')}</p>}
         {inWorkspace && !thread && !busy && !error && <div className="mb-3" data-answers-in-workspace=""><Notice tone="info">{t('cloud.cowork.direct.workspaceNote')}</Notice></div>}
         {missing && !error && <NoModelNote orgSlug={slug} mayConnect={mayConnect} helper={missing.helper} onConnect={missing.isFirst ? connectHere : undefined} />}

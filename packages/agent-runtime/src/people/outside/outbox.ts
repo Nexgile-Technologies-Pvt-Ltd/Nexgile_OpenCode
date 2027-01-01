@@ -9,7 +9,7 @@ import { beginOutsideMail, delayOutsideMail, endOutsideMail, getArea, getOutside
 import { stopIn } from '../../stops/stored-stops.ts'
 import { type PeopleDeps, scopeOf } from '../deps.ts'
 import { MailRefused } from '../mail/mailer.ts'
-import { codeOf, FIRST_WAIT_MS, LEASE_MS, MOST_TRIES, type OutboxOptions, type SendResult, TELL_AT, tellOperators } from '../mail/outbox.ts'
+import { codeOf, failureOf, FIRST_WAIT_MS, LEASE_MS, MOST_TRIES, type OutboxOptions, type SendResult, TELL_AT, tellOperators } from '../mail/outbox.ts'
 import { addressesOf, allowsInMail, outsideOf, personAt, type Waiting } from './invite.ts'
 import { endUnlessAllowed, failOutside, hold, waitingFor } from './steps.ts'
 import { outsideMail, type OutsideMail } from './words.ts'
@@ -97,7 +97,7 @@ export async function sendNextOutside(deps: PeopleDeps, areaId: string, { mailer
   } catch (error) {
     const isRefused = error instanceof MailRefused
     const ends = isRefused ? 'refused' : mail.tries >= MOST_TRIES ? 'given_up' : null
-    log.warn('people.outside_mail_failed', { outside: mail.outsideId, tries: mail.tries, ends, error: codeOf(error) })
+    log.warn('people.outside_mail_failed', { outside: mail.outsideId, tries: mail.tries, ends, ...failureOf(error) })
     const at = clock.now()
     await store.inArea(areaId, async (tx) => {
       const held = await hold(tx, mail.outsideId)

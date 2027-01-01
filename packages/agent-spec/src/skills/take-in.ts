@@ -7,6 +7,7 @@ import { parseDocument, isMap, isScalar, isSeq } from 'yaml'
 import { MOST_FILE_BYTES, NoArchive, type ArchiveEntry, type NoArchiveWhy } from '../as-file/entries.ts'
 import { entriesOfTar, isGzip, isTar } from '../as-file/untar.ts'
 import { entriesOfZip, isZip } from '../as-file/unzip.ts'
+import { startOf } from '../cut/index.ts'
 import { bytesOfDraft, unreadableBecause, valueOfFile } from '../files/one-file.ts'
 import { pathProblem } from '../files/paths.ts'
 import { splitMarkdown } from '../files/read.ts'
@@ -64,7 +65,7 @@ export function skillsAmong(entries: readonly SkillEntry[]): SkillsFound {
   const all = entries.filter(({ kind }) => kind !== 'folder').map((entry) => ({ entry, path: plainOf(entry.name) }))
   if (all.length === 0) return { ok: false, why: 'empty' }
   const leaving = all.find(({ path }) => path.startsWith('/') || path.includes('\\') || /^[a-z]:/i.test(path) || path.split('/').includes('..'))
-  if (leaving) return { ok: false, why: 'leaves', file: leaving.path.slice(0, 200) }
+  if (leaving) return { ok: false, why: 'leaves', file: startOf(leaving.path, 200) }
   const texts = all.filter(({ entry, path }) => entry.kind === 'file' && isText(path) && !isOfASystem(path)).map(({ path }) => folderOf(path))
   const folders = [...new Set(texts)].filter((folder) => !texts.some((other) => other !== folder && folder.startsWith(other))).sort()
   if (folders.length === 0) return { ok: false, why: 'no_skill' }
@@ -154,7 +155,7 @@ function headOf(folderName: string, bytes: Uint8Array, notes: SkillNote[]): Head
     const known = KNOWN[field]
     const as = known?.(said)
     if (as === undefined) {
-      notes.push({ code: 'field_left', field: field.slice(0, 100) })
+      notes.push({ code: 'field_left', field: startOf(field, 100) })
       continue
     }
     if (!isPlain && field !== 'name') notes.push({ code: 'field_written', field })
@@ -162,7 +163,7 @@ function headOf(folderName: string, bytes: Uint8Array, notes: SkillNote[]): Head
   }
   const wish = typeof value.name === 'string' ? value.name : ''
   const name = idProblem(wish) === null ? wish : idFrom(wish || folderName, 'skill', new Set())
-  if (wish !== '' && wish !== name) notes.push({ code: 'renamed', from: wish.slice(0, 200), to: name })
+  if (wish !== '' && wish !== name) notes.push({ code: 'renamed', from: startOf(wish, 200), to: name })
   value.name = name
   const path = filePath('skills', name)
   const all = { ...value, body: text.slice(parts.bodyStart) }

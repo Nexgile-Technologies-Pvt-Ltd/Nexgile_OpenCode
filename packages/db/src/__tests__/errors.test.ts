@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { DbDeadlockError, DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError, isConnectionError, isDbUnavailable, lacksSharedMemory, mapDbError, sqlState, takesNoChanges } from '../errors.ts'
+import { DbDeadlockError, DbNewShapeError, DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError, isConnectionError, isDbUnavailable, lacksSharedMemory, mapDbError, sqlState, takesNoChanges } from '../errors.ts'
 import { inetOrNull, AUDIT_ACTION } from '../audit-writer.ts'
 
 const pgError = (errno: string) => Object.assign(new Error(`pg ${errno}`), { errno })
@@ -63,6 +63,16 @@ describe('database errors', () => {
     expect(waited).toMatchObject({ reason: 'deadlock', queryName: 'q', maybeDone: false, waitedAt: 'while locking tuple (0,3) in relation "work_items"' })
     expect([isDbUnavailable(waited), sqlState(waited)]).toEqual([true, '40P01'])
     expect((mapDbError(pgError('40P01'), 'q') as DbDeadlockError).waitedAt).toBeUndefined()
+    // a table got a column while a statement was known: by PostgreSQL's words, or by the name of its function where it speaks another language
+    for (const shape of [Object.assign(new Error('cached plan must not change result type'), { errno: '0A000' }), Object.assign(pgError('0A000'), { routine: 'RevalidateCachedQuery' })]) {
+      const grew = mapDbError(shape, 'q')
+      expect(grew).toBeInstanceOf(DbNewShapeError)
+      expect(grew).toMatchObject({ reason: 'new_shape', queryName: 'q', maybeDone: false })
+      expect([isDbUnavailable(grew), sqlState(grew)]).toEqual([true, '0A000'])
+    }
+    // the same code for what PostgreSQL cannot do at all is a mistake of ours
+    const cannot = pgError('0A000')
+    expect(mapDbError(cannot, 'q')).toBe(cannot)
     const unique = pgError('23505')
     expect(mapDbError(unique, 'q')).toBe(unique)
     // the copy of another server: whoever asks again finds the new one

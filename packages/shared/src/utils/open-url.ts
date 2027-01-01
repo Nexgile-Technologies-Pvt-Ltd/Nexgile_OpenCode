@@ -18,11 +18,15 @@
  *
  * ALWAYS use this instead of importing 'open' directly.
  *
+ * Only pages of the web open here: a sign-in's address comes from the server that one signs in to, and the
+ * system starts a program for an address of another kind.
+ *
  * @param url - The URL to open in the default browser
  */
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
 import { statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
+import { isWebPage } from './url-safety.ts';
 
 /** Electron's part of opening a URL, where the code runs in Electron's main process */
 export interface ElectronOpener {
@@ -113,6 +117,7 @@ export async function openInE2eBrowser(url: string, deps: OpenUrlDeps = defaultD
 
 /** openUrl with what it uses passed in */
 export async function openUrlWith(url: string, deps: OpenUrlDeps): Promise<void> {
+  if (!isWebPage(url)) throw new Error('Only pages of the web are opened.');
   const electron = await deps.electron();
   if (await openInE2eBrowser(url, deps, electron)) return;
 

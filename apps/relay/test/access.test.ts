@@ -66,16 +66,16 @@ describe('who comes in', () => {
 
   test('an account of Entra ID closes the file, because the directory does not know it', async () => {
     expect(() => namedBy('S-1-12-1-1-2-3-4')).toThrow(UnknownKind)
-    expect(readers([allow(sidNumbered(1101)), allow('S-1-12-1-1-2-3-4')])).rejects.toBeInstanceOf(UnknownKind)
+    await expect(readers([allow(sidNumbered(1101)), allow('S-1-12-1-1-2-3-4')])).rejects.toBeInstanceOf(UnknownKind)
   })
 
   test('an entry with a condition closes the file, also after others', async () => {
-    expect(readers([allow(sidNumbered(1101)), { kind: 'other', sid: '', type: 9 }])).rejects.toHaveProperty('word', 'access entry 9')
+    await expect(readers([allow(sidNumbered(1101)), { kind: 'other', sid: '', type: 9 }])).rejects.toHaveProperty('word', 'access entry 9')
   })
 
   test('a directory that does not answer is no empty list', async () => {
     directory.away = true
-    expect(readers([allow(sidNumbered(1101))])).rejects.toMatchObject({ code: 'unavailable' })
+    await expect(readers([allow(sidNumbered(1101))])).rejects.toMatchObject({ code: 'unavailable' })
   })
 })
 
@@ -108,7 +108,7 @@ describe('who is denied', () => {
   })
 
   test('a group of the server closes the file: who is in it is not known here', async () => {
-    expect(readers([deny('S-1-5-32-546'), allow(sidNumbered(1101))])).rejects.toBeInstanceOf(UnknownKind)
+    await expect(readers([deny('S-1-5-32-546'), allow(sidNumbered(1101))])).rejects.toBeInstanceOf(UnknownKind)
   })
 
   test('somebody whom the directory does not know may be a group: nobody comes in after it', async () => {

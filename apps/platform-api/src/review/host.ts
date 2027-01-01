@@ -4,7 +4,7 @@
  * line, and is looked for before it is written.
  */
 import type { PullRequestData } from '../drift/pull-request-job.ts'
-import type { HostCheck } from '../specs/repo-sync/request-to-read.ts'
+import type { HostCheck, HostPerson } from '../specs/repo-sync/request-to-read.ts'
 import type { ChangedFile, Place } from './diff.ts'
 import type { HostWords } from './hosts/words.ts'
 
@@ -53,6 +53,20 @@ export interface StandingApproval {
   commit: string | null
 }
 
+/** One push to the branch of a pull request, as the host keeps it. Nobody can write it into a commit, as they can the name of an author. */
+export interface BranchPush {
+  /** Null: the push made the branch. */
+  before: string | null
+  after: string
+  /** Null: the host does not say who. */
+  by: (HostPerson & { isProgram: boolean }) | null
+}
+
+/** Pages of a hundred that one look reads to learn who pushed. */
+export const PUSH_PAGES = 10
+/** What a host writes for the side of a push where the branch was not there. */
+export const commitOrNone = (v: unknown): string | null => (typeof v === 'string' && v !== '' && !/^0+$/.test(v) ? v : null)
+
 /** PRQ-9: approvals in the name of the App, or of the account of the connection. Never of a person who works in Nexgile. */
 export interface ReviewApprovals {
   /** `summaryId`: our summary of the pull request, whose writer is us where the host tells it in no other way. Null: it does not tell. */
@@ -65,6 +79,8 @@ export interface ReviewApprovals {
   take(number: number, approval: StandingApproval, us: OwnAccount, body: string): Promise<void>
   /** The checks of this commit one by one, where those of `requestToRead` are fewer, or may be of an older commit. Null: we may not see all of them. */
   checks?(number: number, headSha: string): Promise<HostCheck[] | null>
+  /** The pushes to the branch of a pull request, the newest first, back to where `isEnough` says so, or as far as the host keeps them and one look may read. Null: it does not tell. */
+  pushes(pr: Pick<PullRequestData, 'number' | 'headRef' | 'headSha'>, isEnough: (soFar: readonly BranchPush[]) => boolean): Promise<BranchPush[] | null>
   /** Where an approval has no text of its own: the one comment that says by which rule it was given, made or changed. */
   note?(number: number, body: string): Promise<void>
 }

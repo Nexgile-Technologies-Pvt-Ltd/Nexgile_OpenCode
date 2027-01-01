@@ -367,7 +367,7 @@ function CheckProgress({ org, project, client }: { org: CurrentOrg; project: Spe
           </label>
           {progress && progress.rules > 0 && send}
         </div>
-        <p role="status" className="text-label-sm empty:sr-only" data-progress-said="">{said}</p>
+        <p role="status" data-press-result="" className="text-label-sm empty:sr-only" data-progress-said="">{said}</p>
         {state.status === 'loading' && <SkeletonRows rows={6} label={t('specs.ruleChecks.overview.loading')} />}
         {state.status === 'error' && <SpecsProblemNotice problem={checkProblem(state.error)} onRetry={reload} />}
         {progress && progress.rules === 0 && (

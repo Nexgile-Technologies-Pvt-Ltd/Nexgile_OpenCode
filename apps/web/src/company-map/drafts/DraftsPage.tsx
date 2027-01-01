@@ -32,15 +32,16 @@ import { StartForm } from './agent/StartForm'
 import { draftProblem } from './agent/problem'
 import { isActive, titleWords } from './agent/run-words'
 import { type RunsState, useRun, useRuns } from './agent/use-runs'
-import { beginAnother, BringModel } from './BringModel'
+import { wantAnother } from './another'
 import { countWords, FORMATS, formatWord } from './model-words'
-import { useSayCounts } from './say-counts'
+import { useSayCounts } from '../say-counts'
 
 const DRAFTS = 'drafts'
 const MODEL = 'model'
 const FILES = 'files'
-/** Of its own: it packs a folder here, for which the tab itself has no use. */
+/** Of their own: the one packs a folder here, the other compares two entries word for word and brings a quarter of the code of Studio for it. The tab itself has no use for either. */
 const FilesIn = lazy(() => import('../files/FilesIn'))
+const BringModel = lazy(() => import('./BringModel'))
 const NEW = 'new'
 const RUN = /^run\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/
 const PAGE = 'mx-auto flex w-full min-w-0 flex-col gap-5 p-4 text-label sm:p-6'
@@ -134,7 +135,7 @@ function Start() {
             <p className="max-w-2xl text-secondary">{t('companyMap.model.about')}</p>
             <p className="text-label-sm text-secondary">{FORMATS.map((format) => formatWord(t, format)).join(' · ')}</p>
             {mayWrite
-              ? <div><ShellLink href={mapPath(slug, `${DRAFTS}/${MODEL}`)} onClick={() => beginAnother(orgId)} className={SECONDARY_BUTTON_CLASS} data-model-open="">{t('companyMap.model.open')}</ShellLink></div>
+              ? <div><ShellLink href={mapPath(slug, `${DRAFTS}/${MODEL}`)} onClick={wantAnother} className={SECONDARY_BUTTON_CLASS} data-model-open="">{t('companyMap.model.open')}</ShellLink></div>
               : <Notice tone="info">{t('companyMap.model.notAllowed')}</Notice>}
           </div>
         </div>

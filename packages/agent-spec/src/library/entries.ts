@@ -1,5 +1,5 @@
 /**
- * An entry that projects have from the company map of their organisation (CMP-5, docs/agents/from-company-map.md): a thing, an object, a link, a number or a word. It goes the way of a table of
+ * An entry that projects have from the company map of their organisation (CMP-5, docs/agents/from-company-map.md): a thing, an object, a link, a number, a word or a match. It goes the way of a table of
  * the library (./index.ts): the package holds a copy, `ontology/numbers/turnover.yaml`, whose `company_map` says from which moment on this text counted there. So a release needs nothing from
  * outside, and nothing changes in a project before a person takes it there.
  *
@@ -9,7 +9,7 @@ import { same } from '../files/edit.ts'
 import type { JsonGroup } from '../tables/index.ts'
 
 /** The kinds that go from one to the other, each with its part of a package. First what names nothing else. */
-export const SHARED_PARTS = { object: 'objects', thing: 'things', link: 'links', number: 'numbers', word: 'words' } as const
+export const SHARED_PARTS = { object: 'objects', thing: 'things', link: 'links', number: 'numbers', word: 'words', match: 'matches' } as const
 export type SharedKind = keyof typeof SHARED_PARTS
 export const SHARED_KINDS = Object.keys(SHARED_PARTS) as SharedKind[]
 export const isSharedKind = (kind: string): kind is SharedKind => Object.hasOwn(SHARED_PARTS, kind)
@@ -94,8 +94,15 @@ function forHere(kind: SharedKind, text: SharedEntry, names: SourceNames): Share
 function asSaidHere(entry: SharedEntry, here: SharedEntry): SharedEntry {
   const { owner: _owner, ...said } = entry
   const questions = isGroup(entry.questions) && isGroup(here.questions) ? { questions: { ...entry.questions, rows: here.questions.rows } } : {}
-  return { ...said, ...questions, ...(here.owner !== undefined && { owner: here.owner }) }
+  return { ...said, ...questions, ...(entry.source !== undefined && { source: withPeopleOf(entry.source, here.source) }), ...(here.owner !== undefined && { owner: here.owner }) }
 }
+/** The map knows a person by an id, which says nothing in a project: whom the project has named there stays. */
+function withPeopleOf(source: unknown, here: unknown): unknown {
+  const named = listOf(here)
+  const both = listOf(source).map((one, nth) => { const mine = named[nth]; return isGroup(one) && one.kind === 'person' && ID_IN_MAP.test(String(one.ref)) && isGroup(mine) && mine.kind === 'person' ? { ...one, ref: mine.ref } : one })
+  return Array.isArray(source) ? both : both[0]
+}
+const ID_IN_MAP = /^person:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
 /** What an approval of the project is about. */
 const approvedIn = (entry: SharedEntry): JsonGroup => ({ ...without(entry, (name) => name === 'state' || name === 'approved' || name === 'company_map'), source: unread(entry.source) })

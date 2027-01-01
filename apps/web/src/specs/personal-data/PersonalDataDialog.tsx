@@ -56,7 +56,7 @@ function Finding({ finding, data, examples, choice, busy, onChoose }: { finding:
     <fieldset className="flex min-w-0 flex-col gap-2 rounded-md border border-border px-3 pb-3 pt-1" disabled={busy} data-personal-data-kind={finding.kind}>
       <legend className="px-1 text-label-sm font-semibold">{foundWords(t, [finding], locale)}</legend>
       {examples === null ? (
-        <p className="text-label-sm text-foreground/70">{t('specs.personalData.dialog.examplesLoading')}</p>
+        <p className="text-label-sm text-foreground/70" data-answer-waits="">{t('specs.personalData.dialog.examplesLoading')}</p>
       ) : (
         shown.length > 0 && (
           <p className="break-words text-label-sm" data-personal-data-examples="">

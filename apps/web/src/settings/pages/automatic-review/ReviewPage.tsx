@@ -122,7 +122,7 @@ export default function ReviewPage() {
   return (
     <SettingsColumn>
       <div className="flex flex-col items-start gap-3">
-        <ShellLink href={settingsPath(org.slug, 'git')} aria-label={t('web.settings.review.back')} className="inline-flex items-center gap-1.5 text-label-sm text-secondary no-underline hover:text-foreground max-sm:min-h-11" data-review-back="">
+        <ShellLink href={settingsPath(org.slug, 'git')} aria-label={t('web.settings.review.back')} className="inline-flex items-center gap-1.5 text-label-sm text-secondary no-underline hover:text-foreground max-sm:min-h-11 max-sm:min-w-11" data-review-back="">
           <ArrowLeft aria-hidden="true" className="size-4 shrink-0 rtl:rotate-180" />{t('web.settings.git.title')}
         </ShellLink>
         <div className="flex w-full min-w-0 flex-wrap items-end justify-between gap-3">

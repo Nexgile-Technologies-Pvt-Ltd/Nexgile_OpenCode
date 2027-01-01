@@ -8,6 +8,7 @@ import type { TFunction } from 'i18next'
 import { FileUp, TriangleAlert } from 'lucide-react'
 import { PACKAGE_LIMITS, type DataSchema, type ObjectData } from '@nexgile/agent-spec/schema'
 import { choiceOf, fieldsOfChoice, type TableColumn, type TableDraft } from '@nexgile/agent-spec/tables'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatBytes, formatList, formatNumber } from '../../../format'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../../pages/page-parts'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
@@ -50,7 +51,7 @@ export function TakeInDialog({ draft, columns, input, onTake, onAddColumn, onClo
   const file = useSheets(asked, how)
   const [said, setSaid] = useState<ReadonlyMap<string, { isOut?: boolean; title?: string; value?: string }>>(new Map())
   const [isAsked, setIsAsked] = useState(false)
-  const [shown, setShown] = useState(MOST_CARDS)
+  const [shown, setShown] = useMoreLines(MOST_CARDS)
   const [list, goOn] = useFirstNew<HTMLUListElement>()
   const [isOver, setOver] = useState(false)
   const picker = useRef<HTMLInputElement>(null)

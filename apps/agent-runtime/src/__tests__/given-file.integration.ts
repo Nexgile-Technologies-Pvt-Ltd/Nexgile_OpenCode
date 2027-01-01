@@ -107,6 +107,17 @@ test('whoever has to approve what is done with it opens it, and whoever is asked
   expect(await statusesOf(file, await person('Eve', elsewhere))).toEqual([NOTHING])
 })
 
+test('a case that asks 130 times about one list: whoever was asked first opens it too, and so does their stand-in and whoever has a question about it', async () => {
+  const { run, file } = await given()
+  const [first, standIn, asked, rest, neither] = [newRole(), newRole(), newRole(), newRole(), newRole()]
+  await askApproval(program, { run, role: first, requestKey: 'first', input: { invoice_id: 'INV-0', list: file } })
+  await askApproval(program, { run, role: newRole(), standIn, requestKey: 'second', input: { invoice_id: 'INV-00', list: file } })
+  await t.owner`update approvals set stand_in_asked_at = now() where stand_in_role = ${standIn}`
+  await askQuestion(program, { run, role: asked, requestKey: 'third', text: `Is this list right? ${file}` })
+  for (let n = 1; n <= 130; n++) await askApproval(program, { run, role: rest, requestKey: `book-${n}`, input: { invoice_id: `INV-${n}`, list: file } })
+  expect(await statusesOf(file, await person('Ada', first), await person('Sam', standIn), await person('Alf', asked), await person('Rob', rest), await person('Nia', neither))).toEqual([SEES, SEES, SEES, SEES, NOTHING])
+}, 60_000)
+
 test('the stand-in opens it when it is their turn, and a role that was taken away opens nothing any more', async () => {
   const { run, file } = await given()
   const [role, standIn] = [newRole(), newRole()]

@@ -8,6 +8,7 @@
  * and then the heading does not say that there is none.
  * A rule of another project is held there. With **By hand** a rule gets a draft test case that a person carries out.
  */
+import { useKeptMost } from '../../shell/kept-place'
 import { SPECS_LIST } from '../components/specs-styles'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -49,7 +50,7 @@ export function ImpactHolds({ report, orgSlug, onHold, byHandOn }: ImpactHoldsPr
   const { open, held } = rulesOfHolds(report)
   const [chosen, setChosen] = useState<ReadonlySet<string>>(() => chosenAtFirst(report))
   const [byHand, setByHand] = useState<ReadonlySet<string>>(new Set())
-  const [limit, setLimit] = useState(SHOWN)
+  const [limit, setLimit] = useKeptMost('impact-rules', SHOWN)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<ImpactProblem | null>(null)
   const [made, setMade] = useState<ImpactHeld['items'] | null>(null)

@@ -50,7 +50,7 @@ pg_restore --no-owner --no-comments --exit-on-error --dbname "$NEW_OWNER_URL" ag
 
 The roles `nexgile_agents` and that of the owner are there already, with the names of before: [step 2 of the installation](install.md#2-make-two-logins-for-the-database) makes them on another server. Has the old database the extension [`vector`](search.md), an administrator makes it in the new one first: `create extension vector`.
 
-Does the new database belong to a login of another name? Then leave out the two rules of the search that name the one of before. The next `migrate`, which step 4 below does too, makes them again with the new name:
+Does the new database belong to a login of another name? Then leave out the few rules that name the one of before. The next `migrate`, which step 4 below does too, makes them again with the new name:
 
 ```sh
 pg_restore --list agents.dump | grep -v ' POLICY .* found_by_words ' > agents.list
@@ -253,9 +253,13 @@ The [record](record.md) keeps its proof. Lists signed after the copy are still i
 
 - **The database and the object store came back together, to the same moment.** Then the two agree. Say it with `recovery restored`. After a pause of more than 15 minutes the log reminds you at the start (`last_at_work`).
 - **Less than ten seconds are missing**, such as after a switch to a standby database that was not quite up to date. For actions in that moment the key of the action protects only where the business system takes our key (`key_sent_as`). Run your standby in synchronous mode, or say `recovery restored`.
-- **A copy with another object store**, for example for a test. It counts for itself and knows nothing of the first. Give a copy never the access to real business systems.
+- **A copy with another object store**, for example for a test. It counts for itself and knows nothing of the first. But it has every key of the first one, and its open cases. So [set it apart](copies.md) before its first start.
 - `runtime dev` and settings with `development` do not compare: there the database and the folder belong to one person.
 
 ## Try it before you need it
 
-Do it once with a copy, before the first real case, and once a year after that. Give the copy a namespace of its own, a copy of the bucket, and settings in which the addresses of the business systems are those of their test systems.
+Do it once with a copy, before the first real case, and once a year after that: you learn whether your copies are whole, and how long it takes.
+
+Give the copy a namespace of its own, a copy of the bucket, and the settings as they are. **Let its pods reach the database, the bucket and nothing else**, with a network policy of the cluster: the copy has the keys of the real systems, and its cases, schedules and bots go on where the first one works. Then do the steps of [Bring it back](#bring-it-back). `recovery check` says whether everything is there, `recovery status` which actions wait, and `recovery open` opens an area. Delete the copy afterwards: it is the same personal data a second time.
+
+Whoever wants to work with a copy, for example to try an update, [sets it apart](copies.md) first. That ends its open cases and takes every key out of it.

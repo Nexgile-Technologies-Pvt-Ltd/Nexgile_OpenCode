@@ -1,5 +1,6 @@
 /** The facts of a knowledge base, one thing at a time (KBS-9): a question over several of them on one side, and on the other the picture of what it has gone over or of what somebody looks for. */
 import { type ReactNode, useMemo, useState } from 'react'
+import { isHere } from '../../pages/index.ts'
 import { useConsole, usePlace } from '../../state/console.tsx'
 import { factsPath } from '../address.ts'
 import { type FactsAnswer, type FactsView, isTheirs, sourcesOf, withTheirs } from '../facts.ts'
@@ -35,7 +36,7 @@ export function FactsOfOne({ of: { area, base, me }, view: own, refresh, childre
       </div>
       <div className="min-w-0 empty:hidden lg:col-start-1 lg:row-span-2 lg:row-start-1">
         {own.counts.approved > 0 && <FindThing key={`${thing === null}`} area={area.id} base={base.id} view={view} isOpen={thing === null} onChoose={show} />}
-        {thing !== null && (isTheirs(thing) ? <FactsPicture map={view} centre={start!} around={NO_FACTS} way={way} more={0} onPress={show} /> : <AroundThing key={`${thing} ${decided}`} area={area.id} base={base} view={view} thing={thing} way={way} onPress={show} />)}
+        {thing !== null && (isTheirs(thing) ? <FactsPicture map={view} centre={start!} around={NO_FACTS} way={way} more={0} onPress={show} /> : <AroundThing key={`${thing} ${decided}`} area={area.id} base={base} view={view} thing={thing} way={way} hasMap={isHere({ feature: 'across' }, area)} onPress={show} />)}
       </div>
       <div className="min-w-0 empty:hidden lg:col-start-2 lg:row-start-2">{children}</div>
     </div>

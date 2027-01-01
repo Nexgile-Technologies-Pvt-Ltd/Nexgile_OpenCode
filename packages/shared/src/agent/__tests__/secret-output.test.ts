@@ -24,6 +24,41 @@ describe('createSecretMask', () => {
     expect(mask({ TOKEN: `${DEPLOY}\n` }, `${DEPLOY} ok`)).toBe('[secret TOKEN] ok')
   })
 
+  // Each line is what the program printed for this value (bash 5.2, dash, Python 3.12, Node 22, PHP 8.3, Ruby 3.2), not what we think it prints
+  it('knows a value with special signs as each program spells it', () => {
+    const value = 'p@ss w/rd$1\'x"&<>\\é!~(a)*+='
+    const printed = {
+      'bash: export -p, set, %q': String.raw`declare -x V=$'p@ss w/rd$1\'x"&<>\\\303\251!~(a)*+='`,
+      'bash: set -x': '+ : \'p@ss w/rd$1\'\\\'\'x"&<>\\é!~(a)*+=\'',
+      'dash: export -p, Python: shlex': 'export V=\'p@ss w/rd$1\'"\'"\'x"&<>\\é!~(a)*+=\'',
+      'Python: repr, PHP: var_export': '\'p@ss w/rd$1\\\'x"&<>\\\\é!~(a)*+=\'',
+      'Python: bytes': String.raw`b'p@ss w/rd$1\'x"&<>\\\xc3\xa9!~(a)*+='`,
+      'Python: json': String.raw`"p@ss w/rd$1'x\"&<>\\\u00e9!~(a)*+="`,
+      'PHP: json_encode': String.raw`"p@ss w\/rd$1'x\"&<>\\\u00e9!~(a)*+="`,
+      'Node: inspect': '[ `p@ss w/rd$1\'x"&<>\\\\é!~(a)*+=` ]',
+      'Node: URLSearchParams': 'v=p%40ss+w%2Frd%241%27x%22%26%3C%3E%5C%C3%A9%21%7E%28a%29*%2B%3D',
+      'Node: the password of a URL': "http://:p%40ss%20w%2Frd$1'x%22&%3C%3E%5C%C3%A9!~(a)*+%3D@h/",
+      'Node: encodeURI': "p@ss%20w/rd$1'x%22&%3C%3E%5C%C3%A9!~(a)*+=",
+      'Python: quote': 'p%40ss%20w/rd%241%27x%22%26%3C%3E%5C%C3%A9%21~%28a%29%2A%2B%3D',
+      'Python: quote_plus': 'p%40ss+w%2Frd%241%27x%22%26%3C%3E%5C%C3%A9%21~%28a%29%2A%2B%3D',
+      'PHP: urlencode': 'p%40ss+w%2Frd%241%27x%22%26%3C%3E%5C%C3%A9%21%7E%28a%29%2A%2B%3D',
+      'small letters': 'p%40ss%20w%2frd%241%27x%22%26%3c%3e%5c%c3%a9%21~%28a%29%2a%2b%3d',
+      'Python: html.escape': 'p@ss w/rd$1&#x27;x&quot;&amp;&lt;&gt;\\é!~(a)*+=',
+      'PHP: htmlspecialchars': 'p@ss w/rd$1&#039;x&quot;&amp;&lt;&gt;\\é!~(a)*+=',
+      'Ruby: inspect': '"p@ss w/rd$1\'x\\"&<>\\\\é!~(a)*+="',
+    }
+    for (const [program, text] of Object.entries(printed)) {
+      const masked = mask({ V: value }, text)
+      expect({ program, isHidden: masked.includes('[secret V]'), rest: /p(?:@|%40)ss|\(a\)|%28a/i.test(masked) }).toEqual({ program, isHidden: true, rest: false })
+    }
+    // plain signs alone: bash takes other quotes
+    expect(mask({ V: 'pa$$w0rd"x`y' }, String.raw`declare -x V="pa\$\$w0rd\"x\`y"`)).toBe('declare -x V="[secret V]"')
+    expect(mask({ V: 'pa$$ w0rd;{x}' }, String.raw`pa\$\$\ w0rd\;\{x\}`)).toBe('[secret V]')
+    // the key of a cloud account has slashes, which PHP writes with a sign before them
+    expect(mask({ KEY: 'wJalr/demo/K7MDENG+bPx' }, String.raw`{"secret":"wJalr\/demo\/K7MDENG+bPx"}`)).toBe('{"secret":"[secret KEY]"}')
+    expect(mask({ V: 'tag<b>&1234' }, String.raw`{"v":"tag\u003cb\u003e\u00261234"}`)).toBe('{"v":"[secret V]"}')
+  })
+
   it('knows a value in base64, alone and inside a Basic header, whatever stands before and after it (#1241)', () => {
     const base64 = (text: string) => Buffer.from(text).toString('base64')
     expect(mask({ TOKEN: DEPLOY }, `token: ${base64(DEPLOY)}`)).toBe('token: [secret TOKEN]')

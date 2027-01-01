@@ -2,6 +2,7 @@
  * One test out of a real case, from the draft to Studio: somebody looks through it, replaces what is still of a person, and says what would have been right. Then somebody
  * else agrees or sends it back. It stands beside the runs of an agent, and on a page of its own for whoever is asked to look (docs/agents/case-tests.md).
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { ApiError } from '../../api/client.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
@@ -226,12 +227,18 @@ function Draft({ area, known, test, open, isWhole }: TestProps & { open: OpenCas
   const [wrong, setWrong] = useState<Wrong | null>(null)
   const [left, setLeft] = useState<readonly string[]>([])
   const [pending, setPending] = useState<Pending | null>(null)
+  const [isTranslated, setTranslated] = useState(false)
   const toField = useFocusAfterDrawing()
   const part = useRef<HTMLFormElement>(null)
   const params = { area: area.id, test: test.id }
   const isBusy = pending !== null && pending.failure === null
   const findField = (field: string) => () => part.current?.parentElement?.querySelector<HTMLElement>(`[data-field="${CSS.escape(field)}"] :is(input, textarea, select)`)
 
+  const marked = (words: string | null): void => {
+    setTranslated(words === null)
+    if (words !== null) write({ mark: startOf(words, LONGEST_MARK) })
+    else if (!isTranslated) voice.say(t('caseTests.replace.translated'))
+  }
   const isReplaced = (): void => {
     write({ mark: '' })
     setPending(null)
@@ -291,7 +298,7 @@ function Draft({ area, known, test, open, isWhole }: TestProps & { open: OpenCas
   const failure = isLost ? null : pending?.failure ?? null
   return (
     <>
-      <Look open={open} isWhole={isWhole} onMark={(words) => write({ mark: words.slice(0, LONGEST_MARK) })} />
+      <Look open={open} isWhole={isWhole} onMark={marked} />
       <form
         className="space-y-2"
         onSubmit={(event) => {
@@ -300,7 +307,7 @@ function Draft({ area, known, test, open, isWhole }: TestProps & { open: OpenCas
           void replace([mark.trim()])
         }}
       >
-        <Field field="mark" label={t('caseTests.replace')} hint={t('caseTests.replace.hint')} error={null}>
+        <Field field="mark" label={t('caseTests.replace')} hint={t(isTranslated ? 'caseTests.replace.translated' : 'caseTests.replace.hint')} error={null}>
           {(shared) => (
             <div className="flex flex-wrap items-start gap-2">
               <input {...shared} className={`${shared.className} flex-1 basis-40`} autoComplete="off" maxLength={LONGEST_MARK} value={mark} onChange={(event) => write({ mark: event.target.value })} />

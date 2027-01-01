@@ -33,6 +33,19 @@ const MCP_WRITE_WORDS = new Set([
 ]);
 
 /**
+ * Words that change something where they say what is done, in front (`stop_query`, `close_list`) or as a second step (`get_and_lock`).
+ * Anywhere else they are names as well (`get_open_issues`, `list_start_times`).
+ */
+const MCP_ACTION_WORDS = new Set([
+  'close', 'open', 'merge', 'lock', 'unlock', 'pin', 'unpin', 'star', 'unstar', 'share', 'unshare', 'start', 'stop', 'abort', 'pause', 'resume', 'suspend', 'launch', 'halt',
+  'pick', 'join', 'leave', 'make', 'change', 'turn', 'swap', 'split', 'load', 'hide', 'unhide', 'unlink', 'untag', 'void', 'skip', 'freeze', 'unfreeze', 'evict', 'drain', 'force',
+  'fix', 'store', 'post', 'push', 'commit', 'charge', 'refund', 'transfer', 'upload', 'release', 'claim', 'email', 'tag', 'label', 'flag', 'comment', 'block', 'trash', 'empty',
+]);
+/** The same words, where the first of two may be the thing that is listed (`commit_list`, `tag_get`, `store_search`). */
+const THINGS_TOO = new Set(['store', 'post', 'push', 'commit', 'charge', 'refund', 'transfer', 'upload', 'release', 'claim', 'email', 'tag', 'label', 'flag', 'comment', 'block', 'merge', 'change', 'trash']);
+const STEP_WORDS = new Set(['and', 'or', 'then']);
+
+/**
  * Default "verbs" that are really nouns and appear in write tools too
  * (`post_status`, `reset_status`, `upload_info`). They count only as the first
  * word of the name (`status`, `count_documents`).
@@ -81,13 +94,26 @@ export function isReadOnlyMcpToolName(toolName: string, readVerbs: readonly stri
   const words = mcpToolNameWords(mcpToolActionName(toolName));
   if (words.length === 0 || words.some(word => MCP_WRITE_WORDS.has(word))) return false;
   const verbs = new Set(readVerbs.map(verb => verb.toLowerCase()));
+  // A second step: `get_and_lock`, `fetch_mail_then_trash`; `get_title_and_body` has one step
+  if (words.some((word, at) => STEP_WORDS.has(word) && (MCP_ACTION_WORDS.has(words[at + 1]!) || (at === 1 && !verbs.has(words[2]!))))) return false;
   const [first, second] = words as [string, string | undefined];
   if (verbs.has(first)) return true;
   if (second !== undefined && verbs.has(second) && !NOUN_LIKE_READ_WORDS.has(second)) {
-    if (mcpSourceWords(toolName).has(first)) return true;
-    if (words.length === 2 && TRAILING_READ_VERBS.has(second)) return true;
+    // `api_get_page`, `API-get-page`: a server that names its tools after the requests of an API
+    if (first === 'api' || mcpSourceWords(toolName).has(first)) return true;
+    if (words.length === 2 && TRAILING_READ_VERBS.has(second)) return !MCP_ACTION_WORDS.has(first) || THINGS_TOO.has(first);
   }
-  return words.length > 2 && words.at(-1) === 'read' && verbs.has('read');
+  // `make_all_read`, `messages_as_read` are marks
+  return words.length > 2 && words.at(-1) === 'read' && verbs.has('read') && !MCP_ACTION_WORDS.has(first) && !['as', 'to', 'all'].includes(words.at(-2)!);
+}
+
+/**
+ * Whether a plain word of a permissions file is about this tool: `update` is about `update_issue`, and `list` is about `list_issues`,
+ * not about `delete_list` or `enlist_member`. A second word that changes something has to be named too.
+ */
+export function isMcpToolOfWord(toolName: string, word: string): boolean {
+  const words = mcpToolNameWords(mcpToolActionName(toolName));
+  return words.includes(word) && words.every(one => one === word || !MCP_WRITE_WORDS.has(one));
 }
 
 /** Plain lowercase words in a permissions file are verbs; anything else is a regex. */

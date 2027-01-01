@@ -5,6 +5,7 @@ import type { PackageModel } from '@nexgile/agent-spec/files'
 import { EditsSchema } from '@nexgile/agent-spec/improve'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioImproveDecision } from '@nexgile/platform-client'
+import { usePageSearch } from '@nexgile/ui/page-search'
 import { formatDateTime, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { SUMMARY } from '../layout'
@@ -16,6 +17,8 @@ export function Refusals({ decisions, model, mayEdit, busy, onAllow }: { decisio
   const { t } = useTranslation()
   // up to 300 of them: they are on the page once somebody wants to read them
   const [isOpen, setOpen] = useState(false)
+  // the browser opens a fold by itself when its search finds something in it
+  const isSearched = usePageSearch()
   const refused = decisions.filter(({ decision }) => decision === 'refused')
   if (refused.length === 0) return null
   const wordsOf = ({ edits, missing }: StudioImproveDecision): string[] => {
@@ -26,7 +29,7 @@ export function Refusals({ decisions, model, mayEdit, busy, onAllow }: { decisio
   return (
     <details className="min-w-0" data-improve-part="refused" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary className={SUMMARY} data-refused={refused.length}>{t('studio.improve.refusals', { count: refused.length, number: formatNumber(refused.length) })}</summary>
-      {isOpen && (
+      {(isOpen || isSearched) && (
         <ul role="list" className="mt-2 flex max-h-[32rem] min-w-0 flex-col gap-2.5 overflow-y-auto text-label-sm" tabIndex={0} aria-label={t('studio.improve.refusalsLabel')}>
           {refused.map((one) => (
             <li key={one.id} className="flex min-w-0 flex-col items-start gap-1.5 rounded-lg border border-border bg-raised p-3" data-refusal={one.id}>

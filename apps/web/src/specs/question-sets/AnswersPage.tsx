@@ -259,7 +259,7 @@ function Answers({ org, project, client }: { org: CurrentOrg; project: SpecProje
           <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.questionSets.answers.title')}</h2>
           <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.questionSets.answers.intro')}</p>
         </div>
-        <p role="status" className="text-label-sm empty:sr-only" data-set-said="">{said}</p>
+        <p role="status" data-press-result="" className="text-label-sm empty:sr-only" data-set-said="">{said}</p>
         {data && data.sets.length > 0 && <Filters show={place.show} setId={place.setId} sets={data.sets} count={count} all={items.length} onShow={(show) => go({ show })} onSet={(setId) => go({ setId })} />}
         {state.status === 'loading' && <SkeletonRows rows={5} label={t('specs.questionSets.answers.loading')} />}
         {state.status === 'error' && <SpecsProblemNotice problem={questionSetsProblem(state.error)} onRetry={reload} />}

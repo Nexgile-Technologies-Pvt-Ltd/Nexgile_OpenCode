@@ -1,5 +1,5 @@
 /** One step of a person, out of what they did in the picture (GRF-2). Each gives the whole texts that it leaves behind, so that it can be taken back and sent as it is. */
-import { freeId, idFrom } from '../entry/map.ts'
+import { freeId, idFrom, sharedIds } from '../entry/map.ts'
 import type { FileKind } from '../kinds.ts'
 import type { Join } from './join.ts'
 import { join } from './join.ts'
@@ -10,9 +10,9 @@ import { takeOut } from './take-out.ts'
 import { type Content, kindOf, type MapText, type MapTexts, type Step, type StepWhat, titleOf } from './types.ts'
 import { endOf } from './uses.ts'
 
-/** An id that no entry of this kind has, from its name. The map gives it another one when somebody else has it there. */
+/** An id that no entry of this kind has, and none of one that shares its ids, from its name. The map gives it another one when somebody else has it there. */
 export const newId = (map: MapTexts, kind: FileKind, title: string, also: Iterable<string> = []): string =>
-  freeId(idFrom(title, kind), new Set([...[...map.values()].filter((text) => text.kind === kind).map(({ id }) => id), ...also]))
+  freeId(idFrom(title, kind), new Set([...[...map.values()].filter((text) => (sharedIds(kind) as readonly string[]).includes(text.kind)).map(({ id }) => id), ...also]))
 
 const named = (map: MapTexts, key: string | null): string => { const text = key === null ? undefined : map.get(key); return text ? titleOf(text) : (key ?? '') }
 const ofPlan = (id: string, what: StepWhat, { put, out }: Plan): Step => ({ id, what, put, out })

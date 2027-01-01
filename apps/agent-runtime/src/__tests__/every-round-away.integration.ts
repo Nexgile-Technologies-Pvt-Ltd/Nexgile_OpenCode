@@ -5,35 +5,14 @@
  * machine and not by the clock of the program: these come twelve times as often.
  */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import type { Clock } from '@nexgile/agent-runtime/contracts'
 import type { Socket } from 'node:net'
 import { AREA_FEATURES } from '../features.ts'
 import type { Program } from '../program.ts'
 import { type Cable, cable } from './cable.ts'
 import { call, NOBODY } from './callers.ts'
 import { madeUpChannels } from './made-up-channels.ts'
+import { quickClock } from './quick-clock.ts'
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
-
-/** An hour is over in twelve seconds. */
-const TIMES = 300
-
-/** `now()` of the machine at the beginning, and from there on everything comes sooner. */
-function quickClock(): Clock {
-  const [at, from] = [Date.now(), performance.now()]
-  const now = (): number => at + (performance.now() - from) * TIMES
-  return {
-    now: () => new Date(now()),
-    async waitUntil(time, signal) {
-      signal?.throwIfAborted()
-      for (let left = time.getTime() - now(); left > 0; left = time.getTime() - now())
-        await new Promise<void>((resolve, reject) => {
-          const end = (): void => (clearTimeout(timer), reject(signal!.reason))
-          const timer = later(() => (signal?.removeEventListener('abort', end), resolve()), Math.min(left / TIMES, 2 ** 31 - 1))
-          signal?.addEventListener('abort', end, { once: true })
-        })
-    },
-  }
-}
 
 const { setTimeout: later } = globalThis
 /** What waits for some seconds or longer by the machine waits for a twelfth of it. */

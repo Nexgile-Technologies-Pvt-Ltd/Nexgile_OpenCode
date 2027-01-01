@@ -28,18 +28,19 @@ const AI: FlagKey = 'cloud.ai'
 export const followFlags = (orgId: string, usesAi: boolean, store: Pick<typeof flagsStore, 'load' | 'isOn'> = flagsStore, pause?: number): Promise<void> =>
   followUntil(orgId, () => store.isOn(orgId, AI) === usesAi, store, pause)
 
-/** Whether the organisation uses AI; null until it is read (and where it cannot be read, the page is as it always was). */
-export function useUsesAi(orgId: string): [boolean | null, (usesAi: boolean) => void] {
+/** Whether the organisation uses AI; null until it is read (and where it cannot be read, the page is as it always was), and whether it is still asked. */
+export function useUsesAi(orgId: string): [boolean | null, (usesAi: boolean) => void, boolean] {
   const [usesAi, setUsesAi] = useState<boolean | null>(null)
+  const [isFailed, setFailed] = useState(false)
   useEffect(() => {
     let isCurrent = true
     platform.call('ai.policy.get', { params: { orgId } }).then(
       answer => { if (isCurrent) setUsesAi(answer.usesAi !== false) },
-      () => undefined,
+      () => { if (isCurrent) setFailed(true) },
     )
     return () => { isCurrent = false }
   }, [orgId])
-  return [usesAi, setUsesAi]
+  return [usesAi, setUsesAi, usesAi === null && !isFailed]
 }
 
 export function UsesAiPanel({ canEdit, usesAi, onChanged }: { canEdit: boolean; usesAi: boolean; onChanged(usesAi: boolean): void }) {

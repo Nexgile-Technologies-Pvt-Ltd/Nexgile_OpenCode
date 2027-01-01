@@ -1,6 +1,7 @@
 /** The home of the company map in a repository (USE-9; migration company_map_home says what each column is for). */
 import type { OrgTx, Tx } from '@nexgile/db'
 import { COMPANY_MAP_HOME_LIMITS as L, type CompanyMapFileMistake, type CompanyMapHomeProblem, type CompanyMapKey } from '@nexgile/platform-client'
+import { isOpenOrg } from '../../../authz/halted.ts'
 import { textList } from '../../../studio/lists.ts'
 
 /** A program that works on a home says so again and again. Without a word of it for so long, it is gone, and another one goes on. */
@@ -98,6 +99,7 @@ export async function homesDue(tx: Tx, { at, mapSince, most }: { at: Date; /** S
     select h.org_id as "orgId" from company_map_homes h left join company_maps m on m.org_id = h.org_id
     where (h.lease_until is null or h.lease_until < ${at})
       and (h.next_at <= ${at} or (coalesce(m.changes, 0) <> h.changes and coalesce(h.began_at < ${mapSince}, true) and h.problem is null))
+      and ${isOpenOrg(tx, tx.fragment`h.org_id`)}
     order by h.next_at, h.org_id limit ${most}`
   return rows.map(({ orgId }) => orgId)
 }

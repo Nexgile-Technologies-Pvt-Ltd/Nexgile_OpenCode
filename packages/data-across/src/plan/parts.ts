@@ -133,13 +133,13 @@ export class Part {
     return this.group.tables.find(({ as }) => as === tableOf(path))!.table.fields[fieldOf(path)]!
   }
 
-  asks(question: CheckedQuestion, limit: number, first?: { order: CheckedQuestion['order']; limit: number }): CheckedQuestion {
+  asks({ today }: Pick<CheckedQuestion, 'today'>, limit: number, first?: { order: CheckedQuestion['order']; limit: number }): CheckedQuestion {
     const { tables: [lead, ...others], where, chosen } = this.group as Group & { tables: [UsedTable, ...UsedTable[]] }
     return {
       isPart: true,
       tables: [{ as: lead.as, id: lead.table.id, isOptional: false, on: null }, ...others.map((one) => inSource(one))], where: together(where),
       ...(chosen.length > 0 && { chosen: chosen.map(({ isNot, tables: [first, ...more], only, where }): CheckedChoice => ({ isNot, tables: [inSource({ ...first!, on: { ...first!.on!, only } }), ...more.map((one) => inSource(one))], where: together(where) })) }),
-      keys: this.keys, isGrouped: this.mode !== 'rows', columns: this.columns, having: null, order: first?.order ?? [], limit: first?.limit ?? limit, today: question.today,
+      keys: this.keys, isGrouped: this.mode !== 'rows', columns: this.columns, having: null, order: first?.order ?? [], limit: first?.limit ?? limit, today,
       used: { numbers: [], links: [], periods: [], partly: [] }, notes: [],
     }
   }
@@ -242,7 +242,7 @@ export const pairsIn = (mine: Part, as: string, theirs: Part, on: NonNullable<Us
     ? [[commonIn(mine, as, on.keys.own), commonIn(theirs, on.other, on.keys.other)]]
     // a number in one source and a text in the other: both are read as keys are
     : on.pairs.map(([own, one]) => (sortOf(mine.fieldAt(own)) === sortOf(theirs.fieldAt(one)) ? [mine.column(own), theirs.column(one)] : [mine.common([own], {}), theirs.common([one], {})]))
-const commonIn = (part: Part, as: string, { fields, rule, moved, paired }: CommonKey): string =>
+export const commonIn = (part: Part, as: string, { fields, rule, moved, paired }: CommonKey): string =>
   part.common(fields.map((field) => `${as}.${field}`), rule, moved === undefined ? undefined : `${as}.${moved}`, paired && { by: paired, own: `${as}.${paired.own}` })
 /** The key of which each value counts once in this part, if there is one. */
 export function onceOf(part: Part): Divided['once'][number] | null {

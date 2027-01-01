@@ -1,5 +1,5 @@
 /** One connected Runtime: how it is, what runs in its areas, and what Owners and Admins can do with it (STU-12). */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, ExternalLink, Server } from 'lucide-react'
 import { guideAddress } from '@nexgile/agent-spec/guides'
@@ -10,6 +10,7 @@ import { useShellHash } from '../../shell/router'
 import { LINK } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { ShellLink } from '../../shell/ShellLink'
+import { useKeptOpen } from '../kept-place'
 import { studioHostedPath, studioTrialPath } from '../paths'
 import { Belongs, mayOnThing } from '../units/Belongs'
 import type { RuntimeAction } from './dialogs'
@@ -59,7 +60,7 @@ export function RuntimeCard({ runtime, client, orgId, orgSlug, mayManage: roleMa
   useEffect(() => {
     if (isAsked) heading.current?.focus()
   }, [isAsked])
-  const [showsNumbers, setShowsNumbers] = useState(false)
+  const [showsNumbers, setShowsNumbers] = useKeptOpen(`numbers ${runtime.id}`)
   const { id, name, state, version, codeExpiresAt, pairedAt, clockBehindMs, health, areas, takes } = runtime
   const clock = clockLine(t, clockBehindMs)
   const troubles = troubleLines(t, health?.troubles ?? [])

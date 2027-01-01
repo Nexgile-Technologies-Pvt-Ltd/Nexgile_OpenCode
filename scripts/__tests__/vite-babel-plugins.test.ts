@@ -7,6 +7,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { transformSync } from '@babel/core'
+import { ATOMS_KEPT_TEXT } from '../../apps/web/build/guards'
 
 const ROOT = join(import.meta.dir, '..', '..')
 const CONFIGS = ['apps/web/vite.config.ts', 'apps/electron/vite.config.ts']
@@ -36,6 +37,8 @@ describe('the Babel plugins of the Vite configs', () => {
     })!.code!
     expect(made).toContain('countAtom.debugLabel = "countAtom"')
     expect(made).toMatch(/const countAtom = globalThis\.jotaiAtomCache\.get\("[^"]*atoms\.ts\/countAtom", atom\(0\)\)/)
+    // what the web build looks for, so that the plugin for the development server does not get into it
+    expect(made).toContain(ATOMS_KEPT_TEXT)
     expect(made).toMatch(/byIdAtom = globalThis\.jotaiAtomCache\.get\("[^"]*atoms\.ts\/byIdAtom", atomFamily\(/)
   })
 })

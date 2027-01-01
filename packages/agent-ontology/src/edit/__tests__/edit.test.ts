@@ -11,7 +11,7 @@ import type { MapText, MapTexts, Step } from '../types.ts'
 import { afterSave, apply, done, isWork, mapAfter, netOf, NO_WORK, redo, takenBack, undo, type Work } from '../work.ts'
 import { COMPANY, inputsOf, mapOf, packageOf, text, TWO_THINGS } from './made-up.ts'
 
-const ONLY_OBJECTS: MapTexts = new Map([...COMPANY].filter(([key]) => !key.startsWith('thing/') && !key.startsWith('link/') && !key.startsWith('word/') && !['number/credit-given', 'number/freight-cost', 'number/freight-share'].includes(key)))
+const ONLY_OBJECTS: MapTexts = new Map([...COMPANY].filter(([key]) => !key.startsWith('thing/') && !key.startsWith('link/') && !key.startsWith('word/') && !['number/credit-given', 'number/depots-in-use', 'number/freight-cost', 'number/freight-share'].includes(key)))
 const into = (map: MapTexts, one: string, other: string): Joined => { const both = joined(map, { into: one, from: other }); if (typeof both === 'string') throw new Error(both); return both }
 const thing = (id: string, content: Record<string, unknown>): MapText => text('thing', id, content)
 const lines = ({ effects }: Plan) => Object.fromEntries(effects.map(({ key, becomes, why, choices }) => [key, [becomes, why, choices.join(' ')].filter((one) => one !== undefined).join(', ')]))
@@ -59,7 +59,7 @@ describe('joining two objects', () => {
   test('a link that means the whole thing takes the rule for its key and nothing about its rows, and what people matched by hand has no rule', () => {
     const link = text('link', 'by-no', { title: 'for', from: { object: 'invoice', fields: ['customer_no'] }, to: { object: 'kna1', fields: ['kunnr'] }, many: 'from' })
     const map = new Map([...ONLY_OBJECTS, ...mapOf(link)])
-    const made = (about: object) => ({ into: 'object/account', from: 'object/kna1', thing: thing('customer', { title: 'Customer', in: { crm: { object: 'account', key: 'account_no' }, erp: { object: 'kna1', key: 'kunnr', ...about } }, leading: 'crm' }), choices: { 'link/by-no': 'follows' } })
+    const made = (about: object) => ({ into: 'object/account', from: 'object/kna1', thing: thing('customer', { title: 'Customer', in: { crm: { object: 'account', key: 'account_no' }, erp: { object: 'kna1', key: 'kunnr', ...about } }, leading: 'crm' }), choices: { 'link/by-no': 'follows' as const } })
     for (const about of [{ zeros: 'none', moved_to: 'name1' }, { zeros: 'none', first_by: 'name1' }]) {
       expect(contentIn(apply(map, [join(map, made(about))]), 'link/by-no')).toMatchObject({ from: { object: 'invoice', fields: ['customer_no'], key_rule: { zeros: 'none' } }, to: { thing: 'customer' } })
       expect(Object.keys((contentIn(apply(map, [join(map, made(about))]), 'link/by-no')!.from as { key_rule: object }).key_rule)).toEqual(['zeros'])
@@ -327,7 +327,7 @@ describe('the steps of a person', () => {
     expect(joinStep(COMPANY, { into: 'thing/customer', from: 'thing/plant', thing: thing('customer', both.content) }, '1').what).toEqual({ do: 'join', from: 'Plant', into: 'Customer' })
   })
   test('a new entry gets an id that is free', () => {
-    expect([newId(COMPANY, 'thing', 'Customer'), newId(COMPANY, 'thing', 'Größe'), newId(COMPANY, 'thing', '顧客'), newId(COMPANY, 'object', 'Customer'), newId(COMPANY, 'thing', 'Customer', ['customer-2'])]).toEqual(['customer-2', 'groesse', 'thing', 'customer', 'customer-3'])
+    expect([newId(COMPANY, 'thing', 'Customer'), newId(COMPANY, 'thing', 'Größe'), newId(COMPANY, 'thing', '顧客'), newId(COMPANY, 'object', 'Customer'), newId(COMPANY, 'thing', 'Customer', ['customer-2'])]).toEqual(['customer-2', 'groesse', 'thing', 'customer-2', 'customer-3'])
   })
   test('back and forward, and a new step after going back leaves the old ones behind', () => {
     const work = two()

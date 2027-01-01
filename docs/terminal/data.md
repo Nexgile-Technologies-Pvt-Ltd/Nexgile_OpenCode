@@ -62,6 +62,7 @@ nothing there:
 | `number` | the `id` and `title` of the approved number that was used, or `null` |
 | `counted` | everything out of the company map that it rests on |
 | `counted_in` | `one way`, `two ways`, or `two ways that differ` |
+| `counted_also_in` | the sources that only the second way asked, such as `["CRM"]`: another system says so too |
 | `notes` | sentences that belong beside the number |
 | `statements` | how it was asked |
 | `sources`, `asked_at`, `map_at` | where, when, and with the map of which moment |

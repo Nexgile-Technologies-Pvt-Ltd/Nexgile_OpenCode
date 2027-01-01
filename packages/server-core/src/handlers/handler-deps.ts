@@ -65,6 +65,8 @@ export interface HandlerDeps<
    * `cloud/desktop-cowork-specs.ts`). Absent: no host, or its own one (the cloud runner's).
    */
   coworkSpecs?: 'account'
+  /** USE-2: `'account'`: the chats may ask the company map with this computer's cloud account, and a window shows the answers (the desktop, `cloud/own-map.ts`). */
+  companyMap?: 'account'
   /** CLI-5: `'account'`: chats go on in the cloud with this computer's cloud account (the desktop, `chat-moves/to-cloud.ts`). */
   chatsToCloud?: 'account'
   /**

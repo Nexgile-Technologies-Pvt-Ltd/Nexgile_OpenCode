@@ -61,7 +61,7 @@ test('its two marks are its own: whatever else carried one would not be seen, or
   for await (const [file, text] of sources()) {
     if (text.includes('data-comes-below')) hides.push(file)
     // it waits or it does not: a value, such as a number of things that wait, is the mark of something else
-    for (const [, value] of text.matchAll(/data-answer-waits=("[^"]*"|\{[^}]*\})/g)) if (!/^(""|\{.+ \? '' : undefined\})$/.test(value!)) waits.push(`${file}: ${value}`)
+    for (const [, value] of text.matchAll(/data-answer-waits=("[^"]*"|\{[^}]*\})/g)) if (!/^("(beside)?"|\{.+ \? '' : undefined\})$/.test(value!)) waits.push(`${file}: ${value}`)
   }
   expect(hides.sort()).toEqual(['apps/agent-console/src/style.css', 'apps/web/src/index.css', 'packages/ui/src/lib/from-above.ts'])
   expect(waits).toEqual([])
@@ -151,6 +151,34 @@ describe.skipIf(typeof browser === 'string')('a page that fills from the top dow
     await page.close()
   })
 
+  test('in a line, what stands after an empty place that waits "beside" comes with what the answer puts there; the rest of the line and the page below are seen', async () => {
+    const LINE = '#page > header { display: flex; position: relative; align-items: center } h1 { flex: 1 } [data-answer-waits] { position: absolute; width: 0; height: 0 }'
+    const line = (marked: boolean) => `<header><h1 id="name">Tests</h1>${marked ? '<span id="place" data-answer-waits="beside"></span>' : ''}<div id="end"><button id="ask">Ask the agent</button></div></header><section id="below">Below</section>`
+    const answer = (page: Page) => page.evaluate(() => {
+      document.getElementById('place')?.remove()
+      document.getElementById('ask')!.insertAdjacentHTML('afterend', '<button>New test case</button>')
+    })
+    const page = await opened(line(true), LINE)
+    await page.waitForTimeout(600)
+    expect(await seen(page, 'name', 'end', 'ask', 'below')).toEqual(['name', 'below'])
+    await answer(page)
+    await soon(page)
+    expect(await seen(page, 'end', 'ask')).toEqual(['end', 'ask'])
+    expect(await moved(page)).toBe(0)
+    // what somebody saw stays: a list that is read again brings the place back
+    await page.evaluate(() => document.getElementById('name')!.insertAdjacentHTML('afterend', '<span data-answer-waits="beside"></span>'))
+    await soon(page)
+    expect(await seen(page, 'end', 'ask')).toEqual(['end', 'ask'])
+    await page.close()
+
+    const without = await opened(line(false), LINE)
+    await without.waitForTimeout(600)
+    await answer(without)
+    await soon(without)
+    expect(await moved(without)).toBeGreaterThan(0)
+    await without.close()
+  })
+
   test('in a grid, what stands in a later row is below, and what stands in the same row is not', async () => {
     const page = await opened(
       `<div class="grid"><section style="grid-column: span 2">${WAITS('wide')}</section><section id="left">Left</section><section id="right">Right</section></div>`,
@@ -197,6 +225,45 @@ describe.skipIf(typeof browser === 'string')('a page that fills from the top dow
     await page.close()
   })
 
+  test('what a part owns stands somewhere else, and is not seen before the part', async () => {
+    const page = await opened('<section id="panel"></section><aside id="agent" hidden style="position:fixed;top:100px;left:0;width:200px">The agent</aside>')
+    await page.evaluate((waits) => {
+      document.querySelector('#panel')!.innerHTML = `${waits}<div id="seat" aria-owns="agent">Here</div>`
+      document.querySelector('#agent')!.removeAttribute('hidden')
+    }, WAITS('alerts'))
+    await soon(page)
+    expect(await seen(page, 'seat', 'agent')).toEqual([])
+    await page.evaluate(() => { document.querySelector<HTMLElement>('#agent')!.style.top = '300px' })
+    await answers(page, 'alerts')
+    await soon(page)
+    expect(await seen(page, 'seat', 'agent')).toEqual(['seat', 'agent'])
+    expect(await moved(page)).toBe(0)
+    // it was seen: the next part that owns it does not take it away
+    await put(page, '#panel', `${WAITS('again')}<div id="seat" aria-owns="agent">Here</div>`)
+    await soon(page)
+    expect(await seen(page, 'seat', 'agent')).toEqual(['agent'])
+    await page.close()
+  })
+
+  test('a panel that was drawn hidden and is shown a moment later fills from the top down too; what was seen in it stays when it is hidden and shown again', async () => {
+    const page = await opened(`<aside id="panel" hidden>${WAITS('list')}<p id="ways">Your question</p></aside>`)
+    const shows = (isHidden: boolean) => page.evaluate((now) => { document.getElementById('panel')!.hidden = now }, isHidden)
+    await page.waitForTimeout(200)
+    await shows(false)
+    await soon(page)
+    expect(await seen(page, 'panel', 'ways')).toEqual(['panel'])
+    await answers(page, 'list')
+    await soon(page)
+    expect(await seen(page, 'panel', 'ways')).toEqual(['panel', 'ways'])
+    expect(await moved(page)).toBe(0)
+    await shows(true)
+    await soon(page)
+    await shows(false)
+    await soon(page)
+    expect(await seen(page, 'panel', 'ways')).toEqual(['panel', 'ways'])
+    await page.close()
+  })
+
   test('what is not seen yet can have the focus and is read aloud', async () => {
     const page = await opened(`${WAITS('list')}<section id="next"><button id="make">Make a key</button></section>`)
     await soon(page)
@@ -214,6 +281,86 @@ describe.skipIf(typeof browser === 'string')('a page that fills from the top dow
     await put(page, '#page', `${WAITS('list')}<section id="next">Below</section>`)
     await page.evaluate(() => (window as never as { stop(): void }).stop())
     expect(await seen(page, 'next')).toEqual(['next'])
+    await page.close()
+  })
+
+  test('a letter that is typed in a long document makes nobody look through the page', async () => {
+    const page = await opened('<div id="text" contenteditable="true"><p>One</p></div><section id="other"></section>')
+    const looks = (at: string) =>
+      page.evaluate(async (where) => {
+        const { querySelectorAll } = Element.prototype
+        let count = 0
+        Element.prototype.querySelectorAll = function (this: Element, what: string) {
+          count++
+          return querySelectorAll.call(this, what)
+        } as never
+        for (let i = 0; i < 5; i++) {
+          document.querySelector(where)!.append(document.createElement('p'))
+          await new Promise((done) => setTimeout(done, 20))
+        }
+        Element.prototype.querySelectorAll = querySelectorAll
+        return count
+      }, at)
+    expect(await looks('#text')).toBe(0)
+    expect(await looks('#text p')).toBe(0)
+    expect(await looks('#other')).toBeGreaterThan(0)
+    await page.close()
+  })
+
+  test('a text that an editor keeps as it was gets no mark, and what stands below the editor waits all the same', async () => {
+    for (const mayWrite of ['true', 'false']) {
+      const page = await opened('<div id="here"></div>')
+      const rounds = await page.evaluate(async (editable) => {
+        const box = document.createElement('div')
+        box.innerHTML = `<div class="ProseMirror" contenteditable="${editable}"><div contenteditable="false"><div data-answer-waits="" style="height:20px"></div><p id="beside">In the part that waits</p></div><p>One</p><p>Two</p></div><p id="after">Below the text</p>`
+        const text = box.firstElementChild!
+        let count = 0
+        // as an editor does it: a line that somebody else changed is drawn again
+        new MutationObserver((changes) => {
+          for (const { target } of changes) if (target.parentNode === text && count++ < 50) (target as Element).replaceWith(Object.assign(document.createElement('p'), { textContent: target.textContent }))
+        }).observe(text, { attributeFilter: ['data-comes-below'], subtree: true })
+        document.querySelector('#here')!.append(box)
+        await new Promise((done) => setTimeout(done, 150))
+        return count
+      }, mayWrite)
+      expect(rounds).toBe(0)
+      expect(await page.evaluate(() => [...document.querySelectorAll('[data-comes-below]')].map(({ id }) => id))).toEqual(['beside', 'after'])
+      await page.close()
+    }
+  })
+
+  test('a part without a place of its own stands where its parts are', async () => {
+    const page = await opened('')
+    await put(page, 'main', `<div style="display:contents">${WAITS('line')}</div><div style="display:contents"><div style="display:contents"><p id="question">Your question</p></div></div><p id="last">Last</p>`)
+    await soon(page)
+    expect(await seen(page, 'line', 'question', 'last')).toEqual(['line'])
+    await answers(page, 'line')
+    await soon(page)
+    expect(await seen(page, 'question', 'last')).toEqual(['question', 'last'])
+    expect(await moved(page)).toBe(0)
+    await page.close()
+  })
+
+  test('what waits in a part that nobody sees yet holds back what stands below it there, and nobody waits longer for it', async () => {
+    const page = await opened(`${WAITS('alerts')}<section id="panel"><div id="card"></div><p id="chat">Your question</p></section>`)
+    await page.waitForTimeout(300)
+    await put(page, '#card', WAITS('complete'))
+    await soon(page)
+    await answers(page, 'alerts')
+    await soon(page)
+    expect(await seen(page, 'panel', 'complete', 'chat')).toEqual(['panel', 'complete'])
+    await answers(page, 'complete')
+    await soon(page)
+    expect(await seen(page, 'panel', 'chat')).toEqual(['panel', 'chat'])
+    expect(await moved(page)).toBe(0)
+    // once more, without an answer: both clocks began with the panel
+    await put(page, '#page', `${WAITS('alerts')}<section id="panel"><div id="card"></div><p id="chat">Your question</p></section>`)
+    await page.waitForTimeout(MOST_MS - 600)
+    await put(page, '#card', WAITS('complete'))
+    await soon(page)
+    expect(await seen(page, 'panel', 'chat')).toEqual([])
+    await page.waitForTimeout(700)
+    expect(await seen(page, 'panel', 'chat')).toEqual(['panel', 'chat'])
     await page.close()
   })
 })

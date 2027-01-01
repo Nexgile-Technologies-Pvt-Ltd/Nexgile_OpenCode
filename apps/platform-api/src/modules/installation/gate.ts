@@ -35,6 +35,15 @@ export const allowedInside = (kind: OutgoingKind): readonly string[] => inside[k
 
 export const isClosed = (kind: OutgoingKind): boolean => closed.has(kind)
 
+let tell: (host: string, why: string) => void = () => {}
+
+/** Who hears of a call that the proxy or the certificates of the company held back: whoever looks after the installation reads it in the log, and a person only that a host cannot be reached. */
+export function onHeldBack(hear: (host: string, why: string) => void): void {
+  tell = hear
+}
+
+export const tellHeldBack = (host: string, why: string): void => tell(host, why)
+
 /** The call did not leave. Nothing outside is at fault, so whoever tries again gets the same until somebody opens it. */
 export class OutgoingClosed extends Error {
   override readonly name = 'OutgoingClosed'

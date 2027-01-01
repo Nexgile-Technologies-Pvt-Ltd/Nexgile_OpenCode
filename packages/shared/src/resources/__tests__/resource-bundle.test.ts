@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test'
 import { mkdirSync, writeFileSync, rmSync, existsSync, readFileSync, readdirSync } from 'fs'
-import { join } from 'path'
+import { dirname, join, relative } from 'path'
 import { tmpdir } from 'os'
 import { exportResources, importResources, validateResourceBundle } from '../resource-bundle'
 import type { ResourceBundle, SourceBundleEntry, SkillBundleEntry, AutomationBundleEntry } from '../types'
@@ -143,6 +143,19 @@ describe('resource-bundle', () => {
       expect(source.config.connectionStatus).toBe('needs_auth')
       expect(source.config.connectionError).toBeUndefined()
       expect(source.config.lastTestedAt).toBeUndefined()
+    })
+
+    it('takes the names of its own sources and skills, and no way to a folder outside', () => {
+      const wsDir = createTestWorkspace(tmpDir)
+      const elsewhere = createTestWorkspace(join(tmpDir, 'elsewhere'))
+      createTestSkill(elsewhere, 'secret')
+      createTestSource(elsewhere, 'secret')
+      const way = (kind: string) => join('..', '..', relative(dirname(wsDir), elsewhere), kind, 'secret')
+      expect(existsSync(join(wsDir, 'skills', way('skills'), 'SKILL.md'))).toBe(true)
+      const { bundle, warnings } = exportResources(wsDir, { skills: [way('skills'), '.', ''] })
+      expect(bundle.resources.skills).toEqual([])
+      expect(warnings).toHaveLength(3)
+      for (const name of [way('sources'), '..', '']) expect(() => exportResources(wsDir, { sources: [name] })).toThrow('Invalid source')
     })
 
     it('strips known secret fields from source configs', () => {

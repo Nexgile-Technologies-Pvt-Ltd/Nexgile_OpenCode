@@ -1,11 +1,10 @@
 /** Small signs of an entry of the company map (CMP-4). Each says its word: nothing is said by colour alone. */
 import { Calculator } from 'lucide-react'
 import { formatList, formatNumber } from '../format'
-import { entryName, kindWord } from '../studio/ontology/entry-words'
+import { entryName, KIND_ICON, kindWord } from '../studio/ontology/entry-name'
 import type { MapItem } from '../studio/ontology/map-entry'
 import { waits } from '../studio/ontology/map-store'
 import { useMapText } from '../studio/ontology/map-text'
-import { KIND_ICON } from '../studio/ontology/parts'
 import { useSourceName } from './sources'
 
 export const CHIP = 'inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-label-sm font-medium whitespace-nowrap'

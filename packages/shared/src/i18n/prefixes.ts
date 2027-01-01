@@ -198,6 +198,8 @@ export const TOP_LEVEL_PREFIXES: Readonly<Record<string, KeyOwner>> = {
   toolbar: 'shared',
   toolNames: 'shared',
   transport: 'shared',
+  // Only apps/electron/src/main/open-outside.ts uses it.
+  openOutside: 'desktop',
   // Only apps/electron/src/main/tray-menu.ts uses it.
   tray: 'desktop',
   turnCard: 'shared',
@@ -589,6 +591,15 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   // The direct Cowork chat: the names of the buttons and small windows of its heading and of its message box.
   'cloud.cowork.direct.*': 'apps/web/src/cloud/agents/DirectChatHeader.tsx',
   // USE-10: Ask of the company map: an example by its kind, a step by what it does, what is missing before one can ask, and why there is no answer.
+  'companyMap.watched.column.*': 'apps/web/src/company-map/watched/WatchRow.tsx',
+  'companyMap.watched.every.*': 'apps/web/src/company-map/watched/WatchForm.tsx',
+  'companyMap.watched.is.*': 'apps/web/src/company-map/watched/WatchForm.tsx',
+  'companyMap.watched.look.*': 'apps/web/src/company-map/watched/words.ts',
+  'companyMap.watched.part.*': 'apps/web/src/company-map/watched/WatchForm.tsx',
+  'companyMap.watched.rule.*': 'apps/web/src/company-map/watched/words.ts',
+  'companyMap.watched.state.*': 'apps/web/src/company-map/watched/words.ts',
+  'companyMap.watched.stopped.*': 'apps/web/src/company-map/watched/WatchRow.tsx',
+  'companyMap.watched.wrong.*': 'apps/web/src/company-map/watched/WatchForm.tsx',
   'companyMap.agent.asks.sign.*': 'apps/web/src/company-map/drafts/agent/run-words.ts',
   'companyMap.agent.count.*': 'apps/web/src/company-map/drafts/agent/run-words.ts',
   'companyMap.agent.group.*': 'apps/web/src/company-map/drafts/agent/RunView.tsx',
@@ -608,9 +619,9 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'companyMap.agent.step.*': 'apps/web/src/company-map/drafts/agent/run-words.ts',
   'companyMap.agent.title.*': 'apps/web/src/company-map/drafts/agent/run-words.ts',
   'companyMap.agent.why.*': 'apps/web/src/company-map/drafts/agent/run-words.ts',
-  'companyMap.ask.example.*': 'apps/web/src/company-map/ask/ask-words.ts',
-  'companyMap.ask.step.*': 'apps/web/src/company-map/ask/ask-words.ts',
-  'companyMap.ask.why.*': 'apps/web/src/company-map/ask/ask-words.ts',
+  'companyMap.ask.example.*': 'packages/app-ui/src/renderer/components/company-map/asked-words.ts',
+  'companyMap.ask.step.*': 'packages/app-ui/src/renderer/components/company-map/asked-words.ts',
+  'companyMap.ask.why.*': 'packages/app-ui/src/renderer/components/company-map/asked-words.ts',
   'companyMap.ask.waits.*': 'apps/web/src/company-map/ask/AskPage.tsx',
   // CMP-8: what changed in a source, what it hits, what it means until somebody answers, and what came of an answer.
   'companyMap.changes.because.*': 'apps/web/src/company-map/sources/changes.ts',
@@ -689,6 +700,10 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   // WIS-4: the databases that a chat can ask: the fields of each kind with their help and their mistakes, how an account signs in, what became of a question, and what a chat gets of a column.
   'web.data.fields.*': 'apps/web/src/cloud/data/ConnectDialog.tsx',
   'web.data.hints.*': 'apps/web/src/cloud/data/ConnectDialog.tsx',
+  // USE-3: what changed in the company map since the last answer, on a page, in an email and in a message.
+  'web.data.mapChange.*': 'packages/shared/src/databases/answer-words.ts',
+  'web.data.number.days.*': 'apps/web/src/cloud/data/UseNumberDialog.tsx',
+  'web.data.number.unit.*': 'apps/web/src/cloud/data/UseNumberDialog.tsx',
   'web.data.ways.*': 'apps/web/src/cloud/data/ConnectDialog.tsx',
   'web.data.wrong.*': 'apps/web/src/cloud/data/words.ts',
   'web.data.reason.*': 'apps/web/src/cloud/data/words.ts',
@@ -706,7 +721,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'web.data.people.of.*': 'apps/web/src/cloud/data/PeopleCard.tsx',
   'web.data.people.hint.*': 'apps/web/src/cloud/data/PeopleCard.tsx',
   'web.data.record.state.*': 'apps/web/src/cloud/data/RecordCard.tsx',
-  'web.data.no.*': 'apps/web/src/cloud/data/kept.ts',
+  'web.data.no.*': 'packages/app-ui/src/renderer/components/databases/no-answer-words.ts',
   'web.data.full.*': 'apps/web/src/cloud/data/kept.ts',
   'web.data.kept.*': 'apps/web/src/cloud/data/kept.ts',
   'web.data.clock.state.*': 'apps/web/src/cloud/data/kept.ts',

@@ -40,6 +40,8 @@ export const fillCosts = (connectionId: string, days: number): Promise<string> =
 export const answersNow = (connectionId: string, how: 'usual' | 'slow' | 'away'): Promise<string> => script('answers', connectionId, how)
 /** Questions of whoever connected it, on their page Ask (USE-10). */
 export const fillAsked = (connectionId: string, questions: number): Promise<string> => script('asked', connectionId, String(questions))
+/** So many more questions of which somebody said "This is wrong", as they did of the newest one (DRF-5). */
+export const fillWrong = (connectionId: string, questions: number): Promise<string> => script('wrong', connectionId, String(questions))
 /** The newest draft of the agent wrote every word of the map, in groups of 25 (DRF-1). */
 export const fillDraft = (connectionId: string): Promise<string> => script('drafted', connectionId)
 /** As if the company map had rested for three minutes: comes back when whoever uses an entry was told what changed, which the clock looks after once a minute (CMP-7). */

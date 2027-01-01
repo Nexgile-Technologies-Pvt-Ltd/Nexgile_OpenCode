@@ -12,6 +12,7 @@ import { type AreaOfMe, isHere, maySee } from '../../pages/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { type Shown, useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { failureOf, Lost } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
@@ -38,7 +39,7 @@ const TOO_SOON_MS = 700
 const EXAMPLES = ['slower', 'errors', 'dearest', 'these'] as const
 /** A rule holds the words themselves back. After everything else the same question can have an answer: in a moment, or when somebody has lifted the stop or raised the money. */
 const NEVER_AGAIN = 'held_back'
-const SETTINGS = { path: 'runs/ask/settings', load: async () => (await withLateTexts(import('./AskSettings.tsx'), 'agents.stop', 'alerts', 'budgets', 'changes', 'inbox.problem', 'runs.ask')).AskSettings }
+const SETTINGS = { path: 'runs/ask/settings', load: async () => (await withLateTexts(import('./AskSettings.tsx'), 'agents.stop', 'alerts', 'budgets', 'changes', 'inbox.field', 'inbox.problem', 'runs.ask')).AskSettings }
 
 /** What somebody has written and not sent, until they leave the Console: they open a run, come back, and it is there. */
 const drafts = new Map<string, string>()
@@ -217,7 +218,7 @@ function Talk({ area, filter, choices, isBeside, known, pathOf }: AskRunsProps &
           )}
         </div>
       ) : (
-        <div ref={list} role="region" aria-label={t('runs.ask.today')} tabIndex={isBeside ? 0 : undefined} className={`-mx-1 mb-3 min-h-0 px-1 ${isBeside ? 'overflow-y-auto overscroll-contain' : ''}`}>
+        <div ref={list} role="region" aria-label={t('runs.ask.today')} tabIndex={isBeside ? 0 : undefined} className={`-mx-1 mb-2 min-h-0 px-1 pb-1 ${isBeside ? 'overflow-y-auto overscroll-contain' : ''}`}>
           <ol className="space-y-5">
             {questions.map((question) => (
               <li key={question.id} className="space-y-2">
@@ -335,7 +336,7 @@ function Answered({ question, answer, area, choices, timeZone, pathOf }: Pick<As
   const texts = useTexts()
   const { t } = texts
   const id = useId()
-  const [isShown, setShown] = useState(false)
+  const [isShown, setShown] = useOpened(`runs of ${question.id}`, false)
   const of = { language: answer.language, timeZone, askedAt: question.askedAt }
   const nameOf = (run: string): string | null => {
     const known = answer.runs.find((one) => one.id === run)

@@ -380,18 +380,20 @@ test.describe('on a phone', () => {
       times.push(Date.now() - from)
     }
     test.info().annotations.push({ type: 'page with 1,000 ranges, ms', description: times.join(', ') })
-    if (await budgetCounts(page)) expect(percentile(times, 95)).toBeLessThan(1_000)
+    if (await budgetCounts(page)) expect(percentile(times, 0.95)).toBeLessThan(1_000)
     await expect(card(page).locator('[data-address-found="1000"]')).toBeVisible()
     await expect(card(page).locator('[data-address-add]')).toBeDisabled()
     const search = card(page).getByRole('searchbox', { name: words('search') })
     const found: number[] = []
-    for (const [text, count] of [['Site 99', 9], ['10.2.17.9', 1], ['office', 1], ['nothing like it', 0]] as const) {
+    // each word counts, in any order: "99" stands in some ranges too
+    const with99 = many.filter(({ name, range }) => name.includes('99') || range.includes('99')).length
+    for (const [text, count] of [['99 Site', with99], ['Site 998', 1], ['10.2.17.9', 1], ['office', 1], ['nothing like it', 0]] as const) {
       const from = Date.now()
       await search.fill(text)
       await expect(card(page).locator(`[data-address-found="${count}"]`)).toBeVisible()
       found.push(Date.now() - from)
     }
-    if (await budgetCounts(page)) expect(percentile(found, 95)).toBeLessThan(1_000)
+    if (await budgetCounts(page)) expect(percentile(found, 0.95)).toBeLessThan(1_000)
     // a Viewer has no such page
     await team.people[VIEWER]!.page.goto(settings(team))
     await expect(card(team.people[VIEWER]!.page)).toHaveCount(0)

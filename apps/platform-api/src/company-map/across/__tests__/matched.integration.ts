@@ -6,7 +6,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { openShop } from '../../../data-connections/__tests__/data-world.ts'
 import { matchEnv } from '../../matches/env.ts'
 import { matchHandlers } from '../../matches/handlers.ts'
-import { MADE_MS, madePairs } from '../../matches/made.ts'
+import { MADE_MS } from '@nexgile/data-across/match'
+import { madePairs } from '../../matches/made.ts'
 import { type MatchEnv, workOnMatch } from '../../matches/work.ts'
 import { type AcrossWorld, acrossWorld } from './across-world.ts'
 
@@ -149,10 +150,61 @@ describe('clients without the number of the firm', () => {
 })
 
 describe('when the pairs are not there', () => {
-  test('the answer is that of the numbers alone, and says so', async () => {
+  test('because the map does not let the two lists be compared any more: the answer is that of the numbers alone, and says so', async () => {
+    const content = MAP['object/crm-firm']! as { fields: object }
+    await a.change('object/crm-firm', { fields: { ...content.fields, phone: { ...ADDRESS.phone, agents_may: ['show'] } } })
+    try {
+      const { question, answer } = await a.ask(TICKETS)
+      expect([question.state, answer?.rows]).toEqual(['ok', BY_NUMBER])
+      expect(answer!.notes.join('\n')).toContain('The match "Clients and firms" finds records that have no number in common with the others, and it gives no pairs now. Two lists may not be joined by the field “phone”')
+    } finally {
+      await a.change('object/crm-firm', { fields: content.fields })
+    }
+  }, 60_000)
+
+  test('only at this moment, because the machine has no room: there is no answer, and not another number than a moment later (PRV-4)', async () => {
     const { question, answer } = await a.ask(TICKETS, { env: { matching: { room: async () => 1 } } as object })
-    expect([question.state, answer?.rows]).toEqual(['ok', BY_NUMBER])
-    expect(answer!.notes.join('\n')).toContain('The match "Clients and firms" finds records that have no number in common with the others, and it gives no pairs now. There is not enough memory')
+    expect([answer, question.state, question.reason]).toEqual([null, 'failed', 'no_room'])
+    expect(question.message).toMatch(/^There is not enough memory at the moment for a match of 603 records\. .* The question needs this match, so there is no answer\.$/)
+    expect(await rows()).toEqual(RIGHT)
+  }, 60_000)
+
+  test('only at this moment, because the CRM stopped while its list was read: no number, and a sentence that names it (PRV-4)', async () => {
+    const { admin } = a.crmShop
+    let cut: Promise<unknown> = Promise.resolve()
+    // whoever reads the list of firms waits for the table then, and the line is cut: once, so that the question itself would get its answer from the CRM a moment later
+    const room = async (): Promise<null> => {
+      await admin.query('begin; lock table sales.firms in access exclusive mode')
+      cut = (async () => {
+        const until = Date.now() + 15_000
+        for (let many = 0; many === 0 && Date.now() < until; await Bun.sleep(10)) {
+          await admin.query('select pg_stat_clear_snapshot()')
+          many = (await admin.query(`select pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`)).rows.length
+        }
+        await admin.query('rollback')
+      })()
+      return null
+    }
+    const { question, answer } = await a.ask(TICKETS, { env: { matching: { room } } as object }).finally(() => cut)
+    expect([answer, question.state, question.reason]).toEqual([null, 'failed', 'part'])
+    expect(question.message).toBe('"CRM" gave no answer, so there is none to the whole question. The connection to the database ended before the answer came. Without it can be asked: "Ticket and Client" in "Support".')
+    // the source that gave nothing is named in the record of the question too, and nobody else
+    expect(question.parts.filter(({ reason }) => reason !== null).map(({ name, state, reason }) => [name, state, reason])).toEqual([['CRM', 'failed', 'connection_lost']])
+    await a.sql`update data_source_load set away_since = null, tried_at = null`
+    expect(await rows()).toEqual(RIGHT)
+  }, 60_000)
+
+  test('in the hours that the CRM keeps for people somebody gets them all the same, and a program hears that it has to wait (PRV-4)', async () => {
+    const budget = a.crm.budget!
+    await a.set(a.crm, { budget: { ...budget, peopleOnly: { days: [1, 2, 3, 4, 5, 6, 7], from: '00:00', to: '23:59', timeZone: 'UTC' } } })
+    try {
+      expect(await rows()).toEqual(RIGHT)
+      madePairs(a.x.env.db).forget()
+      const { question, answer } = await a.ask(TICKETS, { isProgram: true })
+      expect([answer, question.reason]).toEqual([null, 'part'])
+    } finally {
+      await a.set(a.crm, { budget })
+    }
   }, 60_000)
 
   test('whoever sees only some of the firms gets pairs of those alone', async () => {

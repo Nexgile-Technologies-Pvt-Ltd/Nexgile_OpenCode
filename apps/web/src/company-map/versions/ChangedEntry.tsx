@@ -5,13 +5,14 @@ import { useAnswer } from '../../cloud/use-answer'
 import { LoadingRows } from '../../shell/LoadingState'
 import { ShellLink } from '../../shell/ShellLink'
 import { changeLines, withSide } from '../../studio/ontology/entry-changes'
-import { entryName, kindWord } from '../../studio/ontology/entry-words'
+import { entryName, kindWord } from '../../studio/ontology/entry-name'
 import type { MapCalls } from '../../studio/ontology/map-calls'
 import { useMapText } from '../../studio/ontology/map-text'
 import { Changes, LINK, Problem } from '../../studio/ontology/parts'
 import { SUMMARY } from '../../studio/layout'
 import { CHIP } from '../Chips'
-import { PlainWords } from '../EntryCard'
+import { PlainWords, useNamed } from '../EntryCard'
+import { titlesInNumber } from '../plain'
 import { BEFORE_ALL, THUMB } from './place'
 import { useRested, type VersionsClient } from './use-versions'
 import { Values, type ValuesProps } from './Values'
@@ -91,7 +92,13 @@ function Inside({ change, from, to, isNow, client, orgId, calls, isFirst, mayAsk
 
 function What({ change: { kind, became, changes }, entry, calls }: { change: CompanyMapVersionChange; entry: CompanyMapEntry; calls: Pick<MapCalls, 'get'> }) {
   const t = useMapText()
-  const lines = useMemo(() => (changes.length === 0 ? [] : changeLines(t, kind, withSide(entry.content, changes, 'before'), withSide(entry.content, changes, 'after'))), [t, kind, entry, changes])
+  const named = useNamed(entry, calls)
+  const lines = useMemo(() => {
+    if (changes.length === 0) return []
+    const [before, after] = [withSide(entry.content, changes, 'before'), withSide(entry.content, changes, 'after')]
+    // a column is called here as on the page of the entry
+    return changeLines(t, kind, before, after, null, kind === 'number' ? titlesInNumber(t, after, named) : undefined)
+  }, [t, kind, entry, changes, named])
   if (lines.length > 0) return <div className={BOX} data-changed-what="changes"><Changes lines={lines} /></div>
   const says = became === 'outdated' ? entry.outdated?.reason : null
   return (

@@ -47,7 +47,7 @@ export const isLogin = (column: Pick<ColumnDescription, 'name'>): boolean => /^(
 export function mayGiveExamples(table: Pick<TableDescription, 'name'>, column: ColumnDescription): boolean {
   if (column.kind !== 'text' && column.kind !== 'integer' && column.kind !== 'boolean') return false
   if (column.maxLength !== undefined && column.maxLength > 60) return false
-  if (looksPersonal(table, column)) return false
+  if (looksPersonal(table, column) || column.masked !== undefined) return false
   return !wordsOf(column.name).some((word) => FREE_TEXT.has(word))
 }
 

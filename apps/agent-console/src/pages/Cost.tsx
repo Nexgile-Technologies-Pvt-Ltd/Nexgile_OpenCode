@@ -45,10 +45,10 @@ export function Cost(props: ConsolePageProps) {
   }, [isMoved])
   if (isMoved) return null
   if (!area.features?.includes('usage') || asksForDays(address.query())) return <DaysOfCost {...props} />
-  return <Use area={area} me={me} around={({ report, cards }) => <AroundUse area={area} report={report} cards={cards} />} />
+  return <Use area={area} me={me} around={(parts) => <AroundUse area={area} {...parts} />} />
 }
 
-function AroundUse({ area, report, cards }: { area: AreaOfMe; report: ReactNode; cards: ReactNode }) {
+function AroundUse({ area, report, cards, last }: { area: AreaOfMe; report: ReactNode; cards: ReactNode; last: ReactNode }) {
   const hasLimits = area.features?.includes('budgets') ?? false
   const known = useAnswer('budgets.list', { params: { area: area.id } }, { waits: !hasLimits })
   const isStopped = known.data?.budgets.some((budget) => stoppedParts(budget).length > 0) ?? false
@@ -62,6 +62,7 @@ function AroundUse({ area, report, cards }: { area: AreaOfMe; report: ReactNode;
       <div className="grid items-start gap-6 lg:grid-cols-2">
         {cards}
         {!isStopped && card}
+        {last}
       </div>
     </div>
   )

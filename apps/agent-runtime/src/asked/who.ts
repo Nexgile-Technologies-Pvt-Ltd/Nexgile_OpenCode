@@ -3,6 +3,7 @@ import { findPersonOfToken, getPerson, hashOfClient, IN_THEIR_NAME, type PersonR
 import { callerByHash, isProgramKey, KEY_START, type KeyCaller, keyCaller, noteCaller, type PersonCaller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import type { Runtime } from '../runtime.ts'
+import { sameNumbers } from '../sign-in/former.ts'
 import { type ProvenProgram, ServiceDown, SignInRefused } from '../sign-in/service.ts'
 import { AskedError } from './protocol.ts'
 
@@ -63,12 +64,14 @@ async function askerWithToken(runtime: Runtime, token: string, area: string): Pr
     if (error instanceof SignInRefused) throw notSignedIn(error.message)
     throw error
   }
-  const { issuer } = settings.signIn!
-  const key = await callerByHash(runtime, hashOfClient(area, issuer, proven.client))
+  // the same service at another address knows its programs and its people by the same numbers
+  const issuers = sameNumbers(settings.signIn!)
+  let key: KeyCaller | null = null
+  for (const issuer of issuers) key ??= await callerByHash(runtime, hashOfClient(area, issuer, proven.client))
   if (!key) throw notSignedIn('The sign-in service knows this program, and no administrator of the area has added it here.')
   if (proven.person === null) return { key, person: null, until: proven.endsAt }
   const { subject, directoryId } = proven.person
-  const row = await store.asAdministrator((tx) => findPersonOfToken(tx, { issuer, subject, directoryId }), 'a2a.person')
+  const row = await store.asAdministrator((tx) => findPersonOfToken(tx, { issuers, subject, directoryId }), 'a2a.person')
   const person = row && (await personFrom(runtime, row))
   if (!person) throw new AskedError('NOT_ALLOWED', 'The person of this token has never signed in here, or does not work here any more. They sign in to this Runtime in a browser once.')
   return { key, person, until: proven.endsAt }

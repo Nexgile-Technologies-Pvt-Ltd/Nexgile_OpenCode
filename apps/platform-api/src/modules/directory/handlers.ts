@@ -246,6 +246,7 @@ export function directoryHandlers(deps: AppDeps): { [K in ScimRoute | Extract<ke
         const seen = await read(params.orgId, 'directory.person', (tx) => getPerson(tx, params.id))
         if (!seen) throw noPerson()
         const account = seen.userId ? { userId: seen.userId, proven: true } : await accountOf(env, params.orgId, seen)
+        if (seen.externalId && account) await env.identities.rememberDirectoryNumber(params.orgId, seen.externalId, account.userId)
         await change(params.orgId, caller, () => ({ id: seen.id, userId: account?.userId ?? null }), async (tx) => {
           const person = await getPerson(tx, params.id, true)
           if (!person) throw noPerson()

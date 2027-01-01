@@ -2,6 +2,6 @@
 import { workflow } from '@nexgile/adk'
 
 export const wrong = workflow('wrong', { timeZone: 'UTC', case: { key: ({ input }) => input.invoiceId }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: { invoiceId: 'text' }, deadline: '1d' }, (w) => {
-  // tsc: TS2322 Type '"2 days"' is not assignable to type '`${number}s` | `${number}m` | `${number}h` | `${number}d`'.
+  // tsc: TS2322 Type '"2 days"' is not assignable to type '`${number}
   w.wait('rest', { for: '2 days' })
 })

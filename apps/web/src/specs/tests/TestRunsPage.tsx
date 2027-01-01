@@ -10,6 +10,7 @@
  * Names are plain text. The list is read again when the project's event stream says something changed.
  */
 import { serverNow } from '../../server-clock'
+import { useMoreAgain } from '../../shell/kept-place'
 import { FilterFold } from '../components/FilterFold'
 import { LineSearch } from '../components/ListSearch'
 import { SPECS_FILTER_SELECT as SELECT } from '../components/specs-styles'
@@ -282,10 +283,11 @@ function RunsController({ org, project, client }: { org: CurrentOrg; project: Sp
       setList((current) => ({ ...current, status: 'error', problem: testsProblem(error), more: false }))
     }
   }
+  useMoreAgain('test-runs', list.status === 'ready' ? list.items.length : null, list.status === 'ready' && list.next && !list.more ? () => void more() : null)
 
   const own = runsInBar(t, { rights, onNew: () => setCreating(true) })
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="tests" own={own}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="tests" own={{ ...own, waits: list.status === 'loading' }}>
       <TestRunsView
         orgSlug={org.slug}
         projectKey={project.key}

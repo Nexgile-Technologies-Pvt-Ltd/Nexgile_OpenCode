@@ -4,7 +4,7 @@
  *
  * It is written before the files (`pending`) and after them, so a program that is killed in between finds out at the next look which of them it had written.
  */
-import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from '../utils/guarded-fs.ts';
 import { join } from 'node:path';
 import { atomicWriteFileSync } from '../utils/files.ts';
 import type { SetupScope, SetupSecret } from './types.ts';

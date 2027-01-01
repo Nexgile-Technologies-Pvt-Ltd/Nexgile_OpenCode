@@ -19,20 +19,23 @@
  * says. Where the map has an approved number for the question and the agent did not take it, there is no card at first, and then one that says so.
  */
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isSpecsAgentSession } from '@nexgile/shared/agent'
 import {
   acrossText, type AgentAcrossAnswer, type AgentDatabase, type AgentDatabaseAnswer, type AgentDatabaseColumns, type AgentDatabaseEstimate, type AgentDatabaseNote, type AgentDatabaseNotes, type AgentDatabaseTable, type AgentMap, ANSWER_BLOCK, ANSWER_LIMITS, type AnswerCard, type AnswerLook,
   type AnswerSource, answerText, bytesOf, type CountedEntry, columnsText, databasesText, estimateText, makeAnswer, mapText, NO_DATABASE, NO_MAP, nothingSaid, notesText, oneLine, restsOf, shortId, sourcesOf, tableFileOf, tablesText, usdOf,
 } from '@nexgile/shared/databases'
+import { isTextWrittenDown, isWrittenDown } from '@nexgile/shared/databases/model-words'
 import { isCompanyMapOffered } from '@nexgile/shared/databases/offered'
 import { getSessionDataPath } from '@nexgile/shared/sessions'
 import { signed, whoWrote } from '../own-answers'
+import { cardCame, type GivenQuestion, hashOf, notGivenIn, rowsCame } from './data-words'
 import type { ManagedSession } from './managed-session'
 import { type AskPerson, isBeside, lastSaid, type MapWordsHost, settleWords } from './map-words'
 import { sessionLog } from './runtime'
 import { comesFrom, gitPersonOf, turnPersonOf } from './turn-persons'
+import { makeProjectFolder, replaceProjectFile } from '@nexgile/shared/agent/project-files'
 
 export type DatabasesLook = { personId: string } & ({ what: 'list' } | { what: 'describe'; connection: string; table?: string; query?: string } | { what: 'notes'; connection: string; question: string })
 export interface DatabasesSeen {
@@ -170,9 +173,13 @@ export async function answerDatabases(host: DatabasesHost | null, managed: Manag
   if ('estimate' in asked) return estimateText(connection, asked.estimate)
   const { id, at, tables, notes, readBytes, statedBytes, usd, rows } = asked.answer
   const hasMap = isCompanyMapOffered()
-  if (rows) await keepAsked(managed, { id, connection, statement, at, tables, notes, bytes: readBytes ?? statedBytes, usd, rows, ...(hasMap && { outsideMap: true }) })
-  return answerText(connection, asked.answer, await keepRows(managed, asked.answer, title ?? connection), hasMap)
+  const kept = await keepRows(managed, asked.answer, title ?? connection)
+  const told = answerText(connection, asked.answer, kept?.file ?? null, hasMap)
+  if (rows) await keepAsked(managed, { id, connection, statement, at, tables, notes, bytes: readBytes ?? statedBytes, usd, rows, ...(hasMap && { outsideMap: true }), file: kept?.hash ?? null, work: workIn(told), said: [...(rows.notes ?? []), ...notes.map(({ note }) => note)] }, of)
+  return told
 }
+/** The first sentence of an answer says how the work went: how many rows, how much was read, and how long it took. */
+const workIn = (told: string): string => told.split('\n', 1)[0]!
 
 const NOT_ASKED: Readonly<Record<Exclude<Extract<DatabaseAsked, string>, 'no_connection'>, string>> = {
   off: OFF, unreachable: AWAY, no_right: NO_DATABASE,
@@ -181,7 +188,7 @@ const NOT_ASKED: Readonly<Record<Exclude<Extract<DatabaseAsked, string>, 'no_con
   failed: 'The question could not be asked, because of a mistake at the platform. Tell the person; do not try the same statement again and again.',
 }
 /** A question of a chat, which ends when the chat is stopped. */
-async function untilStopped<T>(managed: ManagedSession, ask: (signal: AbortSignal) => Promise<T>): Promise<T> {
+export async function untilStopped<T>(managed: ManagedSession, ask: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const stop = new AbortController()
   const mine = running.get(managed.id) ?? new Set()
   running.set(managed.id, mine.add(stop))
@@ -206,9 +213,11 @@ async function withTheMap(host: DatabasesHost, managed: ManagedSession, personId
     if (typeof asked === 'string') return NOT_ASKED[asked]
     const { answer } = asked
     const { id, at, rows } = answer
-    if (rows) await keepAsked(managed, { id, connection: sourcesOf(answer).join(', '), statement: question, at, tables: [], notes: [], bytes: bytesOf(answer), usd: usdOf(answer), rows, across: { id }, uses: answer.uses, mapAt: answer.mapAt })
+    const kept = await keepRows(managed, answer, title ?? 'An answer')
+    const told = acrossText(answer, kept?.file ?? null)
+    if (rows) await keepAsked(managed, { id, connection: sourcesOf(answer).join(', '), statement: question, at, tables: [], notes: [], bytes: bytesOf(answer), usd: usdOf(answer), rows, across: { id }, uses: answer.uses, mapAt: answer.mapAt, file: kept?.hash ?? null, work: workIn(told), said: [...answer.plan, ...rows.notes, ...rows.facts] }, of)
     const isNew = rows ? newSince(await usedIn(managed), answer.uses) : []
-    return [acrossText(answer, await keepRows(managed, answer, title ?? 'An answer')), ...(isNew.length > 0 ? [hasChanged(isNew)] : [])].join('\n\n')
+    return [told, ...(isNew.length > 0 ? [hasChanged(isNew)] : [])].join('\n\n')
   }
   const words = said(args.question, 2_000)
   const names = (Array.isArray(args.names) ? args.names : [args.names]).flatMap((name) => text(name, 300) ?? [])
@@ -222,23 +231,21 @@ async function withTheMap(host: DatabasesHost, managed: ManagedSession, personId
 const MOST_QUESTION = 6_000
 
 /** All rows as a file beside the chat, whole or not at all. Null: there are none, or the disk is full. */
-async function keepRows(managed: ManagedSession, { id, rows }: Pick<AgentDatabaseAnswer, 'id' | 'rows'>, title: string): Promise<string | null> {
+async function keepRows(managed: ManagedSession, { id, rows }: Pick<AgentDatabaseAnswer, 'id' | 'rows'>, title: string): Promise<{ file: string; hash: string } | null> {
   if (!rows || rows.rows.length === 0) return null
   const folder = getSessionDataPath(managed.workspace.rootPath, managed.id)
   const file = join(folder, `database-${shortId(id)}.json`)
-  return (await keep(managed, file, tableFileOf(title, rows))) ? file : null
+  const table = tableFileOf(title, rows)
+  return (await keep(managed, file, table)) ? { file, hash: hashOf(JSON.stringify(table)) } : null
 }
 
 /** A file beside the chat, whole or not at all. */
 async function keep(managed: ManagedSession, file: string, what: object): Promise<boolean> {
-  const half = `${file}.part`
   try {
-    await mkdir(getSessionDataPath(managed.workspace.rootPath, managed.id), { recursive: true })
-    await writeFile(half, JSON.stringify(what))
-    await rename(half, file)
+    makeProjectFolder(getSessionDataPath(managed.workspace.rootPath, managed.id))
+    replaceProjectFile(file, JSON.stringify(what))
     return true
   } catch (error) {
-    await rm(half, { force: true }).catch(() => undefined)
     sessionLog.warn(`[databases] session ${managed.id}: the rows of an answer were not kept: ${(error as { code?: string }).code ?? 'error'}`)
     return false
   }
@@ -249,7 +256,7 @@ async function keep(managed: ManagedSession, file: string, what: object): Promis
 /** A card is about a number, or about a few rows. */
 const CARD_ROWS = 2_000
 const CARD_CHARS = 4_000_000
-interface KeptQuestion extends AnswerSource {
+interface KeptQuestion extends AnswerSource, Pick<GivenQuestion, 'file' | 'said' | 'work'> {
   notes: readonly AgentDatabaseNote[]
   /** It gave more rows than a card can be made of. */
   isTooMuch: boolean
@@ -257,9 +264,10 @@ interface KeptQuestion extends AnswerSource {
 const askedFile = (managed: ManagedSession, id: string): string => join(getSessionDataPath(managed.workspace.rootPath, managed.id), `asked-${shortId(id)}.json`)
 
 /** What was asked and came back, with all digits, for a card that is made of it later: also after the workspace slept. */
-async function keepAsked(managed: ManagedSession, { rows, ...asked }: Omit<KeptQuestion, 'isTooMuch'>): Promise<void> {
+async function keepAsked(managed: ManagedSession, { rows, ...asked }: Omit<KeptQuestion, 'isTooMuch'>, of: (sessionId: string) => ManagedSession | undefined): Promise<void> {
   const isTooMuch = rows.rows.length > CARD_ROWS || rows.rows.reduce((sum, row) => sum + row.reduce((all, value) => all + (value?.length ?? 0), 0), 0) > CARD_CHARS
   const kept: KeptQuestion = { ...asked, isTooMuch, rows: { columns: rows.columns, rows: isTooMuch ? [] : rows.rows, isCut: rows.isCut, notes: rows.notes ?? [], ...(rows.differs && { differs: rows.differs }), ...restsOf(rows) } }
+  rowsCame(managed, kept, rows.rows, of)
   await keep(managed, askedFile(managed, asked.id), signed('asked', kept))
 }
 const noSuch = (id: string): string => `There is no answer to a question ${shortId(id)} in this chat. Ask it with database_ask or data_ask, and take the id that stands at the beginning of the answer.`
@@ -335,9 +343,44 @@ const takeThem = (numbers: readonly Beside[]): string => {
   return `There is no card yet. The company map has ${numbers.length === 1 ? 'an approved number' : 'approved numbers'} for this: ${names}. Ask with data_ask, take ${numbers.length === 1 ? 'it' : 'the one that fits'} as it stands there, without its conditions, and make the card of that question. Only when it cannot answer this question, call this again with the reason in not_from_map: the card shows it.`
 }
 
-async function answerWithCard(host: DatabasesHost, managed: ManagedSession, personId: string, connection: string | null, args: Record<string, unknown>): Promise<string> {
-  const question = said(args.question, ANSWER_LIMITS.questionChars)
+/** What the agent writes on a card in its own words. */
+const IN_ITS_WORDS = ['question', 'unit', 'period', 'data_until', 'why', 'checked_how', 'because', 'does_not_say', 'not_from_map']
+/** ACR-6: beside a number of a source stands no other one that nobody gave. Without such words, and what was left out, for the agent. */
+async function withoutOwnNumbers(managed: ManagedSession, given: Record<string, unknown>, statement: string): Promise<{ args: Record<string, unknown>; left: string[] }> {
+  const args = { ...given }
+  const left: string[] = []
+  for (const name of IN_ITS_WORDS) {
+    const wrong = typeof args[name] === 'string' ? await notGivenIn(managed, args[name]) : []
+    // "in million EUR" is right where the statement divides by it
+    if (wrong.length === 0 || (name === 'unit' && /\b1(?:_?000){1,3}\b|\b1e[369]\b/i.test(statement) && !/\d/.test(args[name] as string))) continue
+    left.push(`${name} (${wrong.slice(0, 5).join(', ')})`)
+    args[name] = undefined
+  }
+  return { args, left }
+}
+/** A number or a label that the statement writes down itself was counted by nobody. Null: all of it came out of rows. */
+async function writtenDown(managed: ManagedSession, card: AnswerCard, asked: AnswerSource, checked: AnswerSource | null): Promise<string | null> {
+  const isMade = (value: string | null, of: AnswerSource, column: string | null): boolean => value !== null && isWrittenDown(of.statement, value, column)
+  const column = card.look?.valueColumn ?? null
+  const value = [card.value, ...(card.points?.series.flatMap(({ values }) => values) ?? [])].find((one) => isMade(one, asked, column))
+  if (value !== undefined) return `The statement writes the number ${value} down itself instead of counting it. Ask for it out of the rows.`
+  if (checked && isMade(card.check.value, checked, card.look?.checkColumn ?? null)) return `The second statement writes the number ${card.check.value} down itself, so it proves nothing. Count in another way.`
+  for (const label of [...(card.points?.labels ?? []), ...(card.points?.series.map(({ name }) => name) ?? [])]) {
+    const wrong = /\d/.test(label) && isTextWrittenDown(asked.statement, label) ? await notGivenIn(managed, label) : []
+    if (wrong.length > 0) return `The statement writes the label "${oneLine(label).slice(0, 60)}" with a number that no row gave. Name the rows without it.`
+  }
+  return null
+}
+
+async function answerWithCard(host: DatabasesHost, managed: ManagedSession, personId: string, connection: string | null, given: Record<string, unknown>): Promise<string> {
+  const isGuarded = isCompanyMapOffered()
+  const first = isGuarded && typeof given.asked === 'string' ? await questionOf(managed, given.asked) : null
+  const { args, left } = isGuarded ? await withoutOwnNumbers(managed, given, typeof first === 'object' ? (first?.statement ?? '') : '') : { args: given, left: [] }
+  const leftNote = left.length > 0 ? [`Left out of the card, because no answer of this chat gave the number in it: ${left.join(', ')}.`] : []
+  // a question with a number that nobody gave is not the one that the person asked
+  const question = said(args.question, ANSWER_LIMITS.questionChars) ?? (left.length > 0 ? said(lastSaid(managed)?.content, ANSWER_LIMITS.questionChars) : undefined)
   if (!question) return 'Give the question of the person in question.'
+  if (left.some((one) => one.startsWith('does_not_say'))) return `There is no card yet. No answer of this chat gave the number in ${left.join(', ')}. Say what is missing without it.`
   const [askedId, checkedId, doesNotSay] = [text(args.asked, 64), text(args.checked, 64), said(args.does_not_say, ANSWER_LIMITS.whyChars)]
   if (!askedId && !doesNotSay) return 'Give in asked the id of the question whose answer has the number. When the data cannot answer it, say in does_not_say why.'
   const asked = askedId ? await questionOf(managed, askedId) : null
@@ -375,9 +418,12 @@ async function answerWithCard(host: DatabasesHost, managed: ManagedSession, pers
     }
     const inQuestion = besides.filter(({ isInQuestion }) => isInQuestion).map(({ id, title }) => ({ id, title }))
     const made = makeAnswer({ look, asked: asked!, checked, notes, ...(inQuestion.length > 0 && { notTaken: { numbers: inQuestion, why: notFromMap } }) })
-    if ('problem' in made) return `There is no card yet. ${made.problem}`
+    if ('problem' in made) return [`There is no card yet. ${made.problem}`, ...leftNote].join('\n\n')
+    const own = isGuarded ? await writtenDown(managed, made.card, asked!, checked) : null
+    if (own) return `There is no card yet. ${own}`
     ;({ card, words } = made)
   }
+  cardCame(managed, card)
   if (card.counted) {
     const used = await usedIn(managed)
     const isNew = new Set(newSince(used, card.counted).map(nameOf))
@@ -389,6 +435,7 @@ async function answerWithCard(host: DatabasesHost, managed: ManagedSession, pers
   return [
     `The card is ready${card.value === null ? '' : `: ${card.value}${card.unit ? ` ${card.unit}` : ''}`}; ${words}. It shows the number, how it was counted, the statement and the notes, so do not repeat them.`,
     ...(card.outsideMap || card.notTaken ? ['It says that the number is not an approved one of the company map. Never say that it is.'] : []),
+    ...leftNote,
     `Put this block into your answer, on lines of its own and exactly as it is:`,
     `\`\`\`${ANSWER_BLOCK}\n${JSON.stringify({ src: file })}\n\`\`\``,
     'Write at most two sentences beside it.',

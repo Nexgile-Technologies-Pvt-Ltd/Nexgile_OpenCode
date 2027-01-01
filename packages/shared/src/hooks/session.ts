@@ -26,7 +26,7 @@
  *   one ({@link HookSession.resetMessageBudgets}).
  */
 
-import { statSync, unwatchFile, watchFile, type Stats } from 'node:fs';
+import { statSync, unwatchFile, watchFile, type Stats } from '../utils/guarded-fs.ts';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { isFolderTrusted, isPathInside } from '../config/trusted-folders.ts';

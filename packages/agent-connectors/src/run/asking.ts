@@ -1,4 +1,5 @@
 /** How the functions of the office suites ask, and what they read of an input. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, NotYet } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import type { AppRequest } from '../schema/index.ts'
@@ -72,7 +73,7 @@ export const isAddress = (text: string): boolean => text.length <= 320 && /^[^\s
 export function addressesIn(value: Json | undefined): string[] {
   const all = textsIn(value).map((one) => one.trim())
   const wrong = all.find((one) => !isAddress(one))
-  if (wrong !== undefined) throw new BadInput(`"${wrong.slice(0, 100)}" is no mail address.`)
+  if (wrong !== undefined) throw new BadInput(`"${startOf(wrong, 100)}" is no mail address.`)
   return [...new Map(all.map((one) => [one.toLowerCase(), one])).values()]
 }
 

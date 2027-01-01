@@ -4,7 +4,7 @@
  */
 import { SQL } from 'bun'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { type AreaTx, getAreaFiles, listApprovalsAlike, listInbox, listRunRecordEnds, listRuns, type RunFilter, type RunSearch, rightsToLookAt, searchRuns, takeNotices } from '../index.ts'
+import { type AreaTx, getAreaFiles, listApprovalsAlike, listInbox, listRunRecordEnds, listRuns, type RunFilter, type RunSearch, rightsToLookAt, searchRuns, takeNotices, takeOldRuns } from '../index.ts'
 import { sqlOf } from '../internal.ts'
 import { addHistory, readsInside } from '../testing/history.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../testing/index.ts'
@@ -211,4 +211,17 @@ test('whose rights another system knows: each document is looked up in its own s
     // a few of the index and one of the table, twice for each name
     expect(blocks).toBeLessThan(names.length * 12)
   }
+})
+
+test('the cleaning reads which cases have to stay once, and not again for each of their old runs', async () => {
+  await owner.begin(async (sql) => {
+    await sql`set local session_replication_role = replica`
+    await sql`update runs set case_id = 'held-' || (substr(id, 5)::int % 10) where id like 'old-%'`
+    await sql`insert into legal_holds (area_id, id, kind, target, reason, person, at) select 'finance', 'hold-' || i, 'case', 'held-' || i, 'A court asks', 'lea', now() from generate_series(0, 9) i`
+  })
+  await owner`vacuum analyze runs`
+  const { answer, reads } = await readsInside(MOST, t.store, 'finance', (tx) => takeOldRuns(tx, new Date(Date.now() + 86_400_000)))
+  expect(answer).toEqual([])
+  // all of them are old, and that is all that is read of them
+  expect(Object.keys(reads).filter((name) => !name.startsWith('runs'))).toEqual([])
 })

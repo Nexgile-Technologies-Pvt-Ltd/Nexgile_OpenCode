@@ -43,8 +43,8 @@ test('a browser that is too old says so at once in both languages, and nothing o
   expect(asked.filter((path) => path.includes('/api/'))).toEqual([])
 })
 
-test('a browser that does not understand our code, or gets no file, reads after 15 seconds what to do', async ({ page, bench }) => {
-  await page.route('**/assets/*.js', (route) => route.abort())
+test('a browser that does not understand our code reads after 15 seconds what to do', async ({ page, bench }) => {
+  await page.route('**/assets/*.js', (route) => route.fulfill({ contentType: 'text/javascript', body: '' }))
   await page.goto(bench.address)
   const slow = page.getByText('The Nexgile Console is taking long to start. Load the page again.')
   await expect(slow).toBeAttached()

@@ -2,6 +2,7 @@
  * What a person writes for a policy of "Guardrails as a service", and the setting `guards.<name>` that becomes of it (GRD-6, docs/agents/checks-for-programs.md). The
  * fields say what most policies need. What only a text can say, such as a rule for one place alone, is written as text, and the Runtime reads both the same way.
  */
+import { parseJson } from '@nexgile/agent-spec/json-text'
 import { clearOf, isUnclear } from '@nexgile/agent-spec/answers'
 import { CONTENT_HARMS, CONTENT_SHAPES, type ContentHarm, type ContentShape, HARM_LEVELS, type HarmLevel, HIDDEN_DATES, HIDDEN_LINKS, type HiddenAs, SHAPES_BY_CHOICE } from '@nexgile/agent-spec/content'
 import type { TextKey } from '../i18n/index.ts'
@@ -176,7 +177,7 @@ export function valueOf(draft: PolicyDraft, { isNew = false, taken = new Set<str
 const isObject = (value: unknown): value is Value => typeof value === 'object' && value !== null && !Array.isArray(value)
 export function readText(text: string): Value | null {
   try {
-    const value: unknown = JSON.parse(text)
+    const value: unknown = parseJson(text)
     return isObject(value) ? value : null
   } catch {
     return null

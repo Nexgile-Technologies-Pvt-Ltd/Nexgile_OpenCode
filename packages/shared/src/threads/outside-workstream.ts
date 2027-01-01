@@ -15,7 +15,7 @@
 import { z } from 'zod'
 import { redactSecretsInText } from '../utils/redaction.ts'
 import { type CardDecision, CARD_THREADS_MAX, planThreadsNow, suggestionsStatus } from './cards.ts'
-import { countedValues, type GoalFile } from './goals.ts'
+import { asksTheMap, countedValues, type GoalFile } from './goals.ts'
 import { OUTSIDE_DOOR_PATTERN, outsideText, OUTSIDE_MESSAGE_MAX, threadNow, type OutsideThreadChange } from './outside.ts'
 import type { OutsideAsk } from './outside-asks.ts'
 import type { ProjectChatEntry, ThreadRecord } from './types.ts'
@@ -148,7 +148,10 @@ export type WorkstreamNews =
 const words = (text: string, max: number): string => outsideText(text, max).toWellFormed()
 
 export function goalNow({ goal, values, rounds }: GoalFile): WorkstreamGoalNow {
-  const reported = [...rounds].reverse().find((round) => round.report)
+  // what a number of the company map says is only for people who may ask for it, and a channel has others (#2470)
+  const ofMap = new Set(values.flatMap(({ id, meanings }) => (meanings ? [id] : [])))
+  const isOpen = (id?: string) => !asksTheMap(goal) && !(id && ofMap.has(id))
+  const reported = [...rounds].reverse().find((round) => round.report && isOpen(round.value))
   return {
     id: goal.id,
     title: words(goal.title, 300),
@@ -156,7 +159,7 @@ export function goalNow({ goal, values, rounds }: GoalFile): WorkstreamGoalNow {
     way: goal.way,
     target: goal.target,
     unit: goal.unit,
-    values: countedValues(values).slice(-VALUES_MAX).map(({ at, value }) => ({ at, value })),
+    values: countedValues(values.filter(({ id }) => isOpen(id))).slice(-VALUES_MAX).map(({ at, value }) => ({ at, value })),
     ...(reported?.report ? { report: { at: reported.at, text: words(reported.report, WORKSTREAM_REPORT_MAX) } } : {}),
   }
 }

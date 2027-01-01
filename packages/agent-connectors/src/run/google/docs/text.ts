@@ -1,4 +1,5 @@
 /** The words of a document: other ones in their place, new ones, some that go, and how they look. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../../../calls/fill.ts'
 import type { Json, JsonObject } from '../../../json.ts'
 import { isText } from '../../common.ts'
@@ -90,7 +91,7 @@ export function findOf(value: Json | undefined): string {
   // a new line in a paragraph is another sign there
   return find.replaceAll('\n', '\v')
 }
-const notThere = (find: string, where: string): BadInput => new BadInput(`"${find.replaceAll('\v', ' ').slice(0, 120)}" does not stand ${where}. Nothing was changed. Write the words as people see them, without signs of Markdown, and only from one paragraph.`)
+const notThere = (find: string, where: string): BadInput => new BadInput(`"${startOf(find.replaceAll('\v', ' '), 120)}" does not stand ${where}. Nothing was changed. Write the words as people see them, without signs of Markdown, and only from one paragraph.`)
 
 /** The one paragraph that this mark names. */
 export function paragraphAt(seen: Seen, mark: Json | undefined): Spot & { block: Paragraph } {

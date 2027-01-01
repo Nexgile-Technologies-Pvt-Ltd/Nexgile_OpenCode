@@ -305,6 +305,13 @@ async function opened({ rights }: Pick<SharesDeps, 'rights'>, tx: OrgTx, by: Per
   }
 }
 
+/** For a message that waited: what its writer may do there now, by the same questions as at the door. Null: they may not write there any more. */
+export async function writesNow(deps: Pick<SharesDeps, 'now' | 'rights'>, tx: OrgTx, { sharedChatId, workspaceId, userId }: { sharedChatId: string; workspaceId: string; userId: string }): Promise<SharedPlace | null> {
+  const place = await placeOf(tx, sharedChatId, userId, new Date(deps.now()))
+  if (place?.can !== 'write' || (await isRuledOut(tx, workspaceId, place.givenBy)) || (await deps.rights.whyNotIn(tx, workspaceId, userId))) return null
+  return place
+}
+
 /** The person may read this chat now. */
 export const mayRead = async (deps: Pick<SharesDeps, 'now' | 'rights'>, tx: OrgTx, by: Person, id: string): Promise<void> => void (await opened(deps, tx, by, await findOne(tx, id), new Date(deps.now())))
 

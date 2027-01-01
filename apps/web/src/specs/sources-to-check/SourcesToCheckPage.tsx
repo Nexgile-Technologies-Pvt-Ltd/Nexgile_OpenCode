@@ -463,7 +463,7 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
       <section className="flex min-w-0 flex-col gap-2.5" aria-labelledby={`${id}-title`} data-sources-to-check-page="">
         <h2 id={`${id}-title`} className="sr-only">{t('specs.sourcesToCheck.title')}</h2>
         {document && oneOnly}
-        <p ref={result} role="status" tabIndex={-1} className="rounded-md bg-accent/10 px-3 py-2 text-label-sm outline-none wrap-anywhere empty:hidden" data-check-said="">
+        <p ref={result} role="status" data-press-result="" tabIndex={-1} className="rounded-md bg-accent/10 px-3 py-2 text-label-sm outline-none wrap-anywhere empty:hidden" data-check-said="">
           {said ? t(said.words.key, said.words.values) : ''}
         </p>
         {!open && <SpecsProblemNotice problem={problem} />}

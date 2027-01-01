@@ -16,7 +16,7 @@ const tables = (changed: Partial<typeof NOW> & Record<string, Record<string, str
 let [invoice, customer, turnover, link] = ['', '', '', '']
 
 beforeAll(async () => { w = await watchWorld('answers') }, 120_000)
-afterAll(async () => { await w?.w.close() })
+afterAll(async () => { await w?.w.close() }, 60_000)
 beforeEach(async () => {
   count += 1
   await w.clear()

@@ -7,6 +7,7 @@ import { apiTokenHandlers } from '../../../modules/api-tokens/handlers.ts'
 import { acrossWorld } from '../../across/__tests__/across-world.ts'
 import { companyMapVersionHandlers } from '../../versions/routes.ts'
 import { LOOK_JOB, lookAtNumber, type LookedState, numbersDue } from '../clock.ts'
+import { goalRunnerHandlers } from '../goal-runner.ts'
 import { companyMapWatchedHandlers } from '../routes.ts'
 
 export const DAY = 86_400_000
@@ -23,7 +24,7 @@ export async function watchedWorld() {
       await erpShop.admin.query(`create table sales.deliveries (no int generated always as identity primary key, done_on date, state text, pieces numeric(20, 2)); grant select on sales.deliveries to ${erpShop.reader}`)
       await crmShop.admin.query(`create table sales.calls (no int generated always as identity primary key, held_on date, agent text); grant select on sales.calls to ${crmShop.reader}`)
     },
-    (deps, env) => ({ ...apiTokenHandlers(deps), ...companyMapVersionHandlers(deps), ...companyMapWatchedHandlers(deps, env) }),
+    (deps, env) => ({ ...apiTokenHandlers(deps), ...companyMapVersionHandlers(deps), ...companyMapWatchedHandlers(deps, env), ...goalRunnerHandlers(deps, env) }),
   )
   const { x, sql } = m
   const may = (...agents_may: string[]) => ({ agents_may })
@@ -93,7 +94,7 @@ export async function watchedWorld() {
       select action, actor_type as actor, target_id as target, details from audit_events where action like 'company_map.watch%' order by occurred_at, id`) as unknown as Array<{ action: string; actor: string; target: string; details: Record<string, any> }>).map((row) => ({ ...row })),
     /** Nobody watches anything, and it is the first morning again. */
     async clear(): Promise<void> {
-      for (const table of ['company_map_number_watches', 'company_map_uses', 'notifications', 'email_outbox', 'cowork_chat_messages', 'jobs', 'data_questions_across', 'data_questions']) await sql.unsafe(`delete from ${table}`)
+      for (const table of ['company_map_number_watches', 'company_map_number_goals', 'company_map_uses', 'notifications', 'email_outbox', 'cowork_chat_messages', 'jobs', 'data_questions_across', 'data_questions']) await sql.unsafe(`delete from ${table}`)
       await m.erpShop.admin.query('truncate sales.deliveries')
       await m.reset()
       await world.to(START)

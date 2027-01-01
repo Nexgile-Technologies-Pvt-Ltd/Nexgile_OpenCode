@@ -4,7 +4,9 @@ import { keyOf, kindOf, idIn, type MapText, titleOf, usesIn } from '@nexgile/age
 import type { MapCalls } from '../../../studio/ontology/map-calls'
 import type { CompanyMapCalls } from '../../map'
 import type { CompanyFilters } from '../../place'
+import { TriedLater } from '../../write/use-try'
 import type { Desk } from './desk'
+import { holdsWords } from '../../../shell/find-words'
 
 const NOT_IN_MAP = /^The map has no [a-z ]+ "(.+)"/
 
@@ -34,14 +36,15 @@ export function deskCalls(calls: CompanyMapCalls, desk: Desk): Pick<CompanyMapCa
     async list(filters: CompanyFilters, page): ReturnType<MapCalls<CompanyFilters>['list']> {
       const mine = changed()
       const found = await calls.list(filters, page)
-      const words = filters.search.trim().toLowerCase()
-      const own = [...mine.values()].filter((text): text is MapText => text !== null && (filters.kind === null || text.kind === filters.kind) && (words === '' || `${titleOf(text)} ${text.id}`.toLowerCase().includes(words)))
+      const own = [...mine.values()].filter((text): text is MapText => text !== null && (filters.kind === null || text.kind === filters.kind) && holdsWords(filters.search, titleOf(text), text.id))
       return { ...found, entries: [...own.map((text) => asEntry(desk, text) as unknown as CompanyMapItem), ...found.entries.filter(({ kind, id }) => !mine.has(`${kind}/${id}`))] }
     },
     async tryIt(kind, id, content, signal) {
       const isKnown = id === null || desk.of(`${kind}/${id}`) !== undefined
-      const tried = await calls.tryIt(kind, isKnown ? id : null, content, signal)
       const { now } = desk.getSnapshot()
+      const isOwn = ({ to }: { to: string }) => now.has(to) && desk.of(to) === undefined
+      if (usesIn({ kind, id: id ?? '', content, area: null, sources: [] } as MapText, now).some(isOwn)) throw new TriedLater()
+      const tried = await calls.tryIt(kind, isKnown ? id : null, content, signal)
       // the service does not know what this person has only just made
       const there = new Set([...now.keys()].map(idIn))
       return { ...tried, problems: tried.problems.filter(({ message }) => { const [, name] = NOT_IN_MAP.exec(message) ?? []; return name === undefined || !there.has(name) }) }

@@ -398,7 +398,7 @@ describe('the job', () => {
     const { importId, versionId } = await waiting(SHOP)
     const env = codeImportsEnv(w.deps)
     const stops = { ...env, readArchive: async (input: Parameters<typeof readArchive>[0]) => (await readArchive(input), Promise.reject(new Error('the storage did not answer'))) }
-    expect(readArchiveVersion(stops, A, versionId, jobCtx())).rejects.toThrow('did not answer')
+    await expect(readArchiveVersion(stops, A, versionId, jobCtx())).rejects.toThrow('did not answer')
     await Bun.sleep(300)
     expect(await stored(importId)).toBe(2)
     await readArchiveVersion(env, A, versionId, jobCtx({ attempt: 2 }))

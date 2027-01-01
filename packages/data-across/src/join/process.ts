@@ -29,8 +29,12 @@ export interface ClosedStatement {
   /** The most rows of its answer. */
   limit: number
 }
-/** `first`: statements that make the tables ready for the questions, such as a column that is worked out of others. Nothing can change them after that. */
+/**
+ * `ofEach` and then `first`: statements that make the tables ready for the questions, such as a column that is worked out of others. Nothing can change them after that. Each list of `ofEach` is about
+ * one table that no other list names, so those of small tables are worked out side by side.
+ */
 export interface ClosedWork {
+  ofEach?: ReadonlyArray<ReadonlyArray<Omit<ClosedStatement, 'limit'>>>
   first?: ReadonlyArray<Omit<ClosedStatement, 'limit'>>
   questions: readonly ClosedStatement[]
   /** What is good to know beside the answer: asked after the questions, and where it has none in `mostMs` together, the answer stays. */
@@ -131,8 +135,8 @@ export function closedProcess(options: ClosedOptions = {}): ClosedProcess {
           await Promise.all(tables.map((table, at) => sendRows(talk, table, at, given)))
           await talk.send(frame(FRAME.end))
           const { facts } = heard<SaidFacts>(await talk.hear())
-          const { first = [], questions, also }: ClosedWork = typeof statements === 'function' ? statements(facts) : { questions: statements }
-          const asked: StatementsFrame = { first: first.map(({ sql, values = [] }) => ({ sql, values: [...values] })), questions: questions.map(framed), ...(also && also.questions.length > 0 && { also: { questions: also.questions.map(framed), mostMs: also.mostMs, until: 0.75 * mostMs } }) }
+          const { ofEach = [], first = [], questions, also }: ClosedWork = typeof statements === 'function' ? statements(facts) : { questions: statements }
+          const asked: StatementsFrame = { ofEach: ofEach.map((one) => one.map(changing)), first: first.map(changing), questions: questions.map(framed), ...(also && also.questions.length > 0 && { also: { questions: also.questions.map(framed), mostMs: also.mostMs, until: 0.75 * mostMs } }) }
           await talk.send(frame(FRAME.statements, encoder.encode(JSON.stringify(asked))))
           const { answers, also: others, ms, memoryBytes } = heard<SaidAnswers>(await talk.hear())
           return { ok: true, answers, also: others, used: { rows: given.rows, bytes: given.bytes, ms, memoryBytes } }
@@ -162,6 +166,7 @@ export const askClosed: ClosedProcess['ask'] = (question, options) => shared.ask
 export const closedNow: ClosedProcess['now'] = () => shared.now()
 
 const encoder = new TextEncoder()
+const changing = ({ sql, values = [] }: Omit<ClosedStatement, 'limit'>): StatementsFrame['first'][number] => ({ sql, values: [...values] })
 const framed = ({ sql, values = [], limit }: ClosedStatement): StatementsFrame['questions'][number] => ({ sql, values: [...values], limit })
 
 /** A name of the list of zones, and nothing else, because it stands in a statement there. */

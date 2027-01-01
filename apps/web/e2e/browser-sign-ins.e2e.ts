@@ -254,7 +254,8 @@ test.describe('sign-ins of the browser for the whole organisation (SHW-9)', () =
       await shot(page, 'question-failed')
       // Meanwhile the other administrator shares theirs
       answers = 'slow'
-      const other = await rpc<{ offer: { id: string } }>(theirs, second, 'browser-pane:sign-in', [theirBrowser, 'share'])
+      const other = await rpc<{ ok: boolean; offer: { id: string }; error?: string }>(theirs, second, 'browser-pane:sign-in', [theirBrowser, 'share'])
+      expect(other, other.error).toMatchObject({ ok: true })
       const { request } = await signedInRequestContext('admin@acme.test')
       await platformClient(request).call('browserSignIns.share', { params: { orgId: shops.org.id }, body: { offerId: other.offer.id, days: 1, account: null, replaces: null } })
       await request.dispose()

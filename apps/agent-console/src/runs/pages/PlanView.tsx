@@ -4,6 +4,7 @@
  */
 import { stateOfJob, type ToldVersion, type ToldWorker } from '@nexgile/agent-spec/plans'
 import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { usePageSearch } from '@nexgile/ui/page-search'
 import { ApiError } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import { type AreaOfMe, maySee } from '../../pages/index.ts'
@@ -157,9 +158,12 @@ type JobProps = Omit<OnePlanProps, 'at'> & { at: number | null; job: ShownPlan['
 function Job({ job, plan, canStop, ...rest }: JobProps) {
   const { t } = useTexts()
   const [isShown, setShown] = useState(false)
+  // the browser opens a fold by itself when its search finds something in it
+  const isSearched = usePageSearch()
+  const isThere = isShown || isSearched
   const state = jobState(job, plan.stage)
   const pill = [stateWord(t, state), ...(job.workers > 0 ? [t('plans.workers', { count: job.workers })] : [])].join(' · ')
-  const { now, before } = isShown ? partsOf(job, plan.told) : { now: [], before: [] }
+  const { now, before } = isThere ? partsOf(job, plan.told) : { now: [], before: [] }
   // a job without shares that has not begun: its own line says it already
   const told = now.filter(({ part, by, problem }) => part !== '' || by !== null || problem !== null)
   const titleOf = (id: string): string => plan.told.plan.jobs.find((one) => one.id === id)?.title ?? id
@@ -171,7 +175,7 @@ function Job({ job, plan, canStop, ...rest }: JobProps) {
           <span className="min-w-0 flex-1 basis-32 break-words">{visible(job.title)}</span>
           <Pill tone={PILLS[TONES[state]]}>{pill}</Pill>
         </summary>
-        {isShown && (
+        {isThere && (
           <div className="space-y-3 border-t border-subtle bg-sunken px-4 py-3 text-label sm:pl-9">
             {job.what && <p className="break-words whitespace-pre-wrap">{visible(shortened(job.what, 1000))}</p>}
             {job.needs.length > 0 && <p className="break-words text-secondary">{t('plans.needs', { jobs: rest.words.list(job.needs.map((id) => rest.words.quoted(titleOf(id)))) })}</p>}

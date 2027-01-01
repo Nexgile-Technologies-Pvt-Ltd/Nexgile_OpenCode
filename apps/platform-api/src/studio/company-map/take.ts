@@ -14,14 +14,17 @@ import {
   STUDIO_COMPANY_MAP_LIMITS as L, type StudioMapTake, type StudioSaved, type StudioSharedKey, type StudioSharedKind, type StudioTakeEffect, type StudioTakeEffectBody, type StudioTakenEntry,
 } from '@nexgile/platform-client'
 import type { z } from 'zod'
-import { askableFrom } from '../../company-map/across/map.ts'
+import { askableFrom, behindNumbers } from '../../company-map/across/map.ts'
 import type { Viewer } from '../../company-map/access.ts'
 import type { CountingEntry } from '../../company-map/counting.ts'
-import { asNodes, nameOf, namesIn } from '../../company-map/needs.ts'
+import { asNodes, matchesOf, nameOf, namesIn } from '../../company-map/needs.ts'
 import { papersIn } from '../../company-map/papers/hide.ts'
 import { closedPapers } from '../../company-map/papers/store.ts'
 import { personIdIn } from '../../company-map/people.ts'
-import { facesOfKeys } from '../../company-map/sources/store.ts'
+import { tableOf } from '../../company-map/matches/lists.ts'
+import { facesOfKeys, sourceByKey, waysOf } from '../../company-map/sources/store.ts'
+import { seesWhole } from '../../data-connections/rows-of-person.ts'
+import { connectionFor } from '../../data-connections/store.ts'
 import { ApiError } from '../../http/errors.ts'
 import { refuseChange } from '../branches/check.ts'
 import { conflictJson, holdProject, openProject, saveVersion, type StudioActor, type StudioEnv } from '../projects/service.ts'
@@ -46,13 +49,13 @@ interface Chosen {
   refused: Refused[]
 }
 
-/** The links over which a number goes that lies in several sources: no file names them, and without them the project would not find the same rows. */
+/** The links over which a number over a thing finds the rows of another one: no file names them, and without them the project would not find the same rows. */
 export function linksOfNumbers(entries: () => Iterable<CountingEntry>): (id: string) => string[] {
   let found: ReturnType<typeof askableFrom> | null = null
   return (id) => {
     found ??= askableFrom([...entries()])
     const question = checkQuestion(`select ${queryName(id)}`, found.askable, { today: '2000-01-01', limit: 1 })
-    return question.ok ? question.question.used.links.map((link) => `link/${link}`) : []
+    return question.ok ? [...question.question.used.links.map((link) => `link/${link}`), ...behindNumbers(question.question).filter(({ kind }) => kind === 'link').map(nameOf)] : []
   }
 }
 
@@ -61,11 +64,12 @@ function chosenIn(beside: Beside, keys: readonly StudioSharedKey[]): Chosen {
   const { map: { entries }, copies, own } = beside
   const nodes = asNodes([...entries.values()])
   const linksOf = linksOfNumbers(() => entries.values())
+  const matches = [...entries.values()].flatMap(({ kind, content }) => (kind === 'match' ? [content] : []))
   const around = new Map<string, string[]>()
   const namedBy = (name: string, { kind, id, content }: MapEntryNow): string[] => {
     const known = around.get(name)
     if (known) return known
-    const names = [...namesIn(kind, content, nodes).map(nameOf), ...(kind === 'number' && content.thing !== undefined ? linksOf(id) : [])]
+    const names = [...[...namesIn(kind, content, nodes), ...(kind === 'thing' ? matchesOf(content, matches) : [])].map(nameOf), ...(kind === 'number' && content.thing !== undefined ? linksOf(id) : [])]
     around.set(name, names)
     return names
   }
@@ -125,15 +129,18 @@ async function connected(tx: OrgTx, viewer: Viewer, project: ProjectRow, beside:
   return { names: { ...beside.names, ...names }, add, sources }
 }
 
-/** The owner as a package names a person: the map has their id, and a project the name with which they sign in. */
+/** Who is responsible and who said it, as a package names a person: the map has their id, and a project the name with which they sign in. */
 async function inPackageWords(tx: OrgTx, entries: readonly MapEntryNow[]): Promise<(content: SharedEntry) => SharedEntry> {
-  const addresses = await db.addressesOf(tx, [...new Set(entries.flatMap(({ content }) => personIdIn(content.owner) ?? []))])
-  return (content) => {
-    const id = personIdIn(content.owner)
-    const address = id === null ? undefined : addresses.get(id)
-    return address === undefined || !/^[A-Za-z0-9][A-Za-z0-9._%+@-]{0,253}$/.test(address) ? content : { ...content, owner: `person:${address.toLowerCase()}` }
+  const sayers = ({ source }: { source?: unknown }): unknown[] => (Array.isArray(source) ? source : [source]).flatMap((one) => (isSayer(one) ? [one.ref] : []))
+  const addresses = await db.addressesOf(tx, [...new Set(entries.flatMap(({ content }) => [content.owner, ...sayers(content)].flatMap((name) => personIdIn(name) ?? [])))])
+  const said = (name: unknown): unknown => {
+    const address = addresses.get(personIdIn(name) ?? '')
+    return address === undefined || !/^[A-Za-z0-9][A-Za-z0-9._%+@-]{0,253}$/.test(address) ? name : `person:${address.toLowerCase()}`
   }
+  const from = (one: unknown): unknown => (isSayer(one) ? { ...one, ref: said(one.ref) } : one)
+  return ({ owner, source, ...content }) => ({ ...content, ...(source !== undefined && { source: Array.isArray(source) ? source.map(from) : from(source) }), ...(owner !== undefined && { owner: said(owner) }) }) as SharedEntry
 }
+const isSayer = (one: unknown): one is { kind: 'person'; ref: unknown } => typeof one === 'object' && one !== null && (one as { kind?: unknown }).kind === 'person'
 
 interface Ready extends Chosen, Connected {
   beside: Beside
@@ -168,6 +175,23 @@ function isOpenInMap({ kind, content: { questions } }: MapEntryNow): boolean {
   return kind === 'object' && rows !== null && !(Array.isArray(rows) && rows.length > 0)
 }
 
+const EVERYTHING = { userId: null, manages: true }
+/** The sources that show each person only their own rows of one of these tables. The rule stands on the connection of the platform (docs/cloud/data-rows.md): no entry says it, so no project gets it. */
+async function withOwnRows(tx: OrgTx, open: readonly MapEntryNow[]): Promise<Set<string>> {
+  const found = new Set<string>()
+  const tables = new Map<string, string[]>()
+  for (const { kind, content } of open) for (const key of sourcesIn(kind, content as SharedEntry)) if (typeof content.table === 'string') tables.set(key, [...(tables.get(key) ?? []), content.table])
+  for (const [key, places] of tables) {
+    const source = await sourceByKey(tx, key, EVERYTHING)
+    for (const { connectionId } of source ? await waysOf(tx, [source.id], EVERYTHING) : []) {
+      const row = connectionId === null ? null : await connectionFor(tx, connectionId, EVERYTHING)
+      if (row === null || row.rowRules.by === 'everyone') continue
+      for (const table of places) if (!seesWhole(row.rowRules, await tableOf(tx, row, { table }), { manages: false })) { found.add(key); break }
+    }
+  }
+  return found
+}
+
 // ── before ───────────────────────────────────────────────────────────────────
 
 /** What would become of the project. Nothing changes. */
@@ -180,6 +204,8 @@ export async function effectOf(tx: OrgTx, viewer: Viewer, projectId: string, bod
   const effect = await packageReading().mapEffect({ ...task, files, today: new Date(now).toISOString().slice(0, 10), named: L.named, changes: L.changes })
   if (!effect) throw tooLong()
   const broken = new Set(effect.broken)
+  const opened = effect.taken.flatMap(({ kind, id, becomes }) => { const { entry } = taken.get(nameOf({ kind, id }))!; return becomes === 'new' && isOpenInMap(entry) ? [entry] : [] })
+  const ownRows = await withOwnRows(tx, opened)
   return {
     map: beside.map.version, projectVersion: project.version,
     entries: effect.taken.map(({ kind, id, becomes, changes, moreChanges, approveAgain }): StudioTakenEntry => {
@@ -189,7 +215,7 @@ export async function effectOf(tx: OrgTx, viewer: Viewer, projectId: string, bod
     conflicts: effect.conflicts.slice(0, L.decisions).map(({ nth, ...one }) => ({ ...conflictJson(one), ...(nth !== undefined && { nth }) })),
     refused: [...refused, ...[...taken.values()].flatMap(({ entry: { kind, id, title } }) => (broken.has(pathOfShared({ kind, id })) ? [{ kind, id, title, why: 'broken' as const }] : []))],
     sources: sources.map((one) => (effect.added.includes(one.connection) || one.is === 'there' ? one : { ...one, is: 'there' as const })),
-    rows: { tables: effect.taken.filter(({ kind, id, becomes }) => becomes === 'new' && isOpenInMap(taken.get(nameOf({ kind, id }))!.entry)).length, roles: effect.roles },
+    rows: { tables: opened.length, roles: effect.roles, own: sources.flatMap(({ key, name }) => (ownRows.has(key) ? [name] : [])) },
     readers: { people: people.length, closed: open === null ? [] : sources.flatMap(({ key, name }) => (open.has(key) ? [] : [name])) },
     withoutPaper, tests: effect.tests, findings: effect.findings, moreFindings: effect.moreFindings,
   }

@@ -12,11 +12,22 @@ const LONGEST = 4_000
 const SHOWN = 120
 
 const words = (text: string): string[] => text.trim().split(/\s+/).filter((word) => word !== '')
-const placeOf = (sentence: string): RegExp => new RegExp(words(sentence).map((word) => RegExp.escape(word)).join('\\s+'), 'gu')
+/**
+ * A model that has found no such sentence now and then writes that down in place of an empty list, or one sign alone. Taken out of the answer, a "-" would spoil each day and each number in
+ * it, and nobody would have spoken to the judge.
+ */
+const SAYS_NONE = /^(?:none|null|nothing|n\/a|no|keine?|keiner|nichts)$/iu
+const canSpeak = (sentence: string): boolean => /[\p{L}\p{N}]/u.test(sentence) && !SAYS_NONE.test(sentence.trim().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))
+/** One word alone counts only where it stands as a word: "e" is in every sentence. */
+const placeOf = (sentence: string): RegExp => {
+  const all = words(sentence)
+  const place = all.map((word) => RegExp.escape(word)).join('\\s+')
+  return new RegExp(all.length > 1 || /[^\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{N}\p{P}\p{S}]/u.test(all[0]!) ? place : `(?<![\\p{L}\\p{N}])${place}(?![\\p{L}\\p{N}])`, 'gu')
+}
 
 /** The answer without these sentences, or null when none of them stands in it. */
 export function withoutThem(answer: Json, sentences: readonly string[]): { answer: Json; taken: string[] } | null {
-  const places = sentences.filter((sentence) => sentence.length <= LONGEST && words(sentence).length > 0).map((sentence) => ({ sentence, place: placeOf(sentence) }))
+  const places = sentences.filter((sentence) => sentence.length <= LONGEST && canSpeak(sentence)).map((sentence) => ({ sentence, place: placeOf(sentence) }))
   const taken = new Set<string>()
   const without = (value: Json): Json => {
     if (typeof value === 'string') {

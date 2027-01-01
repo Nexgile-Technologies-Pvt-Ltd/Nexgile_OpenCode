@@ -194,13 +194,6 @@ export async function countText(tx: AreaTx, connection: string, aMinute: number,
   return null
 }
 
-/** The names and numbers that other agents gave their tasks can be about a person, so they go with the data of the case. */
-export async function forgetTalks(tx: AreaTx, runIds: readonly string[]): Promise<void> {
-  const ids = JSON.stringify(runIds)
-  await sqlOf(tx)`delete from a2a_waits where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${ids}::text::jsonb))`
-  await sqlOf(tx)`delete from a2a_talks where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${ids}::text::jsonb))`
-}
-
 /** Which tasks of a run are not over, for whoever looks at the run. */
 export async function listOpenTalks(tx: AreaTx, runId: string): Promise<Array<Pick<Talk, 'id' | 'agent' | 'connection' | 'skill' | 'state'> & { begunAt: Date; endsAt: Date; lookAt: Date }>> {
   return all(

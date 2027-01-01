@@ -175,6 +175,23 @@ test('columns are moved and made wider with the mouse and with the keys, and are
   expect(after.toSorted()).toEqual(before.toSorted())
   expect(after.indexOf('Version')).toBeGreaterThan(before.indexOf('Version'))
 
+  // and for whoever can press, and not pull (WCAG 2.5.7): the width is chosen from a list too
+  await main(page).getByRole('button', { name: /^Columns / }).click()
+  const widths = dialog.getByRole('combobox', { name: 'Width of the column “Agent”' })
+  await expect(widths.locator('option:checked')).toHaveText('As pulled')
+  await expect(dialog.getByRole('combobox', { name: 'Width of the column “State”' }).locator('option:checked')).toHaveText('Usual width')
+  await widths.selectOption({ label: 'Very wide' })
+  await expectAccessible(page)
+  await dialog.getByRole('button', { name: 'Use these' }).click()
+  await expect(dialog).toBeHidden()
+  await expect.poll(() => wide('Agent')).toBeCloseTo(520, -1)
+  expect(await columns(page)).toEqual(after)
+  await main(page).getByRole('button', { name: /^Columns / }).click()
+  await expect(widths.locator('option')).toHaveText(['Usual width', 'Narrow', 'Medium', 'Wide', 'Very wide'])
+  await widths.selectOption({ label: 'Narrow' })
+  await dialog.getByRole('button', { name: 'Use these' }).click()
+  await expect.poll(() => wide('Agent')).toBeCloseTo(96, -1)
+
   // the same person in another browser, whose table by conversation is as usual
   const second = await browser.newContext({ storageState: await context.storageState() })
   const there = await second.newPage()

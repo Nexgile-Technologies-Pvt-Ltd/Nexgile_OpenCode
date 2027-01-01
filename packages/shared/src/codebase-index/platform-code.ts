@@ -30,9 +30,10 @@ const APEX_CLASS_RE = new RegExp(
   'i',
 )
 const APEX_TRIGGER_RE = new RegExp(String.raw`^\s*${ANNOTATIONS}trigger\s+\w+\s+on\s+\w+\s*\(`, 'i')
-const VB6_HEAD_RE = /^\s*(?:VERSION\s+\d+\.\d+(?:\s+CLASS)?\s*$|Attribute\s+VB_\w+\s*=)/im
+// not \s at the beginning of a line: from each of many empty lines it would read all the others
+const VB6_HEAD_RE = /^[^\S\n]*(?:VERSION\s+\d+\.\d+(?:\s+CLASS)?\s*$|Attribute\s+VB_\w+\s*=)/im
 /** A class that was exported without its head. */
-const VB6_BODY_RE = /^\s*(?:Option\s+(?:Explicit|Base|Compare)\b|(?:(?:Public|Private|Friend|Static)\s+){0,2}(?:Sub|Function|Property\s+(?:Get|Let|Set))\s+\w+\s*\(|(?:Public|Private|Dim)\s+(?:WithEvents\s+)?\w+\s+As\s+(?:New\s+)?\w+)/im
+const VB6_BODY_RE = /^[^\S\n]*(?:Option\s+(?:Explicit|Base|Compare)\b|(?:(?:Public|Private|Friend|Static)\s+){0,2}(?:Sub|Function|Property\s+(?:Get|Let|Set))\s+\w+\s*\(|(?:Public|Private|Dim)\s+(?:WithEvents\s+)?\w+\s+As\s+(?:New\s+)?\w+)/im
 
 /** The language of a `.cls` file; undefined when it is neither of the two. */
 export function languageOfClass(lines: readonly string[]): 'Apex' | 'Visual Basic 6' | undefined {
@@ -40,7 +41,7 @@ export function languageOfClass(lines: readonly string[]): 'Apex' | 'Visual Basi
   if (VB6_HEAD_RE.test(head)) return 'Visual Basic 6'
   if (APEX_CLASS_RE.test(apexHead(lines)) && !/\bAs\s+%\w/.test(head)) return 'Apex'
   // no language with braces or a backslash in front of its words
-  return VB6_BODY_RE.test(head) && !/^\s*(?:[\\%{}]|class\s)/im.test(head) ? 'Visual Basic 6' : undefined
+  return VB6_BODY_RE.test(head) && !/^[^\S\n]*(?:[\\%{}]|class\s)/im.test(head) ? 'Visual Basic 6' : undefined
 }
 
 const VISUALFORCE_RE = /<apex:/i

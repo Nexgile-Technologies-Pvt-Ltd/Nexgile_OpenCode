@@ -10,6 +10,7 @@ import { fieldNameProblem, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { lookedFor, written } from '@nexgile/agent-spec/signs'
 import type { CompanyKinds } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_SYSTEMS_LIMITS, type StudioSystem } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatNumber } from '../../format'
 import { SecondaryButton, TextField } from '../../pages/page-parts'
 import { MoreButton, SaidHere } from '../changes/parts'
@@ -170,7 +171,7 @@ function FieldList({ way, choice, own, action, system, left, isRead, onChange }:
   const { t } = useTranslation()
   const id = useId()
   const [words, setWords] = useState('')
-  const [rows, setRows] = useState(ROWS)
+  const [rows, setRows] = useMoreLines(ROWS)
   const chosen = way === 'input' ? choice.takes : choice.gives
   const all = useMemo(() => {
     const needs = (one: OwnField) => way === 'input' && own.isNew === true && one.isNeeded === true

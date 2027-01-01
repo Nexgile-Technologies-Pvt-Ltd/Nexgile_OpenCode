@@ -4,6 +4,7 @@ import { type ReactNode, useDeferredValue, useId, useMemo, useState } from 'reac
 import { type AreaOfMe, isHere, maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { AreaClock } from '../../ui/AreaClock.tsx'
 import { CopyText } from '../../ui/CopyText.tsx'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
@@ -91,7 +92,7 @@ function Offers({ area, asked, known, mayChange }: { area: AreaOfMe; asked: Aske
   const { t } = useTexts()
   const { address } = useConsole()
   const query = address.query()
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useOpened('find an agent', '')
   const words = useDeferredValue(lookedFor(search.trim()))
   const { offers } = asked
   const shown = useMemo(() => (words === '' ? offers : offers.filter((one) => matches(one, words))), [offers, words])

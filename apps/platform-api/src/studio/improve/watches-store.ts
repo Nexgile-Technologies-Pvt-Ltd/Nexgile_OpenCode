@@ -1,9 +1,9 @@
 /** How often the work of an agent is looked at by itself, in the database (EVA-7; migration 0601_studio_findings.sql). Rules are in watches.ts and looking.ts. */
 import type { OrgTx, Tx } from '@nexgile/db'
 import type { StudioSeverity, StudioWatch, StudioWatchProblem } from '@nexgile/platform-client'
-import { uuidList } from '../lists.ts'
 import type { OrderFailure } from '../runtimes/orders.ts'
-import { textList } from '../lists.ts'
+import { textList, uuidList } from '../lists.ts'
+import type { Without } from '../../jobs/whose-turn.ts'
 import { titleLine } from './findings-store.ts'
 import { holdLimit, limitsOf, monthOf, openCosts, type LimitRow } from './limits-store.ts'
 
@@ -123,13 +123,13 @@ export interface DueWatch {
   id: string
 }
 /** Across organisations, those that wait the longest first: the clock says so, there are enough low marks, or an order of theirs is over. */
-export function dueWatches(tx: Tx, now: Date, limit: number): Promise<DueWatch[]> {
+export function dueWatches(tx: Tx, now: Date, limit: number, without: Without = []): Promise<DueWatch[]> {
   return tx.named('studio.watches.due')<DueWatch>`
     select w.org_id as "orgId", w.id from studio_agent_watches w join organizations o on o.id = w.org_id and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null
       join studio_projects p on p.org_id = w.org_id and p.id = w.project_id and p.deleted_at is null
-    where (w.is_on and coalesce(w.try_at, '-infinity') <= ${now}::timestamptz and (w.next_at <= ${now}::timestamptz or ${lowIsDue(tx, now)}))
+    where w.org_id <> all(${uuidList(tx, without)}) and ((w.is_on and coalesce(w.try_at, '-infinity') <= ${now}::timestamptz and (w.next_at <= ${now}::timestamptz or ${lowIsDue(tx, now)}))
       or exists (select 1 from studio_wrong_looks l join studio_runtime_orders r on r.org_id = l.org_id and r.id = l.id where l.org_id = w.org_id and l.watch_id = w.id and not l.is_counted and r.state not in ('waiting', 'taken'))
-      or exists (select 1 from studio_improvements i join studio_runtime_orders r on r.org_id = i.org_id and r.id = i.id where i.org_id = w.org_id and i.watch_id = w.id and not i.is_counted and r.state not in ('waiting', 'taken'))
+      or exists (select 1 from studio_improvements i join studio_runtime_orders r on r.org_id = i.org_id and r.id = i.id where i.org_id = w.org_id and i.watch_id = w.id and not i.is_counted and r.state not in ('waiting', 'taken')))
     order by w.next_at nulls first, w.org_id, w.id limit ${limit}`
 }
 

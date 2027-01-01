@@ -129,7 +129,7 @@ describe('the programs alone, without a model', () => {
     expect(await w.work(alone.id)).toBe('done')
     const call = async () => (await w.app.call(w.P.admin, 'GET', at)).body
     const mayNow = (content: Record<string, any>) => content.fields.order_ref.agents_may
-    expect(mayNow((await call()).content)).toEqual(['show'])
+    expect(mayNow((await call()).content)).toEqual(['show', 'group'])
     for (const group of (await w.get(alone.id)).groups) await approves(alone.id, group)
     expect(await call()).toMatchObject({ state: 'approved', proposals: [] })
 
@@ -137,11 +137,11 @@ describe('the programs alone, without a model', () => {
     await w.work(both.id)
     expect((await keys())).toContain('link/call-order')
     const now = await call()
-    expect([now.state, mayNow(now.content), now.proposals.map(({ changes }: { changes: unknown }) => changes)]).toEqual(['approved', ['show'], [[{ path: ['fields', 'order_ref', 'agents_may'], before: ['show'], after: ['show', 'join'] }]]])
+    expect([now.state, mayNow(now.content), now.proposals.map(({ changes }: { changes: unknown }) => changes)]).toEqual(['approved', ['show', 'group'], [[{ path: ['fields', 'order_ref', 'agents_may'], before: ['show', 'group'], after: ['show', 'group', 'join'] }]]])
     // it is no draft of this run, and the page of the run does not count it
     expect((await w.get(both.id)).groups.flatMap(({ entries }) => entries.map(({ id }) => id))).not.toContain('call')
     expect((await w.app.call(w.P.admin, 'POST', at, { decision: 'take', proposal: now.proposals[0].digest, revision: now.revision })).status).toBe(200)
-    expect(mayNow((await call()).content)).toEqual(['show', 'join'])
+    expect(mayNow((await call()).content)).toEqual(['show', 'group', 'join'])
   }, 60_000)
 
   test('an answer that comes while the agent is still at its last words is taken up at once, and not a minute later', async () => {

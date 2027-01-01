@@ -120,9 +120,7 @@ function ProjectRow({ project, isSelected, isFirst, onClick, onArchive, onDelete
             showSeparator={!isFirst}
             separatorClassName="pl-10 pr-4"
             isSelected={isSelected}
-            onMouseDown={(e: React.MouseEvent) => {
-              if (e.button === 0) onClick()
-            }}
+            onClick={onClick}
             icon={<ProjectIcon icon={config.icon} color={config.color} fallbackColor={null} className="h-3.5 w-3.5 text-foreground/65" />}
             title={config.name}
             subtitle={subtitle}

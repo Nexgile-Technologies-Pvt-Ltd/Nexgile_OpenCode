@@ -6,14 +6,14 @@ import { useId, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus } from 'lucide-react'
 import { SecondaryButton } from '../../pages/page-parts'
-import { NotRead, useChoices, type Choices } from '../components/choices'
+import { NotRead, useChoices } from '../components/choices'
 import { allRepositories } from '../every-page'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { FIELD, type Place } from './parts'
 import { checkPlace, emptyPlace, isEmptyPlace, mayAddPlace, type PlaceValues } from './places'
 
 /** The names of the project's repositories, the one that is taken without a name first. Unread, the server still takes that one, and the form says that no other can be named. */
-export function useRepositoryNames(client: SpecsClient, orgId: string, projectId: string): Choices<string> {
+export function useRepositoryNames(client: SpecsClient, orgId: string, projectId: string): ReturnType<typeof useChoices<string>> {
   return useChoices('repositories', useMemo(() => async () => (await allRepositories(client, { orgId, projectId })).map((r) => r.fullName), [client, orgId, projectId]))
 }
 
@@ -46,7 +46,7 @@ export function PlaceFields({ client, at, projectId, places, tried, busy, refuse
     <fieldset ref={area} className="flex min-w-0 flex-col gap-3" aria-describedby={`${id}-hint`} data-oddity-places={places.length}>
       <legend className="text-label-sm font-medium">{t('specs.oddities.place.legend')}</legend>
       <p id={`${id}-hint`} className="mt-1 text-label-sm text-foreground/70">{t(none ? 'specs.oddities.place.noRepository' : 'specs.oddities.place.hint')}</p>
-      <NotRead choices={repositories} />
+      <NotRead choices={repositories} waits={repositories.isReading} />
       {shown.map((place, i) => {
         const faults = tried ? checkPlace(place) : {}
         const why = refused.get(place.id)

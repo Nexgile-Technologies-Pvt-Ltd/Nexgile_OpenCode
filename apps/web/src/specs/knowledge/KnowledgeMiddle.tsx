@@ -176,7 +176,7 @@ export function KnowledgeHome({ where, data, isPart, partFiles, copies, hasOldSp
         ) : (
           (isPart ? partFiles !== null : data.state === 'ready') && needs.length === 0 && !hasConnected && <p className="text-label text-foreground/70">{t('specs.knowledge.home.intro')}</p>
         )}
-        <div ref={parts} className="flex min-w-0 flex-col gap-6 empty:not-data-kept-room:hidden">
+        <div ref={parts} className="flex min-w-0 flex-col gap-6 empty:not-data-kept-room:not-data-answer-waits:hidden" data-answer-waits={!isRead ? '' : undefined}>
           {isReading && <SkeletonRows rows={4} label={t('specs.knowledge.loading')} />}
           {!isReading && (needs.length > 0 || (copies !== null && copies.total > 0)) && (
             <Part id="knowledge-needs" title={t('specs.knowledge.home.needs.title')}>

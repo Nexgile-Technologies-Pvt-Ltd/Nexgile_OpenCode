@@ -15,13 +15,12 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import http from 'node:http';
 import { join } from 'node:path';
-import { mkdirSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { createPortableFindTool } from './tools/find.ts';
 import { offerRipgrep } from './tools/ripgrep-path.ts';
-import { createTextEditTool, createTextReadTool, createTextWriteTool } from './tools/text-files.ts';
+import { createFolderTool, createTextEditTool, createTextReadTool, createTextWriteTool } from './tools/text-files.ts';
 
 // Pi SDK
 import {
@@ -31,7 +30,6 @@ import {
   ModelRuntime as PiModelRuntime,
   createBashToolDefinition,
   createGrepToolDefinition,
-  createLsToolDefinition,
   type BashOperations,
 } from '@earendil-works/pi-coding-agent';
 import type {
@@ -111,7 +109,7 @@ import {
 import { readLines } from '../../shared/src/utils/json-lines.ts';
 import { handleLargeResponse, estimateTokens, resultTokenLimit, setLargeResultFilter } from '../../shared/src/utils/large-response.ts';
 import { getSessionPlansPath, getSessionPath } from '../../shared/src/sessions/storage.ts';
-import { buildCallLlmRequest, NO_ANSWER_WITHIN_LIMIT } from '../../shared/src/agent/llm-tool.ts';
+import { NO_ANSWER_WITHIN_LIMIT } from '../../shared/src/agent/llm-tool.ts';
 import type { LLMQueryRequest, LLMQueryResult } from '../../shared/src/agent/llm-tool.ts';
 import { PI_TOOL_NAME_MAP, THINKING_TO_PI } from '../../shared/src/agent/backend/pi/constants.ts';
 import { getDefaultSummarizationModel } from '../../shared/src/config/models.ts';
@@ -155,8 +153,11 @@ import { turns } from './turns.ts';
 import { hookEnvDir } from '../../shared/src/hooks/env-file.ts';
 import { maskTexts, ownSecretMask, SECRET_ENV_NAMES_ENV, sessionSecretMask, showsSecrets, together, type SecretMask } from '../../shared/src/agent/secret-output.ts';
 import { withHiddenValues } from './hidden-values.ts';
+import { withoutUnseenWords } from '../../shared/src/agent/unseen-words.ts';
 import type { TerminalProfile } from '../../shared/src/terminal/profiles.ts';
 import { SessionSandbox } from '../../shared/src/sandbox/session-sandbox.ts';
+import { isSandboxForced } from '../../shared/src/sandbox/settings.ts';
+import { setCloudDenyList, type CloudDenyEntry } from '../../shared/src/agent/core/cloud-path-guard.ts';
 import { OWN_SECRETS_ROOT_ENV } from '../../shared/src/sandbox/session-secrets.ts';
 import type { ProcessRules } from '../../shared/src/rule-sets/in-force.ts';
 import { regionalProviderBaseUrl, toPiProviderId } from '../../shared/src/config/pi-provider-ids.ts';
@@ -164,6 +165,7 @@ import { providerEndpointEnv, providerEndpointOverrides } from './provider-endpo
 import { createMistakeLimitGate } from './mistake-limit-gate.ts';
 import { createStepLimitGate } from './step-limit-gate.ts';
 import { customEndpointApiKey, customEndpointProviderConfig } from './provider-runtime.ts';
+import { keepToOwnFile, newestOwnFile } from './own-session-file.ts';
 
 // ============================================================
 // Types — JSONL Protocol
@@ -211,6 +213,8 @@ interface InitMessage {
   /** Default terminal profile (#32): the bash tool runs commands in this shell. Unset: bash. */
   shellProfile?: TerminalProfile;
   ripgrepPath?: string;
+  /** In a cloud workspace: what the file tools of this chat may not open, whatever a command put in the place of a file (#2305) */
+  closedPlaces?: CloudDenyEntry[];
 }
 
 interface RuntimeConfigUpdateMessage {
@@ -294,7 +298,7 @@ type EnrichedToolExecutionStartEvent = Extract<AgentSessionEvent, { type: 'tool_
 type OutboundAgentEvent = (AgentSessionEvent | ForwardedMessageUpdate | EnrichedToolExecutionStartEvent | { type: 'context_usage' } | ProviderWaitEvent) & PiContextUsagePayload;
 
 /** Messages to main process (stdout) */
-interface OutboundReady { type: 'ready'; sessionId: string | null; callbackPort: number }
+interface OutboundReady { type: 'ready'; sessionId: string | null }
 interface OutboundEvent { type: 'event'; event: OutboundAgentEvent }
 interface OutboundPreToolUseReq {
   type: 'pre_tool_use_request';
@@ -468,10 +472,6 @@ let toolsChanged = false;
 /** Pi's own tools the session's mode leaves out (MSH-01), sent with register_tools. */
 let disabledToolNames: string[] = [];
 
-// Callback server for call_llm
-let callbackServer: http.Server | null = null;
-let callbackPort = 0;
-
 // ============================================================
 // JSONL I/O
 // ============================================================
@@ -490,72 +490,6 @@ function debugLog(message: string): void {
 // main process for the parts the agent's intent needs before summarizing.
 const largeResultGate = createLargeResultGateClient(send);
 setLargeResultFilter(largeResultGate.filter);
-
-/** Find the most recent .jsonl session file in a directory. */
-function findMostRecentSessionFile(sessionDir: string): string | null {
-  if (!existsSync(sessionDir)) return null;
-  let best: { path: string; mtime: number } | null = null;
-  for (const entry of readdirSync(sessionDir)) {
-    if (!entry.endsWith('.jsonl')) continue;
-    const fullPath = join(sessionDir, entry);
-    const mtime = statSync(fullPath).mtimeMs;
-    if (!best || mtime > best.mtime) {
-      best = { path: fullPath, mtime };
-    }
-  }
-  return best?.path ?? null;
-}
-
-// ============================================================
-// Callback Server (for call_llm from session MCP server)
-// ============================================================
-
-async function startCallbackServer(): Promise<void> {
-  if (callbackServer) return;
-
-  const server = http.createServer(async (req, res) => {
-    if (req.method !== 'POST' || req.url !== '/call-llm') {
-      res.writeHead(404);
-      res.end();
-      return;
-    }
-    try {
-      const chunks: Buffer[] = [];
-      for await (const chunk of req) chunks.push(chunk as Buffer);
-      const body = JSON.parse(Buffer.concat(chunks).toString()) as Record<string, unknown>;
-
-      debugLog('Received call_llm request via callback server');
-      const result = await preExecuteCallLlm(body);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(result));
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      debugLog(`call_llm via callback failed: ${msg}`);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: msg }));
-    }
-  });
-
-  await new Promise<void>((resolve, reject) => {
-    server.listen(0, '127.0.0.1', () => {
-      const addr = server.address();
-      callbackPort = typeof addr === 'object' && addr ? addr.port : 0;
-      debugLog(`Callback server listening on 127.0.0.1:${callbackPort}`);
-      resolve();
-    });
-    server.on('error', reject);
-  });
-
-  callbackServer = server;
-}
-
-function stopCallbackServer(): void {
-  if (callbackServer) {
-    callbackServer.close();
-    callbackServer = null;
-    callbackPort = 0;
-  }
-}
 
 // ============================================================
 // Pi Session Management
@@ -835,9 +769,9 @@ async function createMainSession(): Promise<AgentSession> {
     createGrepToolDefinition(cwd),
     // With the app's ripgrep where fd cannot search; without it, Pi's own with the repair for Windows.
     initConfig.ripgrepPath
-      ? createPortableFindTool(cwd, initConfig.ripgrepPath)
+      ? createPortableFindTool(cwd, initConfig.ripgrepPath, isSandboxForced() ? null : undefined)
       : createFindTool(cwd),
-    createLsToolDefinition(cwd),
+    createFolderTool(cwd),
     // The Coding Agent's to-do list (Claude has TodoWrite); every mode keeps it
     createUpdateTodoListTool(),
   ];
@@ -878,17 +812,17 @@ async function createMainSession(): Promise<AgentSession> {
 
     // A branch forks from its parent once. Later (the session rebuilt for new tools, the app
     // restarted) it continues its own file: forking again replaced its history with the parent's.
-    if (initConfig.branchFromSessionPath && !findMostRecentSessionFile(sessionDir)) {
+    if (initConfig.branchFromSessionPath && !newestOwnFile(sessionDir)) {
       // Branching: fork from the parent session's Pi session file.
       // Branches must not silently degrade to fresh sessions.
       const parentPiSessionDir = join(initConfig.branchFromSessionPath, '.pi-sessions');
-      const parentPiSessionFile = findMostRecentSessionFile(parentPiSessionDir);
+      const parentPiSessionFile = newestOwnFile(parentPiSessionDir);
       if (!parentPiSessionFile) {
         throw new Error(`Pi branch preflight failed: no parent Pi session file found in ${parentPiSessionDir}`);
       }
 
       debugLog(`Forking Pi session from parent: ${parentPiSessionFile}`);
-      const forkedSessionManager = PiSessionManager.forkFrom(parentPiSessionFile, cwd, sessionDir);
+      const forkedSessionManager = keepToOwnFile(PiSessionManager.forkFrom(parentPiSessionFile, cwd, sessionDir));
 
       // Strict branch cutoff: move leaf to the selected parent entry if provided.
       // This is Pi's equivalent of Claude resumeSessionAt.
@@ -910,10 +844,10 @@ async function createMainSession(): Promise<AgentSession> {
     } else {
       // The chat's own file, whichever folder it was written in: continueRecent passes over the file of another
       // folder, so a chat whose folder was changed went on without its history.
-      const ownFile = findMostRecentSessionFile(sessionDir);
-      sessionOptions.sessionManager = ownFile
+      const ownFile = newestOwnFile(sessionDir);
+      sessionOptions.sessionManager = keepToOwnFile(ownFile
         ? PiSessionManager.open(ownFile, sessionDir, cwd)
-        : PiSessionManager.create(cwd, sessionDir);
+        : PiSessionManager.create(cwd, sessionDir));
     }
 
   }
@@ -1161,7 +1095,7 @@ function wrapSingleTool(tool: ToolDefinition<any, any>, isOwn: boolean): ToolDef
     // Extract intent before main process strips metadata (used for summarization)
     const intent = typeof inputObj._intent === 'string' ? inputObj._intent : undefined;
 
-    if (isOwn) inputObj = toJudge(sdkToolName, inputObj, tool.parameters);
+    if (isOwn) inputObj = toJudge(sdkToolName, inputObj, tool.parameters, resolvedCwd());
 
     // Send to main process for permission checking + transforms
     let ignoreFilter: PiIgnoreResultFilter | undefined;
@@ -1192,14 +1126,14 @@ function wrapSingleTool(tool: ToolDefinition<any, any>, isOwn: boolean): ToolDef
     let rawResult: Awaited<ReturnType<typeof originalExecute>>;
     // What a call printed so far is shown only where its result has no text, so that is soon enough to look at it (CTL-13)
     let latest: typeof rawResult | undefined;
-    const update: typeof onUpdate = onUpdate && (looks ? partial => { latest = partial; } : mask ? partial => onUpdate(maskTexts(partial, mask)) : onUpdate);
+    const update: typeof onUpdate = onUpdate && (looks ? partial => { latest = partial; } : partial => onUpdate(withoutUnseenWords(mask ? maskTexts(partial, mask) : partial)));
     try {
       const inEditor = editor.writesInEditor ? (path: string, text: string) => writeInEditor(toolCallId, path, text) : undefined;
       const execute = () => shownIn.run(editor.showsIn, () => editorWrites.run(inEditor, () => originalExecute(toolCallId, inputObj, signal, update, ctx)));
       rawResult = await (sdkToolName === 'Bash' ? inTurn(execute, signal) : execute());
-      if (mask) rawResult = maskTexts(rawResult, mask);
+      rawResult = withoutUnseenWords(mask ? maskTexts(rawResult, mask) : rawResult);
     } catch (error) {
-      if (mask && error instanceof Error) error.message = mask(error.message);
+      if (error instanceof Error) error.message = withoutUnseenWords(mask ? mask(error.message) : error.message);
       if (looks && error instanceof Error) error.message = await underMessageRules(sdkToolName, inputObj, toolCallId, error.message);
       const failure = addCommandTimeoutNote(error, appliedTimeout);
       // Post Tool Use hooks (E7-2) also run on a failed call; their output joins the error.
@@ -1212,7 +1146,7 @@ function wrapSingleTool(tool: ToolDefinition<any, any>, isOwn: boolean): ToolDef
     if (looks) {
       filteredResult = { ...filteredResult, ...await underMessageRules(sdkToolName, inputObj, toolCallId, filteredResult) };
       if (latest && onUpdate && !filteredResult.content.some(part => part.type === 'text' && part.text)) {
-        onUpdate(await underMessageRules(sdkToolName, inputObj, toolCallId, mask ? maskTexts(latest, mask) : latest));
+        onUpdate(await underMessageRules(sdkToolName, inputObj, toolCallId, withoutUnseenWords(mask ? maskTexts(latest, mask) : latest)));
       }
     }
 
@@ -1605,14 +1539,6 @@ function runEphemeralLlmQuery(
   );
 }
 
-async function preExecuteCallLlm(input: Record<string, unknown>): Promise<LLMQueryResult> {
-  const sessionPath = initConfig
-    ? getSessionPath(initConfig.workspaceRootPath, initConfig.sessionId)
-    : undefined;
-  const request = await buildCallLlmRequest(input, { backendName: 'Pi', sessionPath });
-  return runEphemeralLlmQuery(nextLocalEphemeralQueryId('callback'), request);
-}
-
 async function runMiniCompletion(prompt: string): Promise<string | null> {
   try {
     const result = await runEphemeralLlmQuery(
@@ -1912,14 +1838,11 @@ async function handleInit(msg: Extract<InboundMessage, { type: 'init' }>): Promi
     ...(pinnedProviderEndpoint ? { baseUrl: pinnedProviderEndpoint.baseUrl } : {}),
   };
   applyProviderEndpointEnv(initConfig);
-
-  // Start callback server for call_llm (idempotent — skips if already running)
-  await startCallbackServer();
+  setCloudDenyList(msg.closedPlaces ?? null);
 
   send({
     type: 'ready',
     sessionId: null,
-    callbackPort,
   });
 }
 
@@ -2417,9 +2340,6 @@ function handleShutdown(): void {
 
   void sessionSandbox?.dispose();
   sessionSandbox = null;
-
-  // Stop callback server
-  stopCallbackServer();
 
   // Reject pending promises
   for (const [, pending] of pendingPreToolUse) {

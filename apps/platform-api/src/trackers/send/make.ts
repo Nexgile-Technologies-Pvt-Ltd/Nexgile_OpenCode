@@ -83,7 +83,7 @@ export async function makeTicket(deps: MakeDeps, c: WorkItemsContext, actor: Wor
     if (!typesOf(tracker).some((t) => t.id === body.typeId)) throw new ApiError('validation_failed', undefined, { details: [{ path: 'typeId', message: 'must be a type of the project there' }] })
     await requireRoomForLink(tx, c, item.id, 'external')
     const title = titleThere(item.title)
-    const before = await startMaking(tx, tracker.id, item.id, title, new Date(deps.now()))
+    const before = await startMaking(tx, tracker, item.id, title, new Date(deps.now()))
     if (before === 'too_many') throw conflict('too_many', 'Too many tickets are being made at the moment.')
     if (before) throw conflict('being_made', 'A ticket is being made of this work item already.', { until: before.until.toISOString() })
     return { tracker, title, purpose: item.purpose }

@@ -18,6 +18,7 @@ import { AI_TARGET_NAMES, aiBehaviorOf, aiTargetsOf, testSetKey, type AiTarget, 
 import { ApiError } from '../../http/errors.ts'
 import { projectWritingStandard } from '../../specs/templates.ts'
 import type { AiCase } from './file.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 const L = AI_TEST_LIMITS
 
@@ -198,10 +199,9 @@ export async function casesPage(tx: OrgTx, set: AiSetRow, q: AiTestCasesQuery): 
   if (before && run && before.version !== run.version) throw new ApiError('validation_failed', 'The two runs are of different versions of the test set.', { details: { reason: 'other_version' } })
   const version = run?.version ?? q.version ?? set.version
   const [now, was] = [run?.outcomes ?? '', before?.outcomes ?? '']
-  const search = q.search ? `%${q.search.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null
   const where = tx.fragment`c.org_id = ${tx.orgId} and c.set_id = ${set.id} and c.version = ${version}
       and (${q.group ?? null}::text is null or c.group_name = ${q.group ?? null}::text)
-      and (${search}::text is null or c.input ilike ${search}::text or c.expected ilike ${search}::text or c.rules ilike ${search}::text)
+      and ${holdsWords(tx, tx.fragment`concat_ws(' ', c.input, c.expected, c.rules)`, q.search)}
       and (${q.only !== 'not_right'}::boolean or lower(substr(${now}::text, c.position, 1)) in ('w', 'd'))
       and (${q.only !== 'worse'}::boolean or (lower(substr(${now}::text, c.position, 1)) in ('w', 'd') and lower(substr(${was}::text, c.position, 1)) = 'r')
            or (lower(substr(${now}::text, c.position, 1)) = 'd' and lower(substr(${was}::text, c.position, 1)) = 'w'))`

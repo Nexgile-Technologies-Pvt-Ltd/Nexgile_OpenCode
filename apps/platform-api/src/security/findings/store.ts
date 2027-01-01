@@ -7,6 +7,7 @@ import {
 import { isQualityArea } from '@nexgile/shared/security-scan/quality-kinds'
 import { ApiError } from '../../http/errors.ts'
 import { filePage } from '../../specs/repo-sync/host-pages.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 import type { OpenRepositories } from './access.ts'
 import { readRepair } from './repair.ts'
 import { foundBy, inArea, inOpenRepository, listedColumns, type ListedRow, openFindings, personOf, type PersonRef, rowJson } from './rows.ts'
@@ -44,7 +45,7 @@ function chosen(tx: OrgTx, f: Filter, userId: string | null): Fragment {
     all.push(
       cwe
         ? tx.fragment`${Number(cwe)}::integer = any(f.cwe)`
-        : tx.fragment`position(lower(${f.query}) in lower(concat_ws(' ', f.title, f.path, f.dependency ->> 'name', array_to_string(f.advisories, ' '), r.full_name))) > 0`,
+        : holdsWords(tx, tx.fragment`concat_ws(' ', f.title, f.path, f.dependency ->> 'name', array_to_string(f.advisories, ' '), r.full_name)`, f.query),
     )
   }
   return all.reduce((sql, one) => tx.fragment`${sql} and ${one}`, tx.fragment``)

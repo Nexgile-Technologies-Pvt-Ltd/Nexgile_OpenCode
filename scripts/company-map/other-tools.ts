@@ -119,7 +119,7 @@ if (import.meta.main) {
       const began = performance.now()
       const said = await converse(model, server, asked.question, tell)
       usd += said.usd
-      const should: Expected = 'sql' in asked ? { rows: right.flatMap((by) => { const answer = by.get(asked.id)!; return 'rows' in answer ? [answer.rows] : [] }).concat(alsoRight(world.company, asked, whole)), ranked: asked.ranked === true } : { nobodyKnows: true }
+      const should: Expected = 'sql' in asked ? { rows: right.flatMap((by) => { const answer = by.get(asked.id)!; return 'rows' in answer ? [answer.rows] : [] }).concat(asked.when_said ? [] : alsoRight(world.company, asked, whole)), ranked: asked.ranked === true } : { nobodyKnows: true }
       const { verdict, why } = await resultOf({ id: asked.id, person: whole, kind: kindOf(asked) }, cameOf(said.text), should, { ofTraps: async () => new Map(), ofAll: [] })
       say(`${verdict.padEnd(6)} ${asked.id} ${why ?? ''} · ${said.calls.map(({ name }) => name.replace('company_', '')).join(' ')} · ${((performance.now() - began) / 1_000).toFixed(0)} s, US$${said.usd.toFixed(4)}\n       ${said.text.split('\n').findLast((line) => line.includes('RESULT:'))?.slice(0, 260) ?? said.text.slice(-260)}`)
       if (verdict !== 'right' && 'sql' in asked) tell(`       should be ${JSON.stringify(should).slice(0, 400)}`)

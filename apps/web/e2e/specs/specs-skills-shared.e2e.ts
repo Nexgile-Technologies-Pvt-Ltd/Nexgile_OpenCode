@@ -20,7 +20,7 @@
  *   switch for the organisation takes away Publish, Add from library and the notice (the API answers 403
  *   `feature_disabled`), and Keep mine still works.
  */
-import type { Page } from '@playwright/test'
+import type { BrowserContext, Page } from '@playwright/test'
 import { LIBRARY_BUNDLE_CONTENT_TYPE, type PlatformClient, type SkillSummary } from '@nexgile/platform-client'
 import { packLibraryBundle } from '@nexgile/shared/skills/library-bundle'
 import { readSkillFrontMatter } from '@nexgile/spec-model/skills'
@@ -29,7 +29,8 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { canAdd, doWithSkill, openAdd, openSkillOf, skillDeeds, skillRow } from './support/skills-page.ts'
-import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
+import { inDocumentMenu } from './support/document-actions.ts'
+import { caretAtEndOf, seedDocument, selectText, storedMarkdown, untilStored } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -68,6 +69,22 @@ async function skillNamed(team: SpecsTeam, projectId: string, name: string): Pro
 
 async function attachScreenshot(page: Page, name: string): Promise<void> {
   await test.info().attach(name, { body: await page.screenshot(), contentType: 'image/png' })
+}
+
+/**
+ * The team writes its next version on the skill's own page: publishing wrote a version of the text, and from then on the text is the one that the
+ * editor holds, which no seed replaces. `changes`: what stood there, and what stands there after.
+ */
+async function writeNextVersion(context: BrowserContext, team: SpecsTeam, skill: { id: string; key: string; name: string }, changes: ReadonlyArray<readonly [was: string, now: string]>): Promise<void> {
+  const writing = await context.newPage()
+  await writing.goto(`${skillsPage(team, skill.key)}/${skill.name}`)
+  await expect(writing.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+  for (const [was, now] of changes) {
+    await selectText(writing, was)
+    await writing.keyboard.type(now)
+  }
+  await untilStored(team, skill.id, (markdown) => changes.every(([was, now]) => markdown.includes(now) && !markdown.replaceAll(now, '').includes(was)), 'the next version')
+  await writing.close()
 }
 
 test('SSK-4: publish from A, approve, add in B with its source; version 2: Merge with mine as suggestions, Update from source, Keep mine; Specs agent skills never load in desktop apps; a Viewer reads only', async ({ page, browser, specsTeam }) => {
@@ -177,7 +194,7 @@ test('SSK-4: publish from A, approve, add in B with its source; version 2: Merge
 
   // B's team edits its copy; A's team writes version 2 and publishes it; the Owner approves it
   await seedDocument(team, bCopy.id, skillText(NAME, B_EDIT))
-  await seedDocument(team, own.id, skillText(NAME, V2))
+  await writeNextVersion(editor.context, team, { id: own.id, key: 'ALP', name: NAME }, [[V1[1]!, V2[1]!], [V1[3]!, V2[3]!]])
   const second = await asEditor.call('specs.skills.publish', { params: { orgId: team.orgId, projectId: a.id, documentId: own.id } })
   expect(second.version).toMatchObject({ version: 2, review: 'pending' })
   await owner.call('skills.library.approve', { params: { orgId: team.orgId, skillId: librarySkillId!, version: 2 } })
@@ -340,7 +357,7 @@ test('SSK-4 corner cases: a coding agent\'s name and a key are refused; other sc
   expect(await storedMarkdown(team, copies[0]!.id)).toBe(await storedMarkdown(team, intlDoc.id))
 
   // version 2, approved: B's copy says so; then the library's kill switch for this organisation
-  await seedDocument(team, intlDoc.id, intlText.replace('✅', '✅✅'))
+  await writeNextVersion(editor.context, team, { id: intlDoc.id, key: 'ONE', name: intl }, [['vérifier chaque critère ✅', 'vérifier chaque critère ✅✅']])
   await asEditor.call('specs.skills.publish', { params: { orgId: team.orgId, projectId: a!.id, documentId: intlDoc.id } })
   await owner.call('skills.library.approve', { params: { orgId: team.orgId, skillId: intlSkill.id, version: 2 } })
   await editor.page.reload()
@@ -372,4 +389,56 @@ test('SSK-4 corner cases: a coding agent\'s name and a key are refused; other sc
   await editor.page.reload()
   await expect(row).toBeVisible()
   await expect(row.locator('[data-skill-newer]')).toHaveCount(0)
+})
+
+test('what somebody else writes while the question stands open is not published by the first press; the second one publishes the text of now', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const editor = team.people[EDITOR]!
+  // the first press is answered 409, which the browser logs
+  editor.consoleGuard.allow(/\/skills\/[0-9a-f-]{36}\/publish$/)
+  const project = await createProject(team, { name: 'Read first', key: 'RDF' })
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  const skill = await clientOf(team, editor).call('specs.projectDocs.create', { params: { orgId: team.orgId, projectId: project.id }, body: { kind: 'skill', name: 'read-first', title: 'Read first', category: 'requirements', description: 'Use when reviewing requirements.' } })
+  await seedDocument(team, skill.id, skillText('read-first', V1))
+  const inLibrary = async () => (await clientOf(team).call('skills.library.list', { params: { orgId: team.orgId }, query: { target: 'specs_agent' } })).skills.map((s) => s.name)
+
+  // the Editor has the skill open and is asked; meanwhile the Owner changes its text
+  for (const one of [page, editor.page]) {
+    await one.goto(`${skillsPage(team, 'RDF')}/read-first`)
+    await expect(one.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+  }
+  const write = async (one: Page, after: string, words: string) => {
+    await caretAtEndOf(one, after)
+    await one.keyboard.type(words)
+    await untilStored(team, skill.id, (markdown) => markdown.includes(words.trim()), `"${words.trim()}"`)
+  }
+  const publish = await inDocumentMenu(editor.page, '[data-skill-publish]')
+  // which text stands there is asked as the dialog opens
+  const read = editor.page.waitForResponse((response) => response.url().endsWith(`/documents/${skill.id}`) && response.ok())
+  await publish.click()
+  const dialog = editor.page.locator('[data-settings-dialog="publish-skill"]')
+  await expect(dialog).toBeVisible()
+  await read
+  await write(page, V1[3]!, ' Written by somebody else.')
+
+  // a double click, as of somebody in a hurry: its other half comes after the refusal and is no second answer
+  await dialog.locator('[data-publish-skill-confirm]').dblclick({ delay: 150 })
+  await expect(dialog).toContainText(en('specs.skills.errors.publishChanged'))
+  await expect(dialog.locator('[data-publish-skill-done]')).toHaveCount(0)
+  expect(await inLibrary()).toEqual([])
+  await expectNoSeriousViolations(editor.page)
+  await attachScreenshot(editor.page, 'changed-meanwhile')
+
+  // whoever read it presses once more
+  await dialog.locator('[data-publish-skill-confirm]').click()
+  await expect(dialog.locator('[data-publish-skill-done="pending"]')).toBeVisible()
+  await dialog.locator('[data-publish-skill-close]').click()
+
+  // what the Editor typed a moment before is no such change: one press
+  await caretAtEndOf(editor.page, 'Written by somebody else.')
+  await editor.page.keyboard.type(' And this by me.')
+  await (await inDocumentMenu(editor.page, '[data-skill-publish]')).click()
+  await dialog.locator('[data-publish-skill-confirm]').click()
+  await expect(dialog.locator('[data-publish-skill-done="pending"]')).toContainText(en('specs.skills.page.publishedPending', { version: 2, name: 'read-first' }))
 })

@@ -1,0 +1,11 @@
+id: invoice-customer
+title: went to
+from:
+  object: invoice
+  fields: [customer_no]
+to: { thing: customer }
+many: from
+state: approved
+source: { kind: database, ref: erp, place: invoices }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

@@ -50,15 +50,17 @@ export const PR_BY_NUMBER_QUERY = `query PrByNumber($owner: String!, $name: Stri
  * with their latest comments, and the opinionated reviews, plus the credential's own login so the
  * viewer's comments (yours, or the agent's as you) never count as feedback. Only runs for PRs with
  * auto-fix on and open feedback, at most every 5 minutes; ~2 points. `authorAssociation` lets the
- * mapper count only the repo's owner, members and collaborators (anyone can comment on a public repo).
+ * mapper count only the repo's owner, members and collaborators (anyone can comment on a public repo),
+ * and `authorCanPushToRepository` leaves out those of them who may only read: every person of an
+ * organisation is a MEMBER.
  */
 export const REVIEW_SIGNATURE_QUERY = `query PrReviewSignature($owner: String!, $name: String!, $number: Int!) {
   rateLimit { remaining resetAt }
   viewer { login }
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
-      reviewThreads(first: 100) { nodes { id isResolved comments(last: 5) { nodes { id authorAssociation author { login } } } } }
-      latestOpinionatedReviews(first: 20) { nodes { id state authorAssociation author { login } } }
+      reviewThreads(first: 100) { nodes { id isResolved comments(last: 5) { nodes { id authorAssociation author { login } pullRequestReview { authorCanPushToRepository } } } } }
+      latestOpinionatedReviews(first: 20) { nodes { id state authorAssociation authorCanPushToRepository author { login } } }
     }
   }
 }`
@@ -155,9 +157,9 @@ export interface GqlByNumberResponse {
 
 export interface GqlReviewSignaturePr {
   reviewThreads: {
-    nodes: Array<{ id: string; isResolved: boolean; comments: { nodes: Array<{ id: string; authorAssociation: string; author: { login: string } | null }> } }>
+    nodes: Array<{ id: string; isResolved: boolean; comments: { nodes: Array<{ id: string; authorAssociation: string; author: { login: string } | null; pullRequestReview?: { authorCanPushToRepository: boolean } | null }> } }>
   }
-  latestOpinionatedReviews: { nodes: Array<{ id: string; state: string; authorAssociation: string; author: { login: string } | null }> }
+  latestOpinionatedReviews: { nodes: Array<{ id: string; state: string; authorAssociation: string; authorCanPushToRepository?: boolean; author: { login: string } | null }> }
 }
 
 export interface GqlReviewSignatureResponse {

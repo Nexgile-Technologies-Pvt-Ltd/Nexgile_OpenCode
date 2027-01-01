@@ -260,7 +260,7 @@ export function ProjectsHome() {
             )}
             {visible.length === 0 ? (
               <p className="pane-empty py-4 text-copy text-tertiary">
-                {query.trim() ? t('projectsPage.noMatches') : view === 'archived' ? t('projectsPage.emptyArchived') : t('projectsPage.empty')}
+                {query.trim() ? t('projectsPage.noMatches') : view === 'archived' ? t('projectsPage.emptyArchived') : onAddProject ? t('projectsPage.empty') : t('projectsPage.emptyViewer')}
               </p>
             ) : (
               <>

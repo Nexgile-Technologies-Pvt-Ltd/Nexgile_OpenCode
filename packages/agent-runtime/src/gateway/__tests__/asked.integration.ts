@@ -51,9 +51,9 @@ test('each person gets the rows of their roles, and the program says so in the q
   // nobody takes the number of these rows for that of all of them
   expect(event!.partly).toEqual(['order'])
   expect((result as { notes?: string[] }).notes?.join(' ')).toContain('may see only some rows of "Orders". This answer')
-  expect((await w.ask('mia', 'select count(*) from order')).result).toMatchObject({ notes: [expect.stringContaining('may see only some rows of "Orders": those with region == "DE".')] })
+  expect((await w.ask('mia', 'select count(*) from order')).result).toMatchObject({ notes: [expect.stringContaining('may see only some rows of "Orders": those with region == "DE".'), expect.stringContaining('most of them take only the rows of order with')] })
   expect(JSON.stringify(result)).not.toMatch(/eddie@acme\.test|sales_person/)
-  const whole = await w.ask('olivia', 'select count(*) from order')
+  const whole = await w.ask('olivia', `select count(*) from order where state <> 'cancelled'`)
   expect([(await w.asked(whole.scope))[0]!.partly, (whole.result as { notes?: string[] }).notes]).toEqual([undefined, undefined])
   // the address of the one who asks is no news, and the record does not repeat it
   expect(event!.values).toEqual(expect.arrayContaining(['AT', 'person.email']))

@@ -11,7 +11,18 @@ export interface Size {
   surely: number | null
   /** So many of its rows fit, and only those can give a key. Somebody has counted them. Null: nobody has. */
   fits: number | null
+  /** So many rows its largest table has, with those that do not fit. Null: nobody knows. */
+  of: number | null
 }
+/** So many rows take a source longer than one question in vain. */
+const MANY = 500_000
+/** What lets through more than this share of the rows is not about a few of them. */
+export const FEW = 0.2
+/**
+ * A name fits one row of a million and "is in Germany" a quarter of them, and both read the same here. So of very many rows a condition that can be about a few is tried: the others wait for its keys,
+ * and are asked for everything only when there are too many. `rows`: about so many fit, and nobody has counted them.
+ */
+export const canBeFew = (rows: number | null, of: number | null): boolean => rows !== null && of !== null && of > MANY && rows <= of * FEW
 
 /** Which share of the rows is left when those of another table choose among them. */
 const CHOSEN = 0.5
@@ -31,7 +42,7 @@ function share(expr: Expr, known: (expr: Expr) => number | null): number {
 export function sizeOf({ tables, where, chosen }: Group, rowsOf: (object: string) => number | null, counted?: ReadonlyMap<string, number>): Size {
   const fits = (tables.length === 1 && chosen.length === 0 ? counted?.get(tables[0]!.table.id) : undefined) ?? null
   const counts = tables.map(({ table }) => rowsOf(table.id))
-  if (counts.some((count) => count === null)) return { rows: null, surely: null, fits }
+  if (counts.some((count) => count === null)) return { rows: null, surely: null, fits, of: null }
   const most = Math.max(...(counts as number[]))
   /** With the number of one customer there is one of them, and of its orders as many as a customer has. With the numbers of three there are three. */
   const byKey = (expr: Expr): number | null => {
@@ -41,7 +52,7 @@ export function sizeOf({ tables, where, chosen }: Group, rowsOf: (object: string
   }
   const conditions = [...where, ...tables.flatMap(({ table }) => everyOf(table.seen.where)), ...tables.flatMap(({ on }) => on?.only ?? [])]
   const rows = Math.max(1, Math.round(conditions.reduce((left, expr) => left * share(expr, byKey), most) * CHOSEN ** chosen.length))
-  return { rows: most === 0 ? 0 : rows, surely: conditions.length + chosen.length === 0 && tables.length === 1 ? most : null, fits }
+  return { rows: most === 0 ? 0 : rows, surely: conditions.length + chosen.length === 0 && tables.length === 1 ? most : null, fits, of: most }
 }
 
 /** `6.2 million`, `80,000` */

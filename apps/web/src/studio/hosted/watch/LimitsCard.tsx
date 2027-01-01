@@ -2,6 +2,7 @@
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { StudioHostedSize, StudioHostedWatch } from '@nexgile/platform-client'
+import { useDrawnEachMinute } from '../../../shell/use-now'
 import { formatNumber, formatRelative } from '../../../format'
 import { CARD, SECTION_TITLE } from '../../layout'
 import { SIZES } from '../real/words'
@@ -12,6 +13,7 @@ import { amountOf, linesOfUse, USES } from './words'
 const LEVELS = { free: { bar: 'bg-accent-solid', word: null, look: '' }, near: { bar: 'bg-info-solid', word: 'studio.hosted.use.near', look: WAITS }, full: { bar: 'bg-destructive-solid', word: 'studio.hosted.use.full', look: 'border-destructive/40 bg-destructive-tint text-destructive' } } as const
 
 export function LimitsCard({ watch: { used }, size }: { watch: Pick<StudioHostedWatch, 'used'>; /** Null: it is over. */ size: StudioHostedSize | null }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const id = useId()
   return (

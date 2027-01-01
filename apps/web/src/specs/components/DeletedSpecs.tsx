@@ -39,7 +39,7 @@ export function DeletedSpecsView({ items, more, restoringId, problem, notice, on
       <div className="flex flex-col gap-1 p-4 sm:px-5">
         <h2 id="deleted-specs-heading" className="text-label-lg font-semibold">{t('specs.deletedSpecs.title')}</h2>
         <p className="text-label-sm text-muted-foreground">{t(items.length > 0 && items.every((item) => item.staysStored) ? 'specs.deletedSpecs.descriptionSigned' : 'specs.deletedSpecs.description')}</p>
-        <p role="status" className="text-label-sm">{notice}</p>
+        <p role="status" data-press-result="" className="text-label-sm">{notice}</p>
       </div>
       {items.length > 0 && (
         <ul className="divide-y divide-border border-t border-border">

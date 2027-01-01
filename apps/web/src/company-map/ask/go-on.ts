@@ -15,6 +15,6 @@ export async function goOnInCowork({ userId, orgId, slug, answer }: { userId: st
   const leadOn = wayFromHere()
   const { chatBookFor } = await import('../../cloud/agents/chat-books')
   // kept in the browser first: where a workspace owns the document, the way to Cowork loads it again
-  await chatBookFor(userId, orgId).begin({ question: answer.question, answer: answerText(answer, t) })
+  await chatBookFor(userId, orgId).begin({ question: answer.question, answer: answerText(answer, t), asked: { id: answer.id, follows: null } })
   leadOn(coworkPath(slug))
 }

@@ -9,9 +9,9 @@
  * `.nexgile/skills` (trusted folders only, NAM-06). After them the copies of the organisation's repositories (SKL-06).
  */
 
-import { existsSync, readFileSync, readdirSync, statSync } from 'fs';
+import { existsSync, readdirSync, statSync } from '../utils/guarded-fs.ts';
 import { join } from 'path';
-import matter from 'gray-matter';
+import matter from '@nexgile/session-tools-core/front-matter';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { getEnabledPluginSkillRoots } from '../plugins/roots.ts';
 import { getWorkspaceSkillsPath } from '../workspaces/storage.ts';
@@ -19,6 +19,7 @@ import { listOrgSkillFolders } from './org-skills.ts';
 import { globalSkillsDirs, isSkillForbiddenByPolicy, loadOrgSkills, projectSkillsDirs, withModeSkillsDirs } from './storage.ts';
 import type { SkillSource } from './types.ts';
 import type { SkillProblem } from './settings-view.ts';
+import { readProjectText } from '../agent/core/project-files.ts';
 
 export type { SkillProblem, SkillProblemReason } from './settings-view.ts';
 
@@ -48,8 +49,7 @@ export function checkSkillFileContent(content: string): Pick<SkillProblem, 'reas
   if (!/^﻿?---\s*(\r?\n|$)/.test(content)) return { reason: 'noFrontMatter', line: 1 };
   let data: Record<string, unknown>;
   try {
-    // With options gray-matter does not cache, so the same broken text fails every time
-    data = matter(content, {}).data as Record<string, unknown>;
+    data = matter(content).data as Record<string, unknown>;
   } catch (error) {
     const err = error as { reason?: string; message?: string; mark?: { line?: number } };
     const message = (err.reason ?? err.message ?? String(error)).split('\n')[0]!.trim();
@@ -76,7 +76,7 @@ function folderProblem(folder: string, name: string, source: SkillSource): Skill
   const base = { name, folder, file, source, severity: 'error' } as const;
   try {
     if (statSync(file).isDirectory()) return { ...base, reason: 'isFolder' };
-    const problem = checkSkillFileContent(readFileSync(file, 'utf-8'));
+    const problem = checkSkillFileContent(readProjectText(file));
     return problem ? { ...base, ...problem } : null;
   } catch (error) {
     return { ...base, reason: 'unreadable', details: { message: error instanceof Error ? error.message : String(error) } };

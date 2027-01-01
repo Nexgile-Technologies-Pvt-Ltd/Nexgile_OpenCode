@@ -1,5 +1,6 @@
 /** What the rules of an area have found, one row for each rule in a run, or in what was not let in within five minutes (GRD-4): for the list of the runs, the alerts, the report and the page Problems. */
 import { type Follow, FOLLOWS, SEVERITIES, type Severity } from '@nexgile/agent-spec/content-rules'
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { FindKind, RuleFind } from '../content-checks/finds.ts'
 import { all, type AreaTx, pageSize, partOf, sqlOf } from './internal.ts'
 
@@ -21,7 +22,7 @@ export async function addRuleFinds(tx: AreaTx, at: FoundAt, finds: readonly Rule
   const part = partOf(tx)
   // the same rule can have found something in two forms, such as a kind of value in two places
   const rows = [...Map.groupBy(finds, ({ what, rule }) => `${what} ${rule}`).values()].map((same) => ({
-    what: same[0]!.what, rule: same[0]!.rule.slice(0, 400), times: 'run' in at ? same.reduce((sum, { count }) => sum + count, 0) : 1,
+    what: same[0]!.what, rule: startOf(same[0]!.rule, 400), times: 'run' in at ? same.reduce((sum, { count }) => sum + count, 0) : 1,
     severity: SEVERITIES.findLast((one) => same.some(({ severity }) => severity === one))!, follows: FOLLOWS.findLast((one) => same.some(({ follows }) => follows === one))!,
   })).sort((a, b) => (`${a.what} ${a.rule}` < `${b.what} ${b.rule}` ? -1 : 1))
   const of = 'run' in at ? { run: at.run, package: null, agent: null } : { run: null, package: at.package, agent: 'agent' in at ? at.agent : null }

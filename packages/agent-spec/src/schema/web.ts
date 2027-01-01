@@ -5,7 +5,7 @@
 import { z } from 'zod'
 import type { DataSchema, ObjectData } from './data.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
-import { MomentSchema, TemplateSchema } from './values.ts'
+import { isRealDate, MomentSchema, TemplateSchema } from './values.ts'
 import { text, TitleSchema } from './text.ts'
 
 /** A name of a host, or `*.` and a name for everything below it. */
@@ -53,12 +53,19 @@ export type WebFind = (typeof WEB_FINDS)[number]
 /** How old something is at most. Beside these words a day can stand there: "2027-01-31". */
 export const WEB_SINCE = ['day', 'week', 'month', 'year'] as const
 
+/** A word that stands in the package itself. What comes out of the input is looked at when it is there. */
+const fixedWord = (fits: (word: string) => boolean, message: string) =>
+  TemplateSchema.superRefine((value, ctx) => {
+    if (!value.includes('${') && !fits(value.trim())) ctx.addIssue({ code: 'custom', message })
+  })
+const SinceSchema = fixedWord((word) => isRealDate(word) || (WEB_SINCE as readonly string[]).includes(word.toLowerCase()), 'Write "day", "week", "month", "year" or a day such as "2027-01-31".')
+
 /** What a search can be told beside its words, and a question too. Each can come out of the input, so that the agent chooses. */
 export const WEB_SEARCH_FIELDS = {
-  since: TemplateSchema.describe('Only for the web: only what is not older, "day", "week", "month", "year" or a day such as "2027-01-31". "${input.since}" lets the agent choose.').optional(),
-  until: TemplateSchema.describe('Only for the web, and only with a day in "since": the last day that counts, such as "2027-03-31".').optional(),
-  country: TemplateSchema.describe('Only for the web: the two letters of the country for which is searched, such as "DE". Without it, that of the settings of the connection.').optional(),
-  language: TemplateSchema.describe('Only for the web: the two letters of the language in which is searched, such as "de". Without it, that of the settings of the connection.').optional(),
+  since: SinceSchema.describe('Only for the web: only what is not older, "day", "week", "month", "year" or a day such as "2027-01-31". "${input.since}" lets the agent choose.').optional(),
+  until: fixedWord(isRealDate, 'Write a day such as "2027-03-31".').describe('Only for the web, and only with a day in "since": the last day that counts, such as "2027-03-31".').optional(),
+  country: fixedWord((word) => /^[a-z]{2}$/i.test(word), 'Write the two letters of a country, such as "DE".').describe('Only for the web: the two letters of the country for which is searched, such as "DE". Without it, that of the settings of the connection.').optional(),
+  language: fixedWord((word) => /^[a-z]{2}$/i.test(word), 'Write the two letters of a language, such as "de".').describe('Only for the web: the two letters of the language in which is searched, such as "de". Without it, that of the settings of the connection.').optional(),
 }
 
 /** A question to a search that writes an answer itself, with its sources (APP-4). What it says is a text from outside. */

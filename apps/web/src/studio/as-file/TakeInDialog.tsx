@@ -1,4 +1,5 @@
 /** Takes a file into a project that is there, as a new version of it (FLW-8). The comparison stands before the button, and nothing is saved before. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
@@ -68,7 +69,7 @@ export function TakeInDialog({ client, project, version: newest, files: newestFi
     }
     if (!after || !judged || found.is === 'nothing') return
     void run('save', async () => {
-      const body = saveOf(version, after, judged, t('studio.asFile.take.message', { name: found.name }).slice(0, 500))
+      const body = saveOf(version, after, judged, startOf(t('studio.asFile.take.message', { name: found.name }), 500))
       try {
         const { version: next, joined } = await once(body, (idempotencyKey) => client.call('studio.versions.save', { params: { orgId, projectId: project.id }, body }, { idempotencyKey }))
         setDone({ from: version, version: next.version, joined: joined !== null })

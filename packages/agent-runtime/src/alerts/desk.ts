@@ -110,9 +110,9 @@ interface Around {
   rules: AlertRules
 }
 
-/** Both are about the same named secret, which was not renewed in between. */
+/** Both are about the same secret with a day, which was not renewed in between. */
 const isLaterNotice = (one: Pick<AlertTimeRow, 'about'>, before: Pick<AlertTimeRow, 'about'>): boolean =>
-  one.about.what === 'named_secret' && before.about.what === 'named_secret' && one.about.named === before.about.named
+  one.about.days !== undefined && before.about.days !== undefined && one.about.what === before.about.what && one.about.named === before.about.named && one.about.setting === before.about.setting
 
 export class AlertDesk {
   constructor(private readonly options: AlertDeskOptions) {}
@@ -540,6 +540,8 @@ export function reasonOf({ status, code }: { status: number | null; code: string
     case 'connection': return 'nobody answers at its address'
     case 'certificate': return 'the other side shows a certificate that this installation does not trust'
     case 'handshake': return 'the other side speaks no encryption that the Runtime takes'
+    case 'proxy': return 'the proxy of this installation does not let the call through'
+    case 'host_refused': return 'its host is none of those that the settings of this installation let the Runtime call'
     case 'no_such_host': return 'nobody knows the name of its host'
     case 'host_inside': return 'its address leads into your own network, and the settings of the installation do not allow that'
     case 'host_never': return 'its address leads to a place that the Runtime never calls'

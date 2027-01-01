@@ -1,7 +1,7 @@
 /**
  * AUT-7 (#2354): a workstream with a goal that is a number: "the build of main takes under 10 minutes". docs/cloud/workstream-goals.md.
  *
- * - The program measures, never the model: a command that prints a number, a check of the Git host, or a number of a source. Every value is
+ * - The program measures, never the model: a command that prints a number, a check of the Git host, a number of a source, or one of the company map. Every value is
  *   kept with the commit, the time and how it was measured (`GoalValue`).
  * - A value counts only while what measures it is as the person left it, and while nothing that must stay got worse (`GoalValue.not`).
  * - Regular work: a round measures, looks what the merged work of the round before brought, and asks the coordinator for the next one or two
@@ -19,6 +19,10 @@ export const GOAL_LIMITS = {
   command: 2_000,
   checkName: 200,
   sourceName: 200,
+  numberId: 200,
+  numberTitle: 300,
+  /** A number of the company map is asked over so many days at most. */
+  days: 366,
   toolInput: 4_000,
   /** What must not get worse. */
   guards: 5,
@@ -63,6 +67,8 @@ export interface GoalView {
   nextAt?: string
   /** A round measures now. */
   isMeasuring: boolean
+  /** #2470: numbers of the company map can measure a goal here. */
+  hasNumbers?: true
   /** The repository that is measured, and its base branch; `missing`: why there is none. */
   place: { name: string; base: string } | { missing: string }
 }
@@ -95,8 +101,33 @@ export const goalMeasureSchema = z.discriminatedUnion('kind', [
     input: z.string().trim().max(GOAL_LIMITS.toolInput).default(''),
     path: z.string().trim().max(GOAL_LIMITS.sourceName).default(''),
   }).strict(),
+  /**
+   * #2470: an approved number of the company map, by its id, asked with the rights of whoever set the goal. `title`: what it was called when it was chosen.
+   * `days`: over so many whole days before the round; null: over everything that is there.
+   */
+  z.object({ kind: z.literal('map'), number: text(GOAL_LIMITS.numberId), title: text(GOAL_LIMITS.numberTitle), days: z.number().int().min(1).max(GOAL_LIMITS.days).nullable().default(null) }).strict(),
 ])
 export type GoalMeasure = z.infer<typeof goalMeasureSchema>
+/** Its number is another one each day, whatever the commit. */
+export const isOfTime = ({ kind }: GoalMeasure): boolean => kind === 'source' || kind === 'map'
+/** Once each time: a second one at the same moment says the same. */
+export const isAskedOnce = ({ kind }: GoalMeasure): boolean => kind === 'check' || kind === 'map'
+
+/** #2470: a number of the company map measures it, or something that must not get worse. What it says is for people who may ask for that number. */
+export const asksTheMap = ({ measure, guards }: { measure: GoalMeasure; guards: ReadonlyArray<{ measure: GoalMeasure }> }): boolean => [measure, ...guards.map(guard => guard.measure)].some(({ kind }) => kind === 'map')
+
+/** A number of the company map that can measure a goal, as whoever sets it may ask for it. */
+export interface GoalNumber {
+  id: string
+  title: string
+  unit: string | null
+  /** Why it cannot be asked for some days. Null: it can. */
+  noDays: string | null
+}
+export interface GoalNumbers {
+  numbers: GoalNumber[]
+  isMore: boolean
+}
 
 /** `under`: smaller is better, and the goal is below the target. */
 export const GOAL_WAYS = ['under', 'over'] as const
@@ -166,14 +197,18 @@ export const goalSchema = goalInputSchema.extend({
   /** Grows with each change by a person, so that two at once hear of each other. */
   version: z.number().int().min(1),
   /** The commit whose measuring files count: set with the first value, and again when a person takes a change of them. */
-  measuredAs: z.object({ commit: z.string().min(1), at: isoTime, by: personSchema.optional() }).optional(),
+  measuredAs: z.object({
+    commit: z.string().min(1), at: isoTime, by: personSchema.optional(),
+    /** What each number of the company map meant then, by its id: a digest of its words and of everything that it rests on. */
+    meanings: z.record(z.string(), z.string()).optional(),
+  }).optional(),
   /** The rounds before this one do not count as "changed nothing": the goal was changed, or the work begun again. */
   stillSince: z.number().int().min(0).default(0),
 }).strip()
 export type Goal = z.infer<typeof goalSchema>
 
-/** `other_measure`: the person measures the goal another way since then. */
-export const GOAL_NOT_COUNTED = ['changed_measure', 'guard', 'other_measure'] as const
+/** `other_measure`: the person measures the goal another way since then. `changed_meaning`: a number of the company map means something else than when it was set. */
+export const GOAL_NOT_COUNTED = ['changed_measure', 'changed_meaning', 'guard', 'other_measure'] as const
 export const goalValueSchema = z.object({
   id: z.string().min(1),
   at: isoTime,
@@ -191,7 +226,9 @@ export const goalValueSchema = z.object({
   threadId: z.string().optional(),
   guards: z.array(z.object({ name: z.string(), value: z.number().finite(), from: z.number().finite(), isKept: z.boolean() })).optional(),
   /** It does not count, and why. */
-  not: z.object({ why: z.enum(GOAL_NOT_COUNTED), files: z.array(z.string()).max(20).optional(), guard: z.string().optional() }).optional(),
+  not: z.object({ why: z.enum(GOAL_NOT_COUNTED), files: z.array(z.string()).max(20).optional(), guard: z.string().optional(), /** Those of the company map that mean something else. */ numbers: z.array(z.string()).max(20).optional() }).optional(),
+  /** What the numbers of the company map meant, as in `measuredAs`. */
+  meanings: z.record(z.string(), z.string()).optional(),
 })
 export type GoalValue = z.infer<typeof goalValueSchema>
 
@@ -210,7 +247,8 @@ export const goalTrySchema = z.object({
   mergedAt: isoTime.optional(),
   before: z.number().finite().optional(),
   after: z.number().finite().optional(),
-  verdict: z.enum(['better', 'nothing', 'worse', 'changed_measure', 'guard']).optional(),
+  /** `unknown`: a number of the company map means something else since then, so the two values cannot be compared. */
+  verdict: z.enum(['better', 'nothing', 'worse', 'changed_measure', 'guard', 'unknown']).optional(),
   files: z.array(z.string()).max(20).optional(),
   guard: z.string().optional(),
   takenBack: z.boolean().optional(),
@@ -330,6 +368,7 @@ export function measureWords(measure: GoalMeasure, runs = 1): string {
   const middle = runs > 1 ? `, the middle of ${runs}` : ''
   if (measure.kind === 'command') return `\`${measure.command}\`${middle}`
   if (measure.kind === 'check') return measure.what === 'minutes' ? `how many minutes the check "${measure.name}" takes` : `the number in the result of the check "${measure.name}"`
+  if (measure.kind === 'map') return `the number "${measure.title}" of the company map${measure.days === null ? '' : measure.days === 1 ? ' over the day before' : ` over the ${measure.days} days before`}`
   return `${measure.path || 'the number'} of ${measure.source} (${measure.tool})${middle}`
 }
 
@@ -347,7 +386,7 @@ export function filesNamedBy(command: string): string[] {
 
 /** The names of the scripts of package.json that a command runs: `npm run measure`, `bun run ci:time`, `yarn time`. */
 export function scriptsNamedBy(command: string): string[] {
-  const names = [...command.matchAll(/\b(?:npm|pnpm|yarn|bun)\s+(?:--?[\w-]+(?:=\S+)?\s+)*(?:run(?:-script)?\s+(?:--?[\w-]+(?:=\S+)?\s+)*)?([\w@:.][\w@:./-]*)/g)].map(match => match[1]!)
+  const names = [...command.matchAll(/\b(?:npm|pnpm|yarn|bun)\s+(?:-[\w-]+(?:=\S+)?\s+)*(?:run(?:-script)?\s+(?:-[\w-]+(?:=\S+)?\s+)*)?([\w@:.][\w@:./-]*)/g)].map(match => match[1]!)
   return [...new Set(names)].filter(name => !['run', 'install', 'ci', 'exec', 'x', 'add'].includes(name))
 }
 
@@ -477,6 +516,7 @@ const brokenGuards = ({ guards = [], not }: GoalValue): string[] => [...guards.f
 /** What became of a piece of work that is merged: the value before it and the one after it. */
 export function verdictOf(goal: Pick<Goal, 'way'>, before: GoalValue, after: GoalValue): Pick<GoalTry, 'before' | 'after' | 'verdict' | 'files' | 'guard'> {
   const values = { before: before.value, after: after.value }
+  if (JSON.stringify(before.meanings ?? {}) !== JSON.stringify(after.meanings ?? {})) return { ...values, verdict: 'unknown' }
   // What was broken before is not this one's fault; what it broke besides is
   const files = (after.not?.files ?? []).filter(file => !before.not?.files?.includes(file))
   if (after.not?.why === 'changed_measure' && (before.not?.why !== 'changed_measure' || files.length > 0)) return { ...values, verdict: 'changed_measure', ...(files.length > 0 ? { files } : {}) }
@@ -494,7 +534,7 @@ const tryLine = (goal: Goal, one: GoalTry): string => {
   const name = `"${one.title}"${one.pr ? ` (#${one.pr.number})` : ''}`
   if (one.verdict && one.before !== undefined && one.after !== undefined) {
     const was = `${withUnit(one.before, goal.unit)} before, ${withUnit(one.after, goal.unit)} after`
-    const say = { better: 'helped', nothing: 'changed nothing', worse: 'made it worse', changed_measure: `does not count: it changed what is measured (${(one.files ?? []).join(', ')})`, guard: `does not count: it made "${one.guard}" worse` }[one.verdict]
+    const say = { better: 'helped', nothing: 'changed nothing', worse: 'made it worse', unknown: 'nobody can tell, because a number of the company map means something else since then', changed_measure: `does not count: it changed what is measured (${(one.files ?? []).join(', ')})`, guard: `does not count: it made "${one.guard}" worse` }[one.verdict]
     return `- round ${one.round}: ${name}: ${say}; ${was}${one.takenBack ? '; taken back' : ''}`
   }
   const state = { works: 'its thread works on it', waits: 'its pull request waits to be merged', merged: 'merged, not measured yet', none: 'came to no pull request' }[one.state]
@@ -530,7 +570,7 @@ function standLines({ file, round, spentUsd, withoutPrice, now }: GoalRoundFacts
   const { goal, tries, values } = file
   const value = values.find(({ id }) => id === round.value)
   const best = bestValue(goal, values)
-  const why = value?.not && { guard: `"${value.not.guard}" got worse`, changed_measure: `what measures it was changed (${(value.not.files ?? []).join(', ')})`, other_measure: 'it was measured another way' }[value.not.why]
+  const why = value?.not && { guard: `"${value.not.guard}" got worse`, changed_measure: `what measures it was changed (${(value.not.files ?? []).join(', ')})`, changed_meaning: `${(value.not.numbers ?? []).map(name => `"${name}"`).join(', ') || 'the number'} means something else in the company map since the goal was set`, other_measure: 'it was measured another way' }[value.not.why]
   return [
     `Goal: ${goal.title}`,
     `Measured by ${measureWords(goal.measure, goal.runs)}: ${goal.way} ${withUnit(goal.target, goal.unit)}${goal.until ? `, until ${goal.until}` : ''}.`,

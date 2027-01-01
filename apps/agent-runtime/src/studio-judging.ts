@@ -8,6 +8,7 @@ import type { ModelClient } from '@nexgile/agent-runtime/contracts'
 import { CodeDesk, judgeInBox } from '@nexgile/agent-runtime/code'
 import { type AnswerToJudge, judgeAnswers, modelJudge } from '@nexgile/agent-runtime/evals'
 import { OrderFailed, OrderLeft, type OrderRunner } from '@nexgile/agent-runtime/studio-link'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { judgeOf } from '@nexgile/agent-spec/judges'
 import { JudgeSchema } from '@nexgile/agent-spec/schema'
 import { STUDIO_LINK_LIMITS, type StudioLinkJudged } from '@nexgile/agent-spec/studio-link'
@@ -49,7 +50,7 @@ export function createStudioJudging({ areaSettings, models, content, code, log }
       throw error
     })
     log.info('studio_judged', { order: id, area, answers: answers.length, times, noResult: done.answers.filter(({ said }) => said.some(({ result }) => result === null)).length, costUsd: done.costUsd })
-    return { model: judge.kind === 'model' ? modelOf(judge.role) : null, cost_usd: done.costUsd, answers: done.answers.map(({ id: of, said }) => ({ id: of, said: said.map((one) => ({ ...one, reason: one.reason.slice(0, STUDIO_LINK_LIMITS.messageChars), ...(one.ran && { ran: { ...one.ran, printed: beginAndEnd(one.ran.printed) } }) })) })) } satisfies StudioLinkJudged
+    return { model: judge.kind === 'model' ? modelOf(judge.role) : null, cost_usd: done.costUsd, answers: done.answers.map(({ id: of, said }) => ({ id: of, said: said.map((one) => ({ ...one, reason: startOf(one.reason, STUDIO_LINK_LIMITS.messageChars), ...(one.ran && { ran: { ...one.ran, printed: beginAndEnd(one.ran.printed) } }) })) })) } satisfies StudioLinkJudged
   }
 }
 

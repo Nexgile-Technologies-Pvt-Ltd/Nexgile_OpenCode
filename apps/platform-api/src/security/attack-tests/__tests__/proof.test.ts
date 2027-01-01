@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { DomainTxtResolver } from '../../../modules/sso/dns.ts'
 import type { TargetReach } from '../env.ts'
-import { classifyResolved, DNS_PREFIX, FILE_PATH, isTestAddress, makeProofToken, proveOwnership } from '../proof.ts'
+import { classifyResolved, DNS_PREFIX, FILE_PATH, isTestAddress, makeProofToken, mayBeTarget, proveOwnership } from '../proof.ts'
 
 const TOKEN = 'nexgile-attack-test=abc123' // gitleaks:allow: a test value, not a secret (OPS-05)
 
@@ -35,8 +35,7 @@ describe('isTestAddress', () => {
 describe('classifyResolved', () => {
   test('a cloud metadata address is told apart from any other inner address', () => {
     expect(classifyResolved(['169.254.169.254'])).toBe('cloud_metadata')
-    expect(classifyResolved(['100.100.100.200'])).toBe('cloud_metadata')
-    expect(classifyResolved(['fd00:ec2::254'])).toBe('cloud_metadata')
+    for (const address of ['169.254.170.2', '169.254.170.23', '100.100.100.200', '168.63.129.16', 'fd00:ec2::254', 'fd00:ec2::23', 'fd20:ce::254']) expect(classifyResolved([address]), address).toBe('cloud_metadata')
   })
   test('loopback, private and link-local addresses are refused as inner', () => {
     expect(classifyResolved(['127.0.0.1'])).toBe('internal_address')
@@ -53,7 +52,32 @@ describe('classifyResolved', () => {
   })
 })
 
+describe('mayBeTarget', () => {
+  const allowed = ['staging.example.org']
+  test('a name under .test always, and at or below a domain that whoever runs the installation allowed', () => {
+    for (const name of ['shop.acme.test', 'staging.example.org', 'Shop.Staging.Example.Org', 'a.b.staging.example.org']) expect([name, mayBeTarget(name, allowed)]).toEqual([name, true])
+  })
+  test('nothing else, however near it looks', () => {
+    for (const name of ['example.org', 'shop.example.org', 'evilstaging.example.org', 'staging.example.org.evil.net', 'staging.example.org:8443', 'x@staging.example.org', '..staging.example.org', '.staging.example.org', '-.staging.example.org', '10.0.0.1', '', 'org']) {
+      expect([name, mayBeTarget(name, allowed)]).toEqual([name, false])
+    }
+  })
+  test('without the setting only .test', () => {
+    expect(mayBeTarget('staging.example.org', [])).toBe(false)
+  })
+})
+
 describe('proveOwnership', () => {
+  test('a name that the installation allows needs the same proof, and is refused inside a network too', async () => {
+    const target = { address: 'shop.staging.example.org', proof: 'file' } as const
+    const domains = ['staging.example.org']
+    expect(await proveOwnership(reach({ file: { status: 200, text: TOKEN } }), target, TOKEN)).toEqual({ ownership: 'unproven', refusal: 'not_test_tld' })
+    expect(await proveOwnership(reach({ file: { status: 200, text: TOKEN } }), target, TOKEN, domains)).toEqual({ ownership: 'proven', refusal: null })
+    expect(await proveOwnership(reach({ file: { status: 404, text: '' } }), target, TOKEN, domains)).toEqual({ ownership: 'lost', refusal: 'not_owned' })
+    expect(await proveOwnership(reach({ resolve: async () => ['10.0.0.5'] }), target, TOKEN, domains)).toEqual({ ownership: 'unproven', refusal: 'internal_address' })
+    expect(await proveOwnership(reach({ resolve: async () => ['169.254.169.254'] }), target, TOKEN, domains)).toEqual({ ownership: 'unproven', refusal: 'cloud_metadata' })
+  })
+
   test('refuses a target that is not a .test address, before any network', async () => {
     let touched = false
     const r: TargetReach = { resolve: async () => ((touched = true), []), readText: async () => ((touched = true), { status: 200, text: '' }), txt: { resolveTxt: async () => ((touched = true), []) } }

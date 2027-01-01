@@ -14,6 +14,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { BranchActor, BranchEnv } from '../branches/service.ts'
 import { holdMain } from '../branches/service.ts'
 import { listBranches, type BranchRow } from '../branches/store.ts'
+import { refuseOverwriting } from '../meanwhile.ts'
 import { openProject, type StudioActor } from '../projects/service.ts'
 import { person } from '../projects/store.ts'
 import { Branches } from '../promotions/branches.ts'
@@ -67,7 +68,7 @@ export async function makeWay(env: BranchEnv, tx: OrgTx, actor: StudioActor, inp
   await holdWays(tx)
   const all = await listWays(tx)
   refuseName(all, input.name, null)
-  if (all.length >= L.ways) throw new ApiError('limit_reached', `An organisation can have at most ${L.ways} ways.`, { details: { limit: 'studio_ways' } })
+  if (all.length >= L.ways) throw new ApiError('limit_reached', `An organisation can have at most ${L.ways} ways.`, { details: { limit: 'studio_ways', max: L.ways } })
   const way = { id: Bun.randomUUIDv7(), name: input.name, isDefault: input.isDefault, steps: await stepsToKeep(env, tx, input.steps, []) }
   await insertWay(tx, way, actor.userId, new Date(env.now()))
   await recordWay(env, tx, actor, 'studio.way.made', { type: 'org', id: tx.orgId }, { wayId: way.id, steps: way.steps.length, isDefault: way.isDefault })
@@ -154,6 +155,8 @@ export async function chooseProjectWay(env: BranchEnv, tx: OrgTx, actor: BranchA
   if (input.choice === 'own' && !(await listWays(tx)).some(({ id }) => id === input.wayId)) throw noWay()
   const { chosen } = await wayOf(tx, main.id)
   const wanted = input.choice === 'own' ? input.wayId : input.choice === 'none' ? null : undefined
+  const named = (one: NonNullable<typeof input.was>): string => (one.choice === 'own' ? one.wayId : one.choice)
+  refuseOverwriting({ way: chosen ? (chosen.wayId ?? 'none') : 'default' }, { way: named(input) }, input.was && { way: named(input.was) })
   if (chosen?.wayId !== wanted) {
     await chooseWay(tx, main.id, wanted, actor.userId, new Date(env.now()))
     await recordWay(env, tx, actor, 'studio.way.chosen', { type: 'studio_project', id: main.id }, { choice: input.choice, wayId: wanted ?? null })

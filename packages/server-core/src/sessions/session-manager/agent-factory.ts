@@ -9,13 +9,15 @@ import { runSlashCommandForAgent } from './slash-command-files'
 import { runSecurityScanForAgent } from './security-scan-tool'
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
 import { createGoalHandler } from './editor-commands'
+import { onlyGivenOnPages } from './data-pages'
 import { idleAgentEnded, makeRoomForAgent } from './idle-agents'
 import { BACKGROUND_SUBAGENT_REFUSAL, EXPLORE_MODE_SLUG, getModeBySlug, isPlanningModeSlug } from '@nexgile/shared/modes'
 import { loadSessionModesFor } from '@nexgile/shared/modes/session-prompt'
 import { resolveMemoryPolicyForSession, formatMemoryForAgent } from '@nexgile/shared/memory'
-import { validateFilePath, getWorkspaceAllowedDirs } from '@nexgile/server-core/handlers'
+import { getWorkspaceAllowedDirs, judgeOfPlaces } from '@nexgile/server-core/handlers'
+import { readAllowedAttachment } from '../../handlers/allowed-files'
 import { join } from 'path'
-import { readFile, writeFile, mkdir } from 'fs/promises'
+import { writeFile, mkdir } from 'fs/promises'
 import { randomUUID } from 'node:crypto'
 import {
   type AgentEvent,
@@ -62,7 +64,7 @@ import { McpClientPool, McpPoolServer } from '@nexgile/shared/mcp'
 import { type FileAttachment, generateMessageId, DEFAULT_BROWSER_SESSION } from '@nexgile/shared/protocol'
 import type { Message } from '@nexgile/core/types'
 import { checkPlanReviewToolUse, isPlanUnchangedSinceKept } from './plan-execution'
-import { perf, readFileAttachment } from '@nexgile/shared/utils'
+import { perf } from '@nexgile/shared/utils'
 import { loadAllSkills } from '@nexgile/shared/skills'
 import { getUtilityModel } from '@nexgile/shared/config'
 import { isCodeGraphOffered } from '@nexgile/shared/code-graph'
@@ -83,6 +85,7 @@ import { answerCodeHistory, getCodeHistoryAccess } from '../../services/code-his
 import { answerRepositoryWiki } from './repository-wiki'
 import { answerComputers, sayInChat } from './computers'
 import { answerDatabases } from './databases'
+import { askCompanyMap } from './map-questions'
 import { lookAt3dModel } from '../../services/model-pictures'
 import { usePhone } from './phone-tool'
 import { runGit } from '../../services/git'
@@ -113,6 +116,7 @@ import { agentSecretsEnv } from './own-secrets'
 import { agentGitEnv } from './person-git'
 import { agentShellEnv } from './shell-env'
 import { editorCallbacks } from './editor'
+import { readProjectFile } from '@nexgile/shared/agent/project-files'
 
 /** What the tools of a workstream answer in a session outside one. Told only "not bound", an agent searched the disk for a way in. */
 const NO_WORKSTREAM = 'This session is in no workstream (project). Tell the person: they can put it into one from the session\'s menu, under Workstreams, and ask again. Do not write to the workstream\'s own files instead.'
@@ -473,7 +477,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       // Image resize callback — prevents oversized images from entering conversation history
       onImageResize: async (filePath: string, maxSizeBytes: number): Promise<string | null> => {
         try {
-          const buffer = await readFile(filePath)
+          const buffer = await readProjectFile(filePath)
           const result = await resizeImageForAPI(buffer, { maxSizeBytes })
           if (!result) return null
 
@@ -1155,7 +1159,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       sessionLog.info(`Plan submitted for session ${managed.id}:`, planPath)
       try {
         // Read the plan file content
-        const planContent = await readFile(planPath, 'utf-8')
+        const planContent = (await readProjectFile(planPath)).toString('utf-8')
 
         // Mark the SubmitPlan tool message as completed (it won't get a tool_result due to forceAbort)
         const submitPlanMsg = managed.messages.find(
@@ -1329,8 +1333,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
             const extraDirs = getWorkspaceAllowedDirs(managed.workspace.id)
             const childFolder = request.worktreePath ?? request.workingDirectory
             if (childFolder) extraDirs.push(childFolder)
-            const safePath = await validateFilePath(a.path, extraDirs)
-            const attachment = readFileAttachment(safePath)
+            const attachment = await readAllowedAttachment(a.path, extraDirs, judgeOfPlaces)
             if (attachment) {
               if (a.name) attachment.name = a.name
               attachments.push(attachment)
@@ -1428,7 +1431,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       // computer_* (CLI-7): folders of the own computer of the person whose chat it is, and who writes in it now
       computersFn: (tool, args) => answerComputers(this.computersHost, managed, tool, args, { of: id => this.sessions.get(id), say: (words, notice) => sayInChat.call(this, managed, words, notice), keep: async () => { this.persistSession(managed); await this.flushSession(managed.id) } }),
       // database_* (WIS-4): the organisation's databases, asked by the platform for the person the turn works for
-      databasesFn: (tool, args) => answerDatabases(this.databasesHost, managed, tool, args, id => this.sessions.get(id), question => this.askUserQuestion(managed, question)),
+      // company_map_ask (USE-2): the company map, asked in words from somebody's own computer with its sign-in at Nexgile Cloud
+      databasesFn: (tool, args) => tool === 'company_map_ask' ? askCompanyMap(this.mapQuestionsHost, managed, args) : answerDatabases(this.databasesHost, managed, tool, args, id => this.sessions.get(id), question => this.askUserQuestion(managed, question)),
       // fetch_large_file (RPO-11): the content of a file kept in Git LFS, from the repository's own host
       fetchLargeFileFn: async (path) => {
         const host = largeFileHost()
@@ -1627,7 +1631,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       // pages RPC handlers; after each mutation we poke the watcher (Linux
       // atomic-rename workaround) and broadcast pages:changed, exactly like
       // those handlers do.
-      pages: buildPagesToolCallbacks({
+      pages: onlyGivenOnPages(managed, buildPagesToolCallbacks({
         workspaceId: managed.workspace.id,
         workspaceRootPath: managed.workspace.rootPath,
         log: (message: string) => sessionLog.info(message),
@@ -1641,10 +1645,10 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         },
         // ART-10: a page the agent makes is an html artifact; its provenance is this session's.
         artifactFacts: () => artifactSessionFacts(managed),
-      }),
+      })),
       // Artifact tools (ART-13): create/update/read/list/delete_artifact and write_artifact_data,
       // through the one ArtifactService. Provenance is read from this session at each call.
-      artifacts: buildArtifactToolCallbacks({
+      artifacts: onlyGivenOnPages(managed, buildArtifactToolCallbacks({
         workspace: { id: managed.workspace.id, rootPath: managed.workspace.rootPath },
         facts: () => artifactSessionFacts(managed),
         workingDirectory: () => managed.workingDirectory,
@@ -1683,7 +1687,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
           })
           return answer.action === 'answer' && answer.text?.trim() === yes
         },
-      }),
+      })),
       // Threads (THR-03): start_thread / list_threads of a project's coordinator. Looked up per
       // call: only a session the coordinator is running has them (Coordinator mode offers them).
       threads: {

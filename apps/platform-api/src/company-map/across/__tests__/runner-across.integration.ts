@@ -1,6 +1,6 @@
 /** ACR-3 (#2458): the company map and a question over several sources for the agents of a workspace: what a session gets, for whom, and what stops with it. Two real databases. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { DATA_LINES_TYPE, RunnerData, RunnerDataAcrossLine, RunnerDataMap } from '@nexgile/platform-client/internal'
+import { DATA_LINES_TYPE, RunnerData, RunnerDataAcrossAnswer, RunnerDataAcrossLine, RunnerDataMap } from '@nexgile/platform-client/internal'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { DATA_FLAG } from '../../../data-connections/env.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
@@ -134,6 +134,18 @@ describe('a question of a session', () => {
     // the runner sends it once more, because it does not know whether it came
     expect(await answerTo(TURNOVER_OF_OPEN, { id })).toMatchObject({ id, state: 'ok', rows: null })
     expect(await a.sent(id)).toHaveLength(4)
+  })
+  test('a runner of before reads it too, and its agent hears which rows have no partner: the fields that it does not know are in the notes as well (ACR-6)', async () => {
+    const rows = RunnerDataAcrossAnswer.shape.rows.unwrap()
+    const ofBefore = RunnerDataAcrossAnswer.extend({ rows: rows.omit({ from: true, missing: true, notCounted: true }).nullable() })
+    await a.erpShop.admin.query("insert into sales.invoices select 700000 + n, '0000999999', 10, '2026-03-15' from generate_series(1, 3) n")
+    try {
+      const now = await answerTo('select sum(i.amount) as total from invoice i join customer c on c.customer_no = i.customer_no')
+      expect(now.rows!.missing).toMatchObject([{ of: 'Invoice', in: 'ERP', partner: 'Customer', partnerIn: 'CRM', without: 3 }])
+      const before = ofBefore.parse(now).rows!
+      expect([Object.keys(before).filter((field) => ['from', 'missing', 'notCounted'].includes(field)), before.rows, before.notes]).toEqual([[], now.rows!.rows, now.rows!.notes])
+      expect(before.notes.join('\n')).toMatch(/3 of [\d,]+ rows of "Invoice" in "ERP" .*have no "Customer" in "CRM"/)
+    } finally { await a.erpShop.admin.query('delete from sales.invoices where no > 700000') }
   })
   test('says what of the map it rests on and since when, and which number of the company stands in it as it is (USE-1)', async () => {
     const before = Date.now()

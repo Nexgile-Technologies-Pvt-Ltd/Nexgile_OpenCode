@@ -4,6 +4,7 @@
  * - The cloud: https://developer.atlassian.com/cloud/confluence/rest/v2/intro/, and version 1 for what version 2 has not
  * - Own servers: https://developer.atlassian.com/server/confluence/rest/
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, NotDone } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { ADF, numberIn, PAGE_ADF, PAGE_STORAGE, quoted, STORAGE, type TextWay } from '../atlassian.ts'
@@ -382,7 +383,7 @@ export async function shownFiles(way: Way, parts: Asks, page: string | null, mar
   const files = new Map<string, { id: string; collection: string }>()
   for (const name of way.texts.shows(markdown)) {
     const [file] = page === null ? [] : await way.files(parts, page, 1, name)
-    if (!file) throw new BadInput(`The ${NOUNS[way.kind]} has no file "${name.slice(0, 200)}". ${way.kind === 'page' ? 'Add the file to the page first, and then show it.' : 'A picture in a blog post needs its address.'}`)
+    if (!file) throw new BadInput(`The ${NOUNS[way.kind]} has no file "${startOf(name, 200)}". ${way.kind === 'page' ? 'Add the file to the page first, and then show it.' : 'A picture in a blog post needs its address.'}`)
     files.set(name, { id: file.media ?? inAnswer(file.id, 'the number of the file'), collection: `contentId-${page}` })
   }
   return files

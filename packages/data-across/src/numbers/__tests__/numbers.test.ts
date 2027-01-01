@@ -159,6 +159,14 @@ describe('rows that only another source takes out', () => {
       }
       expect(wrong.slice(0, 5)).toEqual([])
       expect(taken).toBeGreaterThan(QUESTIONS / 20)
+      // who is not there takes nothing out, so a row without a partner is never said to be missing for the sake of a table that only takes rows out
+      const said = all.flatMap(({ two }) => {
+        const made = planQuestion({ question: two.out, tables: named, rowsOf: () => 100, partners: { extraParts: 6 } })
+        if (!made.ok) return []
+        const inAll = new Set(two.all.tables.map(({ id }) => id))
+        return (made.plan.partners ?? []).filter(({ partner }) => two.out.tables.some(({ id }) => id === partner.object) && !inAll.has(partner.object)).map(({ kind }) => kind)
+      })
+      expect([said.length > QUESTIONS / 20, new Set(said)]).toEqual([true, new Set(['empty'])])
     }, Math.max(120_000, QUESTIONS * 400))
   }
 })
@@ -173,7 +181,7 @@ const small = (): Record<string, Row[]> => ({
   invoice_line: [], ticket: [ticket(1, '12'), ticket(2, '13', '10', '2', '2027-01-01 04:30:00'), ticket(3, null), ticket(4, '99', '10', '3', null)],
 })
 const entry = (id: string, more: Record<string, unknown>) => ({ ...THREE_MAP.numbers!.turnover!, title: id, where: undefined, day: undefined, object: undefined, id, ...more }) as never
-type Changing = { [K in keyof MapForNumbers]: Record<string, MapForNumbers[K][string]> }
+type Changing = { [K in Exclude<keyof MapForNumbers, 'matches'>]: Record<string, MapForNumbers[K][string]> }
 const withNumbers = (numbers: Record<string, Record<string, unknown>>, change?: (own: Changing) => void): MapForNumbers => {
   const own = structuredClone({ ...map, numbers: Object.fromEntries(Object.entries(numbers).map(([id, more]) => [id, entry(id, more)])) }) as Changing
   own.things.invoice = { ...own.things.customer!, id: 'invoice', title: 'Invoice', leads: undefined, leading: undefined, in: { erp: { object: 'invoice', key: ['company', 'no'] } } } as never
@@ -247,6 +255,13 @@ describe('a number of three sources', () => {
     const rows = small()
     rows.ticket = [ticket(1, '12', '10', '1', null, 'about invoice'), ticket(2, '12', '10', '1'), ticket(3, '12', '10', '2', null, 'about invoice')]
     expect((await worth(some, 'tickets', { by: ['invoice.is_paid'] }, rows)).values).toEqual({ false: 1, true: 1, '': 1 })
+  })
+  test('goes from a thing to what belongs to it once, and is no part of it', async () => {
+    const one = (when?: object) => withNumbers(numbers, (own) => { own.links['ticket-customer'] = { ...own.links['ticket-customer']!, many: 'none', ...(when && { when }) } as never })
+    const rows = small()
+    rows.ticket = [ticket(1, '12', '10', '1', null, 'first'), ticket(2, '13', '10', '2', null, 'second'), ticket(3, null)]
+    expect((await worth(one(), 'turnover', { by: ['ticket.state'] }, rows)).values).toEqual({ first: 100.1, second: 20 })
+    expect((await worth(one({ field: 'state', equals: 'second' }), 'turnover', { by: ['ticket.state'] }, rows)).values).toEqual({ '': 100.1, second: 20 })
   })
   test('asks nothing when a part of it lies where this person may not ask, and does not say where', async () => {
     const own = withNumbers({ ...numbers, 'of-each': { thing: 'customer', formula: '1 + each' }, 'of-of-each': { thing: 'customer', formula: 'of_each * 2' } })

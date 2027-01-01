@@ -26,7 +26,7 @@ import { flowMarkdown, labelLine } from './flow.ts'
 import { htmlToMarkdown } from './html-markdown.ts'
 import { renderMarks, withoutMarks } from './marks.ts'
 import { READING_PLACES_MAX, type ReadingNote } from './notes.ts'
-import { openPackage, partText, readPart, relationshipId, relationships, statusLine, type Parts, type Relationship } from './office-package.ts'
+import { byId, openPackage, partText, readPart, relationshipId, relationships, statusLine, type Parts, type Relationship } from './office-package.ts'
 import { EMU_PER_PIXEL, pictureBytes, Pictures, type Converted } from './pictures.ts'
 import { commentsOf } from './pptx-comments.ts'
 import { inReadingOrder, type Box } from './pptx-order.ts'
@@ -129,7 +129,7 @@ class Deck {
 
 /** The text of one slide, or of its page of notes. */
 class PageReader {
-  readonly #links: Relationship[]
+  readonly #links: ReadonlyMap<string, Relationship>
   readonly #layout: XmlElement | null
   readonly #master: XmlElement | null
   /** Null for a page of notes: PowerPoint shows its words beside the slide without their colours and sizes. */
@@ -142,7 +142,7 @@ class PageReader {
     /** Where its pictures are, `on slide 5`. */
     private readonly place: string | null = null,
   ) {
-    this.#links = deck.related(path)
+    this.#links = byId(deck.related(path))
     this.#layout = layout === undefined ? null : deck.page(layout)
     const [master] = layout === undefined ? [] : deck.pathsOf(layout, 'slideMaster')
     this.#master = master === undefined ? null : deck.page(master)
@@ -172,7 +172,10 @@ class PageReader {
     const isBody = ph !== null && !TITLES.has(ph.type) && !AT_THE_EDGE.has(ph.type)
     return {
       look: this.lookOf(shape),
-      address: (link) => this.#links.find((r) => r.id === relationshipId(link) && r.external)?.target ?? null,
+      address: (link) => {
+        const to = this.#links.get(relationshipId(link))
+        return to?.external ? to.target : null
+      },
       onStruck: () => (this.deck.found.struck += 1),
       styles: [child(child(inLayout, 'txBody'), 'lstStyle'), child(child(inMaster, 'txBody'), 'lstStyle'), isBody ? child(child(this.#master, 'txStyles'), 'bodyStyle') : null],
     }
@@ -185,7 +188,7 @@ class PageReader {
     if (shape.localName === 'graphicFrame') {
       const [table, smartArt] = ['tbl', 'relIds'].map((name) => descendants(shape).find((el) => el.localName === name))
       if (table) return tableHtml(table, this.#context(null, shape))
-      const data = smartArt && this.#links.find((r) => r.id === relationshipId(smartArt, 'dm'))
+      const data = smartArt && this.#links.get(relationshipId(smartArt, 'dm'))
       if (data) return smartArtHtml(this.deck.page(data.target))
     }
     if (shape.localName !== 'pic') return ''
@@ -194,10 +197,10 @@ class PageReader {
   }
 
   #pictureMark(shape: XmlElement): string {
-    const image = this.#links.find((r) => r.id === relationshipId(child(child(shape, 'blipFill'), 'blip') ?? shape, 'embed') && !r.external)
+    const image = this.#links.get(relationshipId(child(child(shape, 'blipFill'), 'blip') ?? shape, 'embed'))
     const ph = placeholderOf(shape)
     const box = boxOf(shape) ?? (ph && boxOf(madeFrom(this.#layout, ph, false)))
-    if (!image || !box || this.place === null) return ''
+    if (!image || image.external || !box || this.place === null) return ''
     return this.deck.pictures.mark({ name: image.target, bytes: this.deck.picture(image.target), width: box.width / EMU_PER_PIXEL, height: box.height / EMU_PER_PIXEL, place: this.place })
   }
 
@@ -248,8 +251,8 @@ export function convertPptx(bytes: FileBytes): Converted {
   const deck = new Deck(bytes, pictures)
   const presentation = deck.page(deck.main)
   if (!presentation) throw new Error('the file holds no presentation')
-  const files = deck.related(deck.main)
-  const slides = children(child(presentation, 'sldIdLst')).map((el) => files.find((r) => r.id === relationshipId(el))?.target ?? '')
+  const files = byId(deck.related(deck.main))
+  const slides = children(child(presentation, 'sldIdLst')).map((el) => files.get(relationshipId(el))?.target ?? '')
   const start = attribute(presentation, 'firstSlideNum')
   const first = /^\d+$/.test(start) ? Number(start) : 1
 

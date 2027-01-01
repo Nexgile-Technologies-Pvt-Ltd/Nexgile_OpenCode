@@ -51,8 +51,8 @@ export function knownFrom(card: DataAnswerCard): MapKnownAnswer | null {
 
 /** The kept answer as it is now. Null: it is gone, it is not open for them, or it has no number. Throws when its source is away. */
 export async function knownOfPage(env: DataEnv, asker: Asker, pageId: string, signal: AbortSignal): Promise<MapKnownAnswer | null> {
-  const page = await env.db.withOrg(asker.orgId, (tx: OrgTx) => pageById(tx, pageId, asker), { name: 'map_quality.page' })
-  if (!page) return null
+  const page = await env.db.withOrg(asker.orgId, (tx: OrgTx) => pageById(tx, pageId, { ...asker, map: null }), { name: 'map_quality.page' })
+  if (!page?.connection) return null
   const counted = await countAgain(env, asker, { connectionId: page.connection.id, plan: page }, signal)
   if ('no' in counted) {
     if (counted.no.why === 'away') throw new Away()

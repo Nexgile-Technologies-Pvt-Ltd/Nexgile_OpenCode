@@ -108,6 +108,27 @@ describe('a layer', () => {
     expect(await problemOf(new Layers({ folder: join(dir, 'none'), arch: 'riscv64' }).get(layer))).toBe('processor')
   })
 
+  test('ends the runner neither when the publisher refuses at once nor when its own file fails while the next bytes are awaited', async () => {
+    // An error of the file that nobody hears is one of the whole program: this test would fail with it
+    for (let i = 0; i < 40; i++) {
+      const { folder, layers: all } = layers({ fetch: (() => Promise.reject(new Error('refused'))) as unknown as typeof fetch })
+      expect(await problemOf(all.get(layer))).toBe('not_reached')
+      expect(readdirSync(folder)).toEqual([])
+    }
+    for (const gone of [true, false]) {
+      const { folder, layers: all } = layers({
+        // The folder goes before the file is open, and the publisher takes its time
+        fetch: (async () => {
+          if (gone) rmSync(join(folder, '.half-tool-1.0.0'), { recursive: true })
+          await Bun.sleep(30)
+          return new Response(new Uint8Array(archive))
+        }) as unknown as typeof fetch,
+      })
+      expect(await problemOf(all.get(layer))).toBe(gone ? 'not_unpacked' : null)
+      expect(readdirSync(folder)).toEqual(gone ? [] : ['tool-1.0.0'])
+    }
+  })
+
   test('is not begun without room for it', async () => {
     const { layers: all } = layers({ freeBytes: () => 200 << 20 })
     expect(await problemOf(all.get(layer))).toBe('disk_full')

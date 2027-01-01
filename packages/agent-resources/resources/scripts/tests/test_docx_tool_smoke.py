@@ -77,11 +77,11 @@ class DocxToolSmokeTests(unittest.TestCase):
         extracted_replaced = self.run_tool("extract", str(replaced_doc))
         self.assertIn("Craft Agent", extracted_replaced.stdout)
 
-    def paragraphs(self, markdown: str) -> list[tuple[str, str]]:
+    def paragraphs(self, markdown: str, *options: str) -> list[tuple[str, str]]:
         """Each paragraph of the Word file made from `markdown`: its style and its text."""
         source, made = self.tmpdir / "source.md", self.tmpdir / "made.docx"
         source.write_text(markdown, encoding="utf-8")
-        create = self.run_tool("create", "--from-file", str(source), "-o", str(made))
+        create = self.run_tool("create", "--from-file", str(source), *options, "-o", str(made))
         self.assertEqual(create.returncode, 0, msg=create.stderr)
         self.parts = {name: zipfile.ZipFile(made).read(name).decode("utf-8") for name in ("word/document.xml", "word/numbering.xml")}
         found = []
@@ -117,6 +117,25 @@ class DocxToolSmokeTests(unittest.TestCase):
         used = re.findall(r'<w:numId w:val="(\d+)"/></w:numPr></w:pPr><w:r>', self.parts["word/document.xml"])
         self.assertEqual([used.index(n) for n in used], [0, 0, 0, 3, 4], msg="each numbered list has a numbering of its own")
         self.assertEqual(re.findall(r'<w:startOverride w:val="(\d+)"/>', self.parts["word/numbering.xml"]), ["1", "1", "5"])
+
+    def test_lines_of_one_paragraph_belong_together_when_somebody_says_so(self) -> None:
+        text = "One line\ngoes on\n  here.  \nA break\\\nand one more.\n\n- item\n  goes on\n- next\n1. first\n\n> said\n> on\n>\n> new\n\nText\n## Head\nText\n| a | b |\n| --- | ---: |\n| 1 | 2 |"
+        self.assertEqual(
+            self.paragraphs(text, "--wrapped"),
+            [
+                ("", "One line goes on here.A breakand one more."), ("ListBullet", "item goes on"), ("ListBullet", "next"), ("ListNumber", "first"),
+                ("Quote", "said on"), ("Quote", "new"), ("", "Text"), ("Heading2", "Head"), ("", "Text"), ("", "a"), ("", "b"), ("", "1"), ("", "2"),
+            ],
+        )
+        self.assertEqual(self.parts["word/document.xml"].count("<w:br/>"), 2)
+        self.assertEqual(self.parts["word/document.xml"].count('<w:jc w:val="right"/>'), 2)
+        # without it each line is a paragraph, as it always was: an address is written so
+        self.assertEqual([said for _, said in self.paragraphs("Ada Example\nHigh Street 1\n- item\n  more")], ["Ada Example", "High Street 1", "item", "more"])
+
+    def test_code_has_the_font_of_code(self) -> None:
+        self.assertEqual(self.paragraphs("Run `bun test` or `` a`b ``."), [("", "Run bun test or a`b.")])
+        code = re.findall(r'<w:r><w:rPr><w:rFonts w:ascii="Consolas"[^>]*/></w:rPr><w:t>([^<]*)</w:t></w:r>', self.parts["word/document.xml"])
+        self.assertEqual(code, ["bun test", "a`b"])
 
     def test_a_cell_may_hold_a_bar(self) -> None:
         cells = self.paragraphs("| Class | Rule |\n| --- | --- |\n| `a\\|b` | x \\| y &lt;z&gt; |\n| only one |")

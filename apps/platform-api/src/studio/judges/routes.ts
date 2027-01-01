@@ -14,6 +14,7 @@ import { ApiError } from '../../http/errors.ts'
 import { studioEnv } from '../env.ts'
 import type { RequestContext } from '../../http/context.ts'
 import { actorOf, standingIn } from '../projects/routes.ts'
+import type { TellEnv } from '../second-person.ts'
 import { addAnswers, deleteAnswer, getAnswer, listAnswers, markAnswer, type JudgeEnv } from './answers.ts'
 import { type Caller, createJudge, deleteJudge, getJudge, getVersion, listJudges, writeJudge } from './library.ts'
 import { startMeasuring, stopMeasuring } from './measure.ts'
@@ -39,8 +40,9 @@ const APPROVE = { action: 'studio.entry.approve', orgFrom: 'params.orgId' } as c
 const OWN_ROWS = { none: 'writes its own studio.* audit row in the transaction of the change (none when nothing changed)' } as const
 
 export function studioJudgeHandlers(deps: AppDeps): Handlers<typeof STUDIO_JUDGE_ROUTES> {
-  const env: JudgeEnv = {
+  const env: JudgeEnv & TellEnv = {
     ...studioEnv(deps),
+    notifier: deps.notifier,
     encryptForOrg: (tx, ctx, plain) => deps.keys.encryptForOrg(tx, ctx, plain), decryptForOrg: (tx, ctx, value) => deps.keys.decryptForOrg(tx, ctx, value),
   }
   const caller = (ctx: RequestContext): Caller => ({ ...actorOf(ctx), approves: memberAllows(ctx.org!.standing, 'studio.entry.approve'), writes: memberAllows(ctx.org!.standing, 'studio.package.edit') })

@@ -1,7 +1,8 @@
 /** What a person reads when there is no answer. Never the words of the error: they can quote a system, a file or a model. */
 import type { AnswerProblem } from './types.ts'
 
-const SAYS: Record<AnswerProblem['code'], string> = {
+type Code = AnswerProblem['code']
+const SAYS: Record<Code, string> = {
   costs_too_much: 'This answer would cost more than the agent may spend. Ask for less at a time, or begin a new conversation.',
   limit_reached: 'A limit of this area is reached, so there is no answer at the moment. Your message is kept. Try again later, or ask an administrator.',
   model_away: 'The model did not answer. Your message is kept. Try again.',
@@ -17,7 +18,33 @@ const SAYS: Record<AnswerProblem['code'], string> = {
   failed: 'Something went wrong, and there is no answer. Try again. If it happens once more, tell the people who look after this agent.',
 }
 
-const CODES: Record<string, AnswerProblem['code']> = {
+/** The same for somebody who writes German in a chat program. The Console has its own words for each code. */
+const SAYS_IN_GERMAN: Record<Code, string> = {
+  costs_too_much: 'Diese Antwort würde mehr kosten, als der Agent ausgeben darf. Fragen Sie nach weniger auf einmal, oder beginnen Sie ein neues Gespräch.',
+  limit_reached: 'Ein Limit dieses Bereichs ist erreicht, deshalb gibt es gerade keine Antwort. Ihre Nachricht bleibt erhalten. Versuchen Sie es später noch einmal, oder fragen Sie einen Administrator.',
+  model_away: 'Das Modell hat nicht geantwortet. Ihre Nachricht bleibt erhalten. Versuchen Sie es noch einmal.',
+  model_not_ready: 'Dieser Agent kann gerade nicht antworten, weil sein Modell nicht bereit ist. Sagen Sie es den Leuten, die sich um ihn kümmern.',
+  too_much: 'Das war zu viel für eine Antwort. Fragen Sie nach weniger auf einmal.',
+  model_refused: 'Das Modell wollte das nicht beantworten. Sagen Sie es mit anderen Worten.',
+  content_refused: 'Die Regeln dieses Bereichs haben die Antwort nicht durchgelassen. Fragen Sie mit anderen Worten, oder fragen Sie jemanden, der sich um diesen Agenten kümmert.',
+  off_topic: 'Dieser Agent spricht nur über seine eigenen Themen, und Ihre Nachricht handelt von etwas anderem. Fragen Sie ihn dazu, oder fragen Sie jemanden, der sich darum kümmert.',
+  no_sense: 'Ihre Nachricht wurde nicht verstanden. Schreiben Sie sie noch einmal in ein paar Worten.',
+  not_sourced: 'Zu viele Sätze dieser Antwort standen in nichts, was der Agent gelesen hat, und niemand hat sie freigegeben. Fragen Sie mit anderen Worten, oder fragen Sie jemanden, der es weiß.',
+  result_unknown: 'Noch weiß niemand, ob etwas geschehen ist, das der Agent ändern wollte. Die Leute, die sich um diesen Agenten kümmern, klären es. Bitten Sie vorher nicht noch einmal darum.',
+  overdue: 'Die Antwort hat zu lange gedauert.',
+  failed: 'Etwas ist schiefgegangen, und es gibt keine Antwort. Versuchen Sie es noch einmal. Wenn es wieder geschieht, sagen Sie es den Leuten, die sich um diesen Agenten kümmern.',
+}
+
+/** With these, other words of the person do not help. The people who look after the agent have to look, and find the run by its number. */
+const FOR_OTHERS: ReadonlySet<Code> = new Set<Code>(['failed', 'model_away', 'model_not_ready', 'overdue', 'result_unknown'])
+
+/** What a person reads in a chat program: in their language, and with the number of the run where it helps somebody. */
+export function saidProblem(language: 'en' | 'de', { code, run }: { code: Code; run: string | null }): string {
+  const said = (language === 'de' ? SAYS_IN_GERMAN : SAYS)[code]
+  return run === null || !FOR_OTHERS.has(code) ? said : `${said} ${language === 'de' ? 'Nummer für die Leute, die das hier betreiben' : 'Number for the people who run this'}: ${run}`
+}
+
+const CODES: Record<string, Code> = {
   budget_reached: 'costs_too_much',
   too_many_tokens: 'costs_too_much',
   budget_over: 'limit_reached',

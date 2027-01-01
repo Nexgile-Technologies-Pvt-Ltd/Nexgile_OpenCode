@@ -55,9 +55,8 @@ interface SidebarPaneProps {
   width: number
   /** Collapsed desktop sidebar keeps primary navigation available as an icon rail. */
   collapsed?: boolean
-  /** Sidebar is the active keyboard zone (roving tab stop) */
-  focused: boolean
-  onKeyDown: React.KeyboardEventHandler<HTMLDivElement>
+  /** The arrow keys go from entry to entry, past those that open a menu */
+  onKeyDownCapture: React.KeyboardEventHandler<HTMLDivElement>
   /** The window's title row over the sidebar */
   titleBar: React.ReactNode
   /** "New" — `openInNewWindow` is true for ⌘/Ctrl-click (Gmail-style compose) */
@@ -89,8 +88,7 @@ export function SidebarPane({
   side,
   width,
   collapsed = false,
-  focused,
-  onKeyDown,
+  onKeyDownCapture,
   titleBar,
   onNewSession,
   newSessionLabel,
@@ -116,8 +114,8 @@ export function SidebarPane({
       className="h-full font-sans relative"
       data-focus-zone="sidebar"
       data-sidebar-collapsed={collapsed ? "true" : "false"}
-      tabIndex={focused ? 0 : -1}
-      onKeyDown={onKeyDown}
+      tabIndex={-1}
+      onKeyDownCapture={onKeyDownCapture}
     >
       <div className="flex h-full flex-col select-none">
         {titleBar}

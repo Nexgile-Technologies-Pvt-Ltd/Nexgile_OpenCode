@@ -86,15 +86,29 @@ describe('the lock of the engine', () => {
   it.each([['no lock', null], ['the lock of an engine that was killed', { pid: 2 ** 22 + 1, startedAt: Date.now() - 1000, execName: 'bun' }]])('has one holder of eight that start together, with %s', async (_what, before) => {
     const dir = folder()
     if (before) writeFileSync(join(dir, '.server.lock'), JSON.stringify(before))
-    const start = Date.now() + 1500
+    // Each says that it has loaded, takes the lock at the same moment as the others, and holds it until all have said what they got:
+    // on a busy computer the last one came when the first had already ended, and both had held it
     const script = `
       import { acquireServerLock } from '${pathToFileURL(join(import.meta.dir, '..', 'headless-start.ts')).href}'
-      while (Date.now() < ${start}) await Bun.sleep(1)
-      try { acquireServerLock({ warn: () => {} }); console.log('held'); await Bun.sleep(1500) } catch (e) { console.log(e.name) }
+      const words = console[Symbol.asyncIterator]()
+      console.log('loaded')
+      const start = Number((await words.next()).value)
+      while (Date.now() < start) {}
+      try { acquireServerLock({ warn: () => {} }); console.log('held') } catch (e) { console.log(e.name) }
+      await words.next()
+      process.exit()
     `
-    const all = Array.from({ length: 8 }, () => Bun.spawn([process.execPath, '--eval', script], { env: { ...process.env, NEXGILE_CONFIG_DIR: dir }, stdout: 'pipe', stderr: 'pipe' }))
-    const said = await Promise.all(all.map(async (one) => (await new Response(one.stdout).text()).trim()))
-    expect(said.toSorted()).toEqual(['ServerRunningError', 'ServerRunningError', 'ServerRunningError', 'ServerRunningError', 'ServerRunningError', 'ServerRunningError', 'ServerRunningError', 'held'])
+    const all = Array.from({ length: 8 }, () => {
+      const child = Bun.spawn([process.execPath, '--eval', script], { env: { ...process.env, NEXGILE_CONFIG_DIR: dir }, stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' })
+      const lines = child.stdout.pipeThrough(new TextDecoderStream()).getReader()
+      return { child, exited: child.exited, says: async () => (await lines.read()).value?.trim() }
+    })
+    const tell = (words: string) => { for (const { child } of all) { child.stdin.write(words); child.stdin.flush() } }
+    expect(await Promise.all(all.map(one => one.says()))).toEqual(Array(8).fill('loaded'))
+    tell(`${Date.now() + 200}\n`)
+    const said = await Promise.all(all.map(one => one.says()))
+    tell('end\n')
+    expect(said.toSorted()).toEqual([...Array(7).fill('ServerRunningError'), 'held'])
     await Promise.all(all.map((one) => one.exited))
     // Nothing stays behind
     expect(readdirSync(dir)).toEqual([])

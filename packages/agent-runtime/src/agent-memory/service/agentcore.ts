@@ -9,6 +9,7 @@
  *   and `namespace` one place exactly.
  * - A record that has an end disappears some days after it, and has to have 31 days at least. The Runtime deletes at the end of the entry itself.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { Fetch } from '../../http/index.ts'
 import { encoded } from '../../http/aws.ts'
 import { askCloud, isObject, type Json, noRoom, notAsDescribed, objectsIn, problemOf, wordIn } from './http.ts'
@@ -113,7 +114,7 @@ export function agentCore({ address, memory, signIn, fetch }: AgentCoreOptions):
       return { entries: records.map(standing), next: typeof answer.nextToken === 'string' && answer.nextToken !== '' ? answer.nextToken : null }
     },
     async find(within, question, most, signal) {
-      const answer = await ask('POST', '/retrieve', { ...inside(within), maxResults: Math.min(most, PAGE), searchCriteria: { searchQuery: question.slice(0, MOST_QUESTION), topK: Math.min(most, PAGE) } }, signal)
+      const answer = await ask('POST', '/retrieve', { ...inside(within), maxResults: Math.min(most, PAGE), searchCriteria: { searchQuery: startOf(question, MOST_QUESTION), topK: Math.min(most, PAGE) } }, signal)
       if (answer === null) throw noMemory()
       const records = objectsIn(answer.memoryRecordSummaries)
       if (!records) throw notAsDescribed('What it finds')

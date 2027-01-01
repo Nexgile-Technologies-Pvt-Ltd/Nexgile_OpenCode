@@ -1,6 +1,6 @@
 /**
- * Proof that an organisation owns a target before any attack test reaches it (SCN-6, point 1). A target is an address in a test environment: it must end in the
- * reserved `.test` top-level domain (RFC 2606). Ownership is shown with a token the organisation places, looked at again before each run:
+ * Proof that an organisation owns a target before any attack test reaches it (SCN-6, point 1). A target is an address in a test environment: a name under the
+ * reserved `.test` top-level domain (RFC 2606), or under a domain that whoever runs the installation allowed (settings.ts). Ownership is shown with a token the organisation places, looked at again before each run:
  *
  * - `file`: a file at `https://<address>/.well-known/nexgile-attack-test.txt` that holds the token.
  * - `dns`: a TXT record at `_nexgile-attack-test.<address>` whose value is the token.
@@ -35,8 +35,17 @@ export function isTestAddress(address: string): boolean {
   return host === 'test' ? false : host.endsWith('.test')
 }
 
+/** The same, or a name at or below one of `domains`, which whoever runs the installation allowed. */
+export function mayBeTarget(address: string, domains: readonly string[]): boolean {
+  const host = address.trim().toLowerCase()
+  // as a name under `.test` the rest of it is looked at in the same way: no address literal, no port, no path
+  return isTestAddress(host) || (isTestAddress(`${host}.test`) && domains.some((domain) => host === domain || host.endsWith(`.${domain}`)))
+}
+
 /** The addresses of cloud metadata services, which a target may never be. */
-const METADATA = new Set(['169.254.169.254', '100.100.100.200', 'fd00:ec2::254'])
+export const METADATA: ReadonlySet<string> = new Set([
+  '169.254.169.254', '169.254.170.2', '169.254.170.23', '100.100.100.200', '168.63.129.16', 'fd00:ec2::254', 'fd00:ec2::23', 'fd20:ce::254',
+])
 
 /** The refusal an address's resolution forces, or null when it may be reached: a cloud's metadata service, or any inner address (loopback, private, link-local, …). */
 export function classifyResolved(addresses: readonly string[]): Extract<AttackTestRefusal, 'cloud_metadata' | 'internal_address'> | null {
@@ -54,8 +63,8 @@ export interface ProofResult {
 const txtValue = (record: string[]): string => record.join('').trim()
 
 /** Looks whether the token is where the organisation says it is. Pure but for the network, which `reach` provides so tests can stand in for it. */
-export async function proveOwnership(reach: TargetReach, target: { address: string; proof: AttackTestProof }, token: string): Promise<ProofResult> {
-  if (!isTestAddress(target.address)) return { ownership: 'unproven', refusal: 'not_test_tld' }
+export async function proveOwnership(reach: TargetReach, target: { address: string; proof: AttackTestProof }, token: string, domains: readonly string[] = []): Promise<ProofResult> {
+  if (!mayBeTarget(target.address, domains)) return { ownership: 'unproven', refusal: 'not_test_tld' }
 
   let resolved: readonly string[] | null = null
   try {

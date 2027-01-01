@@ -8,7 +8,7 @@ import { approvalSweep } from '../approvals/job.ts'
 import { APPROVAL_MARK } from '../host.ts'
 import { wordsOfHost, type HostWords } from '../hosts/words.ts'
 import { approvalCalls } from './approval-calls.ts'
-import { HostReviewWorld, REVIEWED_HOSTS, type Opened, type ReviewHostDriver } from './host-review-world.ts'
+import { HostReviewWorld, OTTO, REVIEWED_HOSTS, type Opened, type ReviewHostDriver, type Writer } from './host-review-world.ts'
 import type { Said } from './review-world.ts'
 
 setDefaultTimeout(60_000)
@@ -18,6 +18,9 @@ const { people, call, audits, records, says, lock, ruleOf, watched, change, appr
 const FILES = { 'docs/guide.md': 'A guide.\n', 'src/orders.ts': 'export const orders = 1\n' }
 let made = 0
 const doc = () => ({ [`docs/guide-${++made}.md`]: `One line of ${made}.\n` })
+const VERA: Writer = { id: '7003', name: 'vera' }
+/** Where a host is asked who pushed. The comments of Bitbucket Data Center are in the same list, asked for 500 at once. */
+const PUSHES = /\/(?:activity|events|pushes)(?:\?|$)|\/activities\?limit=100$/
 const MISTAKE: Said = { file: 'src/orders.ts', line: 1, code: 'export const orders = 2', severity: 'must', certainty: 'sure', category: 'correctness', title: 'Two orders are one too many', reason: 'There is one.', failure: 'orders is 2.' }
 
 beforeAll(async () => {
@@ -128,6 +131,80 @@ describe.each(REVIEWED_HOSTS)('%s', (name, connect) => {
     expect(given(n)).toHaveLength(1)
   })
 
+  test('a rule for certain accounts looks at who pushed, not only at who opened it', async () => {
+    await h.mayPush(VERA, true)
+    await approving({ authors: [h.loginOf(VERA)] }, h.fullName)
+    const last = async (n: number) => {
+      await h.ci(n, 'passed')
+      await world.looked()
+      await later()
+      const record = (await records(n, h.fullName)).at(-1)!
+      expect([record.headSha, given(n).length]).toEqual([world.newest(h, n), record.state === 'approved' ? 1 : 0])
+      return [record.state, record.why, record.about]
+    }
+    const n = await world.pr(h, doc(), { who: VERA })
+    expect(await last(n)).toEqual(['approved', null, null])
+    await world.commit(h, n, doc(), { who: VERA })
+    expect(await last(n)).toEqual(['approved', null, null])
+    // somebody else who may write there puts a commit on the branch
+    await world.commit(h, n, doc(), { who: OTTO })
+    expect(await last(n)).toEqual(['no', 'pusher', h.loginOf(OTTO)])
+    // it stays in the pull request, whoever pushes after it
+    await world.commit(h, n, doc(), { who: VERA })
+    expect(await last(n)).toEqual(['no', 'pusher', h.loginOf(OTTO)])
+    await world.commit(h, n, doc(), { who: VERA, force: true })
+    expect(await last(n)).toEqual(['approved', null, null])
+    // and in the place of everything that was there
+    await world.commit(h, n, doc(), { who: OTTO, force: true })
+    expect(await last(n)).toEqual(['no', 'pusher', h.loginOf(OTTO)])
+  })
+
+  test('who pushed before the opening counts where the code host tells it', async () => {
+    await h.mayPush(VERA, true)
+    await approving({ authors: [h.loginOf(VERA)] }, h.fullName)
+    const n = await small(doc(), { who: VERA, pushedBy: OTTO })
+    await later()
+    if (name.startsWith('Bitbucket')) expect(await kept(n)).toEqual([['approved', null, null]])
+    else expect([await kept(n), given(n)]).toEqual([[['no', 'pusher', null]], []])
+  })
+
+  test('a push that more than a hundred others followed counts as well', async () => {
+    await h.mayPush(VERA, true)
+    await approving({ authors: [h.loginOf(VERA)] }, h.fullName)
+    const [theirs, all] = [await world.pr(h, doc(), { who: VERA }), await world.pr(h, doc(), { who: VERA })]
+    for (const [n, who] of [[theirs, OTTO], [all, VERA]] as const) {
+      await h.push(n, doc(), { who })
+      const [after, before] = h.git.history(h.branch(n), 2).map((c) => c.sha) as [string, string]
+      // there and back, without a commit more
+      h.git.moveAlong(h.branch(n), Array.from({ length: 120 }, (_, i) => (i % 2 === 0 ? before : after)), h.loginOf(VERA))
+      await world.commit(h, n, doc(), { who: VERA })
+      await h.ci(n, 'passed')
+    }
+    await world.looked()
+    await later()
+    expect([(await records(theirs, h.fullName)).at(-1), given(theirs)]).toEqual([expect.objectContaining({ state: 'no', why: 'pusher', about: h.loginOf(OTTO) }), []])
+    expect([(await records(all, h.fullName)).at(-1), given(all).length]).toEqual([expect.objectContaining({ state: 'approved', headSha: world.newest(h, all) }), 1])
+  })
+
+  test('without an answer about the pushes a rule for certain accounts waits, and one for everybody does not', async () => {
+    await h.mayPush(VERA, true)
+    await approving({ authors: [h.loginOf(VERA)] }, h.fullName)
+    h.fail(PUSHES, 403, { times: 99 })
+    const n = await small(doc(), { who: VERA })
+    await later()
+    expect([await kept(n), given(n)]).toEqual([[['waits', 'pushers_unknown', null]], []])
+    h.repair()
+    await later()
+    expect([await kept(n), given(n).length]).toEqual([[['approved', null, null]], 1])
+    await fresh()
+    await approving({ paths: ['docs/**', 'src/**'] }, h.fullName)
+    h.fail(PUSHES, 403, { times: 99 })
+    const any = await small(doc(), { who: VERA, pushedBy: OTTO })
+    await later()
+    h.repair()
+    expect([await kept(any), given(any).length]).toEqual([[['approved', null, null]], 1])
+  })
+
   test('approves nothing without a check, while one runs, or when one failed; and takes it back when a check fails afterwards', async () => {
     await approving({}, h.fullName)
     const n = await world.pr(h, doc())
@@ -228,6 +305,7 @@ describe.each(REVIEWED_HOSTS)('%s', (name, connect) => {
 
   test('is away while it is asked: one approval when it answers again', async () => {
     await approving({}, h.fullName)
+    world.beforeALook()
     const n = await small()
     await world.settle()
     h.fail(/reviews$|approve$|reviewers\/|participants\//, 503, { times: 3 })
@@ -241,6 +319,7 @@ describe.each(REVIEWED_HOSTS)('%s', (name, connect) => {
   if (!isGitHub)
     test('with an account that may not approve the record says so, and nothing is asked again and again', async () => {
       await approving({}, h.fullName)
+      world.beforeALook()
       const n = await small()
       await world.settle()
       expect(given(n)).toEqual([])

@@ -22,12 +22,12 @@ import { VoiceBox } from './ui/Voice.tsx'
 type Me = Answer<'me.get'>
 
 /** The page behind the link in an email to somebody outside. */
-const ANSWER = { path: 'answer', load: async () => (await withLateTexts(import('./outside/pages/AnswerPage.tsx'), 'answer', 'content.kind', 'inbox.done', 'inbox.no', 'inbox.problem', 'inbox.question', 'runs.head')).AnswerPage }
+const ANSWER = { path: 'answer', load: async () => (await withLateTexts(import('./outside/pages/AnswerPage.tsx'), 'answer', 'content.kind', 'inbox.done', 'inbox.field', 'inbox.no', 'inbox.problem', 'inbox.question', 'inbox.values', 'runs.head')).AnswerPage }
 
 /** The pages for employees: they have a frame of their own, with nothing in it for whoever looks after an area. */
 const WORK = { path: 'work', load: async () => (await withLateTexts(import('./work/WorkApp.tsx'), 'work')).WorkApp }
 /** What is kept about somebody, in an area in which they have no role. */
-const MINE = { path: 'memory/me', load: async () => (await withLateTexts(import('./memory/pages/MyMemory.tsx'), 'agents.list', 'documents', 'inbox.problem', 'memories', 'memories.owners', 'memory')).MyMemory }
+const MINE = { path: 'memory/me', load: async () => (await withLateTexts(import('./memory/pages/MyMemory.tsx'), 'agents.list', 'documents', 'inbox.problem', 'inbox.values', 'memories', 'memories.owners', 'memory')).MyMemory }
 /** A page that is there, and not for the roles of this person. */
 const OTHER_ROLE = { path: 'other-role', load: async () => (await withLateTexts(import('./shell/OtherRole.tsx'), 'inbox.problem', 'otherRole')).OtherRole }
 const SIGNED_IN_AGAIN = { path: 'signed-in-again', load: async () => (await withLateTexts(import('./shell/SignedInAgain.tsx'), 'shell.signedInAgain')).SignedInAgain }
@@ -36,6 +36,14 @@ const NO_ROLE = { path: 'no-role', load: async () => (await withLateTexts(import
 const homeOf = (area: AreaOfMe): string => (beginsAtWork(area) ? workPath(area.id) : areaPath(area.id))
 
 export function ConsoleApp() {
+  return (
+    <PageGuard isAll>
+      <AtItsAddress />
+    </PageGuard>
+  )
+}
+
+function AtItsAddress() {
   const place = usePlace()
   // Outside of the first question who somebody is: one tab only says that the other one goes on, and somebody outside the company has no account
   return (
@@ -178,7 +186,7 @@ function ForPerson({ me }: { me: Me }) {
   else content = other && area ? <OpenPage key={`${area.id} ${other.path} other`} page={OTHER_ROLE} area={area} me={me} wanted={other} /> : <NoSuchPage />
   return (
     <Frame me={me} area={area} page={page?.path ?? ''}>
-      <PageGuard fallback={null}>{content}</PageGuard>
+      <PageGuard>{content}</PageGuard>
     </Frame>
   )
 }

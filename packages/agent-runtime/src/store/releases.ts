@@ -291,6 +291,18 @@ export async function listActiveReleases(tx: AreaTx): Promise<ActiveRelease[]> {
     select package, release_id as "releaseId", activated_by as "activatedBy", activated_at as "activatedAt", reason from active_releases where area_id = ${tx.area} order by package`)
 }
 
+/**
+ * What an area has in which nothing is at work yet: how many packages are installed here, and whether somebody has the role that installs and activates one.
+ * Null as soon as a release is active.
+ */
+export async function findFirstSteps(tx: AreaTx): Promise<{ installed: number; hasOperator: boolean } | null> {
+  const [row] = await sqlOf(tx)<{ installed: number; hasOperator: boolean }>`
+    select (select count(distinct package)::int from releases where area_id = ${tx.area} and state = 'installed' and not is_draft and not is_call) as installed,
+      exists (select 1 from area_roles r join people p on p.id = r.person_id where r.area_id = ${tx.area} and r.role = 'operator' and p.deactivated_at is null) as "hasOperator"
+    where not exists (select 1 from active_releases where area_id = ${tx.area})`
+  return row ?? null
+}
+
 /** Of each package the newest release that waits for somebody to activate it: it is installed, and came after the active one. */
 export async function listReleasesToActivate(tx: AreaTx): Promise<string[]> {
   const rows = await sqlOf(tx)<{ digest: string }>`

@@ -8,6 +8,7 @@
  */
 import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
+import { savedAt } from './support/downloads.ts'
 import { expect, signInAs, test } from './support/fixtures.ts'
 import { hasLoaded } from './support/layout.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
@@ -39,15 +40,16 @@ test('whoever only looks on is offered nothing in the whole workspace that is re
   const chat = await rpc.call<{ id: string }>('sessions:create', engine, { name: CHAT, workingDirectory: folder })
   await rpc.call('sessions:sendMessage', chat.id, 'Which tables are there?')
 
-  /** Each page: what everybody reads there, and the controls that change something. */
-  const PAGES: Array<{ route: string; reads: string; changes: Array<string | RegExp> }> = [
+  /** Each page: what everybody reads there, the controls that change something, and what an empty one asks for. */
+  const PAGES: Array<{ route: string; reads: string; changes: Array<string | RegExp>; asks?: string }> = [
+    { route: `projects/project/${slug}`, reads: projectName, changes: [], asks: en('threads.chat.empty') },
     { route: `allSessions/session/${chat.id}`, reads: 'There are two tables.', changes: [CHAT, en('chat.statusButton', { status: en('status.todo') })] },
     { route: 'board', reads: CHAT, changes: [en('kanban.newTask')] },
     { route: 'projects', reads: projectName, changes: [en('projectsPage.newProject')] },
     { route: 'specs/spec/payments', reads: 'payments', changes: [en('specs.newSpec')] },
     { route: 'steering/file/workspace/style', reads: 'style', changes: [en('steering.newFile'), en('steering.generate.title')] },
     { route: 'hooks/hook/project/say-hello', reads: 'Say hello', changes: [en('hooks.newHook')] },
-    { route: 'workflows', reads: en('workflows.title'), changes: [new RegExp(`^${en('workflows.useRecipe')}: `)] },
+    { route: 'workflows', reads: en('workflows.title'), changes: [new RegExp(`^${en('workflows.useRecipe')}: `)], asks: en('workflows.noWorkflows') },
     { route: 'settings/mcp', reads: en('mcpServers.description'), changes: [en('mcpServers.installedPanel.add'), en('mcpServers.editFolderMCP'), en('mcpServers.refreshMCP')] },
     { route: 'settings/skills', reads: en('settings.skills.noGlobalSkills'), changes: [en('settings.skills.addSkill'), en('settings.skills.org.add')] },
   ]
@@ -81,10 +83,11 @@ test('whoever only looks on is offered nothing in the whole workspace that is re
   const buttons = (at: Page, name: string | RegExp) => name === CHAT ? at.getByRole('heading', { level: 1 }).getByRole('button', { name }) : at.getByRole('button', { name, exact: true }).locator('visible=true')
 
   // the owner finds each of them: none is missed below because it has another name or another place by now
-  for (const { route, reads, changes } of PAGES) {
+  for (const { route, reads, changes, asks } of PAGES) {
     await open(page, route)
     await expect(page.getByText(reads).locator('visible=true').first()).toBeVisible({ timeout: 60_000 })
     for (const name of changes) await expect(buttons(page, name).first(), `${name} on ${route}`).toBeVisible()
+    if (asks) await expect(page.getByText(asks)).toBeVisible()
   }
   for (const one of SETTINGS) {
     await open(page, `settings/${one}`)
@@ -112,10 +115,26 @@ test('whoever only looks on is offered nothing in the whole workspace that is re
       socket.on('framesent', ({ payload }) => { const one = JSON.parse(String(payload)) as { id: string; type?: string; channel?: string }; if (one.type === 'request') asked.set(one.id, one.channel!) })
       socket.on('framereceived', ({ payload }) => { const one = JSON.parse(String(payload)) as { id: string; error?: { code?: string } }; if (one.error) refused.push(`${asked.get(one.id)}: ${one.error.code}`) })
     })
-    for (const { route, reads, changes } of PAGES) {
+    for (const { route, reads, changes, asks } of PAGES) {
       await open(victor, route)
       await expect(victor.getByText(reads).locator('visible=true').first()).toBeVisible({ timeout: 60_000 })
       for (const name of changes) await expect(buttons(victor, name), `${name} on ${route} at ${viewport.width}`).toHaveCount(0)
+      if (asks) await expect(victor.getByText(asks), `${asks} at ${viewport.width}`).toHaveCount(0)
+    }
+    // by keyboard: there is no New, so Tab stops at the next entry, and the arrows go past the menus to the chats
+    if (viewport.width > 1000) {
+      await open(victor, 'projects')
+      await expect(victor.getByText(projectName).locator('visible=true').first()).toBeVisible()
+      const bar = victor.locator('[data-focus-zone="sidebar"]')
+      await victor.getByRole('navigation', { name: en('web.a11y.organisations') }).getByRole('button').first().focus()
+      for (let i = 0; i < 3; i++) await victor.keyboard.press('Tab')
+      await expect(bar.getByRole('button', { name: en('sidebar.search') }).first()).toBeFocused()
+      await victor.keyboard.press('ArrowUp')
+      await expect(bar.getByRole('button', { name: en('sidebar.settings') })).toBeFocused()
+      await victor.keyboard.press('ArrowUp')
+      await expect(bar.locator('[data-session-id]').getByRole('button').first()).toBeFocused()
+      await victor.keyboard.press('Enter')
+      await expect(victor.getByText('There are two tables.')).toBeVisible()
     }
     // on a phone the rows are the same ones, in a page of their own
     for (const one of viewport.width > 1000 ? SETTINGS : SETTINGS.slice(0, 4)) {
@@ -131,7 +150,7 @@ test('whoever only looks on is offered nothing in the whole workspace that is re
         await victor.getByRole('button', { name: en('chat.export'), exact: true }).click()
         const [file] = await Promise.all([victor.waitForEvent('download'), victor.getByRole('menuitem', { name: en(item) }).click()])
         expect(file.suggestedFilename()).toMatch(name)
-        expect(await readFile(await file.path(), 'utf8')).toContain('There are two tables.')
+        expect(await readFile(await savedAt(file), 'utf8')).toContain('There are two tables.')
       }
     }
     expect(refused).toEqual([])

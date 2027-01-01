@@ -68,6 +68,7 @@ import { enqueueDocumentIndex, enqueueIngest, enqueueLanguage, enqueuePurge } fr
 import { parseReadingReport } from './reading-report.ts'
 import { isTextLanguage, type TextLanguage } from '@nexgile/spec-model/text-language'
 import { forgetPassages, forgetTexts, replacedDue, sourcesDue } from './version-texts.ts'
+import { holdsWords } from '../text-search/looked-for.ts'
 
 export interface KnowledgeActor {
   /** The person, or the one who owns or made the API token. */
@@ -620,8 +621,6 @@ function decodeCursor(cursor: string | undefined): { name: string; id: string } 
   throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
 }
 
-const likePattern = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
-
 /** The live files that `where` says, each with its current version. */
 function readFiles(tx: OrgTx, { where, order, limit }: { where: ReturnType<OrgTx['fragment']>; order: ReturnType<OrgTx['fragment']>; limit: number }): Promise<FileRow[]> {
   return tx.named('knowledge.files.list')<FileRow>`
@@ -676,11 +675,7 @@ export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?
   const place = projectId === null ? tx.fragment`f.project_id is null` : q.sourceId === undefined ? tx.fragment`f.project_id = ${projectId}` : ofProject(tx, projectId)
   const counted = q.inProject === undefined ? tx.fragment`` : q.inProject === 'every' ? tx.fragment`and not ${isShared(tx)}` : tx.fragment`and ${countsIn(tx, q.inProject)}`
   const ofSource = q.sourceId === undefined ? tx.fragment`` : tx.fragment`and f.source_id = ${q.sourceId}`
-  const [kept, fromMac] = formsOf(q.query ?? '')
-  const named =
-    q.query === undefined ? tx.fragment``
-    : kept === fromMac ? tx.fragment`and f.name ilike ${likePattern(kept)}`
-    : tx.fragment`and (f.name ilike ${likePattern(kept)} or f.name ilike ${likePattern(fromMac)})`
+  const named = q.query === undefined ? tx.fragment`` : tx.fragment`and ${holdsWords(tx, tx.fragment`f.name`, q.query)}`
   const inFolder = q.folderId === undefined ? tx.fragment`` : q.folderId === 'none' ? tx.fragment`and f.folder_id is null` : tx.fragment`and f.folder_id = ${q.folderId}`
   const undecided = q.personalData === undefined ? tx.fragment`` : tx.fragment`and v.personal_data in ('held', 'listed')`
   const unowned = q.owner === undefined ? tx.fragment`` : tx.fragment`and ${UNOWNED(tx)}`

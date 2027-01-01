@@ -25,12 +25,14 @@ import {
   clearRange,
   columnLetter,
   computeSheetContent,
+  copyRange,
   fillDown,
   formatCellValue,
   isSheetError,
   nextTypingCell,
   normalizeRange,
   parseRangeKey,
+  pasteRange,
   pasteTsv,
   rangeKey,
   rangeToTsv,
@@ -42,12 +44,14 @@ import {
   type CellAddress,
   type CellRange,
   type ComputedSheet,
+  type CopiedRange,
   type SheetCell,
   type SheetContent,
   type SheetFormat,
 } from '@nexgile/shared/artifact-types/sheet'
 import { COMMON_CURRENCIES, currencyPrefix, DEFAULT_CURRENCY } from '@nexgile/shared/utils/currency'
 import { latinOf } from '../../../lib/letter-key'
+import { usePageSearch } from '../../../lib/page-search'
 import { useShowPart } from '../../../lib/show-part'
 import { cn } from '../../../lib/utils'
 import { TurnIconButton } from '../../chat/turn/TurnIconButton'
@@ -67,6 +71,11 @@ const COMMIT_DEBOUNCE_MS = 400
 export const COMMIT_PAUSE_MS = 10_000
 /** The grid's changes Undo can take back. */
 const UNDO_LIMIT = 100
+
+/** What was copied last in a grid of this window. Another program may have put something else on the clipboard since, so its text is compared. */
+let lastCopied: { range: CopiedRange; grid: object } | null = null
+/** The clipboard of Windows writes the ends of lines in its own way. */
+const inLines = (text: string): string => text.replace(/\r\n?/g, '\n')
 
 /** Every cell's classes; the rest are appended as plain strings (thousands of cells per frame). */
 const CELL_CLASS = 'absolute top-0 h-full truncate border-b border-r border-subtle px-1.5 text-[0.8125rem] leading-[1.5625rem]'
@@ -90,6 +99,8 @@ interface SheetRowProps {
   hideFocusText: boolean
   gridId: string
   locale?: string
+  /** Out of view, drawn only so the browser's own search finds its words: without its empty cells */
+  isFar: boolean
 }
 
 /**
@@ -112,6 +123,7 @@ const SheetRow = React.memo(function SheetRow({
   hideFocusText,
   gridId,
   locale,
+  isFar,
 }: SheetRowProps) {
   const items: React.ReactNode[] = []
   for (let col = 0; col < colCount; col++) {
@@ -121,6 +133,7 @@ const SheetRow = React.memo(function SheetRow({
     const selected = col >= selStart && col <= selEnd
     const isFocus = col === focusCol
     const text = formatCellValue(value, cell?.fmt, { locale, currency: cell?.cur })
+    if (isFar && text === '') continue
     items.push(
       <div
         key={col}
@@ -227,6 +240,8 @@ export function SheetGrid({
   latest.current = content
   const dragging = React.useRef(false)
   const gridId = React.useId()
+  /** For `lastCopied`, which outlives this grid. */
+  const self = React.useRef({})
   // The scroll area's height: fixed, or measured when the grid fills its parent
   const [measured, setMeasured] = React.useState<number | null>(null)
   React.useLayoutEffect(() => {
@@ -459,15 +474,20 @@ export function SheetGrid({
     }
   }
 
-  const onCopy = (e: React.ClipboardEvent) => {
-    if (editing) return
+  const copy = (e: React.ClipboardEvent, isCut: boolean) => {
     e.preventDefault()
-    e.clipboardData.setData('text/plain', rangeToTsv(content, activeIndex, selection, computed))
+    const text = rangeToTsv(content, activeIndex, selection, computed)
+    lastCopied = { range: copyRange(content, activeIndex, selection, text, isCut), grid: self.current }
+    e.clipboardData.setData('text/plain', text)
+  }
+
+  const onCopy = (e: React.ClipboardEvent) => {
+    if (!editing) copy(e, false)
   }
 
   const onCut = (e: React.ClipboardEvent) => {
     if (editing || readOnly) return
-    onCopy(e)
+    copy(e, true)
     change(clearRange(content, activeIndex, selection))
   }
 
@@ -476,7 +496,13 @@ export function SheetGrid({
     const text = e.clipboardData.getData('text/plain')
     if (!text) return
     e.preventDefault()
-    const result = pasteTsv(content, activeIndex, selection.start, text)
+    // the text alone would make a number of `007`, and a plain number of a formula and of an amount
+    const own = lastCopied && inLines(lastCopied.range.text) === inLines(text) ? lastCopied : null
+    // in another sheet the cells did not move: they are new there
+    const range = own && { ...own.range, cutFrom: own.grid === self.current ? own.range.cutFrom : null }
+    const result = range ? pasteRange(content, activeIndex, selection.start, range) : pasteTsv(content, activeIndex, selection.start, text)
+    // what was cut has moved with this, and the next time it is a copy of the cells in their new place
+    if (range?.cutFrom != null) lastCopied = { range: copyRange(result.content, activeIndex, result.range, range.text), grid: self.current }
     change(result.content)
     setAnchor(result.range.start)
     setFocus(result.range.end)
@@ -572,12 +598,14 @@ export function SheetGrid({
         hideFocusText={focus.row === row && editing?.in === 'cell'}
         gridId={gridId}
         locale={locale}
+        isFar={!frozen && (row < first || row > last)}
       />
     )
   }
 
+  const isSearched = usePageSearch()
   const bodyRows: React.ReactNode[] = []
-  for (let row = first; row <= last; row++) bodyRows.push(renderRow(row, false))
+  for (let row = isSearched ? frozenRows : first; row <= (isSearched ? rowCount - 1 : last); row++) bodyRows.push(renderRow(row, false))
 
   const focusKey = cellKey(focus.row, focus.col)
   const editorStyle: React.CSSProperties | undefined =

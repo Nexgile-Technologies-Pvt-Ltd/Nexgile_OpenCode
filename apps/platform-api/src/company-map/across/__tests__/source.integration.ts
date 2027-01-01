@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { findKeyRule, sayMeeting, sayRule, type KeyEnd, type KeyPlace } from '@nexgile/agent-ontology/across'
 import type { DataConnection } from '@nexgile/platform-client'
 import { dataWorld, type DataWorld, openShop } from '../../../data-connections/__tests__/data-world.ts'
+import { MAP_FLAG } from '../../../data-connections/env.ts'
 import { ApiError } from '../../../http/errors.ts'
 import { type PersonSource, type Reader, sourceOfPerson } from '../source.ts'
 
@@ -110,6 +111,44 @@ describe('a key rule, in the name of one person', () => {
     const place: KeyPlace = { table: { ...kna1, columns: [...kna1.columns, { name: 'iban', kind: 'text', type: 'text', nullable: true }] }, columns: ['iban'] }
     expect(await source.ask.keys(place, 100)).toEqual({ ok: false, why: 'no_right' })
   }, 30_000)
+
+  // PRV-4 (#2479): whoever sees only some rows of a table asks a list of them, in which no index helps. A list that is read once for each value keeps the database of a company busy for seconds
+  test('values are looked for in a table of which somebody sees only some rows, and it is read once for all of them', async () => {
+    const shop = await openShop()
+    const { admin, reader } = shop
+    const mapIs = async (isOn: boolean) => {
+      await x.w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values (${MAP_FLAG}, ${{ enabled: isOn, percent: 100 }}::jsonb, now(), 'test') on conflict (key) do update set rules = excluded.rules, updated_at = now()`
+      await x.w.deps.flags.refresh()
+    }
+    await admin.query(`
+      create schema own; create table own.customers (code text primary key, owner text); create table own.orders (id int primary key, customer text);
+      insert into own.customers select 'C-' || n, case when n % 2 = 0 then '${x.P.editor.email}' else 'somebody@acme.test' end from generate_series(1, 2000) n;
+      insert into own.orders select n, 'C-' || (1 + n % 2400) from generate_series(1, 6000) n;
+      alter table own.customers enable row level security; create policy own_rows on own.customers using (owner = current_setting('nexgile.person', true));
+      grant usage on schema own to ${reader}; grant select on all tables in schema own to ${reader}; analyze own.customers, own.orders;`)
+    try {
+      await mapIs(true)
+      const all = (name: string) => ({ schema: 'own', name, column: null, is: null, field: null })
+      const connection = await x.connected(shop.body({ name: 'Own rows' }), { seen: { schemas: ['own'], tables: [] }, rows: { by: 'database', tables: [{ ...all('customers'), sees: 'own' }, { ...all('orders'), sees: 'all' }] } })
+      const { reader: questions } = await open(editor, connection.id)
+      const [from, to] = [{ schema: 'own', name: 'orders' }, { schema: 'own', name: 'customers' }]
+      // 1,001 different ones are taken, and she sees every other customer
+      const found = await questions.matches({ from: { ...from, columns: ['customer'] }, to: { ...to, columns: ['code'] } })
+      expect(found).toMatchObject({ values: 1_001, all: false })
+      expect(found!.found).toBeGreaterThan(300)
+      expect(found!.found).toBeLessThan(700)
+      expect((await questions.search({ from: { ...from, column: 'customer' }, to: [{ ...to, column: 'code' }, { ...to, column: 'owner' }] }))!.found[1]).toBe(0)
+      // what a session has read is counted when it ends
+      await admin.query('select pg_terminate_backend(pid, 5000) from pg_stat_activity where usename = $1', [reader])
+      const [{ rows }] = (await admin.query(`select (seq_tup_read + coalesce(idx_tup_fetch, 0))::int as rows from pg_stat_user_tables where schemaname = 'own' and relname = 'customers'`)).rows as [{ rows: number }]
+      // all of them for each value would be two million
+      expect(rows).toBeGreaterThan(2_000)
+      expect(rows).toBeLessThan(40_000)
+    } finally {
+      await mapIs(false)
+      await shop.close()
+    }
+  }, 60_000)
 
   test('an answer with more rows than the connection gives is no answer, and a limit that is used up says so', async () => {
     const small = await x.connected(crmShop.body({ name: 'small' }), SEEN)

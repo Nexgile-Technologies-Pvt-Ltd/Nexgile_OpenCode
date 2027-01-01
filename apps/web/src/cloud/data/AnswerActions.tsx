@@ -1,6 +1,6 @@
 /**
  * What can be done with an answer in a chat (WIS-5, docs/cloud/data-questions.md): keep it as a page, have it asked by the clock, and ask it again. Ask (USE-10) has the
- * first of them. With the company map each of them can be called wrong (DRF-5), also an answer over several sources (ACR-3), which has nothing else of it yet.
+ * first of them, also of an answer over several sources (ACR-3, USE-3). With the company map each of them can be called wrong (DRF-5).
  */
 import { useState, type ComponentProps } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -14,7 +14,8 @@ import { sessionStore } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
 import { useStep } from '../use-step'
 import type { DataPlace } from './DataPanel'
-import { askedOf, keptPagesPath, pageIdOf, placeWords, whenWords } from './kept'
+import { askedOf, pageIdOf, placeWords, whenWords, wordingOf } from './kept'
+import { keptPagesPath } from './kept-path'
 import { NoNumber, Refusal } from './kept-parts'
 import { ScheduleDialog } from './ScheduleDialog'
 import { ThisIsWrong } from './this-is-wrong'
@@ -49,6 +50,7 @@ export default function AnswerActions({ place, card, first, onCard, chat, onKept
   const about = wrong?.about ?? aboutOf(card)
   const isWrong = about && <ThisIsWrong place={{ client, orgId, slug }} about={about} card={card} note={wrong?.note ?? null} />
   if (asked === null) return isWrong
+  const words = wordingOf(card.across !== undefined)
   // one answer in a chat is one page of a person, also when it was asked again before it was kept
   const id = pageIdOf(first.asked ?? asked.asked, userId)
   const page = kept?.id === id ? kept : null
@@ -93,15 +95,15 @@ export default function AnswerActions({ place, card, first, onCard, chat, onKept
       {!onlyKeep && <button type="button" className={ANSWER_BUTTON} disabled={busy} onClick={again} data-ask-again=""><RotateCw aria-hidden="true" className={busy && doing === 'again' ? 'motion-safe:animate-spin' : ''} />{t(busy && doing === 'again' ? 'web.data.answer.asking' : 'web.data.answer.again')}</button>}
       {isWrong}
       <div role="status" className="order-last basis-full text-label-sm text-secondary empty:hidden" data-answer-said="">
-        {busy ? t(doing === 'keep' ? 'web.data.answer.keepingAbout' : 'web.data.answer.askingAbout')
+        {busy ? t(doing === 'keep' ? 'web.data.answer.keepingAbout' : 'web.data.answer.askingAbout', words)
           : schedule ? t('web.data.answer.ordered', { when: whenWords(schedule, t), where: placeWords(schedule, t) })
-            : page && error === null ? t(isMade ? 'web.data.answer.keptMade' : 'web.data.answer.kept')
+            : page && error === null ? t(isMade ? 'web.data.answer.keptMade' : 'web.data.answer.kept', words)
               : wasAsked !== null && wasAsked === card.askedAt ? t('web.data.answer.askedAgain', { time: formatDateTime(wasAsked) }) : null}
       </div>
       {error !== null && <div className="order-last basis-full"><Refusal error={error} /></div>}
       {isOrdering && (
         <ScheduleDialog
-          place={place} before={null} isKept={page !== null} keep={keep} onClose={() => setOrdering(false)}
+          place={place} before={null} isKept={page !== null} isOfMap={card.across !== undefined} keep={keep} onClose={() => setOrdering(false)}
           onSaved={(saved, scheduleId) => { setKept(saved); setOrdered(scheduleId); setOrdering(false) }}
         />
       )}

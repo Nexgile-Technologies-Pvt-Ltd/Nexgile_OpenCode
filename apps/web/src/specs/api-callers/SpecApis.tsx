@@ -154,7 +154,8 @@ export function ApisApproveNotice({ client, orgId, specId, required, hrefOf, ref
   const isOn = useFlag('specs.api_callers', orgId)
   const { state, reload } = useSpecApis(client, orgId, specId, isOn, refreshKey)
   if (isOn && state.status === 'error') return <WarningNotRead of="apis" error={state.error} again={reload} />
-  return isOn && state.status === 'ready' ? <ApisApproveView items={state.items} required={required} hrefOf={hrefOf} /> : null
+  if (!isOn) return null
+  return state.status === 'ready' ? <ApisApproveView items={state.items} required={required} hrefOf={hrefOf} /> : <div data-answer-waits="" />
 }
 
 export function ApisApproveView({ items, required, hrefOf }: Pick<ApisApproveNoticeProps, 'required' | 'hrefOf'> & { items: readonly ImpactApi[] }) {

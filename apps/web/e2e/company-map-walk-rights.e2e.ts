@@ -52,7 +52,9 @@ function listensTo(page: Page): { all: Array<{ url: string; text: string }>; isQ
   let last = Date.now()
   const counts = (request: Request): boolean => { const { pathname } = new URL(request.url()); return pathname.startsWith('/api/') && !/\/(events|live|stream)$/.test(pathname) }
   const ends = (request: Request) => { if (open.delete(request)) last = Date.now() }
-  page.on('request', (request) => { if (counts(request)) { open.add(request); last = Date.now() } })
+  // on a slow computer a page whose program is still on its way has asked for nothing yet
+  page.on('request', (request) => { if (counts(request) || request.resourceType() === 'script') { open.add(request); last = Date.now() } })
+  page.on('requestfinished', (request) => { if (!counts(request)) ends(request) })
   page.on('requestfailed', ends)
   page.on('response', async (answer) => {
     if (!counts(answer.request())) return
@@ -139,8 +141,9 @@ test('a viewer reads what was approved and finds nothing on any page that change
   // the same page for the owner has what changes it: the list below would see it
   const owner = listensTo(page)
   await opens(page, org, owner, 'map/entries?entry=word/big-customer')
-  const changing = (await pressable(page)).filter((name) => CHANGES.test(name))
-  expect(changing).toEqual(expect.arrayContaining(['New entry', 'Let the agent draft', 'Change', 'Take out', 'Give to somebody else']))
+  const changes = async (): Promise<string[]> => (await pressable(page)).filter((name) => CHANGES.test(name))
+  await expect.poll(changes, { timeout: 30_000 }).toEqual(expect.arrayContaining(['New entry', 'Let the agent draft', 'Change', 'Take out', 'Give to somebody else']))
+  const changing = await changes()
   await as(browser, org, 'viewer@acme.test', async (victor) => {
     const heard = listensTo(victor)
     const wrote: string[] = []

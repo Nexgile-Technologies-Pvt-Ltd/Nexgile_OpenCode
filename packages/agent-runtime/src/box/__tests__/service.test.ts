@@ -74,6 +74,16 @@ describe('the service of the boxes', () => {
     expect(await without.run(call)).toEqual({ kind: 'refused', code: 'no_box', message: 'The service of the sealed boxes has no box with a browser here.' })
   })
 
+  test('while the key is changed, the one before counts as well, and no other', async () => {
+    const { keeper, url } = await serviceOf(new MadeUpMaker())
+    const both = serveBoxes({ keeper, key: 'new-key-of-a-test', oldKey: KEY, listen: { host: '127.0.0.1', port: 0 }, onError: () => {} })
+    open.push(both.stop)
+    const comesIn = async (address: string, key: string) => (await new RemoteBoxes({ address, key }).state()) !== null
+    expect(await Promise.all(['new-key-of-a-test', KEY, 'null', '', 'another-key'].map((key) => comesIn(both.url, key)))).toEqual([true, true, false, false, false])
+    // without one before, nothing else counts: also not the word for nothing
+    expect(await Promise.all([KEY, 'null', 'undefined', ''].map((key) => comesIn(url, key)))).toEqual([true, false, false, false])
+  })
+
   test('nobody comes in without its key', async () => {
     const { url } = await serviceOf(new MadeUpMaker())
     for (const [path, method] of [['/v1/state', 'GET'], ['/v1/run', 'POST'], ['/nothing', 'GET']] as const) {
@@ -81,7 +91,7 @@ describe('the service of the boxes', () => {
     }
     expect(await (await fetch(`${url}/health/live`)).text()).toBe('ok')
     const wrong = new RemoteBoxes({ address: url, key: 'another-key' })
-    expect(await wrong.state()).toBeNull()
+    expect([await wrong.state(), await wrong.look()]).toEqual([null, { state: null, why: 'The service of the sealed boxes does not take the key of this Runtime.' }])
     expect(await wrong.run(callOf('x'))).toMatchObject({ kind: 'refused', code: 'no_box', message: 'The service of the sealed boxes does not take the key of this Runtime.' })
   })
 
@@ -122,7 +132,7 @@ describe('the service of the boxes', () => {
     await stop()
     expect((await running).kind).toBe('lost')
     expect(await boxes.run(callOf('x'))).toMatchObject({ kind: 'refused', code: 'no_box', message: 'The service of the sealed boxes does not answer.' })
-    expect(await boxes.state()).toBeNull()
+    expect([await boxes.state(), await boxes.look()]).toEqual([null, { state: null, why: null }])
   })
 })
 
@@ -148,6 +158,10 @@ describe('a service that lies', () => {
     const { browser: _, ...older } = (await new RemoteBoxes({ address: (await serviceOf(new MadeUpMaker())).url, key: KEY }).state())!
     expect(await madeUp(() => Response.json(older)).state()).toEqual({ ...older, browser: null })
     expect(await madeUp(() => Response.json({ ...older, browser: { way: 'gvisor' } })).state()).toBeNull()
-    for (const answer of [new Response('<html>'), Response.json({ way: 'gvisor' }), Response.json({ way: 'none' })]) expect(await madeUp(() => answer.clone() as Response).state()).toBeNull()
+    for (const answer of [new Response('<html>'), Response.json({ way: 'gvisor' }), Response.json({ way: 'none' })]) {
+      const odd = madeUp(() => answer.clone() as Response)
+      expect([await odd.state(), await odd.look()]).toEqual([null, { state: null, why: 'The service of the sealed boxes gave no answer that makes sense. Is it of the same version as this Runtime?' }])
+    }
+    expect(await madeUp(() => new Response('', { status: 502 })).look()).toEqual({ state: null, why: 'The service of the sealed boxes has a mistake (502).' })
   })
 })

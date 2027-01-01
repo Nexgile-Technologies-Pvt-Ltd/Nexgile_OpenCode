@@ -1,8 +1,10 @@
 /** What goes out of a workbench (TOL-4): the files that it handed out, and its folder, which stays with the case for a time. */
 import { useId, useMemo, useState } from 'react'
+import { useMoreLines, usePageSearch } from '@nexgile/ui/page-search'
 import { addressOf } from '../../api/client.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { Icon } from '../../ui/Icon.tsx'
@@ -28,7 +30,7 @@ const DAY = 86_400_000
 export function WorkFolder({ of, area, run, workbench: { step, state, files, keepMs, keepUntil, isFolderGone, entries }, times }: WorkFolderProps) {
   const { t, language } = useTexts()
   const id = useId()
-  const [isShown, setShown] = useState(false)
+  const [isShown, setShown] = useOpened(`folder ${of}`, false)
   const isOver = state === 'over'
   const days = keepMs / DAY
   const stays =
@@ -91,7 +93,7 @@ const PART = 200
 
 function Inside({ nodes, ...place }: Place & { nodes: readonly FolderNode[] }) {
   const { t } = useTexts()
-  const [shown, setShown] = useState(PART)
+  const [shown, setShown] = useMoreLines(PART)
   return (
     <ul className="pl-4">
       {nodes.slice(0, shown).map((node) => <Entry key={node.path} node={node} {...place} />)}
@@ -104,11 +106,13 @@ function Entry({ node: { name, entry, path, inside }, ...place }: Place & { node
   const { t, language } = useTexts()
   const { address } = useConsole()
   const [isOpen, setOpen] = useState(false)
+  // the browser opens a fold by itself when its search finds something in it
+  const isSearched = usePageSearch()
   if (entry === null || entry.kind === 'folder') return (
     <li>
       <details onToggle={({ currentTarget, target }) => target === currentTarget && setOpen(currentTarget.open)}>
         <summary className="min-h-8 cursor-pointer py-1 wrap-anywhere hover:bg-fill-hover pointer-coarse:min-h-11">{visible(name)}/</summary>
-        {isOpen && (inside.length > 0 ? <Inside nodes={inside} {...place} /> : <p className="pl-4 text-secondary">{t('workbenches.folder.empty')}</p>)}
+        {(isOpen || isSearched) && (inside.length > 0 ? <Inside nodes={inside} {...place} /> : <p className="pl-4 text-secondary">{t('workbenches.folder.empty')}</p>)}
       </details>
     </li>
   )

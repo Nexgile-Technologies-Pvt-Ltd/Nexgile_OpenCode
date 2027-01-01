@@ -137,6 +137,14 @@ person's name to a protected branch, also when this person could: a merge reques
   beside the lines, a summary, and the commit status **Nexgile review**. It never approves and never merges. The token needs `api` and the role
   **Developer**. With the webhook it begins at once, and without it within 5 minutes. This was tried with a made-up GitLab, not yet with a real one.
 
+## A text gives no orders
+
+GitLab follows a line that begins with `/merge`, `/approve` or `/close` in a comment or a description
+([quick actions](https://docs.gitlab.com/user/project/quick_actions/)), with the rights of the token that wrote it. So no such line leaves Nexgile as an order,
+whether an agent wrote it, a person, or the code that was read: a sign that nobody sees stands behind the slash, and the line reads the same. This holds for
+comments, for the description of a merge request, also when it is written again, and for what a workspace sends through the [relay](/guides/connect-git-relay). Labels,
+assignees and the like, which a template for descriptions gives, still work there.
+
 The card of the connection lists what works with its token, and what each other thing needs.
 
 ## What the check does

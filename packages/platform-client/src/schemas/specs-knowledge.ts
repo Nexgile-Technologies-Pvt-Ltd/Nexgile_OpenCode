@@ -376,12 +376,15 @@ export const knowledgePasswordAsked = (file: { status: string; failedReason: str
  * - `little_text`: a PDF with fewer than `KNOWLEDGE_LITTLE_TEXT_CHARS_PER_PAGE` letters and digits a page on average;
  * - `pages_left_out`: pages of a PDF, or parts of a long Word file or text, that are not here: they could not be read, or the
  *   file has more text than is kept of one (DRD-12); the places name them, `page 57` or `pages 801 to 900`;
- * - `struck_text`: passages of a Word file, a presentation, a web page or a Confluence page that are struck through; they read `~~text~~ (removed)`;
+ * - `struck_text`: passages of a Word file, a presentation, a PDF, a web page or a Confluence page that are struck through; they read `~~text~~ (removed)`;
  * - `open_changes`: tracked changes of a Word file that nobody accepted or rejected yet; both texts are there, marked;
- * - `comments`: comments of a Word file, each written after its paragraph, notes and comments on the cells of a workbook, or comments on the slides of a presentation;
+ * - `comments`: comments of a Word file, each written after its paragraph, notes and comments on the cells of a workbook, comments on the slides of a presentation, or notes on a PDF;
+ * - `form_answers`: fields of a PDF form with an answer, and its boxes that are ticked; each stands behind its question as `[filled in: …]`, or as `☒` before its words;
+ * - `signatures`: digital signatures of a PDF, which nobody has checked; they read `[signed: …]`;
+ * - `put_on_top`: words, stamps and drawings that somebody has put on a page of a PDF later; they read `[added: …]`, `[stamp: …]` and `[drawn by hand]`;
  * - `hidden_sheets`, `hidden_cells`: sheets, rows and columns of a workbook that Excel does not show, marked in the text;
  * - `hidden_slides`: slides of a presentation that are not shown, marked in the text; the places are their numbers;
- * - `hidden_text`: parts of a web page or boxes on a slide that nobody who opens the file sees; they are left out of the text;
+ * - `hidden_text`: parts of a web page, boxes on a slide, or fields and notes of a PDF that nobody who opens the file sees; they are left out of the text;
  * - `macros`: Confluence macros whose content is not in the page (tickets, a drawing, another page): one for each name, with the names as places;
  * - `encoding_guessed`: a text file does not say its encoding and is not UTF-8; the place is the name of the likeliest one;
  * - `cells_left_out`: a workbook or a CSV file is larger than can be read; one for each sheet that is not whole, with the row where reading stopped;
@@ -401,11 +404,11 @@ export const knowledgePasswordAsked = (file: { status: string; failedReason: str
  *   the kinds; hidden ones are not in the text the agent reads, and the file itself was not kept;
  * - `addresses_ai`: words that speak to an AI, or that nobody who opens the file sees (SRC-16). The agent gets a placeholder instead; the places are the lines.
  */
-export const KNOWLEDGE_READING_NOTES = ['hidden_lines', 'no_text', 'little_text', 'pages_left_out', 'struck_text', 'open_changes', 'comments', 'hidden_sheets', 'hidden_cells', 'hidden_slides', 'hidden_text', 'macros', 'encoding_guessed', 'cells_left_out', 'formulas_left_out', 'attachments_left_out', 'pictures', 'waiting_pages', 'recognised_pages', 'unsure_pages', 'unread_pages', 'corrected_pages', 'corrections_dropped', 'reconvert_failed', 'personal_data', 'personal_data_hidden', 'addresses_ai', 'transcribed'] as const
+export const KNOWLEDGE_READING_NOTES = ['hidden_lines', 'no_text', 'little_text', 'pages_left_out', 'struck_text', 'open_changes', 'comments', 'form_answers', 'signatures', 'put_on_top', 'hidden_sheets', 'hidden_cells', 'hidden_slides', 'hidden_text', 'macros', 'encoding_guessed', 'cells_left_out', 'formulas_left_out', 'attachments_left_out', 'pictures', 'waiting_pages', 'recognised_pages', 'unsure_pages', 'unread_pages', 'corrected_pages', 'corrections_dropped', 'reconvert_failed', 'personal_data', 'personal_data_hidden', 'addresses_ai', 'transcribed'] as const
 export type KnowledgeReadingNoteCode = (typeof KNOWLEDGE_READING_NOTES)[number]
 export const KNOWLEDGE_LITTLE_TEXT_CHARS_PER_PAGE = 40
 /** Notes of one report, at most: each code is there once. Above the codes there are now, so that a new code changes no schema. */
-export const KNOWLEDGE_READING_NOTES_MAX = 30
+export const KNOWLEDGE_READING_NOTES_MAX = 50
 /** Places one note names; `count` says how many there are in all. */
 export const KNOWLEDGE_READING_PLACES_MAX = 20
 export const KNOWLEDGE_READING_PLACE_MAX_CHARS = 200

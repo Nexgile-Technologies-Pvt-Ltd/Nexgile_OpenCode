@@ -3,6 +3,7 @@ import type { SourceQuestionReason, SourceQuestionTo, ThreadQuestion, WaitingSou
 import { codeOf, detailString } from '../../shell/errors'
 import type { ChatPlace } from '../agent/chat/answer'
 import { documentPath } from '../agent/chat/answer-changes'
+import { nameInWhole } from '../by-name'
 import { threadHref } from '../paths'
 import { placeName, placeOfSource, sourceProblem } from '../sources/model'
 import type { SpecsProblem } from '../specs-errors'
@@ -60,7 +61,7 @@ export function questionProblem(error: unknown): SpecsProblem {
 export function placeOfQuestion({ document, anchor, anchorText, threadId }: Pick<WaitingSourceQuestion, 'document' | 'anchor' | 'anchorText' | 'threadId'>, at: ChatPlace, t: Translate): { document: string; place: string; href: string | null } {
   const href = documentPath({ documentId: document.id, kind: document.kind as never, name: document.name, specSlug: document.specSlug }, at)
   return {
-    document: document.specTitle ? `${document.specTitle}: ${document.title}` : document.title,
+    document: nameInWhole(document.specTitle, document.title),
     place: placeName(placeOfSource({ anchor, anchorText }), t),
     href: href && threadHref(href, threadId),
   }

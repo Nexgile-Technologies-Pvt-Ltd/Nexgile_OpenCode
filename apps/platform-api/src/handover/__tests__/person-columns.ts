@@ -531,6 +531,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'cowork_chat_programs.updated_by',
     'cowork_chat_rooms.updated_by',
     'cowork_chat_homes.updated_by',
+    // USE-6: who set the goal of a workstream that a number of the company map measures; the goal is their workspace's
+    'company_map_number_goals.person_id',
     'attack_test_agreements.accepted_by',
     'attack_test_targets.created_by',
     'attack_tests.created_by',
@@ -736,6 +738,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     // USE-6: the numbers of the company map that they watch, and the watches of others that tell them
     'company_map_number_watches.person_id',
     'company_map_number_hears.user_id',
+    'data_page_changes_read.person_id',
     // USE-10: their own questions to the company map
     'company_map_asked.person_id',
     // USE-1: what a word with several meanings means for them

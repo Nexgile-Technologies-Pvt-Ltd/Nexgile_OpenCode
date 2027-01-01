@@ -44,7 +44,7 @@ export default function TogetherDialog({ entries, lead, calls, hrefOf, called, o
     <SettingsDialog title={t('studio.map.together.title', { count: items.length })} onClose={onClose} busy={isBusy} wide="lg" scrollBody name="map-together">
       <TogetherPage
         items={items} calls={asked} hrefOf={({ kind, id }) => hrefOf(`${kind}/${id}`)} called={({ kind, id }) => called(`${kind}/${id}`)} isInDialog allOfIt={t('companyMap.graph.decide.allOfIt')} onBusy={setIsBusy} onApproved={onApproved}
-        said={(entry) => <><WhatItSays entry={entry as CompanyMapEntry} calls={calls} isShort /><Counted entry={entry as CompanyMapEntry} /></>} sayProblem={({ kind, content }, problem) => problemWords(t, kind, content, problem)}
+        said={(entry) => <><WhatItSays entry={entry as CompanyMapEntry} calls={calls} isShort /><Counted entry={entry as CompanyMapEntry} /></>} isLead={({ kind, id }) => `${kind}/${id}` === lead} sayProblem={({ kind, content }, problem) => problemWords(t, kind, content, problem)}
         onTakeOut={(some, isBlocked) => {
           const keys = some.map(({ kind, id }) => `${kind}/${id}`)
           setOut((before) => new Set([...before, ...keys]))

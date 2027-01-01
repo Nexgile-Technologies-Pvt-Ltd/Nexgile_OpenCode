@@ -98,7 +98,7 @@ describe('the next release', () => {
     // of a conversation, what the person reads comes first, and what happened before what did not (#2087)
     const talk = [{ says: 'My laptop is lost.', answer: { has: ['15 minutes'], sources: ['read:get-invoice', 'read:gone'], judge: ['Is it short?'] } }, 'Please order a new one.'] as unknown as typeof small.talk
     const actions = [{ action: 'gone', times: 0 }, { action: 'book-refund', times: 1 }]
-    expect(changed({ talk, expect: { actions } })[0]!.expected).toBe(`The answer says “15 minutes”. The answer rests on “${REFUND_MODEL.reads['get-invoice']!.title}”. “Is it short?” Yes.`)
+    expect(changed({ talk, expect: { actions } })[0]!.expected).toBe(`The answer says “15 minutes”. The answer rests on “${REFUND_MODEL.reads['get-invoice']!.title}”. “Is it short?” Yes. And 3 more things, which stand in the test.`)
     expect(changed({ talk: ['Hello'], expect: { judge: ['Is the answer polite?'], actions } })[0]!.expected).toBe('“Is the answer polite?” Yes. “Book a refund” runs once. “gone” never runs.')
     const shown = show()
     contains(shown, ['The agent did what it should 1,200 cases, 6,000 runs, and the right result each time. All cases', 'A small refund is booked without a person The result is “booked”.'])
@@ -134,7 +134,7 @@ describe('the next release', () => {
     })
     contains(shown, [
       'The check found 30 errors. Repair them first.', 'There is no tool "x".', 'These are the first 1 of 30 errors.', 'One of 5 entries isn’t approved yet.', 'One number no longer gives its known answer.', 'Turnover <b>', 'It gives 5.', 'The report for these files isn’t enough:', 'The tests don’t allow a release yet. The test report on this page says which rule isn’t kept, and what didn’t pass.',
-      'There is a release 1.4.0 already, with other files. Write a higher number into agent-package.yaml. It is lower than 1.10.0, the last release.', 'Nobody answers for 2 of 3 agents: booker and reader.', 'Every Owner and Admin changed something in it', 'There is no key to sign with yet.', '7 things are missing.',
+      'There is a release 1.4.0 already, with other files. Write a higher number into agent-package.yaml. It is lower than 1.10.0, the last release.', 'Nobody answers for 2 of 3 agents: booker and reader.', 'Every Owner, Admin and Studio approver changed something in it', 'There is no key to sign with yet.', '7 things are missing.',
     ])
     // the report on the same page names each rule and case, so its long sentence does not stand here too (#2211)
     expect(shown).not.toContain('is broken: must_pass')

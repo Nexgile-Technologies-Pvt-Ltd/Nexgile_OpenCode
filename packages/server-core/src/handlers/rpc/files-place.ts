@@ -10,6 +10,7 @@
 import { realpath, stat } from 'node:fs/promises'
 import { basename, extname, isAbsolute, join, normalize, sep } from 'node:path'
 import { CodedError } from '@nexgile/shared/protocol'
+import { holdFolder } from '../allowed-files'
 import { isSensitivePath, validateFilePath } from '../utils'
 
 /** The longest name that a file system keeps, in bytes. */
@@ -66,19 +67,28 @@ export async function openFolder(folder: unknown, allowedDirs: string[]): Promis
 }
 
 /**
- * Finds the first free name for `name` in `folder` and puts the file there. `put` makes the file and fails with `EEXIST`
- * when the name is taken (a `link` or a write with `wx`), so two files of the same name that arrive together both stay.
+ * Finds the first free name for `name` in `folder` (its real path, from `openFolder`) and puts the file there. `put` makes the file by the path `at`,
+ * which leads into this folder also when a link stands in its place by now, and fails with `EEXIST` when the name is taken (a `link` or a write with
+ * `wx`), so two files of the same name that arrive together both stay.
  */
-export async function placeNew(folder: string, name: string, put: (path: string) => Promise<void>): Promise<string> {
-  for (let n = 1; n <= NAMES_TRIED; n++) {
-    const path = join(folder, n === 1 ? name : fitted(name, ` (${n})`))
-    if (isSensitivePath(path)) throw new PlaceError('bad_name', 'A file with this name is not added')
-    try {
-      await put(path)
-      return path
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+export async function placeNew(folder: string, name: string, put: (at: string, path: string) => Promise<void>): Promise<string> {
+  const held = await holdFolder(folder, place => {
+    if (place !== folder) throw new PlaceError('bad_folder', 'The folder is not there any more')
+  })
+  try {
+    for (let n = 1; n <= NAMES_TRIED; n++) {
+      const as = n === 1 ? name : fitted(name, ` (${n})`)
+      const path = join(folder, as)
+      if (isSensitivePath(path)) throw new PlaceError('bad_name', 'A file with this name is not added')
+      try {
+        await put(join(held.at, as), path)
+        return path
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+      }
     }
+  } finally {
+    await held.close()
   }
   throw new PlaceError('too_many_names', 'Too many files have this name')
 }

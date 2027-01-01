@@ -29,11 +29,15 @@ export const MOST_KEPT_KEYS = 100
 export const DEFAULT_KEEP_HOURS = 24
 export const MOST_KEEP_HOURS = MOST_OLD_DAYS * 24
 
+const DAY = /^\d{4}-\d{2}-\d{2}$/
 const words = (most: number) => z.string().trim().min(1).max(most)
+/** Of what does not even look like one, the pattern says it. */
 const isDay = (text: string): boolean => {
+  if (!DAY.test(text)) return true
   const at = new Date(`${text}T00:00:00Z`)
   return !Number.isNaN(at.getTime()) && at.toISOString().startsWith(text)
 }
+export const renewDay = z.string().regex(DAY, 'is no day, such as "2027-06-30"').refine(isDay, 'is no day, such as "2027-06-30"')
 /** What the area says of one. Never its value. */
 export const secretSetting = z.strictObject({
   title: words(200).describe('What people call it. Without it, its name.').optional(),
@@ -42,7 +46,7 @@ export const secretSetting = z.strictObject({
   place: placeOfNamed.describe('Where it lies. "stored": the Runtime keeps it encrypted.').default('stored'),
   purposes: z.array(z.enum(KEY_PURPOSES)).min(1).refine((all) => new Set(all).size === all.length, 'names a purpose twice')
     .describe('It is a key for steps that encrypt and sign, and for nothing else: "lock" to encrypt and decrypt, "sign" to sign and to check signatures. No connection gets it, so it never leaves the Runtime.').optional(),
-  renewBy: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'is no day, such as "2027-06-30"').refine(isDay, 'is no day, such as "2027-06-30"').describe('The day by which it should be renewed.').optional(),
+  renewBy: renewDay.describe('The day by which it should be renewed.').optional(),
 })
 export type SecretSetting = z.output<typeof secretSetting>
 export type SecretSettings = Readonly<Record<string, SecretSetting>>

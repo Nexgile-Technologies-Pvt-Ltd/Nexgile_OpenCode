@@ -213,8 +213,8 @@ test('IMP-9: a Salesforce project, what a release touches in it, what to test, a
     const n = lines.findIndex((l) => l.includes('postFeedElement')) + 1
     await seedDocument(team, feature.id, ['# Orders', '', '## Requirements', '', '- REQ-ORD-001: The system shall tell the team of an order that waits.', '- REQ-ORD-002: The system shall ask a manager for a large order.', ''].join('\n'))
     await clientOf(team, ana).call('specs.sources.create', { params: { orgId, documentId: feature.id }, body: { anchor: 'REQ-ORD-001', target: { kind: 'code', path: `${F}/classes/OrderFeed.cls`, lineFrom: n, lineTo: n, quote: lines[n - 1]! } } }, { idempotencyKey: randomUUID() })
-    await reloadShown(ana, team, ana.locator('[data-plan-open]'))
-    await press(ana, '[data-plan-open]')
+    // what was unfolded before the reload still is
+    await reloadShown(ana, team, ana.locator('[data-plan-open][aria-expanded="true"]'))
     await expect(ana.locator('[data-plan="rules"]')).toContainText('REQ-ORD-001')
     await expect(ana.locator('[data-plan="features"]')).toContainText('Orders')
     await expect(ana.locator('[data-plan="objects"]')).not.toContainText('OrderFeed')
@@ -227,8 +227,8 @@ test('IMP-9: a Salesforce project, what a release touches in it, what to test, a
     const itemId = (item as { item?: { id: string }; id?: string }).item?.id ?? (item as { id: string }).id
     await systemSql([`insert into spec_rule_holds (id, org_id, project_id, spec_id, rule_id, item_id, case_id, tests, created_at)
       select ${literal(randomUUID())}, org_id, project_id, ${literal(spec.id)}, id, ${literal(itemId)}, ${literal(testCase.id)}, '{}', now() from feature_rules where document_id = ${literal(feature.id)} and ref = 'REQ-ORD-001'`])
-    await reloadShown(ana, team, ana.locator('[data-plan-open]'))
-    await press(ana, '[data-plan-open]')
+    // what was unfolded before the reload still is
+    await reloadShown(ana, team, ana.locator('[data-plan-open][aria-expanded="true"]'))
     await expect(ana.locator('[data-plan="cases"]')).toContainText('The team is told')
     await expect(ana.locator('[data-plan="rules"]')).toHaveCount(0)
     await expectNoSeriousViolations(ana, { include: 'main' })

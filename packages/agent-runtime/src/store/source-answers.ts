@@ -42,11 +42,6 @@ export async function putSourceAnswer(tx: AreaTx, one: SourceAnswerRow): Promise
       said = excluded.said, answered_by = excluded.answered_by, answered_at = excluded.answered_at, run_id = excluded.run_id`
 }
 
-/** Why somebody took one source for the right one can speak of the case. Which one it was stays: it is about two documents. */
-export async function forgetNotes(tx: AreaTx, runIds: readonly string[]): Promise<void> {
-  await sqlOf(tx)`update source_answers set note = null where area_id = ${tx.area} and note is not null and run_id in (select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))`
-}
-
 /** Without `package`, `agent` or `sources`: of all of them. `sources`: only those about two of these. The newest first. */
 export async function listSourceAnswers(tx: AreaTx, by: { package?: string | null; agent?: string | null; sources?: readonly string[] | null } = {}): Promise<SourceAnswerRow[]> {
   const { package: name = null, agent = null, sources = null } = by

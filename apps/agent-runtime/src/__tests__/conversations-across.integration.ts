@@ -57,6 +57,8 @@ async function askedBy(who: Talker, text: string, script?: typeof world.desk.scr
   return { talk, answer, views, view: views.at(-1) }
 }
 const eventsOf = async (run: string, type: string): Promise<any[]> => ((await t.owner`select details from run_events where run_id = ${run} and type = ${type} order by number`) as Array<{ details: unknown }>).map(({ details }) => details)
+/** The other parts, such as `x3`, are asked only to count the rows that have no partner. */
+const isOfAnswer = ({ id, part = id }: { id?: string; part?: string }): boolean => part!.startsWith('p')
 /** Until it is over, this holds in the systems. Connections that are open already end, so that each question finds it so. */
 async function while_(statement: string, back: string, work: () => Promise<void>): Promise<void> {
   const end = () => world.admin.unsafe(`select pg_terminate_backend(pid) from pg_stat_activity where usename like 'lamps_%'`)
@@ -90,11 +92,31 @@ describe('a question over several systems', () => {
     expect(heard).not.toMatch(/"dbo"|VBAK|KUNNR/)
   })
 
+  test('says to the model and to whoever asks how many rows have no partner in another system, as somebody counts them by hand, and none of them is a source of the answer (#2461)', async () => {
+    const { answer, view } = await askedBy(ina, ORDERS_WITH_CLAIMS)
+    // a client of Support whose customer number nobody knows
+    const [{ letters, without }] = (await world.admin.unsafe(`
+      select count(*)::int as letters, count(*) filter (where not exists (select 1 from crm.accounts a
+        where ltrim(regexp_replace(a.account_no, '[^0-9]', '', 'g'), '0') = nullif(ltrim(regexp_replace(c.ref, '[^0-9]', '', 'g'), '0'), '')))::int as without
+      from support.claims q join support.clients c on c.id = q.client_id where q.closed_at is null`)) as unknown as [{ letters: number; without: number }]
+    expect([without > 0, without / letters < 0.2]).toEqual([true, true])
+    const note = `${without} of ${letters} rows of "Letters about claims" in the connection "support" (`
+    expect(view.query.notes.join(' ')).toContain(note)
+    expect(world.desk.heard.at(-1)!.answers.at(-1)!).toContain(note)
+    const [[together], sent] = [await eventsOf(answer.run, 'database.put_together'), await eventsOf(answer.run, 'database.asked')]
+    expect(together).toMatchObject({ v: 3, code: null, partners: expect.arrayContaining([expect.objectContaining({ kind: 'lost', rows: letters, without, why: null })]) })
+    expect(sent.some((one) => !isOfAnswer(one))).toBeTrue()
+    expect(view.query.sources.every(isOfAnswer)).toBeTrue()
+  })
+
   test('has a line in the record for each system, none with a row, a name of a customer or a number of one', async () => {
     const { answer } = await askedBy(ina, ORDERS_WITH_CLAIMS)
     const [sent, [together]] = [await eventsOf(answer.run, 'database.asked'), await eventsOf(answer.run, 'database.put_together')]
-    expect(sent.map(({ connection }) => connection).sort()).toEqual(['crm', 'erp', 'support'])
-    expect(together.sources.map(({ id }: any) => id).sort()).toEqual(sent.map(({ part }) => part).sort())
+    expect(sent.filter(isOfAnswer).map(({ connection }) => connection).sort()).toEqual(['crm', 'erp', 'support'])
+    // a part that turned out to be not needed stands there too: it was asked no time and gave nothing
+    const [asked, notNeeded] = [together.sources.filter(({ times }: any) => times > 0), together.sources.filter(({ times }: any) => times === 0)]
+    expect(asked.map(({ id }: any) => id).sort()).toEqual(sent.map(({ part }) => part).sort())
+    expect(notNeeded.filter((one: any) => isOfAnswer(one) || one.rows !== 0 || one.bytes !== 0 || one.readBytes !== 0)).toEqual([])
     const text = JSON.stringify([sent, together])
     const rows = (await world.admin.unsafe('select name, account_no from crm.accounts')) as Array<{ name: string; account_no: string }>
     expect(rows.filter(({ name, account_no: no }) => text.includes(name) || text.includes(no) || text.includes(no.slice(2).padStart(10, '0')))).toEqual([])
@@ -114,7 +136,7 @@ describe('a question over several systems', () => {
       expect(status).toBe(200)
       const events = body.events.map(({ event }: any) => event)
       const together = events.find(({ type }: any) => type === 'database.put_together')
-      expect(together.sources.map(({ connection, rows }: any) => [connection, rows > 0]).sort()).toEqual([['crm', true], ['erp', true], ['support', true]])
+      expect(together.sources.filter(isOfAnswer).map(({ connection, rows }: any) => [connection, rows > 0]).sort()).toEqual([['crm', true], ['erp', true], ['support', true]])
       // what the answer rests on, each with the day from which this version counted
       expect(together.map.map(({ entry }: any) => entry)).toContain('thing/customer')
       // the talk is Ina's: what the systems were asked can hold what she has said
@@ -178,7 +200,7 @@ describe('a number that is made of several systems', () => {
       expect([name, differencesOf(asked, units, view.data.rows)]).toEqual([name, []])
       const [[together, ...others], sent] = [await eventsOf(answer.run, 'database.put_together'), await eventsOf(answer.run, 'database.asked')]
       expect(others).toEqual([])
-      expect(together.sources.map(({ id }: any) => id)).toEqual(together.sources.map((_: unknown, at: number) => `p${at}`))
+      expect(together.sources.map(({ id }: any) => id.slice(1))).toEqual(together.sources.map((_: unknown, at: number) => String(at)))
       // one that had no keys to be asked for was not asked
       expect(new Set(sent.map(({ part }) => part))).toEqual(new Set(together.sources.filter(({ times }: any) => times > 0).map(({ id }: any) => id)))
       expect(view.query.sources.map(({ sql }: any) => typeof sql)).toEqual(view.query.sources.map(({ times }: any) => (times > 0 ? 'string' : 'object')))
@@ -241,11 +263,34 @@ describe('a system that does not answer', () => {
   })
 })
 
+describe('a question over a match of the map (#2511)', () => {
+  beforeAll(async () => { expect((await lampsIn(program, { files: lampsFiles({ withMatches: true }) })).activated).toMatchObject({ kind: 'active' }) })
+
+  test('counts the customers too whose number Support does not have, and the record names the match and the two lists, and nobody who is in them', async () => {
+    const { answer, view } = await askedBy(ina, ORDERS_WITH_CLAIMS)
+    const [now, before] = [new Map(view.data.rows as Array<[string, string]>), new Map((await byHand()) as Array<[string, string]>)]
+    expect([...now.keys()].sort()).toEqual([...before.keys()].sort())
+    for (const [region, orders] of before) expect([region, Number(now.get(region)) > Number(orders)]).toEqual([region, true])
+    expect(view.query.notes.join(' ')).toMatch(/For \d+ records? without a number in common, or with a wrong one, the match "Clients of Support/)
+    expect(world.desk.heard.at(-1)!.answers.at(-1)!).toContain('the match "Clients of Support')
+
+    // the two lists are no sources of the answer. They were read once each, and as a whole
+    expect(view.query.sources.every(isOfAnswer)).toBeTrue()
+    const [[together], sent] = [await eventsOf(answer.run, 'database.put_together'), await eventsOf(answer.run, 'database.asked')]
+    const [{ clients, accounts }] = (await world.admin.unsafe('select (select count(*)::int from support.clients) as clients, (select count(*)::int from crm.accounts) as accounts')) as unknown as [{ clients: number; accounts: number }]
+    expect(together.sources.filter(({ id }: any) => id.startsWith('m')).map(({ connection, rows, times }: any) => [connection, rows, times]).sort()).toEqual([['crm', accounts, 1], ['support', clients, 1]])
+    expect(sent.filter(({ part }) => part.startsWith('m')).map(({ connection }) => connection).sort()).toEqual(['crm', 'support'])
+    expect(JSON.stringify(together.map)).toContain('match/client-account')
+  })
+})
+
 test('no row, no password and no key of a system stands in a log line or anywhere in the database of the program but in the answers', async () => {
   const lines = JSON.stringify(t.lines)
   for (const secret of Object.values(world.passwords)) expect(lines).not.toContain(secret)
-  const names = ((await world.admin.unsafe('select distinct name from crm.accounts where length(name) > 8')) as Array<{ name: string }>).map(({ name }) => name)
-  expect(names.length).toBeGreaterThan(1_000)
+  // the two lists of a match were read as a whole: names, streets, phones and mail addresses
+  const names = ((await world.admin.unsafe(`
+    select distinct v from (select unnest(array[name, street, phone, email]) as v from crm.accounts union all select unnest(array[name, street, phone, email]) from support.clients) as lists where length(v) > 8`)) as Array<{ v: string }>).map(({ v }) => v)
+  expect(names.length).toBeGreaterThan(3_000)
   expect(names.filter((name) => lines.includes(name))).toEqual([])
   const columns = (await t.owner`
     select table_name as of, column_name as name from information_schema.columns where table_schema not in ('pg_catalog', 'information_schema') and data_type in ('text', 'jsonb', 'character varying')`) as Array<{ of: string; name: string }>
@@ -259,6 +304,25 @@ test('no row, no password and no key of a system stands in a log line or anywher
   expect([...asked].filter((host) => !host.startsWith('127.0.0.1') && host !== 'sign-in.example.com')).toEqual([])
 })
 
+test('an agent that asks a single system has the numbers over the things that lie there, when its read names these things', async () => {
+  await program.stop() // this process can hold one program
+  const single = await createInstallation(world.settings)
+  try {
+    const one = await single.start({ fetch: world.desk.fetch, clock: lampsClock(), env: world.env })
+    const files = lampsFiles({ systems: ['support'], things: ['claim'] })
+    expect((await lampsIn(one, { files, connections: ['support'] })).activated).toMatchObject({ kind: 'active' })
+    // several letters are one claim
+    const [{ all, open }] = (await world.admin.unsafe('select count(distinct claim_no)::text as all, (count(distinct claim_no) filter (where closed_at is null))::text as open from support.claims')) as unknown as [{ all: string; open: string }]
+    const who = await lampsAsker(() => one, 'Ina of one system')
+    const { view, answer } = await askedBy(who, 'Ask exactly: SELECT claims, open_claims')
+    expect(view.data.rows).toEqual([[all, open]])
+    const sent = (await single.owner`select details from run_events where run_id = ${answer.run} and type = 'database.asked'`) as Array<{ details: { connection: string } }>
+    expect(new Set(sent.map(({ details }) => details.connection))).toEqual(new Set(['support']))
+    expect(JSON.stringify(world.desk.heard.at(-1))).toContain('hours_to_close')
+    await one.stop()
+  } finally { await single.drop() }
+}, 120_000)
+
 test('with the part off, a release whose agent asks several sources is not activated, and the sentence names the part', async () => {
   // this process can hold one program
   await program.stop()
@@ -269,13 +333,16 @@ test('with the part off, a release whose agent asks several sources is not activ
     expect(activated).toMatchObject({ kind: 'refused', message: expect.stringContaining('Questions across sources') })
     // one that asks a single system needs the part not
     expect((await lampsIn(other, { files: lampsFiles({ systems: ['crm'] }), connections: ['crm'] })).activated).toMatchObject({ kind: 'active' })
+    // the page of the connection is as it was before there was such a part: no word of a map, though the release has one
+    const { status, body } = await (await lampsAsker(() => other, 'Ada without the part', ['administrator'])).ask('GET', '/connections/crm/uses')
+    expect([status, body.map, body.packages.length > 0]).toEqual([200, [], true])
     await other.stop()
   } finally { await off.drop() }
 })
 
 test('two companies in one program ask the same at the same time, and each gets the lines of its own systems', async () => {
   await program.stop() // this process can hold one program
-  const other = await LampsWorld.open({ seed: 4_711, secrets: 'OTHER' })
+  const other = await LampsWorld.open({ seed: 99, secrets: 'OTHER' })
   const both = await createInstallation(world.settingsWith(other))
   try {
     const one = await both.start({ fetch: world.desk.fetch, clock: lampsClock(), env: { ...world.env, ...other.env } })

@@ -5,6 +5,8 @@
  * With each request of the Console goes how long nobody has done anything, because what a page asks by itself is no use of a session: an installation that wants it
  * (`signIn.idleMinutes`) ends the session of such a screen.
  */
+import { onWake } from './steady-clock.ts'
+
 const SIGNS = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'] as const
 
 const LEFT_AFTER_S = 600
@@ -18,7 +20,7 @@ export interface LastUse {
   idleSeconds(): number
   /** Nobody has done anything for ten minutes. */
   isLeft(): boolean
-  /** Calls `listener` with the first sign of somebody after that. Gives what ends it. */
+  /** Calls `listener` with the first sign of somebody after that, and when the computer has slept: whoever opens its lid is there. Gives what ends it. */
   onReturn(listener: () => void): () => void
 }
 
@@ -39,7 +41,11 @@ export function watchUse(place: Place | undefined = typeof window === 'undefined
     isLeft,
     onReturn(listener) {
       listeners.add(listener)
-      return () => void listeners.delete(listener)
+      const off = onWake(listener)
+      return () => {
+        listeners.delete(listener)
+        off()
+      }
     },
   }
 }

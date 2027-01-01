@@ -73,6 +73,7 @@ function Demands({ org, project, client }: PageProps) {
   const controlsOn = useFlag('specs.controls', org.orgId)
   const own: OwnInBar = {
     fact: t('specs.demands.fact'),
+    waits: state.status === 'loading',
     action: mayEdit && { id: 'new', label: t('specs.demands.new.button'), icon: Plus, data: { 'data-demand-list-new': '' }, onSelect: () => setMaking(true) },
     entries: [mayEdit && controlsOn && { id: 'use', label: t('specs.controls.use.button'), icon: ClipboardList, data: { 'data-control-list-choose': '' }, onSelect: () => setChoosing(true) }],
   }

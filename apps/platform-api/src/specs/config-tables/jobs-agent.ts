@@ -8,6 +8,7 @@
 import { SPECS_MCP_LIMITS, type SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
 import { JOB_COLUMNS, jobRow, lateJobs, planOf, type JobPlan, type PlannedJob } from '@nexgile/spec-model/job-plan'
 import { CONFIG_TABLE_LIMITS } from '@nexgile/platform-client'
+import { wordsStandIn } from '../../text-search/looked-for.ts'
 import { cellText, counted, fitting, tag } from './agent.ts'
 
 type Output = SpecsMcpToolOutput<'read_config_tables'>
@@ -48,8 +49,7 @@ function chainLine(chain: ChainForAgent): string {
 export function jobsShown(jobs: readonly PlannedJob[], from: number, search: string | null): { jobs: JobsForAgent; total: number; next: string | null } {
   const plan = planOf(jobs)
   const late = new Map(lateJobs(plan).map(({ job, minutes }) => [job.place, minutes]))
-  const words = search?.trim().toLowerCase() ?? ''
-  const found = plan.jobs.map((job) => ({ job, cells: jobRow(job) })).filter(({ cells }) => words === '' || cells.some((cell) => cell.toLowerCase().includes(words)))
+  const found = plan.jobs.map((job) => ({ job, cells: jobRow(job) })).filter(({ cells }) => wordsStandIn(search, ...cells))
   const all = found.slice(from).map(({ job, cells }): JobForAgent => ({ chain: job.chain, cells, inCircle: job.inCircle, unknownJobs: job.unknownJobs, lateBy: late.get(job.place) ?? null }))
   const page = fitting(all, SPECS_MCP_LIMITS.configTableChars, (job) => jobLine(job).length)
   const onPage = new Set(page.map((job) => job.chain))

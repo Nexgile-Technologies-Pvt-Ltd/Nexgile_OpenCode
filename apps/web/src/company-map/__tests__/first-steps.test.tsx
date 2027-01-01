@@ -6,6 +6,7 @@ import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { firstSteps, type StepFacts } from '../first-steps'
 import { FourSteps, type FirstStepsProps } from '../FirstSteps'
 import { readStepFacts } from '../use-step-facts'
+import type { KnownSource } from '../sources'
 import { WALKS } from '../walks'
 import { madeUpMap, OLIVIA, ORG } from './server'
 
@@ -61,13 +62,32 @@ describe('the page', () => {
     expect(hrefs(viewer.html)).toEqual(['/guides/company-map', '/o/acme/map/example'])
     // whoever may ask no source is not told that there is none
     expect(viewer.step('sources')).not.toContain('data-step-there')
+    // and nobody tells them that the map is empty, only that nothing of it is open for them
+    expect([viewer, writes].map(({ html }) => html.includes('data-first-nothing'))).toEqual([true, false])
   })
   test('somebody with a right of an own role finds the button', () => {
     expect(hrefs(draw({ org: { slug: 'acme', role: 'editor', rights: ['data.manage'] }, tabs: ALL }).step('sources'))).toEqual(['/o/acme/map/sources'])
   })
+  test('does not count a source whose database somebody has deleted', () => {
+    const gone = [{ state: 'gone' as const }]
+    const { step } = draw({ sources: [{ name: 'CRM', ways: gone }, { name: 'ERP', ways: [...gone, { state: 'ready' }] }, { name: 'Support', ways: [{ state: 'failing' }] }] })
+    expect(step('sources').replace(/<[^>]+>/g, '|')).toContain('2 are connected: ERP and Support.')
+    expect(draw({ sources: [{ name: 'CRM', ways: gone }, { name: 'ERP', ways: gone }] }).step('sources')).toMatch(/data-step-state="next"[\s\S]*None is connected yet\./)
+  })
+  test('a source of which nobody has said what may be seen is connected and not ready: the step is the next one, and says what to do', () => {
+    const ways = (...states: NonNullable<KnownSource['ways']>[number]['state'][]) => states.map((state) => ({ state }))
+    const both = draw({ sources: [{ name: 'CRM', ways: ways('choose') }, { name: 'ERP', ways: ways('gone', 'choose') }] }).step('sources')
+    expect(both).toContain('data-step-state="next"')
+    expect(both.replace(/<[^>]+>/g, '|')).toMatch(/2 are connected: CRM and ERP\.\|+Nobody has said yet what may be seen of: CRM and ERP\.\|+Choose what may be seen/)
+    // one way that gives answers is enough, and a database that is away for a minute is a source all the same
+    const ready = draw({ sources: [{ name: 'CRM', ways: ways('choose', 'ready') }, { name: 'ERP', ways: ways('failing') }] }).step('sources')
+    expect([ready.includes('data-step-state="done"'), ready.includes('data-step-unchosen')]).toEqual([true, false])
+  })
   test('names the sources that are there, and not all of many', () => {
     const named = (many: number) => draw({ sources: Array.from({ length: many }, (_, at) => ({ name: `Source ${at + 1}` })) }).step('sources').replace(/<[^>]+>/g, '|')
     expect(named(0)).toContain('None is connected yet.')
+    // an editor sees only those that are open for them, and is not told that the company has none
+    expect(draw({ org: { slug: 'acme', role: 'editor' }, sources: [] }).step('sources')).toContain('None is open for you yet.')
     expect(named(1)).toContain('1 is connected: Source 1.')
     expect(named(3)).toContain('3 are connected: Source 1, Source 2, and Source 3.')
     expect(named(9)).toContain('9 are connected: Source 1, Source 2, Source 3, and others.')

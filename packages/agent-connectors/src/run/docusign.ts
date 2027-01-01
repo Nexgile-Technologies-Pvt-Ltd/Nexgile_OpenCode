@@ -9,6 +9,7 @@
  *
  * The bin takes a draft. An envelope that is on its way would be voided there, so nothing goes into it that was not a draft a moment ago.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
 import { type Asks, got, instant, isAddress, type Query, refusalIn, sent, textsIn, timeIn } from './asking.ts'
@@ -82,7 +83,7 @@ function numberIn(value: Json | undefined, name: 'envelope' | 'template'): strin
 }
 function envelopeIn(value: Json | undefined): string {
   const number = numberIn(value, 'envelope')
-  if (number === null) throw new BadInput(`"${String(value ?? '').slice(0, 100)}" is no number of an envelope. It looks like 93be49ab-1234-4321-abcd-f752070d71ec, and stands in the address that the browser shows for it.`)
+  if (number === null) throw new BadInput(`"${startOf(String(value ?? ''), 100)}" is no number of an envelope. It looks like 93be49ab-1234-4321-abcd-f752070d71ec, and stands in the address that the browser shows for it.`)
   return number
 }
 
@@ -144,7 +145,7 @@ const loadDocuments: AppFunction = async (parts) => {
   const { input, ask, keep, note } = parts
   const envelope = envelopeIn(input.envelope)
   const document = isText(input.document) ? input.document.trim() : 'combined'
-  if (!/^(\d{1,10}|certificate|combined)$/.test(document)) throw new BadInput(`"${document.slice(0, 20)}" is no number of a document. Look at the envelope: each of its documents has one, such as "1".`)
+  if (!/^(\d{1,10}|certificate|combined)$/.test(document)) throw new BadInput(`"${startOf(document, 20)}" is no number of a document. Look at the envelope: each of its documents has one, such as "1".`)
   if (input.withCertificate === true && document !== 'combined') throw new BadInput('The certificate comes only behind all documents. Leave "document" out, or load the certificate alone with "document": "certificate".')
   const one = envelopeShown(await got(parts, '/envelopes/{envelope}', { values: { envelope }, query: { include: 'recipients' } }))
   const { file } = await ask({ method: 'GET', path: '/envelopes/{envelope}/documents/{document}', ...(document === 'combined' && { query: { certificate: '${input.certificate}' } }) }, { envelope, document, certificate: String(input.withCertificate === true) }, { asFile: MOST_LOADED })
@@ -166,9 +167,9 @@ async function templateIn(parts: Asks, value: Json | undefined): Promise<Templat
   let number = numberIn(value, 'template')
   if (number === null) {
     const name = String(value ?? '').trim()
-    const all = (await templatesWith(parts, name.slice(0, MOST_WORDS).trim(), MOST_CHOICES)).filter((one) => one.name?.trim().toLowerCase() === name.toLowerCase())
-    if (all.length === 0) throw new BadInput(`There is no template "${name.slice(0, 100)}" that this account may see.`)
-    if (all.length > 1) throw new BadInput(`${all.length} templates are called "${name.slice(0, 100)}". Name the right one by its number.`)
+    const all = (await templatesWith(parts, startOf(name, MOST_WORDS).trim(), MOST_CHOICES)).filter((one) => one.name?.trim().toLowerCase() === name.toLowerCase())
+    if (all.length === 0) throw new BadInput(`There is no template "${startOf(name, 100)}" that this account may see.`)
+    if (all.length > 1) throw new BadInput(`${all.length} templates are called "${startOf(name, 100)}". Name the right one by its number.`)
     number = all[0]!.templateId!
   }
   const found = (await got(parts, '/templates/{number}', { values: { number }, query: { include: 'tabs,documents' } })) as unknown as Template
@@ -202,7 +203,7 @@ function peopleIn(value: Json | undefined): Person[] {
   return (Array.isArray(value) ? (value as JsonObject[]) : []).map((one) => {
     const [name, mail] = [squeezed(String(one.name ?? '')), String(one.mail ?? '').trim()]
     if (name === '') throw new BadInput('Everybody needs a name. It stands in the mail and in the certificate.')
-    if (!isAddress(mail)) throw new BadInput(`"${mail.slice(0, 100)}" is no mail address.`)
+    if (!isAddress(mail)) throw new BadInput(`"${startOf(mail, 100)}" is no mail address.`)
     return { name, mail, turn: typeof one.turn === 'number' ? one.turn : 1, signsAt: isText(one.signsAt) ? one.signsAt.trim() : null, role: squeezed(String(one.role ?? '')) }
   })
 }
@@ -343,7 +344,7 @@ function tabWith({ kind, label, tab }: Field, value: string): JsonObject {
   }
   if (kind !== 'choice') return { tabLabel: label, value }
   const item = (tab.listItems ?? []).find((one) => isSame(one.text ?? '', value) || isSame(one.value ?? '', value))
-  if (!item) throw new BadInput(`"${label}" does not have "${value.slice(0, 100)}" to choose. It has ${listOf(choicesOf(tab))}.`)
+  if (!item) throw new BadInput(`"${label}" does not have "${startOf(value, 100)}" to choose. It has ${listOf(choicesOf(tab))}.`)
   return { tabLabel: label, value: item.value ?? item.text ?? '' }
 }
 
@@ -359,7 +360,7 @@ function rolesFor(template: Template, input: JsonObject): JsonObject[] {
   const values = (Array.isArray(input.fields) ? (input.fields as JsonObject[]) : []).map(({ field, value, role }) => ({ field: String(field ?? ''), value: String(value ?? ''), role: textOf(role) }))
   const fields = all.flatMap(fieldsOf)
   for (const { field, role } of values) {
-    if (!fields.some((one) => isSame(one.label, field) && (role === null || isSame(one.role, role)))) throw new BadInput(`The template has no field "${field.slice(0, 100)}"${role === null ? '' : ` of the role "${role}"`}. It has ${listOf(fields.map(({ label }) => label))}.`)
+    if (!fields.some((one) => isSame(one.label, field) && (role === null || isSame(one.role, role)))) throw new BadInput(`The template has no field "${startOf(field, 100)}"${role === null ? '' : ` of the role "${role}"`}. It has ${listOf(fields.map(({ label }) => label))}.`)
   }
   const same = twice(values.map(({ field, role }) => JSON.stringify([field.trim(), role?.trim() ?? ''])))
   if (same !== undefined) throw new BadInput(`The field "${(JSON.parse(same) as string[])[0]}" has two values.`)

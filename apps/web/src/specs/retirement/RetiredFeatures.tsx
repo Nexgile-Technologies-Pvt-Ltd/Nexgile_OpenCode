@@ -9,7 +9,7 @@ import { featurePath } from '../paths'
 import { useVersionTimes } from '../versions/parts'
 import { utcDay } from './model'
 
-export const retiredShown = (retired: readonly RetiredFeature[], filter: string, locale: string): RetiredFeature[] => retired.filter((r) => titleMatches(r.title, filter, locale))
+export const retiredShown = (retired: readonly RetiredFeature[], filter: string): RetiredFeature[] => retired.filter((r) => titleMatches(r.title, filter))
 
 export interface RetiredFeaturesProps {
   retired: readonly RetiredFeature[]
@@ -23,9 +23,9 @@ export interface RetiredFeaturesProps {
 }
 
 export function RetiredFeatures({ retired, filter, orgSlug, projectKey, compact = false, currentFeatureId = null }: RetiredFeaturesProps) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const { day } = useVersionTimes()
-  const shown = retiredShown(retired, filter, i18n.language || 'en')
+  const shown = retiredShown(retired, filter)
   if (shown.length === 0) return null
   const open = filter.trim() !== '' || shown.some((r) => r.id === currentFeatureId)
   return (

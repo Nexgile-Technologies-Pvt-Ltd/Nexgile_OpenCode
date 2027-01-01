@@ -51,6 +51,9 @@ export function tellTwins<T>(entries: Iterable<T>, nameOf: (entry: T) => string 
 /** "Basket (basket-2)"; a name alone where nothing is known that tells it apart. */
 export const nameAndTell = (name: string, tell: string | null | undefined): string => (tell ? `${apart(name)} (${apart(tell)})` : name)
 
+/** "Checkout: Requirements": a part of something by both names, as a sentence or a list says it. Neither changes places with the other one, nor with what follows. */
+export const nameInWhole = (whole: string | null | undefined, part: string): string => (whole ? `${apart(whole)}: ${apart(part)}` : part)
+
 /** The names of `entries` by their id, where two of one name are told apart. */
 export function namesApart<T extends { id: string }>(entries: readonly T[], nameOf: (entry: T) => string, ...tells: ReadonlyArray<(entry: T) => string>): ReadonlyMap<string, string> {
   const told = tellTwins(entries, nameOf, tells, (entry) => entry.id)

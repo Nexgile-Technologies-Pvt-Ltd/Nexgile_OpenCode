@@ -6,6 +6,7 @@ import type { TFunction } from 'i18next'
 import type { AgentChatApplied, AgentChatMessageContext } from '@nexgile/platform-client'
 import { chatStoreFor, type ChatClient, type ChatStore } from '../agent/chat/store'
 import { openAgentDrawer } from '../agent/chat/drawer-state'
+import { draftToAskAgain } from '../agent/chat/model'
 import type { DraftReference } from '../agent/chat/references'
 import { openChatWithSkill } from '../tests/draft-with-agent'
 import { isThere, type ChangeProposal } from './change-card'
@@ -24,7 +25,7 @@ export async function askForDraft(store: ChatStore, card: ChangeProposal, create
   const words = draftWords(card, t)
   const isAsked = await store.ask(words, { task: 'new_change', context: { kind: 'document', documentId: created.id } })
   if (!isAsked) {
-    store.setDraft(words)
+    store.setDraft(draftToAskAgain(words, store.snapshot().draft))
     store.setTask({ task: 'new_change', request: words })
   }
   return isAsked

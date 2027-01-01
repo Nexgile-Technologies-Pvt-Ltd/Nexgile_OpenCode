@@ -10,7 +10,7 @@ import { commentForModel, type DraftModelRequest } from '../../from-sql/model.ts
 import { isClosed, shownNames } from './shown.ts'
 
 /** Goes into the source of each number of a model. A change of the instructions below gets a new number. */
-export const NUMBERS_PROMPT_VERSION = 'numbers/1'
+export const NUMBERS_PROMPT_VERSION = 'numbers/3'
 
 /** A number that somebody counts already, or that the map has. */
 export interface NumberLine {
@@ -61,7 +61,7 @@ For each number:
 - "over": the thing or the table whose rows it goes through, by its name. Take the thing when there is one.
 - "formula": made of sum(amount), average(amount), min(value), max(value), count(), count(condition), count_different(column) and count_different(column, condition), with + - * / between them. Examples, of a music school with other names than yours: sum(fee) - sum(lesson.hours * teacher.wage), average(days_between(asked_on, answered_on)). A share is one formula: 100 * count(ended_on <= planned_on) / count(). Outside of a function stand only numbers and the names of other numbers of your list: 1000 * complaints / lessons.
 - "where": which rows always count: mark != "C" and not pupil.is_guest. It compares with == != < <= > >= and joins with and, or, not. There are also is_missing(column), one_of(column, "a", "b"), starts_with(column, "a"), contains(column, "a"), today(), days_between(start, end), the whole days from the first to the second, and minutes_between(start, end) for two columns with a time, and nothing else. Hours are minutes_between(start, end) / 60. Texts stand in quotes, a column that is true or false stands alone, and an empty column is is_missing(column). Empty when every row counts.
-- "day": the column with the day to which a row belongs, for "in May" or "last month": the day of what is counted. When a sentence says to which day something belongs, that is the day of every number about it: of how many lessons there were, and of how long they took. Otherwise what left the house on time belongs to the day on which it left, and what was paid late to the day on which it was paid. Empty when there is none, or when the number is about what is there today, such as a stock or what is open now.
+- "day": the column with the day to which a row belongs, for "in May" or "last month": the day of what is counted. When a sentence says to which day something belongs, that is the day of every number about it: of how many lessons there were, and of how long they took. Otherwise what left the house on time belongs to the day on which it left, what was paid late to the day on which it was paid, and how long something took to the day on which it began. Empty when there is none, or when the number is about what is there today, such as a stock or what is open now.
 - "unit": a currency such as "EUR", "%", "days", or what is counted, such as "orders".
 - "rate_day": only for amounts in several currencies: the column with the day whose rate counts, when a sentence says which day that is, also where it is the day of another table: lesson.held_on for the amount of an invoice. Otherwise "".
 - "sentences": the ids of all sentences that say how it is counted, also those that take something out of every number. Empty when no sentence does.

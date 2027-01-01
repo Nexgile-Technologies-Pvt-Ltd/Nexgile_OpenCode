@@ -7,6 +7,7 @@
  *   say which sources are trusted.
  * - No name of a thing and no word of a document goes into the record, which nobody can delete.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { Clock } from '../contracts/index.ts'
 import { baseFor, BaseRefused, editionFor, standsOutside } from '../knowledge-bases/allowed.ts'
 import { actorOf, madeByOf } from '../knowledge-bases/of-version.ts'
@@ -66,6 +67,8 @@ export interface FactsView {
 
 export interface AroundThing {
   thing: ThingRow
+  /** How the kinds of this base call it: "Customer". */
+  kindTitle: string
   facts: Array<FactRow & { contradicts: boolean }>
   counts: Array<{ link: string; isBack: boolean; count: number }>
   drafts: number
@@ -242,9 +245,10 @@ export class KnowledgeFacts {
       const row = await getThing(tx, who, thing)
       if (!row) return null
       const { facts, counts } = await factsAround(tx, who, row.id, { each })
-      const others = await contradicting(tx, who, mapFrom(await getFactMap(tx, id)), facts)
+      const map = mapFrom(await getFactMap(tx, id))
+      const others = await contradicting(tx, who, map, facts)
       const drafts = (await factsAround(tx, who, row.id, { states: ['draft'], each: 1 })).counts.reduce((sum, { count }) => sum + count, 0)
-      return { thing: row, facts: facts.map((fact) => ({ ...fact, contradicts: others.has(fact.id) })), counts, drafts }
+      return { thing: row, kindTitle: map.kinds.find(({ id: kind }) => kind === row.kind)?.title ?? row.kind, facts: facts.map((fact) => ({ ...fact, contradicts: others.has(fact.id) })), counts, drafts }
     }, (one) => (one?.facts ?? []).map((fact) => fact.document.name), 'facts.around')
     if (!found) throw new BaseRefused('not_there', 'There is no such thing in this knowledge base, or it is not for you.')
     return { ...found, notAsked }
@@ -283,7 +287,7 @@ export class KnowledgeFacts {
   /** A person asks: over what they may read, in the version that answers. */
   async ask(areaId: string, asker: Asker, id: string, question: string, { limit, signal }: { limit?: number; signal?: AbortSignal } = {}): Promise<FactAnswer & { version: number }> {
     const { base, day } = await this.parts.store.inArea(areaId, async (tx) => ({ ...(await this.open(tx, areaId, asker, id, 'search')), day: dayOf(this.parts.clock.now(), (await getArea(tx))!.timeZone) }), 'facts.may_ask')
-    const answer = await this.questions.ask({ areaId, base, version: base.inUse, reader: readerOf(asker), question: question.slice(0, FACT_LIMITS.question), day, ...(limit !== undefined && { limit }), ...(signal && { signal }) })
+    const answer = await this.questions.ask({ areaId, base, version: base.inUse, reader: readerOf(asker), question: startOf(question, FACT_LIMITS.question), day, ...(limit !== undefined && { limit }), ...(signal && { signal }) })
     return { ...answer, version: base.inUse }
   }
 }

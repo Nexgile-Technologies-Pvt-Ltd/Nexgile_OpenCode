@@ -329,7 +329,7 @@ export const knowledgeFactRoutes = [
     answer: z.object({ thing: Thing, facts: z.array(Fact), counts: z.array(z.object({ link: z.string(), isBack: z.boolean(), count: z.int() })), /** So many facts about it wait for a person. */ drafts: z.int(), /** Sources of which nobody can say now who may read their documents. */ notAsked: NotAsked }),
     errors: ['conflict'],
     async handle(ctx) {
-      const { thing, facts, ...rest }: AroundThing = await asked(ctx.runtime.facts.around(...at(ctx), ctx.params.thing, { each: ctx.query.each }))
+      const { thing, facts, kindTitle: _, ...rest }: AroundThing = await asked(ctx.runtime.facts.around(...at(ctx), ctx.params.thing, { each: ctx.query.each }))
       return { ...rest, thing: thingOf(thing), facts: await factsOf(ctx, facts) }
     },
   }),

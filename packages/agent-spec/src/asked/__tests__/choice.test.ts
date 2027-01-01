@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { columnsIn } from '../../meanings/index.ts'
 import { fixture } from '../../schema/__tests__/fixtures.ts'
-import { type Askable, askableOf, checkQuestion, everyTableOf, type CheckedQuestion } from '../index.ts'
+import { type Askable, askableOf, checkQuestion, COUNTED_MORE, everyTableOf, type CheckedQuestion } from '../index.ts'
 
 const COMPANY = fixture('one-customer')
 const IDS = Object.keys(COMPANY.objects).filter((id) => !Object.hasOwn(COMPANY.things, id))
@@ -27,6 +27,15 @@ const CUSTOMERS = 'select c.name, c.credit_limit from customer c where'
 const INVOICE = 'select 1 from invoice i where i.customer_no = c.account_no'
 
 describe('rows of another table that choose', () => {
+  test('what most numbers of these rows leave out is said of them too, when nothing is said of it', () => {
+    const [one] = LEAD.numbers
+    const numbers = [0, 1].map((at) => ({ ...one!, id: `made-${at}`, name: `made_${at}`, table: 'invoice', written: { ...one!.written, where: 'customer_no != "0"' } }))
+    const askable: Askable = { ...LEAD, numbers }
+    const notes = (more: string) => good(`${CUSTOMERS} exists (select 1 from invoice i where i.customer_no = c.account_no${more})`, askable).notes.filter((note) => note.startsWith(COUNTED_MORE))
+    expect(notes('')).toEqual([])
+    const unsaid = numbers.map((number) => ({ ...number, written: { ...number.written, where: 'cancelled_on == null and not invoice.is_test' } }))
+    expect(good(`${CUSTOMERS} exists (${INVOICE})`, { ...askable, numbers: unsaid }).notes).toContain(`${COUNTED_MORE}: most of them take only the rows of invoice with cancelled_on = null and not invoice.is_test, and this question says nothing about that.`)
+  })
   test('EXISTS along a link of the map, with a condition of its own beside that of the question', () => {
     const made = good(`${CUSTOMERS} c.country = 'DE' and exists (${INVOICE} and i.net_amount > 100 and during(i.day, 'last month')) and c.credit_limit > 5`)
     expect(short(made)).toEqual(['with t1 invoice (t1.customer_no=t0.account_no) where t1.net_amount t1.day'])
@@ -79,7 +88,7 @@ describe('what is refused, with what to write', () => {
     ['behind ON', `select i.country from invoice i join customer c on c.account_no = i.customer_no and exists (select 1 from plant p where p.werks = c.delivering_plant)`, 'not_allowed', 'never inside of OR, CASE, FILTER or ON'],
     ['one in another one', `${CUSTOMERS} exists (select 1 from invoice i where i.customer_no = c.account_no and exists (select 1 from parcel))`, 'more_than_one', 'not another one in it'],
     ['with LEFT JOIN', `${CUSTOMERS} exists (select 1 from plant p left join parcel r on r.depot = p.werks where p.werks = c.delivering_plant)`, 'not_allowed', 'no LEFT JOIN'],
-    ['with GROUP BY', `${CUSTOMERS} exists (select 1 from invoice i where i.customer_no = c.account_no group by i.country)`, 'not_allowed', 'has only FROM, JOIN and WHERE. Here stands "group"'],
+    ['with GROUP BY', `${CUSTOMERS} exists (select 1 from invoice i where i.customer_no = c.account_no group by i.country)`, 'not_allowed', 'has only FROM, JOIN and WHERE. Here stands "group". To choose by a count or an average of other rows, bring their table in with JOIN'],
     ['with LIMIT', `${CUSTOMERS} c.account_no in (select i.customer_no from invoice i limit 5)`, 'not_allowed', 'has only FROM, JOIN and WHERE'],
     ['without an end', `${CUSTOMERS} exists (select 1 from invoice i`, 'unfinished', 'has no end'],
     ['a condition about both', `${CUSTOMERS} exists (${INVOICE} and i.net_amount > c.credit_limit)`, 'not_allowed', 'Put the one with "c.credit_limit" outside.'],

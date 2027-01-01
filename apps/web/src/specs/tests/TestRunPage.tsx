@@ -23,7 +23,9 @@
  * Names are plain text. The run and its table are read again after each change and when the project's event stream says
  * something changed.
  */
-import { unlessGone } from '../specs-errors'
+import { useKeptLines, useMoreAgain } from '../../shell/kept-place'
+import { DeleteForGood } from '../components/DeleteForGood'
+import { insideTestRun } from '../inside'
 import { serverNow } from '../../server-clock'
 import { AtFoot, ChosenBar, CLEAR_OF_FOOT, LetGoButton, RefusedAtFoot, SaidAtFoot } from '../components/AtFoot'
 import { FilterFold } from '../components/FilterFold'
@@ -57,6 +59,7 @@ import { useAnswerOrder } from '../hooks/answer-order'
 import { useLastWords } from '../hooks/last-words'
 import { useHeldRights } from '../hooks/use-own-rights'
 import { useProjectEvents } from '../hooks/useSpecsProject'
+import { useUnsaved } from '../hooks/useUnsaved'
 import { WithProject } from '../pages/WithProject'
 import { testBugPath, testRunPath, testRunsPath } from '../paths'
 import { AGENT_RUN_POLL_MS, AGENT_RUN_SETTLE_MS, agentButtonState, agentRunLive, agentRunProblem, flashThatStands, type AgentButtonState, type AgentRead, type AgentRunProblem } from './agent-run'
@@ -64,7 +67,7 @@ import { BugsSection, NewBugDialog, useBugList } from './bug-parts'
 import { bugFiltersOf, bugFiltersSearch, bugNumberOf, NO_BUG_FILTERS, type BugFilters } from './bugs-model'
 import { testsProblem, type TestsProblem } from './errors'
 import { EditTestRunDialog } from './EditTestRunDialog'
-import { ExecutionPanel, type Recorded } from './ExecutionPanel'
+import { ExecutionPanel, type Recorded, type ResultForm } from './ExecutionPanel'
 import { roleThatCounts, seesLess } from '../permissions'
 import { useProjectMembers } from '../project-people'
 import { spreadsheetQuery } from '../spreadsheet'
@@ -649,10 +652,13 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
   // how often the run was read: the open execution is read again with it
   const [readings, setReadings] = useState(0)
   const [open, setOpen] = useState<string | null>(() => (runViewOf(readSearch()) === 'bugs' ? null : openExecutionOf(readSearch())))
+  /** The results that are begun and not recorded, by their execution: the person looks at the run or at another case meanwhile. */
+  const [begun, setBegun] = useState<Readonly<Record<string, ResultForm>>>({})
+  useUnsaved(Object.keys(begun).length > 0)
   const [filingBug, setFilingBug] = useState(false)
   const [list, setList] = useState<ExecutionsList>(EMPTY_LIST)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
+  const [collapsed, setCollapsed] = useKeptLines('folded')
   const [busy, setBusy] = useState<RunAction | null>(null)
   const [problem, setProblem] = useState<TestsProblem | null>(null)
   const skipped = useTaken(`testRun:${runId}`, () => takeJustCreated(runId))
@@ -800,6 +806,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
     return onEveryMove(onMove)
   }, [])
 
+  const keepBegun = (id: string, form: ResultForm | null) => setBegun(({ [id]: _before, ...others }) => (form ? { ...others, [id]: form } : others))
   const openExecution = (id: string | null, opts: { replace?: boolean } = {}) => {
     const url = `${window.location.pathname}${runPageSearch(filters, id)}${window.location.hash}`
     if (opts.replace) window.history.replaceState(window.history.state, '', url)
@@ -878,6 +885,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
       setList((current) => ({ ...current, status: 'error', problem: testsProblem(error), more: false }))
     }
   }
+  useMoreAgain('results', list.status === 'ready' ? list.items.length : null, list.status === 'ready' && list.next && !list.more ? () => void more() : null)
 
   async function act(action: RunAction) {
     if (!answer || busy) return
@@ -987,7 +995,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
   })
 
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="tests" title={title} own={own}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="tests" title={title} own={{ ...own, waits: status === 'loading' }}>
       {status === 'loading' && <SkeletonRows rows={6} label={t('specs.tests.run.loading')} />}
       {status === 'error' && (
         <div className="flex flex-col items-start gap-2">
@@ -1021,6 +1029,8 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
                 people={people}
                 readings={readings}
                 withTestData={!seesLess(project)}
+                begun={begun[open] ?? null}
+                onLeave={(form) => keepBegun(open, form)}
                 flash={flash?.kind === 'recorded' ? <FlashNotice flash={flash} orgSlug={org.slug} projectKey={project.key} /> : null}
                 onClose={() => {
                   setFlash(null)
@@ -1200,20 +1210,19 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
         />
       )}
       {answer && dialog === 'delete' && (
-        <ConfirmDialog
+        <DeleteForGood
           name="delete-test-run"
+          row={answer.run}
+          read={async () => (await client.call('specs.testRuns.get', { params: { orgId: org.orgId, runId } })).run}
+          inside={insideTestRun}
           title={t('specs.tests.run.deleteTitle', { name: answer.run.name })}
-          description={t('specs.tests.run.deleteDescription', { count: answer.run.counts.total })}
+          description={({ counts }) => t('specs.tests.run.deleteDescription', { count: counts.total })}
           confirmLabel={t('specs.tests.run.delete')}
           busyLabel={t('specs.tests.run.deleteBusy')}
-          danger
           describe={(error) => testsProblem(error)}
           onClose={() => setDialog(null)}
-          onConfirm={async () => {
-            const leadOn = wayFromHere()
-            await unlessGone(client.call('specs.testRuns.delete', { params: { orgId: org.orgId, runId } }))
-            leadOn(testRunsPath(org.slug, project.key), { isGone: true })
-          }}
+          remove={() => client.call('specs.testRuns.delete', { params: { orgId: org.orgId, runId } })}
+          onDeleted={(leadOn) => leadOn(testRunsPath(org.slug, project.key), { isGone: true })}
         />
       )}
     </ProjectFrame>

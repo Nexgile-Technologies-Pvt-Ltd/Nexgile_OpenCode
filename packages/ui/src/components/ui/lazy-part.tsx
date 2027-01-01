@@ -40,8 +40,11 @@ export async function fetchCode<T>(load: () => Promise<T>, wait: (ms: number) =>
   return load()
 }
 
-/** Whether the files themselves do not arrive; else a new load of the page helps. */
-export const filesAreMissing = (): boolean => lostFiles.areMissing
+/** Whether the files themselves do not arrive, asked now and for no longer than `longestMs`; else a new load of the page helps. */
+export async function filesAreMissing(longestMs = 5_000): Promise<boolean> {
+  await Promise.race([lostFiles.askAgain(), later(longestMs)])
+  return lostFiles.areMissing
+}
 
 /** `React.lazy` with `fetchCode`, for a page whose failure the app reports in the page's place. */
 export const lazyCode = <T extends React.ComponentType<any>>(load: () => Promise<{ default: T }>): React.LazyExoticComponent<T> => React.lazy(() => fetchCode(load))

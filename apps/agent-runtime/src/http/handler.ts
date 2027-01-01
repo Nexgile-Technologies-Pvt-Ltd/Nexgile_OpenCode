@@ -16,6 +16,7 @@ import { HTTP_ERRORS, HttpError, httpError } from './errors.ts'
 import { inForm } from './newer-words.ts'
 import { isDescribed } from './openapi.ts'
 import { featuresOf, type Route, type RouteTable } from './routes.ts'
+import { theirNumbers } from './their-number.ts'
 
 /** Says who calls. Throws `not_signed_in` for an access key that does not hold; a session that is over is `nobody`. */
 export type Identify = (request: Request) => Promise<Caller>
@@ -208,6 +209,8 @@ export function requestHandler(runtime: Runtime, table: RouteTable, identify: Id
   return async (request) => {
     const began = performance.now()
     const requestId = Bun.randomUUIDv7()
+    /** What each line of the log about this request begins with. */
+    const numbers = { request: requestId, ...theirNumbers(request.headers) }
     let routeId = 'none'
     let caller: Caller = { kind: 'nobody' }
     // what the database shows to whoever asks. An answer in JSON is complete when it goes out; what still works then works for the Runtime
@@ -222,7 +225,7 @@ export function requestHandler(runtime: Runtime, table: RouteTable, identify: Id
       wanted = `${path}${url.search}`
       const method = request.method === 'HEAD' ? 'GET' : request.method
       const found = table.find(method, path)
-      const page = found === null && method === 'GET' ? (consoleFiles?.answer(request, path) ?? null) : null
+      const page = found === null && method === 'GET' ? (consoleFiles?.answer(request, path) ?? (await consoleFiles?.answerOfOther(request, path)) ?? null) : null
       if (page) return finish(page, runtime, requestId, null)
       if (!found) throw nothingHere()
       if ('allow' in found) throw new HttpError('method_not_allowed', `This address takes ${found.allow.join(', ')}.`, { headers: { allow: found.allow.join(', ') } })
@@ -234,15 +237,15 @@ export function requestHandler(runtime: Runtime, table: RouteTable, identify: Id
       onCaller(request, (who) => void (viewer.hidden = hiddenFrom(runtime, who)))
       assertSamePerson(request, route, caller)
       // whoever leaves in the middle breaks it off too, and nobody has to hear of that
-      const told = (err: unknown): void => void (request.signal.aborted || runtime.log.error('answer_broke_off', { request: requestId, route: route.id, ...errorWords(err) }))
+      const told = (err: unknown): void => void (request.signal.aborted || runtime.log.error('answer_broke_off', { ...numbers, route: route.id, ...errorWords(err) }))
       response = await hearsBreaks(told, () => asViewer(viewer, () => answerRoute(route, request, runtime, requestId, caller, params, url)))
       if (route.answer === null || !('own' in route.answer)) viewer.isOver = true
     } catch (err) {
       // a closed tab, a lost network: what was under way for this request was ended. Nothing of ours has failed, and nobody reads the answer
       const hasLeft = request.signal.aborted && (err === request.signal.reason || (err instanceof Error && err.name === 'AbortError'))
       const error = hasLeft ? new HttpError('bad_request', 'The connection was closed before the request was complete.') : httpError(err)
-      if (hasLeft) runtime.log.info('caller_gone', { request: requestId, route: routeId })
-      if (error.code === 'internal' || error.code === 'unavailable' || error.more.reason === 'key_lost') runtime.log.error('request_failed', { request: requestId, route: routeId, ...errorWords(err) })
+      if (hasLeft) runtime.log.info('caller_gone', { ...numbers, route: routeId })
+      if (error.code === 'internal' || error.code === 'unavailable' || error.more.reason === 'key_lost') runtime.log.error('request_failed', { ...numbers, route: routeId, ...errorWords(err) })
       if (asked?.errorsAs === 'json-rpc') response = rpcErrorResponse(error, requestId)
       else response = isOpenedByPerson(request) ? errorPage(error, { request, requestId, base, wanted }) : errorResponse(error, requestId)
     }
@@ -251,7 +254,7 @@ export function requestHandler(runtime: Runtime, table: RouteTable, identify: Id
     // a health check comes every few seconds, and says itself when it is bad
     if (!routeId.startsWith('health.')) {
       const who = notedCaller(request) ?? caller
-      runtime.log.info('request', { request: requestId, route: routeId, method: request.method, ...(over && { over }), status: response.status, ms: Math.round(performance.now() - began), caller: who.kind, ...(who.kind === 'nobody' ? {} : { callerId: who.id }) })
+      runtime.log.info('request', { ...numbers, route: routeId, method: request.method, ...(over && { over }), status: response.status, ms: Math.round(performance.now() - began), caller: who.kind, ...(who.kind === 'nobody' ? {} : { callerId: who.id }) })
     }
     return finish(response, runtime, requestId, caller.kind === 'nobody' ? null : build)
   }

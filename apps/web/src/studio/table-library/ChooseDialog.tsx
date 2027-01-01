@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { written } from '@nexgile/agent-spec/signs'
 import { STUDIO_PROJECT_LIMITS, type StudioDecisionTableInfo } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -29,7 +30,7 @@ export function ChooseDialog({ client, project, others, onClose, onTaken }: Choo
   const { t } = useTranslation()
   const [words, setWords] = useState('')
   const [chosen, setChosen] = useState<StudioDecisionTableInfo | null>(null)
-  const [most, setMost] = useState(LINES)
+  const [most, setMost] = useMoreLines(LINES)
   const [list, goOn] = useFirstNew<HTMLUListElement>()
   if (chosen) return <TakeDialog client={client} project={project} table={chosen} mayTake onClose={() => setChosen(null)} onTaken={(version) => onTaken(chosen, version)} />
   const found = words.trim() === '' ? others : others.filter((table) => finds(words, table))

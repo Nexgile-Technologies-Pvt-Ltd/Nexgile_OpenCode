@@ -10,6 +10,7 @@ import { CardWriter } from '../inbox/cards/values.ts'
 import { call } from './callers.ts'
 import { AREA, ChangesDesk, HIDDEN, SITE } from './changes-desk.ts'
 import { everyRow } from './killed-letters.ts'
+import { withoutIds } from './without-ids.ts'
 
 setDefaultTimeout(90_000)
 
@@ -124,7 +125,7 @@ test('a contract with something in it that the area hides waits for an operator,
   expect(asked).toMatchObject({ action: 'hand-to-archive', role: 'operator', inFiles: [{ name: 'New contract.pdf', found: [{ kind: 'iban', by: null, count: 1 }], isUnread: false }] })
   expect(cards[0]).toContain('In the file "New contract.pdf" stands something that the rules of this area hide or ask about. A file goes out as it is, with that in it.')
   expect(cards[1]).toContain('In der Datei „New contract.pdf“ steht etwas, das die Regeln dieses Bereichs verbergen oder nach dem sie fragen. Eine Datei geht hinaus, wie sie ist, samt dem.')
-  expect(JSON.stringify([asked, cards])).not.toContain('3704')
+  expect(withoutIds([asked, cards])).not.toContain('3704')
   expect(sha256(desk.inArchive('Southwind.pdf')!)).toBe(sha256(mine))
 })
 

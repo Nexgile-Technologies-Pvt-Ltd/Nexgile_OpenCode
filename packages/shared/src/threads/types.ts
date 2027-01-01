@@ -650,6 +650,8 @@ export const threadRecordSchema = z.object({
   asks: z.array(threadAskSchema).optional().catch(undefined),
   /** THR-22: **Allow for this thread** was chosen: its asks are approved until its chat stops. */
   allowAll: z.boolean().optional(),
+  /** It was chosen outside of the app, such as in a chat program: what is approved in the app only still asks (`isForTheAppOnly`). */
+  allowAllFrom: z.literal('outside').optional().catch(undefined),
   /** Its latest report. */
   lastReport: z.object({ at: isoTime, report: threadReportSchema }).optional(),
   /** Why it stopped without reporting; cleared when it works again. */
@@ -1265,6 +1267,8 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
       target: z.string().optional(),
       by: z.string().optional(),
       why: z.string().optional(),
+      /** #2470: a number of the company map measures it. Its value is for the people of the workspace who may ask for it, and goes nowhere else. */
+      ofMap: z.literal(true).optional(),
     }).optional().catch(undefined),
     /** CTL-1 `budget_end`: the coordinator waits for money (`detail`: the same in words, for an app that is older). */
     budgetEnd: threadBudgetEndSchema.optional().catch(undefined),

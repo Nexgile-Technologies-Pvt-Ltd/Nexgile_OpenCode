@@ -6,6 +6,7 @@
  */
 import { RESULT_NUMBERS, RESULT_PERIODS, type OrgResults, type OrgResultsProject, type ProjectResults, type ResultNumberName, type ResultsQuery } from '@nexgile/platform-client'
 import { resultPeriodAt, resultPeriodFrom, resultPeriodName, resultPeriodStep, resultPeriodWords, resultPoints, sayResult, type ResultPeriod, type ResultPeriodKind, type ResultWords } from '@nexgile/shared/specs/project-results'
+import { outOfItsPlace } from '@nexgile/ui/from-right'
 import { dateTimeFormat } from '../../format'
 import { projectsApart, withNames } from '../by-name'
 
@@ -150,7 +151,8 @@ export function resultsText(of: { name: string; results: ProjectResults | OrgRes
     const said = RESULT_NUMBERS.flatMap((name) => (p.numbers[name].state === 'counted' ? [t('specs.results.text.line', { name: t(COLUMN_WORDS[name]), value: sayResult(name, { ...p.numbers[name], before: null }, words).value })] : []))
     return `- ${t('specs.results.text.line', { name: p.name, value: said.length === 0 ? t('specs.results.few', { count: 5 }) : said.join(', ') })}`
   })
-  return [
+  // it goes into a mail: without the signs that hold a name in Arabic in its place on a page (names-in-place.ts)
+  return outOfItsPlace([
     t('specs.results.file.title', { name: of.name }),
     t('specs.results.file.compared', { period: when, before }),
     t(period.running ? 'specs.results.file.madeRunning' : 'specs.results.file.made', { at: made }),
@@ -159,7 +161,7 @@ export function resultsText(of: { name: string; results: ProjectResults | OrgRes
     ...(rows.length === 0 ? [] : ['', t('specs.results.table.title'), ...rows, ...(more > 0 ? [t('specs.results.table.more', { count: more })] : [])]),
     '',
     t('specs.results.text.noPeople'),
-  ].join('\n')
+  ].join('\n'))
 }
 
 export const COLUMN_WORDS: Readonly<Record<ResultNumberName, string>> = {

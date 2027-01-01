@@ -6,7 +6,9 @@ import { useCallback, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AffectedWorkspaces } from '@nexgile/platform-client'
 import { nameProps } from '../../shell/display'
+import { useCurrentOrg } from '../../shell/OrgRoute'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { useToldApartInOrg } from '../told-apart-in-org'
 import { AFFECTED_KEYS, affectedBy, poolProblem } from './pools-model'
 
 interface Asked {
@@ -44,6 +46,7 @@ export function useAffected(): { attempt<T>(run: (accepted: Accepted) => Promise
 
 function AffectedDialog({ affected, again, cancel }: Asked) {
   const { t } = useTranslation()
+  const workspaces = useToldApartInOrg(useCurrentOrg().orgId, affected.workspaces)
   const more = affected.count - affected.workspaces.length
   return (
     <ConfirmDialog
@@ -58,7 +61,7 @@ function AffectedDialog({ affected, again, cancel }: Asked) {
       onConfirm={again}
     >
       <ul className="flex max-h-72 min-w-0 flex-col divide-y divide-border overflow-y-auto rounded-md border border-border" tabIndex={0} aria-label={t('web.settings.machines.columnWorkspaces')} data-affected={affected.count}>
-        {affected.workspaces.map((ws) => (
+        {workspaces.map((ws) => (
           <li key={ws.id} className="flex min-w-0 flex-col gap-0.5 px-3 py-2 text-label-sm" data-affected-workspace={ws.what}>
             <span className="flex min-w-0 flex-wrap items-baseline gap-x-3">
               <span className="min-w-0 flex-1 basis-40 font-medium wrap-anywhere" {...nameProps(ws.name)} />

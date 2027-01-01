@@ -3,6 +3,7 @@
  * their numbers and copies nothing, so its answer is short, and a program can look into each passage that it names.
  */
 import type { Claim, NumberedPassage, ReadSource } from '@nexgile/agent-spec/claims'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { markAsData } from '../agent-step/data-text.ts'
 
 /** So many passages show at most that a sentence is right. */
@@ -91,7 +92,7 @@ export function readVerdicts(text: string, asked: readonly Asked[], passages: Re
     if (word === undefined || !asked.some(({ number }) => number === n)) continue
     const is = word as Verdict['is']
     const there = [...new Set((named.match(/\d+/gu) ?? []).map(Number))].filter((one) => passages.has(one)).slice(0, MOST_PASSAGES)
-    const says = parts.slice(2, -1).join('|').trim().slice(0, LONGEST_SAID)
+    const says = startOf(parts.slice(2, -1).join('|').trim(), LONGEST_SAID)
     const before = found.get(n)
     // twice with two answers: the stricter one
     if (before && before.is !== is) found.set(n, { is: 'no', passages: [], says: before.is === 'no' ? before.says : is === 'no' ? says : '' })

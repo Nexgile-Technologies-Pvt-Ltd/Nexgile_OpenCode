@@ -142,6 +142,39 @@ describe('people', () => {
     expect((await w.notes()).filter((one) => one.includes('found'))).toHaveLength((await w.sql`select 1 from memberships where org_id = ${w.x.A} and role in ('owner', 'admin')`).length)
   }, 60_000)
 
+  test('500 people: whoever decides hears once that something waits, everybody who said it hears the end once, and nobody waits long', async () => {
+    const many = (await w.sql.unsafe(`
+      with u as (insert into users (id, primary_email, display_name, last_sign_in_at) select gen_random_uuid(), 'many-' || i || '@load.test', i::text, now() from generate_series(1, 500) i returning id, display_name)
+      insert into memberships (org_id, user_id, role, invited_by, created_at, signed_in_on, signed_in_by, used_on)
+        select '${w.x.A}', id, case when display_name::int <= 20 then 'admin' else 'editor' end, '${w.owner.userId}', now(), current_date, 'account', current_date from u returning user_id as id, role`)) as unknown as Array<{ id: string; role: string }>
+    try {
+      await planted()
+      const { wrongId, id } = await w.said((await w.ask(OPEN)).id, { right: RIGHT.open })
+      await w.sql`insert into company_wrong_said (org_id, id, wrong_id, person_id, about_kind, about_id, question, said, right_is, right_row, at)
+        select s.org_id, gen_random_uuid(), s.wrong_id, m.user_id, s.about_kind, gen_random_uuid(), s.question, 'Said by one of many', s.right_is, s.right_row, s.at from company_wrong_said s join memberships m on m.org_id = s.org_id and m.role = 'editor' and m.user_id::text = any(${many.map((one) => one.id)}) where s.id = ${id}`
+      const began = performance.now()
+      await w.work()
+      const decides = many.filter(({ role }) => role === 'admin').map((one) => one.id)
+      const heard = async (type: string) => ((await w.sql`select user_id as id, count(*)::int as n from notifications where type = ${type} group by 1`) as unknown as Array<{ id: string; n: number }>)
+      const waits = await heard('company_map.wrong_found')
+      expect(waits.filter(({ n }) => n !== 1)).toEqual([])
+      expect(waits.map((one) => one.id).sort()).toEqual([...decides, w.owner.userId, w.admin.userId].sort())
+      const seen = await w.wrong(wrongId)
+      expect([seen.people, seen.voices.length]).toEqual([481, MAP_WRONG_LIMITS.voices])
+      await w.plant(KEY, ENTRIES[KEY]!)
+      await w.clock()
+      const told = await heard('company_map.wrong_answered')
+      expect([told.length, told.filter(({ n }) => n !== 1)]).toEqual([481, []])
+      const took = performance.now() - began
+      console.info(`[drf-5] 500 people: found, looked at and told in ${Math.round(took)} ms`)
+      expect(took).toBeLessThan(20_000)
+    } finally {
+      await w.sql`delete from notifications`
+      await w.sql`delete from company_wrong_answers`
+      await w.sql`delete from memberships where org_id = ${w.x.A} and user_id::text = any(${many.map((one) => one.id)})`
+    }
+  }, 120_000)
+
   test('a wrong number on purpose, and words that tell the agent what to do: nothing is offered that only gives the number, and nothing of it comes into the map', async () => {
     await planted()
     await w.plant(KEY, ENTRIES[KEY]!)
@@ -223,14 +256,41 @@ describe('rights', () => {
     for (const [method, rest, body] of routes.slice(2, 6)) expect([method, rest, (await w.send(w.x.outsider, method, `/wrong-answers${rest}`, body, w.x.c.orgB.id)).status]).toEqual([method, rest, 404])
   })
 
+  test('a token reaches none of it, whatever it may do and whosever it is: people who are signed in say it and decide', async () => {
+    await planted()
+    const { id } = await w.ask(OPEN)
+    const { wrongId } = await w.said(id, { right: RIGHT.open })
+    const make = async (who: Person, path: string, body: object): Promise<string> => {
+      const made = await w.app.call(who, 'POST', `/api/v1/orgs/${w.x.A}${path}`, { name: `Made up ${Bun.randomUUIDv7()}`, expiresInDays: 30, ...body })
+      expect(made.status).toBe(201)
+      return (made.body as { token: string }).token
+    }
+    const scopes = ['company_map:read', 'company_map:write']
+    const tokens = [await make(w.editor, '/me/api-tokens', { scopes }), await make(w.owner, '/api-tokens', { scopes, role: 'editor' }), await make(w.editor, '/me/api-tokens', { scopes: ['org:read'] })]
+    for (const token of tokens) {
+      for (const [method, rest, body] of [['POST', '', { id: Bun.randomUUIDv7(), about: { kind: 'asked', id }, right: { is: '1', row: null } }], ['GET', ''], ['GET', '/said'], ['GET', `/${wrongId}`], ['POST', `/${wrongId}/propose`, {}], ['POST', `/${wrongId}/refuse`, {}], ['POST', `/${wrongId}/again`, {}], ['DELETE', `/said/${id}`]] as const) {
+        const answer = await w.app.fetch(`http://platform.test/api/v1/orgs/${w.x.A}/company-map/wrong-answers${rest}`, {
+          method, headers: { authorization: `Bearer ${token}`, ...(body && { 'content-type': 'application/json' }) }, ...(body && { body: JSON.stringify(body) }),
+        })
+        const said = await answer.text()
+        expect([method, rest, answer.status >= 401 && answer.status <= 403, said.includes(OPEN)]).toEqual([method, rest, true, false])
+      }
+    }
+    expect((await w.wrong(wrongId)).state).toBe('looking')
+  })
+
   test('somebody who may not ask one of its sources sees nothing of it, and nobody tells them', async () => {
     await planted()
     const { wrongId } = await w.said((await w.ask(OPEN, { who: mia })).id, { who: mia, right: RIGHT.open })
     await w.work()
+    const before = [['question', (await w.x.ask(w.crm.id, 'select count(*) as n from sales.letters', w.editor, { title: 'Letters' })).id], ['asked', (await w.ask(OPEN)).id]] as const
     await w.x.change(w.crm.id, { audience: { of: 'people', people: [mia.userId] } })
     try {
       expect(await w.wrongs(w.editor)).toEqual([])
       for (const [method, rest] of [['GET', ''], ['POST', '/propose'], ['POST', '/again']] as const) expect((await w.send(w.editor, method, `/wrong-answers/${wrongId}${rest}`, method === 'POST' ? {} : undefined)).status).toBe(404)
+      // of an answer of theirs from before they say nothing more: the agent would look with a right that they do not have
+      for (const [kind, id] of before) expect([kind, (await w.say(id, { kind, right: '1' })).status >= 400]).toEqual([kind, true])
+      expect(await w.sql`select 1 from company_wrong_said where person_id = ${w.editor.userId}`).toHaveLength(0)
       expect(await w.wrongs(mia)).toHaveLength(1)
       // the one who said it may not ask it any more: they still see their own words, and nothing of the map
       await w.x.change(w.crm.id, { audience: { of: 'people', people: [max.userId] } })
@@ -263,13 +323,21 @@ describe('rights', () => {
   test('with the switch of the map off nothing is there, and nothing is looked at; with databases off nobody says anything more', async () => {
     await planted()
     const { id } = await w.ask(OPEN)
-    await w.said(id, { right: RIGHT.open })
+    const { wrongId } = await w.said(id, { right: RIGHT.open })
     await w.flag('cloud.company_map', false)
     try {
       for (const [method, rest, body] of [['GET', ''], ['GET', '/said'], ['POST', '', { id: Bun.randomUUIDv7(), about: { kind: 'asked', id }, right: { is: '1', row: null } }]] as Array<[string, string, object?]>) expect((await w.send(w.editor, method, `/wrong-answers${rest}`, body)).status).toBe(403)
       expect(await w.clock()).toMatchObject({ again: 0 })
     } finally {
       await w.flag('cloud.company_map', true)
+    }
+    await w.flag('cloud.data_agent', false)
+    try {
+      for (const [rest, body] of [['', { id: Bun.randomUUIDv7(), about: { kind: 'asked', id }, right: { is: '1', row: null } }], [`/${wrongId}/again`, {}]] as const) expect((await w.send(w.editor, 'POST', `/wrong-answers${rest}`, body)).body.error).toMatchObject({ code: 'conflict', details: { reason: 'off' } })
+      // what was said stays and can be read
+      expect(await w.saids()).toHaveLength(1)
+    } finally {
+      await w.flag('cloud.data_agent', true)
     }
     expect(await w.clock()).toMatchObject({ again: 1 })
     expect(await w.work()).toEqual(['found'])
@@ -291,6 +359,19 @@ describe('rights', () => {
       await addMember(w.x.w, w.x.A, mia, 'editor')
     }
   })
+  test('somebody whose last day is over is nobody any more, though their row is still there', async () => {
+    await planted()
+    await w.said((await w.ask(OPEN, { who: mia })).id, { who: mia, right: RIGHT.open })
+    await w.sql`update memberships set ends_at = now() - interval '1 minute' where org_id = ${w.x.A} and user_id = ${mia.userId}`
+    try {
+      w.x.w.clock.now += 1_000
+      const from = new Date(w.x.w.clock.now)
+      await w.work()
+      expect((await w.sql`select count(*)::int as n from data_questions where asked_at >= ${from} and user_id = ${mia.userId}`)[0]!.n).toBe(0)
+    } finally {
+      await w.sql`update memberships set ends_at = null where org_id = ${w.x.A} and user_id = ${mia.userId}`
+    }
+  })
 })
 
 describe('saying it', () => {
@@ -306,6 +387,8 @@ describe('saying it', () => {
       const answer = await w.send(w.editor, 'POST', '/wrong-answers', body)
       expect([field, answer.status, answer.text.includes(field)]).toEqual([field, 400, true])
     }
+    expect((await w.send(w.editor, 'POST', '/wrong-answers', { ...good, said: 'x'.repeat(3_000_000) })).status).toBe(413)
+    expect(await w.sql`select 1 from company_wrong_answers`).toHaveLength(0)
     const words = 'Zoë & <b>كم</b> 🛋️ — zählt doppelt?'
     expect((await w.said(about, { said: words })).said).toBe(words)
   })

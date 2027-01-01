@@ -375,6 +375,40 @@ describe('which pull requests', () => {
     await world.turnOn(PUBLIC_REPO, { isOn: false })
   })
 
+  test('on a public repository a stranger needs no fork: their pull request between two branches is left out like one, and a person may ask for it', async () => {
+    await world.turnOn(PUBLIC_REPO, { isOn: true, forks: false })
+    world.look = () => ({ findings: [] })
+    const open = async (author: string, more: Record<string, unknown> = {}) => {
+      const n = await world.open({ 'src/orders.ts': CHANGED }, { author, ...more }, PUBLIC_REPO)
+      expect(await world.settle()).toEqual([])
+      return n
+    }
+    const stood = async (n: number) => (await world.rows(n, PUBLIC_REPO)).map((r) => [r.status, r.reason])
+    await world.maySay(PUBLIC_REPO, 'looks-only', 'read')
+    await world.maySay(PUBLIC_REPO, 'sorts', 'triage')
+    // nobody whom GitHub knows, and two who may not write
+    for (const author of ['stranger', 'looks-only', 'sorts']) {
+      const n = await open(author)
+      expect([author, await stood(n), world.checks(n, undefined, PUBLIC_REPO).map((c) => [c.conclusion, c.output!.title])]).toEqual([author, [['skipped', 'stranger_left_out']], [['skipped', 'Not reviewed']]])
+      expect(world.checks(n, undefined, PUBLIC_REPO)[0]!.output!.summary).toContain('Whoever opened it may not write to this repository')
+      expect([world.summaries(n, PUBLIC_REPO), world.comments(n, PUBLIC_REPO), world.requests]).toEqual([[], [], []])
+    }
+    const asked = await open('stranger')
+    expect((await world.w.call(world.c.members.A.editor, 'POST', `/api/v1/orgs/${world.A}/review/pull-request/again`, { repositoryId: world.repoId[PUBLIC_REPO], number: asked })).status).toBe(202)
+    expect(await world.settle()).toEqual([])
+    expect(await stood(asked)).toEqual([['completed', null]])
+    // who may write, and a program that the owner let in
+    await world.maySay(PUBLIC_REPO, 'keeps-it', 'maintain')
+    for (const author of ['keeps-it', 'updates[bot]']) expect([author, await stood(await open(author))]).toEqual([author, [['completed', null]]])
+    await world.turnOn(PUBLIC_REPO, { isOn: true, forks: true })
+    expect(await stood(await open('stranger'))).toEqual([['completed', null]])
+    await world.turnOn(PUBLIC_REPO, { isOn: false })
+    // who opens one in a private repository has a right to it
+    const own = await world.open({ 'src/orders.ts': CHANGED }, { author: 'looks-only' })
+    expect(await world.settle()).toEqual([])
+    expect((await world.rows(own)).map((r) => r.status)).toEqual(['completed'])
+  })
+
   test('nothing to read: a lock file, pictures, generated files, a file that only got another name', async () => {
     await world.onMain({ 'src/name.ts': ORDERS })
     const before = world.requests.length

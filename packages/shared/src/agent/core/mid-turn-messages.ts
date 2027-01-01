@@ -9,6 +9,7 @@
  * order". A message that says to stop or change course still does.
  */
 import type { Message } from '@nexgile/core/types';
+import { unseenNoted } from '@nexgile/spec-model/untrusted';
 
 type MessageSender = NonNullable<Message['sender']>;
 
@@ -32,7 +33,7 @@ export function midTurnMessagesText(messages: readonly MidTurnMessage[]): string
   const one = messages.length === 1;
   const fromPerson = messages.every(m => !m.sender);
   const lead = fromPerson ? (one ? FROM_PERSON_ONE : FROM_PERSON) : (one ? ARRIVED_ONE : ARRIVED);
-  const words = (m: MidTurnMessage): string => m.note ? `(${m.note})\n${m.message}` : m.message;
+  const words = (m: MidTurnMessage): string => unseenNoted(m.note ? `(${m.note})\n${m.message}` : m.message);
   const body = one
     ? [words(messages[0]!)]
     : messages.map((m, index) => `Message ${index + 1}:\n${words(m)}`);

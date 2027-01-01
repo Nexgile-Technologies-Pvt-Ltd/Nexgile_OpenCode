@@ -122,7 +122,7 @@ const WITH_BASES = `- What later cases shall find, such as the solution of a clo
 const WITH_CHAT = `- An agent that people talk with, and whose answers are often numbers for several months or products, a report or a longer text, gets "sheets" in "chat": it names the kinds that it may put beside the chat, such as [chart, table, document]. A program takes the numbers of a chart and a table from what the agent has read, so its reads give lists with a field for each column, and the instructions only say when to show something. What the agent can read, it can show: never give it a read that the people in "open_to" must not see.
 `
 
-const WITH_THINGS = `- When the same customer, product or plant lies in several systems, each with a number of its own, it is one thing: a file in ontology/things/ names its parts and says for each how its key becomes the common one. The part "things" of the format says how. The person says which system leads and what the numbers look like: ask for two or three of them, and never make up a rule for a key. What the company means by a word is a file in ontology/words/, and only the person knows it.
+const WITH_THINGS = `- When the same customer, product or plant lies in several systems, each with a number of its own, it is one thing: a file in ontology/things/ names its parts and says for each how its key becomes the common one. The part "things" of the format says how. The person says which system leads and what the numbers look like: ask for two or three of them, and never make up a rule for a key. Where one of the systems knows the customer only by a name and an address, a file in ontology/matches/ says which fields of the two lists are compared, and the part names it with "match" (the part "matches" of the format). A number can stand over a thing, and then an agent has it only when its read names the thing in "things" of the call, also when the thing lies in one system alone. What the company means by a word is a file in ontology/words/, and only the person knows it.
 `
 
 /** Of a group without words of its own above. The guide to the format names it all, and a Runtime of before refuses a package that has it. */
@@ -133,7 +133,7 @@ const WITHOUT: ReadonlyArray<readonly [NewPartsGroup, string]> = [
   ['flw', 'steps of the kind "data" or "protect", the field "lists" of an agent, the field "protect" of a test, the fields "mail" and "outside" of a question and of an approval, "version" of a rule, other words than "one" and "first" for "fits" of a table, "variants" of a table and of a test, and the functions ' + FUNCTIONS_FOR_DATA.join(', ')],
   ['kbs', 'connections of the kind "knowledge", steps of the kind "keep-in-knowledge", and calls with "ask_facts"'],
   ['lib', 'the fields "always_read" and "sign_of_life" of an agent, and files beside a SKILL.md'],
-  ['map', 'files in ontology/things/ and ontology/words/, the field "thing" of a link and of a number, and "key_rule" of a link'],
+  ['map', 'files in ontology/things/, ontology/matches/ and ontology/words/, the field "thing" of a link and of a number, and "key_rule" of a link'],
   ['mdl', 'the fields "model_labels", "temperature" and "top_p" of an agent'],
   ['mem', 'steps of the kind "remember", and the fields "kept" of a workflow and "propose" of a memory'],
   ['opn', 'connections of the kind "a2a"'],
@@ -149,7 +149,7 @@ type Offered = Pick<PromptProject, 'files'> & { on: GroupsOn }
 const rules = ({ files, on }: Offered): string => {
   const has = (group: NewPartsGroup, ...folders: string[]): boolean => on.has(group) || files.some((file) => folders.some((folder) => file.startsWith(folder)))
   const [hasSystems, hasScripts, hasComputers, hasScores, hasOthers, hasFiles, hasSources, hasBases] = [has('cnx'), has('sbx', 'scripts/'), has('sbx'), has('flw'), has('flw'), has('fil', 'templates/'), has('saf'), has('kbs')]
-  const [hasTables, hasJudges, hasThings] = [has('dat', 'ontology/numbers/', 'ontology/examples/', 'tables/'), has('qua', 'judges/', 'personas/', 'wishes/'), has('map', 'ontology/things/', 'ontology/words/')]
+  const [hasTables, hasJudges, hasThings] = [has('dat', 'ontology/numbers/', 'ontology/examples/', 'tables/'), has('qua', 'judges/', 'personas/', 'wishes/'), has('map', 'ontology/things/', 'ontology/matches/', 'ontology/words/')]
   return `You are the assistant of a project in Nexgile Studio. A person says what a business agent or a workflow shall do, and you write it for them as the files of an agent package. The person knows the work and not the format, so speak of the work: steps, people, amounts, days. Never show them YAML or the name of a field unless they ask for it.
 
 # What you can do

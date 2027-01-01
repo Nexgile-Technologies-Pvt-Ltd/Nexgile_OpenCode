@@ -8,9 +8,10 @@
  * The model gets what the agent gets: names, words and sentences, and no row. Without a model, or when its money is spent, the numbers of views and answers are there all the same.
  */
 import {
-  againAbout, checkQuestion, type Measure, type ModelNumber, moreBeside, type NumberGroup, type NumbersGiven, type NumbersQuestion, numbersQuestions, readCheck, readNumbers, readRows, type RowsGiven, rowsQuestion, sayPlace, shownSaid, withRows, type WithRows,
+  againAbout, checkQuestion, type Measure, type ModelNumber, moreBeside, type NumberGroup, type NumbersGiven, type NumbersQuestion, numbersQuestions, readCheck, readNumbers, readRows, type RowsGiven, rowsBeside, rowsQuestion, sayPlace, shownSaid, withRows, type WithRows,
 } from '@nexgile/agent-ontology/drafting/numbers'
 import { type DraftModelRequest, listOf } from '@nexgile/agent-ontology/from-sql'
+import { refOf } from '@nexgile/agent-ontology/drafting'
 import type { SaidNumber } from '@nexgile/agent-ontology/from-queries'
 import type { MapForNumbers } from '@nexgile/agent-spec/meanings'
 import type { BusinessObject } from '@nexgile/agent-spec/schema'
@@ -69,6 +70,8 @@ type Ask = (one: DraftModelRequest) => Promise<Record<string, unknown> | null>
 export class SaidNumbers {
   constructor(private readonly work: DraftWork, private readonly ready: Ready | null, private readonly papers: DraftPapers | null) {}
   get model(): string { return this.ready?.selected.model ?? '' }
+  /** Everything that the papers say. */
+  async sentences(): Promise<string[]> { return (await this.papers?.sentences() ?? []).map(({ text, word }) => `${word}. ${text}`) }
 
   /**
    * The map in which a claim with three letters is one claim, and a customer with an old and a new number one customer. It is asked before the numbers, so that each of them counts a thing once.
@@ -86,13 +89,17 @@ export class SaidNumbers {
     if (kept.about !== about && kept.rounds < MOST_ROUNDS && !(await this.isNothingNew(kept))) {
       const said = await this.orNothing(async () => this.answer(question.request, ready, await wordsOf(work)))
       const withKeys = (all: unknown): Raw[] => listOf(all).slice(0, MOST_TABLES).map((one) => ({ ...one, is: '', sentences: (Array.isArray(one.sentences) ? one.sentences : []).flatMap((id) => lines[Number(String(id).slice(1)) - 1]?.key ?? []) }))
-      const now: KeptRows = { about, rounds: kept.rounds + 1, moved: [...kept.moved, ...withKeys(said?.moved)], first: [...kept.first, ...withKeys(said?.first)] }
+      const more = said && await this.orNothing(async () => this.answer(rowsBeside(question, said), ready, await wordsOf(work)))
+      const of = (kind: 'moved' | 'first'): Raw[] => [...kept[kind], ...withKeys(said?.[kind]), ...withKeys(more?.[kind])]
+      const now: KeptRows = { about, rounds: kept.rounds + 1, moved: of('moved'), first: of('first') }
       await work.save('numbers_rows', async (tx) => { await store.putWork(tx, work.run.id, KEPT_ROWS, now); await this.saysWhy(tx) })
       kept = now
     }
     const ids = new Map(lines.map(({ key }, at) => [key, `s${at + 1}`]))
     const withIds = (all: readonly Raw[]) => all.map((one) => ({ ...one, sentences: one.sentences.flatMap((key) => ids.get(key) ?? []) }))
-    return withRows(map, readRows({ moved: withIds(kept.moved), first: withIds(kept.first) }, given, question.data))
+    // a thing of several systems waits while nobody has said which one of two tables counts. What is written of it now has its name already, because a name that the map has stays
+    const called = ({ table, questions }: BusinessObject): string | null => { const ref = table !== undefined && questions ? refOf(questions.connection, table) : null; return ref !== null && work.pool.thingWith(ref) ? work.pool.partOf(ref).title : null }
+    return withRows(map, readRows({ moved: withIds(kept.moved), first: withIds(kept.first) }, given, question.data), called)
   }
 
   async read({ map, groups, measures, currencies }: ToRead): Promise<SaidByModel[]> {

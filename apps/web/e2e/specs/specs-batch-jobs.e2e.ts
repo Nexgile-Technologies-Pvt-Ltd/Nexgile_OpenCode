@@ -233,12 +233,13 @@ test('the plan of a night: an import by keyboard with a circle in it, the jobs i
   })
 
   await test.step('the switch off: the rows of the plan stay, and it comes back as it was', async () => {
+    // the server knows it a moment later; each page is opened after that, and has the time that a slow browser needs for it
+    const isOn = async () => (await clientOf(team).call('flags.org', { params: { orgId: team.orgId } })).flags['specs.job_plans']
     await setFlag('specs.job_plans', '--deny-org', team.orgSlug)
     try {
-      await expect(async () => {
-        await page.goto(plans(team, plan!.id))
-        await expect(page.locator('[data-config-plans-off]')).toHaveText(j('off'), { timeout: 3_000 })
-      }).toPass({ timeout: 60_000 })
+      await expect.poll(isOn, { timeout: 60_000 }).toBe(false)
+      await page.goto(plans(team, plan!.id))
+      await expect(page.locator('[data-config-plans-off]')).toHaveText(j('off'))
       await expect(page.locator('[data-config-row]').first()).toBeVisible()
       await expect(page.locator('[data-config-job], [data-config-job-map], [data-config-again]')).toHaveCount(0)
       await openShown(page, team, plans(team), page.locator('[data-config-import-flags]'))
@@ -246,10 +247,8 @@ test('the plan of a night: an import by keyboard with a circle in it, the jobs i
     } finally {
       await setFlag('specs.job_plans', '--remove-deny-org', team.orgSlug)
     }
-    await expect(async () => {
-      await openShown(page, team, plans(team, plan!.id), page.locator('h1'))
-      await expect(row(page, 'BILEXT')).toBeVisible({ timeout: 3_000 })
-    }).toPass({ timeout: 60_000 })
+    await expect.poll(isOn, { timeout: 60_000 }).toBe(true)
+    await openShown(page, team, plans(team, plan!.id), row(page, 'BILEXT'))
   })
 })
 

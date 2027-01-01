@@ -100,7 +100,7 @@ export function ProgrammesSettings({ org, project, client, onNotAllowed }: { org
           ))}
         </ul>
       )}
-      <p role="status" className="text-label-sm empty:sr-only" data-programme-said="">{said}</p>
+      <p role="status" data-press-result="" className="text-label-sm empty:sr-only" data-programme-said="">{said}</p>
       {leaving && (
         <ConfirmDialog
           name="programme-leave"

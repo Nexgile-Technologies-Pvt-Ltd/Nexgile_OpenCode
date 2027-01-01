@@ -7,6 +7,7 @@ fields:
   id: { type: integer, title: Number of the caller, description: A number of the support alone., agents_may: [show, join] }
   name: { type: string, title: Name, agents_may: [show, join] }
   town: { type: string, title: Town, agents_may: [show, group, join] }
+  changed_on: { type: string, format: date, title: Changed on, agents_may: [show] }
 questions:
   connection: support
   rows:

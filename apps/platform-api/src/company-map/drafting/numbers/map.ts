@@ -27,17 +27,16 @@ const KINDS: ReadonlySet<string> = new Set(ASKED_KINDS)
 /** What somebody stopped gives no answer, so nothing rests on it. Of two records, a match says that they are the same only when somebody has approved it. */
 const isThere = ({ kind, state }: SeenEntry): boolean => KINDS.has(kind) && (kind === 'match' ? state === 'approved' : state !== 'outdated')
 
-/** The digest of a text takes longer than to read it, and an entry is looked at for each number. */
-const digests = new WeakMap<object, string>()
-const byRevision = new Map<string, string>()
+/** The digest of a text takes longer than to read it, and an entry is looked at for each number. By what it says and not by its revision: one that was made anew has the same revision and another text. */
+const digests = new Map<string, string>()
 const MOST_KEPT = 20_000
-async function digestIn(orgId: string, { kind, id, revision, more, content }: SeenEntry): Promise<string> {
-  const key = more ? null : `${orgId} ${kind}/${id} ${revision}`
-  const known = key === null ? digests.get(content) : byRevision.get(key)
+async function digestIn(orgId: string, { kind, id, content }: SeenEntry): Promise<string> {
+  const key = `${orgId} ${kind}/${id} ${Bun.hash(JSON.stringify(content)).toString(36)}`
+  const known = digests.get(key)
   if (known !== undefined) return known
   const digest = (await digestOf({ kind: kind as 'object', content })) ?? ''
-  if (key === null) digests.set(content, digest)
-  else { if (byRevision.size >= MOST_KEPT) byRevision.delete(byRevision.keys().next().value!); byRevision.set(key, digest) }
+  if (digests.size >= MOST_KEPT) digests.delete(digests.keys().next().value!)
+  digests.set(key, digest)
   return digest
 }
 

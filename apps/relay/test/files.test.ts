@@ -141,9 +141,9 @@ describe('the list', () => {
     put('Plan.txt')
     await all(source())
     unlinkSync(join(root, 'Plan.txt'))
-    expect(source().list(null, 'x', never)).rejects.toMatchObject({ code: 'unavailable' })
+    await expect(source().list(null, 'x', never)).rejects.toMatchObject({ code: 'unavailable' })
     rmSync(root, { recursive: true })
-    expect(source().list(null, 'x', never)).rejects.toMatchObject({ code: 'unavailable' })
+    await expect(source().list(null, 'x', never)).rejects.toMatchObject({ code: 'unavailable' })
   })
 
   test('names a renamed file by the id it had, and a replaced one by that of its path', async () => {
@@ -190,9 +190,9 @@ describe('an original', () => {
   test('is not there for an id that no list named, or when it is gone', async () => {
     put('Plan.txt')
     const id = await idOf(source(), 'Plan.txt')
-    for (const other of ['Plan.txt', '../../etc/passwd', '/etc/passwd', 'x'.repeat(40), '']) expect(source().read({ externalId: other, version: null }, never)).rejects.toMatchObject({ code: 'not_found' })
+    for (const other of ['Plan.txt', '../../etc/passwd', '/etc/passwd', 'x'.repeat(40), '']) await expect(source().read({ externalId: other, version: null }, never)).rejects.toMatchObject({ code: 'not_found' })
     unlinkSync(join(root, 'Plan.txt'))
-    expect(source().read({ externalId: id, version: null }, never)).rejects.toMatchObject({ code: 'not_found' })
+    await expect(source().read({ externalId: id, version: null }, never)).rejects.toMatchObject({ code: 'not_found' })
   })
 
   test('is not read through a link that was put in its place, or in the place of its folder', async () => {
@@ -204,14 +204,14 @@ describe('an original', () => {
     symlinkSync(join(outside, 'Notes.txt'), join(root, 'Plan.txt'))
     rmSync(join(root, 'Süd'), { recursive: true })
     symlinkSync(outside, join(root, 'Süd'))
-    for (const { externalId } of items) expect(source().read({ externalId, version: null }, never)).rejects.toMatchObject({ code: 'not_found' })
+    for (const { externalId } of items) await expect(source().read({ externalId, version: null }, never)).rejects.toMatchObject({ code: 'not_found' })
   })
 
   test.skipIf(process.getuid?.() === 0)('that the account may not read is blocked, and the others go on', async () => {
     put('Plan.txt')
     const id = await idOf(source(), 'Plan.txt')
     chmodSync(join(root, 'Plan.txt'), 0)
-    expect(source().read({ externalId: id, version: null }, never)).rejects.toMatchObject({ code: 'blocked' })
+    await expect(source().read({ externalId: id, version: null }, never)).rejects.toMatchObject({ code: 'blocked' })
   })
 })
 

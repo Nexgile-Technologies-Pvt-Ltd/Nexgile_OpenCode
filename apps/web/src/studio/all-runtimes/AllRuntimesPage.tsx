@@ -3,6 +3,7 @@
  * what waits for a person, and who answers for it. The numbers are what each Runtime told; nothing of a case is here. The days and the words of
  * the search stand in the address. A number that a Runtime does not tell has its reason in its place.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, ChartColumn, Download, Search, Server } from 'lucide-react'
@@ -58,7 +59,7 @@ const SEARCH_FROM = 8
 export function askedOf(query: string): Asked {
   const params = new URLSearchParams(query)
   const days = Number(params.get('days'))
-  return { days: (STUDIO_ALL_RUNTIMES_DAYS as readonly number[]).includes(days) ? days : DAYS, search: (params.get('search') ?? '').slice(0, 200) }
+  return { days: (STUDIO_ALL_RUNTIMES_DAYS as readonly number[]).includes(days) ? days : DAYS, search: startOf(params.get('search') ?? '', 200) }
 }
 export const askedPath = (orgSlug: string, { days, search }: Asked): string => studioAllRuntimesPath(orgSlug, { days: days === DAYS ? undefined : String(days), search: search || undefined })
 

@@ -275,7 +275,8 @@ async function begun({ program, proxy, authority }: WebOfBrowsers, home: string)
     '--headless=new', '--no-sandbox', '--disable-gpu', '--no-first-run', '--disable-background-networking', '--disable-component-update', '--disable-sync', `--user-data-dir=${join(home, 'profile')}`,
     // over there a browser goes into the web by itself, and not through a proxy of ours
     '--no-proxy-server', `--host-resolver-rules=MAP * 127.0.0.1:${port}, EXCLUDE 127.0.0.1`, '--remote-debugging-port=0', 'about:blank',
-  ], { stdio: ['ignore', 'ignore', 'pipe'], env: { PATH: process.env.PATH, HOME: home, TMPDIR: home, LANG: 'C.UTF-8', TZ: 'UTC' } })
+    // the first one: a machine may start each browser with one home for all, and there two that start together take the authority from each other
+  ], { stdio: ['ignore', 'ignore', 'pipe'], env: { CHROMIUM_KEEP_HOME: '1', PATH: process.env.PATH, HOME: home, TMPDIR: home, LANG: 'C.UTF-8', TZ: 'UTC' } })
   const address = await new Promise<string>((resolve, reject) => {
     let said = ''
     child.stderr!.on('data', (piece: Buffer) => {

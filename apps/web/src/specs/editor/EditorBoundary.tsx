@@ -7,6 +7,7 @@
 import { Component, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Notice } from '../../pages/page-parts'
+import { BrokenNumber } from '../../shell/CrashFallback'
 import { DownloadLink } from '../restricted/DownloadLink'
 import { reportEditorProblem } from './report'
 
@@ -38,15 +39,15 @@ export function DocumentOpenFailed({ orgId, documentId, fileName, guest = false 
   )
 }
 
-export class EditorBoundary extends Component<{ documentId: string; fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
-  override state = { failed: false }
-  static getDerivedStateFromError(): { failed: boolean } {
-    return { failed: true }
+export class EditorBoundary extends Component<{ documentId: string; fallback: ReactNode; children: ReactNode }, { failed: boolean; error?: unknown }> {
+  override state: { failed: boolean; error?: unknown } = { failed: false }
+  static getDerivedStateFromError(error: unknown): { failed: boolean; error: unknown } {
+    return { failed: true, error }
   }
   override componentDidCatch(error: unknown): void {
     reportEditorProblem(error, 'open', this.props.documentId)
   }
   override render(): ReactNode {
-    return this.state.failed ? this.props.fallback : this.props.children
+    return this.state.failed ? <>{this.props.fallback}<BrokenNumber error={this.state.error} /></> : this.props.children
   }
 }

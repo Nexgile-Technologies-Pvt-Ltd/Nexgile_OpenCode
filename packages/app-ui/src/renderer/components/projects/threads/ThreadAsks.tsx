@@ -21,7 +21,8 @@ import { useRoleAllows } from '@/host'
 import { useMessageBox } from '@/hooks/useMessageBox'
 import { cn } from '@/lib/utils'
 import type { ThreadAsk, ThreadRecord } from '@nexgile/shared/threads/types'
-import { askCoveredByAllowForThread, threadAskLine, threadAskReason, threadQuestionNow, type ThreadAskAnswer } from '@nexgile/shared/threads/approvals'
+import { askCoveredByAllowForThread, threadAskLine, threadAskReason, threadQuestionNow, valuesBeside, type ThreadAskAnswer } from '@nexgile/shared/threads/approvals'
+import { writtenOut } from '@nexgile/shared/utils/written-out'
 import { FileChangePreview, PermissionArguments } from '@/components/app-shell/input/structured/PermissionPreviews'
 import { TextWithCode } from './TextWithCode'
 
@@ -77,9 +78,9 @@ function ThreadAskLine({ ask, thread, workspaceId, projectSlug }: { ask: ThreadA
           <ShieldQuestion className="size-4 shrink-0 text-info" aria-hidden="true" />
           <span>{t(line.key)}{' '}</span>
         </div>
-        {reason && <p className={cn('break-words', ask.alwaysAsk ? 'text-destructive' : 'text-secondary')} data-testid="thread-ask-reason">{reason}</p>}
-        <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-md bg-background px-2.5 py-2 font-mono text-label-sm text-foreground inset-ring inset-ring-border">{line.whole}</pre>
-        {ask.arguments && <PermissionArguments list={ask.arguments} />}
+        {reason && <p className={cn('break-words', ask.alwaysAsk ? 'text-destructive' : 'text-secondary')} data-testid="thread-ask-reason">{writtenOut(reason)}</p>}
+        <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-md bg-background px-2.5 py-2 font-mono text-label-sm text-foreground inset-ring inset-ring-border">{writtenOut(line.whole)}</pre>
+        <PermissionArguments list={valuesBeside(ask.kind, ask.command, ask.arguments)} />
         {ask.change && <FileChangePreview change={ask.change} />}
       </div>
       {ask.subtask && (

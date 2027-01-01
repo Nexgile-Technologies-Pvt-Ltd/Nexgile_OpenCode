@@ -54,6 +54,7 @@ export function GiveCard({ client }: { client: StudioClient }) {
           </div>
         )
       })}
+      {waiting.length > MOST && <p className="text-label-sm text-secondary" data-give-more={waiting.length - MOST}>{t('studio.asFile.more', { count: waiting.length - MOST, number: formatNumber(waiting.length - MOST) })}</p>}
       {giving && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
           {!giving.allowed && (mayAllow ? <PrimaryButton onClick={() => setAsked({ ask: 'allow' })} data-give-allow="">{t('studio.gift.allow.button')}</PrimaryButton> : <p className="text-label-sm">{t('studio.gift.allow.onlyOwner')}</p>)}

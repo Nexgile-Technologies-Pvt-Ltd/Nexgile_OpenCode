@@ -50,7 +50,7 @@ export function CasesApproveNotice({ client, orgId, documentId, href, onLeave }:
   const on = useFlag('specs.full_depth', orgId)
   const open = useReading('openCases', useMemo(() => (on ? async () => openCasesOf(await client.call('specs.caseStates.get', { params: { orgId, documentId } })) : null), [client, on, orgId, documentId]))
   const { value } = open
-  if (!value) return <NotRead choices={open} />
+  if (!value) return <NotRead choices={open} waits={open.isReading} />
   const leave = () => {
     onLeave()
     // the dialog gives the focus back as it goes; the panel gets it after that

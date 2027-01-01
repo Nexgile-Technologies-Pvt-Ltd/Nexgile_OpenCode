@@ -10,6 +10,7 @@
  */
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import { isFolderTrusted } from '@nexgile/shared/config'
 import { loadWorkspaceProjects } from '@nexgile/shared/projects'
 import { expandPath } from '@nexgile/shared/utils'
@@ -57,7 +58,7 @@ export async function originUrlOf(folder: string): Promise<string | null> {
   if (!existsSync(folder)) return null
   return new Promise(resolve => {
     try {
-      execFile('git', ['remote', 'get-url', 'origin'], {
+      execFile(programOnPath('git'), ['remote', 'get-url', 'origin'], {
         cwd: folder,
         timeout: GIT_TIMEOUT_MS,
         windowsHide: true,

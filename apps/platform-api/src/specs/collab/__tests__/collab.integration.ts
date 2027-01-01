@@ -18,6 +18,7 @@ import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type 
 import { writeProjectFeed } from '../../../audit/project-feed.ts'
 import type { SpecsCollabConfig } from '../../../config.ts'
 import { changeFlag } from '../../../flags/store.ts'
+import { MEMBERSHIP_CHANGED_CHANNEL } from '../../../modules/orgs/store.ts'
 import { tellPeopleOfTheDomains } from '../../../modules/sso/providers-store.ts'
 import { startServers, WebSocketRouteRegistry, type RunningServers } from '../../../server.ts'
 import { recordSpecsEvent, tellKnowledgeChanged } from '../../activity.ts'
@@ -500,6 +501,25 @@ describe('the socket', () => {
     expect((await w.call(second, 'POST', '/api/v1/auth/sign-out')).status).toBe(200)
     expect((await r.closed).code).toBe(CLOSE.ticket)
     expect(Date.now() - started).toBeLessThan(5000)
+    await tick(100)
+    expect(keep.ws.readyState).toBe(WebSocket.OPEN)
+    keep.ws.close()
+  })
+
+  test.each(['idle_expires_at', 'absolute_expires_at'] as const)('a session past its %s, of which nobody tells, closes its sockets with 4401 at the next look', async (limit) => {
+    const doc = docs[0]!
+    const second = await w.signIn(P.editor.email)
+    const r = raw(socketUrl(await ticketFor(second, doc.id), doc.id), { origin: ORIGIN, cookie: second.cookie })
+    const keep = raw(socketUrl(await ticketFor(P.editor, doc.id), doc.id), { origin: ORIGIN, cookie: P.editor.cookie })
+    expect(await r.opened).toBe(true)
+    expect(await keep.opened).toBe(true)
+    await until(() => r.syncFrames > 0 && keep.syncFrames > 0, 'synced')
+    await service.closeRunOut()
+    await tick(100)
+    expect(r.ws.readyState).toBe(WebSocket.OPEN)
+    await w.t.admin`update user_sessions set ${w.t.admin(limit)} = ${new Date(w.clock.now - 1000)} where id = ${second.sessionId}`
+    await service.closeRunOut()
+    expect((await r.closed).code).toBe(CLOSE.ticket)
     await tick(100)
     expect(keep.ws.readyState).toBe(WebSocket.OPEN)
     keep.ws.close()
@@ -1227,28 +1247,66 @@ const activityAfter = async (after: string) =>
 
 const newestActivity = async () => ((await w.t.admin`select coalesce(max(id), 0)::text as id from spec_activity where project_id = ${projectId}`) as Array<{ id: string }>)[0]!.id
 
-test('a socket that is open when the organisation turns its own sign-in on ends for whoever signed in elsewhere, and for nobody else (LST-3)', async () => {
-  const doc = docs[0]!
+/** The organisation makes its own sign-in a must for people of the editor's domain, while `work` runs. */
+async function withOwnSignIn(work: (on: () => Promise<void>) => Promise<void>): Promise<void> {
   const [domain, provider] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
-  const [theirs, others] = [raw(socketUrl(await ticketFor(P.editor, doc.id), doc.id)), raw(socketUrl(await ticketFor(P.commenter, doc.id), doc.id))]
-  await until(() => theirs.syncFrames > 0 && others.syncFrames > 0, 'both synced')
   const own = `lst3-${provider.slice(-8)}.test`
   const email = P.editor.email
   try {
-    await w.t.admin`update users set primary_email = ${`editor@${own}`} where id = ${P.editor.userId}`
-    await w.t.admin`insert into org_domains (id, org_id, domain, token_hash, token_enc, state, verified_at) values (${domain}, ${A}, ${own}, ${Buffer.alloc(32)}, ${Buffer.alloc(32)}, 'verified', now())`
-    await w.t.admin`
-      insert into org_identity_providers (id, org_id, kind, display_name, state, oidc_issuer, oidc_client_id, oidc_client_secret_enc, tested_at, enforced)
-      values (${provider}, ${A}, 'oidc', 'The sign-in of the company', 'active', 'https://idp.shop.example', 'nexgile', ${Buffer.alloc(32)}, now(), true)`
-    await w.t.db.withOrg(A, (tx) => tellPeopleOfTheDomains(tx))
-    expect(await theirs.closed).toEqual({ code: 4403, reason: 'sso_required' })
-    expect(await Promise.race([others.closed, tick(300).then(() => 'open')])).toBe('open')
+    await work(async () => {
+      await w.t.admin`update users set primary_email = ${`editor@${own}`} where id = ${P.editor.userId}`
+      await w.t.admin`insert into org_domains (id, org_id, domain, token_hash, token_enc, state, verified_at) values (${domain}, ${A}, ${own}, ${Buffer.alloc(32)}, ${Buffer.alloc(32)}, 'verified', now())`
+      await w.t.admin`
+        insert into org_identity_providers (id, org_id, kind, display_name, state, oidc_issuer, oidc_client_id, oidc_client_secret_enc, tested_at, enforced)
+        values (${provider}, ${A}, 'oidc', 'The sign-in of the company', 'active', 'https://idp.shop.example', 'nexgile', ${Buffer.alloc(32)}, now(), true)`
+      await w.t.db.withOrg(A, (tx) => tellPeopleOfTheDomains(tx))
+    })
   } finally {
-    others.ws.close()
     await w.t.admin`delete from org_identity_providers where id = ${provider}`
     await w.t.admin`delete from org_domains where id = ${domain}`
     await w.t.admin`update users set primary_email = ${email} where id = ${P.editor.userId}`
   }
+}
+
+test('a socket that is open when the organisation turns its own sign-in on ends for whoever signed in elsewhere, and for nobody else (LST-3)', async () => {
+  const doc = docs[0]!
+  const [theirs, others] = [raw(socketUrl(await ticketFor(P.editor, doc.id), doc.id)), raw(socketUrl(await ticketFor(P.commenter, doc.id), doc.id))]
+  await until(() => theirs.syncFrames > 0 && others.syncFrames > 0, 'both synced')
+  const tickets = { theirs: await ticketFor(P.editor, doc.id), others: await ticketFor(P.commenter, doc.id) }
+  await withOwnSignIn(async (on) => {
+    await on()
+    expect(await theirs.closed).toEqual({ code: 4403, reason: 'sso_required' })
+    expect(await Promise.race([others.closed, tick(300).then(() => 'open')])).toBe('open')
+    // nor does a ticket of the minute before let them in
+    const late = raw(socketUrl(tickets.theirs, doc.id))
+    expect([await late.closed, late.syncFrames]).toEqual([{ code: 4403, reason: 'sso_required' }, 0])
+    const more = raw(socketUrl(tickets.others, doc.id))
+    await until(() => more.syncFrames > 0, 'the others come in')
+    more.ws.close()
+  }).finally(() => others.ws.close())
+})
+
+test.each([
+  ['suspended', `suspended_at = now(), suspended_reason = 'test', suspended_by = 'operator@nexgile.test'`, 'suspended_at = null, suspended_reason = null, suspended_by = null'],
+  ['its own key taken away', 'key_locked_at = now()', 'key_locked_at = null'],
+])('the organisation is halted (%s): open sockets end, and a ticket of the minute before opens nothing', async (_, halt, goOn) => {
+  const doc = docs[0]!
+  const open = [raw(socketUrl(await ticketFor(P.editor, doc.id), doc.id)), raw(socketUrl(await ticketFor(P.commenter, doc.id), doc.id))]
+  await until(() => open.every(({ syncFrames }) => syncFrames > 0), 'both synced')
+  const ticket = await ticketFor(P.editor, doc.id)
+  const set = (what: string) => w.t.admin.unsafe(`update organizations set ${what} where id = '${A}'`)
+  try {
+    await set(halt)
+    await w.t.admin`select pg_notify(${MEMBERSHIP_CHANGED_CHANNEL}, ${JSON.stringify({ org_id: A, user_id: null })})`
+    for (const one of open) expect(await Promise.race([one.closed, tick(2000).then(() => 'open')])).toEqual({ code: 4403, reason: 'access lost' })
+    const late = raw(socketUrl(ticket, doc.id))
+    expect([await late.closed, late.syncFrames]).toEqual([{ code: 4403, reason: 'access lost' }, 0])
+  } finally {
+    await set(goOn)
+  }
+  const again = raw(socketUrl(await ticketFor(P.editor, doc.id), doc.id))
+  await until(() => again.syncFrames > 0, 'it goes on')
+  again.ws.close()
 })
 
 describe('the addresses from which an organisation is reached (CTL-4)', () => {

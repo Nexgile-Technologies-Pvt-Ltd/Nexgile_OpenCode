@@ -45,12 +45,12 @@ function run(plan: LaunchPlan, cwd: string, timeoutMs: number, signal: AbortSign
         else child.kill('SIGKILL')
       } catch { /* already gone */ }
     }
-    const add = (chunk: Buffer) => {
-      output += chunk.toString()
+    const add = (text: string) => {
+      output += text
       if (output.length > 2 * KEPT_CHARS) output = output.slice(-KEPT_CHARS)
     }
-    child.stdout.on('data', add)
-    child.stderr.on('data', add)
+    child.stdout.setEncoding('utf8').on('data', add)
+    child.stderr.setEncoding('utf8').on('data', add)
     const timer = setTimeout(() => {
       timedOut = true
       end()

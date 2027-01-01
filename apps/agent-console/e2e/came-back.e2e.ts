@@ -1,6 +1,7 @@
 /** Whoever opens something and goes back finds the page as they left it: what was unfolded, and the keyboard at the link that was pressed (END-5). */
 import type { BrowserContext, Page } from '@playwright/test'
 import { expect, test, type Bench } from './support/bench.ts'
+import { BUTTONS } from './support/buttons.ts'
 
 const main = (page: Page) => page.getByRole('main')
 async function open(bench: Bench, context: BrowserContext, path: string, roles: string[], area = 'vista'): Promise<Page> {
@@ -59,4 +60,62 @@ test('what was unfolded on the overview is so after a look at what stands below 
   await fold.locator('summary').press('Enter')
   await thereAndBack()
   await expect(fold).not.toHaveAttribute('open', '')
+})
+
+test('what somebody looks for in a list stays when they come back to it, also from an entry that opens on the same page', async ({ bench, context }) => {
+  const page = await open(bench, context, '/connections/ready/microsoft-365', ['administrator'], 'chandlery')
+  const actions = main(page).getByRole('table', { name: 'Actions' }).getByRole('link')
+  await main(page).getByRole('group', { name: 'Which actions' }).getByRole('button', { name: 'Changes', exact: true }).click()
+  await main(page).getByLabel('What it is about').selectOption('Lists in SharePoint')
+  await main(page).getByLabel('Find an action').pressSequentially('delete')
+  await expect(actions).toHaveText(['Delete an entry of a list'])
+  const isThere = async () => {
+    await expect(main(page).getByLabel('Find an action')).toHaveValue('delete')
+    await expect(main(page).getByLabel('What it is about').locator('option:checked')).toHaveText('Lists in SharePoint')
+    await expect(actions).toHaveText(['Delete an entry of a list'])
+  }
+  const away = () => page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Overview', exact: true }).click()
+  // at once, before the page had a moment to write down what was typed
+  await away()
+  await page.goBack()
+  await isThere()
+  // the action opens beside the list, under an address of its own
+  await actions.click()
+  await expect(page).toHaveURL(/action=/)
+  await away()
+  await page.goBack()
+  await isThere()
+  await page.reload()
+  await isThere()
+  await page.goto(`${bench.address}/areas/chandlery/connections/ready/microsoft-365`)
+  await expect(main(page).getByLabel('Find an action')).toHaveValue('')
+})
+
+test('the runs that somebody chose to compare are still chosen after a look at the two', async ({ bench, context }) => {
+  const { releaseId } = await bench.tell('bookings', { area: 'vista', looks: true, pays: true })
+  await bench.tell('runsToFind', { area: 'vista', count: 5, release: releaseId })
+  const page = await open(bench, context, '/runs', ['operator'])
+  const ticks = main(page).getByRole('checkbox', { name: / to compare it$/ })
+  await ticks.nth(0).check()
+  await ticks.nth(1).check()
+  await main(page).getByRole('link', { name: 'Compare the two' }).click()
+  await expect(page).toHaveURL(/runs\/compare\//)
+  await page.goBack()
+  await expect(main(page).getByText('2 chosen')).toBeVisible()
+  await expect(ticks.nth(0)).toBeChecked()
+  await expect(ticks.nth(1)).toBeChecked()
+})
+
+test('who changed a connection is still unfolded after a look at the settings of before', async ({ bench, context }) => {
+  const { page } = await BUTTONS['a service of which something is changed']!.open(bench, context)
+  page.on('dialog', (dialog) => void dialog.accept())
+  await page.reload()
+  const all = main(page).getByRole('button', { name: 'All changes' })
+  const values = main(page).getByRole('link', { name: 'The settings before and after' })
+  await all.click()
+  await values.click()
+  await expect(page).toHaveURL(/\/changes\?name=/)
+  await page.goBack()
+  await expect(all).toHaveAttribute('aria-expanded', 'true')
+  await expect(values).toBeFocused()
 })

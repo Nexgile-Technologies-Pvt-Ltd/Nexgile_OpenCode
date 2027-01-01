@@ -24,6 +24,8 @@ export const ASK_NUMBERS_SCOPE = 'company_map:ask'
 export const NumberId = z.string().max(64).regex(/^[a-z0-9][a-z0-9-]*$/, { message: 'is no id of a number, such as turnover' })
 /** A field by its table or thing: `customer.region`. */
 export const SplitName = z.string().max(140).regex(/^[a-z0-9_]+\.[A-Za-z_][A-Za-z0-9_]*$/, { message: 'is no field with its table in front, such as customer.region' })
+/** What a value is split by: `month`, or a field such as `customer.region`. */
+export const NumberSplitBy = z.string().max(140).regex(/^(?:day|week|month|quarter|year|[a-z0-9_]+\.[A-Za-z_][A-Za-z0-9_]*)$/, { message: 'is none of day, week, month, quarter and year, and no field with its table in front, such as customer.region' })
 
 export const ApiTokenNumberChoice = z.strictObject({
   id: NumberId,

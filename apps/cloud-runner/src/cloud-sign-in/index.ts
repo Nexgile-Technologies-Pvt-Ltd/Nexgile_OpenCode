@@ -16,6 +16,7 @@ import { join } from 'node:path'
 import { IDENTITY_TOKENS_ROUTE, NO_CLOUD_SIGN_INS, RunnerIdentityTokens, type RunnerIdentityTokensRequest } from '@nexgile/platform-client/internal'
 import type { CloudSignInHost, SignedInAt } from '@nexgile/shared/sandbox'
 import { SESSION_IDENTITY_FILES, sessionIdentityEnv, sessionIdentityFolder, shellOf } from '@nexgile/shared/sandbox'
+import { emptyFolder } from '../empty-folder.ts'
 import { startLineSocket, type LineSocket } from '../github/line-socket.ts'
 import { logEvent } from '../log.ts'
 import { PlatformApiError, type PlatformApi } from '../platform-api.ts'
@@ -143,8 +144,8 @@ export class CloudSignIns implements CloudSignInHost {
   }
 
   forget(sessionId: string): void {
-    this.drop(sessionId)
-    this.drop(shellOf(sessionId))
+    this.drop(sessionId, true)
+    this.drop(shellOf(sessionId), true)
   }
 
   commandEnv(sessionId: string): Record<string, string> {
@@ -226,7 +227,8 @@ export class CloudSignIns implements CloudSignInHost {
     return place.held.length > 0 ? place.held.every((one) => one.renewAt > this.now()) : this.now() - place.askedAt < NOTHING_MS * this.scale
   }
 
-  private drop(key: string): void {
+  /** `isGone`: with its chat. Otherwise the folder itself stays, which the chat's agent has in view. */
+  private drop(key: string, isGone = false): void {
     const place = this.places.get(key)
     if (!place) return
     this.places.delete(key)
@@ -235,7 +237,9 @@ export class CloudSignIns implements CloudSignInHost {
     rmSync(join(place.folder, SESSION_IDENTITY_FILES.tokens), { recursive: true, force: true })
     void place.socket.then((socket) => socket.close(), () => undefined).then(() => {
       // a folder of the same name may have been made meanwhile
-      if (!this.places.has(key)) rmSync(place.folder, { recursive: true, force: true })
+      if (this.places.has(key)) return
+      if (isGone) rmSync(place.folder, { recursive: true, force: true })
+      else emptyFolder(place.folder)
     })
   }
 

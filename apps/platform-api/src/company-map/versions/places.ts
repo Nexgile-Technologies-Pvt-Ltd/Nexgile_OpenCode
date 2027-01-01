@@ -7,14 +7,16 @@
 import type { OrgTx } from '@nexgile/db'
 import type { CompanyMapKey, CompanyMapUsePart } from '@nexgile/platform-client'
 import { memberAllows } from '../../authz/policy.ts'
-import { isOpenFor } from '../../data-connections/store.ts'
+import { isPageOpen } from '../../data-connections/pages.ts'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { documentPath } from '../../specs/document-path.ts'
 import { visibleProjectKeys } from '../../specs/project-requests/store.ts'
+import { placeFor } from '../../modules/runners/access.ts'
 import { uuidList } from '../../studio/lists.ts'
-import { askerOf, type Viewer } from '../access.ts'
+import { askerOf, openSources, type Viewer } from '../access.ts'
 import { seenEntries } from '../counting.ts'
 import { nameOf } from '../needs.ts'
+import { goalPath } from '../watched-numbers/goal-path.ts'
 
 export interface Place {
   title: string
@@ -56,7 +58,7 @@ const answer: PlacesOf = {
   async seen(tx, viewer, ids) {
     if (!memberAllows(viewer.standing, 'data.ask')) return new Map()
     const rows = await tx.named('company_map.places.answers')<{ id: string; title: string }>`
-      select p.id, p.title from data_pages p join data_connections c on c.org_id = p.org_id and c.id = p.connection_id where p.org_id = ${tx.orgId} and p.id = any(${uuidList(tx, uuids(ids))}) and ${isOpenFor(tx, askerOf(viewer))}`
+      select p.id, p.title from data_pages p where p.org_id = ${tx.orgId} and p.id = any(${uuidList(tx, uuids(ids))}) and ${isPageOpen(tx, { ...askerOf(viewer), map: await openSources(tx, viewer) })}`
     return new Map(rows.map(({ id, title }) => [id, { title, about: null, path: `/agents/data/${id}` }]))
   },
   there: async (tx, ids) => hearing(await tx.named('company_map.there.answers')<Hears>`select p.id, array[p.created_by]::text[] as people from data_pages p where p.org_id = ${tx.orgId} and p.id = any(${uuidList(tx, uuids(ids))})`),
@@ -83,6 +85,20 @@ const watch: PlacesOf = {
     return new Map(rows.flatMap(({ id, numberId }) => (titles.has(numberId) ? [[id, { title: titles.get(numberId)!, about: null, path: `/map/entries?entry=${enc(`number/${numberId}`)}` }] as const] : [])))
   },
   there: async (tx, ids) => hearing(await tx.named('company_map.there.watches')<Hears>`select w.id, array[w.person_id]::text[] as people from company_map_number_watches w where w.org_id = ${tx.orgId} and w.id = any(${uuidList(tx, uuids(ids))})`),
+}
+
+/** A goal of a workstream that the number measures, or something beside it that must not get worse (USE-6). Whoever may be in its workspace sees it. */
+const goal: PlacesOf = {
+  async seen(tx, viewer, ids) {
+    const rows = await tx.named('company_map.places.goals')<{ id: string; title: string; workspaceId: string; slug: string }>`
+      select g.id, left(g.workstream, 300) as title, g.workspace_id as "workspaceId", g.slug from company_map_number_goals g where g.org_id = ${tx.orgId} and g.id = any(${uuidList(tx, uuids(ids))})`
+    const places = new Map<string, boolean>()
+    for (const { workspaceId } of rows) if (!places.has(workspaceId)) places.set(workspaceId, (await placeFor(tx, workspaceId, viewer.userId)) !== null)
+    return new Map(rows.flatMap(({ id, title, ...at }) => (places.get(at.workspaceId) ? [[id, { title, about: null, path: goalPath(at) }] as const] : [])))
+  },
+  there: async (tx, ids) => hearing(await tx.named('company_map.there.goals')<Hears>`
+    select g.id, array[g.person_id]::text[] as people from company_map_number_goals g join workspaces w on w.id = g.workspace_id
+    where g.org_id = ${tx.orgId} and g.id = any(${uuidList(tx, uuids(ids))}) and w.desired_state <> 'deleted' and w.state not in ('deleting', 'deleted')`),
 }
 
 const automation: PlacesOf = {
@@ -157,7 +173,7 @@ const requirement: PlacesOf = {
     where d.org_id = ${tx.orgId} and d.id = any(${uuidList(tx, uuids(ids))}) and d.deleted_at is null and d.retired_at is null and s.deleted_at is null and p.archived_at is null`),
 }
 
-/** `map` is no row: which entry names another one stands in the map itself (uses.ts). `goal` comes with USE-6. */
-export const PLACES: Readonly<Record<Exclude<CompanyMapUsePart, 'map'>, PlacesOf | null>> = { studio, answer, schedule, automation, term, document, program, goal: null, watch, requirement }
+/** `map` is no row: which entry names another one stands in the map itself (uses.ts). */
+export const PLACES: Readonly<Record<Exclude<CompanyMapUsePart, 'map'>, PlacesOf | null>> = { studio, answer, schedule, automation, term, document, program, goal, watch, requirement }
 /** The parts that can report a use. */
 export type UsingPart = Exclude<CompanyMapUsePart, 'map'>

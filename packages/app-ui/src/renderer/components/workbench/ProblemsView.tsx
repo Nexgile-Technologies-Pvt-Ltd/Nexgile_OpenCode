@@ -11,6 +11,7 @@
 import * as React from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
+import { usePageSearch } from '@nexgile/ui/page-search'
 import { AlertTriangle, ChevronDown, ChevronRight, Info, XCircle } from 'lucide-react'
 import type { LspServerStatus } from '@nexgile/shared/protocol'
 import { cn } from '@/lib/utils'
@@ -154,7 +155,9 @@ export default function ProblemsView({ root }: SideViewProps) {
   const [filter, setFilter] = React.useState('')
   const [collapsed, setCollapsed] = React.useState<ReadonlySet<string>>(() => new Set())
   const [focusIndex, setFocusIndex] = React.useState(0)
-  const [limit, setLimit] = React.useState(ROWS_STEP)
+  const [drawnLimit, setLimit] = React.useState(ROWS_STEP)
+  // the browser's own search finds only what is drawn
+  const limit = usePageSearch() ? Infinity : drawnLimit
   const listRef = React.useRef<HTMLUListElement>(null)
   const scrollRef = React.useRef<HTMLDivElement>(null)
   const endRef = React.useRef<HTMLDivElement>(null)

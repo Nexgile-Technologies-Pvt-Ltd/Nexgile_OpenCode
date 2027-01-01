@@ -239,7 +239,7 @@ describe('the relay', () => {
     expect((await fetch(`${base}/v1/info`, { headers: { authorization: 'Bearer wrong-token-wrong-token-wrong' } })).status).toBe(401)
     expect((await fetch(`${base}/v1/dial?scope=${SCOPE}&host=${RUNNER_NAME}&port=9100`)).status).toBe(401)
     expect(await relayInfo(base, TOKEN)).toEqual({ address: RELAY_ADDRESS, platformPort: relay.platformPort, platformSuffix: SUFFIX, runnersApp: RUNNERS })
-    expect(relayInfo(base, 'wrong-token-wrong-token-wrong')).rejects.toThrow('refused the token')
+    await expect(relayInfo(base, 'wrong-token-wrong-token-wrong')).rejects.toThrow('refused the token')
     // without an upgrade a stream is not opened, and an unknown stream is not found
     expect((await fetch(`${base}/v1/accept?stream=${'0'.repeat(32)}`, { headers: { authorization: `Bearer ${TOKEN}` } })).status).toBe(404)
     expect((await fetch(`${base}/v1/listen?scope=Not_A_Scope`, { headers: { authorization: `Bearer ${TOKEN}` } })).status).toBe(400)
@@ -292,7 +292,7 @@ describe('what `local:dev stop` does on Fly.io', () => {
       `GET /v1/apps/dev-egress/machines?metadata.nexgile_scope=${SCOPE} Bearer token-g`,
       'POST /v1/apps/dev-egress/machines/g1/stop Bearer token-g',
     ])
-    expect(stopMachinesOf('Not A Scope', [], { fetch: fake })).rejects.toThrow('the scope must be')
+    await expect(stopMachinesOf('Not A Scope', [], { fetch: fake })).rejects.toThrow('the scope must be')
   })
 
   test("the machine's own proxy is read from the environment", () => {

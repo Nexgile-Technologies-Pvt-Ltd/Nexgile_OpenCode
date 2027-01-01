@@ -283,6 +283,7 @@ export function AddressForm({ area, me, choices, one, tried, at, refresh, onSave
               refresh()
               onSaved(became.current === 'waits' ? 'addresses.said.waits' : one ? 'addresses.said.kept' : 'addresses.said.made', address?.id ?? idOf(name))
             }}
+            stays={one !== null}
           >
             <p className="text-label wrap-anywhere">{settingWords(texts, { ...(found.value ?? { sign: { form: 'standard' } }), title: undefined })}</p>
             <ul className="list-disc space-y-1 ps-5 text-label">

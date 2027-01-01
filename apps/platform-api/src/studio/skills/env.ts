@@ -20,6 +20,7 @@ export function skillsEnv(deps: AppDeps): SkillsEnv {
   const rules: OpenRules = fake ? developmentRules([{ url: fake, hosts: FAKE_OPEN_GIT_HOSTS }]) : {}
   return {
     ...studioEnv(deps),
+    notifier: deps.notifier,
     db: deps.db,
     host: repoSyncHost(deps, 'repository_read'),
     assertHost(who, provider) {

@@ -6,6 +6,7 @@ import { reasonOf } from '../../shell/errors'
 import { sinceWhen } from '../../shell/relay-state'
 import type { Named } from '../components/picked'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
+import { holdsWords } from '../../shell/find-words'
 
 export const PRIVATE_NETWORK_FLAG = 'cloud.private_network'
 /** The search stands there from this many systems on. */
@@ -111,8 +112,7 @@ export const isSame = (choice: Choice, system: Pick<NetworkSystem, 'access'>): b
 
 /** Those whose name holds each of the words. */
 export function found<T extends Named>(all: readonly T[], text: string): T[] {
-  const words = text.toLowerCase().split(/\s+/).filter(Boolean)
-  return words.length === 0 ? [...all] : all.filter(({ name }) => words.every((word) => name.toLowerCase().includes(word)))
+  return all.filter(({ name }) => holdsWords(text, name))
 }
 
 const REFUSALS: Readonly<Record<string, string>> = {

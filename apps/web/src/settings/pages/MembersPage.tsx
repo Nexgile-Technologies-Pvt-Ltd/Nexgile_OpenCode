@@ -23,7 +23,7 @@
  * - SGN-8 (while `specs.deputies` is on): owners and admins see who stands in for whom, and set a deputy for somebody
  *   who cannot do it themselves; everybody's own are in their account.
  */
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CalendarClock, ChevronDown, Eye, Forward, KeyRound, LogOut, Mail, MailOpen, MailPlus, MailX, Plug, SearchX, ShieldCheck, UserMinus, UserPlus, UserRoundX, Users } from 'lucide-react'
 import { DELETION_GRACE_DAYS, ORG_ROLES, memberAllows, type InvitationSummary, type JoinRequest, type Member, type OrgRole, type PassOnResult, type PersonLine, type RoleRequest } from '@nexgile/platform-client'
@@ -49,6 +49,7 @@ import { PassOnDialog } from '../../specs/handover/PassOnDialog'
 import { PROJECT_GUESTS_FLAG } from '../../specs/guests/model'
 import { WhoLeaves } from '../../specs/knowledge/private/WhoLeaves'
 import { allMembers } from '../all-members'
+import { namesToldApart } from '../../specs/people-order'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { LeaveOrgDialog } from '../components/LeaveOrgDialog'
 import { ProblemNotice } from '../components/ProblemNotice'
@@ -174,6 +175,8 @@ export default function MembersPage() {
   const inviters = everybody?.orgId === org.orgId
     ? { people: [...members.items, ...everybody.people], complete: true }
     : { people: members.items, complete: members.status === 'ready' && !members.hasMore && !search && !roleFilter }
+  // `allMembers` has told them apart; before it was read, those of the pages read so far are
+  const apartNames = useMemo(() => (everybody?.orgId === org.orgId ? new Map(everybody.people.flatMap(p => (p.displayName ? [[p.userId, p.displayName] as const] : []))) : namesToldApart(members.items)), [everybody, members.items, org.orgId])
   const unknownInviter = !inviters.complete && members.status === 'ready' && invitations.items.some(i => inviterName(i.invitedBy, inviters.people) === null)
   useEffect(() => {
     if (!unknownInviter) return
@@ -248,12 +251,17 @@ export default function MembersPage() {
     }
   }
 
-  function displayName(member: Pick<Member, 'displayName' | 'email'>): string {
+  /** In the row, where the address, the role and the day stand beside it. */
+  function nameInRow(member: Pick<Member, 'displayName' | 'email'>): string {
     return member.displayName || member.email || t('web.settings.members.unnamed')
+  }
+  /** In a question, a notice or the name of a button: two of one name are told apart. */
+  function displayName(member: Pick<Member, 'userId' | 'displayName' | 'email'>): string {
+    return apartNames.get(member.userId) ?? nameInRow(member)
   }
 
   /** SEC-013: two people can look alike by name ("Adam" and "Аdam"), so the question names the address too. */
-  function removeTitle(member: Pick<Member, 'displayName' | 'email'>): string {
+  function removeTitle(member: Pick<Member, 'userId' | 'displayName' | 'email'>): string {
     return member.displayName && member.email
       ? t('web.settings.members.removeTitleEmail', { name: member.displayName, email: member.email })
       : t('web.settings.members.removeTitle', { name: displayName(member) })
@@ -375,11 +383,11 @@ export default function MembersPage() {
       cell: m => (
         <div className="flex min-w-0 items-center gap-3">
           <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-accent-tint text-label-sm font-semibold text-accent">
-            {accountInitials(displayName(m))}
+            {accountInitials(nameInRow(m))}
           </span>
           <div className="min-w-0">
             <span className="font-medium [overflow-wrap:anywhere]" data-member-name="">
-              {displayName(m)}
+              {nameInRow(m)}
               {m.userId === userId && itsYou}
             </span>
             {aboutMember(m)}
@@ -570,6 +578,10 @@ export default function MembersPage() {
         <PeopleList
           orgId={org.orgId} orgName={org.name} path={path} changed={changed} viewer={org} roleLabel={roleLabel} lastDays={lastDays}
           roleOf={({ member, invitation }) => (member ? roleCell(member, true) : invitation && roleBadge(invitation.role))} aboutOf={aboutLine} actionsOf={actionsOf} onShown={onShown}
+          onChanged={() => {
+            left.refresh()
+            requests.refresh()
+          }}
         />
       )}
       {wide === 'off' && (

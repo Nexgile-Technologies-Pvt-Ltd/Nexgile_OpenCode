@@ -10,6 +10,7 @@ import { isHere, isInNavigation, maySee, seesAllRuns, type ConsolePageProps } fr
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { Button } from '../../ui/Button.tsx'
 import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
@@ -48,12 +49,13 @@ const SLOW_MS = 5_000
 const HIDDEN: ReadonlySet<Arranged['sort']> = new Set(['cost', 'saved', 'score'])
 /** From this width on the questions stand beside the list. */
 const BESIDE = 1280
+const NONE: ReadonlySet<string> = new Set()
 /** Only for areas that have the part `run_questions`. */
-const ASK = { path: 'runs/ask', load: async () => (await withLateTexts(import('../ask/AskRuns.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.ask', 'runs.fact', 'runs.find', 'runs.problem', 'severity')).AskRuns }
-const FILES = { path: 'runs/files', load: async () => (await withLateTexts(import('./RunFiles.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.fact', 'runs.files', 'runs.find', 'runs.problem', 'severity')).RunFiles }
+const ASK = { path: 'runs/ask', load: async () => (await withLateTexts(import('../ask/AskRuns.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.ask', 'runs.asker', 'runs.fact', 'runs.find', 'runs.problem', 'severity')).AskRuns }
+const FILES = { path: 'runs/files', load: async () => (await withLateTexts(import('./RunFiles.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.asker', 'runs.fact', 'runs.files', 'runs.find', 'runs.problem', 'severity')).RunFiles }
 /** Below the charts, after a press. */
 const USES = { path: 'runs/uses', load: async () => (await withLateTexts(import('./RunUses.tsx'), 'agents.stop', 'inbox.problem', 'runs.find')).RunUses }
-const BESIDE_LIST = { path: 'runs/beside', load: async () => (await withLateTexts(import('./RunBeside.tsx'), 'content.harm', 'content.kind', 'content.mark', 'quality', 'runs.column', 'runs.fact', 'runs.find', 'runs.panel', 'runs.problem', 'runs.rows', 'runs.values', 'severity')).RunBeside }
+const BESIDE_LIST = { path: 'runs/beside', load: async () => (await withLateTexts(import('./RunBeside.tsx'), 'content.harm', 'content.kind', 'content.mark', 'quality', 'runs.asker', 'runs.column', 'runs.fact', 'runs.find', 'runs.panel', 'runs.problem', 'runs.rows', 'runs.values', 'severity')).RunBeside }
 
 /** What can be asked here: a part that is off has made nothing of it. What the address asks already stays, also after the part was turned off. */
 const hasFor = (area: ConsolePageProps['area'], filter: Filter): Array<(typeof HAS)[number]> => {
@@ -100,9 +102,9 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
   /** What is open below the charts. */
   /** What the filter finds is wanted as such a file. */
   const [files, setFiles] = useState<'csv' | 'jsonl' | null>(null)
-  const [detail, setDetail] = useState<'table' | 'uses' | null>(null)
+  const [detail, setDetail] = useOpened<'table' | 'uses' | null>('detail', null)
   /** The runs that somebody has chosen to compare, by their id. They stay while the list goes on. */
-  const [compared, setCompared] = useState<ReadonlySet<string>>(new Set())
+  const [compared, setCompared] = useOpened<ReadonlySet<string>>('compared', NONE)
 
   const pathOf = (next: Filter, beside: Partial<Beside> = {}): string => areaPath(area.id, 'runs') + addressOf(next, { isList, view: viewId, against, isPale, more: wordsOf(arranged), ...beside })
   const go = (next: Filter, beside?: Partial<Beside>): void => address.go(pathOf(next, beside))
@@ -270,7 +272,7 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
               )}
             </Notice>
           )}
-          <Compare area={area.id} compared={compared} mayJudge={mayJudge} mayMakeTests={mayMakeTests} filter={filter} onNone={() => setCompared(new Set())} />
+          <Compare area={area.id} compared={compared} mayJudge={mayJudge} mayMakeTests={mayMakeTests} filter={filter} onNone={() => setCompared(NONE)} />
           <ListPages
             label={t('runs.list.pages')}
             back={before ? { text: t(sort === 'at' && order === 'desc' ? 'runs.list.newest' : 'runs.rows.first'), go: () => go(filter) } : null}

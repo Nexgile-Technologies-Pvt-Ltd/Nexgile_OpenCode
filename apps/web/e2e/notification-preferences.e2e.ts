@@ -23,7 +23,8 @@ import { en } from './support/session-checks.ts'
 import { holds } from './support/waits.ts'
 import { createSettledWorkspace, deleteWorkspaces } from './support/workspace.ts'
 
-test.use({ orgOwner: freshOwner('prefs') })
+// Where people have a budget of their own, its tab stands beside the one of these tests
+test.use({ orgOwner: freshOwner('prefs'), partsOff: ['cloud.person_budgets'] })
 test.skip(!localStack(), NEEDS_LOCAL_STACK)
 
 const tab = (page: Page) => page.locator('[data-preferences]')

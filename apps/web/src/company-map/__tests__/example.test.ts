@@ -35,6 +35,14 @@ describe('the made-up company', () => {
     for (const item of entries) expect({ id: item.id, blocks: (await calls.get(item)).blocks }).toEqual({ id: item.id, blocks: item.proposed ? ['nothing_to_approve'] : [] })
     expect(entries.filter(({ proposed }) => proposed).map(({ id, state }) => [id, state])).toEqual([['product', 'approved']])
   })
+  test('has as many that wait in its graph as in its list, so the number beside the name stays the same from tab to tab', async () => {
+    const { company, calls } = begin()
+    const signal = new AbortController().signal
+    const waiting = async () => (await company.graph.read(signal)).entries.filter(({ state, leaving, proposed }) => state !== 'approved' || leaving || proposed).map(({ kind, id }) => `${kind}/${id}`).sort()
+    const listed = async () => (await calls.list({ ...ALL, state: 'open' }, { limit: 50 })).entries.map(({ kind, id }) => `${kind}/${id}`).sort()
+    expect((await listed()).length).toBe(14)
+    expect(await waiting()).toEqual(await listed())
+  })
   test('is drawn with the names of its sources', async () => {
     const { company } = begin()
     const { entries } = await company.graph.read(new AbortController().signal)
@@ -54,6 +62,19 @@ describe('an answer of it', () => {
       'margin-third-quarter': 'waiting', 'active-customers': 'waiting', 'turnover-against-target-by-region': 'waiting', 'shipping-cost-of-turnover-third-quarter': 'outdated',
       'turnover-by-person-in-charge': 'none', 'salaries-2026': 'none',
     })
+  })
+  test('never rests on an entry whose own page says that it gives no answer yet', async () => {
+    const { company, calls } = begin()
+    const waiting = new Map<string, string[]>()
+    for (const { kind, state, content: { id } } of company.memory.rows.values()) {
+      if (state !== 'approved') continue
+      const gone = (await calls.get({ kind, id })).names.filter(({ counts }) => counts === false)
+      if (gone.length > 0) waiting.set(`${kind}/${id}`, gone.map((one) => `${one.kind}/${one.id}`))
+    }
+    const wrong = QUESTIONS.filter((one) => company.answerTo(one).is === 'answer').flatMap(({ id, rests }) => rests.flatMap((key) => (waiting.get(key) ?? []).map((gone) => `${id}: ${key} waits for ${gone}`)))
+    expect(wrong).toEqual([])
+    // these wait for something that somebody still has to decide, and say so on their page
+    expect([...waiting.keys()].sort()).toEqual(['link/call-account', 'link/refund-order', 'number/paid-back', 'number/returns-paid-back-on-time', 'word/return'])
   })
   test('comes with the approval, and goes when somebody takes it back', async () => {
     const { company, calls } = begin()

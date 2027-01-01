@@ -2,7 +2,7 @@
 import type { AnswerPoints } from '@nexgile/shared/databases/answer'
 import { isInTime } from '@nexgile/shared/databases/answer-words'
 
-export { changeOf, isInTime, isPercent, isSafe, numberInWords, priceInWords, sizeInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
+export { changeOf, checkOf, countedOnce, isInTime, isPercent, isSafe, lineName, numberInWords, olderInWords, otherOf, priceInWords, sizeInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
 
 /** At most this many stand beside each other as columns with their numbers above. */
 export const COLUMNS_AT_MOST = 12

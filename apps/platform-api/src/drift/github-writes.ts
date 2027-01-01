@@ -30,6 +30,7 @@
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { RetryJobAt, type JobContext } from '../jobs/registry.ts'
+import { checkRunThere } from '../modules/git/github/check-runs.ts'
 import { GitHubAuthError, GitHubError, GitHubNotFoundError, GitHubRateLimitError } from '../modules/git/github/client.ts'
 import { GitHubInstallationUnavailableError, GitHubTokenRefusedError } from '../modules/git/github/tokens.ts'
 import { recordSpecsEvent } from '../specs/activity.ts'
@@ -171,9 +172,19 @@ export async function writeToGitHub(env: DriftEnv, ctx: Pick<JobContext, 'attemp
         const detailsUrl = await detailsUrlOf(env, tx, row)
         const state = await stateOf(env, tx, row, detailsUrl)
         const [owner, name] = row.fullName.split('/') as [string, string]
-        const base = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/check-runs`
-        if (row.checkRunId) {
-          await env.github.client.request({ endpoint: 'drift.check_run_update', method: 'PATCH', path: `${base}/${row.checkRunId}`, auth: { kind: 'token', token }, json: { ...state, details_url: detailsUrl } })
+        const repository = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`
+        const base = `${repository}/check-runs`
+        const keep = (id: number) => tx.named('drift.check_run_created')`update drift_checks set check_run_id = ${id}, updated_at = now() where org_id = ${tx.orgId} and id = ${row.id} and check_run_id is null`
+        let { checkRunId } = row
+        if (!checkRunId) {
+          checkRunId = await checkRunThere(
+            async (path, query) => (await env.github.client.request({ endpoint: 'drift.check_run_find', path: `${repository}${path}`, query, auth: { kind: 'token', token } })).data,
+            { headSha: row.headSha, name: CHECK_NAME, externalId: row.id },
+          )
+          if (checkRunId !== null) await keep(checkRunId)
+        }
+        if (checkRunId) {
+          await env.github.client.request({ endpoint: 'drift.check_run_update', method: 'PATCH', path: `${base}/${checkRunId}`, auth: { kind: 'token', token }, json: { ...state, details_url: detailsUrl } })
           env.metrics?.githubRequests.inc({ op: 'update', status: '200' })
         } else {
           const res = await env.github.client.request<{ id: number }>({
@@ -184,7 +195,7 @@ export async function writeToGitHub(env: DriftEnv, ctx: Pick<JobContext, 'attemp
             json: { name: CHECK_NAME, head_sha: row.headSha, external_id: row.id, details_url: detailsUrl, ...state },
           })
           env.metrics?.githubRequests.inc({ op: 'create', status: String(res.status) })
-          await tx.named('drift.check_run_created')`update drift_checks set check_run_id = ${res.data.id}, updated_at = now() where org_id = ${tx.orgId} and id = ${row.id} and check_run_id is null`
+          await keep(res.data.id)
         }
         if (state.status === 'completed') await onCompletedWrite(env, tx, row)
       },

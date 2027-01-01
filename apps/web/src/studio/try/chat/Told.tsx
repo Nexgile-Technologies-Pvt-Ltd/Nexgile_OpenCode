@@ -1,4 +1,5 @@
 /** What the model was told (CHT-6): its instructions beside the conversation, and everything that it read in a dialog. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { useCallback, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { written } from '@nexgile/agent-spec/signs'
@@ -75,7 +76,7 @@ export function ToldDialog({ client, params, chat, model: first, nameOf, onClose
           <div className="flex min-w-0 flex-col gap-1">
             <label htmlFor={`${id}-turn`} className={LABEL}>{t('studio.try.chat.told.message')}</label>
             <select id={`${id}-turn`} value={turn!.group} onChange={({ target }) => setGroup(target.value)} className={`${FIELD} h-9 w-full truncate`} data-told-turn="">
-              {turns.map((one) => <option key={one.group} value={one.group}>{t('studio.try.chat.told.oneMessage', { number: one.turn, text: one.text.slice(0, 100) || one.files[0]?.name })}</option>)}
+              {turns.map((one) => <option key={one.group} value={one.group}>{t('studio.try.chat.told.oneMessage', { number: one.turn, text: startOf(one.text, 100) || one.files[0]?.name })}</option>)}
             </select>
           </div>
         )}

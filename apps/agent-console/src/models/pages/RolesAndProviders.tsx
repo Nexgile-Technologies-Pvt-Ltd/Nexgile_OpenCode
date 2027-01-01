@@ -1,6 +1,7 @@
 /** `areas/<area>/models`: which model plays each role, which ones step in for it, with which values they work, and the providers behind them (docs/agents/models.md). */
 import { lookedFor } from '@nexgile/agent-spec/signs'
 import { useMemo, useState } from 'react'
+import { useLinesShown } from '@nexgile/ui/page-search'
 import { withLateTexts } from '../../i18n/index.ts'
 import { endingIn, EVERY_CATALOGUE_MS } from '../catalogue.ts'
 import { type Connection, keyOf, type ModelsOfArea, savedDraft, type Tested, testOfOne } from '../draft.ts'
@@ -49,8 +50,10 @@ export function RolesAndProviders({ area, me }: ConsolePageProps) {
   const [every, setEvery] = useState(EVERY_MS)
   const known = useAnswer('models.list', { params: { area: area.id } }, { every })
   const catalogue = useAnswer('models.catalogue', { params: { area: area.id } }, { every: EVERY_CATALOGUE_MS })
-  const [shown, setShown] = useOpened('roles', FIRST_ROLES)
-  const [shownProviders, setShownProviders] = useOpened('providers', FIRST_PROVIDERS)
+  const [askedRoles, setShown] = useOpened('roles', FIRST_ROLES)
+  const shown = useLinesShown(askedRoles)
+  const [askedProviders, setShownProviders] = useOpened('providers', FIRST_PROVIDERS)
+  const shownProviders = useLinesShown(askedProviders)
   /** Somebody has just added it, and wants to know whether this model of it answers. */
   const [added, setAdded] = useState<Added | null>(() => broughtProvider(area.id))
   const { data } = known

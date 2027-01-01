@@ -1,4 +1,5 @@
 /** Makes a project out of one of the app store (#1775): a full copy under a name of its own, and what it still needs before it works for real. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { written } from '@nexgile/agent-spec/signs'
@@ -41,7 +42,7 @@ export function UseButton({ about, className = 'min-h-10', ...props }: UseProps 
 function UseDialog({ client, one: { title: name, description, from }, summary, onClose }: UseProps & { onClose(): void }) {
   const { t } = useTranslation()
   const { orgId, slug } = useCurrentOrg()
-  const [title, setTitle] = useState(() => nameOf(name).slice(0, L.title))
+  const [title, setTitle] = useState(() => startOf(nameOf(name), L.title))
   const [isMissing, setIsMissing] = useState(false)
   const [unitId, setUnitId] = useState<UnitId | undefined>(undefined)
   const field = useRef<HTMLInputElement>(null)
@@ -55,7 +56,7 @@ function UseDialog({ client, one: { title: name, description, from }, summary, o
     void run('use', async ({ isThere }) => {
       const body = {
         from: 'given' in from ? { givenId: from.given.id, number: from.given.number } : 'ready' in from ? { ready: from.ready } : { entryId: from.entry.id, number: from.version.number }, title: wanted, description,
-        message: t('studio.store.use.message', { name }).slice(0, L.message), ...(unitId !== undefined && { unitId }),
+        message: startOf(t('studio.store.use.message', { name }), L.message), ...(unitId !== undefined && { unitId }),
       }
       const { id } = await once(body, (idempotencyKey) => client.call('studio.store.use', { params: { orgId }, body }, { idempotencyKey }))
       if (isThere()) navigateShell(studioProjectPath(slug, id))

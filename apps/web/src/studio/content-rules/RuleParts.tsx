@@ -15,6 +15,7 @@ import { consolePath } from '../all-runtimes/words'
 import { LINK } from '../changes/parts'
 import { localDay } from '../findings/words'
 import { BADGE } from '../judges/parts'
+import { useKeptOpen } from '../kept-place'
 import { studioContentRulesPath, studioProjectPath, studioRuntimesPath } from '../paths'
 import { LABEL, WordsField } from '../release/parts'
 import { useUnsentFields } from '../unsent'
@@ -206,8 +207,8 @@ function How({ id, line: { rule, why, where }, rules, seen, slug, onSwitchOn }: 
     case 'for_ever': return say('ends')
     case 'no_project': return say('noProject')
     case 'different': case 'not_compared': {
-      const those = (seen?.projects ?? []).filter(({ title }) => where.includes(title)).slice(0, AREAS_SHOWN)
-      return <>{say('different')}{those.length > 0 && <ul role="list" className="flex min-w-0 flex-col gap-1">{those.map((project) => <li key={project.id} dir="auto" className="wrap-anywhere">{link(studioProjectPath(slug, project.id), project.title)}</li>)}</ul>}</>
+      const those = (seen?.projects ?? []).filter(({ title }) => where.includes(title))
+      return <>{say('different')}{those.length > 0 && <ul role="list" className="flex min-w-0 flex-col gap-1">{those.slice(0, AREAS_SHOWN).map((project) => <li key={project.id} dir="auto" className="wrap-anywhere">{link(studioProjectPath(slug, project.id), project.title)}</li>)}{those.length > AREAS_SHOWN && <li>{t('studio.asFile.more', { count: those.length - AREAS_SHOWN, number: formatNumber(those.length - AREAS_SHOWN) })}</li>}</ul>}</>
     }
     default: {
       const wanted = wantedOf(rule, set?.answers)
@@ -221,7 +222,7 @@ function How({ id, line: { rule, why, where }, rules, seen, slug, onSwitchOn }: 
 
 function Areas({ fact, areas }: { fact: AreaFactId; areas: readonly AreaNow[] }) {
   const { t } = useTranslation()
-  const [showsAll, setShowsAll] = useState(false)
+  const [showsAll, setShowsAll] = useKeptOpen(`areas ${fact}`)
   const page = consolePageOf(fact)
   const head = 'px-2.5 py-2 text-start font-normal'
   return (

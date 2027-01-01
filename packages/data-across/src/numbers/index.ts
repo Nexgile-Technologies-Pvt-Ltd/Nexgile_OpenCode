@@ -88,6 +88,7 @@ export function asking({ map, tables, today, run, limit = MOST_GROUPS }: Numbers
     return takenAway(every, without, question.keys.length)
   }
   return {
+    today,
     async part(question) {
       const rows = await groupsOf(questionOf(question, around))
       return rows.map((row) => ({ keys: row.slice(0, question.keys.length), values: row.slice(question.keys.length) }))

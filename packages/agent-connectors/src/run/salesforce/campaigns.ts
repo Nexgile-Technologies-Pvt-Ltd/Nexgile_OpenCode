@@ -4,6 +4,7 @@
  * - https://developer.salesforce.com/docs/atlas.en-us.object_reference.meta/object_reference/sforce_api_objects_campaignmember.htm
  * - https://developer.salesforce.com/docs/atlas.en-us.object_reference.meta/object_reference/sforce_api_objects_campaignmemberstatus.htm
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { inAnswer, isText } from '../common.ts'
@@ -23,7 +24,7 @@ function stateIn(states: readonly State[], asked: Json | undefined): string | nu
   if (!isText(asked)) return null
   const one = states.find(({ state }) => state === asked) ?? states.find(({ state }) => state.toLowerCase() === asked.trim().toLowerCase())
   // Salesforce would take the word and count it for nothing
-  if (!one) throw new BadInput(`This campaign has no state ${JSON.stringify(asked.slice(0, 40))}. It has ${states.map(({ state }) => `"${state}"`).join(', ')}.`)
+  if (!one) throw new BadInput(`This campaign has no state ${JSON.stringify(startOf(asked, 40))}. It has ${states.map(({ state }) => `"${state}"`).join(', ')}.`)
   return one.state
 }
 

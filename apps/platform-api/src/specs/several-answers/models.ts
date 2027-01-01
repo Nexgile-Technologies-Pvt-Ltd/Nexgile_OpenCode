@@ -21,7 +21,7 @@ export const sameModel = (model: string): string =>
   (model.toLowerCase().replace(/^pi\//, '').split('/').pop() ?? '')
     .replace(/^(?:us|eu|global|apac)\./, '')
     .replace(/^(?:anthropic|openai|meta|mistral|google|amazon|deepseek|qwen)\./, '')
-    .replace(/(?:[-@:](?:20\d{6}|20\d\d-\d\d-\d\d|latest|v\d+(?::\d+)?))+$/, '')
+    .replace(/(?:[-@:](?:20\d{6}|20\d\d-\d\d-\d\d|latest|v\d+(?::(?!20\d{6})\d+)?))+$/, '')
     .replace(/[._]/g, '-')
 
 /** Each model once, the first of its connections; the order stays. */

@@ -3,7 +3,7 @@
  * (project mcp.json approval, MCP-03) without an import cycle.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from '../utils/guarded-fs.ts'
 import { dirname } from 'node:path'
 import { stripJsonComments } from '../keybindings/format.ts'
 import { normalizeServerEntry, type McpJsonServer } from './entry.ts'

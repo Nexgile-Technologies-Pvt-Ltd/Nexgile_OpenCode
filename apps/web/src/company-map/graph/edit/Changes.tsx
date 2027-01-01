@@ -75,6 +75,7 @@ export function Changes({ desk, state, editing, isAlone, isFull, hrefOf, waiting
       {steps.length > 0 && nets.length === 0 && <p className="text-label-sm text-secondary" data-changes-nothing="">{t('companyMap.graph.edit.changes.same')}</p>}
       {steps.length === 0 && outcome === null && meanwhile?.is !== 'there' && <p className="text-label-sm text-secondary">{t(work.steps.length > 0 ? 'companyMap.graph.edit.changes.allBack' : 'companyMap.graph.edit.changes.none')}</p>}
       {isFull && <Notice>{t('companyMap.graph.edit.changes.full')}</Notice>}
+      {nets.length > COMPANY_MAP_LIMITS.saved && <Notice><p data-changes-too-many={nets.length}>{t('companyMap.graph.edit.changes.tooMany', { number: formatNumber(nets.length), max: formatNumber(COMPANY_MAP_LIMITS.saved) })}</p></Notice>}
       {isLoose && <Notice>{t('companyMap.graph.edit.changes.loose')}</Notice>}
       {clashes.size > 0 && (
         <Notice>

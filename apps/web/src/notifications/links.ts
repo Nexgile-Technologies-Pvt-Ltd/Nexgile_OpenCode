@@ -138,6 +138,28 @@ registerNotificationLink('security.', (item, org) => {
 })
 // SCN-4: every weakness that is new stands there
 registerNotificationLink('security.packages.hit', (_item, org) => orgPath(org, '/agents/security/packages'))
+// END-5: to where the next one is entered
+registerNotificationLink('ending.near', (item, org) => {
+  const id = payloadString(item, 'id')
+  switch (payloadString(item, 'kind')) {
+    case 'sign_in':
+      return orgPath(org, '/settings/sso')
+    case 'secret':
+      return orgPath(org, payloadString(item, 'workspaceId') ? '/settings/workspaces' : '/settings/secrets')
+    case 'own_secret':
+      return '/account/secrets'
+    case 'publishing':
+      return orgPath(org, '/settings/connections')
+    case 'tracker': {
+      const sends = item.payload.sends as { projectKey?: unknown; trackerId?: unknown } | null | undefined
+      return typeof sends?.projectKey === 'string' && typeof sends.trackerId === 'string' ? orgPath(org, `/specs/${enc(sends.projectKey)}/settings/tickets?sync=${enc(sends.trackerId)}`) : null
+    }
+    case 'outside_agent':
+      return id ? orgPath(org, `/studio/agents/outside/${enc(id)}`) : null
+    default:
+      return null
+  }
+})
 registerNotificationLink('knowledge.connection_ending', (_item, org) => orgPath(org, '/settings/connections'))
 registerNotificationLink('browser.sign_in_stopped', (_item, org) => orgPath(org, '/settings/browser-sign-ins'))
 registerNotificationLink('plugins.', (_item, org) => orgPath(org, '/settings/plugins'))

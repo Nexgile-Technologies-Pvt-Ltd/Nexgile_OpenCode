@@ -4,6 +4,7 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { CompanyMapDraftNumber, CompanyMapDraftRun } from '@nexgile/platform-client'
+import { answersOf, questionsOf } from '../numbers/places.ts'
 import { type DraftWorld, draftWorld } from './draft-world.ts'
 import { CRM, ERP, KNOWN, LAST, orders } from './numbers-world.ts'
 
@@ -112,6 +113,16 @@ describe('kept answers and questions in chats', () => {
     expect(byPlace(run).get('question.LOST_EUR')).toMatchObject({ places: [{ times: 3 }] })
     expect(JSON.stringify(run) + JSON.stringify(await w.entries())).not.toContain(w.P.owner.userId)
   }, 90_000)
+
+  test('once a system is not for them any more, neither what they asked it nor a kept answer is there', async () => {
+    for (let n = 0; n < 3; n++) await asks(w.P.editor.userId, LOST)
+    await page(CANCELLED)
+    const source = { connectionId: w.erp.id }
+    const found = (who: { userId: string }, role: 'editor' | 'admin' = 'editor') => { const viewer = { userId: who.userId, standing: { role }, isPerson: true }; return w.env.db.withOrg(w.A, async (tx) => [(await questionsOf(tx, viewer, source)).length, (await answersOf(tx, viewer, source)).length]) }
+    expect(await found(w.P.editor)).toEqual([1, 1])
+    await w.change(w.erp.id, { audience: { of: 'people', people: [w.P.admin.userId] } })
+    try { expect([await found(w.P.editor), await found(w.P.admin, 'admin')]).toEqual([[0, 0], [1, 1]]) } finally { await w.change(w.erp.id, { audience: { of: 'everyone', people: [] } }) }
+  }, 90_000)
 })
 
 describe('in the middle of it', () => {
@@ -148,8 +159,7 @@ describe('in the middle of it', () => {
     const watch = (async () => { while (!away.signal.aborted) { if ((await w.w.t.admin`select 1 from data_questions where statement like '%v_margin%' limit 1`).length > 0) { await w.erpShop.admin.query(`alter role ${w.erpShop.reader} nologin`); w.env.sessions.close(); return } await Bun.sleep(5) } })()
     try { expect(['waiting', 'asking']).toContain(await w.work(id)) } finally { away.abort(); await watch; await w.erpShop.admin.query(`alter role ${w.erpShop.reader} login`) }
     await w.w.t.admin`update company_draft_runs set next_try_at = next_try_at - interval '2 hours'`
-    // a source that was away is tried again after half a minute (ACR-9), which is over by then too
-    await w.w.t.admin`update data_source_load set away_since = away_since - interval '2 hours', tried_at = tried_at - interval '2 hours'`
+    await w.halfAMinute()
     await w.work(id)
     const run = await w.get(id)
     expect(run.state).toBe('asking')

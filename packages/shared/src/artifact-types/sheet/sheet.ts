@@ -17,9 +17,11 @@ import {
   dateToSerial,
   formatGeneralNumber,
   formulaForFile,
+  formulaPieces,
   isBrokenFormula,
   isSheetError,
   parseCellKey,
+  referenceText,
   serialToDate,
   SHEET_MAX_COLS,
   SHEET_MAX_ROWS,
@@ -28,9 +30,11 @@ import {
   type CellRange,
   type CellValue,
   type ComputedSheet,
+  type ReferenceCorner,
   type Scalar,
   type SheetErrorCode,
 } from '@nexgile/sheet-cells'
+import { csvLines, csvNumber, type CsvSeparator } from '../../audit/csv.ts'
 import { currencyFormatCode, DEFAULT_CURRENCY, formatMoney, parseMoney, parseTypedNumber } from '../../utils/currency.ts'
 
 // ── Content ──────────────────────────────────────────────────────────────────
@@ -322,7 +326,7 @@ export function parseTsv(text: string): string[][] {
 }
 
 function quoteDelimited(text: string, delimiter: string): string {
-  return text.includes(delimiter) || text.includes('\n') || text.includes('"') ? `"${text.replace(/"/g, '""')}"` : text
+  return text.includes(delimiter) || /[\r\n"]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 
 /** A range as TSV for the clipboard: what the cells show (formulas' values), like a spreadsheet's copy. */
@@ -364,6 +368,54 @@ export function pasteTsv(content: SheetContent, sheetIndex: number, at: CellAddr
     range: { start: at, end: { row: at.row + rows.length - 1, col: at.col + maxCol } },
   }
 }
+
+/** What was copied in the grid itself: the text that the clipboard got, and the cells, which hold more than it. */
+export interface CopiedRange {
+  text: string
+  cells: (SheetCell | undefined)[][]
+  from: CellAddress
+  /** The tab out of which it was cut. Null: the cells are still there. */
+  cutFrom: number | null
+}
+
+export function copyRange(content: SheetContent, sheetIndex: number, { start, end }: CellRange, text: string, isCut = false): CopiedRange {
+  const cells = content.sheets[sheetIndex]?.cells ?? {}
+  const rows = Array.from({ length: end.row - start.row + 1 }, (_, r) => Array.from({ length: end.col - start.col + 1 }, (_cell, c) => cells[cellKey(start.row + r, start.col + c)]))
+  return { text, cells: rows, from: start, cutFrom: isCut ? sheetIndex : null }
+}
+
+/**
+ * As `pasteTsv`, with the formulas, the formats and the currencies, and with a text such as `007` as that text. A copied formula means the cells
+ * beside its new place. Cells that were cut move, as in every spreadsheet: their formulas mean the same cells as before, and the formulas that
+ * mean a moved one find it where it is now.
+ */
+export function pasteRange(content: SheetContent, sheetIndex: number, at: CellAddress, { cells: rows, from, cutFrom }: CopiedRange): { content: SheetContent; range: CellRange } {
+  const sheet = content.sheets[sheetIndex]
+  const last = { row: at.row + rows.length - 1, col: at.col + (rows[0]?.length ?? 0) - 1 }
+  if (!sheet || rows.length === 0 || last.row >= SHEET_MAX_ROWS || last.col >= SHEET_MAX_COLS) return { content, range: { start: at, end: at } }
+  const [dRow, dCol] = [at.row - from.row, at.col - from.col]
+  // whoever took the cut back has the cells twice, and the formulas mean the first ones
+  const isMoved = cutFrom === sheetIndex && rows.every((row, r) => row.every((_, c) => sheet.cells[cellKey(from.row + r, from.col + c)] === undefined))
+  const isIn = (corner: ReferenceCorner | null) => corner === null || (corner.row !== null && corner.col !== null
+    && corner.row >= from.row && corner.row < from.row + rows.length && corner.col >= from.col && corner.col < from.col + rows[0]!.length)
+  const follow = (formula: string, isHere: boolean): string => formulaPieces(formula).map((piece) => {
+    if (typeof piece === 'string') return piece
+    const isMeant = (piece.sheet === '' ? isHere : sheetNamed(piece.sheet) === sheet.name.toLowerCase()) && isIn(piece.from) && isIn(piece.to)
+    return referenceText(piece, ({ row, col, rowFixed, colFixed }) => `${colFixed ? '$' : ''}${col === null ? '' : columnLetter(col + (isMeant ? dCol : 0))}${rowFixed ? '$' : ''}${row === null ? '' : row + 1 + (isMeant ? dRow : 0)}`)
+  }).join('')
+  const followed = (cells: Record<string, SheetCell>, isHere: boolean) => Object.fromEntries(Object.entries(cells).map(([key, cell]) => [key, cell.f === undefined ? cell : { ...cell, f: follow(cell.f, isHere) }]))
+
+  const sheets = isMoved ? content.sheets.map((one) => ({ ...one, cells: followed(one.cells, one === sheet) })) : [...content.sheets]
+  const cells = isMoved ? sheets[sheetIndex]!.cells : { ...sheet.cells }
+  rows.forEach((row, r) => row.forEach((cell, c) => {
+    const key = cellKey(at.row + r, at.col + c)
+    if (!cell) delete cells[key]
+    else cells[key] = cell.f === undefined ? cell : { ...cell, f: isMoved ? follow(cell.f, true) : shiftFormula(cell.f, dRow, dCol) }
+  }))
+  sheets[sheetIndex] = { ...sheet, cells }
+  return { content: { sheets }, range: { start: at, end: last } }
+}
+const sheetNamed = (written: string): string => written.replace(/^'([^]*)'$/, '$1').replaceAll("''", "'").toLowerCase()
 
 /** Fill down: each column of the range takes its first row, formulas shifted per row. */
 export function fillDown(content: SheetContent, sheetIndex: number, range: CellRange): SheetContent {
@@ -497,13 +549,13 @@ export function mergeSheetContents(base: SheetContent, mine: SheetContent, their
 
 // ── CSV ──────────────────────────────────────────────────────────────────────
 
-/** One sheet as CSV (RFC 4180): computed values in each cell's format, CRLF line ends. */
-export function sheetToCsv(content: SheetContent, sheetIndex: number, computed?: Map<string, ComputedSheet>): string {
+/** One sheet as CSV (RFC 4180): computed values in each cell's format, CRLF line ends. `separator`: for the spreadsheet of a person, `separatorOf(navigator.language)`. */
+export function sheetToCsv(content: SheetContent, sheetIndex: number, separator?: CsvSeparator): string {
   const sheet = content.sheets[sheetIndex]
   if (!sheet) return ''
-  const values = (computed ?? computeSheetContent(content)).get(sheet.name)
+  const values = computeSheetContent(content).get(sheet.name)
   const { rows, cols } = sheetExtent(sheet)
-  const lines: string[] = []
+  const lines: string[][] = []
   for (let r = 0; r < rows; r++) {
     const fields: string[] = []
     for (let c = 0; c < cols; c++) {
@@ -511,12 +563,12 @@ export function sheetToCsv(content: SheetContent, sheetIndex: number, computed?:
       const cell = sheet.cells[key]
       const v = values?.get(key)
       // Numbers stay plain (no grouping) so the CSV reads back as numbers; dates as ISO.
-      const text = typeof v === 'number' && cell?.fmt !== 'date' ? formatGeneralNumber(v) : formatCellValue(v, cell?.fmt === 'date' ? 'date' : 'general')
-      fields.push(quoteDelimited(text, ','))
+      fields.push(typeof v === 'number' && cell?.fmt !== 'date' ? csvNumber(formatGeneralNumber(v), separator) : formatCellValue(v, cell?.fmt === 'date' ? 'date' : 'general'))
     }
-    lines.push(fields.join(','))
+    lines.push(fields)
   }
-  return `${lines.join('\r\n')}\r\n`
+  // a word that a spreadsheet would calculate stays a word there
+  return csvLines(lines, separator, { keepsNumbers: true })
 }
 
 /** A file name for a sheet's CSV: the artifact's title and the sheet's name. */
@@ -758,9 +810,12 @@ export function sheetToXlsxSpec(content: SheetContent): { sheets: Array<Record<s
         const style = !cell.fmt || cell.fmt === 'general' ? {}
           : { number_format: cell.fmt === 'currency' && cell.cur ? currencyFormatCode(cell.cur) : XLSX_NUMBER_FORMATS[cell.fmt] }
         if (cell.f !== undefined) cells[key] = isBrokenFormula(cell.f) ? { value: `=${cell.f}`, type: 'text' } : { value: `=${formulaForFile(cell.f)}`, type: 'formula', ...style }
-        else if (cell.fmt === 'date' && typeof cell.v === 'number') cells[key] = { value: formatCellValue(cell.v, 'date'), type: 'date' }
-        else if (cell.fmt === 'text') cells[key] = { value: cell.v === null || cell.v === undefined ? '' : String(cell.v), type: 'text' }
-        else if (cell.v !== undefined && cell.v !== null) cells[key] = { value: cell.v, ...(typeof cell.v === 'string' ? { type: 'string' } : {}), ...style }
+        // an empty one keeps how it shows what somebody writes into it
+        else if (cell.v === undefined || cell.v === null) { if (cell.fmt && cell.fmt !== 'general') cells[key] = { ...style } }
+        // `text` writes "=1+1" and "#N/A" as words, which `string` would make a formula and an error of
+        else if (cell.fmt === 'text') cells[key] = { value: typeof cell.v === 'boolean' ? String(cell.v).toUpperCase() : String(cell.v), type: 'text', ...style }
+        // a day as its number, with the time that it may have: no day is too early or too late for that
+        else cells[key] = { value: cell.v, ...(typeof cell.v === 'string' ? { type: 'text' } : {}), ...style }
       }
       const columns: Record<string, number> = {}
       for (const [col, px] of Object.entries(sheet.colWidths ?? {})) columns[col.toUpperCase()] = Math.round((px / 7) * 10) / 10

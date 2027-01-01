@@ -601,7 +601,8 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, decid
         </div>
         )}
       </div>
-      {isWide && <aside className="-m-1 flex w-80 shrink-0 flex-col gap-3 overflow-y-auto p-1" data-map-side="">{isOpen ? null : keys}{beside}{isOpen && keys}{show()}</aside>}
+      {/* In a low window the page scrolls, and the picture would be as high as all that stands beside it, with its boxes in the middle of that */}
+      {isWide && <aside className={`-m-1 flex w-80 shrink-0 flex-col gap-3 overflow-y-auto p-1 ${isLow ? '[contain:size]' : ''}`} data-map-side="">{isOpen ? null : keys}{beside}{isOpen && keys}{show()}</aside>}
       {editing.bar}
       {editing.over}
       {deciding.over}

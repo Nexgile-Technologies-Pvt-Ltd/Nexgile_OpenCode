@@ -134,11 +134,14 @@ export function SkillMenuList({
   )
 }
 
+/** The box asks for the list as soon as it shows, so the suggestions of a page that has some are on their way from its first moment. */
+export const isOnTheWay = ({ state, categories }: SkillOffer): boolean => categories.length > 0 && (state.status === 'idle' || state.status === 'loading')
+
 /** The skills the page suggests, as buttons above the box; the chosen one is pressed. */
-export function SuggestedSkills({ skills, chosen, onChoose }: { skills: readonly ChatSkill[]; chosen: ChatSkill | null; onChoose(skill: ChatSkill | null): void }) {
+export function SuggestedSkills({ skills, isLoading = false, chosen, onChoose }: { skills: readonly ChatSkill[]; isLoading?: boolean; chosen: ChatSkill | null; onChoose(skill: ChatSkill | null): void }) {
   const { t } = useTranslation()
   const labelId = useId()
-  if (skills.length === 0) return null
+  if (skills.length === 0) return isLoading ? <div data-answer-waits="" /> : null
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1.5" role="group" aria-labelledby={labelId} data-chat-skill-suggestions="">
       <span id={labelId} className="text-label-sm text-foreground/70">
@@ -328,6 +331,7 @@ export function QuestionBox({ id, hintId, value, placeholder, tooLong, onDraft, 
       {!isDocked && offer && onChoose && (
         <SuggestedSkills
           skills={suggested}
+          isLoading={isOnTheWay(offer)}
           chosen={chosen}
           onChoose={(skill) => {
             onChoose(skill)

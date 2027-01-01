@@ -4,6 +4,7 @@
  * Drive knows no key against repeats, but it gives out numbers for files that are not there yet. Such a number is written down before the file is
  * made, and Drive never takes it twice.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
@@ -58,7 +59,7 @@ export async function fileWith({ ask }: Asks, file: string, fields = FIELDS): Pr
 /** What a shortcut leads to, and else the file itself. */
 export async function realFile(parts: Asks, file: string, fields = FIELDS): Promise<DriveFile> {
   const first = await fileWith(parts, file, fields)
-  if (first === null) throw new BadInput(`Drive has no file "${file.slice(0, 80)}" that this account may see.`)
+  if (first === null) throw new BadInput(`Drive has no file "${startOf(file, 80)}" that this account may see.`)
   if (first.mimeType !== SHORTCUT) return first
   const target = isText(first.shortcutDetails?.targetId) ? await fileWith(parts, first.shortcutDetails.targetId, fields) : null
   if (target === null) throw new BadInput(`"${first.name}" is a shortcut, and what it leads to is gone, or this account may not see it.`)
@@ -247,7 +248,7 @@ async function share(parts: FunctionParts, what: { type: string; emailAddress?: 
 }
 const shareFile: AppFunction = (parts) => {
   const mail = String(parts.input.mail).trim()
-  if (!isAddress(mail)) throw new BadInput(`"${mail.slice(0, 100)}" is no mail address.`)
+  if (!isAddress(mail)) throw new BadInput(`"${startOf(mail, 100)}" is no mail address.`)
   const { message } = parts.input
   return share(parts, { type: 'user', emailAddress: mail }, ({ emailAddress }) => emailAddress?.toLowerCase() === mail.toLowerCase(), { sendNotificationEmail: true, ...(isText(message) && { emailMessage: message }) })
 }

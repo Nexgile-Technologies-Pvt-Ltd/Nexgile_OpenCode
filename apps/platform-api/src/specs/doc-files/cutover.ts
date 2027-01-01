@@ -5,7 +5,6 @@
 import { join } from 'node:path'
 import type { OrgTx } from '@nexgile/db'
 import { DOCUMENT_FILE_LIMITS } from '@nexgile/platform-client'
-import { N } from '@nexgile/spec-editor'
 import { ApiError } from '../../http/errors.ts'
 import type { DocFileDocument, DocFileJob } from '../../doc-files/content.ts'
 import { DETECT_MAX_CHARS } from '@nexgile/spec-model/text-language'
@@ -43,7 +42,7 @@ export async function collectCutoverFile(env: CollectEnv, orgId: string, userId:
   )
   const { name: title, steps, timeZone } = run ? run.plan : plan
   const content: DocFileDocument = {
-    text: { json: run ? { type: N.doc, content: runDocument(run, t) } : planDocument(plan, t) },
+    text: { json: run ? runDocument(run, t) : planDocument(plan, t) },
     changes: null,
     comments: [],
     pictures: {},

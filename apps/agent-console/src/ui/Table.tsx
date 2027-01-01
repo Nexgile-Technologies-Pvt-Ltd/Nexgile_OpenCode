@@ -85,7 +85,8 @@ export const Row = ({ children, isOpen = false, ...rest }: { children: ReactNode
 )
 
 /** The row has the line, and a cell has none of its own (`style.css`). */
-const CELL = 'border-0 px-3 py-3 text-start wrap-anywhere'
+/** A button (`min-h-9`) keeps its words whole: a column that is as narrow as one letter of "Accept again" is too narrow. */
+const CELL = 'border-0 px-3 py-3 text-start wrap-anywhere [&_.min-h-9]:wrap-break-word'
 
 /** What the row is about. */
 export const RowName = ({ className = '', children }: { className?: string; children: ReactNode }) => (

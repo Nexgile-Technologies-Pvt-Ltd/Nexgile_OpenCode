@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { KeyRound, Pencil, ShieldCheck, Trash2 } from 'lucide-react'
 import type { MessageRule, MessageRuleList, MessageRuleMade } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatList, formatNumber, startSentence } from '../../../format'
 import { guidePath } from '../../../guides/guides'
 import { Notice, SecondaryButton } from '../../../pages/page-parts'
@@ -22,6 +23,8 @@ import { isChangedMeanwhile, ruleProblem } from './problems'
 import { RuleDialog } from './RuleDialog'
 
 const LINK = 'font-medium text-accent underline underline-offset-4'
+/** One that stands alone has room for a thumb. */
+const LONE_LINK = `${LINK} max-sm:inline-flex max-sm:min-h-11 max-sm:items-center`
 const ICON_BUTTON = 'inline-grid size-9 place-items-center rounded-md text-secondary outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent max-sm:size-11 pointer-coarse:size-11'
 const NUMBER_BUTTON = 'min-h-9 rounded-md text-start underline decoration-border underline-offset-4 outline-none hover:decoration-current focus-visible:ring-2 focus-visible:ring-accent max-sm:min-h-11 pointer-coarse:min-h-11'
 const SEARCH_MS = 150
@@ -51,7 +54,7 @@ export function RulesCard({ orgId, list, onRefresh, onRule, onGone, onShowHits, 
   const [secret, setSecret] = useState<{ name: string; secret: string } | null>(null)
   const [said, setSaid] = useState('')
   const [text, setText] = useState('')
-  const [shown, setShown] = useState(ROWS_SHOWN)
+  const [shown, setShown] = useMoreLines(ROWS_SHOWN)
   const search = useSettled(text, SEARCH_MS)
   const found = useMemo(() => matching(list.items, search, t, locale), [list.items, search, t, locale])
   const items = useMemo(() => found.slice(0, shown), [found, shown])
@@ -119,7 +122,7 @@ export function RulesCard({ orgId, list, onRefresh, onRule, onGone, onShowHits, 
   )
   return (
     <SettingsCard id="settings-messages" icon={ShieldCheck} title={t('web.settings.messages.cardTitle')} subtitle={t('web.settings.messages.cardHint')} toolbar={count > 0 ? adding : undefined}>
-      <span role="status" className={said ? 'text-label-sm text-secondary' : 'sr-only'} data-rules-said="">{said}</span>
+      <span role="status" data-press-result="" className={said ? 'text-label-sm text-secondary' : 'sr-only'} data-rules-said="">{said}</span>
       {list.notHeld.count > 0 && <NotHeld list={list} locale={locale} />}
       {count >= SEARCH_FROM && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -145,8 +148,8 @@ export function RulesCard({ orgId, list, onRefresh, onRule, onGone, onShowHits, 
       />
       {isFull && <p className="text-label-sm text-secondary">{t('web.settings.messages.problem.tooManyRules', { max: formatNumber(list.limit) })}</p>}
       <p className="flex flex-wrap gap-x-4 gap-y-2 text-label-sm">
-        {wholeHref && <ShellLink href={wholeHref} className={LINK} data-rules-whole="">{t('web.settings.messages.whole')}</ShellLink>}
-        <a href={guidePath('message-rules')} target="_blank" rel="noreferrer noopener" className={LINK} data-rules-guide="">{t('web.settings.messages.guide')}</a>
+        {wholeHref && <ShellLink href={wholeHref} className={LONE_LINK} data-rules-whole="">{t('web.settings.messages.whole')}</ShellLink>}
+        <a href={guidePath('message-rules')} target="_blank" rel="noreferrer noopener" className={LONE_LINK} data-rules-guide="">{t('web.settings.messages.guide')}</a>
       </p>
 
       {(open?.kind === 'add' || (open?.kind === 'change' && one)) && (

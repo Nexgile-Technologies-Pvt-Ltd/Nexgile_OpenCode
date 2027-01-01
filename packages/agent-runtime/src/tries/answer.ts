@@ -1,4 +1,5 @@
 /** How far the answer of a chat with a draft is (CHT-6): its words as they are written, on what they rest, what it has put beside the chat (TLK-1), and how long its tools worked. */
+import { startOf, startOfMaybe } from '@nexgile/agent-spec/cut'
 import { TRY_LIMITS as L, type TrySheet, type TrySheetAbout, type TrySource, type TryTalk, type TryToldInput } from '@nexgile/agent-spec/studio-link'
 import type { Clock } from '../contracts/index.ts'
 import { FileParts } from '../files/index.ts'
@@ -80,13 +81,13 @@ export class AnswerOfTry {
     const tools = answer.steps?.tools ?? []
     return {
       talk: {
-        text: answer.text.slice(0, L.answer), by: answer.by ?? 'agent',
+        text: startOf(answer.text, L.answer), by: answer.by ?? 'agent',
         sources: answer.sources.slice(0, L.perStep).map(({ number, title, tool, receipt, document }): TrySource => ({
-          number, title: title.slice(0, 300), tool: tool.slice(0, 300), key: tools.find(({ id }) => id === receipt)?.call ?? null,
-          document: document ? { address: document.address.slice(0, 2_000), version: document.version.slice(0, 300), places: (document.places ?? []).slice(0, 10) } : null,
+          number, title: startOf(title, 300), tool: startOf(tool, 300), key: tools.find(({ id }) => id === receipt)?.call ?? null,
+          document: document ? { address: startOf(document.address, 2_000), version: startOf(document.version, 300), places: (document.places ?? []).slice(0, 10) } : null,
         })),
         firstWordMs: this.firstWordMs, waitedMs: this.waits.ms,
-        ...(sheets.length > 0 && { sheets: sheets.slice(-L.perStep).map(({ sheet, version, kind, title, by, basedOn, at }): TrySheetAbout => ({ sheet, version, kind, title: title?.slice(0, 300) ?? null, by, basedOn, at: at.toISOString() })) }),
+        ...(sheets.length > 0 && { sheets: sheets.slice(-L.perStep).map(({ sheet, version, kind, title, by, basedOn, at }): TrySheetAbout => ({ sheet, version, kind, title: startOfMaybe(title, 300) ?? null, by, basedOn, at: at.toISOString() })) }),
       },
       receipts: new Map(tools.flatMap(({ call, id }) => (id ? [[call, id] as const] : []))),
       ms: new Map(tools.flatMap(({ call, ms }) => (ms === null ? [] : [[call, Math.round(ms)] as const]))),

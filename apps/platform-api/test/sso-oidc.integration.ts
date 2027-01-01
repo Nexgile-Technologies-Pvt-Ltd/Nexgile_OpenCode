@@ -10,7 +10,7 @@
  * deleting a provider (its sessions revoked, default sessions untouched), the organisation's deletion, the cleanup
  * job, and the outbound rules with `NEXGILE_ENV=production`. Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { SsoProvider } from '@nexgile/platform-client'
 import { startFakeOidcServer, type FakeOidcServer } from '../../../packages/server-core/src/account/__tests__/fake-oidc-server.ts'
 import { createAuditSink } from '../src/audit/sink.ts'
@@ -36,6 +36,7 @@ let w: OrgsWorld
 /** Acme's own provider. Its client secret is watched by the secret guard of the world (logs, answers, audit rows). */
 let idp: FakeOidcServer
 const IDP_SECRET = guardedValue()
+const NEXT_SECRET = guardedValue()
 const zone = new Map<string, string[][]>()
 const dns: DomainTxtResolver = {
   async resolveTxt(name) {
@@ -284,6 +285,102 @@ describe('a provider: created, tested, activated, and a sign-in routed to it (ac
   })
 })
 
+describe('a new client secret for the provider that is on (END-5)', () => {
+  const get = async (o: SsoOrg, id: string) => SsoProvider.parse((await app.call(o.owner, 'GET', `${providers(o)}/${id}`)).body).oidc!
+  const give = (o: SsoOrg, id: string, body: object) => app.call(o.owner, 'PATCH', `${providers(o)}/${id}`, body)
+  const dayIn = (days: number) => new Date(w.clock.now + days * 86_400_000).toISOString().slice(0, 10)
+  const sealed = async (id: string) => ((await w.t.admin`select (oidc_next_secret_enc is not null) as waits, config_version as version from org_identity_providers where id = ${id}`) as Array<{ waits: boolean; version: number }>)[0]
+  afterEach(() => idp.knowSecrets([IDP_SECRET]))
+
+  test('it is tried first from the next sign-in on, takes the place of the one before, and nobody is signed out', async () => {
+    const o = await ssoOrg()
+    const p = await activated(o, { oidcClientSecretEndsOn: dayIn(20) })
+    expect(await get(o, p.id)).toMatchObject({ clientSecretEndsOn: dayIn(20), nextClientSecret: null })
+    const before = await ssoSignIn(`before@${o.domain}`)
+    // both work at the identity provider for a while
+    idp.knowSecrets([IDP_SECRET, NEXT_SECRET])
+    const since = new Date(w.clock.now).toISOString()
+    const given = await give(o, p.id, { oidcClientSecret: NEXT_SECRET, oidcClientSecretEndsOn: dayIn(700) })
+    expect([given.status, given.body.state, given.body.enforced]).toEqual([200, 'active', false])
+    expect(given.body.oidc).toMatchObject({ clientSecretEndsOn: dayIn(20), nextClientSecret: { since, endsOn: dayIn(700), refusedAt: null } })
+    const asked = idp.tokenAuthorizations.length
+    await ssoSignIn(`after@${o.domain}`)
+    expect(idp.tokenAuthorizations.length - asked).toBe(1)
+    expect(await get(o, p.id)).toMatchObject({ clientSecretEndsOn: dayIn(700), nextClientSecret: null })
+    expect((await sealed(p.id))!.waits).toBe(false)
+    expect((await orgAudit(o.org.id, 'sso.provider.updated')).map((r) => r.details)).toEqual([{ fields: ['oidc_client_secret', 'oidc_client_secret_ends_on'], reset: false }])
+    expect((await orgAudit(o.org.id, 'sso.provider.secret_changed')).map((r) => [r.actor_type, r.target_id, r.details])).toEqual([['system', p.id, {}]])
+    // the one before ends, and everybody still signs in; whoever was signed in is
+    idp.knowSecrets([NEXT_SECRET])
+    await ssoSignIn(`later@${o.domain}`)
+    expect((await me(BASE, before.person!.cookie, { fetch: app.fetch })).status).toBe(200)
+  })
+
+  test('one that the identity provider does not know locks nobody out, is tried again a while later, and can be taken away', async () => {
+    const o = await ssoOrg()
+    const p = await activated(o)
+    await give(o, p.id, { oidcClientSecret: NEXT_SECRET })
+    const asked = idp.tokenAuthorizations.length
+    await ssoSignIn(`one@${o.domain}`)
+    expect(idp.tokenAuthorizations.length - asked).toBe(2)
+    expect((await get(o, p.id)).nextClientSecret).toMatchObject({ endsOn: null, refusedAt: new Date(w.clock.now).toISOString() })
+    // for ten minutes it is left alone
+    await ssoSignIn(`two@${o.domain}`)
+    expect(idp.tokenAuthorizations.length - asked).toBe(3)
+    // by then the identity provider knows it
+    idp.knowSecrets([IDP_SECRET, NEXT_SECRET])
+    await later(11 * MINUTE, () => ssoSignIn(`three@${o.domain}`).then(() => undefined))
+    expect(idp.tokenAuthorizations.length - asked).toBe(4)
+    expect((await get(o, p.id)).nextClientSecret).toBeNull()
+
+    idp.knowSecrets([NEXT_SECRET])
+    await give(o, p.id, { oidcClientSecret: 'a-wrong-one' })
+    const gone = await give(o, p.id, { oidcClientSecret: null })
+    expect([gone.status, gone.body.oidc.nextClientSecret]).toEqual([200, null])
+    await ssoSignIn(`four@${o.domain}`)
+    expect((await give(o, p.id, { oidcClientSecret: null })).status).toBe(400)
+  })
+
+  test('a test tells of the new one alone, and with it everybody uses it', async () => {
+    const o = await ssoOrg()
+    const p = await activated(o)
+    await give(o, p.id, { oidcClientSecret: NEXT_SECRET })
+    expect((await runTest(o, p.id)).location).toContain('test=failed&reason=token_invalid')
+    expect((await get(o, p.id)).nextClientSecret!.refusedAt).not.toBeNull()
+    await ssoSignIn(`one@${o.domain}`)
+    idp.knowSecrets([NEXT_SECRET])
+    // a test does not wait
+    expect((await runTest(o, p.id)).location).toContain('test=succeeded')
+    expect((await get(o, p.id)).nextClientSecret).toBeNull()
+    await ssoSignIn(`two@${o.domain}`)
+  })
+
+  test('the last day can be changed alone; another client, a day that is over and a field of SAML are refused', async () => {
+    const o = await ssoOrg()
+    const p = await activated(o)
+    expect((await give(o, p.id, { oidcClientSecretEndsOn: dayIn(90) })).body.oidc).toMatchObject({ clientSecretEndsOn: dayIn(90), nextClientSecret: null })
+    await give(o, p.id, { oidcClientSecret: NEXT_SECRET, oidcClientSecretEndsOn: dayIn(300) })
+    // of the newest one
+    expect((await give(o, p.id, { oidcClientSecretEndsOn: dayIn(400) })).body.oidc).toMatchObject({ clientSecretEndsOn: dayIn(90), nextClientSecret: { endsOn: dayIn(400) } })
+    expect((await give(o, p.id, { oidcClientSecretEndsOn: dayIn(-1) })).status).toBe(400)
+    expect(error(await give(o, p.id, { oidcClientId: 'another', oidcClientSecret: NEXT_SECRET }))).toEqual([409, 'conflict', 'provider_active'])
+    expect((await get(o, p.id)).nextClientSecret).toMatchObject({ endsOn: dayIn(400) })
+    // of one that is not on, a new secret takes the place at once, with its own day or none
+    await app.call(o.owner, 'POST', `${providers(o)}/${p.id}/disable`, undefined)
+    const other = await created(o, { oidcClientSecretEndsOn: dayIn(5) })
+    expect((await give(o, other.id, { oidcClientSecret: NEXT_SECRET })).body).toMatchObject({ state: 'draft', oidc: { clientSecretEndsOn: null, nextClientSecret: null } })
+  })
+
+  test('two people who sign in at the same moment: both get in, and it changes once', async () => {
+    const o = await ssoOrg()
+    const p = await activated(o)
+    idp.knowSecrets([IDP_SECRET, NEXT_SECRET])
+    await give(o, p.id, { oidcClientSecret: NEXT_SECRET })
+    await Promise.all([1, 2, 3, 4].map((n) => ssoSignIn(`same-${n}@${o.domain}`)))
+    expect((await orgAudit(o.org.id, 'sso.provider.secret_changed')).length).toBe(1)
+  })
+})
+
 describe('starting a sign-in through an organisation (steps 5; acceptance criterion 12)', () => {
   test('GET /api/v1/auth/sso/:orgSlug with returnTo=https://evil.example lands on /; an unknown slug and an organisation without an active provider look the same', async () => {
     const o = await ssoOrg()
@@ -461,6 +558,72 @@ describe('membership, linking and the session (step 6; acceptance criteria 4, 6 
     page2.searchParams.set('login_hint', guest)
     const made = await sessionOf(await callback(await authorize(page2.toString(), BASE), bindingOf(start2.headers), { fetch: app.fetch }), guest)
     expect((await me(BASE, made.person!.cookie, { fetch: app.fetch })).body.user).toMatchObject({ email: guest, emailVerified: false })
+  })
+
+  /** A sign-in through the provider of this organisation by the link with its name, where the provider says `email`. */
+  async function bySlug(o: SsoOrg, email: string): Promise<SsoSignIn> {
+    const start = await app.fetch(`${BASE}/api/v1/auth/sso/${o.org.slug}`, { redirect: 'manual' })
+    const page = new URL(start.headers.get('location') ?? '')
+    page.searchParams.set('login_hint', email)
+    return sessionOf(await callback(await authorize(page.toString(), BASE), bindingOf(start.headers), { fetch: app.fetch }), email)
+  }
+  const person = async (id: string) => ((await w.t.admin`select primary_email::text as email, email_verified from users where id = ${id}`) as Array<{ email: string | null; email_verified: boolean }>)[0]
+
+  test('an account that another company opened with an address of ours, which nobody proved, is not the one our provider signs in', async () => {
+    const o = await ssoOrg()
+    const other = await ssoOrg()
+    await activated(o, { jitEnabled: true, defaultRole: 'editor' })
+    await activated(other, { jitEnabled: true })
+    const address = `boss@${o.domain}`
+    // the provider of the other company says what it likes: the account is made with an address that is not proved
+    const made = (await bySlug(other, address)).person!
+    expect(await person(made.userId)).toEqual({ email: address, email_verified: false })
+
+    const boss = (await ssoSignIn(address)).person!
+    expect(boss.userId).not.toBe(made.userId)
+    expect(await person(boss.userId)).toEqual({ email: address, email_verified: true })
+    expect(await membership(o.org.id, boss.userId)).toBe('editor')
+    expect(await membership(o.org.id, made.userId)).toBeNull()
+    // whoever opened the other account keeps it, without the address, and sees nothing of this organisation
+    expect(await person(made.userId)).toEqual({ email: null, email_verified: false })
+    const again = (await bySlug(other, address)).person!
+    expect(again.userId).toBe(made.userId)
+    for (const who of [made, again]) expect((await app.call(who, 'GET', `/api/v1/orgs/${o.org.id}`, undefined)).status).toBe(404)
+    expect((await ssoSignIn(address)).person!.userId).toBe(boss.userId)
+  })
+
+  test('people whom a provider of the same organisation signed in before the domain was verified keep their account with the next provider', async () => {
+    const o = await ssoOrg()
+    await w.t.admin`update org_domains set state = 'pending', verified_at = null where org_id = ${o.org.id}`
+    const first = await activated(o, { jitEnabled: true })
+    const before = (await bySlug(o, `early@${o.domain}`)).person!
+    expect(await person(before.userId)).toEqual({ email: `early@${o.domain}`, email_verified: false })
+    await w.t.admin`update org_domains set state = 'verified', verified_at = now() where org_id = ${o.org.id}`
+    expect((await app.call(o.owner, 'POST', `${providers(o)}/${first.id}/disable`, undefined)).status).toBe(200)
+    await activated(o, { jitEnabled: true })
+    expect((await ssoSignIn(`early@${o.domain}`)).person!.userId).toBe(before.userId)
+    expect((await person(before.userId))!.email_verified).toBe(true)
+  })
+
+  test('a domain that another organisation has proved since: the provider of the one before no longer signs its people in', async () => {
+    const o = await ssoOrg()
+    const next = await ssoOrg()
+    await activated(o, { jitEnabled: true })
+    await activated(next, { jitEnabled: true })
+    const address = `pat@${o.domain}`
+    const pat = (await ssoSignIn(address)).person!
+    expect(await person(pat.userId)).toEqual({ email: address, email_verified: true })
+    // without the domain it goes on as before, as after a mistake in the DNS
+    await w.t.admin`update org_domains set state = 'lapsed', lapsed_since = now() where org_id = ${o.org.id}`
+    await w.t.admin`update users set email_verified = true where id = ${pat.userId}`
+    await w.t.admin`update org_domains set domain = ${o.domain} where org_id = ${next.org.id}`
+
+    expect(await bySlug(o, address)).toEqual({ location: '/sign-in?error=domain_not_allowed', person: null })
+    expect((await orgAudit(o.org.id, 'auth.sso.sign_in.failed')).map((r) => r.details.reason)).toEqual(['domain_not_allowed'])
+    expect(await person(pat.userId)).toEqual({ email: address, email_verified: true })
+    // the one that has the domain now signs them in to the account they have
+    const now = (await ssoSignIn(address)).person!
+    expect([now.userId, await membership(next.org.id, now.userId)]).toEqual([pat.userId, 'viewer'])
   })
 
   test("OPS-04's signal: each failed sign-in beyond the 20th of one organisation within 10 minutes counts sso_sign_in_failures_excess_total", async () => {
@@ -789,5 +952,128 @@ describe('the outbound rules (acceptance criterion 11, NEXGILE_ENV=production)',
     }
     expect(reached).toEqual(['idp.public.test/.well-known/openid-configuration'])
     expect(ssoMetrics.issuerRequests.get({ outcome: 'address_blocked' }) - refusedBefore).toBe(3)
+  })
+})
+
+/**
+ * People marry, a company takes another domain, and a year later lena.meier@ goes to the next Lena Meier. The address moves, and the number that the
+ * provider gives somebody stays: an account belongs to the number.
+ */
+describe('an address that goes to somebody else', () => {
+  /** Signs somebody in through the company who has this number there, and this address today. */
+  async function comes(email: string, sub: string): Promise<SsoSignIn> {
+    idp.tamperIdTokens((claims) => ({ ...claims, sub }))
+    try {
+      return await ssoSignIn(email)
+    } finally {
+      idp.tamperIdTokens(null)
+    }
+  }
+  const addressOf = async (userId: string) => ((await w.t.admin`select primary_email::text as email from users where id = ${userId}`) as Array<{ email: string | null }>)[0]!.email
+
+  test('a new colleague with the address of somebody who has left gets an account of their own, and nothing of the person before', async () => {
+    const o = await ssoOrg()
+    await activated(o, { jitEnabled: true })
+    const address = `lena.meier@${o.domain}`
+    const before = (await comes(address, 'number-1')).person!
+    await w.t.admin`update memberships set role = 'admin' where org_id = ${o.org.id} and user_id = ${before.userId}`
+
+    const next = (await comes(address, 'number-2')).person!
+    expect(next.userId).not.toBe(before.userId)
+    expect(await membership(o.org.id, next.userId)).toBe('viewer')
+    expect([await addressOf(before.userId), await addressOf(next.userId)]).toEqual([null, address])
+    // both come back to their own account; the first one has another address by now, or none that anybody else has
+    expect((await comes(address, 'number-2')).person!.userId).toBe(next.userId)
+    expect((await comes(`lena.schmidt@${o.domain}`, 'number-1')).person!.userId).toBe(before.userId)
+    expect(await addressOf(before.userId)).toBe(`lena.schmidt@${o.domain}`)
+  })
+
+  const store = () => new IdentityStore(w.t.db, app.config.identity, () => w.clock.now, undefined, auditSink)
+  const from = { ip: '203.0.113.7', userAgent: null, requestId: 'test', previousTokenHash: null }
+  /** A sign-in with a code that was sent to this address. */
+  const byCode = async (address: string) => {
+    const done = await store().finishSignIn({ identity: { provider: 'email', subject: address, email: address, emailVerified: true, name: null, organizationHint: null, authenticatedAt: null }, linkVerifiedEmail: true, ...from })
+    return done.kind === 'ok' ? done.userId : done.kind
+  }
+
+  test('a code that is sent to the address opens the account of whoever has it today, also when the person before had signed in by email', async () => {
+    const o = await ssoOrg()
+    const address = `lena.meier@${o.domain}`
+    const byEmail = await byCode(address)
+    await activated(o)
+    const before = (await comes(address, 'number-1')).person!
+    expect(before.userId).toBe(byEmail)
+    const next = (await comes(address, 'number-2')).person!
+    expect(await byCode(address)).toBe(next.userId)
+
+    // she has another address first, and her old one goes to the next one later
+    const other = `mia.koch@${o.domain}`
+    const mia = await byCode(other)
+    expect((await comes(other, 'number-3')).person!.userId).toBe(mia)
+    expect((await comes(`mia.berg@${o.domain}`, 'number-3')).person!.userId).toBe(mia)
+    const third = (await comes(other, 'number-4')).person!
+    expect(third.userId).not.toBe(mia)
+    expect([await byCode(other), await byCode(`mia.berg@${o.domain}`)]).toEqual([third.userId, mia])
+  })
+
+  test('somebody gets the address of a colleague who has left: it is theirs, and their account stays the same', async () => {
+    const o = await ssoOrg()
+    await activated(o)
+    const left = (await comes(`lena.schmidt@${o.domain}`, 'number-1')).person!
+    const bride = (await comes(`lena.meier@${o.domain}`, 'number-2')).person!
+    expect((await comes(`lena.schmidt@${o.domain}`, 'number-2')).person!.userId).toBe(bride.userId)
+    expect([await addressOf(left.userId), await addressOf(bride.userId)]).toEqual([null, `lena.schmidt@${o.domain}`])
+  })
+
+  test('an account of which nobody knows whose it is keeps its address, and the one who comes is not refused', async () => {
+    const o = await ssoOrg()
+    // made by email, and never came through the company: it can be the same person
+    const private_ = await byCode(`lena.schmidt@${o.domain}`)
+    await activated(o)
+    const bride = (await comes(`lena.meier@${o.domain}`, 'number-2')).person!
+    expect((await comes(`lena.schmidt@${o.domain}`, 'number-2')).person!.userId).toBe(bride.userId)
+    expect([await addressOf(private_), await addressOf(bride.userId)]).toEqual([`lena.schmidt@${o.domain}`, `lena.meier@${o.domain}`])
+  })
+
+  test('with another client at the provider everybody can have another number, and keeps their account', async () => {
+    const o = await ssoOrg()
+    const p = await activated(o)
+    const address = `lena.meier@${o.domain}`
+    const before = (await comes(address, 'number-1')).person!
+    const settings = ((await w.t.admin`select issued_by from user_identities where provider = ${`org:${p.id}`} and subject = 'number-1'`) as Array<{ issued_by: string }>)[0]!.issued_by
+    expect(settings).toBe(`${idp.issuer} ${idp.clientId}`)
+    await w.t.admin`update user_identities set issued_by = ${`${idp.issuer} the-client-before`} where provider = ${`org:${p.id}`} and subject = 'number-1'`
+    expect((await comes(address, 'number-of-the-new-client')).person!.userId).toBe(before.userId)
+    // and the one after that is somebody else again
+    expect((await comes(address, 'number-2')).person!.userId).not.toBe(before.userId)
+  })
+
+  test('whoever came before this was kept counts as known: their account is not given away', async () => {
+    const o = await ssoOrg()
+    await activated(o)
+    const address = `lena.meier@${o.domain}`
+    const before = (await comes(address, 'number-1')).person!
+    await w.t.admin`update user_identities set issued_by = null where user_id = ${before.userId}`
+    expect((await comes(address, 'number-2')).person!.userId).not.toBe(before.userId)
+  })
+
+  test.each([['nobody had it before', false], ['an account was there that had never come through the company', true]])('both at the same moment, twenty times, where %s: each in their own account, and the address is with one of them', async (_, wasThere) => {
+    const o = await ssoOrg()
+    const p = await activated(o)
+    for (let i = 0; i < 20; i++) {
+      const address = `lena-${i}@${o.domain}`
+      const there = wasThere ? await byCode(address) : null
+      const signs = (subject: string, email = address) =>
+        store().finishSignIn({
+          identity: { provider: `org:${p.id}`, subject, email, emailVerified: true, name: 'Lena', organizationHint: null, authenticatedAt: null },
+          org: { orgId: o.org.id, providerId: p.id, issuedBy: `${idp.issuer} ${idp.clientId}`, linkByEmail: true, sessionMaxHours: 8 },
+          ...from,
+        })
+      const [first, second, again] = await Promise.all([signs(`a-${i}`), signs(`b-${i}`), signs(`b-${i}`)])
+      if (first.kind !== 'ok' || second.kind !== 'ok' || again.kind !== 'ok') throw new Error(`${first.kind} ${second.kind} ${again.kind}`)
+      expect([second.userId === again.userId, first.userId === second.userId]).toEqual([true, false])
+      expect([await addressOf(first.userId), await addressOf(second.userId)].filter((one) => one !== null)).toEqual([address])
+      if (there !== null) expect([first.userId, second.userId]).toContain(there)
+    }
   })
 })

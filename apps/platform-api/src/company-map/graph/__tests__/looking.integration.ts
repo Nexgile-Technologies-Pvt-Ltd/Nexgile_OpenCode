@@ -14,7 +14,7 @@ beforeAll(async () => {
   await m.addApproved('object/salaries', { source: from('erp', 'hr.salaries') }, m.owner)
   await m.add('object/plan', { source: from('crm', 'plan') })
 }, 120_000)
-afterAll(async () => { await m?.w.close() })
+afterAll(async () => { await m?.w.close() }, 60_000)
 const closers: Array<() => Promise<void>> = []
 afterEach(async () => { for (const close of closers.splice(0)) await close() })
 

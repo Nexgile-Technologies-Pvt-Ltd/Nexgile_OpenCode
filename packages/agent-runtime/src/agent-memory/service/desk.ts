@@ -134,7 +134,7 @@ export class MemoryServiceDesk {
       }
       let [done, held] = [0, 0]
       const gone: Array<{ did: 'deleted'; why: string; memory: MemoryRow; number: number }> = []
-      const known = new Set((await listMemoryDifferences(tx, row.id, { limit: 10_000 })).map(({ memory, number }) => `${memory}/${number}`))
+      const known = new Set((await listMemoryDifferences(tx, row.id, { among: sorted, limit: sorted.length })).map(({ memory, number }) => `${memory}/${number}`))
       for (const { memory: id, number } of sorted.filter((one) => known.has(`${one.memory}/${one.number}`))) {
         const memory = await getMemory(tx, id)
         if (!memory) continue

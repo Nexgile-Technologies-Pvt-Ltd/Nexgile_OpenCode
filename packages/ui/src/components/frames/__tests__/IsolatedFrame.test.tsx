@@ -16,18 +16,18 @@ import {
 } from '@nexgile/shared/artifacts/frame-protocol'
 import { HTML_PREVIEW_SIZE_MESSAGE } from '../../overlay/html-preview-frame'
 import { IsolatedFrame, isolatedFrameHost, setIsolatedFrameHost } from '../IsolatedFrame'
-import { createFrameSession, frameRunsScripts, framesOriginSandbox, type FrameProblem } from '../frame-session'
+import { createFrameSession, frameRunsScripts, framesOriginSandbox, type FrameProblem, WITHOUT_CALLS_SCRIPT } from '../frame-session'
 
 const FRAMES = 'http://127.0.0.1:5181'
 
 afterEach(() => setIsolatedFrameHost(null))
 
 describe('IsolatedFrame without a host (the desktop)', () => {
-  it('renders exactly the srcdoc frame each component rendered before', () => {
+  it('renders exactly the srcdoc frame each component rendered before; a page with scripts cannot call other browsers', () => {
     const cases: Array<[React.ReactElement, React.ReactElement]> = [
       [
         <IsolatedFrame title="Page" sandbox="allow-scripts allow-forms" scripts referrerPolicy="no-referrer" html={'<p>a & "b"</p>'} className="block h-full w-full border-0" data-theme="dark" style={{ colorScheme: 'dark' }} component="HtmlArtifactRenderer" />,
-        <iframe title="Page" sandbox="allow-scripts allow-forms" referrerPolicy="no-referrer" srcDoc={'<p>a & "b"</p>'} className="block h-full w-full border-0" data-theme="dark" style={{ colorScheme: 'dark' }} />,
+        <iframe title="Page" sandbox="allow-scripts allow-forms" referrerPolicy="no-referrer" srcDoc={`${WITHOUT_CALLS_SCRIPT}<p>a & "b"</p>`} className="block h-full w-full border-0" data-theme="dark" style={{ colorScheme: 'dark' }} />,
       ],
       [
         <IsolatedFrame sandbox="" scripts={false} html="<svg/>" width={300} height={150} className="artifact-visual-frame" />,

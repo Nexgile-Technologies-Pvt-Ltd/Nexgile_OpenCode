@@ -17,7 +17,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '../utils/guarded-fs.ts'
 import { dirname, join } from 'node:path'
 import { resolveConfigDir } from '../config/paths.ts'
 import type { CredentialId, StoredCredential } from '../credentials/types.ts'

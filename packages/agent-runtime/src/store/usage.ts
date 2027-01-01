@@ -203,11 +203,12 @@ export async function sumUsage(tx: AreaTx, { month, by }: { month: string; by: U
         sum(tokens_out) as tokens_out, sum(tools) as tools, sum(usd_before) as usd_before, sum(case when level = 1 then all_runs_before else runs_before end) as runs_before, bool_or(is_there) as is_there
       from centred group by 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, ${isIn('cost_centre') ? part`cost_centre` : part`level`}
     )
+    , called as materialized (select p.id, shown_name(p) as name, p.email from people p where p.id in (select payer from lines where payer_kind = 'person'))
     select l.is_total as "isTotal", l.payer_kind, l.payer, l.package, l.workflow, l.release_id, l.agent, l.connection, l.model, l.day, null as cost_centre, l.centres::text as centres,
-      r.version, coalesce(p.name, k.name) as name, p.email, trim_scale(coalesce(l.usd, 0))::text as "costUsd", coalesce(l.runs, 0)::int as runs, coalesce(l.calls, 0)::int as calls,
+      r.version, coalesce(w.name, k.name) as name, w.email, trim_scale(coalesce(l.usd, 0))::text as "costUsd", coalesce(l.runs, 0)::int as runs, coalesce(l.calls, 0)::int as calls,
       coalesce(l.calls_without_price, 0)::int as "callsWithoutPrice", coalesce(l.tokens_in, 0)::text as "tokensIn", coalesce(l.tokens_cached, 0)::text as "tokensCached", coalesce(l.tokens_out, 0)::text as "tokensOut",
       coalesce(l.tools, 0)::int as tools, trim_scale(coalesce(l.usd_before, 0))::text as "costBefore", coalesce(l.runs_before, 0)::int as "runsBefore"
-    from lines l left join releases r on r.area_id = ${tx.area} and r.id = l.release_id left join people p on l.payer_kind = 'person' and p.id = l.payer
+    from lines l left join releases r on r.area_id = ${tx.area} and r.id = l.release_id left join called w on l.payer_kind = 'person' and w.id = l.payer
       left join access_keys k on l.payer_kind = 'key' and k.area_id = ${tx.area} and k.id = l.payer
     where l.is_total or l.is_there
     order by l.is_total desc, l.day, l.usd desc, l.tokens_in desc, l.payer_kind, name, l.payer, l.package, l.workflow, l.release_id, l.agent, l.connection, l.model, centres`)

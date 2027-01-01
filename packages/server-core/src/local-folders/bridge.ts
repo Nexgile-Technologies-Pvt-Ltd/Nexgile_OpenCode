@@ -336,11 +336,12 @@ export class LocalFolders {
     this.connect()
   }
 
-  /** The app ends. What was shared goes on when it starts again. */
+  /** The app ends. What was shared goes on when it starts again, and a share that somebody stopped in the last moment does not: that is on the disk before this is over. */
   async close(): Promise<void> {
     this.isClosed = true
     const { live } = this
     this.cease()
+    await this.changing
     await live?.commands.close().catch(() => {})
     await this.calls.close()
   }
@@ -430,6 +431,8 @@ export class LocalFolders {
         // what is refused now is refused later too
         if (!(error instanceof PlatformApiError) || error.status >= 500 || error.status === 429 || error.status === 401) continue
       }
+      // nothing is written any more: the next start tells it once more
+      if (this.isClosed) return
       await this.inTurn(() => this.keepIfItCan({ ...this.kept, untold: this.kept.untold.filter(({ id }) => id !== one.id) }))
     }
   }
@@ -625,7 +628,7 @@ export class LocalFolders {
         const rule = this.o.ruleOf({ kind: 'write', path: found.real })
         if (rule?.effect === 'deny') throw new ComputerRefusal('rule', rule.words)
         if (share.asksBeforeWrite || rule) await this.ask(one, { kind: 'write', about: found.path, folder: found.folder.path, isSandboxed: true, isNew: before === null, bytes: what.bytes, ...(rule?.isProtected && { isProtected: true }) }, from, signal)
-        return { said: await files.write(what, content, signal, noted) }
+        return { said: await files.write(what, content, signal, noted, found.real) }
       }
       case 'run': {
         if (!share.mayRun) throw new ComputerRefusal('no_commands', 'The person did not allow commands on this computer.')

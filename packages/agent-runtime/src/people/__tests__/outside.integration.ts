@@ -193,9 +193,11 @@ describe('the way of an answer', () => {
     await round()
     const [first, second] = [await enter(), await enter('eva@weber.test')]
     const both = await Promise.all([desk.answer(first, broken), desk.answer(second, broken)])
-    expect(both.map(({ kind }) => kind).sort()).toEqual(['late', 'taken'])
+    // the second one comes while the page is closed for them, or after that: then this browser is signed out, and the page asks what became of it
+    expect(both.filter(({ kind }) => kind === 'taken')).toHaveLength(1)
+    expect(['late', 'signed_out']).toContain(both.find(({ kind }) => kind !== 'taken')!.kind)
     expect((await statesOf(a)).sort()).toEqual(['answered', 'not_needed'])
-    const late = both[0].kind === 'late' ? first : second
+    const late = both[0].kind === 'taken' ? second : first
     // what was open in the other browser is closed with it
     expect(await desk.page(late)).toBeNull()
     expect((await w.sql`select count(*)::int as n from decisions where question_id = ${a.id}`)[0]).toEqual({ n: 1 })

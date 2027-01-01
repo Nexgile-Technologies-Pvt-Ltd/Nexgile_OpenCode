@@ -40,7 +40,7 @@ const ROUNDS = 40
 async function allThatFit(tx: OrgTx, filters: StudioRegistryFilters, now: number) {
   let all = await everything(tx, now)
   for (let round = 1; all.waiting > 0 && round < ROUNDS; round++) all = await everything(tx, now)
-  return { rows: choose(all, filters, now), fields: all.fields }
+  return { rows: choose(all, filters, now), fields: all.fields, isWhole: !all.isCut && all.waiting === 0 }
 }
 
 function readerOf(ctx: Parameters<typeof orgScope>[0]): Reader {
@@ -55,14 +55,14 @@ export function studioRegistryHandlers(deps: AppDeps): Handlers<typeof STUDIO_RE
       authz: { ...VIEW, transaction: 'authz-only' }, rateLimit: FILES, audit: { none: 'studio.registry.exported is recorded with the number of agents in the file' },
       async handle(ctx, { params, query: { separator, ...query } }) {
         const by = actorOf(ctx)
-        const { rows, fields } = await deps.db.withOrg(params.orgId, async (tx) => {
+        const { rows, fields, isWhole } = await deps.db.withOrg(params.orgId, async (tx) => {
           const chosen = await allThatFit(tx, query, deps.now())
           await record(env, tx, by, 'studio.registry.exported', registryOf(tx), { agents: chosen.rows.length })
           return chosen
         }, { userId: by.userId, name: 'studio.registry.csv' })
         ctx.responseHeaders.set('Cache-Control', 'private, no-store')
         ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
-        return { body: registryCsv(rows, fields, { separator, timeZone: query.timeZone }), contentType: 'text/csv; charset=utf-8', fileName: runExportFileName(`agents ${new Date(deps.now()).toISOString().slice(0, 10)}`) }
+        return { body: registryCsv(rows, fields, { separator, timeZone: query.timeZone }), contentType: 'text/csv; charset=utf-8', fileName: runExportFileName(`agents ${new Date(deps.now()).toISOString().slice(0, 10)}${isWhole ? '' : ' not all'}`) }
       },
     },
     'studio.registry.agent': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { params }) => agentPage(orgScope(ctx).tx, params.projectId, params.agent, deps.now()) },

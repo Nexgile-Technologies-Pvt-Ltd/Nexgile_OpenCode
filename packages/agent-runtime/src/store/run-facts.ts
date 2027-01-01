@@ -579,7 +579,7 @@ export const MOST_VIEWS = 100
 /** The views of a person and those that others share, by name. */
 export async function listRunViews(tx: AreaTx, personId: string): Promise<RunView[]> {
   const rows = await sqlOf(tx)<RawView>`
-    select v.id, v.person_id as "personId", p.name as "personName", v.name, v.is_shared as "isShared", v.query::text as query, v.look::text as look, v.version, v.changed_at as "changedAt"
+    select v.id, v.person_id as "personId", shown_name(p) as "personName", v.name, v.is_shared as "isShared", v.query::text as query, v.look::text as look, v.version, v.changed_at as "changedAt"
     from run_views v join people p on p.id = v.person_id where v.area_id = ${tx.area} and (v.person_id = ${personId} or v.is_shared) order by ${byLetters(tx, partOf(tx)`v.name`)}, v.id`
   return rows.map(toView)
 }
@@ -587,13 +587,15 @@ export async function listRunViews(tx: AreaTx, personId: string): Promise<RunVie
 /** Null: there is none, or it is somebody else's who does not share it. */
 export async function getRunView(tx: AreaTx, id: string, personId: string): Promise<RunView | null> {
   const row = one(await sqlOf(tx)<RawView>`
-    select v.id, v.person_id as "personId", p.name as "personName", v.name, v.is_shared as "isShared", v.query::text as query, v.look::text as look, v.version, v.changed_at as "changedAt"
+    select v.id, v.person_id as "personId", shown_name(p) as "personName", v.name, v.is_shared as "isShared", v.query::text as query, v.look::text as look, v.version, v.changed_at as "changedAt"
     from run_views v join people p on p.id = v.person_id where v.area_id = ${tx.area} and v.id = ${id} and (v.person_id = ${personId} or v.is_shared)`)
   return row && toView(row)
 }
 
 /** Keeps a new view. `name_taken`: this person has one of this name. `too_many`: they have `MOST_VIEWS`. */
 export async function addRunView(tx: AreaTx, view: Pick<RunView, 'id' | 'personId' | 'name' | 'isShared' | 'query'> & { look?: ViewLook | null; at: Date }): Promise<'added' | 'name_taken' | 'too_many'> {
+  // one after the other, so that two pages of a person do not go over the most together
+  await sqlOf(tx)`select pg_advisory_xact_lock(hashtextextended(${`run_views ${tx.area} ${view.personId}`}, 0))`
   const [{ n }] = (await sqlOf(tx)<{ n: number }>`select count(*)::int as n from run_views where area_id = ${tx.area} and person_id = ${view.personId}`) as [{ n: number }]
   if (n >= MOST_VIEWS) return 'too_many'
   const rows = await sqlOf(tx)`

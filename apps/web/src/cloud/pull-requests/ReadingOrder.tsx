@@ -1,5 +1,5 @@
 /** Beside the changes: in what order to read them, how far somebody is, what to look at, and the search in all of them. */
-import { Fragment, useDeferredValue, useState, type ReactNode } from 'react'
+import { Fragment, useDeferredValue, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, Search } from 'lucide-react'
 import type { PullRequestExplanation, PullRequestFile, PullRequestSearchAnswer } from '@nexgile/platform-client'
@@ -137,6 +137,12 @@ export function ReadingOrder({ steps, files, step, file, words, onWords, asked, 
   const shown = useDeferredValue(hits.value)
   const { read, all } = progressOf(files)
   const isSearch = asked.length > 1
+  /** Most browsers empty a search field with Escape, but not all of them. */
+  const emptied = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== 'Escape' || words === '' || event.nativeEvent.isComposing) return
+    event.preventDefault()
+    onWords('')
+  }
   const choice = (isOn: boolean, says: string, name: string, onPress: () => void) => (
     <button type="button" aria-pressed={isOn} onClick={onPress} className={`min-h-7 flex-1 rounded-md px-2 text-label-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-accent max-sm:min-h-11 ${isOn ? 'bg-accent-tint text-accent' : 'text-secondary hover:bg-fill-hover'}`} data-show={name}>{says}</button>
   )
@@ -144,7 +150,7 @@ export function ReadingOrder({ steps, files, step, file, words, onWords, asked, 
     <div className={`${CARD} flex min-h-24 min-w-0 flex-col gap-4 overflow-y-auto overscroll-contain p-4 [scrollbar-width:thin]`} data-order="">
       <search className="relative flex shrink-0">
         <Search aria-hidden="true" className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-secondary" />
-        <input type="search" value={words} maxLength={200} dir="auto" aria-label={t('web.pullRequests.search.label')} placeholder={t('web.pullRequests.search.label')} onChange={({ target }) => onWords(target.value)} className={`${FIELD} h-9 w-full ps-8 max-sm:h-11`} data-search="" />
+        <input type="search" value={words} maxLength={200} dir="auto" aria-label={t('web.pullRequests.search.label')} placeholder={t('web.pullRequests.search.label')} onChange={({ target }) => onWords(target.value)} onKeyDown={emptied} className={`${FIELD} h-9 w-full ps-8 max-sm:h-11`} data-search="" />
       </search>
       {isSearch ? (
         <div aria-busy={hits.isOther || undefined} className={hits.isOther && hits.value ? 'opacity-60' : ''}>

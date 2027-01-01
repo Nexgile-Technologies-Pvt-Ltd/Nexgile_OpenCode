@@ -7,6 +7,7 @@ import { DocumentTree } from '../contents/DocumentTree'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { documentLoading, type DocumentLoadingProps } from '../components/project-frame-context'
 import { SkeletonRows } from '../components/parts'
+import { AlertsToCome } from './DocumentAlerts'
 import { DocumentFrame, InFrame, TREE_TITLE_ID } from './DocumentFrame'
 
 /** The places with another tree than that of the documents. */
@@ -31,6 +32,7 @@ documentLoading.Page = function DocumentLoading({ client, orgId, orgSlug, projec
     <ProjectFrame orgSlug={orgSlug} project={project} current={current} loading whole>
       <DocumentFrame label={words} tree={tree} treeOf={own?.treeOf ?? 'requirements'}>
         <SkeletonRows rows={8} label={words} />
+        <AlertsToCome />
       </DocumentFrame>
     </ProjectFrame>
   )

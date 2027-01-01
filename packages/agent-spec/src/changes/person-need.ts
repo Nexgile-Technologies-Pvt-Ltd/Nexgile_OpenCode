@@ -31,7 +31,8 @@ export function toolNeedsPerson(model: Pick<PackageModel, 'reads' | 'actions' | 
   return (action ? [action, ...readOf(action.check.read)] : kind === 'read' ? readOf(id) : []).some(isOfPerson) || (action !== null && limitsOf(action).some((limit) => limit.for === 'person'))
 }
 
-const isQuestion = ({ call }: { call: object }): boolean => 'question' in call
+/** A search for the documents about one record of a source is one too: nobody hears without a person that the record is there. */
+const isQuestion = ({ call }: { call: object }): boolean => 'question' in call || ('search' in call && 'about' in call && call.about !== undefined)
 const namesPerson = (action: Action): boolean => personNeededBy(action).length > 0
 const readNamesPerson = ({ call }: { call: object }): boolean => personIn(call).length > 0
 

@@ -36,7 +36,6 @@ export const listSpecDocumentsTool = defineSpecsTool('list_spec_documents', asyn
   const found = await findOne(deps, ctx, orgs, 'list_spec_documents', `The project ${input.project}`, (tx) => findVisibleProject(deps, tx, ctx.actor, input.project))
   const offset = Number(input.cursor ?? 0)
   const limit = input.limit ?? SPECS_MCP_LIMITS.documentsPageDefault
-  const words = (input.query ?? '').toLowerCase().split(/\s+/).filter((w) => w !== '')
   const page = await inOrg(deps, ctx, found.org, 'list_spec_documents', async (tx) => {
     await authorizeAction(deps, tx, ctx.actor, 'document.read', { projectId: found.hit.id })
     let specId: string | null = null
@@ -51,7 +50,7 @@ export const listSpecDocumentsTool = defineSpecsTool('list_spec_documents', asyn
       const known = underId !== null && (await projectDocumentsOf(tx, found.hit.id, { kind: 'feature' })).some((d) => d.id === underId)
       if (!known) throw new McpToolFailure('not_found', `The project ${found.hit.key} has no feature ${input.under}.`)
     }
-    const filter = { specId, kind: underId === null ? input.kind : 'feature', words, underId }
+    const filter = { specId, kind: underId === null ? input.kind : 'feature', query: input.query, underId }
     // no spec is below a feature
     const count = underId === null ? await countSpecsNamed(tx, found.hit.id, filter) : 0
     const specs = offset < count ? await specDocumentsOf(tx, found.hit.id, filter, { offset, limit }) : []
@@ -95,9 +94,10 @@ export const listSpecDocumentsTool = defineSpecsTool('list_spec_documents', asyn
     : own.length > 0
       ? `${ofProject} after \`${base}\`.`
       : null
-  const narrowed = input.kind !== undefined || words.length > 0
+  const isSearch = (input.query ?? '').trim() !== ''
+  const narrowed = input.kind !== undefined || isSearch
   const text = [
-    ...(all === 0 ? [input.under !== undefined && words.length === 0 ? `No feature is below ${input.under}.` : narrowed ? `The project ${found.hit.key} has no such spec or document.` : `The project ${found.hit.key} has no specs.`] : []),
+    ...(all === 0 ? [input.under !== undefined && !isSearch ? `No feature is below ${input.under}.` : narrowed ? `The project ${found.hit.key} has no such spec or document.` : `The project ${found.hit.key} has no specs.`] : []),
     ...(all > 0 && lines.length + own.length === 0 ? ['Nothing more to show.'] : []),
     ...(lines.length > 0 ? [`Specs of ${found.hit.key}:`, ...lines] : []),
     ...(own.length > 0 ? [...(lines.length > 0 ? [''] : []), `Documents of ${found.hit.key} itself:`, ...own] : []),

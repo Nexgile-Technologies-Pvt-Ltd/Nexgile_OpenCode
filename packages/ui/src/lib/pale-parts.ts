@@ -144,7 +144,7 @@ function lookForPale({ of, least }: { of: 'page' | 'focus' | 'chosen'; least: nu
         // an entry of a menu or a list may be filled
         if (at === one && !part && one.matches('[role="option"], [role^="menuitem"]')) lines.push(style.backgroundColor)
         // the edge between two parts of a page shows it with a line that stands in it
-        if (part && one.matches('[role="separator"]')) lines.push(style.backgroundColor)
+        if (one.matches('[role="separator"]') && (part || (at !== one && one.contains(at) && style.opacity !== '0'))) lines.push(style.backgroundColor)
         // a part of a drawing has its line in the drawing. The sign on a button has one too, always
         if (one instanceof SVGElement && at instanceof SVGGeometryElement && style.stroke !== 'none' && Number.parseFloat(style.strokeWidth) >= 2) lines.push(style.stroke)
         return Math.max(1, ...lines.map((color) => contrast(over(parts(color), around), around)))
@@ -198,9 +198,11 @@ function lookForPale({ of, least }: { of: 'page' | 'focus' | 'chosen'; least: nu
         ink ??= seen
       }
       const signs = [...one.querySelectorAll('svg, img')].filter(isSeen)
+      // the browser draws the tick of a box that is ticked
+      const ticks = [...one.querySelectorAll(':is(input[type="checkbox"], input[type="radio"]):checked')].filter(isSeen).length
       const sign = signs[0]?.querySelector('path, line, rect, circle, polyline, polygon')
       const filled = sign ? getComputedStyle(sign).fill : 'none'
-      return { bold, size, strong, ink, words, decorated, signs: signs.length, filled: filled !== 'none', ground: area(one), isNamed: ((one as HTMLElement).innerText ?? '').trim() !== '' }
+      return { bold, size, strong, ink, words, decorated, signs: signs.length + ticks, filled: filled !== 'none', ground: area(one), isNamed: ((one as HTMLElement).innerText ?? '').trim() !== '' }
     }
     const isOther = (one: Element, like: Element) =>
       one !== like && one.tagName === like.tagName && one.getAttribute('role') === like.getAttribute('role') && !one.contains(like) && !like.contains(one) && !isOff(one) && isSeen(one)
@@ -259,6 +261,8 @@ function lookForPale({ of, least }: { of: 'page' | 'focus' | 'chosen'; least: nu
     if (isOff(one) || !isSeen(one) || (one as HTMLElement).innerText?.trim() || (one instanceof SVGElement && one.querySelector('text'))) continue
     const signs = drawnIn(one)
     if (signs.length === 0) continue
+    // it lies over a drawing, which is what can be pressed, and its sign comes with the mouse, the keyboard or a finger
+    if (getComputedStyle(one).position === 'absolute' && !signs.some((sign) => sign.checkVisibility({ opacityProperty: true })) && [...one.parentElement!.children].some((other) => other !== one && other.querySelector('svg, img, canvas') && isSeen(other))) continue
     const behind = area(one)
     if (!behind) continue
     const best = bestOf(signs, behind)
@@ -269,11 +273,12 @@ function lookForPale({ of, least }: { of: 'page' | 'focus' | 'chosen'; least: nu
     if (one.childNodes.length > 0 || !isSeen(one) || one.closest('[aria-disabled="true"], :disabled, [inert]') || one.getAnimations({ subtree: true }).length > 0) continue
     const track = one.parentElement!
     const behind = area(track)
-    const color = getComputedStyle(one).backgroundColor
+    const { backgroundColor: color, borderTopWidth, borderTopStyle, borderTopColor } = getComputedStyle(one)
     if (!behind || parts(color)[3] === 0) continue
     const { width, height } = one.getBoundingClientRect()
     if (height <= 20 && track.clientHeight <= 24 && track.clientWidth >= 20 && !track.textContent && parts(getComputedStyle(track).backgroundColor)[3]! > 0) {
-      const best = stands(color, one, behind)
+      // a pale part of it may have a line around it
+      const best = Math.max(stands(color, one, behind), Number.parseFloat(borderTopWidth) >= 1 && borderTopStyle !== 'none' ? stands(borderTopColor, one, behind) : 1)
       if (best < least) say('a bar', one, best)
     } else if (width <= 16 && Math.abs(width - height) < 2 && !one.matches('[role="img"]')) {
       let at: Element | null = track

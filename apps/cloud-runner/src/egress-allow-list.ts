@@ -296,8 +296,13 @@ export function hostRefusal(allow: readonly AllowEntry[], host: string, port: nu
   return normalizeHostName(host) === DEV_HOST && DEV_SERVICE_PORTS.includes(port) ? 'host' : 'port'
 }
 
-/** Cloud metadata services: AWS (IPv4 and IPv6), ECS and EKS credentials, GCP, Azure and Oracle (169.254.169.254), Alibaba. */
-export const METADATA_ADDRESSES: readonly string[] = ['169.254.169.254', '169.254.170.2', '169.254.170.23', '100.100.100.200', 'fd00:ec2::254', 'fd00:ec2::23']
+/**
+ * Cloud metadata services: AWS (IPv4 and IPv6), ECS and EKS credentials, GCP (IPv4 and IPv6), Azure and Oracle (169.254.169.254), Alibaba. Azure's
+ * 168.63.129.16 is a public address that only its own machines reach: it gives a machine its settings and certificates.
+ */
+export const METADATA_ADDRESSES: readonly string[] = [
+  '169.254.169.254', '169.254.170.2', '169.254.170.23', '100.100.100.200', '168.63.129.16', 'fd00:ec2::254', 'fd00:ec2::23', 'fd20:ce::254',
+]
 
 function ipv4Number(address: string): number | null {
   const parts = address.split('.')

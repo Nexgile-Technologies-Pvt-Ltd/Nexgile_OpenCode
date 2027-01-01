@@ -14,8 +14,9 @@ const WHAT = { plain: 'each has its number', moved: 'numbers that changed', erp:
 const asker = { id: 'u-1', email: 'mia@acme.test' }
 
 describe('a question over two and three sources', () => {
-  for (const [role, seed, kind] of [['boss', 1, 'plain'], ['sales', 2, 'plain'], ['boss', 3, 'moved'], ['sales', 4, 'moved'], ['boss', 5, 'erp'], ['sales', 6, 'crm'], ['boss', 7, 'crm'], ['boss', 8, 'only'], ['sales', 9, 'only'], ['boss', 10, 'names'], ['sales', 11, 'names_beside']] as const) {
-    test(`has the answer of one database that holds all tables (${role}: ${WHAT[kind]})`, async () => {
+  for (const [role, seed, kind, size] of [['boss', 1, 'plain'], ['sales', 2, 'plain'], ['boss', 3, 'moved'], ['sales', 4, 'moved'], ['boss', 5, 'erp'], ['sales', 6, 'crm'], ['boss', 7, 'crm'], ['boss', 8, 'only'], ['sales', 9, 'only'], ['boss', 10, 'names'], ['sales', 11, 'names_beside'],
+    ['boss', 12, 'moved', 'large'], ['sales', 13, 'moved', 'large'], ['boss', 14, 'erp', 'large'], ['sales', 15, 'crm', 'large']] as const) {
+    test(`has the answer of one database that holds all tables (${role}: ${WHAT[kind]}${size ? ', and the source of a large table says first which ones fit' : ''})`, async () => {
       const names = kind === 'names' ? namingMap('crm') : kind === 'names_beside' ? namingMap('support') : null
       const paired = kind === 'plain' || kind === 'moved' || names ? null : pairedMap(kind === 'crm' ? 'crm' : 'erp', kind === 'only')
       const askable = askableOf(names ?? paired?.map ?? (kind === 'moved' ? THREE_MOVED_MAP : THREE_MAP), names ? NAMING_OBJECTS : THREE_OBJECTS, () => true, [role], names ? NAMING_ACROSS : THREE_ACROSS)
@@ -26,15 +27,17 @@ describe('a question over two and three sources', () => {
       const found: Array<{ text: string; question: CheckedQuestion; plan: Plan }> = []
       const refused: string[] = []
       const counts = (id: string): number | null => rows[id]?.length ?? null
+      // a planner who believes that there are millions asks first which ones fit
+      const many = (id: string): number | null => (rows[id] ? rows[id].length * 40_000 : null)
       // the same program works out all of them, so what came later has fewer
-      const most = QUESTIONS / (kind === 'plain' || kind === 'moved' ? 2 : 6)
+      const most = QUESTIONS / (!size && (kind === 'plain' || kind === 'moved') ? 2 : 6)
       for (let at = 0; found.length < most; at++) {
         const text = askThree(seed * 1_000_000 + at)
         const checked = checkQuestion(text, askable, { today: THREE_TODAY, limit: 2_000 })
         if (!checked.ok) continue
-        const made = planQuestion({ question: checked.question, tables: askable.tables, rowsOf: at % 3 === 0 ? () => null : counts, canChoose: () => at % 4 !== 0, isOnce: () => !names && at % 5 === 0, limits: at % 3 === 1 ? { keys: 10 } : {}, ...(at % 2 === 0 && { partners: { extraParts: at % 7 } }) })
+        const made = planQuestion({ question: checked.question, tables: askable.tables, rowsOf: at % 3 === 0 ? () => null : at % 6 === 2 ? many : counts, canChoose: () => at % 4 !== 0, isOnce: () => !names && at % 5 === 0, limits: at % 3 === 1 ? { keys: 10 } : {}, ...(at % 2 === 0 && { partners: { extraParts: at % 7 } }) })
         if (!made.ok) refused.push(`${text}\n${made.message}`)
-        else if (made.plan.last !== null) found.push({ text, question: checked.question, plan: made.plan })
+        else if (made.plan.last !== null && (!size || made.plan.parts.some(({ isForKeys }) => isForKeys))) found.push({ text, question: checked.question, plan: made.plan })
       }
       const answers: TogetherAnswer[] = []
       for (let from = 0; from < found.length; from += AT_ONCE) {
@@ -59,7 +62,7 @@ describe('a question over two and three sources', () => {
         }
       }
       await Promise.all(Array.from({ length: 4 }, work))
-      console.log(role, kind, found.length, 'with pairs', found.filter(({ plan }) => plan.pairs).length, 'refused', refused.length, 'wrong', wrong.length, 'empty', answers.filter(({ rows }) => rows.length === 0).length, 'statements', sources.asked.length)
+      console.log(role, kind, found.length, 'with pairs', found.filter(({ plan }) => plan.pairs).length, 'with keys first', found.filter(({ plan }) => plan.parts.some(({ isForKeys }) => isForKeys)).length, 'refused', refused.length, 'wrong', wrong.length, 'empty', answers.filter(({ rows }) => rows.length === 0).length, 'statements', sources.asked.length)
       for (const one of refused.slice(0, 5)) console.log(one)
       for (const one of wrong.slice(0, 12)) console.log(one)
       expect(wrong).toEqual([])

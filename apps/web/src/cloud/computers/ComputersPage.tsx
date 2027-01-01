@@ -61,7 +61,7 @@ function Computers({ client }: { client: VisitClient }) {
           <a href={guidePath('own-computers')} target="_blank" rel="noreferrer noopener" className="font-medium text-accent underline underline-offset-4 max-sm:flex max-sm:min-h-11 max-sm:items-center" data-computers-guide="">{t('cloud.computers.guide')}</a>
         </p>
       </div>
-      <div role="status" className="empty:hidden">{notice && <Notice tone="info">{notice}</Notice>}</div>
+      <div role="status" data-press-result="" className="empty:hidden">{notice && <Notice tone="info">{notice}</Notice>}</div>
       {isLate && <Notice tone="info">{t('cloud.computers.late')}</Notice>}
       {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} />}
       {state.status === 'loading' && <p role="status" className="text-label-sm text-secondary">{t('web.titles.loading')}</p>}

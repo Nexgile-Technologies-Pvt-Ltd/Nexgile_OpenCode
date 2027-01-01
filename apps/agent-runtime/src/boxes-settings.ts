@@ -44,6 +44,8 @@ export interface BoxesSettings {
   listen: { host: string; port: number }
   /** The Runtime sends it with each request. */
   key: string
+  /** The one before, which counts as well while the programs of the Runtime get the new one. Null: there is none. */
+  oldKey: string | null
   image: string
   maker: BoxMakerSettings
   /** Of two services on one machine, each has its own, and takes away its own boxes only. */
@@ -90,6 +92,7 @@ export function schemas(source: SettingsSource) {
   return {
     listen: listenAt(BOXES_PORT),
     key: serviceKey(secret),
+    oldKey: serviceKey(secret).optional().transform((v) => v ?? null),
     image,
     docker: z
       .strictObject({

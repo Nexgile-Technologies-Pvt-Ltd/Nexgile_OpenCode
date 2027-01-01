@@ -240,12 +240,16 @@ async function jsonOf(res: Response): Promise<unknown> {
   }
 }
 
-/** Writes the content to `to`, and refuses it as soon as it is longer than, or at its end not, what the pointer says. */
-async function keep(body: ReadableStream<Uint8Array>, pointer: LfsPointer, to: string): Promise<void> {
+/**
+ * Writes the content to `to`, and refuses it as soon as it is longer than, or at its end not, what the pointer says. It is whole only when the disk took
+ * all of it: the last bytes are written after the last ones came, and a disk can become full in between. Exported for its test.
+ */
+export async function keep(body: ReadableStream<Uint8Array>, pointer: LfsPointer, to: string): Promise<void> {
   const hash = createHash('sha256')
   const file = createWriteStream(to, { flags: 'wx', mode: 0o600 })
-  const failed = once(file, 'error').then(([error]) => Promise.reject(error as Error))
+  const failed = new Promise<never>((_, reject) => { file.on('error', reject) })
   failed.catch(() => undefined)
+  const closed = new Promise<void>((done) => { file.once('close', () => done()) })
   let bytes = 0
   try {
     for await (const chunk of body) {
@@ -254,9 +258,13 @@ async function keep(body: ReadableStream<Uint8Array>, pointer: LfsPointer, to: s
       hash.update(chunk)
       if (!file.write(chunk)) await Promise.race([once(file, 'drain'), failed])
     }
-  } finally {
     file.end()
-    await Promise.race([once(file, 'close'), failed]).catch(() => undefined)
+    await Promise.race([closed, failed])
+  } catch (error) {
+    throw ['ENOSPC', 'EDQUOT'].includes(String((error as NodeJS.ErrnoException).code)) ? new Refused('no_space') : error
+  } finally {
+    file.destroy()
+    await closed
   }
   if (bytes !== pointer.size || hash.digest('hex') !== pointer.oid) throw new Refused('wrong_content')
 }

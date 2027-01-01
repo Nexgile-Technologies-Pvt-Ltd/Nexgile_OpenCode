@@ -16,8 +16,9 @@ import { isLogin, looksPersonal } from './personal.ts'
  * - `together`: both columns belong to the same two tables as the key of the other one.
  * - `key_part`: a part of the key of its table, and one other table has a column of that name.
  * - `same_number`: another table points to this column too, and the name is the same.
+ * - `texts`: the other table holds the names in several languages, and this column has the name of the other part of its key.
  */
-export type Reason = NameStrength | 'columns' | 'comment' | 'key_name' | 'together' | 'key_part' | 'same_number' | 'values'
+export type Reason = NameStrength | 'columns' | 'comment' | 'key_name' | 'together' | 'key_part' | 'same_number' | 'texts' | 'values'
 
 export interface LinkSide extends TableName {
   columns: string[]
@@ -50,7 +51,7 @@ export interface LinkGuess extends LinkQuestion {
 
 /** Something that only a person can say. */
 export interface OpenQuestion {
-  code: 'two_targets' | 'two_meanings' | 'number_or_order' | 'not_unique' | 'some_rows_only' | 'unreadable' | 'maybe_copy'
+  code: 'two_targets' | 'two_meanings' | 'number_or_order' | 'not_unique' | 'some_rows_only' | 'masked' | 'unreadable' | 'maybe_copy'
   table: TableName
   /** `sales.orders.partner_id` */
   place: string
@@ -257,9 +258,9 @@ class Declared {
 }
 
 /** The strongest reason first. */
-const ORDER: Record<Reason, number> = { same: 0, role: 1, columns: 2, comment: 2, part: 3, short: 4, self: 4, meaning: 5, person: 5, key_name: 5, together: 6, key_part: 6, same_number: 6, values: 6, none: 7 }
+const ORDER: Record<Reason, number> = { same: 0, role: 1, columns: 2, comment: 2, part: 3, short: 4, self: 4, meaning: 5, person: 5, key_name: 5, together: 6, key_part: 6, same_number: 6, texts: 6, values: 6, none: 7 }
 /** How many values in a hundred have to be on the other side, by the reason. */
-const NEEDED: Record<Reason, number> = { same: 50, role: 50, columns: 80, comment: 80, part: 80, short: 80, self: 80, meaning: 80, person: 80, key_name: 80, together: 95, key_part: 95, same_number: 95, values: 95, none: 100 }
+const NEEDED: Record<Reason, number> = { same: 50, role: 50, columns: 80, comment: 80, part: 80, short: 80, self: 80, meaning: 80, person: 80, key_name: 80, together: 95, key_part: 95, same_number: 95, texts: 95, values: 95, none: 100 }
 /** Below this many different values, values alone say nothing. */
 const ENOUGH_VALUES = 10
 /** Targets that are looked at for one column. */
@@ -745,6 +746,30 @@ export function sameNumberGuesses(tables: readonly TableDescription[], links: re
   return [...targets.values()].flatMap((to) => tables.filter((table) => table !== to.table).flatMap((table) => table.columns
     .filter((column) => comparable(column, to.column) && !linked.has(columnsName(table, [column.name])) && !isUnique(table, [column.name]) && names.subject(column.name).join(' ') === names.subject(to.column.name).join(' '))
     .map((column) => ({ guess: { from: side(table, [column.name]), to: side(to.table, [to.column.name]), about: column.name, reason: 'same_number' as const }, question: { schema: to.table.schema, name: to.table.name, columns: [to.column.name] } }))))
+}
+
+const LANGUAGE_WORDS = new Set(['language', 'lang', 'langu', 'locale', 'culture', 'sprache', 'sprachschluessel', 'spras', 'sprsl', 'langue', 'idioma', 'lingua', 'taal'])
+
+/**
+ * A table of names in several languages has the number of a thing and a language as its key. Where no table has that number alone as its key, nothing leads to these names: the product says `MATKL`,
+ * and "Table lamps" stands in a table that is only about texts. The link finds one row for each language, and whoever asks chooses one.
+ */
+export function textTableGuesses(tables: readonly TableDescription[], links: readonly TableLink[]): LinkGuess[] {
+  const names = new Names(tables)
+  const isLinked = (table: TableName, column: string) => links.some(({ from }) => tableKey(from) === tableKey(table) && from.columns.includes(column))
+  const isLanguage = (column: string) => wordsOf(column).some((word) => LANGUAGE_WORDS.has(word))
+  const plain = (column: string) => wordsOf(column).join('')
+  return tables.flatMap((texts) => {
+    const key = texts.primaryKey ?? []
+    const number = key.find((name) => !isLanguage(name))
+    if (key.length !== 2 || number === undefined || !key.some(isLanguage) || !names.isTelling(number) || isLinked(texts, number)) return []
+    const column = columnOf(texts, number)!
+    const others = tables.filter((table) => table !== texts).flatMap((table) => table.columns.filter((one) => comparable(one, column) && plain(one.name) === plain(number)).map((one) => ({ table, one })))
+    // the table of the thing itself is the one to which its texts belong
+    if (others.some(({ table, one }) => isUnique(table, [one.name]))) return []
+    return others.filter(({ table, one }) => !isLinked(table, one.name) && !looksPersonal(table, one))
+      .map(({ table, one }): LinkGuess => ({ from: side(table, [one.name]), to: side(texts, [number]), about: one.name, reason: 'texts', many: 'both' }))
+  })
 }
 
 /** Of a hundred rows with a value, how many values have to be different for the column to be a number of the rows. */

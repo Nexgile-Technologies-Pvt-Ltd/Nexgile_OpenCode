@@ -123,8 +123,8 @@ func (m *machine) run(in io.Reader) error {
 		if err != nil {
 			return m.with(err)
 		}
-	case <-gone:
-		return m.with(errors.New("the small machine ended while it started"))
+	case err := <-gone:
+		return m.with(endedBy("the small machine ended while it started", err))
 	case <-time.After(bootLimit):
 		return m.with(errors.New("the small machine did not start in time"))
 	}
@@ -162,12 +162,26 @@ func (m *machine) run(in io.Reader) error {
 				return m.with(errors.New("the small machine did not stop in time"))
 			}
 			return nil
-		case <-gone:
-			return m.with(errors.New("the small machine ended"))
+		case err := <-gone:
+			return m.with(endedBy("the small machine ended", err))
 		}
 	}
 }
 
+// endedBy says in the first line what a person can use, and in the second one how the kernel's process ended. It is killed from
+// outside when the workspace has no memory left: the machine's process is the largest one.
+func endedBy(what string, ended error) error {
+	var code *exec.ExitError
+	if !errors.As(ended, &code) {
+		return errors.New(what)
+	}
+	if state, ok := code.Sys().(syscall.WaitStatus); ok && state.Signaled() && state.Signal() == syscall.SIGKILL {
+		what = "most likely the workspace had no memory left"
+	}
+	return fmt.Errorf("%s\nkernel: %w", what, code)
+}
+
+// with adds the last words of the machine, which the runner writes down for an administrator.
 func (m *machine) with(err error) error {
 	if text := m.console.String(); text != "" {
 		return fmt.Errorf("%w\n%s", err, text)

@@ -374,8 +374,7 @@ export function AgentJobPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: A
   const recordsVersion = useSyncExternalStore(records.subscribe, records.version, records.version)
   const session = useSession()
   const userId = session.session?.user.id ?? null
-  const [instruction, setInstruction] = useState('')
-  const [picked, setPicked] = useState<readonly PickableSource[]>([])
+  const { composing, begun: { instruction, picked } } = state
   // the sources as the last request named them: a refusal names one by its place there
   const [sent, setSent] = useState<readonly PickableSource[]>([])
   const [confirming, setConfirming] = useState<RunDecision | null>(null)
@@ -413,12 +412,9 @@ export function AgentJobPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: A
     void records.refresh()
   }, [records, job?.id, state.finishedVersion])
 
-  // the instruction box takes the focus when it opens; a new box starts empty, without sources
-  const composing = state.composing
+  // the instruction box takes the focus when it opens
   useEffect(() => {
     if (!composing) return
-    setInstruction('')
-    setPicked([])
     box.current?.focus()
   }, [composing])
 
@@ -518,7 +514,7 @@ export function AgentJobPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: A
       outcome={outcome}
       decideError={decideError}
       decideErrorAction={<WriteRequestLink errorKey={decideError} suggestionIds={runPending.map((s) => s.id)} documentId={ctx.documentId} />}
-      onInstruction={setInstruction}
+      onInstruction={(text) => store.write({ instruction: text })}
       onSubmit={onSubmit}
       onCloseComposer={() => {
         store.closeComposer()
@@ -527,7 +523,7 @@ export function AgentJobPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: A
       onCancel={() => void store.cancel()}
       onConfirm={setConfirming}
       onDecideRun={onDecideRun}
-      sources={sourcesOn && composing ? <SourcesPicker client={client} orgId={orgId} projectId={projectId} documentId={documentId} picked={picked} disabled={state.busy} onToggle={(source) => setPicked((now) => toggleSource(now, source))} /> : undefined}
+      sources={sourcesOn && composing ? <SourcesPicker client={client} orgId={orgId} projectId={projectId} documentId={documentId} picked={picked} disabled={state.busy} onToggle={(source) => store.write({ picked: toggleSource(picked, source) })} /> : undefined}
       strength={
         mayChooseModel(modelWords) && (
           <div className="flex flex-col gap-1" data-agent-strength={word}>

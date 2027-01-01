@@ -10,6 +10,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { openProject, type StudioActor } from '../projects/service.ts'
+import { dueWhereOn } from '../../jobs/whose-turn.ts'
 import { knownTo } from './findings.ts'
 import { findFinding, NAME_LABEL, putProposed } from './findings-store.ts'
 import { open } from './sealed.ts'
@@ -150,7 +151,7 @@ export interface LookAroundDeps {
   signal?: AbortSignal
 }
 export async function lookAround(all: Db, { env, enabled, logger, signal }: LookAroundDeps): Promise<Round & { failed: number }> {
-  const due = (await all.system('studio.improve', (tx) => db.dueWatches(tx, new Date(env.now()), IN_A_ROUND), { name: 'studio.improve.due' })).filter(({ orgId }) => enabled(orgId))
+  const due = await dueWhereOn(IN_A_ROUND, enabled, (without, limit) => all.system('studio.improve', (tx) => db.dueWatches(tx, new Date(env.now()), limit, without), { name: 'studio.improve.due' }))
   const sum = { looks: 0, changes: 0, failed: 0 }
   for (const { orgId, id } of due) {
     if (signal?.aborted) break

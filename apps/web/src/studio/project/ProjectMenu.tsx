@@ -2,6 +2,7 @@
  * What a person does with a project as a whole (#1684): name it, begin another one with its files, delete it. A project that is full goes on
  * as a new one, and an organisation that has all the projects it can have deletes one that nobody needs.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { Suspense, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Copy, Ellipsis, FileDown, FileUp, Pencil, ScrollText, Store, Trash2, UsersRound } from 'lucide-react'
@@ -137,7 +138,7 @@ export function ProjectDialog({ action, onClose, client, orgId, orgSlug, project
       return (
         <AboutDialog
           name="studio-copy-project" heading={t('studio.project.copy.heading')} text={`${t('studio.project.copy.text', { version })}${project.access === 'people' ? ` ${t('studio.access.copy')}` : ''}`} button={t('studio.projects.make')}
-          title={t('studio.project.copy.name', { name: title }).slice(0, L.title)} description={description} onClose={onClose}
+          title={startOf(t('studio.project.copy.name', { name: title }), L.title)} description={description} onClose={onClose}
           send={async (about) => {
             const go = wayFromHere()
             const body = { ...about, message: t('studio.project.copy.message', { name: title, version }), from: { projectId: project.id, version }, ...(unitId !== undefined && { unitId }) }

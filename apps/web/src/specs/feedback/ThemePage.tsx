@@ -64,7 +64,7 @@ export interface ThemeViewProps {
   choices?: ThemeChoices
   /** FB-2: the brief editor's refusal. */
   briefProblem?: FeedbackProblem | null
-  onFields?(body: UpdateThemeBody, then?: () => void): void
+  onFields?(body: UpdateThemeBody, then?: (stored: ThemeDetail) => void): void
   /** The documents that mention it. */
   mentionedIn?: ReactNode
   /** The theme's quotes, newest first (null while they load), and how many it has. */
@@ -318,7 +318,7 @@ export function useThemeWork({ org, project, themeKey, client, withLists = true 
         (answer) => {
           setBusy(null)
           setLoad({ status: 'ready', theme: answer.theme })
-          then?.()
+          then?.(answer.theme)
         },
         (error: unknown) => {
           setBusy(null)

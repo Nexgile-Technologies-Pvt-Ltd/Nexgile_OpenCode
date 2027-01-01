@@ -21,6 +21,7 @@ import { createCapturingLogger } from '../../observability/logger.ts'
 import type { ExportPartContext } from '../../privacy/export-job.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
 import { secondsToNextUtcDay } from '../limits.ts'
+import { whileShut } from '../../../test/helpers/shut-organisation.ts'
 import {
   deleteFeedbackPerson,
   eraseFeedbackSubmitter,
@@ -375,6 +376,15 @@ describe('the public form (A2, A5, A12, A13, A14, C3, C4)', () => {
     await turnOn()
     expect((await submit(P.viewer, p, item(4))).status).toBe(201)
     expect((await formPost(p, item(5))).status).toBe(201)
+  })
+
+  test('while the organisation is suspended, without its own key, or deleted: 404, and nothing is kept', async () => {
+    const p = await project()
+    await whileShut(w.t.admin, A, async (state) => {
+      expect([state, (await call(null, 'GET', formPath(p))).status, (await formPost(p, item(1))).status]).toEqual([state, 404, 404])
+    })
+    expect((await itemsOf(p.id)).length).toBe(0)
+    expect((await formPost(p, item(2))).status).toBe(201)
   })
 
   test('Rotate link: the old link answers 404 at once, the new one works, the audit row has ids only (A13)', async () => {

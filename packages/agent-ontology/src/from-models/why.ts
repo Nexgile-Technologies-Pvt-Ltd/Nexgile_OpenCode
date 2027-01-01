@@ -4,6 +4,8 @@
  */
 
 /** What a person can do instead: write it here, ask it as a question, bring in another file, connect the source, look at it in its own program, or nothing. */
+import { startOf } from '@nexgile/agent-spec/cut'
+
 export const INSTEAD = ['write', 'ask', 'other_file', 'connect', 'view', 'nothing'] as const
 export type Instead = (typeof INSTEAD)[number]
 
@@ -130,6 +132,6 @@ export class Untold extends Error {
 
   constructor(code: WhyCode, name?: string) {
     super(name === undefined ? code : `${code}: ${name}`)
-    this.why = name === undefined ? { code } : { code, name: name.length > 200 ? `${name.slice(0, 199)}…` : name }
+    this.why = name === undefined ? { code } : { code, name: name.length > 200 ? `${startOf(name, 199)}…` : name }
   }
 }

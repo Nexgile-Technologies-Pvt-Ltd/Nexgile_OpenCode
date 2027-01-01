@@ -20,6 +20,7 @@ import type { Page } from '@playwright/test'
 import { DRAWINGS_LIMITS } from '@nexgile/platform-client'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { nameGiven } from '../support/downloads.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { originOf, stack } from '../support/stack.ts'
@@ -533,7 +534,7 @@ test('KNW-5, uploads: what is wrong with a file is said before it is sent; 2 MB;
 })
 
 // #2498: on a computer of one's own nobody tells the browser any more how the letters of a file are written
-test('KNW-5, a page on the own computer: saved, opened from there and uploaded again it has the same words, whatever it says of its letters', async ({ browser, specsTeam }) => {
+test('KNW-5, a page on the own computer: saved, opened from there and uploaded again it has the same words, whatever it says of its letters', async ({ browser, browserName, specsTeam }) => {
   const team = await specsTeam(browser, [TEAM[0]])
   const shop = await basketShop(team, { connected: false })
   const eddie = team.people[EDDIE]!
@@ -546,7 +547,7 @@ test('KNW-5, a page on the own computer: saved, opened from there and uploaded a
   await page.locator('[data-page-bar-menu]').click()
   await page.getByRole('menuitem', { name: en('specs.drawings.download') }).click()
   const saved = await coming
-  expect(saved.suggestedFilename()).toBe('Rückgabe Übersicht हिन्दी.html')
+  expect(nameGiven(saved.suggestedFilename(), browserName)).toBe('Rückgabe Übersicht हिन्दी.html')
   const folder = await mkdtemp(join(tmpdir(), 'drawing-'))
   const path = join(folder, saved.suggestedFilename())
   await saved.saveAs(path)

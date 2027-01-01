@@ -40,7 +40,11 @@ async function send(res: ServerResponse, response: Response): Promise<void> {
   const headers: Record<string, string> = {}
   response.headers.forEach((value, name) => { headers[name] = value })
   res.writeHead(response.status, headers)
-  res.end(Buffer.from(await response.arrayBuffer()))
+  // as it comes: the lines of an answer that takes its time (`map-cloud.ts`), until nobody listens any more
+  const lines = response.body?.getReader()
+  res.on('close', () => void lines?.cancel().catch(() => undefined))
+  for (let next = await lines?.read(); next && !next.done; next = await lines?.read()) res.write(next.value)
+  res.end()
 }
 
 export async function startFakeSpecsCloud(cloud = new FakeSpecsCloud()): Promise<ServedFakeSpecsCloud> {

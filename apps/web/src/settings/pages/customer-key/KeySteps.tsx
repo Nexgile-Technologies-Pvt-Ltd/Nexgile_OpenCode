@@ -18,7 +18,7 @@ export function KeySteps({ cloud, values, page }: { cloud: KeyCloud; values: Key
   const [first, second, third] = STEP_TEXTS[cloud]
   return (
     <div className="flex min-w-0 flex-col gap-3 text-label-sm" data-key-steps={cloud}>
-      <ol className="flex min-w-0 list-decimal flex-col gap-4 ps-5 marker:font-medium marker:text-secondary">
+      <ol className="flex min-w-0 list-decimal flex-col gap-4 ps-5 marker:font-semibold marker:text-secondary">
         <li className="min-w-0">
           <div className="flex min-w-0 flex-col gap-2">
             <span>{t(first!)}</span>

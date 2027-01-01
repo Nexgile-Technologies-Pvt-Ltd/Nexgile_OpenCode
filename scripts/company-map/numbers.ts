@@ -64,10 +64,13 @@ export async function countNumbers(proposed: readonly Proposed[], right: readonl
   const count: NumberCount = { right: [], otherDay: [], wrong: [], missing: [], others: [], asks: proposed.filter(({ state }) => state === 'asks').length, of: right.length }
   const used = new Set<string>()
   const said = ({ title, formula, where, day }: Proposed, all: readonly (string | null)[]): string => `${title}: ${formula}${where ? ` where ${where}` : ''}${day ? ` by ${day}` : ''} = ${all.map((one) => one ?? '-').join(', ')}`
-  for (const { id, title, values: [all, ...months], ninety } of right) {
+  // two of them can give the same, such as the turnover of the orders and of their lines: each gets the one that is called like it
+  const isCalled = ({ id, title }: Pick<RightValues, 'id' | 'title'>, one: Proposed): boolean => [title, ...(CALLED[id] ?? [])].some((name) => isSameName(name, one.title))
+  const calledFirst = right.toSorted((a, b) => Number(own.some((one) => isCalled(b, one))) - Number(own.some((one) => isCalled(a, one))))
+  for (const { id, title, values: [all, ...months], ninety } of calledFirst) {
     const isInTimes = (one: Proposed): boolean => months.every((month, at) => month !== null && isNear(values.get(one.id)![at + 1] ?? null, month))
     // what has no day belongs to no time, and a number with a day is asked for a time: one that gives the same there is the same
-    const same = own.filter((one) => !used.has(one.id) && (isInTimes(one) || isNear(values.get(one.id)![0] ?? null, all ?? null) || isNear(values.get(one.id)![0] ?? null, ninety)))
+    const same = own.filter((one) => !used.has(one.id) && (isInTimes(one) || isNear(values.get(one.id)![0] ?? null, all ?? null) || isNear(values.get(one.id)![0] ?? null, ninety))).toSorted((a, b) => Number(isCalled({ id, title }, b)) - Number(isCalled({ id, title }, a)))
     const whole = same.find((one) => one.day === null || months.every((month, at) => isNear(values.get(one.id)![at + 1] ?? null, month) || (month === null && values.get(one.id)![at + 1] === null))) ?? same.find((one) => months.every((month) => month === null) && one.day !== null)
     const found = whole ?? same[0]
     if (found) {
@@ -75,7 +78,7 @@ export async function countNumbers(proposed: readonly Proposed[], right: readonl
       count[whole ? 'right' : 'otherDay'].push(whole ? id : `${id}: ${said(found, values.get(found.id)!)}, and not ${[all, ...months].join(', ')}`)
       continue
     }
-    const named = own.find((one) => !used.has(one.id) && [title, ...(CALLED[id] ?? [])].some((name) => isSameName(name, one.title)))
+    const named = own.find((one) => !used.has(one.id) && isCalled({ id, title }, one))
     if (named) { used.add(named.id); count.wrong.push(`${id}: ${said(named, values.get(named.id)!)}, and not ${[all, ...months].map((one) => one ?? '-').join(', ')}`) } else count.missing.push(id)
   }
   count.others = own.filter((one) => !used.has(one.id)).map((one) => said(one, values.get(one.id)!))

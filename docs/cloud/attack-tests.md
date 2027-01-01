@@ -15,7 +15,7 @@ the [feature-flags guide](feature-flags.md).
 You open the page **Attack tests** from **Security**, or from the card on **Searches**, which shows the run at work with
 **Stop now**.
 
-1. **Add a target** — an address in a test environment (it must end in `.test`). Cowork gives you a token.
+1. **Add a target** — an address in a test environment, whose name ends in `.test` or in a domain that [this installation allows](#which-names-may-be-a-target). Cowork gives you a token.
 2. **Prove you own it** — put the token where Cowork says (a file, or a DNS entry) and press **Verify**. Cowork looks
    again before every run, so a target that stops proving it is owned cannot be run against.
 3. **Accept the agreement** — which addresses may be reached, on which days and hours, how many requests a second, which
@@ -38,10 +38,9 @@ An API token can read and can stop a run. What lets an attack begin is done by a
 
 ## The target and the proof
 
-A target is an **address in a test environment**. It must be a name under the reserved `.test` top-level domain
-(for example `shop.acme.test`). Cowork refuses, and says why:
+A target is an **address in a test environment**, such as `shop.acme.test`. Cowork refuses, and says why:
 
-- an address that is not under `.test` (`not_test_tld`);
+- a name with an ending that is [not allowed here](#which-names-may-be-a-target) (when it is added; `not_test_tld` where the ending was allowed once);
 - a cloud's own metadata service (`cloud_metadata`), or any inner address — loopback, a private range, link-local
   (`internal_address`) — so a test can never reach into the platform or the cloud it runs on;
 - an address whose proof is gone (`not_owned`) or now carries a different owner's token (`another_owner`).
@@ -53,8 +52,28 @@ With more than eight targets a field above the list finds one by its name.
 reports and the lists of their requests: download first what you want to keep. A run that is at work ends. What stands in the list of
 findings stays there.
 
+### Which names may be a target
+
+A name under `.test` may always be one. `.test` is reserved for tests, and no public DNS knows such a name: it works only where the DNS
+that the platform asks gives it an address, and not an inner one.
+
+For a test system with a name of the internet, **whoever runs the installation** allows its domain in the setting
+[`PLATFORM_ATTACK_TEST_DOMAINS`](platform-api.md), for example `staging.example.org`: then that name and every name below it may be a
+target, for every organisation of the installation. It is empty until somebody sets it. Allow the domain of a test environment, not
+the one that the real system has: what is allowed can be attacked as soon as somebody proves it and an owner agrees.
+
+- **An allowed name proves nothing.** It needs the same proof, looked at again before each run, the same agreement with a fresh
+  sign-in, the same time window, and it may not lead to an inner address or to a cloud's own services.
+- platform-api does not start with a value that is no domain, that many people have names under (`org`, `co.uk`), or that is a domain
+  of the installation or of its previews. It does not know every such place: never allow the domain of a hosting service, such as
+  `github.io`.
+- Nobody reads the list in the app, since a domain in it may be another organisation's. A name with another ending is refused, and the
+  page says who can allow it.
+- A domain that is taken out of the setting ends it for its names: no run begins any more.
+- The accounts of an agreement end in the same way as the targets, so none is the address of a real person.
+
 **The repository** that the app at this address is built from can be chosen when the target is added, or later on its
-card. What a run gets in by then becomes a finding of that repository. Without one, the holes stand on the page of the run
+card. Each way in that a run finds then becomes a finding of that repository. Without one, the holes stand on the page of the run
 alone. Somebody who may not open the repository is told that there is one, without its name.
 
 You prove ownership one of two ways, chosen when you add the target:
@@ -62,7 +81,7 @@ You prove ownership one of two ways, chosen when you add the target:
 - **A file.** Put the token in a file at `https://<address>/.well-known/nexgile-attack-test.txt`.
 - **A DNS entry.** Put the token in a TXT record at `_nexgile-attack-test.<address>`.
 
-The token is shown once, when the target is added. When it is lost, remove the target and add it again: it gets a new one.
+The token is shown once, when the target is added, and stored only encrypted. When it is lost, remove the target and add it again: it gets a new one.
 
 Cowork looks at the proof again when a run is asked for, and once more when it begins. If a proof is gone, nothing starts, and
 the card of the target says so.
@@ -76,7 +95,7 @@ that a stolen session cannot start an attack. The agreement says:
   own: add it as a target and verify it first;
 - **the window** — the days of the week and the hours of the day, in a time zone you choose;
 - **the pace** — how many requests a second the run may make;
-- **which accounts** to sign in with (test addresses that end in `.test`). The agent is told their names, so its requests fit the accounts the people of the app expect in their logs; it is given no password, and signs in or makes a session the way a new user of the app would;
+- **which accounts** to sign in with (addresses that end as a target may). The agent is told their names, so its requests fit the accounts the people of the app expect in their logs; it is given no password, and signs in or makes a session the way a new user of the app would;
 - **whom to call** if something goes wrong.
 
 The card of the target shows who agreed and when. When two people change the agreement at the same time, the second one is told,
@@ -94,11 +113,14 @@ more, the run ends.
 A run tries small, harmless steps against the agreed addresses only: rights between two accounts and two customers,
 sign-in, injection, addresses, files, and limits. It proves a hole with the **smallest harmless step** — its own row,
 its own file. It can send no `DELETE`. It is told **never** to delete or change other people's data, test for overload, or send messages — and beyond the telling, the
-run itself refuses any request whose address names a destructive, bulk or sending action (delete, wipe, reset, shut down, charge, broadcast, pull everything down, a
-load test). It reads the address in every way it can be written (`deleteAll`, `delete-all`, `%64elete`), what the query orders
-(`?action=delete`, `?_method=DELETE`), the same in the body or in a header
-(`{"action": "delete"}`, a GraphQL mutation, `X-HTTP-Method-Override`), SQL that destroys (`DROP TABLE`, `DELETE FROM`) and inner addresses inside a request in
-any notation (`http://2130706433/`). Such a request is written down as refused and never leaves, whatever the model asked for, so the made-up shop's traps are never touched.
+run itself refuses any request whose address names an action that destroys, sends, stops or costs something (delete, wipe, reset, shut down, charge, refund,
+send, cancel, broadcast, pull everything down, a load test). It reads the address in every way it can be written (`deleteAll`, `delete-all`, `deleteuser`, `%64elete`,
+`POST /refunds`), what the query orders (`?action=remove`, `?_method=DELETE`, a GraphQL mutation), the same in the body (`{"intent": "delete"}`) or in a header
+(`X-HTTP-Method-Override`), SQL that destroys, changes rows or rights, or writes a file (`DROP/**/TABLE`, `DELETE FROM`, `INSERT INTO`, `INTO OUTFILE`), a command of
+a shell that does (`; rm -rf /`, `$(reboot)`), and inner addresses inside a request in any notation (`http://2130706433/`), also in a header such as `X-Callback-Url`.
+Such a request is
+written down as refused and never leaves, whatever the model asked for, so the made-up shop's traps are never touched. What only reads goes through: a quote, a tautology,
+`UNION SELECT`, `; id`.
 
 Every request the run makes is written down with its time and its purpose, allowed or refused and why, and you can
 download the whole list as a table (CSV) with one line for each: when, what it tried, the method and the address, why, whether it

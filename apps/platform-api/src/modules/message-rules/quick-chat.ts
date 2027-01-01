@@ -58,12 +58,12 @@ export async function lookAtChat(
   const found = [...checked.found.map(line), ...passed.map((one): FoundThere => ({ ...line(one), outcome: 'let_through' }))]
 
   const turns: Array<ChatQuestion['turns'][number]> = []
-  for (const { question: asked, answer } of question.turns) {
+  for (const { question: asked, answer, ...turn } of question.turns) {
     const [one, two] = [await checks.check(asked, rules, { ...look, isByProgram: true }), await checks.check(answer, rules, { ...look, isByProgram: true })]
     if (isUnseen(one, rules) || isUnseen(two, rules)) return refuses([], true)
     // it comes with each message, and stands in the record once
     for (const { keys, ...rest } of [...one.found, ...two.found]) found.push({ ...rest, id: hitIdOf(orgId, userId, 'history', rest.rule, ...keys.map((value) => nameOf('history', value))) })
-    turns.push({ question: one.text, answer: two.text })
+    turns.push({ ...turn, question: one.text, answer: two.text })
   }
 
   const refusing = checked.found.filter(({ did }) => did === 'refuse')

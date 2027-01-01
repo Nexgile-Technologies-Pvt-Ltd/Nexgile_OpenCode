@@ -8,17 +8,7 @@
  * NOT a workspace slug. The `LoadedProject.workspaceId` is derived via basename().
  */
 
-import {
-  appendFileSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-  unlinkSync,
-  readFileSync,
-} from 'fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync, unlinkSync } from 'fs';
 import { basename, extname, join } from 'path';
 import { workspaceFolderName } from '../utils/workspace-slug.ts';
 import { randomUUID } from 'crypto';
@@ -49,6 +39,7 @@ import { releaseWorkspaceUpload } from './workspace-uploads.ts';
 import { assertProjectInstructionsLength, normalizeProjectGoal, normalizeProjectName } from './instructions.ts';
 import { assertValidCostLimit } from './usage.ts';
 import { normalizeProjectSessionDefaults } from './session-defaults.ts';
+import { readProjectBytes, readProjectText } from '../agent/core/project-files.ts';
 
 // ============================================================
 // Directory Utilities
@@ -180,7 +171,7 @@ export function loadProjectMemory(
 
   let content: string;
   try {
-    content = readFileSync(memoryPath, 'utf-8');
+    content = readProjectText(memoryPath);
   } catch (error) {
     debug('[loadProjectMemory] Failed to read MEMORY.md:', projectSlug, error);
     return null;
@@ -223,7 +214,7 @@ export function appendProjectMemoryEntry(
   mkdirSync(getProjectPath(workspaceRootPath, projectSlug), { recursive: true });
   const cleanHeading = heading.replace(/\s+/g, ' ').trim();
   // Reading only to pick the blank line before the heading; the write itself never rewrites.
-  const existing = existsSync(path) ? readFileSync(path, 'utf-8') : '';
+  const existing = existsSync(path) ? readProjectText(path) : '';
   const separator = existing === '' ? '' : existing.endsWith('\n') ? '\n' : '\n\n';
   const chunk = `${separator}## ${cleanHeading}\n\n${projectMemoryNoteText(note)}\n`;
   appendFileSync(path, chunk, 'utf-8');
@@ -623,7 +614,7 @@ export function uploadProjectAsset(
     if (!existsSync(input.sourcePath)) {
       throw new Error(`Source file does not exist: ${input.sourcePath}`);
     }
-    const data = readFileSync(input.sourcePath);
+    const data = readProjectBytes(input.sourcePath);
     writeFileSync(targetPath, data);
   } else {
     throw new Error('uploadProjectAsset requires one of: base64, text, sourcePath');

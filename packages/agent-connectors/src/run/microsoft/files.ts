@@ -7,6 +7,7 @@
  * Graph knows no key against repeats, but nothing gets a name that is there already (`fail`). So the name is looked for first and written down, and
  * what has it in the next try is ours when we have made it.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, ChangedThere, NotAllowed } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import type { AppFile, AppFunction, AskedAnswer, AskHow, FileThere, FunctionParts } from '../index.ts'
@@ -93,7 +94,7 @@ const isLibrary = (input: JsonObject): boolean => isText(input.library)
 const whereOf = (input: JsonObject): string => (isLibrary(input) ? 'This library' : 'The OneDrive of this account')
 export async function itemIn(parts: Asks, input: JsonObject, what: Json | undefined): Promise<DriveItem> {
   const item = await itemAt(parts, placeIn(input, what))
-  if (item === null) throw new BadInput(`${whereOf(input)} has nothing at "${String(what).slice(0, 200)}". It can lie in a library, and then "library" says in which one.`)
+  if (item === null) throw new BadInput(`${whereOf(input)} has nothing at "${startOf(String(what), 200)}". It can lie in a library, and then "library" says in which one.`)
   return item
 }
 export async function folderIn(parts: Asks, input: JsonObject): Promise<DriveItem> {
@@ -438,7 +439,7 @@ const addressesOf = ({ grantedToV2: { user, siteUser, group } = {}, invitation }
 const shareFile: AppFunction = async (parts) => {
   const { input, known, writeDown } = parts
   const mail = String(input.mail).trim()
-  if (!isAddress(mail)) throw new BadInput(`"${mail.slice(0, 100)}" is no mail address.`)
+  if (!isAddress(mail)) throw new BadInput(`"${startOf(mail, 100)}" is no mail address.`)
   const role = ROLES[String(input.may)]!
   const item = await itemIn(parts, input, input.file)
   const theirs = (await permissionsOf(parts, input, item.id)).filter((one) => one.link === undefined && addressesOf(one).includes(mail.toLowerCase()))

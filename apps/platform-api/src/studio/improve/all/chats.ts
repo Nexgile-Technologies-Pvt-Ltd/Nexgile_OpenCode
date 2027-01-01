@@ -15,6 +15,7 @@ import type { Logger } from '../../../observability/logger.ts'
 import { newTellSecret, signed } from '../../hosted/watch/tell.ts'
 import type { StudioActor } from '../../projects/service.ts'
 import { namesOf } from '../../units/store.ts'
+import { dueWhereOn } from '../../../jobs/whose-turn.ts'
 import { isTimeZone, wrongZone } from '../days.ts'
 import { open, seal } from '../sealed.ts'
 import { bodyFor, type ChatMessage, type ChatPlace } from './chat-words.ts'
@@ -167,7 +168,7 @@ const SIDE_BY_SIDE = 8
 /** Everything whose time has come. No transaction waits for another company. */
 export async function sendToChats(env: SendEnv & { enabled: (orgId: string) => boolean; logger: Pick<Logger, 'warn'>; signal?: AbortSignal | undefined }, most = 200): Promise<{ sent: number; failed: number }> {
   const out = { sent: 0, failed: 0 }
-  const due = (await env.db.system('studio.improve', (tx) => db.dueSends(tx, new Date(env.now()), most), { name: 'studio.findings.sends_due' })).filter(({ orgId }) => env.enabled(orgId))
+  const due = await dueWhereOn(most, env.enabled, (without, limit) => env.db.system('studio.improve', (tx) => db.dueSends(tx, new Date(env.now()), limit, without), { name: 'studio.findings.sends_due' }))
   const next = async (): Promise<void> => {
     for (let one = due.shift(); one && !env.signal?.aborted; one = due.shift()) {
       try {

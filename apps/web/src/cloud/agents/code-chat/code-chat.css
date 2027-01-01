@@ -1,7 +1,7 @@
 /* WIS-2: questions about code in the chat that needs no workspace. */
 .code-look { position: relative; z-index: 6; display: flex; flex-shrink: 0; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; width: 100%; max-width: 60rem; margin-inline: auto; padding: .625rem 1.5rem; }
 .code-look-where { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: .375rem .5rem; }
-.code-chip { display: inline-flex; min-width: 0; max-width: 16rem; min-height: 1.625rem; align-items: center; gap: .125rem; padding-inline: .625rem; border-radius: 999px; background: var(--product-cowork-tint); color: var(--product-cowork); font-size: var(--fs-label-sm); font-weight: 500; }
+.code-chip { display: inline-flex; min-width: 0; max-width: 16rem; min-height: 1.625rem; align-items: center; gap: .125rem; padding-inline: .625rem; border-radius: 999px; background: var(--product-cowork-tint); color: var(--product-cowork); font-size: var(--fs-label-sm); font-weight: var(--font-weight-medium, 500); }
 .code-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .code-chip:has(button) { padding-inline-end: .125rem; }
 .code-chip button { display: grid; width: 1.5rem; height: 1.5rem; flex: none; place-items: center; border-radius: 999px; }

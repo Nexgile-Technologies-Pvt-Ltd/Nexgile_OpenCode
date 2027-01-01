@@ -54,6 +54,8 @@ export class Load {
   schedules = 0
   private known: Known = new Map()
   private questions: Question[] = []
+  /** What a program of another version says, while there was one: where a mistake was repaired since, it is another answer, and no wrong one. */
+  private other: { from: number; until: number; known: Known } | null = null
   private readonly overTheMap = new Map(readOverTheMap().map(({ id, query }) => [id, query]))
   /** The one of the chat that carries the most keys from one system to another. */
   largest: { what: string; keys: number } | null = null
@@ -80,6 +82,7 @@ export class Load {
       const should = expected(right.get(who.sees)!, question)
       if (!should) return
       const came = await this.asks.page(who.person, question.question)
+      if (came.ms > 15_000) this.log(`${question.id} takes ${Math.round(came.ms / 1_000)} s for ${who.sees}`)
       const out = came.end === 'answer' ? { result: 'card', card: { ...(JSON.parse(came.is!) as object), check: { state: 'none' } } } : came.end === 'closed' ? { result: 'none', card: null } : { error: came.said ?? came.end }
       const { verdict } = await resultOf({ id: question.id, person: who.mail, kind: kindOf(question) }, out as never, should, { ofTraps: async () => new Map(), ofAll: [] })
       const key = keyOf({ by: 'page', sees: who.sees, what: question.id })
@@ -111,9 +114,31 @@ export class Load {
     return { questions: known.size, left }
   }
 
+  /** Asks a program of another version, which nobody else asks yet, everything that is known. From now on its answers count too, until `otherIsGone`. */
+  async learnOther(program: MapWorld['api'][number]): Promise<void> {
+    const asks = new Asks({ ...this.world, api: [program] }, this.over.signal)
+    const known = new Map<string, string | null>()
+    await together([...this.known].filter(([, is]) => is !== null), 6, async ([key]) => {
+      const [by, sees, what] = key.split(' ') as [By, Sees, string]
+      const number = by === 'program' ? this.world.numbers.find(({ id }) => id === what) : undefined
+      const came = number ? await asks.number(this.world.tokens[0]!.secret, number.id, queryOf(number)) : by === 'chat' ? await asks.chat(this.overTheMap.get(what)!)
+        : await asks.page(this.world.people.find((one) => one.sees === sees)!.person, this.questions.find(({ id }) => id === what)!.question)
+      if (came.end === 'answer' || came.end === 'closed') known.set(key, came.is)
+    })
+    this.other = { from: Date.now(), until: Infinity, known }
+    const others = [...known].filter(([key, is]) => is !== this.known.get(key))
+    this.log(`the other version knows ${known.size} of the answers, and ${others.length} of them are not the same: ${others.map(([key]) => key).join(', ').slice(0, 800) || 'none'}`)
+  }
+  otherIsGone(): void { if (this.other) this.other.until = Date.now() }
+  private saysOther(one: Asked): boolean {
+    const { other } = this
+    return other !== null && one.at <= other.until && one.at + one.ms >= other.from && other.known.has(keyOf(one)) && other.known.get(keyOf(one)) === one.is
+  }
+
   /** What is wrong with what came, or null. A sentence why there is no answer is not wrong: whether it was time for one is counted elsewhere. */
   wrong(one: Asked): string | null {
     const known = this.known.get(keyOf(one))
+    if (known && this.saysOther(one)) return null
     if (one.end === 'answer') return known === undefined ? 'nobody knows it' : known === null ? 'an answer that is closed for them' : one.is === known ? null : `another answer: ${one.is!.slice(0, 200)} and not ${known.slice(0, 200)}`
     if (one.end === 'no' && !one.said?.trim()) return 'no answer and no sentence'
     if (one.end === 'closed' && known !== null) return `it says that nobody can know it: ${one.said}`

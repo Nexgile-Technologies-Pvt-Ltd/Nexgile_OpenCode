@@ -26,6 +26,7 @@ const late = (load: () => Promise<{ default: ComponentType<MapTabProps> }>): Pic
 export const MAP_TABS: readonly MapTab[] = [
   { id: 'graph', label: 'companyMap.tabs.graph', ...late(() => import('./graph/GraphPage')), hasButton: true },
   { id: 'entries', label: 'companyMap.tabs.entries', ...late(() => import('./EntriesPage')) },
+  { id: 'watched', label: 'companyMap.watched.page', ...late(() => import('./watched/WatchedPage')), under: 'entries' },
   { id: 'sources', label: 'companyMap.tabs.sources', ...late(() => import('./sources/SourcesPage')), hasButton: true },
   { id: 'notes', label: 'companyMap.notes.title', ...late(() => import('./notes/NotesPage')), under: 'sources' },
   { id: 'ask', label: 'companyMap.tabs.ask', ...late(() => import('./ask/AskPage')) },

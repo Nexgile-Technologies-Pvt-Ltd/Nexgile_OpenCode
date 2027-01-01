@@ -24,7 +24,7 @@ if (typeof browser === 'string') console.warn(`[pale-parts.browser.test] skipped
 const STYLE = `body { background: #fff; margin: 20px } input, select, textarea { background: #fff; border: 1px solid #767676 } :focus-visible { outline: 2px solid #1a73e8 } button { background: none; border: 0 }
   .pale { border-color: #ddd } .own { appearance: none; width: 16px; height: 16px } .faint:focus-visible { outline: 2px solid #e4ecf7 }`
 const sign = (color: string) => `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 2L14 14" stroke="${color}" stroke-width="2"/></svg>`
-const bar = (color: string) => `<div style="height: 6px; width: 200px; background: #e5e5e5"><i style="display: block; height: 100%; width: 60%; background: ${color}"></i></div>`
+const bar = (color: string, line = '0') => `<div style="height: 6px; width: 200px; background: #e5e5e5"><i style="display: block; height: 100%; width: 60%; box-sizing: border-box; border: ${line}; background: ${color}"></i></div>`
 const dot = (color: string, more = 'aria-hidden="true"') => `<span ${more} style="display: inline-block; width: 8px; height: 8px; background: ${color}"></span>`
 const arrow = (color: string) => `<svg width="90" height="20"><text x="0" y="9">Calls</text><path d="M0 12h90" fill="none" stroke="${color}" marker-end="url(#head)"/></svg>`
 
@@ -45,6 +45,7 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
     ['the sign on a button without words', `<button aria-label="Close">${sign('#bbb')}</button>`, 'the sign of a button is too pale (1.9 on #ffffff): button "Close" (.)'],
     ['a sign that something above makes paler', `<button aria-label="Close" style="opacity: 0.4">${sign('#555')}</button>`, 'the sign of a button is too pale (1.9 on #ffffff): button "Close" (.)'],
     ['how far a bar is filled', `${bar('#9dd')}`, 'a bar is too pale (1.2 on #e5e5e5): i "" (.)'],
+    ['how far a bar is filled, with a pale line around it', `${bar('#9dd', '1px solid #9dd')}`, 'a bar is too pale (1.2 on #e5e5e5): i "" (.)'],
     ['the thumb of a switch', '<button role="switch" aria-checked="false" aria-label="On" style="width: 36px; height: 20px; padding: 2px; border: 1px solid #767676; border-radius: 9px; background: #e5e5e5"><span style="display: block; width: 14px; height: 14px; background: #fff"></span></button>', 'a bar is too pale (1.3 on #e5e5e5): span "" (.)'],
     ['a dot whose words can only be heard', `<p><span title="Unread">${dot('#9dd')}<span style="position: absolute; width: 1px; height: 1px; overflow: hidden">Unread</span></span> Ada</p>`, 'a dot is too pale (1.5 on #ffffff): span "Unread" (.)'],
     ['a dot with a name', `<p>${dot('#9dd', 'role="img" aria-label="New"')} Ada</p>`, 'a sign is too pale (1.5 on #ffffff): span "New" (.)'],
@@ -66,6 +67,12 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
     const tick = (color: string, ground = 'none') => `<button role="checkbox" aria-checked="false" aria-label="Done" style="background: ${ground}">${sign(color)}</button>`
     expect(await found(tick('#555') + tick('#555', '#eee'))).toEqual([])
     expect(await found(tick('#bbb', '#eee'))).toContain('a box to tick or a switch is too pale (1.7 on #ffffff): button "Done" (.)')
+  })
+
+  test('a button that lies over a drawing may bring its sign with the mouse; alone it would not be seen at all', async () => {
+    const over = (drawing: string) => `<div style="position: relative; width: 200px; height: 90px">${drawing}<button aria-label="Show it large" style="position: absolute; inset: 0"><span style="opacity: 0">${sign('#555')}</span></button></div>`
+    expect(await found(over(`<span>${sign('#555')}</span>`))).toEqual([])
+    expect(await found(over('<span></span>'))).toEqual(['the sign of a button is too pale (1.0 on #ffffff): button "Show it large" (.)'])
   })
 
   test('a line that the box around cuts off on all sides is not there', async () => {
@@ -105,6 +112,10 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
     // the row draws the line, and a link says which page is open
     expect(await chosen('<ul><li style="border-left: 3px solid #00857a"><a href="#a" aria-current="page">A</a></li><li style="border-left: 3px solid transparent"><a href="#b">B</a></li></ul>')).toEqual([])
     expect(await chosen('<ul><li style="background: #eee"><a href="#a" aria-current="page">A</a></li><li><a href="#b">B</a></li></ul>')).toEqual(['what says that it is chosen is too pale (1.2 on #eeeeee): a "A" (.)'])
+    // a row that is selected has its tick
+    const rows = (tick: string) => `<div role="grid"><div role="row" aria-selected="true" style="background: #e2f1f1"><input type="checkbox" aria-label="A" ${tick}> A</div><div role="row" aria-selected="false"><input type="checkbox" aria-label="B"> B</div></div>`
+    expect(await chosen(rows('checked'))).toEqual([])
+    expect(await chosen(rows(''))).toHaveLength(1)
     // a part of a drawing has its line in the drawing
     const boxes = (line: string) => `<svg width="200" height="60"><g role="button" aria-current="true" aria-label="A"><rect x="5" y="5" width="60" height="40" fill="#fff" ${line}/></g><g role="button" aria-label="B"><rect x="90" y="5" width="60" height="40" fill="#fff" stroke="#777"/></g></svg>`
     expect(await chosen(boxes('stroke="#00857a" stroke-width="2.5"'))).toEqual([])
@@ -138,6 +149,10 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
     expect(await found('<style>.dot:focus-visible { outline: none } .dot::before { content: ""; display: block; width: 9px; height: 9px } .dot:focus-visible::before { box-shadow: 0 0 0 2px #1a73e8 }</style><button class="dot" aria-label="Note"></button>', 1)).toEqual([])
     expect(await found(edge('#1a73e8'), 1)).toEqual([])
     expect(await found(edge('#ddd'), 1)).toEqual(['the line of the focus is too pale (1.4 on #ffffff): div "Width" (.edge)'])
+    const lineInIt = (color: string) => `<style>.edge { width: 9px; height: 40px; outline: none } .edge b { display: block; width: 2px; height: 40px; background: ${color}; opacity: 0 } .edge:focus-visible .shown { opacity: 1 }</style><div role="separator" tabindex="0" aria-label="Width" class="edge"><b></b><b class="shown"></b></div>`
+    expect(await found(lineInIt('#1a73e8'), 1)).toEqual([])
+    expect(await found(lineInIt('#ddd'), 1)).toEqual(['the line of the focus is too pale (1.4 on #ffffff): div "Width" (.edge)'])
+    expect(await found(lineInIt('#1a73e8').replace(' class="shown"', ''), 1)).toEqual(['the line of the focus is too pale (1.0 on #ffffff): div "Width" (.edge)'])
   })
 
   test('a button that lies over its whole card has its line around the card, however deep it stands in it', async () => {
@@ -189,6 +204,6 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
       <div style="border: 1px solid #555"><input style="border: 0" aria-label="In a box"></div><input style="border: 0; background: #777" aria-label="Grey"><input type="checkbox" aria-label="Of the browser">
       <button aria-label="Close">${sign('#555')}</button><button>${sign('#ddd')} Close</button><button>One</button>
       <button role="checkbox" aria-checked="false" aria-label="Under the mouse" style="background: #eee">${sign('#555')}</button>
-      ${bar('#00796b')} ${arrow('#777')} <p>${dot('#00796b', 'role="img" aria-label="New"')} Ada</p> <p>${dot('#ddd')} Waits</p> <p><span role="img" aria-label="Star">★</span></p> <svg role="img" aria-label="Opened" width="90" height="20"><path d="M0 0h90" stroke="#ddd"/><path d="M0 9h90" stroke="#555"/></svg>`, 12)).toEqual([])
+      ${bar('#00796b')} ${bar('#9dd', '1px solid #00796b')} ${arrow('#777')} <p>${dot('#00796b', 'role="img" aria-label="New"')} Ada</p> <p>${dot('#ddd')} Waits</p> <p><span role="img" aria-label="Star">★</span></p> <svg role="img" aria-label="Opened" width="90" height="20"><path d="M0 0h90" stroke="#ddd"/><path d="M0 9h90" stroke="#555"/></svg>`, 12)).toEqual([])
   })
 })

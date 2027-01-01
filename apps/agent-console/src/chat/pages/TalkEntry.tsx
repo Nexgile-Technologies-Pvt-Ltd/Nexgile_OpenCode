@@ -34,8 +34,8 @@ const SHEETS = { path: 'chat/sheet-cards', load: async () => (await withLateText
 /** Loaded with the first answer that was judged. */
 const SCORES = { path: 'chat/scores', load: async () => (await withLateTexts(import('../../quality/pages/AtItsPlace.tsx'), 'quality', 'severity')).AtItsPlace }
 /** Loaded with the first thing that somebody is asked: most answers ask nothing, and hardly one asks for a yes and for something to know. */
-const APPROVAL = { path: 'chat/approval', load: async () => (await withLateTexts(import('./ApprovalCard.tsx'), 'chat', 'content.kind', 'inbox.changes', 'inbox.data', 'inbox.decide', 'inbox.done', 'inbox.earlier', 'inbox.no', 'inbox.now', 'inbox.problem', 'inbox.question', 'inbox.said', 'inbox.sight', 'inbox.what', 'inbox.when', 'inbox.why', 'runs.content')).ApprovalCard }
-const QUESTION = { path: 'chat/question', load: async () => (await withLateTexts(import('./QuestionCard.tsx'), 'chat', 'content.kind', 'documents', 'inbox.done', 'inbox.problem', 'inbox.question', 'inbox.said', 'inbox.when')).QuestionCard }
+const APPROVAL = { path: 'chat/approval', load: async () => (await withLateTexts(import('./ApprovalCard.tsx'), 'chat', 'content.kind', 'inbox.changes', 'inbox.data', 'inbox.decide', 'inbox.done', 'inbox.earlier', 'inbox.field', 'inbox.no', 'inbox.now', 'inbox.problem', 'inbox.question', 'inbox.said', 'inbox.sight', 'inbox.values', 'inbox.what', 'inbox.when')).ApprovalCard }
+const QUESTION = { path: 'chat/question', load: async () => (await withLateTexts(import('./QuestionCard.tsx'), 'chat', 'content.kind', 'documents', 'inbox.done', 'inbox.field', 'inbox.problem', 'inbox.question', 'inbox.said', 'inbox.values', 'inbox.when')).QuestionCard }
 
 export interface TalkEntryProps {
   entry: Entry
@@ -211,6 +211,7 @@ function HowItStands({ place, answer, conversation, talk, times }: Pick<TalkEntr
       return (
         <Notice kind="bad">
           <p>{answer.problem ? problemWords(texts, answer.problem) : t('chat.problem.failed')}</p>
+          {answer.run !== null && FOR_OTHERS.has(answer.problem?.code ?? 'failed') && <p className="wrap-anywhere text-secondary select-all">{t('shell.error.number', { number: answer.run })}</p>}
           {answer.canTryAgain && <Again place={place} conversation={conversation} talk={talk} />}
         </Notice>
       )
@@ -218,6 +219,9 @@ function HowItStands({ place, answer, conversation, talk, times }: Pick<TalkEntr
       return null
   }
 }
+
+/** Other words do not help here. Whoever looks after the agent finds the run by its number (`FOR_OTHERS` in `packages/agent-runtime/src/conversations/sentences.ts`). */
+const FOR_OTHERS: ReadonlySet<string> = new Set(['failed', 'model_away', 'model_not_ready', 'overdue', 'result_unknown'])
 
 const Quiet = ({ children }: { children: ReactNode }) => <p className="flex items-center gap-2 text-label text-secondary">{children}</p>
 

@@ -268,7 +268,7 @@ describe('the text on a card', () => {
     const log: string[] = []
     expect(await cardPrText({ prBody: async () => 'Mine', prTemplate: async () => { throw new Error('no answer') } }, repo, PR, { titles: ['a'] }, t => log.push(t))).toEqual({ text: 'Mine' })
     expect(log.join()).toContain('no answer')
-    expect(cardPrText({ prBody: async () => { throw new Error('Could not read the description of #7') } }, repo, PR, { titles: ['a'] }, () => {})).rejects.toThrow('of #7')
+    await expect(cardPrText({ prBody: async () => { throw new Error('Could not read the description of #7') } }, repo, PR, { titles: ['a'] }, () => {})).rejects.toThrow('of #7')
   })
 })
 

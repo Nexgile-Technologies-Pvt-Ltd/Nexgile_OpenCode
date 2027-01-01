@@ -18,6 +18,7 @@ import { withoutStrange } from '@nexgile/agent-spec/signs'
 import type { AppLanguageCode } from '@nexgile/platform-client'
 import { NO_AI_CONTEXT, PERSONAL_SPACE_CONTEXT } from '@nexgile/shared/i18n/contexts'
 import { tHtml, type TranslateFn } from '@nexgile/shared/i18n/html'
+import { heldValues, ourLine } from '../../../languages/in-place.ts'
 import { translatorFor } from '../../../languages/texts.ts'
 import { html, link, safe, subjectLine, textLine, type SafeHtml } from './html.ts'
 
@@ -65,6 +66,8 @@ export interface EmailBody {
   subject: Msg
   heading: Msg
   paragraphs: Msg[]
+  /** A list of emails and a locked phone show the first paragraph and nothing that follows it: a number stands there. */
+  isFirstAlone?: boolean
   /** What it is about, for a digest's line, where the subject alone does not say it. */
   about?: Msg | null
   /** A digest's lines, each with the page it is about. */
@@ -132,16 +135,19 @@ function asRead(params: Record<string, unknown> = {}, isLine = false): Record<st
   }))
 }
 
+/** A sentence as one line, in which a name in Arabic or Hebrew keeps its place (`languages/in-place.ts`). */
+export const sentence = (ctx: Pick<RenderContext, 't'>, m: Msg): string => ourLine(String(ctx.t(m.key, heldValues(m.params ?? {}))))
+
 function htmlOf(ctx: RenderContext, m: Msg): SafeHtml {
-  return safe(tHtml(ctx.t, m.key, asRead(m.params)))
+  return safe(tHtml(ctx.t, m.key, heldValues(asRead(m.params))))
 }
 
 function textOf(ctx: RenderContext, m: Msg): string {
-  return textLine(String(ctx.t(m.key, asRead(m.params))))
+  return textLine(sentence(ctx, { key: m.key, params: asRead(m.params) }))
 }
 
 /** For the head of the email: no mail program makes a link there. */
-const lineOf = (ctx: RenderContext, m: Msg): string => String(ctx.t(m.key, asRead(m.params, true)))
+const lineOf = (ctx: RenderContext, m: Msg): string => sentence(ctx, { key: m.key, params: asRead(m.params, true) })
 
 const STYLE = {
   body: 'margin:0;padding:0;background-color:#f4f4f5;',
@@ -158,6 +164,8 @@ const STYLE = {
 
 /** Seen in the list of emails and nowhere else: neither on the page, nor by whoever listens to it. */
 const FIRST = 'display:none;max-height:0;overflow:hidden;mso-hide:all;'
+/** A program that lists emails reads on behind the first words until its line is full: so many signs that nobody sees fill it. */
+const FILLS_THE_LINE = safe('&#847;&zwnj;&nbsp;'.repeat(150))
 
 /** The subject, the text part and the HTML part of `body`. */
 export function renderBody(body: EmailBody, ctx: RenderContext): RenderedEmail {
@@ -174,13 +182,14 @@ export function renderBody(body: EmailBody, ctx: RenderContext): RenderedEmail {
     unsubscribeAll ? html`<a href="${unsubscribeAll}" style="${STYLE.footerLink}">${htmlOf(ctx, UNSUBSCRIBE_ALL)}</a>` : null,
   ].filter((x): x is SafeHtml => x !== null)
 
+  // `dir`: a mail program in Arabic or Hebrew puts every email into a page that runs from the right
   // Never more than the email itself says: its first sentence once more, for the line beside the subject
   const first = body.paragraphs[0] ? htmlOf(ctx, body.paragraphs[0]) : null
   const page = html`<!doctype html>
 <html lang="${ctx.language ?? 'en'}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${subject}</title></head>
 <body style="${STYLE.body}">
-${first === null ? '' : html`<div style="${FIRST}">${first}</div>\n`}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f4f5" style="${STYLE.page}"><tr><td align="center" style="padding:24px 0;">
+${first === null ? '' : html`<div style="${FIRST}">${first}${body.isFirstAlone ? FILLS_THE_LINE : ''}</div>\n`}<table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f4f5" style="${STYLE.page}"><tr><td align="center" style="padding:24px 0;">
 ${safe(inMailWidth(560, html`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;">
 <tr><td bgcolor="#ffffff" style="${STYLE.card}">
 <p style="${STYLE.brand}">${htmlOf(ctx, body.from ?? BRAND)}</p>
@@ -215,5 +224,5 @@ ${footerLinks.length > 0 ? html`<p style="margin:0;">${footerLinks.flatMap((l, i
     '',
   ].join('\n')
 
-  return { subject, text, html: page.value, ...(body.from ? { from: textLine(lineOf(ctx, body.from)) } : {}) }
+  return { subject, text, html: page.value, ...(body.from ? { from: textLine(String(ctx.t(body.from.key, asRead(body.from.params, true)))) } : {}) }
 }

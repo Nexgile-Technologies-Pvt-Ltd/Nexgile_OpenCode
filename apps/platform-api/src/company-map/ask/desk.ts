@@ -17,8 +17,8 @@ import * as store from '../../data-connections/store.ts'
 import { columnsOf, noteFor, notesFor, type Offer, rowsOf, type Source, wordsOf } from './sources.ts'
 import type { AskedAcross } from '../across/ask.ts'
 import { answerFor } from '../across/runner-routes.ts'
-import type { ToldMap } from '../across/told.ts'
-import type { Known } from './words.ts'
+import type { LooksFor, ToldMap } from '../across/told.ts'
+import type { Known } from '@nexgile/shared/databases/model-words'
 
 /** Characters of columns that the model gets before it asks for them. */
 const COLUMN_ROOM = 60_000
@@ -63,10 +63,10 @@ const COUNT_WITH_MAP: Tool = {
     type: 'object',
     properties: {
       query: text('One SELECT over the names of the company map. It gives the number, or one row for each period or part. Nothing of the SQL of a source.'),
-      check_query: textOrNull('Only when no number of the company stands in query, and you add up or count by yourself: a second SELECT that counts the same in another way, such as from another table or as a sum of parts. null for a number of the company.'),
+      check_query: textOrNull('Only when no number of the company stands in query, and you add up or count by yourself: a second SELECT that counts the same in another way. Best is another source that holds the same: what was paid, in the bank and not in the shop, or the customers of the shop that the CRM has, begun in the CRM. Else from another table, or as a sum of parts. null for a number of the company.'),
       no_check: textOrNull('When you count by yourself and there is no second way: why, in a few words without numbers.'),
-      value_column: textOrNull('The column with the number, as it is called in query. null: there is only one.'),
-      label_column: textOrNull('The column that says what each row is. null: the one by which query groups.'),
+      value_column: textOrNull('The column with the number, as it is called in query. null: there is only one. The card shows this one alone. Somebody who asks for two different numbers gets the one that they name first, and the card tells them to ask for the other one by itself.'),
+      label_column: textOrNull('The column that says what each row is. What else query has of it, such as the city of each customer, stands beside it. null: the one by which query groups.'),
       series_column: textOrNull('Only when query groups by two columns: the one that gets a colour, which is the one with fewer values.'),
       row: { type: 'string', enum: ['last', 'first', 'all', 'how_many'], description: 'Which row has the number: the last (the newest period), the first (the largest), or all when several numbers were asked for. One row: last. how_many: the number is how many rows come back, such as one row for each customer that HAVING leaves.' },
       check_column: textOrNull('The column of check_query with the number. null: there is only one.'),
@@ -90,7 +90,7 @@ const CANNOT: Tool = {
         items: {
           type: 'object', required: ['why'],
           properties: {
-            why: { type: 'string', enum: MAP_ASK_REASONS.filter((why) => why !== 'unsure'), description: 'meaning: nobody has said what a word of the question means here, and you would have to guess. missing: the sources have nothing about it. future: it asks what will be. hidden: what it needs is hidden. list: it asks for entries such as names or addresses, and not for numbers. reason: it asks why something is so. change: it asks to change, send or start something. other: it is no question about what this organisation has, such as a greeting, the weather or general knowledge.' },
+            why: { type: 'string', enum: MAP_ASK_REASONS.filter((why) => why !== 'unsure'), description: 'meaning: nobody has said what a word of the question means here, and you would have to guess. missing: the sources have nothing about it. future: it asks what will be. hidden: what it needs is hidden. list: it asks for entries such as names or addresses, and not for numbers; the largest or the first few by a number, with this number, are no list and are counted. reason: it asks why something is so. change: it asks to change, send or start something. other: it is no question about what this organisation has, such as a greeting, the weather or general knowledge.' },
             of: textOrNull('The words of the question that this is about, exactly as they stand in it.'),
           },
         },
@@ -127,8 +127,8 @@ const LOOKS: readonly Tool[] = [
 
 const LOOKS_WITH_MAP: readonly Tool[] = [
   {
-    name: 'read_map', description: 'Shows tables of the company map in full, with their columns, numbers and links. Only for tables of which your instructions have the name alone.',
-    parameters: { type: 'object', properties: { names: { type: 'array', items: { type: 'string' }, maxItems: 10, description: 'The names of the tables.' } }, required: ['names'] },
+    name: 'read_map', description: 'Shows tables of the company map in full, with their columns, numbers and links: by names, for tables of which your instructions have the name alone, or by words, to find those that your instructions do not name.',
+    parameters: { type: 'object', properties: { names: { type: 'array', items: { type: 'string' }, maxItems: 10, description: 'The names of the tables.' }, words: text('In place of names: a few words for what is asked about, in the language of the map.') } },
   },
   {
     name: 'look_with_map', description: 'Asks one small question with the names of the company map and shows you the rows, such as which values a column has. Only when you cannot write the count without it.',
@@ -144,13 +144,15 @@ People of the organisation have written down and approved what their words and n
 4. Use count, with the SQL of one source, only for what the map does not have. The card then says that the number is not out of the company map.
 5. When a count is refused, you are told why. Put it right and count again. When the map says that two meanings are possible, or the question can mean two of its numbers, use ask_back.
 6. What the map names as giving no answer now: call count_with_map with it all the same, or cannot_answer with stopped. The app then says why there is no number. Never work it out in another way.
-7. Answer what was asked, in the shape in which it was asked. For one number the query gives one row with this number: a share is 100 * turnover FILTER (WHERE …) / turnover, a change is 100 * (now - before) / before, and how many customers fit is row: how_many. A table of the parts is no answer to that. When you cannot write the query for it, use cannot_answer, and never give another one in its place.
-8. That no number has the name of what is asked is no reason to stop. Count it over the tables and their links, and say in no_check when there is no second way:
+7. Answer what was asked, in the shape in which it was asked. For one number the query gives one row with this number: a share is 100 * turnover FILTER (WHERE …) / turnover, a change is 100 * (now - before) / before, and how many customers fit is row: how_many. A table of the parts is no answer to that. Never round: the app does it. When you cannot write the query for it, use cannot_answer, and never give another one in its place.
+8. That no number has the name of what is asked is no reason to stop. Count it over the tables and their links, and in check_query once more, over another source where one holds the same. Say in no_check when there is no second way:
 - who ordered for the first time in spring, or has never ordered: SELECT count(*) FROM the customers, with one EXISTS or NOT EXISTS for each time that the question names. Who ordered in each of three years has three of them, and the answer is one number and not three
 - whose open invoices are more than their limit: GROUP BY the name of the customer HAVING sum(…) > max(the limit), and row: how_many
+- what the five largest customers complained about: SELECT the name, the number that is asked for FROM the customers GROUP BY the name ORDER BY turnover DESC LIMIT 5. The order is that of what makes them the largest, and value_column says which number is the answer
 - what share of the parcels had a complaint: 100 * parcels FILTER (WHERE EXISTS (…)) / parcels, where parcels is a number of the company
 Use cannot_answer with missing or meaning only when no column of the map holds it.
 9. What a line is called is a name that people use, and not a code: when a table has the names, JOIN it and group by them.
+10. The question can be written in another language than the map. Translate it for yourself first, word by word, and then do exactly what you would do had it been asked in the language of the map: the same names, and ask_back or cannot_answer where a word leaves several numbers open or nobody has said what it means. What you write for the person is in the language of the question.
 What follows about notes, statements and a second way is for count, and for what you add up yourself.`
 
 const about = (hasMap: boolean): string => [
@@ -162,7 +164,7 @@ const about = (hasMap: boolean): string => [
 2. Write the statement with the columns that stand in your instructions. Most questions need nothing else: call count at once. Use the other tools only when you really lack something, and several of them in one step.
 3. Look out for what makes numbers wrong: rows of tests, deleted or cancelled ones; a join that brings a row back several times (count the key once) or that loses rows without a word (a table of rates often has no line for the own currency: use a left join); NULL in a comparison, a NOT IN and an average; amounts in several currencies or in cents; a day that is not over yet.
 4. Each condition comes from the question or from a note. Write a country, a state or a kind as the source writes it: when you have not seen how, look at its different values first. When the person names a time, the statement has its days. When the time moves ("last week", "the last 30 days"), count it from the date of today in the statement, in whole days, weeks or months that are over. "This week", "this month" and "this year" are the ones of today, as far as they have come: when they have only just begun there may be little or nothing yet, and you still count them, and never the ones before. A week begins on Monday. Days are those of the person's time zone unless a note says otherwise; give both statements the same ones.
-5. For "by month", "by country" or "which ... the most", give one row for each with a label column, and none for the total: row "all" when several numbers were asked for, "first" for the largest, "last" for the newest period. Give a percentage as 0 to 100.
+5. For "by month", "by country" or "which ... the most", give one row for each with a label column, and none for the total: row "all" when several numbers were asked for, "first" for the largest, "last" for the newest period. Give a percentage as 0 to 100. Never round: the app does it.
 6. check_sql counts the same in a way that could go wrong differently. The same statement in other words proves nothing, and neither do two with the same join. When the two differ there is no number, and you are told: find the mistake in one of them and call count again.
 7. When the question can mean two things with different numbers, and no note and no usual meaning settles it, use ask_back. When a note says what the word means, do not ask.
 8. Use cannot_answer when the sources do not have it: never count something else instead and never take a table that only sounds like it. The same when a note says that there is no answer now: give its id in stopped.`,
@@ -192,7 +194,7 @@ export interface DeskOptions {
   /** What the company map says that fits the question. Null: there is none for this person. */
   map: ToldMap | null
   /** More of the map, by the names of its tables. */
-  readMap(names: readonly string[]): Promise<ToldMap | null>
+  readMap(looksFor: LooksFor): Promise<ToldMap | null>
   /** Asks with the names of the map, with the rights of the person. */
   askMap(title: string, query: string): Promise<AskedAcross>
   /** Asks a source, with the rights of the person. */
@@ -202,7 +204,7 @@ export interface DeskOptions {
   /** Signs in a statement become the values again. */
   putBack(text: string): Promise<string>
 }
-const mapForModel = ({ notes, ...map }: ToldMap): string => mapText({ ...map, notes: { ...notes, items: notes.items.map((note) => noteFor(note, true)) } }, { ask: 'count_with_map', finds: 'Look at the names that you were told.' })
+const mapForModel = ({ notes, ...map }: ToldMap): string => mapText({ ...map, notes: { ...notes, items: notes.items.map((note) => noteFor(note, true)) } }, { ask: 'count_with_map', finds: 'Look at the names that you were told, or give words to read_map.' })
 
 export type LookedUp = { text: string; isError?: boolean } | 'rules'
 
@@ -280,7 +282,7 @@ export class Desk {
       about(map !== null), ...(hasSigns ? [hasSigns] : []), ...(map ? [`WHAT THE COMPANY MAP SAYS\n${ofMap}`, 'THE SOURCES BY THEMSELVES, for what the company map does not have'] : []), ...told,
       `WHAT CAN BE ANSWERED, for cannot_answer:\n${nearest || 'nothing is listed'}`,
       `It is ${today} in the time zone of the person, ${timeZone}.`,
-      ...(before.length > 0 ? [`The person has asked before, the oldest first:\n${before.join('\n')}\nThe new question may go on from number ${before.length} ("and in France?", "by month"). Then keep everything that was meant in number ${before.length}, also its conditions and its time, and change only what the new one says.${before.length > 1 ? ' Do not add the times or the conditions of those before it.' : ''} When it stands for itself, it has nothing to do with the earlier ones.`] : []),
+      ...(before.length > 0 ? [`The person has asked before, the oldest first:\n${before.join('\n')}\nThe new question may go on from number ${before.length} ("and in France?", "by month"). Then keep everything that was meant in number ${before.length}, also its conditions and its time, and change only what the new one says.${before.length > 1 ? ' Do not add the times or the conditions of those before it.' : ''} When it stands for itself, it has nothing to do with the earlier ones.\nYou do not see what came out. When the new question speaks of it ("this customer", "these ten", "the second one"), get it first: ask the same as before once more with a tool that shows you the rows, also with its time, and then count for exactly what it names. What is the largest at another time can be another one.`] : []),
     ].join('\n\n')
   }
 
@@ -294,10 +296,11 @@ export class Desk {
   private async lookAtMap(name: string, args: Record<string, unknown>): Promise<LookedUp> {
     if (name === 'read_map') {
       const names = Array.isArray(args.names) ? args.names.filter((one) => typeof one === 'string').slice(0, 10) : []
-      const found = names.length === 0 ? null : await this.o.readMap(names)
-      if (!found) return { text: 'Give the names of tables of the company map in names.', isError: true }
+      const words = asked(args, 'words').slice(0, MAP_ASK_LIMITS.questionChars)
+      const found = names.length > 0 ? await this.o.readMap({ names }) : words === '' ? null : await this.o.readMap({ words })
+      if (!found) return { text: 'Give the names of tables of the company map in names, or what you look for in words.', isError: true }
       this.sawMap(found)
-      return this.said(mapForModel(found), found.unknown.length === names.length)
+      return this.said(mapForModel(found), names.length > 0 && found.unknown.length === names.length)
     }
     const query = await this.o.putBack(asked(args, 'query'))
     if (query === '' || query.length > DATA_LIMITS.statementChars) return { text: 'Give one SELECT in query.', isError: true }

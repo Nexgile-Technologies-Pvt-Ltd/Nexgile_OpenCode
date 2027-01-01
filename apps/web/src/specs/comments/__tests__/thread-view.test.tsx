@@ -442,7 +442,7 @@ describe('a new comment', () => {
     expect(textOf(render(createElement(ThreadView, props({ unread }))))).toContain(sentence)
     // who only reads the thread mentions nobody
     expect(textOf(render(createElement(ThreadView, props({ unread, canComment: false }))))).not.toContain(sentence)
-    const ask = (of?: UnreadPeople) => render(createElement(AskSomebody, { people: [], unread: of, userId: ANA, isBusy: false, onAsk: async () => null, onCancel: noop }))
+    const ask = (of?: UnreadPeople) => render(createElement(AskSomebody, { place: 'comment.ask.test', people: [], unread: of, userId: ANA, isBusy: false, onAsk: async () => null, onCancel: noop }))
     expect(ask(unread)).toContain('data-people-again')
     expect(ask()).not.toContain('data-people-again')
   })

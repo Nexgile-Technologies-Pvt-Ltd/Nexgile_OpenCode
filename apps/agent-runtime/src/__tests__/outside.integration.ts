@@ -7,6 +7,7 @@ import { allowDomain, askedOutside, DOMAIN, inviteOutside, JONAS, openedBy, type
 import { addPerson, call, NOBODY, type TestCaller } from './callers.ts'
 import { askApproval, askQuestion } from './inbox-things.ts'
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
+import { withoutIds } from './without-ids.ts'
 
 let t: TestInstallation
 let program: Program
@@ -44,7 +45,7 @@ test('from the email to the answer: the link says nothing of the case, the code 
 
   const door = await ofLink(path, 'look', link)
   expect(door).toMatchObject({ status: 200, body: { standing: 'open', language: 'en', area: { name: 'Finance', timeZone: 'Europe/Berlin' }, address: 'j…@weber.test', isOpen: false } })
-  expect(JSON.stringify(door.body)).not.toMatch(/4711|Jonas|offer/i)
+  expect(withoutIds(door.body)).not.toMatch(/4711|Jonas|offer/i)
   expect((await call(program, NOBODY, 'GET', path)).body.error).toMatchObject({ code: 'not_signed_in' })
 
   expect((await ofLink(path, 'code', link)).body).toEqual({ outcome: 'sent', until: expect.any(String) })

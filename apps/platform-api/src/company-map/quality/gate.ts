@@ -15,7 +15,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { MapGate } from '@nexgile/platform-client'
-import { peopleWho, standingIn } from '../../authz/own-roles.ts'
+import { memberNow, peopleWho } from '../../authz/own-roles.ts'
 import { chatConnection } from '../../modules/ai-settings/cowork.ts'
 import { mayApprove, openSources } from '../access.ts'
 import type { SignedIn } from '../people.ts'
@@ -72,7 +72,7 @@ async function lookAtGate(env: QualityEnv, tx: OrgTx): Promise<boolean> {
   const decides = gate.measureId === null ? null : await store.measureById(tx, gate.measureId)
   // work.ts goes on with it, and decides in the transaction in which it ends
   if (decides?.state === 'waiting') return false
-  const standing = gate.personId === null ? null : await standingIn(tx, gate.personId)
+  const standing = gate.personId === null ? null : await memberNow(tx, gate.personId)
   const model = gate.personId === null ? null : await newestModel(tx, gate.personId)
   if (gate.state !== 'waits') {
     const last = gate.state === 'worse' && decides ? decides.model : gate.model
@@ -155,7 +155,7 @@ export async function decides(env: QualityEnv, tx: OrgTx, { id, person, model, v
 async function tell(env: QualityEnv, tx: OrgTx, measureId: string): Promise<void> {
   const gate = (await gates.readGate(tx))!
   for (const userId of await peopleWho(tx, 'company_map.approve')) {
-    const standing = await standingIn(tx, userId)
+    const standing = await memberNow(tx, userId)
     if (!standing) continue
     const open = await openSources(tx, { userId, standing })
     const shown = await gateView(tx, { viewer: { userId, standing, isPerson: true }, open }, gate)

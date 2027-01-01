@@ -5,6 +5,8 @@
  * is not looked at, and whether a call is allowed is decided by Cedar alone (GTW-2).
  */
 
+import { startOf } from '../cut/index.ts'
+
 export interface Entity {
   /** The last word of its type: `Agent` for `Nexgile::Agent::"reader"`. */
   type: string
@@ -100,7 +102,7 @@ function* tokensOf(text: string): Generator<Token> {
   }
 }
 
-const said = (token: Token | undefined) => (token === undefined ? 'the file ends here' : `here stands ${JSON.stringify(token.value.length > 40 ? `${token.value.slice(0, 37)}...` : token.value)}`)
+const said = (token: Token | undefined) => (token === undefined ? 'the file ends here' : `here stands ${JSON.stringify(token.value.length > 40 ? `${startOf(token.value, 37)}...` : token.value)}`)
 
 class Reader {
   readonly entities: NamedEntity[] = []

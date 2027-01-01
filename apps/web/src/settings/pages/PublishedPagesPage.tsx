@@ -122,7 +122,7 @@ function RulesForm({ orgId, orgName, isPersonal, saved, said, onEdited, onSaved 
         <ProblemNotice problem={problem} />
         <div className="flex flex-wrap items-center gap-3">
           <PrimaryButton type="submit" disabled={isBusy || !isChanged}>{t('web.settings.publishedPages.save')}</PrimaryButton>
-          <span role="status" data-publication-rules-said className="text-label-sm text-secondary">{said ?? ''}</span>
+          <span role="status" data-press-result="" data-publication-rules-said className="text-label-sm text-secondary">{said ?? ''}</span>
         </div>
       </SettingsCard>
       {isAsked && (

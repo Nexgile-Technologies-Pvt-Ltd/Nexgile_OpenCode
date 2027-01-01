@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync } from '../../utils/guarded-fs.ts';
 import { dirname, join } from 'path';
 import type { SkillProposalCard } from '@nexgile/core/types';
 import { currentSkillsPolicy } from '../policy-state.ts';
@@ -6,6 +6,7 @@ import { skillLocationDir } from '../settings-data.ts';
 import { invalidateSkillsCache, loadAllSkills } from '../storage.ts';
 import { draftProblem, sha256 } from './draft.ts';
 import type { SkillProposalReview, SkillProposalScope } from './types.ts';
+import { createProjectFile, makeProjectFolder, readProjectText, writeProjectFile } from '../../agent/core/project-files.ts';
 
 /**
  * Save on a skill suggestion (SKL-08, after the Coding Agent's save.ts): the draft written
@@ -45,21 +46,21 @@ export function saveSkillProposal({ card, scope, workspaceRoot }: SaveSkillPropo
     if (!target || target.scope !== scope) throw new SkillProposalSaveError('scopeNotOffered');
     let current: string;
     try {
-      current = readFileSync(target.path, 'utf-8');
+      current = readProjectText(target.path);
     } catch {
       throw new SkillProposalSaveError('changedSince');
     }
     if (sha256(current) !== target.sha256) throw new SkillProposalSaveError('changedSince');
     file = target.path;
-    writeFileSync(file, card.draft, 'utf-8');
+    writeProjectFile(file, card.draft);
   } else {
     const dir = skillLocationDir(scope, workspaceRoot, card.folder);
     if (!dir) throw new SkillProposalSaveError('noFolder');
     const folder = join(dir, card.name);
     file = join(folder, 'SKILL.md');
     if (existsSync(file)) throw new SkillProposalSaveError('alreadyExists', file);
-    mkdirSync(folder, { recursive: true });
-    writeFileSync(file, card.draft, { encoding: 'utf-8', flag: 'wx' });
+    makeProjectFolder(folder);
+    createProjectFile(file, card.draft);
   }
   invalidateSkillsCache();
 
@@ -74,7 +75,7 @@ export function saveSkillProposal({ card, scope, workspaceRoot }: SaveSkillPropo
 export function reviewSkillProposal(card: SkillProposalCard): SkillProposalReview {
   if (card.kind !== 'update' || !card.target) return { draft: card.draft };
   try {
-    return { draft: card.draft, current: readFileSync(card.target.path, 'utf-8'), path: card.target.path };
+    return { draft: card.draft, current: readProjectText(card.target.path), path: card.target.path };
   } catch {
     return { draft: card.draft, path: card.target.path };
   }

@@ -61,12 +61,12 @@ const same = (one: ChosenNumber | undefined, other: ChosenNumber | undefined): b
 
 // ── what can be asked ────────────────────────────────────────────────────────
 
-export async function listNumbers(env: DataEnv, tx: OrgTx, asks: Asks, { search, after, limit }: z.output<typeof CompanyMapNumbersQuery>): Promise<CompanyMapNumbers> {
+export async function listNumbers(env: DataEnv, tx: OrgTx, asks: Asks, { search, id: only, after, limit }: z.output<typeof CompanyMapNumbersQuery>): Promise<CompanyMapNumbers> {
   const { who, chosen } = await begin(env, tx, asks).catch((error: unknown) => { if (error instanceof NoValue && error.reason === 'not_chosen') return { who: null, chosen: null }; throw error })
   if (!who) return { numbers: [], next: null, total: 0 }
   const map = await openMap(tx, who, env.now())
   const words = fold(search).split(/\s+/).filter((word) => word !== '')
-  const all = [...offersOf(map).values()].filter(({ id, title, also }) => {
+  const all = [...offersOf(map, only === undefined ? undefined : new Set([only])).values()].filter(({ id, title, also }) => {
     if (chosen && !chosen.some((one) => one.id === id)) return false
     const text = fold([id, title, ...also].join(' '))
     return words.every((word) => text.includes(word))
@@ -135,7 +135,7 @@ async function once(env: DataEnv, asks: Asks, numberId: string, wanted: Wanted, 
   const withRows = wanted.withRows === true && offer.table !== null && wanted.by.length === 0
   const question = questionFor(offer, { from: wanted.from ?? null, to: wanted.to ?? null, by: wanted.by, withRows })
   const askedAt = new Date(env.now())
-  const title = (token ? `Asked by the API token "${token.name}": ${offer.title}` : offer.title).slice(0, 200)
+  const title = token ? `Asked by the API token "${token.name}": ${offer.title}` : offer.title
   const asked = await askAcross(env, { orgId, id: Bun.randomUUIDv7(), userId: who.userId, workspaceId: null, sessionId: null, title, question, isForOthers: token !== null || asks.isForOthers === true, isProgram: token !== null || asks.isProgram === true, lines: L.lines }, signal)
   // somebody changed what it is made of while it was worked out
   if (asked.answer === null && asked.question.reason === 'map_changed') return null
@@ -202,7 +202,7 @@ function noAnswer({ question: { reason, message, parts } }: AskedAcross): never 
     case 'too_much': throw new NoValue('limit', text)
     case 'no_partner': throw new NoValue('no_partner', text)
     case 'no_room': case 'lost': case 'stopped': throw new NoValue('away', text)
-    case 'part': { const why = part ? whyNoAnswer(part.reason) : 'other'; throw new NoValue(why === 'away' || why === 'limit' || why === 'closed' ? why : 'other', text) }
+    case 'part': { const why = part ? whyNoAnswer(part.reason) : 'away'; throw new NoValue(why === 'away' || why === 'limit' || why === 'closed' ? why : 'other', text) }
     default: throw new NoValue('other', text)
   }
 }

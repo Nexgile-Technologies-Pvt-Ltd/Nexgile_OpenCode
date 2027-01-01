@@ -10,6 +10,7 @@ import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
+import { seen } from './support/opens-in.ts'
 import { talking } from './support/talk.ts'
 
 const QUESTION = 'How many orders do we have from customers with an open claim, by region?'
@@ -29,7 +30,7 @@ async function looksRight(page: Page, name?: string): Promise<void> {
 }
 
 const SECRET = 'C-104711'
-interface Part { connection: string; title: string; tables: string[]; rows: number; ms: number; readBytes: number; times?: number; keys?: { count: number; from: string } | null; partly?: string[] }
+interface Part { /** `x3`: asked only to count rows without a partner. */ id?: string; connection: string; title: string; tables: string[]; rows: number; ms: number; readBytes: number; times?: number; keys?: { count: number; from: string } | null; partly?: string[] }
 const PARTS: Part[] = [
   { connection: 'support', title: 'Open claim', tables: ['claim'], rows: 1204, ms: 310, readBytes: 1_100_000 },
   { connection: 'crm', title: 'Customer', tables: ['account'], rows: 1188, ms: 190, readBytes: 400_000, keys: { count: 1204, from: 'p0' } },
@@ -39,12 +40,23 @@ const MAP = [
   { entry: 'thing/customer', title: 'Customer', from: '2026-10-12T09:41:00.000Z' }, { entry: 'number/turnover', title: 'Turnover', from: '2026-10-30T08:00:00.000Z' }, { entry: 'link/order-customer', title: 'The customer of an order', from: null },
 ]
 const PARTNERS = [{
-  kind: 'lost', of: { connection: 'erp', object: 'order', title: 'Order' }, partner: { connection: 'crm', object: 'account', title: 'Customer' }, link: 'order-customer', rows: 2640, without: 61, share: 2.31, level: 'beside',
+  kind: 'lost', of: { connection: 'erp', object: 'order', title: 'Order' }, partner: { connection: 'crm', object: 'account', title: 'Customer' }, link: 'order-customer', rows: 2640, without: 61, keys: 12, share: 2.31, level: 'beside', why: null,
 }]
+/** No number: too many of one link, one that nobody may count, and a source that was asked for this alone. */
+const TOO_MANY = {
+  parts: [...PARTS, { id: 'x3', connection: 'crm', title: 'Customer', tables: ['account'], rows: 5120, ms: 240, readBytes: 900_000 }] satisfies Part[],
+  more: {
+    rows: null, together: null, code: 'no_partner',
+    partners: [
+      { ...PARTNERS[0]!, without: 900, keys: 310, share: 34.1, level: 'no_number' },
+      { ...PARTNERS[0]!, of: { connection: 'support', object: 'claim', title: 'Open claim' }, link: null, rows: null, without: null, keys: null, share: null, level: 'not_counted', why: 'rights' },
+    ],
+  },
+}
 /** The events of a run with one question over several sources. */
 function eventsOf({ parts = PARTS, requestKey = 'ask/1', more = {}, isOver = true }: { parts?: Part[]; requestKey?: string; more?: object; isOver?: boolean } = {}): object[] {
   const asked = (part: Part, at: number): object => ({
-    type: 'database.asked', v: 2, requestKey, connection: part.connection, system: 'postgresql', part: `p${at}`, sql: `select "no" from "${part.tables[0]}" where "customer_no" = $1`, values: [`'${SECRET}'`], tables: part.tables, links: [], numbers: [],
+    type: 'database.asked', v: 2, requestKey, connection: part.connection, system: 'postgresql', part: part.id ?? `p${at}`, sql: `select "no" from "${part.tables[0]}" where "customer_no" = $1`, values: [`'${SECRET}'`], tables: part.tables, links: [], numbers: [],
     person: 'person-1', today: '2026-11-02', limits: { rows: 1000, bytes: null }, ...(part.partly && { partly: part.partly }),
   })
   return [
@@ -54,8 +66,8 @@ function eventsOf({ parts = PARTS, requestKey = 'ask/1', more = {}, isOver = tru
     ...(isOver
       ? [
           {
-            type: 'database.put_together', v: 2, requestKey, things: ['customer'], rows: 23, ms: 1450, together: { ms: 60, memoryBytes: 41_000_000 }, code: null, map: MAP, partners: PARTNERS,
-            sources: parts.map(({ partly: _, times = 1, keys = null, ...part }, at) => ({ id: `p${at}`, ...part, bytes: Math.round(part.readBytes / 10), times, keys })), ...more,
+            type: 'database.put_together', v: 3, requestKey, things: ['customer'], rows: 23, ms: 1450, together: { ms: 60, memoryBytes: 41_000_000 }, code: null, map: MAP, partners: PARTNERS,
+            sources: parts.map(({ partly: _, times = 1, keys = null, id, ...part }, at) => ({ id: id ?? `p${at}`, ...part, bytes: Math.round(part.readBytes / 10), times, keys })), ...more,
           },
           { type: 'action.done', v: 1, requestKey, receipt: `r-${requestKey}`, output: { rows: [[SECRET]] }, allowedBy: [], saw: null },
           { type: 'run.finished', v: 1, result: 'done', output: { refundId: 'R-1' }, problem: null, costUsd: '0.01' },
@@ -180,15 +192,64 @@ test('in German, on a phone, a run that still goes on, one that was refused, and
     await page.goto(`${bench.address}/areas/lamps-two/runs/${going.id}`)
     await expect(cards(page).locator('[data-across-end="going"]')).toBeVisible()
     await looksRight(page)
-    const refused = await recorded(bench, eventsOf({ parts: [], more: { rows: null, together: null, code: 'too_expensive', partners: null } }), { caseKey: `REFUSED-${width}-${Date.now()}` })
+    const refused = await recorded(bench, eventsOf({ parts: [], more: { rows: null, together: null, code: 'too_expensive', partners: [] } }), { caseKey: `REFUSED-${width}-${Date.now()}` })
     await page.goto(`${bench.address}/areas/lamps-two/runs/${refused.id}`)
     await expect(cards(page).locator('[data-across-end="no_answer"]')).toContainText('keine Quelle wurde gefragt: Die Frage würde mehr lesen')
     await looksRight(page)
+    const many = await recorded(bench, eventsOf(TOO_MANY), { caseKey: `MANY-${width}-${Date.now()}` })
+    await page.goto(`${bench.address}/areas/lamps-two/runs/${many.id}`)
+    await expect(cards(page).locator('[data-across-end="no_answer"]')).toContainText('Zu viele Zeilen haben keinen Partner')
+    await expect(cards(page).locator('[data-across-partners] li')).toHaveText([/zu viele für eine Zahl 900 von 2\.640 .* Sie fragen nach 310, die es dort nicht gibt\./, /Niemand kann sagen, wie viele Zeilen von „Open claim“/])
+    await expect(cards(page).locator('[data-source="x3"]')).toContainText('nur um die Zeilen ohne Partner zu zählen')
+    await expect(cards(page).locator('[data-across-picture] [data-box="x3"]')).toHaveCount(0)
+    await looksRight(page, `many-${width}`)
     await context.close()
   }
 })
 
-test('forty parts: the page is there within a second', async ({ bench, browser }) => {
+test('a question over a match: the two lists that were read only to compare them are told from what was asked, and the match stands among the entries', async ({ bench, browser }) => {
+  const parts: Part[] = [
+    ...PARTS,
+    { id: 'm3', connection: 'support', title: 'Client', tables: ['client'], rows: 1604, ms: 410, readBytes: 900_000 },
+    { id: 'm4', connection: 'crm', title: 'Customer', tables: ['account'], rows: 12_004, ms: 980, readBytes: 3_100_000 },
+  ]
+  const map = [...MAP, { entry: 'match/client-account', title: 'Clients of Support and customers of the CRM', from: '2026-11-01T10:00:00.000Z' }]
+  const { id } = await recorded(bench, eventsOf({ parts, more: { map } }), { caseKey: `MATCH-${Date.now()}` })
+  for (const [locale, width, { heading, compared, entry, together, statement }] of [
+    ['en-GB', 1440, { heading: 'How the answer was made', compared: 'read as a whole only to compare it with another list', entry: 'Clients of Support and customers of the CRM (match): ', together: '“Clients of Support and customers of the CRM”', statement: /Statement/ }],
+    ['de-DE', 390, { heading: 'So entstand die Antwort', compared: 'ganz gelesen, nur um sie mit einer anderen Liste zu vergleichen', entry: 'Clients of Support and customers of the CRM (Abgleich): ', together: '„Clients of Support and customers of the CRM“', statement: /Anweisung/ }],
+  ] as const) {
+    const context = await browser.newContext({ viewport: { width, height: 1000 }, locale, deviceScaleFactor: 2 })
+    const page = await opens(bench, context, id)
+    const card = cards(page)
+    await expect(card.getByRole('heading', { level: 2, name: heading })).toBeVisible()
+    // after what was asked, whatever order the sources answered in, and no box of the picture: no row of the answer comes from them
+    expect(await card.locator('[data-source]').evaluateAll((all) => all.map((one) => one.getAttribute('data-source')))).toEqual(expect.arrayContaining(['p0', 'p1', 'p2', 'm3', 'm4']))
+    for (const list of ['m3', 'm4']) {
+      await expect(card.locator(`[data-source="${list}"]`)).toContainText(compared)
+      await expect(card.locator(`[data-across-picture] [data-box="${list}"]`)).toHaveCount(0)
+    }
+    for (const part of ['p0', 'p1', 'p2']) await expect(card.locator(`[data-source="${part}"]`)).not.toContainText(compared)
+    await expect(card.locator('[data-source]').last()).toContainText(together)
+    await card.locator('[data-across-entries] > summary').press('Enter')
+    await expect(card.locator('[data-across-entries]')).toContainText(entry)
+    await expect(card).not.toContainText('runs.across')
+    // what was read for the match can be looked at like the rest, by whoever may read data
+    await card.locator('[data-source="m4"]').getByRole('button', { name: statement }).press('Enter')
+    await expect(card.locator('[data-source-sql] pre')).toContainText('from "account"')
+    await looksRight(page, `match-${width}`)
+    await context.close()
+  }
+  // a builder sees that two lists were compared, and not with what
+  const context = await browser.newContext({ viewport: { width: 1280, height: 1000 }, locale: 'en-GB' })
+  const page = await opens(bench, context, id, 'builder')
+  await expect(cards(page).locator('[data-source="m3"]')).toContainText('read as a whole only to compare it with another list')
+  await expect(cards(page).getByRole('button', { name: /Statement/ })).toHaveCount(0)
+  expect(await page.content()).not.toContain(SECRET)
+  await context.close()
+})
+
+test('forty parts: the page is there within a second', { tag: '@speed' }, async ({ bench, browser }) => {
   test.slow()
   const parts = Array.from({ length: 40 }, (_, at): Part => ({ connection: ['crm', 'erp', 'support', 'shop'][at % 4]!, title: `Part ${at} of what is known`, tables: [`table-${at}`], rows: 100 + at, ms: 10 * at, readBytes: 100_000 * (at + 1), keys: at === 0 ? null : { count: 50, from: `p${at - 1}` } }))
   const { id } = await recorded(bench, eventsOf({ parts }), { caseKey: `FORTY-${Date.now()}` })
@@ -199,7 +260,7 @@ test('forty parts: the page is there within a second', async ({ bench, browser }
   for (let i = 0; i < 20; i++) {
     const from = performance.now()
     await page.goto(`${bench.address}/areas/lamps-two/runs/${id}`, { waitUntil: 'commit' })
-    await cards(page).locator('[data-source]').nth(40).waitFor()
+    await seen(cards(page).locator('[data-source]').nth(40))
     times.push(performance.now() - from)
   }
   const p95 = times.sort((a, b) => a - b)[18]!
@@ -252,7 +313,8 @@ test('the runs with a question over several sources, those without an answer, an
   const stamp = Date.now()
   await recorded(bench, eventsOf(), { caseKey: key('BESIDE') })
   await recorded(bench, eventsOf({ more: { partners: [] } }), { caseKey: key('FINE') })
-  await recorded(bench, eventsOf({ parts: [], more: { rows: null, together: null, code: 'bad_query', partners: null } }), { caseKey: key('REFUSED') })
+  await recorded(bench, eventsOf({ parts: [], more: { rows: null, together: null, code: 'bad_query', partners: [] } }), { caseKey: key('REFUSED') })
+  await recorded(bench, eventsOf(TOO_MANY), { caseKey: key('MANY') })
   await recorded(bench, [eventsOf()[0]!, eventsOf().at(-1)!], { caseKey: key('NONE') })
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: 'en-GB' })
   await bench.signInAs(context, 'Olga', { 'lamps-two': ['operator'] })
@@ -260,18 +322,18 @@ test('the runs with a question over several sources, those without an answer, an
   const rows = main(page).getByRole('region', { name: 'List of runs' }).getByRole('row')
   const names = async (): Promise<string[]> => (await rows.allInnerTexts()).flatMap((text) => new RegExp(`(\\w+)-${stamp}`).exec(text)?.[1] ?? []).sort()
   await page.goto(`${bench.address}/areas/lamps-two/runs`)
-  await expect.poll(names).toEqual(['BESIDE', 'FINE', 'NONE', 'REFUSED'])
+  await expect.poll(names).toEqual(['BESIDE', 'FINE', 'MANY', 'NONE', 'REFUSED'])
   const has = main(page).getByRole('combobox', { name: 'Runs with', exact: true })
   await main(page).getByRole('button', { name: 'Filter', exact: true }).click()
   await main(page).getByRole('group', { name: 'Which runs' }).getByRole('button', { name: 'Runs with', exact: true }).click()
-  for (const [label, found] of [['Several sources', ['BESIDE', 'FINE', 'REFUSED']], ['Several sources, without an answer', ['REFUSED']], ['Much that found no partner', ['BESIDE']]] as const) {
+  for (const [label, found] of [['Several sources', ['BESIDE', 'FINE', 'MANY', 'REFUSED']], ['Several sources, without an answer', ['MANY', 'REFUSED']], ['Much that found no partner', ['BESIDE', 'MANY']]] as const) {
     await has.selectOption({ label })
     await expect.poll(names, label).toEqual([...found])
   }
   await looksRight(page, 'found')
   // what was asked stands in the address, so a link and the way back lead to it
   await page.reload()
-  await expect.poll(names).toEqual(['BESIDE'])
+  await expect.poll(names).toEqual(['BESIDE', 'MANY'])
   // in an area without the part nobody is offered it
   await bench.asWritten('lamps-off')
   await bench.signInAs(context, 'Olga', { 'lamps-off': ['operator'] })
@@ -281,19 +343,20 @@ test('the runs with a question over several sources, those without an answer, an
   await context.close()
 })
 
-test('a thousand runs over several sources, and a connection on which a thousand entries of the map stand: each page is there within a second', async ({ bench, browser }) => {
+test('a thousand runs over several sources, and a connection on which a thousand entries of the map stand: each page is there within a second', { tag: '@speed' }, async ({ bench, browser }) => {
   test.setTimeout(240_000)
   const one = eventsOf({ parts: PARTS.slice(0, 1), more: { partners: [] } })
   for (let first = 0; first < 1000; first += 25) await Promise.all(Array.from({ length: 25 }, (_, at) => recorded(bench, one, { caseKey: `MANY-${first + at}` })))
+  await bench.tell('runsCounted')
   await bench.tell('lamps', { area: 'lamps-one' })
   const context = await browser.newContext({ viewport: { width: 1280, height: 1000 }, locale: 'en-GB' })
   await bench.signInAs(context, 'Ada', { 'lamps-one': ['administrator'], 'lamps-two': ['administrator'] })
   const page = await context.newPage()
-  await page.route(/connections\/crm\/uses/, async (route) => {
-    const answer = await route.fetch()
-    const map = Array.from({ length: 1000 }, (_, at) => ({ kind: 'number', id: `number-${at}`, title: `Number ${at}`, package: 'Lamps', others: ['erp'], goesOn: false }))
-    await route.fulfill({ response: answer, json: { ...(await answer.json()), map } })
-  })
+  // put together once: what the test itself needs for it each time is no time of the page
+  const map = Array.from({ length: 1000 }, (_, at) => ({ kind: 'number', id: `number-${at}`, title: `Number ${at}`, package: 'Lamps', others: ['erp'], goesOn: false }))
+  const uses = await (await page.request.get(`${bench.address}/api/v1/areas/lamps-one/connections/crm/uses`)).json()
+  const body = JSON.stringify({ ...uses, map })
+  await page.route(/connections\/crm\/uses/, async (route) => route.fulfill({ contentType: 'application/json', body }))
   for (const [name, path, there] of [
     ['a thousand runs', 'lamps-two/runs?has=sources', main(page).getByRole('region', { name: 'List of runs' }).getByText(/MANY-\d+/)],
     ['a thousand entries', 'lamps-one/connections/all/crm', main(page).locator('[data-on-the-map]').getByText('Number 9', { exact: true })],
@@ -302,7 +365,7 @@ test('a thousand runs over several sources, and a connection on which a thousand
     for (let i = 0; i < 21; i++) {
       const from = performance.now()
       await page.goto(`${bench.address}/areas/${path}`, { waitUntil: 'commit' })
-      await there.first().waitFor()
+      await seen(there.first())
       // the first time fills the cache of the browser
       if (i > 0) times.push(performance.now() - from)
     }

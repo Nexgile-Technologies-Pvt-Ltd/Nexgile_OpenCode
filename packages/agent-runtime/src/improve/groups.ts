@@ -3,6 +3,7 @@
  * says which of them have the same reason. What it has said stays, so the next look asks only about what is new, and a group keeps its number and
  * its name. Whoever goes on after a stop does the rest.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { alike, type Cause, CAUSES, FINDING_KINDS, type FindingKind, type GroupsOrder, type GroupsReport, IMPROVE_LIMITS as L, type MoreOfGroup } from '@nexgile/agent-spec/improve'
 import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
 import { compileSchema, readAnswer } from '../agent-step/answer.ts'
@@ -10,6 +11,7 @@ import { markAsData } from '../agent-step/data-text.ts'
 import { strictFinder } from '../case-tests/finder.ts'
 import type { ContentPolicy, MeaningFinder } from '../content-checks/index.ts'
 import type { Clock, Decimal, ModelClient, ModelMessage } from '../contracts/index.ts'
+import { OF_THE_TEXT } from '../models/failures.ts'
 import { addAreaEvent } from '../record/index.ts'
 import { RoundMoney } from '../simulate/money.ts'
 import {
@@ -27,6 +29,8 @@ const READS_AT_ONCE = 8
 /** Two names with so many of their words in common are one. */
 const SAME_NAME = 0.85
 const TRIES = 2
+/** Forty cases are cut in two six times before one of them stands alone. A model that says nothing for longer does not work. */
+const MOST_UNSAID = 8
 const SAYS_NOTHING: ReadonlySet<string> = new Set(Object.values(PLAIN_NAME))
 
 export interface WrongGroupsOptions extends CaseWordsOptions {
@@ -83,25 +87,31 @@ export class WrongGroupsDesk {
     const end = await round.run(money.around(models))
     return store.inArea(areaId, async (tx) => {
       const [{ from, waiting, unreadable }, all] = [await countWrong(tx, work), await listWrongGroups(tx, work, 10_000)]
-      const { groups, more, rest } = signs ? await this.withMore(tx, work, all) : { groups: all.filter(({ cases }) => cases > 1).slice(0, L.groups), more: null, rest: {} }
-      const shown = new Set(groups.map(({ id }) => id))
-      await addAreaEvent(tx, clock, { type: 'improve.looked', v: 1, actor: { kind: 'system' }, details: { package: order.package, days: order.days, cases: Object.values(from).reduce((sum, n) => sum + n, 0), groups: groups.length, costUsd: money.spentUsd, for: 'studio' } })
+      const { groups, hidden, more, rest } = signs ? await this.withMore(tx, work, all) : { ...placesFor(all.filter(({ cases }) => cases > 1)), more: null, rest: {} }
+      await addAreaEvent(tx, clock, { type: 'improve.looked', v: 1, actor: { kind: 'system' }, details: { package: order.package, days: order.days, cases: Object.values(from).reduce((sum, n) => sum + n, 0), groups: groups.length + hidden, costUsd: money.spentUsd, for: 'studio' } })
       return {
-        end, looked: from, alone: all.filter(({ id, cases }) => cases === 1 && !shown.has(id)).length, waiting, unreadable, costUsd: money.spentUsd, model,
+        end, looked: from, alone: all.length - groups.length - hidden, waiting, unreadable, costUsd: money.spentUsd, model,
         groups: groups.map(({ since, isNew, kind: _, ...group }) => ({ ...group, since: since === null ? null : { version: since, isNew }, ...(more && { more: more.get(group.id) ?? null }) })),
+        ...(hidden > 0 && { moreGroups: hidden }),
         ...rest,
       }
     }, 'improve.report')
   }
 
   /** What findings are made of. A single case is one, too, when a judge says that it is bad: nobody waits for a second leaked number. */
-  private async withMore(tx: AreaTx, work: WrongWork, all: readonly WrongGroupRow[]): Promise<{ groups: WrongGroupRow[]; more: Map<string, MoreOfGroup>; rest: Pick<GroupsReport, 'runs' | 'joined'> }> {
+  private async withMore(tx: AreaTx, work: WrongWork, all: readonly WrongGroupRow[]): Promise<{ groups: WrongGroupRow[]; hidden: number; more: Map<string, MoreOfGroup>; rest: Pick<GroupsReport, 'runs' | 'joined'> }> {
     const more = await moreOfGroups(tx, work, all.map(({ id }) => id))
     const isBad = ({ id }: WrongGroupRow) => ['critical', 'high'].includes(more.get(id)?.worst ?? '')
-    const groups = all.filter((group) => group.cases > 1 || isBad(group)).slice(0, L.groups)
+    const { groups, hidden } = placesFor(all.filter((group) => group.cases > 1 || isBad(group)), isBad)
     const agents = [...new Set([...(work.agent === undefined ? [] : [work.agent]), ...groups.flatMap(({ agent }) => agent ?? [])])]
-    return { groups, more, rest: { runs: await listRunDaysOfAgents(tx, work, agents, L.runDays), joined: await listGroupJoins(tx, work.package, L.known) } }
+    return { groups, hidden, more, rest: { runs: await listRunDaysOfAgents(tx, work, agents, L.runDays), joined: await listGroupJoins(tx, work.package, L.known) } }
   }
+}
+
+/** A report has room for so many. Of more, the bad ones have a place first, however small they are, and then the largest. */
+function placesFor(all: readonly WrongGroupRow[], isBad: (group: WrongGroupRow) => boolean = () => false): { groups: WrongGroupRow[]; hidden: number } {
+  const ids = new Set([...all.filter(isBad), ...all.filter((group) => !isBad(group))].slice(0, L.groups).map(({ id }) => id))
+  return { groups: all.filter(({ id }) => ids.has(id)), hidden: all.length - ids.size }
 }
 
 class Look {
@@ -109,6 +119,12 @@ class Look {
   private readonly why: ReadonlyMap<string, { title: string; why: string }>
   private looked = 0
   private of = 0
+  /** The model has said something that can be read. */
+  private hasSaid = false
+  /** Questions in a row about which it has said nothing that can be read. */
+  private unsaid = 0
+  /** A question was asked in two halves, and each of them has made its own groups. */
+  private wasCut = false
   /** A question has made a new group although others were there. */
   private hasNewBesideKnown = false
   private end: GroupsReport['end'] = 'all'
@@ -164,12 +180,17 @@ class Look {
     if (alike.length > 0) {
       // a group whose name says nothing takes only what has no better name
       const known = (await store.inArea(this.areaId, (tx) => listGroupNames(tx, this.order.package, L.groups), 'improve.names')).filter(({ name }) => !SAYS_NOTHING.has(name))
-      const said = await this.model(models, alike.map(([first]) => first!), known)
+      const said = await this.groupsOf(models, alike.map(([first]) => first!), known)
       if (said === null) return
+      if (!this.hasSaid) {
+        // not one answer could be read, so it is the model and none of these cases
+        this.end = 'no_model'
+        return
+      }
       const pieces = new Pieces(read.filter(({ kind }) => kind !== 'test').map(({ text }) => text), [], OWN_WORDS)
       const groups: NewGroup[] = []
       if (known.length > 0 && said.some(({ group }) => group === undefined)) this.hasNewBesideKnown = true
-      const names = await this.safeNames(said.map(({ group, name = '' }) => (group === undefined ? name : null)), models, pieces, find)
+      const names = await this.safeNames(said.map(({ group, name = '' }) => (group === undefined ? name || null : null)), models, pieces, find)
       for (const [at, one] of said.entries()) {
         const cases = one.cases.flatMap((n) => alike[n - 1]!)
         const there = one.group === undefined ? undefined : known[one.group - 1]
@@ -210,32 +231,53 @@ class Look {
       for (let at = next++; at < rows.length; at = next++) {
         const row = rows[at]!
         const test = row.testId === null ? undefined : this.why.get(row.testId)
-        const text = test ? `The test “${test.title}” failed: ${test.why}`.replace(/\s+/g, ' ').slice(0, 1_200) : (await wordsOfCase(this.options, this.areaId, row, this.signal))?.text
+        const text = test ? startOf(`The test “${test.title}” failed: ${test.why}`.replace(/\s+/g, ' '), 1_200) : (await wordsOfCase(this.options, this.areaId, row, this.signal))?.text
         if (text !== undefined) read[at] = { ...row, text }
       }
     }))
     return read.filter((one) => one !== null)
   }
 
-  /** Every case once, in a group. Null: the model did not answer, or there is no more money. */
-  private async model(models: Pick<ModelClient, 'call'>, cases: readonly Read[], known: readonly NamedGroup[]): Promise<Said[] | null> {
+  /**
+   * Every case once, in a group. A model can refuse one text, or lose itself over it, and then it says nothing about the others either. So they are asked in two halves, until this one case
+   * stands alone: it has no name, and it holds up nobody any more. Null: the model is away, there is no more money, or it says nothing that can be read about anything.
+   */
+  private async groupsOf(models: Pick<ModelClient, 'call'>, cases: readonly Read[], known: readonly NamedGroup[], tries = TRIES, before = 0): Promise<Said[] | null> {
+    const said = await this.model(models, cases, known, tries)
+    if (said === null) return null
+    if (said !== 'unsaid') {
+      this.hasSaid = true
+      this.unsaid = 0
+      return said.map((one) => ({ ...one, cases: one.cases.map((n) => n + before) }))
+    }
+    if (++this.unsaid > MOST_UNSAID) {
+      this.end = 'no_model'
+      return null
+    }
+    if (cases.length === 1) return [{ cases: [before + 1] }]
+    this.wasCut = true
+    const half = Math.ceil(cases.length / 2)
+    const first = await this.groupsOf(models, cases.slice(0, half), known, 1, before)
+    const second = first && (await this.groupsOf(models, cases.slice(half), known, 1, before + half))
+    return second && [...first!, ...second]
+  }
+
+  /** `unsaid`: nothing that can be read, also not when it was asked `tries` times, or its vendor does not take these texts. */
+  private async model(models: Pick<ModelClient, 'call'>, cases: readonly Read[], known: readonly NamedGroup[], tries: number): Promise<Said[] | 'unsaid' | null> {
     const list = cases.map(({ text, agent }, at) => `${at + 1}. ${agent === null ? '' : `(agent ${agent}) `}${text}`).join('\n')
     const there = known.length === 0 ? 'There are no groups yet.' : `The groups that are there:\n${known.map(({ name, cause }, at) => `${at + 1}. ${name} (${cause})`).join('\n')}${withoutKind(known)}`
     const messages: ModelMessage[] = [{ role: 'user', text: `${there}\n\nThe cases:\n${markAsData('the cases', list)}` }]
-    for (let left = TRIES; ; left--) {
+    for (let left = tries; ; left--) {
       const answer = await models.call({ areaId: this.areaId, releaseDigest: '', role: JUDGE_ROLE, instructions: GROUPS, messages, tools: [], maxOutputTokens: 6_000 }, this.signal)
       if (answer.kind === 'failed') {
+        if (!this.money.isUp && OF_THE_TEXT.has(answer.code)) return 'unsaid'
         this.end = this.money.isUp ? 'money' : 'no_model'
         return null
       }
       const read = readAnswer(answer.message.text, SAID)
       const said = read.ok ? eachOnce((read.value as unknown as { groups: Said[] }).groups, cases.length, known.length) : null
       if (said) return said
-      // nobody waits for ever for a model that writes something else: what it has not said is looked at the next time
-      if (left === 1) {
-        this.end = 'no_model'
-        return null
-      }
+      if (left === 1) return 'unsaid'
       messages.push(answer.message, { role: 'user', text: read.ok ? 'Name each number once, and only numbers that are there. Answer again with the whole JSON value.' : read.message })
     }
   }
@@ -248,7 +290,7 @@ class Look {
   private async joinAlike(models: Pick<ModelClient, 'call'>): Promise<void> {
     const { store } = this.options
     const groups = (await store.inArea(this.areaId, (tx) => listGroupNames(tx, this.order.package, L.groups), 'improve.names')).filter(({ name }) => !SAYS_NOTHING.has(name))
-    const canBeTwice = this.of > OF_A_QUESTION || (this.order.signs !== undefined && this.hasNewBesideKnown)
+    const canBeTwice = this.wasCut || this.of > OF_A_QUESTION || (this.order.signs !== undefined && this.hasNewBesideKnown)
     if (!canBeTwice || groups.length < 2) return
     const ask = async <T>(instructions: string, some: ReadonlyArray<(typeof groups)[number]>, shape: ReturnType<typeof compileSchema>): Promise<T | null> => {
       const text = some.map(({ name, cause }, at) => `${at + 1}. ${name} (${cause})`).join('\n')
@@ -258,10 +300,15 @@ class Look {
     }
     const found = await ask<{ same: number[][] }>(SAME, groups, PAIRS)
     const gone = new Set<number>()
+    const asked = new Set<string>()
     for (const same of found?.same ?? []) {
       // the first one has the most cases
       const [into, ...others] = [...new Set(same)].filter((n) => n >= 1 && n <= groups.length && !gone.has(n)).sort((a, b) => a - b)
       for (const n of others) {
+        // whoever names the same two again hears no other answer
+        const two = `${into} ${n}`
+        if (asked.has(two)) continue
+        asked.add(two)
         const [one, other] = [groups[into! - 1]!, groups[n - 1]!]
         if (!(await ask<{ same: boolean }>(SURE, [one, other], IS_SAME))?.same) continue
         gone.add(n)

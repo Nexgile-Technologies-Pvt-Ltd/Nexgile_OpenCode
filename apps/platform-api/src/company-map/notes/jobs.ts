@@ -4,6 +4,7 @@
  */
 import type { DraftModel } from '@nexgile/agent-ontology/from-sql'
 import { createJobQueue, type Db, type JobQueue } from '@nexgile/db'
+import { unlessHalted } from '../../authz/halted.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { wikiModels, type WikiModels } from '../../wiki/model.ts'
@@ -58,12 +59,12 @@ export function registerCompanyNoteJobs(registry: JobRegistry, envOf: () => Note
   registry.register(READ_NOTES_JOB, {
     samplePayload: {},
     maxAttempts: 2,
-    async handler(_payload, ctx) {
+    handler: unlessHalted(async (_payload, ctx) => {
       const env = envOf()
       if (!ctx.orgId || !env.isOn(ctx.orgId)) return
       const { run, ...read } = await readNotes(env, ctx.orgId, ctx.signal)
       if (read.read + read.again > 0) ctx.log.info('Notes and terms were read for the company map', { event: READ_NOTES_JOB, ...read, questions: run?.questions ?? 0, without_model: run?.why ?? null })
-    },
+    }),
   })
   registry.register(NOTES_DUE_JOB, {
     samplePayload: {},

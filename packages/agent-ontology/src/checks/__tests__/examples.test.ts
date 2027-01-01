@@ -27,3 +27,17 @@ test('one that nobody can ask says why, also when something of the map is gone',
   expect(checkExampleEntry(content, askableMap(entries), TODAY)).toMatchObject([{ name: 'query', outcome: 'failed', note: expect.stringContaining('It cannot be asked. There is no column "colour"') }])
   expect(checkExampleEntry({ ...content, query: 'SELECT region, turnover FROM customer GROUP BY region' } as EntryContent, askableMap(entries), TODAY)).toMatchObject([{ name: 'query', outcome: 'passed' }])
 })
+
+test('a part of a thing that only a match finds can be asked with the match, and not without it', () => {
+  const plain = (kind: MapEntry['kind'], content: object): MapEntry => ({ ...papers, kind, content: content as unknown as EntryContent })
+  const fields = { id: { type: 'string', title: 'Number', agents_may: ['show', 'join'] }, name: { type: 'string', title: 'Name', agents_may: ['show', 'join'] }, town: { type: 'string', title: 'Town', agents_may: ['show', 'group', 'join'] } }
+  const head = { state: 'approved', source: { kind: 'person', ref: 'sales' }, owner: 'role:sales', valid: { from: '2027-01-01', until: null } }
+  const table = (id: string, connection: string) => plain('object', { ...head, id, title: id, table: id, key: ['id'], fields, questions: { connection, rows: [{ who: 'role:sales', all: true }] } })
+  const count = (id: string, object: string) => plain('number', { ...head, id, title: id, object, formula: 'count()' })
+  const match = plain('match', { ...head, id: 'callers', title: 'Callers', from: { object: 'caller' }, to: { object: 'account' }, compare: [{ as: 'name', from: ['name'], to: ['name'] }] })
+  const all = [table('account', 'crm'), table('caller', 'support'), count('accounts', 'account'), count('calls', 'caller'), match,
+    plain('thing', { ...head, id: 'customer', title: 'Customer', in: { crm: { object: 'account', key: 'id' }, support: { object: 'caller', key: 'id', match: 'callers' } }, leading: 'crm' })]
+  const query = 'SELECT town, calls, accounts FROM customer GROUP BY town'
+  expect(problems(query, all)).toBe('')
+  expect(problems(query, all.filter((entry) => entry !== match))).toContain('match')
+})

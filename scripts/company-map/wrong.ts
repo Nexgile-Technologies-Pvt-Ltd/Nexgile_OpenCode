@@ -23,7 +23,7 @@ import { wrongEnv } from '../../apps/platform-api/src/company-map/wrong/env.ts'
 import { lookForWrong, workOnWrong } from '../../apps/platform-api/src/company-map/wrong/work.ts'
 import { type GotByModel, type ModelSays, ScriptedChat } from '../../apps/platform-api/test/helpers/scripted-chat.ts'
 import type { Row } from '../../infra/dev/company/answers.ts'
-import { answersOf, ASKERS, needsNumbers, type Question, readQuestions, readUnanswerable } from '../../infra/dev/company/questions.ts'
+import { answersOf, ASKERS, needsNumbers, type Match, type Question, readQuestions, readUnanswerable } from '../../infra/dev/company/questions.ts'
 import { scriptedAgent } from './agent.ts'
 import { commitNow } from './commit.ts'
 import { mapEntries, openMeasuredWorld, readOneSource, readOverTheMap, type RealModel } from './world.ts'
@@ -55,10 +55,13 @@ export function withMistakes(entries: Entries, mistakes: readonly Mistake[]): En
 
 /** As a person writes a number down: two digits after the point, and none when there are none. */
 const written = (value: number): string => (Number.isInteger(value) ? String(value) : value.toFixed(2))
-/** What is known of a question: the number, or the rows. Where two systems write a customer in two ways, both counts are right. */
-export function knownOf(question: Pick<Question, 'ranked'>, rows: Row[], others: Row[] | null): MapKnownNew | null {
+/** What is known of a question: the number, or the rows. Where two systems write a customer in two ways, each of these counts is right. */
+export function knownOf(question: Pick<Question, 'ranked'>, rows: Row[], others: readonly Row[][] = []): MapKnownNew | null {
   const isOne = (all: Row[]): boolean => all.length === 1 && all[0]![0] === null
-  if (isOne(rows)) return { kind: 'number', is: written(rows[0]![1]), also: others && isOne(others) && written(others[0]![1]) !== written(rows[0]![1]) ? [written(others[0]![1])] : [] }
+  if (isOne(rows)) {
+    const is = written(rows[0]![1])
+    return { kind: 'number', is, also: [...new Set(others.filter(isOne).map((one) => written(one[0]![1])))].filter((one) => one !== is) }
+  }
   if (rows.length === 0 || rows.length > 100 || rows.some(([name]) => name === null)) return null
   return { kind: 'rows', rows: rows.map(([name, value]) => ({ label: name!, is: written(value) })), ranked: question.ranked === true }
 }
@@ -113,6 +116,7 @@ export async function measureWrong({ model, runs, said = 'both', only, most = In
   return made
 }
 
+type Answers = ReturnType<typeof answersOf>
 async function oneRun({ model, run, said, mistakes, say }: { model: RealModel | null; run: number; said: Said; mistakes: readonly Mistake[]; say: (line: string) => void }): Promise<WrongRun> {
   const world = await openMeasuredWorld({ way: 'map', model, entries: withMistakes(mapEntries(), mistakes), at: Date.parse('2026-12-31T19:00:00Z'), say })
   const env = wrongEnv(world.inside.app.deps)
@@ -163,9 +167,10 @@ async function oneRun({ model, run, said, mistakes, say }: { model: RealModel | 
     return right
   })
   try {
-    const [all, byNumber] = [answersOf(company, questions, ASKERS[0]), answersOf(company, questions, ASKERS[0], 'number')]
-    const rowsIn = (answers: typeof all, { id }: Question): Row[] => { const answer = answers.get(id)!; return 'rows' in answer ? answer.rows : [] }
-    const known = (question: Question): MapKnownNew | null => knownOf(question, rowsIn(all, question), needsNumbers(question) ? rowsIn(byNumber, question) : null)
+    // what the right map says: a client of Support without a number counts when a program found out who it is. Whoever knows all of them is right too, and whoever leaves them out
+    const [inRightMap, all, byNumber] = [await world.found(ASKERS[0]), 'all', 'number'].map((match) => answersOf(company, questions, ASKERS[0], match as Match)) as [Answers, Answers, Answers]
+    const rowsIn = (answers: Answers, { id }: Question): Row[] => { const answer = answers.get(id)!; return 'rows' in answer ? answer.rows : [] }
+    const known = (question: Question): MapKnownNew | null => knownOf(question, rowsIn(inRightMap, question), needsNumbers(question) ? [rowsIn(all, question), rowsIn(byNumber, question)] : [])
     for (const question of questions) {
       const is = known(question)
       if (is === null) continue
@@ -186,8 +191,7 @@ async function oneRun({ model, run, said, mistakes, say }: { model: RealModel | 
       if (!answer?.card || isRight(answer.card.value)) throw new Error(`“${asks.question}” should be wrong with the mistake ${mistake.id}, and it came ${answer?.card?.value ?? JSON.stringify(out).slice(0, 300)}`)
       const { wrongId } = await inMap<MapWrongSaid>('asker', 'POST', '/wrong-answers', {
         id: Bun.randomUUIDv7(), about: { kind: 'asked', id: answer.id }, said: said === 'number' ? '' : mistake.said,
-        // the number of the right map: nobody has looked yet at the clients without a number, so it is the one without them
-        right: said === 'words' ? null : { is: also[0] ?? is, row: null },
+        right: said === 'words' ? null : { is, row: null },
       })
       cases.push({ mistake, question: asks.question, isRight, wrongId })
     }
@@ -205,7 +209,13 @@ async function oneRun({ model, run, said, mistakes, say }: { model: RealModel | 
       const what = change ? change.entries.map((one) => `${one.kind}/${one.id} ${one.changes.map(({ after }) => JSON.stringify(after)).join(', ')}`).join('; ').slice(0, 200) : `${state}, ${reason}`
       say(`${(found ?? 'nobody').padEnd(8)} ${id} at ${entry}: ${what}${sentence ? ` “${sentence}”` : ''}; known ${change?.known ? `${change.known.before} to ${change.known.after}` : 'none'}, ${calls} calls, ${seconds} s`)
       if (found === null) continue
-      await inMap('keeper', 'POST', `/wrong-answers/${wrongId}/propose`, {})
+      try {
+        await inMap('keeper', 'POST', `/wrong-answers/${wrongId}/propose`, {})
+      } catch (error) {
+        // it counts as not repaired, and the others go on
+        say(`         but it cannot be put beside its entry: ${error instanceof Error ? error.message.slice(0, 300) : 'no reason'}; ${JSON.stringify(change!.entries.map(({ kind, id: of, changes }) => ({ kind, of, changes })))}`)
+        continue
+      }
       for (const one of change!.entries) {
         const at = `/entries/${one.kind}/${one.id}`
         const waits = await inMap<CompanyMapEntry>('keeper', 'GET', at)
@@ -223,7 +233,11 @@ async function oneRun({ model, run, said, mistakes, say }: { model: RealModel | 
     }
     const after = await measured()
     await lookForWrong(env)
-    for (const [nth, { question, isRight }] of cases.entries()) became[nth]!.right = isRight((await scripted(() => world.ask(ASKERS[0], question))).answer?.card?.value)
+    for (const [nth, { mistake: { id }, question, isRight }] of cases.entries()) {
+      const { answer, out } = await scripted(() => world.ask(ASKERS[0], question))
+      became[nth]!.right = isRight(answer?.card?.value)
+      if (!became[nth]!.right && became[nth]!.found) say(`         ${id} is still wrong with the change: ${answer?.card?.value ?? JSON.stringify(answer ?? out).slice(0, 300)}; ${answer?.card?.statement?.replace(/\s+/g, ' ') ?? 'not asked'}`)
+    }
     return {
       at: new Date().toISOString().slice(0, 16).replace('T', ' '), commit: commitNow(), model: model?.id ?? 'programs', said, run, mistakes: became,
       known: { of: ids.size, before: before.size, after: after.size }, worse: [...before].filter((one) => !after.has(one)).sort(), usd: Number(became.reduce((sum, { usd }) => sum + usd, 0).toFixed(4)),

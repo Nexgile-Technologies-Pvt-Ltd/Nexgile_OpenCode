@@ -31,6 +31,7 @@ import { cn } from '@/lib/utils'
 import { useRoleAllows } from '@/host'
 import { EgressRefusedNotice, hostOf, useEgressCheck } from '@/components/sources/SourceSignIn'
 import type { McpInstallInfo, McpInstallScope, McpInstallSummary } from '@nexgile/shared/catalog/types'
+import { writtenOut } from '@nexgile/shared/utils/written-out'
 import { useSameOpening } from '@/hooks/useTypedOn'
 import { SavingFields } from '@/components/ui/saving-fields'
 
@@ -151,7 +152,7 @@ export default function McpMarketplaceInstallDialog({ workspaceId, sessionId, re
                 {local ? t('mcpInstall.localRuns') : t('mcpInstall.remoteConnects')}
               </div>
               <code className="mt-1.5 block break-all font-mono text-mono-ui text-foreground" data-testid="mcp-marketplace-install-target">
-                {local ? [entry.mcp.command, ...(entry.mcp.args ?? [])].join(' ') : entry.mcp.url}
+                {writtenOut((local ? [entry.mcp.command, ...(entry.mcp.args ?? [])].join(' ') : entry.mcp.url) ?? '')}
               </code>
               <EgressRefusedNotice refused={refused} className="mt-1.5 flex flex-col gap-1 text-label-sm text-info" />
             </div>

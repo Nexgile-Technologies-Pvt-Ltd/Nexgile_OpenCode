@@ -35,11 +35,15 @@ function laidOut(): Promise<void> {
 /**
  * Done when the page has the size `size`: Chromium answers `page.setViewportSize` before the program that draws the page
  * has heard of it, and on a busy machine a test measures the old width then (harness.e2e.ts on GitHub, 28 December).
- * Asked from outside, because a test may have stopped the clock of the page.
+ * Asked from outside, because a test may have stopped the clock of the page. False: the time is over.
  */
-async function hasSize(page: Page, { width, height }: Size, until: number): Promise<void> {
+async function hasSize(page: Page, { width, height }: Size, until: number): Promise<boolean> {
   const query = `(width: ${width}px) and (height: ${height}px)`
-  while (!(await page.evaluate(q => matchMedia(q).matches, query)) && Date.now() < until) await new Promise(next => setTimeout(next, 10))
+  while (!(await page.evaluate(q => matchMedia(q).matches, query))) {
+    if (Date.now() >= until) return false
+    await new Promise(next => setTimeout(next, 10))
+  }
+  return true
 }
 
 /**
@@ -61,8 +65,7 @@ export function withSizeShown(browser: Browser, timeout = 5_000): Browser {
         await setViewportSize.call(page, size)
         let timer: ReturnType<typeof setTimeout> | undefined
         const shown = async () => {
-          await hasSize(page, size, Date.now() + timeout)
-          await page.evaluate(isWebkit ? drawn : laidOut)
+          if (await hasSize(page, size, Date.now() + timeout)) await page.evaluate(isWebkit ? drawn : laidOut)
         }
         // a page that is just being left has nothing to draw
         await Promise.race([shown().catch(() => {}), new Promise<void>((resolve) => { timer = setTimeout(resolve, timeout) })])

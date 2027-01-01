@@ -2,7 +2,7 @@
 
 Many old systems speak SOAP, answer in XML, or give a table as a text. This page says what a package writes for them, and how an answer becomes a value. The WSDL file of a SOAP service becomes [drafts of such calls](drafts-from-openapi.md#from-a-wsdl-file), so nobody has to write them from nothing. Everything else is as with JSON: the address, the sign-in, the limits, the check of an action and what is known after a call stand in [Systems with an HTTP service](http.md).
 
-A call without the fields of this page sends and reads JSON, as before. A Runtime from before 28 December 2026 refuses a package that has one of them. An area needs `features: [connections]` in its settings, else the release is installed and cannot be activated.
+A call without the fields of this page sends and reads JSON, as before. A Runtime from before 28 December 2026 refuses a package that has one of them. An area needs the part `connections` ([how to turn it on](new-parts.md#turn-a-part-on-and-off)), else the release is installed and cannot be activated.
 
 The code is in `packages/agent-spec/src/xml` (reading and writing XML) and `packages/agent-runtime/src/connectors/http`. The example is the package [`freight`](../../packages/agent-spec/fixtures/v1/freight), and the made-up system that it calls is [Yardly](local-stack.md#yardly-the-system-of-a-freight-company). No real system was asked so far: each rule comes from the documents that are linked here, and was tried with Yardly.
 

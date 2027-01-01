@@ -53,6 +53,10 @@ export interface ColumnDescription {
   nullable: boolean
   /** Characters of a text, when there is a limit. */
   maxLength?: number
+  /** Of a text in MySQL and MariaDB that is not kept in the whole of Unicode: its set of letters and their order, `latin1` and `latin1_german1_ci`. */
+  signs?: { set: string; order: string }
+  /** Of a text: for the database, big and small letters are the same in every comparison with it. So its index finds an address, however somebody wrote it. */
+  anyCase?: true
   /** For `integer`: it can hold more digits than a JSON number, 8 bytes and more. */
   big?: boolean
   /** For `decimal`: the digits behind the point, when there are more of them than an amount of a package can have. */
@@ -68,6 +72,11 @@ export interface ColumnDescription {
   examples?: string[]
   /** Its values say who somebody is, or it points at a column that does, whatever its name is. */
   aboutPerson?: boolean
+  /**
+   * The database has a mask for it: it shows this account something else in the place of the value, such as 0 or "xxxx". `shown`: only in what comes back, and a condition still goes by the real value.
+   * `everywhere`: in a condition too. `maybe`: it says that there is a mask, and not what the mask does for this account.
+   */
+  masked?: 'shown' | 'everywhere' | 'maybe'
   /** Of a field of documents: what was noticed in those that were looked at. Absent: each of them has it, with a value of one kind. */
   seen?: SeenInDocuments
 }
@@ -100,7 +109,7 @@ export interface TableDescription extends TableName {
   foreignKeys: ForeignKey[]
   rows: RowCount
   readable: boolean
-  /** The database shows this account only some of the rows, because the table has rules for rows. What is counted there is about those only. */
+  /** The table has rules for its rows, and the database shows this account only those that they let through. What is counted there is about those only. */
   someRowsOnly?: true
   /**
    * This is a list inside of documents, and each of its items is a row: `orders.lines[]` is the list `lines[]` in the documents of `orders`. Its columns are places in
@@ -227,6 +236,8 @@ export const placeOf = (table: TableName): string => `${table.schema}.${table.na
 export const tableKey = (table: TableName): string => JSON.stringify([table.schema, table.name])
 export const columnsPlace = (side: TableName & { columns: readonly string[] }): string => (side.columns.length === 1 ? `${placeOf(side)}.${side.columns[0]}` : `${placeOf(side)}.(${side.columns.join(', ')})`)
 
+/** True where the database says for sure that this account gets something else in the place of the value. */
+export const isMasked = ({ masked }: Pick<ColumnDescription, 'masked'>): boolean => masked === 'shown' || masked === 'everywhere'
 export const columnOf = (table: TableDescription, name: string): ColumnDescription | undefined => table.columns.find((column) => column.name === name)
 
 /** True when these columns together are different in each row, because the database says so. */

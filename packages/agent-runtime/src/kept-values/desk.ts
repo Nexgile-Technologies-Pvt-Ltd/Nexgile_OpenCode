@@ -9,7 +9,7 @@ import { createSealer, type Sealer } from '../content-checks/seal.ts'
 import type { Json } from '../contracts/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  type AreaActor, type AreaTx, changeKept, deleteKept, dropKeptEntry, findKeptEntry, forgetHiddenValues, getKept, type KeptChange, type KeptRow, listKept, listKeptChanges, listKeptNames,
+  type AreaActor, type AreaTx, changeKept, deleteKept, dropKeptEntry, findKeptEntry, forgetHiddenValues, getKept, type KeptChange, type KeptRow, listKept, listKeptChanges, listKeptNames, type Titled,
 } from '../store/index.ts'
 import { fieldCode, type FieldCode } from '../triggers/field-code.ts'
 import { digestsOf, keysOf, type KeptValuesOptions, shownValue } from './kept.ts'
@@ -36,6 +36,8 @@ export interface ShownKept {
 export interface KeptQuestion {
   /** Words that stand in the name, the workflow or the value, or the key as whoever knows it writes it. */
   text: string | null
+  /** What has a title in which the words stand. */
+  titled?: readonly Titled[]
   package: string | null
   workflow: string | null
   after: { changedAt: Date; id: string } | null

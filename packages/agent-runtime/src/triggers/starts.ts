@@ -7,10 +7,12 @@
  */
 import { personNeedOf } from '@nexgile/agent-spec/changes'
 import type { InformationClass } from '@nexgile/agent-spec/classes'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { type CheckedExpression, evaluate, evaluateValue, type ExprValues } from '@nexgile/agent-spec/expr'
 import { type AgentPackage, checkData, type DataProblem, fitData, type ObjectData, withFilesAs } from '@nexgile/agent-spec/schema'
 import { examplesOf } from '@nexgile/agent-spec/trial'
 import { type AskerOfBudget, isOwnOf, OverBudget, toldOf } from '../budgets/index.ts'
+import { workFor } from '../clock/index.ts'
 import { harmDesk } from '../content-checks/harm/desk.ts'
 import { onlyInDanger, wordsForHarms } from '../content-checks/harm/held.ts'
 import { saysBroken, saysToWriter } from '../content-checks/judged/words.ts'
@@ -288,7 +290,8 @@ export class Starts {
       for (let tries = 1; ; tries++) {
         try {
           // as the Runtime: what a person sends can have a class that they may not see, and the case begins all the same
-          return await asRuntime(() => this.tryStart(asked))
+          // thousands of starts of one workflow share their turns, and nobody else waits behind them
+          return await workFor(`${asked.areaId}/${'id' in asked.find ? asked.find.id : asked.find.workflow}`, () => asRuntime(() => this.tryStart(asked)))
         } catch (error) {
           if (!(error instanceof Again)) throw error
           if (tries === MOST_TRIES) return refused('busy', 'The releases of this workflow change right now. Try again in a moment.')
@@ -332,6 +335,7 @@ export class Starts {
       const fitted = fitData(start.workflow.input, input)
       if (fitted.ok) input = fitted.value
       problems = fitted.ok ? [] : fitted.problems
+      if (fitted.ok) this.options.answers?.fits({ areaId, connection: '', package: row.package, kind: 'start', tool: row.id }, start.workflow.input, fitted.value)
     } else problems = checkData(start.workflow.input, input)
     if (problems.length > 0) return this.refuse(asked, row.id, 'input_wrong', `The input does not fit the workflow "${row.workflow}".`, problems.map((one) => ({ ...one, word: fieldCode(start.workflow.input, input, one) })))
     const { files } = this.options
@@ -531,7 +535,7 @@ export class Starts {
     if (open.length === 0) return refused('not_open', NOT_OPEN)
     const named = open.filter((row) => find.trigger === undefined || nameInFile(row) === find.trigger)
     const fitting = asked.isTrial ? forTrial(named) : named.filter((row) => row.kind === kind)
-    if (fitting.length === 0) return refused('not_started_this_way', find.trigger === undefined ? `The workflow "${find.workflow}" is not started ${WAYS[kind]}. Its file has to name a start of the kind "${kind}".` : `The workflow "${find.workflow}" has no start "${find.trigger.slice(0, 100)}" of the kind "${kind}".`)
+    if (fitting.length === 0) return refused('not_started_this_way', find.trigger === undefined ? `The workflow "${find.workflow}" is not started ${WAYS[kind]}. Its file has to name a start of the kind "${kind}".` : `The workflow "${find.workflow}" has no start "${startOf(find.trigger, 100)}" of the kind "${kind}".`)
     if (fitting.length > 1) {
       const packages = new Set(fitting.map((row) => row.package))
       return packages.size > 1
@@ -639,7 +643,7 @@ const refused = (reason: StartRefusal, message: string): StartRefused => ({ kind
 const FILES_WAIT = refused('files_wait', 'Nobody has looked into these files yet, and no run begins before that. Try again in a moment.')
 const GONE = 'No active release has this start any more.'
 const NOT_OPEN = 'This start is for operators and builders, and for the roles that its workflow names. You have none of them in this area.'
-export const noSuchWorkflow = (workflow: string): StartRefused => refused('no_such_workflow', `No active release of this area has a workflow "${workflow.slice(0, 100)}" that can be started.`)
+export const noSuchWorkflow = (workflow: string): StartRefused => refused('no_such_workflow', `No active release of this area has a workflow "${startOf(workflow, 100)}" that can be started.`)
 export const noSuchStart = (): StartRefused => refused('no_such_workflow', GONE)
 
 type WrongField = DataProblem & { word: FieldCode; /** Its words hold nothing of the input, so the operators read them as they are. */ ofFile?: true }

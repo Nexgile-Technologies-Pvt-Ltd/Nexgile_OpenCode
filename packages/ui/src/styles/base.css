@@ -181,32 +181,32 @@ html[data-font="inter"] {
     scrollbar-width: auto;
   }
 
-  /* Fade content at the edges over transparent/image backgrounds */
-  .mask-fade-y {
-    mask-image: linear-gradient(to bottom, transparent 0%, black 32px, black calc(100% - 32px), transparent 100%);
-  }
-  .mask-fade-bottom {
-    mask-image: linear-gradient(to bottom, black 0%, black calc(100% - 32px), transparent 100%);
-  }
-
-  /* Elevation. New code uses shadow-elev-0…3; these names map onto the same scale. */
-  .shadow-thin {
-    box-shadow: var(--elev-0);
-  }
+  /* Elevation. New code uses shadow-elev-0…3; these names map onto the same scale. They come after Tailwind's own classes, so each leaves the
+     `ring` beside it and the line of what is chosen their place, as `shadow-elev-1` does: with a shadow alone both were gone. */
+  .shadow-thin,
   .shadow-minimal,
-  .shadow-middle {
-    box-shadow: var(--elev-1);
+  .shadow-middle,
+  .shadow-medium,
+  .shadow-strong,
+  .shadow-modal-small,
+  .shadow-hero,
+  .shadow-dragging {
+    --tw-shadow: var(--elev-1);
+    box-shadow: var(--tw-inset-shadow, 0 0 #0000), var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow);
+  }
+  .shadow-thin {
+    --tw-shadow: var(--elev-0);
   }
   .shadow-medium,
   .shadow-strong,
   .shadow-modal-small {
-    box-shadow: var(--elev-2);
+    --tw-shadow: var(--elev-2);
   }
   .shadow-hero {
-    box-shadow: var(--elev-3);
+    --tw-shadow: var(--elev-3);
   }
   .shadow-dragging {
-    box-shadow: var(--shadow-dragging);
+    --tw-shadow: var(--shadow-dragging);
   }
 
   /* Inset separators for table rows/headers */
@@ -228,34 +228,6 @@ html[data-font="inter"] {
   /* Dark: outline only, at one lightness so every hue reads the same. */
   .dark .shadow-tinted {
     box-shadow: 0 0 0 1px oklch(from var(--shadow-color) 0.425 c h / 0.6);
-  }
-
-  .shadow-panel-focused {
-    position: relative;
-    box-shadow: var(--elev-2);
-  }
-  /* Gradient hairline: lighter at the top, stronger at the bottom */
-  .shadow-panel-focused::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    padding: 1px;
-    background: linear-gradient(
-      to bottom,
-      color-mix(in srgb, var(--fg-base) 10%, transparent),
-      color-mix(in srgb, var(--fg-base) 30%, transparent)
-    );
-    mask:
-      linear-gradient(#fff 0 0) content-box,
-      linear-gradient(#fff 0 0);
-    mask-composite: exclude;
-    pointer-events: none;
-    z-index: 1;
-  }
-  .shadow-panel-focused > * {
-    position: relative;
-    z-index: 2;
   }
 
   /* iOS-style continuous corners where supported */

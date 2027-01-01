@@ -238,3 +238,28 @@ export const ELSEWHERE: readonly { name: string; scope: string; routes: readonly
   { name: 'Changing many people at once', scope: 'members:write', routes: ['orgs.people.change'] },
   { name: 'A library that a script fills, and its files', scope: 'knowledge:write', routes: ['specs.knowledge.org.sources.create', 'specs.knowledge.sources.seen', 'specs.knowledge.sources.sync', 'specs.knowledge.sources.retry', 'specs.knowledge.sources.deleteFile'] },
 ]
+
+const SPACE = 'your personal space'
+/** How these sentences read in a personal space, which is no organisation and has nobody else in it (ADR 0014). The page shows them (`scripts/i18n/built-in-words.ts`). */
+const IN_PERSONAL_SPACE: Readonly<Record<string, string>> = {
+  'How far people may share a single chat with others of the organisation: to read, to write in, or not at all': 'How far a single chat may be shared with others: to read, to write in, or not at all',
+  'Roles that the organisation puts together itself': 'Roles that you put together yourself',
+  'Budgets of the organisation and of single people': 'The budget of your personal space',
+  'The organisation’s own key for its data': 'A key of your own for the data of your personal space',
+  'an owner who has just signed in does it, and types the name of the organisation: it cannot be taken back by a program': 'whoever has just signed in does it, and types its name: it cannot be taken back by a program',
+  'files go for good with it: an Owner or Admin decides it on the page': 'files go for good with it: a person decides it on the page',
+  'each switch lets something out of the company, or stops something that people wait for: an Owner or Admin who has just signed in decides it. Whoever runs the installation closes a line for good with PLATFORM_OUTGOING_OFF':
+    'each switch lets something out of the company, or stops something that people wait for: a person who has just signed in decides it. Whoever runs the installation closes a line for good with PLATFORM_OUTGOING_OFF',
+  'every member is told which person switched on the list of single people, and the hours are an estimate that a person answers for': 'the hours are an estimate that a person answers for',
+  'Handing a step of the setup to a colleague': 'Handing a step of the setup to somebody else',
+  'there is nothing to set, and an owner or admin who has just signed in asks for it': 'there is nothing to set, and a person who has just signed in asks for it',
+}
+
+/** Every title and reason as the pages show it, each with what it says in a personal space where that is something else. */
+export const SHOWN_WORDS: ReadonlyArray<{ text: string; personal?: string }> = [...new Set([
+  ...Object.values(KIND_WORDS).flatMap(({ title, why }) => (why ? [title, why] : [title])),
+  ...NOT.flatMap(({ name, why }) => [name, why]),
+])].map((text) => {
+  const personal = IN_PERSONAL_SPACE[text] ?? text.replace(/\bthe organisation\b/gi, SPACE)
+  return personal === text ? { text } : { text, personal }
+})

@@ -1,5 +1,6 @@
 /** Which agents work with a role, whether their tests still say something about its model, and the button that starts these tests again (CNX-2). */
 import { type ReactNode, useId, useRef, useState } from 'react'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { useConsole, useTexts, type Shown } from '../../state/console.tsx'
 import { Dot } from '../../runs/pages/StateMark.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -33,7 +34,7 @@ export function UsedBy({ role, tests, timeZone, mayStart, ...rest }: UsedByProps
   const { t } = useTexts()
   const id = useId()
   const heading = useRef<HTMLHeadingElement>(null)
-  const [shown, setShown] = useState(FIRST)
+  const [shown, setShown] = useMoreLines(FIRST)
   const all = inOrder(role.usedBy)
   if (all.length === 0) return null
   const open = stillAsked(all)

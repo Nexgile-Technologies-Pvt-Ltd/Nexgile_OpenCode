@@ -20,7 +20,7 @@ const ALL: OAuthScope[] = [...SPECS, ...MAP]
 
 let a: MapWorld
 beforeAll(async () => { a = await mapWorld() }, 120_000)
-afterAll(() => a?.close())
+afterAll(() => a?.close(), 60_000)
 
 let people = 0
 async function newcomer(orgId: string | null = a.x.A): Promise<Person> {

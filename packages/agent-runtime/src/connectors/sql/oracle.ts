@@ -111,7 +111,8 @@ export const oracleDialect = (isUnicode: boolean): Dialect => {
       return isUnicode || isAscii(text) ? `${own} like ${place(pattern)} escape '|'` : `to_nchar(${column.type === 'CLOB' ? `dbms_lob.substr(${own}, 1000, 1)` : own}) like ${place(pattern, 'nvarchar')} escape '|'`
     },
     isEmpty: ({ type, kind }, name) => (type === 'CLOB' || type === 'NCLOB' ? `(${name} is null or dbms_lob.getlength(${name}) = 0)` : kind === 'padded' ? `(rtrim(${name}) is null)` : `(${name} is null)`),
-    sorted: (column, name, isDown) => `${LARGE.has(column.type) ? `dbms_lob.substr(${plainText(column, name)}, 1000, 1)` : name} ${isDown ? 'desc' : 'asc'} nulls last`,
+    // Oracle looks at no index for an order that says where the empty ones stand, also when there can be none
+    sorted: (column, name, isDown) => `${LARGE.has(column.type) ? `dbms_lob.substr(${plainText(column, name)}, 1000, 1)` : name} ${isDown ? 'desc' : 'asc'}${column.canBeEmpty ? ' nulls last' : ''}`,
     limited: (text, rows) => `${text} fetch first ${rows} rows only`,
   }
 }

@@ -5,10 +5,11 @@
  * The model proposes and code decides. A new number is taken only from a column that leads to another row of its own table and of which a sentence or the words of the column speak, because a column
  * that names the parent company looks the same. Several rows are one only when a sentence of the company says so.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { idOfName, type MapForNumbers } from '@nexgile/agent-spec/meanings'
 import { keyFields, type BusinessObject, type MapThing, type ObjectField, type Source, type ThingPart } from '@nexgile/agent-spec/schema'
 import { sentenceOf } from '../../across/with-model.ts'
-import { idFrom } from '../../entry/map.ts'
+import { freeId, idFrom } from '../../entry/map.ts'
 import type { Find } from '../../entry/merge.ts'
 import { commentForModel, listOf, type DraftModelRequest } from '../../from-sql/model.ts'
 import { stemsOf, standsIn } from '../../papers/stems.ts'
@@ -16,7 +17,7 @@ import type { NumbersGiven, NumbersQuestion } from './question.ts'
 import { isClosed, shownNames } from './shown.ts'
 
 /** Goes into the source of what it found. A change of the instructions below gets a new number. */
-export const ROWS_PROMPT_VERSION = 'rows/1'
+export const ROWS_PROMPT_VERSION = 'rows/2'
 
 /** What holds for the rows of one table. */
 export type RowsOfOne = { object: string } & ({ kind: 'moved'; field: string } | { kind: 'first'; key: string; by: string; title: string })
@@ -84,12 +85,18 @@ export function rowsQuestion(given: RowsGiven): NumbersQuestion | null {
   return { request: { instructions: ASK, text: data, answer: ANSWER, maxOutputTokens: 2_000 } satisfies DraftModelRequest, data }
 }
 
+/** The same question once more, for what it did not see. Missing one of them makes every number over its rows wrong, and asking twice costs little. */
+export function rowsBeside({ request }: NumbersQuestion, json: Record<string, unknown>): DraftModelRequest {
+  const said = (['moved', 'first'] as const).flatMap((kind) => listOf(json[kind]).slice(0, MOST_TABLES).map(({ table, column, key }) => `${kind}: ${JSON.stringify(table)} by ${JSON.stringify(column ?? key)}`))
+  return { ...request, text: `${request.text}\n\nSomebody looked already and found:\n${said.join('\n') || 'nothing'}\n\nLook once more, and give only what is missing there. Go through the sentences one by one: which of them says that several rows are one, that somebody or something counts once, or that an old number leads to a new one? Then find its table.` }
+}
+
 /** What of the answer holds. */
 export function readRows(json: Record<string, unknown>, given: RowsGiven, data: string): RowsOfOne[] {
   const { map } = given
   const names = shownNames(map)
   const said = new Map(given.sentences.map(({ id, text: words, word }) => [id, `${word}. ${words}`]))
-  const wordOf = (value: unknown): string => (typeof value === 'string' ? value.trim().slice(0, 200) : '')
+  const wordOf = (value: unknown): string => (typeof value === 'string' ? startOf(value.trim(), 200) : '')
   const sentencesOf = (value: unknown): string[] => (Array.isArray(value) ? value.slice(0, 10).flatMap((id) => said.get(wordOf(id)) ?? []) : [])
   const columnOf = (object: BusinessObject, value: unknown): string | null => { const name = wordOf(value); const field = names.field(object, name.slice(name.lastIndexOf('.') + 1)); return field !== null && isShown(object.fields[field]!) ? field : null }
   const own = ownLinks(given)
@@ -131,8 +138,8 @@ export interface WithRows {
   things: Map<string, { thing: MapThing; rows: RowsOfOne; isNew: boolean }>
   objects: Set<string>
 }
-/** The map in which the things know it. */
-export function withRows(map: MapForNumbers, rows: readonly RowsOfOne[]): WithRows {
+/** The map in which the things know it. `called`: what the draft calls the thing of this table, when it has one that is not in the map yet. */
+export function withRows(map: MapForNumbers, rows: readonly RowsOfOne[], called: (object: BusinessObject) => string | null = () => null): WithRows {
   const result: WithRows = { map, things: new Map(), objects: new Set() }
   for (const one of rows) {
     const object = result.map.objects[one.object]
@@ -143,9 +150,9 @@ export function withRows(map: MapForNumbers, rows: readonly RowsOfOne[]): WithRo
     const changed = before.map(({ thing, name, part }) => ({ thing: { ...thing, in: { ...thing.in, [name]: { ...part, ...reading } } }, isNew: false }))
     if (changed.length === 0) {
       if (Object.values(result.map.things).some((thing) => Object.values(thing.in).some((part) => part.object === object.id))) continue
-      const title = one.kind === 'first' ? one.title : object.title
+      const title = called(object) ?? (one.kind === 'first' ? one.title : object.title)
       const { state, source, owner, valid } = object
-      changed.push({ thing: { id: freeId(idFrom(title, 'thing'), result.map.things), title, in: { [object.questions!.connection]: { object: object.id, key: one.kind === 'first' ? one.key : object.key[0]!, ...reading } }, state, source, owner, valid } as MapThing, isNew: true })
+      changed.push({ thing: { id: freeThing(title, result.map), title, in: { [object.questions!.connection]: { object: object.id, key: one.kind === 'first' ? one.key : object.key[0]!, ...reading } }, state, source, owner, valid } as MapThing, isNew: true })
     }
     for (const { thing, isNew } of changed) result.things.set(thing.id, { thing, rows: one, isNew: isNew || result.things.get(thing.id)?.isNew === true })
     result.objects.add(object.id)
@@ -154,7 +161,8 @@ export function withRows(map: MapForNumbers, rows: readonly RowsOfOne[]): WithRo
   }
   return result
 }
-function freeId(id: string, things: MapForNumbers['things']): string { for (let at = 1; ; at++) { const own = at === 1 ? id : `${id}-${at}`; if (!Object.hasOwn(things, own)) return own } }
+/** A question names tables and things by their ids, so a thing never has that of a table. */
+const freeThing = (title: string, { things, objects }: MapForNumbers): string => { const id = idFrom(title, 'thing'); return [id, idFrom(`${title} as one`, 'thing')].find((one) => !Object.hasOwn(things, one) && !Object.hasOwn(objects, one)) ?? freeId(id, new Set([...Object.keys(things), ...Object.keys(objects)])) }
 
 /** What a person has to look at before it counts, for the thing that knows it now. */
 export function rowsToFind({ thing, rows, isNew }: { thing: MapThing; rows: RowsOfOne; isNew: boolean }, content: Record<string, unknown> | null, object: BusinessObject, { model, at }: { model: string; at: string }): Find {

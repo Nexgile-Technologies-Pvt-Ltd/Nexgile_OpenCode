@@ -5,9 +5,9 @@
  */
 import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
 import { BROWSER_SIGN_INS_LIMITS, type BrowserRenewProblem, type BrowserSignInEnd, type SHARED_ENVIRONMENT_KINDS } from '@nexgile/platform-client'
-import { like } from '../../specs/demands/store.ts'
 import { textArray } from '../directory/store.ts'
 import { uuidArray } from '../storage/lifecycle.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 export type EnvironmentKind = (typeof SHARED_ENVIRONMENT_KINDS)[number]
 /** An environment: both have to be the same. */
@@ -227,7 +227,7 @@ export interface ListedSignIn extends Omit<SignInRow, 'state' | 'accountSealed'>
 }
 
 const matches = (tx: OrgTx, q: string | undefined): SqlFragment =>
-  q ? tx.fragment`and (s.address ilike ${like(q)} or s.environment ilike ${like(q)} or s.account ilike ${like(q)})` : tx.fragment``
+  tx.fragment`and ${holdsWords(tx, tx.fragment`concat_ws(' ', s.address, s.environment, s.account)`, q)}`
 
 const listed = (tx: OrgTx) => tx.fragment`
   s.id, s.environment, s.address, s.kind, s.sites, s.account, s.days, s.saved_by as "savedBy", s.saved_at as "savedAt", s.renewed_at as "renewedAt", s.expires_at as "expiresAt", s.ended_at as "endedAt",
@@ -263,7 +263,7 @@ export async function listedSignIn(tx: OrgTx, id: string, weekAgo: Date): Promis
 }
 
 export async function listProduction(tx: OrgTx, q: string | undefined, limit: number): Promise<{ rows: Place[]; total: number }> {
-  const found = q ? tx.fragment`and (p.address ilike ${like(q)} or p.environment ilike ${like(q)})` : tx.fragment``
+  const found = tx.fragment`and ${holdsWords(tx, tx.fragment`concat_ws(' ', p.address, p.environment)`, q)}`
   const rows = await tx.named('browser_sign_ins.production_list')<Place & { total: number }>`
     select p.address, min(p.environment) as environment, count(*) over ()::int as total from browser_production_places p
     join workspaces w on w.org_id = p.org_id and w.id = p.workspace_id and w.state not in ('deleting', 'deleted')

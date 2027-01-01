@@ -141,10 +141,10 @@ for (const [name, objects] of stores) {
 
     test('a key cannot leave its place', async () => {
       for (const key of ['', 'a', '/a/b', 'a//b', 'a/../b', 'a/./b', 'a/b/', '../a/b', 'a/b\\c', 'a/.hidden', 'a/b\u0000', 'a/b c', `a/${'x'.repeat(300)}`]) {
-        expect(objects.put(key, bytes('x'))).rejects.toThrow('not a key')
-        expect(objects.get(key)).rejects.toThrow('not a key')
+        await expect(objects.put(key, bytes('x'))).rejects.toThrow('not a key')
+        await expect(objects.get(key)).rejects.toThrow('not a key')
       }
-      for (const prefix of ['', '/', 'a', '../', 'a/../../', 'a//']) expect(objects.deleteUnder(prefix)).rejects.toThrow('prefix')
+      for (const prefix of ['', '/', 'a', '../', 'a/../../', 'a//']) await expect(objects.deleteUnder(prefix)).rejects.toThrow('prefix')
     })
 
     test('100 writers of the same key at once leave one whole value', async () => {

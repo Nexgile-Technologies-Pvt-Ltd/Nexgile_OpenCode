@@ -16,7 +16,7 @@ import { LINK } from '../../cloud/looks'
 import { SecondaryButton } from '../../pages/page-parts'
 import { platform } from '../../shell/platform'
 import type { Asked, AskBook } from './ask-book'
-import { exampleLabel, exampleQuestion, reasonWords, stepWords } from './ask-words'
+import { cannotWords, exampleLabel, exampleQuestion, stepWords } from './ask-words'
 
 // with the parts of the app that it stands on, which nobody needs for a question that no rule stops
 const MessageRuleBeforeSend = lazy(() => import('@/components/app-shell/input/structured/MessageRuleRequest').then((module) => ({ default: module.MessageRuleBeforeSend })))
@@ -155,7 +155,7 @@ function Answer({ book, asked: { id }, answer, place, onAsk, onWrong, onWritten 
   }
   return (
     <div className={TINTED} data-asked-none={no ? no.why : reasons.map(({ why }) => why).join(' ')}>
-      {no ? <WhyNot no={no} /> : <p className="text-label wrap-anywhere">{[t('companyMap.ask.cannot'), ...reasons.map((reason) => reasonWords(reason, t))].join(' ')}</p>}
+      {no ? <WhyNot no={no} /> : <p className="text-label wrap-anywhere">{cannotWords(reasons, t)}</p>}
       {closest.length > 0 && (
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-label" data-closest="">
           <span>{t('companyMap.ask.closest')}</span>

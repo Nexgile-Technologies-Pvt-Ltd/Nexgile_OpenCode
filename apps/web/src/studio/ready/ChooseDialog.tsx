@@ -9,6 +9,7 @@ import type { ChoiceHere } from '@nexgile/agent-spec/forms'
 import { lookedFor, written } from '@nexgile/agent-spec/signs'
 import type { CompanyChoices } from '@nexgile/agent-spec/studio-link'
 import type { StudioSystem } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -139,7 +140,7 @@ function Named({ system, what, list: { choices, more }, chosen, isMany, onChoose
   const { t } = useTranslation()
   const id = useId()
   const [words, setWords] = useState('')
-  const [rows, setRows] = useState(ROWS)
+  const [rows, setRows] = useMoreLines(ROWS)
   const wanted = lookedFor(useDeferredValue(words).trim())
   const all = useMemo(() => choices.map((one) => ({ ...one, text: lookedFor(`${one.title}\n${one.value}\n${one.about ?? ''}`) })), [choices])
   const found = wanted === '' ? all : all.filter(({ text }) => text.includes(wanted))

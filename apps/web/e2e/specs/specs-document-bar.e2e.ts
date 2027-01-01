@@ -383,10 +383,14 @@ test('selected text has one small bar: bold, a link, a comment, the agent, a wor
   await expect.poll(async () => (await clientOf(team).call('specs.comments.listThreads', { params: { orgId: team.orgId, documentId: requirements }, query: { status: 'all' } })).items.map((thread) => thread.comments[0]?.body)).toEqual(['Why ninety?'])
 
   // the agent is asked about the words beside the text; without a key it says there what it needs
+  // (also in a low window, where the chats above it, which arrive later, push it below the edge)
+  const high = page.viewportSize()!
+  await page.setViewportSize({ width: high.width, height: 500 })
   await selectText(page, 'ninety days')
   await runSelectionAction(page, 'agent.ask')
   await expect(page.locator('[data-agent-setup]')).toHaveCount(1)
   await expect(page.locator('[data-agent-setup]')).toBeInViewport({ ratio: 1 })
+  await page.setViewportSize(high)
 
   // a suggestion holds no looks: neither bold nor a link
   await chooseMode(page, 'suggesting')

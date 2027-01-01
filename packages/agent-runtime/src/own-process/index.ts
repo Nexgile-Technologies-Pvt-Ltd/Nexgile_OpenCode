@@ -15,6 +15,7 @@ import { atWork, type AtWork, look, MOST_WITH_WAITING_MS, placesFor, TOLD_TO_STO
 
 export { NoRoomOnDisk } from './disk.ts'
 export { roomInContainer } from './memory.ts'
+export { tidiesInTime, type TidyOptions } from './tidy.ts'
 export { talkingProcess, type Talk, type TalkAnswer, type TalkingProcess, type TalkOptions } from './talk.ts'
 
 export interface OwnProcessOptions {

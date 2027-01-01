@@ -92,7 +92,7 @@ function namesIn(macro: HtmlElement): Array<HtmlElement | string> {
 /** Macros that only point into their own page: nothing is missing without them. */
 const OF_THE_PAGE = new Set(['anchor', 'toc'])
 
-const macroName = (name: string | null) => (name ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'unknown'
+const macroName = (name: string | null) => (name ?? '').replace(/\s+/g, ' ').trim().slice(0, 80).replace(/[\ud800-\udbff]$/, '') || 'unknown'
 
 function storageMacro(macro: HtmlElement, names: ReadonlyArray<HtmlElement | string>, leftOut: string[]): void {
   const name = macroName(macro.getAttribute('ac:name'))

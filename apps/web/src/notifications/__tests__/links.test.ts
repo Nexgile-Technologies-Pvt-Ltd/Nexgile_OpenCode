@@ -44,6 +44,13 @@ describe('linkFor', () => {
     expect(linkFor(item(1, { type: 'git.account_needed', payload: { why: 'asked', host: 'github.com' } }), ORG)).toBe('/account/git-accounts')
     expect(linkFor(item(1, { type: 'ai.connection_failing', payload: {} }), ORG)).toBe('/o/acme-dev/settings/ai')
     expect(linkFor(item(1, { type: 'knowledge.connection_ending', payload: {} }), ORG)).toBe('/o/acme-dev/settings/connections')
+    // END-5: to where the next one is entered
+    const ends = (payload: Record<string, unknown>) => linkFor(item(1, { type: 'ending.near', payload }), ORG)
+    expect(['sign_in', 'secret', 'own_secret', 'publishing', 'tracker', 'something_new'].map(kind => ends({ kind, id: 'x' }))).toEqual(
+      ['/o/acme-dev/settings/sso', '/o/acme-dev/settings/secrets', '/account/secrets', '/o/acme-dev/settings/connections', null, null])
+    expect(ends({ kind: 'secret', workspaceId: 'w' })).toBe('/o/acme-dev/settings/workspaces')
+    expect(ends({ kind: 'tracker', sends: { projectKey: 'PAY', trackerId: 't 1' } })).toBe('/o/acme-dev/specs/PAY/settings/tickets?sync=t%201')
+    expect(ends({ kind: 'outside_agent', id: 'a1' })).toBe('/o/acme-dev/studio/agents/outside/a1')
     expect(linkFor(item(1, { type: 'plugins.version.waits', payload: {} }), ORG)).toBe('/o/acme-dev/settings/plugins')
     expect(linkFor(item(1, { type: 'browser.sign_in_stopped', payload: {} }), ORG)).toBe('/o/acme-dev/settings/browser-sign-ins')
     expect(linkFor(item(1, { type: 'knowledge.relay_away', payload: {} }), ORG)).toBe('/o/acme-dev/settings/connections')

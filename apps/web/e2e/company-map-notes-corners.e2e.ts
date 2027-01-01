@@ -5,7 +5,7 @@
  * - The keyboard alone, a double press, two tabs, a slow answer, one that fails, a sign-in that ends, somebody who left; a personal space.
  */
 import type { Page } from '@playwright/test'
-import { setCompanyMap } from './support/company-map-ask.ts'
+import { ownSpace, setCompanyMap } from './support/company-map-ask.ts'
 import { approveAll, asPerson, openEntry, sendDrafts } from './support/company-map.ts'
 import { becomes, notesOf, noteRow, notesPath, withPlaces, words, writeNote, writeTerm, type Written } from './support/company-map-notes.ts'
 import { change, closeShop, setDatabases } from './support/databases.ts'
@@ -158,9 +158,7 @@ test('a personal space: the one person decides about their own, and no word is a
   const context = await browser.newContext({ viewport: WIDE })
   try {
     const page = await context.newPage()
-    await signInAs(page, MIA, '/account')
-    const { org: personal } = await platformClient(page.request).call('me.personalSpace.create', {})
-    const space = { ...org, id: personal.id, slug: personal.slug, name: personal.name }
+    const space = await ownSpace(page, org)
     await setCompanyMap(page, space, true)
     try {
       await page.goto(notesPath(space))
@@ -175,6 +173,24 @@ test('a personal space: the one person decides about their own, and no word is a
   } finally {
     await context.close()
   }
+})
+
+test('whoever comes with a link to an entry waits once: its notes and its uses are asked beside it, and for one that is not there nothing stays on the page', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/status of 404/)
+  await setCompanyMap(page, org, true)
+  await sendDrafts(page, org, [ACTIVE])
+  let letGo = () => {}
+  const held = new Promise<void>((resolve) => { letGo = resolve })
+  await page.route(/company-map\/entries\/word\/active-customer(?:\?|$)/, async (route) => { await held; await route.continue() })
+  const beside = Promise.all([/company-map\/notes\?entry=word%2Factive-customer/, /company-map\/uses\?entries=word%2Factive-customer/].map((one) => page.waitForResponse((answer) => one.test(answer.url()))))
+  await page.goto(`/o/${org.slug}/map/entries?entry=${KEY}`)
+  for (const answer of await beside) expect(answer.status()).toBe(200)
+  await expect(page.locator('[data-entry-part="source"]')).toHaveCount(0)
+  letGo()
+  await expect(page.locator('[data-entry-part="source"]')).toBeVisible()
+  await page.goto(`/o/${org.slug}/map/entries?entry=word/nobody-wrote-it`)
+  await expect(page.locator('[data-entry-problem]')).toBeVisible()
+  await expect(page.locator('[data-entry-part="source"]')).toHaveCount(0)
 })
 
 test('@speed a list of 1,000 notes, each with its entry, stands within a second and finds one', async ({ page, org }) => {

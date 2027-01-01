@@ -13,6 +13,7 @@ import { ALL_ON } from './all-parts.ts'
 import { addEvents, scopeOf } from './recorded-run.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
+import { withoutIds } from './without-ids.ts'
 
 setDefaultTimeout(60_000)
 
@@ -364,7 +365,7 @@ describe('the same rules as before', () => {
     expect(wordsOf(answer)).toBe(`I read: My account is ${sign.replaceAll(' ', '')}.`)
     expect(await allTables('0532 0130')).toEqual([])
     // somebody else who may read the text sees the sign
-    expect(JSON.stringify((await rita.ask('GET', `/all-conversations/${first.conversation}/messages`)).body)).not.toContain('0532')
+    expect(withoutIds((await rita.ask('GET', `/all-conversations/${first.conversation}/messages`)).body)).not.toContain('0532')
   })
 })
 

@@ -3,10 +3,10 @@
  * The company here is a music school.
  */
 import { describe, expect, test } from 'bun:test'
-import type { MapForNumbers } from '@nexgile/agent-spec/meanings'
+import { type MapForNumbers, Reach } from '@nexgile/agent-spec/meanings'
 import { LinkSchema, MapThingSchema, ObjectSchema } from '@nexgile/agent-spec/schema'
 import type { z } from 'zod'
-import { checkQuestion, evidenceOf, groupNumbers, measureIn, type ModelNumber, numbersQuestions, type NumbersGiven, numberToFind, openRows, placeOfModel, readCheck, readNumbers, sayRows, shownSaid, withLimit, withoutRows } from '../index.ts'
+import { checkQuestion, evidenceOf, groupNumbers, isSame, measureIn, measuresOf, type ModelNumber, numbersQuestions, type NumbersGiven, numberToFind, openRows, placeOfModel, readCheck, readNumbers, sayRows, shareOfAll, shownSaid, withAllRows, withLimit, withoutRows } from '../index.ts'
 
 const ENTRY = { state: 'draft', source: { kind: 'database', ref: 'school', read_at: '2027-01-01T00:00:00Z' }, owner: 'role:head', valid: { from: '2027-01-01', until: null } } as const
 const text = { type: 'string', agents_may: ['show'] }
@@ -71,7 +71,7 @@ describe('what the model is asked', () => {
 
 describe('what code takes of the answer', () => {
   test('the names of the question become those of the map', () => {
-    expect(one({ title: 'Lessons', where: 'state != "C" and not pupil.guest', day: 'held_on', unit: 'lessons', sentences: ['s1'] })).toMatchObject({ said: { thing: 'lesson', formula: 'count()', where: 'ST != "C" and not pupil.guest', day: 'DAT', unit: 'lessons' }, tables: ['ustd'], sentences: ['s1'], limit: null })
+    expect(one({ title: 'Lessons', where: 'state != "C" and not pupil.guest', day: 'held_on', unit: 'lessons', sentences: ['s1'] })).toMatchObject({ said: { thing: 'lesson', formula: 'count()', where: 'ST != "C" and not pupil.guest', day: 'DAT', unit: 'lessons' }, tables: ['ustd'], sentences: ['s1', 's3'], limit: null })
     // the names of the map are understood too, and so are long ways and marks that are compared
     for (const where of ['ST != "C" and not pupil.guest', 'lesson.state != "C" and lesson.pupil.guest == "no"', 'state != "C" and pupil.is_guest == false']) expect(one({ title: 'Lessons', where }).said.where).toBe('ST != "C" and not pupil.guest')
   })
@@ -98,9 +98,49 @@ describe('what code takes of the answer', () => {
     expect(checkQuestion([number, one({ ...fees, title: 'Planned fees', day: 'planned_on' }, { rates: { ...RATES, day: 'lesson.held_on' } }), one({ title: 'Lessons' })], '').text.split('\n').slice(-3).map((line) => line.split('with the rate of ')[1] ?? null)).toEqual(['held_on', 'lesson.held_on', null] as never)
     expect(one({ ...fees, where: 'currency == "EUR"', sentences: [] }, { given: { ...given, sentences: [{ ...SENTENCES[0]!, text: 'Fees are in EUR.' }] } }).said.rates).toBeUndefined()
   })
+  test('the day whose rate counts is the one of which a sentence speaks, and a guess for one amount alone is none', () => {
+    const own = { given: { ...given, sentences: [...SENTENCES, { id: 's4', word: 'Dollars', text: 'A fee in dollars is changed with the rate of the month of the lesson.', paper: 'handbook.md', dated: null }] } }
+    const fees = { title: 'Planned fees', formula: 'sum(fee)', day: 'planned_on', unit: 'EUR' }
+    const dayOf = (number: object, day: string) => one({ ...fees, ...number }, { ...own, rates: { ...RATES, day } }).said.rates!.day ?? 'its own'
+    expect([dayOf({ rate_day: 'planned_on' }, 'lesson.held_on'), dayOf({ rate_day: 'planned_on', sentences: ['s4'] }, 'lesson.held_on'), dayOf({ rate_day: 'held_on' }, '')]).toEqual(['DAT', 'its own', 'DAT'])
+    // one amount with the sentence tells it for the others
+    const { numbers } = read([{ ...fees, name: 'fees', title: 'Fees', day: 'held_on', rate_day: 'held_on', sentences: ['s4'] }, { ...fees, name: 'planned', rate_day: 'planned_on' }, { ...fees, name: 'average', title: 'Average fee', formula: 'average(fee)' }], { ...own, rates: RATES })
+    expect(numbers.map(({ said: { rates }, written }) => [rates!.day ?? null, written.rate])).toEqual([[null, 'held_on'], ['DAT', 'lesson.held_on'], ['DAT', 'lesson.held_on']])
+  })
+  test('a sentence says whose day gives the rate, and then no amount takes the day of something else', () => {
+    const { bill, part } = map.objects as { bill: NonNullable<(typeof map.objects)[string]>; part: NonNullable<(typeof map.objects)[string]> }
+    const objects = { ...map.objects, bill: { ...bill, fields: { ...bill.fields, total: { ...part.fields.price!, title: 'Total', description: 'In the currency of the lesson.' } } } }
+    const dollars = (text: string) => ({ given: { ...given, map: { ...map, objects }, sentences: [{ id: 's4', word: 'Dollars', text, paper: 'handbook.md', dated: null }] } })
+    const own = dollars('Guests pay in dollars. An amount in dollars becomes euros with the rate of the month in which the lesson was held. A bill is sent later.')
+    const bills = { title: 'Late bills', over: 'bill', formula: 'sum(total)', day: 'sent_on', unit: 'EUR' }
+    expect(problem(bills, { ...own, rates: RATES })).toContain('"s4" says whose day gives the rate: a day of "Lesson", the table "ustd", and not "sent_on" of "bill". Say that column in "day" of "rates"')
+    expect(problem({ ...bills, rate_day: 'sent_on', sentences: ['s4'] }, { ...own, rates: RATES })).toContain('"s4" says whose day')
+    expect(one(bills, { ...own, rates: { ...RATES, day: 'lesson.held_on' } }).said.rates).toEqual({ object: 'course', day: 'DAT' })
+    // the own day of a lesson is a day of the lesson
+    expect(one({ title: 'Fees', formula: 'sum(fee)', day: 'held_on', unit: 'EUR' }, { ...own, rates: RATES }).said.rates).toEqual({ object: 'course' })
+    // nothing of a thing is said, or nothing of a rate
+    for (const text of ['Dollars become euros with the rate of the day.', 'Beträge in Dollar werden mit dem Monatskurs umgerechnet.', 'The lesson is paid in dollars.']) expect(one(bills, { ...dollars(text), rates: RATES }).said.rates).toEqual({ object: 'course' })
+    expect(problem(bills, { ...dollars('Dollar rechnen wir mit dem Monatskurs der Lesson in Euro um.'), rates: RATES })).toContain('"s4" says whose day')
+  })
+  test('a name in front that is no table is passed over when only one column is meant', () => {
+    for (const where of ['not lesson.customer.guest', 'not customer.guest', 'not guest']) expect(one({ title: 'Lessons', where }).said.where).toBe('not pupil.guest')
+    expect(one({ over: 'bill', title: 'Bills', where: 'not lesson.customer.guest' }).said).toEqual({ thing: 'lesson', formula: 'count_different(bill.no)', where: 'not pupil.guest' })
+    // two tables have a column of this name, and a table that is there has to have it
+    const two = { given: { ...given, map: { ...map, objects: { ...map.objects, teacher: { ...map.objects.teacher!, fields: { ...map.objects.teacher!.fields, guest: map.objects['pupil-record']!.fields.guest! } } } } } }
+    expect(problem({ title: 'Lessons', where: 'not customer.guest' }, two)).toContain('There is no thing and no table "customer"')
+    expect(problem({ title: 'Lessons', where: 'not teacher.guest' })).toContain('"teacher" has no column "guest"')
+  })
   test('an amount of a part belongs to a lesson with a currency of its own, and when nothing says which, it is none', () => {
     expect(problem({ over: 'part', title: 'Parts', formula: 'sum(price)', unit: 'EUR' })).toContain('"price" of "part_of_a_lesson" belongs to one of "ustd"')
     expect([one({ over: 'part', title: 'Pieces', formula: 'sum(pieces)' }).said.formula, one({ over: 'part', title: 'Cost', formula: 'sum(cost_eur)' }).said.formula]).toEqual(['sum(pieces)', 'sum(cost_eur)'])
+  })
+  test('"in the currency of the lesson" says it: then its amounts are changed with the rate, as those of the lesson are', () => {
+    const part = map.objects.part!
+    const own = { given: { ...given, map: { ...map, objects: { ...map.objects, part: { ...part, fields: { ...part.fields, price: { ...part.fields.price!, description: 'In der Währung der Stunde.' } } } } } }, rates: { ...RATES, day: 'lesson.held_on' } }
+    const number = one({ over: 'part', title: 'Parts', formula: 'sum(price)', unit: 'EUR' }, own)
+    expect(number.said).toEqual({ thing: 'lesson', formula: 'sum(part.price)', unit: 'EUR', rates: { object: 'course', day: 'DAT' } })
+    expect(number.objects.find(({ id }) => id === 'part')!.fields.price).toMatchObject({ currency_field: 'lesson.WAE', agents_may: ['show', 'add_up'] })
+    expect(problem({ over: 'part', title: 'Parts', formula: 'sum(price)', unit: 'EUR' }, { given: own.given })).toContain('"price" is in several currencies, as "lesson.WAE" says')
   })
   test.each([
     ['a column that is not there', { formula: 'sum(tip)' }, 'has no column "tip". It has ID, pupil, teacher, held_on'],
@@ -119,10 +159,84 @@ describe('what code takes of the answer', () => {
   ])('%s is given back with a reason', (_what, number, reason) => { expect(problem(number)).toContain(reason) })
   test('a limit rests on a sentence that the number names and that is about it', () => {
     const active = { title: 'Active pupils', formula: 'count_different(pupil.pupil_no)', where: 'days_between(held_on, today()) < 90', unit: 'pupils' }
-    expect(one({ ...active, sentences: ['s2'] }).said.where).toBe('days_between(DAT, today()) < 90')
-    expect(problem(active)).toContain('Nothing says "90"')
-    expect(problem({ ...active, sentences: ['s1'] })).toContain('Nothing says "90"')
+    expect(one({ ...active, sentences: ['s2'] }).said.looks_back).toBe('90 days')
+    // the sentence of this very name is its own, also when the model did not say so. Of two papers the newer one holds
+    expect(one(active).sentences).toEqual(['s2'])
+    const newer = { ...given, sentences: [...SENTENCES, { id: 's9', word: 'Active pupils', text: 'A pupil is active with a lesson in the last 60 days.', paper: 'new.md', dated: '2026-12-01' }] }
+    expect(problem(active, { given: newer })).toContain('Nothing says "90"')
+    const busy = { ...active, title: 'Busy pupils' }
+    expect(problem(busy)).toContain('Nothing says "90"')
+    expect(problem({ ...busy, sentences: ['s1'] })).toContain('Nothing says "90"')
     expect(problem({ ...active, where: 'days_between(held_on, today()) < 60', sentences: ['s2'] })).toContain('Nothing says "60"')
+  })
+  test('"in the last 90 days" looks back from the day that somebody asks for, and is the same number as the condition that counts from today', () => {
+    const active = { name: 'active_pupils', title: 'Active pupils', formula: 'count_different(pupil.pupil_no)', where: 'not pupil.guest and days_between(held_on, today()) < 90 and state != "C"', unit: 'pupils' }
+    for (const day of ['', 'held_on']) expect(one({ ...active, day })).toMatchObject({ said: { thing: 'lesson', where: 'not pupil.guest and ST != "C"', day: 'DAT', looks_back: '90 days' }, written: { where: active.where, day } })
+    // whoever asks by month asks for a day of its own, so that column may be asked by time
+    expect(one(active).objects.find(({ id }) => id === 'ustd')!.fields.DAT!.agents_may).toContain('group')
+    // another day is another rule: bills that were sent lately, by the day of the lesson
+    expect(one({ ...active, day: 'planned_on' }).said).toMatchObject({ day: 'PLN', where: 'not pupil.guest and days_between(DAT, today()) < 90 and ST != "C"' })
+    const { said: now, measure } = one(active)
+    const before = { thing: 'lesson', formula: now.formula, where: 'ST != "C" and not pupil.guest and days_between(DAT, today()) <= 89', day: 'DAT' }
+    expect(isSame(measure, measureIn(before, map)!)).toBe(true)
+    // so the next draft knows it again in the map, though the model writes it as before
+    const inMap = { ...map, numbers: { active: { id: 'active', title: 'Active', ...ENTRY, ...now } as unknown as MapForNumbers['numbers'][string] } }
+    expect(isSame(measure, measuresOf(inMap, new Reach(inMap)).get('active')!)).toBe(true)
+    for (const other of ['60 days', '3 months', undefined]) expect(isSame(measure, measureIn({ ...now, looks_back: other }, map)!)).toBe(false)
+    expect(isSame(measureIn({ ...now, looks_back: '3 months' }, map)!, measureIn({ ...now, looks_back: '2 months' }, map)!)).toBe(false)
+    // a model reads it in the way in which it writes it
+    expect(shownSaid(map, now)).toMatchObject({ where: 'not pupil.guest and state != "C" and days_between(held_on, today()) < 90', day: 'held_on' })
+    const { content, open } = numberToFind({ title: 'Active pupils', said: now, instead: null, notes: [], places: [], tried: '', at: '2027-01-01T00:00:00Z' })
+    expect(content).toMatchObject({ day: 'DAT', looks_back: '90 days' })
+    expect(open![0]).toMatchObject({ code: 'guessed_number', value: `${now.formula} where not pupil.guest and ST != "C" and days_between(DAT, today()) < 90` })
+  })
+  test('over a table that is no thing of its own it goes over the thing to which its rows lead, and without one it counts from today', () => {
+    const paid = { title: 'Bills paid lately', over: 'bill', formula: 'count()', where: 'days_between(paid_on, today()) < 90', sentences: ['s2'] }
+    const lately = { ...given, sentences: [{ id: 's2', word: 'Bills paid lately', text: 'A bill was paid lately when that is less than 90 days ago.', paper: 'handbook.md', dated: null }] }
+    expect(one(paid, { given: lately }).said).toEqual({ thing: 'lesson', formula: 'count_different(bill.no)', day: 'bill.paid_on', looks_back: '90 days' })
+    expect(one({ ...paid, where: '', day: 'paid_on' }, { given: lately }).said).toEqual({ object: 'bill', formula: 'count()', day: 'paid_on' })
+    expect(one(paid, { given: { ...lately, map: { ...map, things: {} } } }).said).toEqual({ object: 'bill', formula: 'count()', where: 'days_between(paid_on, today()) < 90' })
+  })
+  test('a limit that a person chooses becomes the days that it looks back', () => {
+    const asked = one({ title: 'Busy pupils', formula: 'count_different(pupil.pupil_no)', where: 'days_between(held_on, today()) < {limit}', asks: { question: 'Within how many days is a pupil busy?', choices: [30, 60] } })
+    expect(asked.limit).toMatchObject({ where: 'days_between(DAT, today()) < {limit}' })
+    expect(withLimit(asked, '60', map)!.said).toEqual({ thing: 'lesson', formula: asked.said.formula, day: 'DAT', looks_back: '60 days' })
+  })
+  test('"within 5 days" is not the same day: a span that a sentence says is the one in the formula', () => {
+    const own = { given: { ...given, sentences: [...SENTENCES, { id: 's4', word: 'Bill', text: 'A bill is paid on time within 5 days after the lesson.', paper: 'handbook.md', dated: null }, { id: 's5', word: 'Bill', text: 'A bill goes out on the day of the lesson.', paper: 'handbook.md', dated: null }] } }
+    const paid = (days: string, sentences: string[]) => ({ over: 'lesson', title: 'Bills on time', formula: `count_different(bill.no, days_between(held_on, bill.paid_on) <= ${days})`, sentences })
+    expect(problem(paid('0', ['s4']), own)).toContain('"0" is not what it says')
+    expect(one(paid('5', ['s4']), own).said.formula).toContain('<= 5')
+    // whoever means the same day names no sentence with another span
+    for (const sentences of [[], ['s5']]) expect(one(paid('0', sentences), own).said.formula).toContain('<= 0')
+  })
+  test('a share of what its other part leaves out counts both out of all rows, and every other share stays as it is', () => {
+    const lessons = (more: object = {}) => ({ name: 'lessons', title: 'Lessons', where: 'state != "C" and not pupil.guest', day: 'held_on', ...more })
+    const cancelled = (more: object = {}) => ({ name: 'cancelled', title: 'Cancelled lessons', where: 'state == "C" and not pupil.guest', day: 'held_on', ...more })
+    const share = { name: 'share', title: 'Share of cancelled lessons', formula: '100 * cancelled / lessons', unit: '%' }
+    const made = (...all: object[]) => { const { numbers, problems } = read([...all, share] as Record<string, unknown>[]); expect(problems).toEqual([]); return shareOfAll(numbers.find(({ id }) => id === 'share')!, numbers, map) }
+    expect(made(lessons(), cancelled())).toMatchObject({ needs: [], said: { thing: 'lesson', formula: '100 * count(ST == "C" and not pupil.guest) / count(not pupil.guest)', day: 'DAT' } })
+    expect(made(lessons({ where: 'state != "C"' }), cancelled({ where: '', formula: 'count(state == "C")' }))!.said.formula).toBe('100 * count(ST == "C") / count()')
+    expect(made(lessons({ formula: 'count_different(pupil.pupil_no)' }), cancelled({ where: 'state == "C"' }))!.said.formula).toBe('100 * count(ST == "C") / count_different(pupil.pupil_no, not pupil.guest)')
+    // what it cannot say in one piece is none: a sum, and two days
+    expect(made(lessons({ formula: 'sum(minutes)' }), cancelled())).toBeNull()
+    expect(made(lessons(), cancelled({ day: 'planned_on' }))).toBeNull()
+    expect(made(lessons({ where: '' }), cancelled())!.said.formula).toBe('100 * cancelled / lessons')
+    expect(made(lessons(), cancelled({ where: 'not pupil.guest' }))!.needs).toEqual(['cancelled', 'lessons'])
+  })
+  test('"new" is who came in that time, and not everybody with a row in it', () => {
+    const more = { ...map.objects['pupil-record']!, fields: { ...map.objects['pupil-record']!.fields, came_on: map.objects.ustd!.fields.DAT! } }
+    const own = { given: { ...given, map: { ...map, objects: { ...map.objects, 'pupil-record': more } } } }
+    for (const title of ['New pupils', 'Neue Schüler']) expect(problem({ title, formula: 'count_different(pupil.pupil_no)', day: 'held_on' }, own)).toContain('not only those who are new then')
+    expect(one({ over: 'pupil', title: 'New pupils', formula: 'count_different(pupil_no)', day: 'came_on' }, own).said.day).toBe('came_on')
+    for (const number of [{ title: 'New lessons' }, { title: 'Pupils', formula: 'count_different(pupil.pupil_no)' }]) expect(one({ ...number, day: 'held_on' }, own).said.day).toBe('DAT')
+    // without a day nothing says when they came, and with a span over the day on which they came it does
+    expect(problem({ title: 'New pupils', formula: 'count_different(pupil.pupil_no)' }, own)).toContain('not only those who are new then')
+    expect(one({ title: 'New pupils', formula: 'count_different(pupil.pupil_no)', where: 'days_between(pupil.came_on, today()) <= 1' }, own).said.formula).toBe('count_different(pupil.pupil_no)')
+  })
+  test('lessons are not counted under the name of pupils', () => {
+    for (const title of ['New pupils', 'Pupils']) expect(problem({ title })).toContain('count() counts the rows of "lesson", and its title speaks of "Pupil"')
+    for (const number of [{ title: 'Lessons of pupils' }, { title: 'Pupils', formula: 'count_different(pupil.pupil_no)' }, { title: 'Pupils', over: 'pupil' }, { title: 'Hours booked' }]) expect(one(number).title).toBe(number.title)
   })
   test('a name that stands nowhere in the data goes with the sentence in which it is', () => {
     expect(problem({ title: 'Lessons of T_XAVER_77' })).toContain('a name that is nowhere in the data')
@@ -138,6 +252,13 @@ describe('what code takes of the answer', () => {
     const { numbers, problems } = read([{ name: 'share', title: 'Lessons for each pupil', formula: 'lessons / all_pupils' }, { name: 'lessons', title: 'Lessons', day: 'held_on' }, { name: 'all_pupils', title: 'Pupils', over: 'pupil' }, { name: 'x', title: 'Left', formula: '2 * y' }, { name: 'y', title: 'Right', formula: '2 * x' }])
     expect(numbers.map(({ id, needs }) => [id, needs])).toEqual([['lessons', []], ['all-pupils', []], ['share', ['lessons', 'all-pupils']]])
     expect(problems.map(({ name }) => name)).toEqual(['x', 'y'])
+  })
+  test('how much of a plan was reached stands where one of its two numbers stands, because the rows of a plan lead nowhere', () => {
+    const plan = { given: { ...given, map: { ...map, objects: { ...map.objects, ...byId(ObjectSchema, [object('plan', 'Plan', ['month'], { month: { ...day, nullable: undefined, agents_may: ['show', 'join'] }, lessons: { type: 'integer', agents_may: ['show'] } })]) } } } }
+    const { numbers, problems } = read([{ name: 'lessons_given', title: 'Lessons', day: 'held_on' }, { name: 'planned', title: 'Planned lessons', over: 'plan', formula: 'sum(lessons)', day: 'month' }, { name: 'reached', title: 'Plan reached', over: 'plan', formula: '100 * lessons_given / planned', day: 'month', unit: '%' }], plan)
+    expect(problems).toEqual([])
+    expect(numbers.at(-1)).toMatchObject({ said: { thing: 'lesson', formula: '100 * lessons_given / planned', unit: '%' }, needs: ['lessons-given', 'planned'] })
+    expect(numbers.at(-1)!.said.day).toBeUndefined()
   })
   test('what is no list, no record and no text breaks nothing', () => {
     for (const numbers of [null, 7, 'all', [null, 3, 'count()', [], { name: 5 }, { name: 'a', formula: {} }, { name: 'b', over: [], formula: 'count()' }]]) expect(readNumbers({ numbers, rates: 'no' }, { given, data, found: new Map() }).numbers).toEqual([])
@@ -159,7 +280,7 @@ describe('words that prove a number', () => {
 describe('the second look', () => {
   const numbers = read([{ name: 'lessons', title: 'Lessons' }, { name: 'guests', title: 'Guests', over: 'pupil', where: 'guest' }]).numbers
   test('it gets each number as it was written, and its word is taken only for numbers that are there', () => {
-    expect(checkQuestion(numbers, data).text).toContain('lessons "Lessons": count(), over lesson\nguests "Guests": count(), over pupil, where guest')
+    expect(checkQuestion(numbers, data).text).toContain('lessons "Lessons": count(), over lesson (s3)\nguests "Guests": count(), over pupil, where guest (s1)')
     const wrong = readCheck({ numbers: [{ name: 'lessons', is_right: false, mistake: 'It counts rows.' }, { name: 'guests', is_right: true }, { name: 'secrets', is_right: false }, null] }, numbers)
     expect([...wrong]).toEqual([['lessons', { name: 'lessons', problem: 'It does not count what its title and its sentences say. It counts rows.' }]])
     expect(readCheck({ numbers: 'all fine' }, numbers).size).toBe(0)
@@ -180,29 +301,52 @@ describe('what a person is asked', () => {
   test('what two numbers leave out and another one does not say is asked once for all of them, and never for one that speaks of it or cannot reach it', () => {
     const open = openRows(all, [], map)
     expect(open).toEqual([
-      { key: 'pupil-record.guest marked over ustd', object: 'pupil-record', field: 'guest', values: null, like: 'Turnover', numbers: ['lessons', 'cancelled'] }, { key: 'ustd.ST ["C"] over ustd', object: 'ustd', field: 'ST', values: ['C'], like: 'Turnover', numbers: ['lessons'] },
+      { key: 'pupil-record.guest marked over school', object: 'pupil-record', field: 'guest', values: null, like: 'Turnover', isBeside: true, numbers: ['lessons', 'cancelled'] }, { key: 'ustd.ST ["C"] over ustd', object: 'ustd', field: 'ST', values: ['C'], like: 'Turnover', isBeside: true, numbers: ['lessons'] },
     ])
     expect(open.map((rows) => sayRows(rows, ['Lessons', 'Cancelled lessons'], map))).toEqual(['"Turnover" leaves out what is marked as "Guest" in "Pupils". Does it count in "Lessons" and "Cancelled lessons"?', '"Turnover" leaves out what has "C" as "State" in "Lesson". Does it count in "Lessons" and "Cancelled lessons"?'])
     const lessons = all.find(({ id }) => id === 'lessons')!
     expect(open.map((rows) => withoutRows(lessons, rows, map)?.where)).toEqual(['not pupil.guest', 'ST != "C"'])
     expect(withoutRows(all.find(({ id }) => id === 'teachers')!, open[0]!, map)).toBeNull()
   })
-  test('a bill says nothing of guests, and its lesson does: it is asked apart from the lessons, and then it goes over them', () => {
+  test('a bill says nothing of guests, and its lesson does: then it goes over the lessons. In a system of its own it is asked about apart from them', () => {
     const bills = read([
       { name: 'fees', title: 'Turnover', formula: 'sum(minutes)', where: 'state != "C" and not pupil.guest' }, { name: 'long', title: 'Minutes', formula: 'average(minutes)', where: 'state != "C" and not pupil.guest' }, { name: 'lessons', title: 'Lessons', where: 'state != "C"' },
       { name: 'bills', title: 'Bills', over: 'bill', day: 'sent_on' }, { name: 'pay', title: 'Days to pay', over: 'bill', formula: 'average(days_between(sent_on, paid_on))', where: 'not is_missing(paid_on)', day: 'sent_on' },
     ]).numbers
     const open = openRows(bills, [], map)
     // what was cancelled is the lesson and not its bill
-    expect(open.map((rows) => [rows.key, rows.numbers])).toEqual([['pupil-record.guest marked over bill', ['bills', 'pay']], ['pupil-record.guest marked over ustd', ['lessons']]])
+    expect(open.map((rows) => [rows.key, rows.numbers])).toEqual([['pupil-record.guest marked over school', ['lessons', 'bills', 'pay']]])
+    // first comes what two numbers of one system say in different ways
+    const apart = { ...map, objects: { ...map.objects, bill: { ...map.objects.bill!, questions: { connection: 'office', rows: [] } } } }
+    expect(openRows(bills, [], apart).map((rows) => [rows.key, rows.isBeside, rows.numbers])).toEqual([['pupil-record.guest marked over school', true, ['lessons']], ['pupil-record.guest marked over office', false, ['bills', 'pay']]])
     expect(bills.slice(3).map((number) => withoutRows(number, open[0]!, map))).toEqual([
       { thing: 'lesson', formula: 'count_different(bill.no)', where: 'not pupil.guest', day: 'bill.sent_on' }, { thing: 'lesson', formula: 'average(days_between(bill.sent_on, bill.paid_on))', where: 'not is_missing(bill.paid_on) and not pupil.guest', day: 'bill.sent_on' },
     ])
+  })
+  test('"guests count nowhere" is taken over into another system only after a person said so, and not where a sentence speaks of both', () => {
+    const apart = { ...map, objects: { ...map.objects, bill: { ...map.objects.bill!, questions: { connection: 'office', rows: [] } } } }
+    const own = { given: { ...given, map: apart } }
+    const numbers = read([
+      { name: 'fees', title: 'Turnover', formula: 'sum(minutes)', where: 'not pupil.guest', sentences: ['s1'] }, { name: 'lessons', title: 'Lessons', where: 'not pupil.guest', sentences: ['s1'] },
+      { name: 'bills', title: 'Bills', over: 'bill', where: 'not late and not pupil.guest', day: 'sent_on', sentences: ['s1'] }, { name: 'pay', title: 'Days to pay', over: 'bill', formula: 'average(days_between(sent_on, paid_on))', day: 'sent_on' },
+    ], own).numbers
+    const asked = (sentences: string[]) => openRows(numbers, [], apart, sentences).map(({ key, numbers: ids }) => [key, ids])
+    // the lessons stand in the same system as the mark, and the sentence holds for them
+    expect(asked(['Guest. Guests count nowhere.'])).toEqual([['pupil-record.guest marked over office', ['bills', 'pay']]])
+    expect(asked(['Guest. Guests count nowhere.', 'Bill. What we send each month, without the bills of our guests.'])).toEqual([['pupil-record.guest marked over office', ['pay']]])
+    const rows = { object: 'pupil-record', field: 'guest' }
+    expect(numbers.map((number) => withAllRows(number, rows, apart)?.where ?? null)).toEqual([null, null, 'not bill.late', null])
+    expect(numbers.map((number) => withAllRows(number, rows, apart) !== null)).toEqual([true, true, true, false])
   })
   test('a view counts as one that leaves it out, and one number alone is no rule', () => {
     const [fees, , lessons] = all as [ModelNumber, ModelNumber, ModelNumber]
     expect(openRows([fees, lessons], [], map)).toEqual([])
     expect(openRows([fees, lessons], [{ id: 'n1', title: 'v_lessons', said: { thing: 'lesson', formula: 'count()', where: 'ST != "C"' } }], map).map(({ field, numbers, like }) => [field, numbers, like])).toEqual([['ST', ['lessons'], 'v_lessons']])
+  })
+  test('one state is asked about also when most do not leave it out, and the open deals beside the won and the lost ones are not', () => {
+    const numbers = (where: string) => read([{ name: 'a', title: 'Turnover', formula: 'sum(minutes)', where }, { name: 'b', title: 'Minutes', formula: 'average(minutes)', where }, { name: 'c', title: 'Lessons' }, { name: 'd', title: 'Planned lessons', day: 'planned_on', formula: 'count(not is_missing(planned_on))' }], { given: { ...given, found: [], sentences: [{ id: 's9', word: 'States', text: 'The states are C and D.', paper: 'handbook.md', dated: null }] } }).numbers
+    expect(openRows(numbers('state != "C"'), [], map).map(({ values, numbers: ids }) => [values, ids])).toEqual([[['C'], ['c', 'd']]])
+    expect(openRows(numbers('state != "C" and state != "D"'), [], map)).toEqual([])
   })
   test('what leaves out the same by a column of its own has said it', () => {
     const [fees, long] = all as [ModelNumber, ModelNumber]
@@ -240,6 +384,9 @@ test('two ways to write one number are one number, and what only looks like it i
   expect([bill(waits, 'not is_missing(paid_on)'), bill(waits, 'not is_missing(sent_on) and not is_missing(paid_on)')]).toEqual([bill(waits), bill(waits)])
   expect(bill(waits, 'late and not is_missing(paid_on)')).toBe(bill(waits, 'late'))
   expect([bill('count_different(no)'), bill('count_different(no, late)')]).toEqual([bill('count()'), bill('count(late)')])
+  // a program writes a list of one, and a person writes "is not"
+  expect([bill('count()', 'not one_of(no, "B-1")'), bill('count()', 'one_of(no, "B-1")')]).toEqual([bill('count()', 'no != "B-1"'), bill('count()', 'no == "B-1"')])
+  expect(bill('count()', 'one_of(no, "B-1", "B-2")')).not.toBe(bill('count()', 'no == "B-1"'))
   // of these some rows have no day, and the rows of a lesson are not the lessons
   expect(bill('count()', 'not is_missing(paid_on)')).not.toBe(bill('count()'))
   expect(bill('100 * count(late) / count()', 'not is_missing(paid_on)')).not.toBe(bill('100 * count(late) / count()'))

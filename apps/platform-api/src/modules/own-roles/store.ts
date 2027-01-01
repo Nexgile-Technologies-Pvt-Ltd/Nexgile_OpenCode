@@ -8,8 +8,8 @@ import {
   type BuiltInRole, type MemberRights, type OrgRole, type OwnRole, type OwnRoleList, type RightId, type RoleCandidate, type RoleHolder, type RoleHolderKind, type RoleHolders,
 } from '@nexgile/platform-client'
 import type { Standing } from '../../authz/policy.ts'
+import { beginsWith, holdsWords } from '../../text-search/looked-for.ts'
 
-export const like = (q: string): string => `%${q.replace(/[\\%_]/g, '\\$&')}%`
 /** A text[] of names of the code (`isRight`), and of rights that a newer version stored. */
 const texts = (tx: OrgTx, list: readonly string[]) => tx.fragment`(select coalesce(array_agg(t), '{}') from jsonb_array_elements_text(${JSON.stringify(list)}::text::jsonb) as t)`
 
@@ -197,7 +197,7 @@ const isBuiltIn = (id: string): id is BuiltInRole => (BUILT_IN_ROLES as readonly
 
 export async function listHolders(tx: OrgTx, roleId: string, { q, offset }: { q: string; offset: number }): Promise<RoleHolders> {
   const from = isBuiltIn(roleId) ? builtInHolders(tx, roleId) : ownHolders(tx, roleId)
-  const matches = tx.fragment`(h.name ilike ${like(q)} or h.email ilike ${like(q)})`
+  const matches = holdsWords(tx, tx.fragment`concat_ws(' ', h.name, h.email)`, q)
   const rows = await tx.named('own_roles.holders')<Omit<HolderRow, 'total'>>`
     select h.grant_id::text as "grantId", h.kind, h.id::text as id, h.name, h.email, h.people, h.role, h.given_by::text as by, ${PERSON(tx, tx.fragment`b`)} as "byName", h.given_at as at
     from ${from} h left join users b on b.id = h.given_by where ${matches} order by h.place, lower(h.name), h.id limit ${L.page} offset ${offset}`
@@ -209,9 +209,7 @@ export async function listHolders(tx: OrgTx, roleId: string, { q, offset }: { q:
 
 /** People, groups and service tokens whose name or address has the words, those that begin with them first. `tokens`: whether whoever asks looks after these. */
 export async function findCandidates(tx: OrgTx, roleId: string, q: string, tokens: boolean): Promise<{ found: RoleCandidate[]; more: boolean }> {
-  const words = like(q)
   const has = (kind: RoleHolderKind, id: SqlFragment) => tx.fragment`exists (select 1 from org_role_grants g where g.org_id = ${tx.orgId} and g.role_id = ${roleId} and g.${columnOf(tx, kind)} = ${id})`
-  const begins = words.slice(1)
   const rows = await tx.named('own_roles.find')<RoleCandidate>`
     select f.kind, f.id::text as id, left(f.name, 400) as name, f.email, f.people, f.role, f.has from (
       select 'person' as kind, u.id, ${PERSON(tx, tx.fragment`u`)} as name, u.primary_email::text as email, null::int as people, m.role, ${has('person', tx.fragment`u.id`)} as has
@@ -222,8 +220,8 @@ export async function findCandidates(tx: OrgTx, roleId: string, q: string, token
       select 'directory', o.id, o.display_name::text, null, ${peopleInDirectoryGroup(tx)}, null, ${has('directory', tx.fragment`o.id`)} from org_directory_groups o where o.org_id = ${tx.orgId}
       union all
       select 'token', t.id, t.name, null, null, t.service_role, ${has('token', tx.fragment`t.id`)} from api_tokens t where ${tokens} and ${LIVE_TOKEN(tx)} and t.expires_at > now()
-    ) f where f.name ilike ${words} or f.email ilike ${words}
-    order by f.has, (f.name ilike ${begins} or f.email ilike ${begins}) desc nulls last, lower(f.name), f.id limit ${L.found + 1}`
+    ) f where ${holdsWords(tx, tx.fragment`concat_ws(' ', f.name, f.email)`, q)}
+    order by f.has, (${beginsWith(tx, tx.fragment`f.name`, q)} or ${beginsWith(tx, tx.fragment`f.email`, q)}) desc nulls last, lower(f.name), f.id limit ${L.found + 1}`
   return { found: rows.slice(0, L.found), more: rows.length > L.found }
 }
 

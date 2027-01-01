@@ -104,7 +104,7 @@ export default function ReleasesView({ project, version, read, onStep, client = 
     <div className={SCROLLS} data-keeps-place="page" data-releases-view={place.release ? 'release' : where}>
       <div className={PAGE_STACK}>
         {where !== 'all' && <p><ShellLink href={hrefOf({})} onClick={onMove} className={LINK} data-releases-back="">{t('studio.releases.back')}</ShellLink></p>}
-        <p role="status" className="rounded-md bg-fill-selected px-3 py-2 text-label-sm empty:sr-only" data-release-done="">{done?.words}</p>
+        <p role="status" data-press-result="" className="rounded-md bg-fill-selected px-3 py-2 text-label-sm empty:sr-only" data-release-done="">{done?.words}</p>
         {place.release !== null ? (
           <ReleasePage
             key={place.release} {...shared} id={place.release} newest={newest} onState={onState}

@@ -35,6 +35,8 @@ let faults: Array<{ at?: RegExp; when: 'before' | 'after'; status: number | null
 let held: { at: RegExp; until: Promise<void> } | null
 let said: unknown[]
 let times: number
+/** The chat takes words only when this is through. */
+let free: Promise<void>
 let isReady: boolean
 let notLooked: boolean
 let folder: string
@@ -124,6 +126,7 @@ function teller(): SharedChatTeller<Chat> {
       chat: async (_ws, id) => chats.get(id) ?? null,
       say: async (_ws, id, words) => {
         await Bun.sleep(1)
+        await free
         if (id === 'full') throw new Error('The disk is full')
         if (!chats.has(id)) return 'gone'
         // As in the chat, by its number
@@ -153,6 +156,7 @@ const until = async (done: () => boolean) => {
 beforeEach(() => {
   ;[chats, listed, words, copies, calls, tells, faults, said, isReady, notLooked, made, forgotten, put] = [new Map(), [share()], [], new Map(), [], [], [], [], true, false, [], [], taken]
   times = 0
+  free = Promise.resolve()
   held = null
   folder = mkdtempSync(join(tmpdir(), 'teller-'))
   resetDisabledFeatures()
@@ -404,8 +408,13 @@ describe('what its readers do', () => {
     chat(['a'])
     words = [word()]
     const one = teller()
-    const [direct] = await Promise.all([one.say(word()), one.tell()])
-    expect(direct).toEqual({ result: 'taken' })
+    const { promise, resolve } = Promise.withResolvers<void>()
+    free = promise
+    const direct = one.say(word())
+    // The list with the same words comes while the chat still takes them
+    await one.tell()
+    resolve()
+    expect(await direct).toEqual({ result: 'taken' })
     expect([said, times]).toEqual([[{ id: WORDS, text: 'Hello', from: { id: PERSON, name: 'Victor', mayChange: false } }], 1])
     // The platform hears of it with the next list
     one.start()
