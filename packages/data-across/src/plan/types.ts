@@ -26,6 +26,14 @@ export interface PlanKey {
   field: string
   of: readonly string[]
   rule: KeyReading
+  /** The field with the new number of a row that got one. Where a key stands in it, that is the key of the row. */
+  moved?: string
+}
+/** Which of several rows with one key counts, when the map says it: one that did not move goes before one that did, then the earlier one, and then the one whose own key comes first. */
+export interface PlanFirst {
+  /** The field with the day or the time. */
+  by?: string
+  then: readonly string[]
 }
 
 /** A part waits for the rows of another one, and asks only for what belongs to them. */
@@ -40,6 +48,8 @@ export interface KeysFrom {
     columns: readonly string[]
     /** How these columns become the key. Null: the column is compared as it is. */
     rule: KeyReading | null
+    /** The column with the new number of a row that got one (`PlanKey.moved`). */
+    moved?: string
   }>
   /** The most keys for which this part is asked. */
   atMost: number
@@ -65,6 +75,8 @@ export interface PlanPart {
   made: readonly PlanKey[]
   /** Of the rows with the same value here only one counts. It is one of `made`: a thing is there once, also when its source has two rows for it. Null: each row counts. */
   once: string | null
+  /** With `once`: which row that is, because the map says it. Without it, it is the one that says the most. */
+  first?: PlanFirst
   /** Only its first rows are asked for, in the order of the answer. There may be more, and they would change nothing. */
   isFirstLines: boolean
   /** About how many rows it gives. Null: nobody knows how many there are. */

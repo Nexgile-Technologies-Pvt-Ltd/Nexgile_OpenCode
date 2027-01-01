@@ -47,6 +47,35 @@ describe('a number over several sources', () => {
     // in each month in which a letter of it came
     expect((await of('claims', { digits: 0, day: 'month' })).values).toEqual({ '2026-10': '1', '2026-11': '2', '2026-12': '1' })
   })
+  test('counts a claim once, on the day of its first letter, where the map says so', async () => {
+    const map = withNumber('stars', { title: 'Stars', thing: 'claim', formula: 'average(stars)', where: 'not is_missing(stars)', day: 'written_at' })
+    map.things.claim!.in.support!.first_by = 'written_at'
+    const own = rows()
+    // the second letter has the stars, and it is no claim of its own. One without a number is none either
+    own.letter = [letter('9', '70', '2', 'late', '2026-11-30 10:00', '1'), ...own.letter!, { ...letter('8', '', '1', 'late', '2026-10-01 10:00', '3'), claim_no: null }]
+    expect((await of('claims', { map, rows: own, digits: 0, day: 'month' })).values).toEqual({ '2026-10': '1', '2026-11': '1', '2026-12': '1' })
+    expect((await of('claims', { map, rows: own, digits: 0, by: ['claim.reason'] })).values).toEqual({ broken: '1', late: '2' })
+    // the customer of a claim is the one of its first letter
+    expect((await of('claims', { map, rows: own, digits: 0, by: ['customer.region'] })).values).toEqual({ North: '1', '': '2' })
+    expect((await of('stars', { map, rows: own })).values).toEqual({ '': '3.25' })
+    expect((await of('claims', { rows: own, digits: 0, day: 'month' })).values).toEqual({ '2026-10': '1', '2026-11': '2', '2026-12': '1' })
+  })
+  test('finds the customer of an order under an old number, and counts one that was typed in twice once', async () => {
+    const map = withNumber('customers', { title: 'Customers', thing: 'customer', formula: 'count()', unit: 'customers' })
+    for (const [id, field] of [['account', 'note'], ['buyer', 'changed_on']] as const) map.objects[id]!.fields[field] = { type: 'string', nullable: true, title: 'New number', agents_may: ['show', 'join'] }
+    map.things.customer!.in.crm!.moved_to = 'note'
+    map.things.customer!.in.erp!.moved_to = 'changed_on'
+    const own = rows()
+    // 3 has the number 2 by now, in both systems, and 9 is 4 in the ERP alone
+    own.account![2]!.note = '2'
+    own.buyer![2]!.changed_on = '2'
+    own.buyer![3]!.changed_on = '4'
+    expect((await of('customers', { map, rows: own, digits: 0 })).values).toEqual({ '': '3' })
+    expect((await of('turnover', { map, rows: own, by: ['customer.region'] })).values).toEqual({ North: '280.10', South: '210.00', '': '7.77' })
+    // the country is the one that the ERP has for the number that counts. Of a number that has no row of its own there, the old row stands for it
+    expect((await of('turnover', { map, rows: own, by: ['customer.country'] })).values).toEqual({ DE: '280.10', AT: '210.00', IT: '7.77' })
+    expect((await of('turnover', { rows: own, by: ['customer.region'] })).values).toEqual({ North: '330.10', South: '160.00', '': '7.77' })
+  })
   test('puts a line beside each other where one of them has none, and never a made-up number', async () => {
     const { values } = await of('claims-per-thousand', { by: ['customer.region'] })
     // the region that is missing has two claims of an account and of nobody, and one order of a buyer whom the CRM does not know

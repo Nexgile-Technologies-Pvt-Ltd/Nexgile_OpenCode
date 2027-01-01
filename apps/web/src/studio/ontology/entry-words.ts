@@ -42,13 +42,18 @@ const side = (which: 'from' | 'to'): Lines => (value, say) => {
   if (thing !== undefined) return [fields === undefined ? say.t('studio.map.say.keyOfThing', { thing: v.plain(thing, say) }) : say.t(which === 'from' ? 'studio.map.say.linkFrom' : 'studio.map.say.linkTo', { object: v.plain(thing, say), fields: v.names(fields, say) }), ...rule]
   return [say.t(which === 'from' ? 'studio.map.say.linkFrom' : 'studio.map.say.linkTo', { object: v.plain(object, say), fields: v.names(fields, say) }), ...rule]
 }
+/** Which rows of a source are one thing: one that got a new number, and the first of several. */
+export const rowsOfPart = ({ moved_to, first_by }: { moved_to?: unknown; first_by?: unknown }, titleOf: (field: Json) => string, t: Speaker['t']): string[] => [
+  ...(moved_to === undefined ? [] : [t('studio.map.say.partMoved', { field: titleOf(moved_to as Json) })]),
+  ...(first_by === undefined ? [] : [t('studio.map.say.partFirst', { field: titleOf(first_by as Json) })]),
+]
 /** What a thing is in each of its sources, and how the key that stands there becomes the common one. */
 const partLines: Lines = (value, say) => Object.entries(fieldsOf(value)).flatMap(([name, part]) => {
-  const { source, object, key, match, fields, ...rule } = fieldsOf(part)
+  const { source, object, key, moved_to, first_by, match, fields, ...rule } = fieldsOf(part)
   const said = { source: v.plain(source ?? name, say), object: v.plain(object, say), key: v.keyOfFields(key, say) }
   const own = Object.entries(fieldsOf(fields)).map(([common, field]) => say.t('studio.map.say.partField', { common, own: v.plain(field, say) }))
   return [
-    [source === undefined ? say.t('studio.map.say.partOfThing', said) : say.t('studio.map.say.partOfThingAt', { ...said, name }), match === undefined ? v.keyRule(rule as Json, say) : say.t('studio.map.say.partMatch', { match: v.plain(match, say) }), ...(own.length === 0 ? [] : [say.t('studio.map.say.partFields', { fields: formatList(own) })])].join(' '),
+    [source === undefined ? say.t('studio.map.say.partOfThing', said) : say.t('studio.map.say.partOfThingAt', { ...said, name }), match === undefined ? v.keyRule(rule as Json, say) : say.t('studio.map.say.partMatch', { match: v.plain(match, say) }), ...rowsOfPart({ moved_to, first_by }, (field) => v.plain(field, say), say.t), ...(own.length === 0 ? [] : [say.t('studio.map.say.partFields', { fields: formatList(own) })])].join(' '),
   ]
 })
 const leadLines: Lines = (value, say) => Object.entries(fieldsOf(value)).map(([field, source]) => say.t('studio.map.say.leadsField', { field, source: v.plain(source, say) }))

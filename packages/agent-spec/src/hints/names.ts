@@ -331,7 +331,7 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (where === 'leading' || (path.length === 2 && path[0] === 'leads')) return Object.keys(fieldsAt(file, ['in'])).map((name) => ({ name }))
       if (path[0] !== 'in') return null
       const own = (): Name[] => fieldsOfObject(here, textAt(file, [...path.slice(0, 2), 'object']))
-      if (path.length === 3) return last === 'source' ? connections(here) : last === 'object' ? things(here, 'objects') : last === 'key' ? own() : null
+      if (path.length === 3) return last === 'source' ? connections(here) : last === 'object' ? things(here, 'objects') : last === 'key' || last === 'first_by' ? own() : last === 'moved_to' ? own().filter(({ name }) => name !== textAt(file, [...path.slice(0, 2), 'key'])) : null
       if (path.length !== 4) return null
       return path[2] === 'fields' ? own() : path[2] === 'key' ? own().filter(({ name }) => !listAt(file, path.slice(0, -1)).includes(name)) : null
     }

@@ -2,7 +2,7 @@
  * A question names things and objects, and a source knows tables. Here each thing becomes the tables of its parts: the one that leads says which ones there are, and each other part that the
  * question needs is put beside it by the common key. What comes out names tables of sources alone.
  */
-import { type AskablePart, type AskableTable, type CheckedQuestion, type CommonKey, everyTableOf, openNote } from '@nexgile/agent-spec/asked'
+import { type AskablePart, type AskableTable, type CheckedQuestion, type CommonKey, everyTableOf, openNote, saysWhichRow } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
 import { columnsIn } from '@nexgile/agent-spec/meanings'
 import { everyOf, fieldOf, fitsWithout, formulasOf, type Gone, pathsOfKey, renamed, renamedQuestion, tableOf } from './trees.ts'
@@ -35,6 +35,8 @@ export interface UsedTable {
   /** It is there together with the table of `on`, or neither of them is. That one is in the question for this alone. */
   isWith?: true
 }
+/** The map says which of its rows with one key counts. So none of its rows may be missing when that is looked at, and a condition is about the row that counts. */
+export const isChosen = ({ once }: Pick<UsedTable, 'once'>): boolean => once !== null && saysWhichRow(once)
 /** Something happens to its rows before they are put together, so no other table can be put to it in its source. */
 export const isAlone = ({ once, needs }: UsedTable): boolean => once !== null || needs.length > 0
 
@@ -61,7 +63,7 @@ export function expand(question: CheckedQuestion, askable: readonly AskableTable
   let free = every.length
   /** The key by which one row of a part counts. Null: its source has no second one. */
   const onceOf = ({ table, key }: AskablePart): CommonKey | null =>
-    isOnce(table.id) || (Object.keys(key.rule).length === 0 && table.key.length > 0 && table.key.every((name) => key.fields.includes(name))) ? null : key
+    key.moved === undefined && (isOnce(table.id) || (Object.keys(key.rule).length === 0 && table.key.length > 0 && table.key.every((name) => key.fields.includes(name)))) ? null : key
   const nameOf = (as: string, part: string): string => {
     const key = `${as} ${part}`
     const known = parts.get(key)
@@ -87,8 +89,9 @@ export function expand(question: CheckedQuestion, askable: readonly AskableTable
   const things = new Map<string, { as: string; found: string }>()
   /** The keys of those that lead, and of the other parts. */
   const leads = new Map<string, CommonKey>()
+  const keys = new Map<string, CommonKey>()
   const empty = { own: [], once: null, needs: [] }
-  const tables = every.flatMap(({ as, isOptional, on }): UsedTable[] => {
+  const tables = every.flatMap(({ as, isOptional, on, once }): UsedTable[] => {
     const table = used.get(as)!
     const plain = { ...empty, choice: choiceOf.get(as) ?? null }
     /** Where these columns stand. All of them have to be in one table. */
@@ -98,11 +101,14 @@ export function expand(question: CheckedQuestion, askable: readonly AskableTable
       if (all.some((path) => tableOf(path) !== of)) throw new NoPlan('not_possible', `The key of a link of "${used.get(owner)!.title}" lies in two sources, so nobody can follow it. Correct this link in the map.`)
       return { of, fields: all.map(fieldOf) }
     }
-    const keyIn = (owner: string, { fields, rule }: CommonKey): { of: string; key: CommonKey } => {
+    const keyIn = (owner: string, { fields, rule, ...more }: CommonKey): { of: string; key: CommonKey } => {
       const { of, fields: names } = placeOf(owner, fields.map((field) => `${owner}.${field}`))
-      return { of, key: { fields: names, rule: rule.by_field ? { ...rule, by_field: Object.fromEntries(Object.entries(rule.by_field).map(([name, one]) => [names[fields.indexOf(name)] ?? name, one])) } : rule } }
+      // by its common key a thing is found in the row that stands for it
+      const part = used.get(owner)!.thing?.parts.find(({ name, key }) => parts.get(`${owner} ${name}`) === of && key.fields.length === names.length && key.fields.every((name, at) => name === names[at]))
+      const which = part ? { ...(part.key.moved !== undefined && { moved: part.key.moved }), ...(part.key.firstBy !== undefined && { firstBy: part.key.firstBy }) } : more
+      return { of, key: { ...which, fields: names, rule: rule.by_field ? { ...rule, by_field: Object.fromEntries(Object.entries(rule.by_field).map(([name, one]) => [names[fields.indexOf(name)] ?? name, one])) } : rule } }
     }
-    const lead: UsedTable = { as, table: sourceTable(table.thing ? table.thing.parts[0]!.table : table), ...plain, needs: [], own: [], once: table.thing ? onceOf(table.thing.parts[0]!) : on?.keys && on.isOne ? onceOf({ name: as, table, key: on.keys.own }) : null, isOptional, on: null }
+    const lead: UsedTable = { as, table: sourceTable(table.thing ? table.thing.parts[0]!.table : table), ...plain, needs: [], own: [], once: table.thing ? onceOf(table.thing.parts[0]!) : on?.keys && on.isOne ? onceOf({ name: as, table, key: on.keys.own }) : once ? onceOf({ name: as, table, key: once }) : null, isOptional, on: null }
     if (table.thing) {
       things.set(as, { as, found: as })
       leads.set(as, table.thing.parts[0]!.key)
@@ -117,6 +123,17 @@ export function expand(question: CheckedQuestion, askable: readonly AskableTable
       return [
         { ...plain, needs: [], own: [], as: name, table: sourceTable(record.part.table), isOptional, on: { other, pairs: [], keys: { own: record.part.key, other: leads.get(other)! }, only: [] } },
         { ...lead, on: { other: name, pairs: on.pairs.map(([own], at) => [own, `${name}.${record.fields[at]!}`] as const), keys: null, only }, isWith: true },
+      ]
+    }
+    const named = table.thing && !on.keys ? namedRow(table, on.pairs.map(([own]) => fieldOf(own))) : null
+    if (named) {
+      // an order names the row of a customer who has another number by now: first this row is found, and then the one that counts
+      const [name, theirs] = [`t${free++}`, placeOf(other, on.pairs.map(([, one]) => one))]
+      things.set(as, { as, found: name })
+      keys.set(name, named.part.key)
+      return [
+        { ...plain, needs: [], own: [], as: name, table: sourceTable(named.part.table), isOptional, on: { other: theirs.of, pairs: named.fields.map((field, at) => [`${name}.${field}`, `${theirs.of}.${theirs.fields[at]!}`] as const), keys: null, only: [] } },
+        { ...lead, on: { other: name, pairs: [], keys: { own: leads.get(as)!, other: named.part.key }, only } },
       ]
     }
     const link = ((): { of: string; on: NonNullable<UsedTable['on']>; fields: readonly string[] } => {
@@ -140,7 +157,6 @@ export function expand(question: CheckedQuestion, askable: readonly AskableTable
   })
   // behind the table that leads, each part that somebody needed
   const isThere = new Set(tables.map(({ as }) => as))
-  const keys = new Map<string, CommonKey>()
   const all = tables.flatMap((lead): UsedTable[] => {
     const thing = used.get(lead.as)?.thing
     if (!thing) return [lead]
@@ -162,11 +178,24 @@ export function expand(question: CheckedQuestion, askable: readonly AskableTable
  * A ticket names a record of Support, and Support may have two records of one customer. The tickets of both are those of this customer, so the record is looked for beside the ticket, and not
  * beside the customer, where one of the two stands for both. Null: the link names the customer in another way.
  */
-function recordOf({ thing }: AskableTable, fields: readonly string[], connection: string): { part: AskablePart; fields: string[] } | null {
+function recordOf(table: AskableTable, fields: readonly string[], connection: string): NamedRow | null {
+  const named = namedRow(table, fields)
+  if (named) return named
+  const { thing } = table
   if (!thing) return null
   const from = fields.map((field) => thing.from[field])
   const part = thing.parts.slice(1).find(({ name }) => name === from[0]?.part)
   if (!part || part.table.connection !== connection || from.some((one) => one?.part !== part.name)) return null
+  const names = from.map((one) => one!.field)
+  return part.table.key.length > 0 && part.table.key.every((name) => names.includes(name)) ? { part, fields: names } : null
+}
+
+interface NamedRow { part: AskablePart; fields: string[] }
+/** The one row of a part that these fields of a thing name by its own key, where the map says that another row can count in its place. Null: they name none, or nothing counts in its place. */
+function namedRow({ thing }: AskableTable, fields: readonly string[]): NamedRow | null {
+  const from = fields.map((field) => thing?.from[field])
+  const part = thing?.parts.find(({ name }) => name === from[0]?.part)
+  if (!part || !saysWhichRow(part.key) || from.some((one) => one?.part !== part.name)) return null
   const names = from.map((one) => one!.field)
   return part.table.key.length > 0 && part.table.key.every((name) => names.includes(name)) ? { part, fields: names } : null
 }
@@ -223,7 +252,7 @@ function whole(tables: readonly UsedTable[], things: ReadonlyMap<string, { as: s
       const [only, ...others] = own
       if (named.length === 1 && only === as) left.push(expr)
       else if (only === undefined || (others.length === 0 && only === found)) (first === lead ? left : first.on!.only).push(expr)
-      else if (named.length === 1 && !fitsWithout(expr, goneIn(tables, only))) {
+      else if (named.length === 1 && !isChosen(byName.get(only)!) && !fitsWithout(expr, goneIn(tables, only))) {
         byName.get(only)!.own.push(expr)
         lead.needs.push({ as: only, own: leads.get(as)!, other: keys.get(only)! })
       } else throw new NoPlan('not_possible', `A condition behind ON compares what two sources say about "${titleOf(as)}", or takes the ones of which a source knows nothing. Put this condition behind WHERE, or begin the question with this table.`)

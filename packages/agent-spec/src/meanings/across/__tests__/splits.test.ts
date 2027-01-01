@@ -87,6 +87,18 @@ describe('what a row leads to', () => {
     expect(way(map, 'letter', 'buyer')).toEqual(['thing/customer', 'object/buyer'])
     expect(way(map, 'letter', 'order')).toEqual(['thing/order', 'object/order'])
   })
+  test('goes on to the row that counts, where the one that is named can have a new number', () => {
+    const map = company()
+    map.things.customer!.in.erp!.moved_to = 'country'
+    // the order names its buyer, and the country stands in the row with the new number of this buyer
+    expect(way(map, 'order', 'buyer')).toEqual(['object/buyer', 'thing/customer', 'object/buyer'])
+    expect(way(map, 'order', 'account')).toEqual(['object/buyer', 'thing/customer', 'object/account'])
+    expect(way(map, 'letter', 'buyer')).toEqual(['thing/customer', 'object/buyer'])
+    expect(way(map, 'buyer', 'buyer')).toEqual([])
+    // and nobody follows a new number that the map lets no tables come together by
+    map.objects.buyer!.fields.country!.agents_may = ['show', 'group']
+    expect(way(map, 'order', 'account')).toBeNull()
+  })
   test('never goes over a column by which the map lets no tables come together', () => {
     const map = company()
     map.objects['letter']!.fields['client_ref']!.agents_may = ['show', 'group']

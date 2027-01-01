@@ -21,6 +21,8 @@ export interface MadeKey {
   /** The fields that it is made of, in the order of the key. Each holds a text, a number or a day. */
   of: readonly string[]
   rule: KeyReading
+  /** The field with the new number of a row that got one. Where a key stands in it, that is the key of the row. */
+  moved?: string
 }
 export interface Part {
   /** The `id` of its table in the question. */
@@ -42,6 +44,8 @@ export interface Part {
   anyCapitals?: ReadonlySet<string>
   /** Of the rows with the same value in this field only one counts: the one with the fewest empty fields, and always the same one. Those without a value all count. For a thing that its source has twice. */
   once?: string
+  /** With `once`: which row that is. One that did not move (`MadeKey.moved`) goes before one that did, then the earlier one by the field `by`, and then the order of these fields counts. A row without a day comes last. */
+  first?: { by?: string; then: readonly string[] }
 }
 export interface Together {
   parts: readonly Part[]
@@ -119,13 +123,27 @@ function tableOf(part: Part, at: number, letters: Letters): { closed: ClosedTabl
   const types = new Map(fields.map((field) => [field, typeOf(part, field, letters)]))
   for (const [field] of made) if (types.get(field)?.column.kind !== 'text') throw new Error(`The key "${field}" of ${part.id} is no field of it that holds a text.`)
   const named = `"${SCHEMA}"."${nameOfPart(at)}"`
+  const columnAt = (one: string) => {
+    const sort = types.get(one)?.column
+    if (made.has(one) || !sort || !canBeKey(sort)) throw new Error(`A key of ${part.id} is made of "${one}", which is no text, no number and no day of its rows.`)
+    return { field: one, name: places.get(one)!, sort }
+  }
   const onlyOnce = part.once === undefined ? [] : [(({ once }) => {
     const key = places.get(once)
     if (key === undefined) throw new Error(`"${once}" is no field of ${part.id}.`)
+    const count = (order: string, values: string[] = []) => ({ sql: `delete from ${named} where rowid in (select r from (select rowid as r, row_number() over (partition by ${key} order by ${order}, rowid) as n from ${named} where ${key} is not null) where n > 1)`, ...(values.length > 0 && { values }) })
+    if (part.first !== undefined) {
+      const { of, rule, moved } = made.get(once)!
+      const values: string[] = []
+      const own = moved === undefined ? null : commonKeySql('duckdb', of.map(columnAt), rule, (value) => `$${values.push(value)}`)
+      const fields = [...(part.first.by === undefined ? [] : [part.first.by]), ...part.first.then].map((field) => { const name = places.get(field); if (name === undefined) throw new Error(`"${field}" is no field of ${part.id}.`); return `${name} nulls last` })
+      // its own number is another one than the one under which it counts
+      return count([...(own === null ? [] : [`if(${own} is distinct from ${key}, 1, 0)`]), ...fields].join(', ') || key, values)
+    }
     const all = [...places.values()]
     // the row that says the most
     const order = [all.map((name) => `if(${name} is null, 1, 0)`).join(' + '), ...all.map((name) => `${name} nulls last`)].join(', ')
-    return { sql: `delete from ${named} where rowid in (select r from (select rowid as r, row_number() over (partition by ${key} order by ${order}, rowid) as n from ${named} where ${key} is not null) where n > 1)` }
+    return count(order)
   })(part as { once: string })]
   return {
     named, places,
@@ -136,13 +154,9 @@ function tableOf(part: Part, at: number, letters: Letters): { closed: ClosedTabl
       clocks: { from: part.timesBy ?? part.zone, to: part.zone },
       seen: part.seen,
     },
-    first: [...made].flatMap(([field, { of, rule }]) => {
+    first: [...made].flatMap(([field, { of, rule, moved }]) => {
       const values: string[] = []
-      const key = commonKeySql('duckdb', of.map((one) => {
-        const sort = types.get(one)?.column
-        if (made.has(one) || !sort || !canBeKey(sort)) throw new Error(`The key "${field}" of ${part.id} is made of "${one}", which is no text, no number and no day of its rows.`)
-        return { field: one, name: places.get(one)!, sort }
-      }), rule, (value) => `$${values.push(value)}`)
+      const key = commonKeySql('duckdb', of.map(columnAt), rule, (value) => `$${values.push(value)}`, moved === undefined ? undefined : columnAt(moved))
       const own = places.get(field)!
       return [{ sql: `alter table ${named} add column ${own} ${types.get(field)!.type}` }, { sql: `update ${named} set ${own} = ${key}`, values }]
     }).concat(onlyOnce),

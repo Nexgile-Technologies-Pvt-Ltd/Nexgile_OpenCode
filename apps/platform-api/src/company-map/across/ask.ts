@@ -504,7 +504,7 @@ async function lookAtAll(env: DataEnv, { orgId, userId, workspaceId, sessionId, 
     for (const { of, part } of own) {
       const place = places.get(part.connection)!
       const look = async (isFew: boolean): Promise<LookedAhead> => {
-        const among = isFew ? { columns: part.keys!.pairs[0]!.columns, rule: part.keys!.pairs[0]!.rule, keys: [NO_KEY] } : null
+        const among = isFew ? { ...part.keys!.pairs[0]!, keys: [NO_KEY] } : null
         const times = part.keys === null && !part.isFirstLines && part.expected !== null ? Math.min(DATA_ACROSS_LIMITS.questionsOfPart, Math.max(1, Math.ceil(part.expected / place.row.limits.rows))) : 1
         return lookAhead(env, { orgId, connectionId, userId, manages, statement: statementOf(place, part, part.asks, person, { among }).text, workspaceId, sessionId, chatId: chatId ?? null, isForOthers, ...(readers && { readers }) }, signal, { bytes, times })
       }

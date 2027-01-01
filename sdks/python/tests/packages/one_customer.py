@@ -91,6 +91,10 @@ client = business_object(
     key=["ref"],
     fields={
         "ref": data.field(data.text(title="Number of the client", description="Typed by hand, such as c4711 or C 4711."), agents_may=JOIN),
+        "new_ref": data.field(
+            data.text(nullable=True, title="New number", description="Only of a client who was typed in twice."), agents_may=JOIN
+        ),
+        "since": data.field(data.date(title="First asked"), agents_may=GROUP),
         "name": data.field(data.text(title="Name"), agents_may=GROUP),
         "country": data.field(data.text(title="Country"), agents_may=GROUP),
         "happy": data.field(data.integer(title="How happy they are", description="From 1 to 5."), agents_may=GROUP),
@@ -256,7 +260,9 @@ customer = things.thing(
             account, "account_no", things.key_rule(strip="C-", zeros="none"), fields={"name": "account_name"}
         ),  # C-004711 becomes 4711
         "erp": things.part(kna1, "kunnr", things.key_rule(zeros="none")),  # 0000004711 becomes 4711
-        "support": things.part(client, "ref", things.key_rule(only="digits", zeros="none")),  # c4711 becomes 4711
+        "support": things.part(
+            client, "ref", things.key_rule(only="digits", zeros="none"), moved_to="new_ref", first_by="since"
+        ),  # c4711 becomes 4711
     },
     leading="crm",
     leads={"name": "crm", "country": "erp", "account_manager": "crm"},

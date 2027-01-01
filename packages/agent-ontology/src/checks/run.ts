@@ -148,7 +148,7 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
     return { ...look, results: [passed('records'), ...look.results] }
   }
   /** Where the key of one side of a link lies: these fields of an object in this source, by this rule. `called`: what the sentences call it. */
-  const placeIn = (source: string, id: string, names: readonly string[], rule: KeyReading, called: string): PlaceNow => {
+  const placeIn = (source: string, id: string, names: readonly string[], rule: KeyReading, called: string, movedTo?: string): PlaceNow => {
     const object = written.get(id)
     const why = (result: Checked): PlaceNow => ({ ok: false, why: result })
     if (!object) return why(failed('partner', [], `The object "${id}" is not in the map.`))
@@ -159,9 +159,11 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
     if (!at) return why(failed('partner', [], `"${object.title}" does not say that it lies in "${source}".`))
     if (!at.table) return why({ ...at.result, note: `"${object.title}" cannot be looked at. ${at.result.note ?? ''}`.trim() })
     const columns = names.map((name) => fieldsAt(object).find(({ field }) => field === name)?.column)
-    const missing = names.filter((_, place) => columns[place] === undefined)
+    const moved = movedTo === undefined ? undefined : fieldsAt(object).find(({ field }) => field === movedTo)
+    const missing = [...names.filter((_, place) => columns[place] === undefined), ...(movedTo !== undefined && !moved ? [movedTo] : [])]
     if (missing.length > 0) return why(failed('partner', [], `${listed(missing)} ${missing.length === 1 ? 'is no field' : 'are no fields'} of "${object.title}".`))
-    return { ok: true, at: source, end: { source: called, ask: database.rows.keys, table: at.table, columns: columns as string[], rule: ruleAt(names, rule) } }
+    const place = { table: at.table, fields: names.map((field, at) => ({ field, column: columns[at]! })), reading: rule, ...(moved && { moved }) }
+    return { ok: true, at: source, ask: database.rows.keys, place, end: { source: called, ask: database.rows.keys, table: at.table, columns: columns as string[], rule: ruleAt(names, rule) } }
   }
   /** One side of a link that names a thing. */
   const placeOfSide = (link: EntryContent, side: 'from' | 'to'): PlaceNow => {
@@ -174,9 +176,9 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
     const thing = things.get(id)
     if (!thing) return { ok: false, why: failed('partner', [], `The thing "${id}" is not in the map.`) }
     const parts = new Map(partsIn(thing) as [string, MapThing['in'][string]][])
-    const inPart = (name: string, fields: readonly string[], by: KeyReading): PlaceNow => { const part = parts.get(name)!; return placeIn(part.source ?? name, part.object, fields, by, name) }
+    const inPart = (name: string, fields: readonly string[], by: KeyReading, movedTo?: string): PlaceNow => { const part = parts.get(name)!; return placeIn(part.source ?? name, part.object, fields, by, name, movedTo) }
     const leading = leadOf(thing)
-    if (names.length === 0) return leading !== undefined && parts.has(leading) ? inPart(leading, keyOfPart(parts.get(leading)!), parts.get(leading)!) : { ok: false, why: failed('partner', [], `"${thing.title}" has no part that leads.`) }
+    if (names.length === 0) return leading !== undefined && parts.has(leading) ? inPart(leading, keyOfPart(parts.get(leading)!), parts.get(leading)!, parts.get(leading)!.moved_to) : { ok: false, why: failed('partner', [], `"${thing.title}" has no part that leads.`) }
     // the fields of a thing are those of its objects: of the part that counts for them, or of the one that has all of them
     const has = (part: string) => { const common = commonNames(parts.get(part)!); const own = new Set(fieldsAt(written.get(parts.get(part)!.object) ?? NO_THING).map(({ field }) => common(field))); return names.every((name) => own.has(name)) }
     const counts = (thing.leads as Record<string, string> | undefined)?.[names[0]!]

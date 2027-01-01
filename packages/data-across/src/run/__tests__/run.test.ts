@@ -1,27 +1,29 @@
 /** How a plan is run: who is asked when and for which keys, what happens when a source is away, when there is nothing or too much, and that nothing goes on after the end. */
 import { describe, expect, test } from 'bun:test'
 import { type AskableTable, askableOf, checkQuestion } from '@nexgile/agent-spec/asked'
-import { THREE_ACROSS, THREE_MAP, THREE_OBJECTS, THREE_TODAY } from '../../../bench/index.ts'
+import { THREE_ACROSS, THREE_MAP, THREE_MOVED_MAP, THREE_OBJECTS, THREE_TODAY } from '../../../bench/index.ts'
 import type { Row } from '../../join/index.ts'
 import { type Plan, type PlanPart, planQuestion, type ToPlan } from '../../plan/index.ts'
 import { type AmongKeys, portionsOf, type RunResult, runPlan, type Source } from '../index.ts'
 import { MadeUpSources } from './made-up-sources.ts'
 
 const BOSS = askableOf(THREE_MAP, THREE_OBJECTS, () => true, ['boss'], THREE_ACROSS)
-const plan = (sql: string, more: Partial<ToPlan> = {}): Plan => {
-  const found = checkQuestion(sql, BOSS, { today: THREE_TODAY, limit: 100 })
+/** The same company with numbers that changed, and a CRM that says which of several accounts is the first. */
+const MOVED = askableOf(THREE_MOVED_MAP, THREE_OBJECTS, () => true, ['boss'], THREE_ACROSS)
+const plan = (sql: string, more: Partial<ToPlan> = {}, askable = BOSS): Plan => {
+  const found = checkQuestion(sql, askable, { today: THREE_TODAY, limit: 100 })
   if (!found.ok) throw new Error(found.problems[0]!.message)
-  const made = planQuestion({ question: found.question, tables: BOSS.tables, rowsOf: () => 100, ...more })
+  const made = planQuestion({ question: found.question, tables: askable.tables, rowsOf: () => 100, ...more })
   if (!made.ok) throw new Error(made.message)
   return made.plan
 }
 const asker = { id: 'u-1', email: 'mia@acme.test' }
 /** Rows by the names of their fields. What is not said is empty. */
-const rows = (id: string, all: Array<Record<string, string>>): { id: string; fields: AskableTable['fields']; rows: Row[] } => {
-  const { fields } = BOSS.tables.find((table) => table.id === id)!
+const rows = (id: string, all: Array<Record<string, string>>, askable = BOSS): { id: string; fields: AskableTable['fields']; rows: Row[] } => {
+  const { fields } = askable.tables.find((table) => table.id === id)!
   return { id, fields, rows: all.map((one) => Object.keys(fields).map((name) => one[name] ?? null)) }
 }
-const sourcesWith = (given: Given) => MadeUpSources.with(THREE_OBJECTS.map((id) => rows(id, given[id] ?? [])))
+const sourcesWith = (given: Given, askable = BOSS) => MadeUpSources.with(THREE_OBJECTS.map((id) => rows(id, given[id] ?? [], askable)))
 const lines = (result: RunResult): Array<Array<string | null>> => {
   if (!result.ok) throw new Error(`${result.why}: ${result.message}`)
   return result.answer.rows
@@ -134,6 +136,34 @@ describe('the normal way', () => {
     }
     // a contact finds its own account, and through it the customer
     expect(lines(await runPlan(plan("select c.kunnr, count(*) from contact k join customer c on c.id = k.account_id group by 1"), sources.source(), { asker }))).toEqual([['0000000001', '1']])
+  })
+  test('a row with a new number belongs to that one, and of several rows the first one counts: nobody has to be told', async () => {
+    const sources = await sourcesWith({
+      ...COMPANY,
+      // 3 is 1 by now, 8 is 2, and the 7 that 4 names is not there
+      debtor: [...COMPANY.debtor!.slice(0, 2), { kunnr: '0000000003', name: 'Three', country: 'FR', new_no: '1' }, { kunnr: '0000000008', name: 'Eight', country: 'IT', new_no: '0000000002' }, { kunnr: '0000000004', name: 'Four', country: 'ES', new_no: '7' }],
+      account: [
+        { id: 'A1', number: 'C-0001', region: 'North', entered: '2026-02-01 10:00:00' }, { id: 'B1', number: 'C-1', region: 'South', entered: '2026-02-01 09:59:59' }, { id: 'C1', number: '1', region: 'West' },
+        // typed in first, and it names the account that counts
+        { id: 'D2', number: 'C-5', region: 'West', merged_into: 'C-0002', entered: '2020-01-01 00:00:00' }, { id: 'A2', number: 'c-2', region: 'South', entered: '2026-05-01 00:00:00' },
+      ],
+      invoice: [...COMPANY.invoice, { company: '30', no: '1', kunnr: '0000000003', amount: '7' }, { company: '30', no: '2', kunnr: '0000000008', amount: '11' }, { company: '30', no: '3', kunnr: '0000000004', amount: '13' }],
+      contact: [{ id: 'P1', account_id: 'D2', surname: 'Kern' }, { id: 'P2', account_id: 'C1', surname: 'Li' }],
+    }, MOVED)
+    const ask = async (sql: string) => {
+      const result = await runPlan(plan(sql, {}, MOVED), sources.source(), { asker })
+      if (result.ok) expect(result.notes).toEqual([])
+      return lines(result)
+    }
+    // 4 leads to a number that has no row, and stands for it
+    expect(await ask('select c.kunnr, c.country, c.region from customer c order by 1')).toEqual([['0000000001', 'DE', 'South'], ['0000000002', 'AT', 'South'], ['0000000004', 'ES', null]])
+    expect(await ask('select c.country, sum(i.amount) from invoice i join customer c on c.kunnr = i.kunnr group by 1 order by 1')).toEqual([['AT', '6'], ['DE', '107.3'], ['ES', '13']])
+    // the condition is about the customer, and not about the row that the invoice names
+    expect(await ask("select i.company, i.no from invoice i join customer c on c.kunnr = i.kunnr where c.country = 'DE' order by 1, 2")).toEqual([['10', '1'], ['10', '2'], ['30', '1']])
+    expect(await ask("select i.no from invoice i join customer c on c.kunnr = i.kunnr where c.country in ('FR', 'IT')")).toEqual([])
+    expect(await ask("select c.kunnr from customer c where not exists (select 1 from invoice i where i.kunnr = c.kunnr)")).toEqual([])
+    expect(await ask("select count(*) from customer c where c.region = 'North' or c.region = 'West'")).toEqual([['0']])
+    expect(await ask('select k.surname, c.kunnr, c.region from contact k join customer c on c.id = k.account_id order by 1')).toEqual([['Kern', '0000000002', 'South'], ['Li', '0000000001', 'South']])
   })
   test('two parts that do not depend on each other are asked at the same time', async () => {
     const sources = await sourcesWith(COMPANY)

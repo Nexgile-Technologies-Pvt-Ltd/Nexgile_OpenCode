@@ -1,6 +1,6 @@
 /** Where the check of a thing draws its lines, with made-up sources. Real databases answer it in packages/agent-runtime/src/ontology-checks (`key-sql-tests.ts`). */
 import { commonKeyMaker } from '@nexgile/agent-spec/key-rules'
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import type { EntryContent, MapEntry } from '../../entry/index.ts'
 import { ROWS } from '../../from-sql/limits.ts'
 import { ConnectionLost } from '../../from-sql/index.ts'
@@ -9,20 +9,20 @@ import { keyBy, type RawKey } from '../../across/index.ts'
 import type { CommonKeyQuestions } from '../common-keys.ts'
 import { checkMap, sourcesOfThing, type Answer, type Found, type DatabaseToCheck, type RowQuestions } from '../index.ts'
 
-interface Source { keys: RawKey[]; empty?: number; isKey?: boolean; kind?: string; personal?: boolean; why?: 'too_slow' | 'no_right'; gone?: true; asked?: string[][]; most?: number; notSql?: true }
+interface Source { keys: RawKey[]; empty?: number; isKey?: boolean; kind?: string; personal?: boolean; why?: 'too_slow' | 'no_right'; gone?: true; asked?: string[][]; most?: number; notSql?: true; /** What stands in `new_no` of a row, by its key. */ moved?: Record<string, string>; movedKind?: string }
 const no = async (): Promise<never> => { throw new Error('No other question is asked.') }
 /** A source that answers as `keyQuestions` of a database does. */
-function keysOf({ keys, empty = 0, isKey = true, why, gone, asked, most: fewest }: Source): CommonKeyQuestions {
+function keysOf({ keys, moved = {}, empty = 0, isKey = true, why, gone, asked, most: fewest }: Source): CommonKeyQuestions {
   const say = async <T>(value: T): Promise<Answer<T>> => { if (gone) throw new ConnectionLost('The server is not there.'); return why ? { ok: false, why } : { ok: true, value } }
   return {
     ...(fewest !== undefined && { most: fewest }),
     count: () => say({ rows: keys.length + empty, empty, long: 0, keys: keys.length, isKey }),
-    keys: (_, most) => say({ keys: keys.slice(0, most).map((key) => ({ key, rows: 1 })), all: keys.length <= most }),
+    keys: ({ columns }, most) => { const all = columns.includes('new_no') ? keys.flatMap((key): RawKey[] => (moved[key[0]!] === undefined ? [] : [[...key, moved[key[0]!]!]])) : keys; return say({ keys: all.slice(0, most).map((key) => ({ key, rows: 1 })), all: all.length <= most }) },
     look: (_, most) => say(keys.slice(0, most)),
     rows: no,
     newest: no,
     joined: (_, rule) => { const made = keys.flatMap((key) => keyBy(rule, key) ?? []); return say({ rows: made.length, same: made.length - new Set(made).size }) },
-    have: ({ fields, reading }, wanted) => { asked?.push([...wanted]); const make = commonKeyMaker(fields.map(({ field }) => field), reading); const all = new Set(keys.map((key) => make(key))); return say(new Set(wanted.filter((key) => all.has(key)))) },
+    have: ({ fields, reading, moved: at }, wanted) => { asked?.push([...wanted]); const make = commonKeyMaker(fields.map(({ field }) => field), reading); const all = new Set(keys.map((key) => (at && moved[key[0]!] !== undefined ? make([moved[key[0]!]!]) : null) ?? make(key))); return say(new Set(wanted.filter((key) => all.has(key)))) },
   }
 }
 const papers = { state: 'draft' as const, writtenBy: { kind: 'program' as const, name: 'test' }, writtenAt: '2027-01-01T00:00:00Z' }
@@ -33,13 +33,13 @@ async function look(sources: Record<string, Source>, rules: Record<string, objec
   const columns = (source: Source) => (source.keys[0] ?? ['']).map((_, at) => `k${at}`)
   const objects = Object.entries(sources).map(([name, source]): MapEntry => ({
     ...papers, kind: 'object',
-    content: { id: `of-${name}`, title: `Of ${name}`, table: `public.${name}`, key: columns(source), fields: Object.fromEntries(columns(source).map((field) => [field, { type: 'string', ...(source.kind === 'moment' ? { format: 'date-time' } : {}), ...(source.personal ? { personal: true } : {}) }])), source: { kind: 'database', ref: name } } as EntryContent,
+    content: { id: `of-${name}`, title: `Of ${name}`, table: `public.${name}`, key: columns(source), fields: { ...Object.fromEntries(columns(source).map((field) => [field, { type: 'string', ...(source.kind === 'moment' ? { format: 'date-time' } : {}), ...(source.personal ? { personal: true } : {}) }])), ...(source.moved && { new_no: { type: 'string', nullable: true, ...(source.personal && { personal: true }) } }) }, source: { kind: 'database', ref: name } } as EntryContent,
   }))
   const parts = Object.fromEntries(Object.entries(sources).map(([name, source]) => [name, { object: `of-${name}`, key: columns(source).length === 1 ? 'k0' : columns(source), ...rules[name] }]))
   const thing: MapEntry = { ...papers, kind: 'thing', content: { id: 'customer', title: 'Customer', source: { kind: 'person', ref: 'person:mia@acme.test' }, in: parts, leading: Object.keys(sources)[0], ...more } as EntryContent }
   const databases = new Map(Object.entries(sources).filter(([name]) => !options.leftOut?.includes(name)).map(([name, source]): [string, DatabaseToCheck] => {
     const rows: RowQuestions = { fill: no, twice: no, partners: no, number: no, ...(source.notSql ? {} : { keys: keysOf(source) }) }
-    return [name, { reader: memoryDatabase([table(`public.${name}`, Object.fromEntries(columns(source).map((column) => [column, source.kind ?? 'text'])))]), rows }]
+    return [name, { reader: memoryDatabase([table(`public.${name}`, { ...Object.fromEntries(columns(source).map((column) => [column, source.kind ?? 'text'])), ...(source.moved && { new_no: source.movedKind ?? 'text' }) })]), rows }]
   }))
   const { results, thing: counted, found } = (await checkMap({ map: { entries: [...objects, thing], removed: [] }, databases, today: '2027-01-02', only: ({ kind }) => kind === 'thing', ...(options.examples === undefined ? {} : { examples: options.examples }) })).get('thing/customer')!
   return { ...Object.fromEntries(results.map(({ name, outcome, note }) => [name, note === undefined ? outcome : `${outcome}: ${note}`])), numbers: counted, found } as Record<string, string> & { found: Found[]; numbers: NonNullable<typeof counted> }
@@ -206,4 +206,59 @@ test('a source that gives few rows in one answer is asked for so many keys at mo
   const { found } = await look({ crm: { keys: numbers(1, ROWS + 10), asked, most: 100 }, erp: { keys: numbers(1, 1_000) } })
   expect(asked.map((keys) => keys.length)).toEqual([100])
   expect(found).toMatchObject([{ part: 'erp', keys: 1_000, share: 1 }])
+})
+
+describe('rows that got a new number', () => {
+  const MOVED = { crm: { moved_to: 'new_no', zeros: 'none' }, erp: { moved_to: 'new_no', zeros: 'none' } }
+  test('count under the new one: no finding, and the other parts find it there and not under the old one', async () => {
+    const crm = { keys: numbers(1, 20), moved: { 19: '007', 20: '7' } }
+    const { 'common key': keys, partners, numbers: counted } = await look({ crm, erp: { keys: [['7'], ['19'], ['20'], ['3']] } }, { crm: MOVED.crm })
+    expect({ keys, partners }).toEqual({ keys: 'passed', partners: 'passed: 2 of 4 keys (50%) of "erp" are not in "crm", such as "19", "20".' })
+    expect(counted.crm).toMatchObject({ rows: 20, keys: 20, same: 0 })
+  })
+  test('of another part are looked for under the new number', async () => {
+    const { partners, numbers: counted } = await look({ crm: { keys: numbers(1, 5) }, erp: { keys: [['1'], ['900'], ['901']], moved: { 900: '5', 901: '0004' } } }, { erp: MOVED.erp })
+    expect(partners).toBe('passed')
+    expect(counted.erp).toMatchObject({ asked: 3, found: 3 })
+  })
+  test('to a number that no row has, or to a row that moved itself: each is said, and a few are no mistake', async () => {
+    const moved = Object.fromEntries(Array.from({ length: 18 }, (_, at) => [String(50 + at), String(1 + at)]))
+    const all = { ...moved, 70: '999', 71: '50' }
+    expect((await look({ crm: { keys: numbers(1, 80), moved: all } }, { crm: MOVED.crm }))['common key']).toBe([
+      'passed: In "crm", 1 of 20 new numbers in "new_no" is that of no row, such as "999". Either that row was deleted, or the number is wrong.',
+      'In "crm", 1 of 20 new numbers in "new_no" is that of a row that got a new number itself, such as "50". A new number is followed once, so the first row has to name the last one.',
+    ].join(' '))
+    // three of 21 are more than one in ten, so this is another field
+    expect((await look({ crm: { keys: numbers(1, 80), moved: { ...all, 72: '998' } } }, { crm: MOVED.crm }))['common key']).toStartWith('failed: In "crm", 2 of 21 new numbers in "new_no" are those of no row, such as "998", "999".')
+  })
+  test('a row that names itself, or nothing at all, has not moved', async () => {
+    const { 'common key': keys, partners } = await look({ crm: { keys: numbers(1, 5), moved: { 2: '002', 3: ' ' } }, erp: { keys: numbers(1, 5) } }, { crm: MOVED.crm })
+    expect({ keys, partners }).toEqual({ keys: 'passed', partners: 'passed' })
+  })
+  test('a system that writes zeros for nothing would make one customer of all rows, and that is a mistake', async () => {
+    const moved = Object.fromEntries(Array.from({ length: 50 }, (_, at) => [String(at + 1), '0000000000']))
+    expect((await look({ erp: { keys: numbers(1, 50), moved } }, { erp: MOVED.erp }))['common key']).toBe('failed: In "erp", 1 of 1 new number in "new_no" is that of no row, such as "0". Either that row was deleted, or the number is wrong.')
+  })
+  test('of a very large part only some are looked at, and the database says which new numbers it has', async () => {
+    const asked: string[][] = []
+    const { 'common key': keys } = await look({ crm: { keys: numbers(1, ROWS + 10), moved: { 5: String(ROWS + 9), 6: 'nobody' }, asked } }, { crm: { moved_to: 'new_no' } })
+    expect(asked).toEqual([[String(ROWS + 9), 'nobody']])
+    expect(keys).toStartWith('failed: In "crm", 1 of 2 new numbers in "new_no" is that of no row, such as "nobody".')
+  })
+  test('no number in a sentence where it is personal', async () => {
+    const said = JSON.stringify(await look({ crm: { keys: numbers(1, 5), moved: { 1: '2', 3: '777' }, personal: true } }, { crm: MOVED.crm }))
+    expect(said).toContain('1 of 2 new numbers in \\"new_no\\" is that of no row. Either that row')
+    expect(said).not.toContain('777')
+  })
+  test('a field that is gone, and one that holds a time', async () => {
+    expect((await look({ crm: { keys: numbers(1, 5) } }, { crm: MOVED.crm }))['common key']).toBe('failed: "crm": The field for its new number is no field of its object any more.')
+    expect((await look({ crm: { keys: numbers(1, 5), moved: {}, movedKind: 'moment' } }, { crm: MOVED.crm }))['common key']).toBe('failed: "crm": "new_no" holds a time, a yes or no, or a document, and that is no new number.')
+  })
+})
+
+test('two rows that the rule makes one are right also in the part that leads, where the map says which of them is the first', async () => {
+  const keys = [...numbers(100, 98), ['7'], ['007']] as RawKey[]
+  const by = (more: object) => look({ crm: { keys } }, { crm: { zeros: 'none', ...more } })
+  expect((await by({}))['common key']).toStartWith('failed')
+  expect((await by({ first_by: 'k0' }))['common key']).toStartWith('passed: In "crm", the rule makes 2 of 100 keys the same')
 })

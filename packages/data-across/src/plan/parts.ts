@@ -10,12 +10,12 @@
  */
 import type { CheckedChoice, CheckedColumn, CheckedKey, CheckedQuestion, CheckedTable, CommonKey, DayPart } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
-import { columnsIn, type Columns } from '@nexgile/agent-spec/meanings'
+import { columnsIn, type Columns, rightsOf } from '@nexgile/agent-spec/meanings'
 import type { KeyReading } from '@nexgile/agent-spec/schema'
-import { isAlone, type UsedTable } from './expand.ts'
+import { isAlone, isChosen, type UsedTable } from './expand.ts'
 import type { Group, Grouped } from './groups.ts'
 import { call, fieldOf, fitsWithout, formulasOf, functionsIn, type Gone, math, type OverRows, pathsOfKey, ref, renamed, tableOf, takes, together, withFunctions } from './trees.ts'
-import type { PlanKey } from './types.ts'
+import type { PlanFirst, PlanKey } from './types.ts'
 
 type Field = Columns[string]
 /** How a part gives its rows: each of them, each different one once, or sums of them. */
@@ -92,13 +92,20 @@ export class Part {
   over(one: OverRows, name: string, isCount: boolean): string {
     return this.path(this.add(['over', one], name, isCount ? WHOLE : NUMBER, () => ({ from: { formula: one }, kind: isCount ? 'whole' : 'number' })))
   }
-  common(paths: readonly string[], rule: KeyReading): string {
+  /** A time as it is, and not only its day, to know which of two rows is the earlier one. */
+  momentOf(path: string): string {
+    const field = this.fieldAt(path)
+    if (field.type !== 'string' || field.format !== 'date-time') return fieldOf(this.column(path))
+    return this.add(['moment', path], `${fieldOf(path)}_time`, field, () => ({ from: this.key({ kind: 'field', field: path }), kind: 'time' }))
+  }
+  common(paths: readonly string[], rule: KeyReading, movedTo?: string): string {
     const of = paths.map((path) => fieldOf(this.column(path)))
-    const known = this.made.find((one) => same([one.of, one.rule]) === same([of, rule]))
+    const moved = movedTo === undefined ? undefined : fieldOf(this.column(movedTo))
+    const known = this.made.find((one) => same([one.of, one.rule, one.moved]) === same([of, rule, moved]))
     if (known) return this.path(known.field)
     let field = `${of[0]!}_key`
     for (let at = 2; Object.hasOwn(this.fields, field) || this.made.some((one) => one.field === field); at++) field = `${of[0]!}_key_${at}`
-    this.made.push({ field, of, rule })
+    this.made.push({ field, of, rule, ...(moved !== undefined && { moved }) })
     return this.path(field)
   }
   private path(name: string): string {
@@ -141,7 +148,7 @@ const inSource = ({ as, table, isOptional, on }: UsedTable): CheckedTable => ({ 
 export interface Divided {
   parts: Part[]
   /** Keys of which each value counts once. */
-  once: string[]
+  once: Array<{ path: string; first: PlanFirst | null }>
   /** Who has no partner does not count. The order matters. */
   needs: Array<{ own: string; other: string }>
   last: CheckedQuestion
@@ -169,16 +176,16 @@ export function divide(question: CheckedQuestion, { groups, groupOf, where, ofCh
     if (on === null) return { as: id, id, isOptional: false, on: null }
     const [mine, theirs] = [parts.get(id)!, parts.get(other!)!]
     const pairs = on.keys
-      ? [[mine.common(on.keys.own.fields.map((field) => `${as}.${field}`), on.keys.own.rule), theirs.common(on.keys.other.fields.map((field) => `${on.other}.${field}`), on.keys.other.rule)] as const]
+      ? [[commonIn(mine, as, on.keys.own), commonIn(theirs, on.other, on.keys.other)] as const]
       // a number in one source and a text in the other: both are read as keys are
       : on.pairs.map(([own, one]) => (sortOf(mine.fieldAt(own)) === sortOf(theirs.fieldAt(one)) ? [mine.column(own), theirs.column(one)] as const : [mine.common([own], {}), theirs.common([one], {})] as const))
     return { as: id, id, isOptional: isOptional && !isNot, on: { pairs, only: together(only.map(inLast)) } }
   })
   const ofLines = tables.filter((_, at) => groups[at]!.choice === null)
   const chosen = (question.chosen ?? []).map(({ isNot }, choice): CheckedChoice => ({ isNot, tables: tables.filter((_, at) => groups[at]!.choice === choice), where: together(ofChoice[choice]!.map(inLast)) })).filter((one) => one.tables.length > 0)
-  const commonOf = (as: string, { fields, rule }: CommonKey): string => parts.get(groupOf.get(as)!.id)!.common(fields.map((field) => `${as}.${field}`), rule)
+  const commonOf = (as: string, key: CommonKey): string => commonIn(parts.get(groupOf.get(as)!.id)!, as, key)
   const needs = groups.flatMap(({ tables: [lead] }) => lead!.needs.map((one) => ({ own: commonOf(lead!.as, one.own), other: commonOf(one.as, one.other) })))
-  const once = groups.flatMap(({ tables: [lead] }) => (lead!.once ? [commonOf(lead!.as, lead!.once)] : []))
+  const once = groups.flatMap(({ id, tables: [lead] }) => (lead!.once ? [{ path: commonOf(lead!.as, lead!.once), first: isChosen(lead!) ? firstOf(parts.get(id)!, lead!) : null }] : []))
 
   const columns = question.columns.map((one) => one)
   const keys = question.keys.map((key, at): CheckedKey => {
@@ -212,6 +219,14 @@ export function divide(question: CheckedQuestion, { groups, groupOf, where, ofCh
       limit: question.limit, today: question.today, used: question.used, notes: question.notes,
     },
   }
+}
+
+const commonIn = (part: Part, as: string, { fields, rule, moved }: CommonKey): string => part.common(fields.map((field) => `${as}.${field}`), rule, moved === undefined ? undefined : `${as}.${moved}`)
+/** Which row counts: the earlier one, and of two of the same time the one whose own key comes first. */
+function firstOf(part: Part, { as, once, table }: UsedTable): PlanFirst {
+  const by = once!.firstBy === undefined ? undefined : part.momentOf(`${as}.${once!.firstBy}`)
+  const then = table.key.filter((name) => rightsOf(table.fields[name]).length > 0).map((name) => fieldOf(part.column(`${as}.${name}`)))
+  return { ...(by !== undefined && { by }), then }
 }
 
 const sortOf = (field: Field): string => (field.type === 'string' ? (field.format === 'decimal' ? 'number' : field.format === 'date' || field.format === 'date-time' ? 'day' : 'text') : field.type === 'integer' ? 'number' : field.type)

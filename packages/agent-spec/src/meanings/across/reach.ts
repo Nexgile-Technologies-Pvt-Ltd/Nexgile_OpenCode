@@ -7,7 +7,7 @@
  */
 import type { BusinessObject } from '../../schema/objects.ts'
 import { isObjectLink, type Link, type LinkEnd } from '../../schema/links.ts'
-import { commonNames, keyFields, leadingPart, ownField, type MapThing } from '../../schema/things.ts'
+import { commonNames, isSeveralRows, keyFields, leadingPart, ownField, type MapThing } from '../../schema/things.ts'
 import { isNever, rightsOf } from '../rows.ts'
 
 /** An object or a thing of the map: `object/order`, `thing/customer`. */
@@ -105,7 +105,7 @@ export class Reach {
     for (const part of Object.values(thing.in)) {
       const object = own(this.map.objects, part.object)
       if (object === undefined) continue
-      this.close(objectPlace(part.object), to, null, part.match === undefined ? this.closedBy(part.object, keyFields(part), this.isSaidAlready) : { object: part.object, match: part.match })
+      this.close(objectPlace(part.object), to, null, part.match === undefined ? this.closedBy(part.object, [...keyFields(part), ...(part.moved_to === undefined ? [] : [part.moved_to])], this.isSaidAlready) : { object: part.object, match: part.match })
       this.add(objectPlace(part.object), to, null, false)
       // a thing is there once, whatever its source says: of two rows with its key one counts, as in every question (docs/agents/questions-across.md)
       this.add(to, objectPlace(part.object), null, false)
@@ -192,7 +192,9 @@ export class Reach {
     const way = thing === undefined ? undefined : all.get(thing.to)
     if (!isWay(way)) return all.get(goal)
     const at = way.findIndex(({ to }) => to === goal)
-    if (at >= 0) return way.slice(0, at + 1)
+    // the row that is named can be another one than the one that counts for the thing
+    const isNamedOnly = Object.values(own(this.map.things, placeId(thing!.to))!.in).some((part) => part.object === object && isSeveralRows(part))
+    if (at >= 0 && !isNamedOnly) return way.slice(0, at + 1)
     const last = this.edges.get(thing!.to)!.find(({ to }) => to === goal)!
     return last.isMany ? undefined : [...way, { from: last.from, to: last.to, link: null }]
   }

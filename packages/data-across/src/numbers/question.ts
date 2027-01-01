@@ -35,9 +35,9 @@ class Tables {
   private readonly reached = new Map<string, At>()
   private readonly map: MapForReach
 
-  constructor(map: MapForReach, object: string) {
+  constructor(map: MapForReach, object: string, once?: string) {
     this.map = map
-    this.all = [{ as: 't0', id: object, isOptional: false, on: null }]
+    this.all = [{ as: 't0', id: object, isOptional: false, on: null, ...(once !== undefined && { once: keyOfPart(this.partOf(once, object)) }) }]
     this.names.set(object, 't0')
     this.reached.set('', { as: 't0', object, key: null })
   }
@@ -123,7 +123,7 @@ function besides(tables: Tables, chosen: NonNullable<PartQuestion['chosen']>): C
 
 /** Its columns: one for each key, and then one for each call. */
 export function questionOf(part: PartQuestion, around: Around): CheckedQuestion {
-  const tables = new Tables(around.map, part.object)
+  const tables = new Tables(around.map, part.object, part.once)
   for (const [object, way] of part.ways) tables.follow(object, way)
   const pathOf = ({ object, field }: Pick<FieldAt, 'object' | 'field'>): string => `${tables.names.get(object)!}.${field}`
   const inTables = (expr: Expr): Expr => mapColumns(expr, ([object, field]) => [pathOf({ object: object!, field: field! })])

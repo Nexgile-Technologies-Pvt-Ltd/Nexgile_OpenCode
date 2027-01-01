@@ -1,7 +1,7 @@
 /** Questions by chance over three sources: each answer is held against one database that has all tables. */
 import { describe, expect, test } from 'bun:test'
 import { askableOf, checkQuestion, type CheckedQuestion } from '@nexgile/agent-spec/asked'
-import { askThree, inOneDatabase, THREE_ACROSS, THREE_MAP, THREE_OBJECTS, THREE_TODAY, threeSources } from '../../../bench/index.ts'
+import { askThree, inOneDatabase, THREE_ACROSS, THREE_MAP, THREE_MOVED_MAP, THREE_OBJECTS, THREE_TODAY, threeSources, withMoves } from '../../../bench/index.ts'
 import { putTogether, type TogetherAnswer } from '../../join/index.ts'
 import { type Plan, planQuestion } from '../../plan/index.ts'
 import { runPlan } from '../index.ts'
@@ -13,10 +13,10 @@ const AT_ONCE = 300
 const asker = { id: 'u-1', email: 'mia@acme.test' }
 
 describe('a question over two and three sources', () => {
-  for (const [role, seed] of [['boss', 1], ['sales', 2]] as const) {
-    test(`has the answer of one database that holds all tables (${role})`, async () => {
-      const askable = askableOf(THREE_MAP, THREE_OBJECTS, () => true, [role], THREE_ACROSS)
-      const rows = threeSources(seed)
+  for (const [role, seed, isMoved] of [['boss', 1, false], ['sales', 2, false], ['boss', 3, true], ['sales', 4, true]] as const) {
+    test(`has the answer of one database that holds all tables (${role}${isMoved ? ', and numbers that changed' : ''})`, async () => {
+      const askable = askableOf(isMoved ? THREE_MOVED_MAP : THREE_MAP, THREE_OBJECTS, () => true, [role], THREE_ACROSS)
+      const rows = isMoved ? withMoves(threeSources(seed), seed) : threeSources(seed)
       const sources = await MadeUpSources.with(askable.tables.filter(({ thing }) => !thing).map(({ id, fields }) => ({ id, fields, rows: rows[id]! })))
       const found: Array<{ text: string; question: CheckedQuestion; plan: Plan }> = []
       const refused: string[] = []

@@ -138,6 +138,13 @@ describe('the other kinds', () => {
     'Customer is known in 2 places, and is the same in all of them: Customer and Order.', 'In crm: Customer, with the key Customer number and Country. “C-” is taken off the beginning. The zeros in front go. The fields are put together with “-” between them.',
     'In crm: Order, with the key Customer. Only the digits count.',
   ]))
+  test('a thing of which a source has several rows for one', () => {
+    const parts = { crm: { object: 'customer', key: 'no', strip: 'C-', moved_to: 'country', first_by: 'since' }, erp: { object: 'order', key: 'customer', first_by: 'paid' } }
+    expect(says('thing', 'Customer', { in: parts }).slice(1)).toEqual([
+      'In crm: Customer, with the key Customer number. “C-” is taken off the beginning. A row with something in “Country” belongs to that number, and does not count on its own. Of several rows with one key only the first one counts, by “since”.',
+      'In erp: Order, with the key Customer. Of several rows with one key only the first one counts, by “Paid”.',
+    ])
+  })
   test('a number over a thing has the names of its fields, each from the source that leads', () => {
     const read = new Map<string, Record<string, unknown>>([...READ, ['thing/buyer', { title: 'Buyer', in: { erp: { object: 'order', key: 'customer' }, crm: { object: 'customer', key: 'no', fields: { state: 'country' } } }, leading: 'crm' }]])
     expect(says('number', 'Buyers', { thing: 'buyer', formula: 'count()', where: 'state == "AT"', day: 'day' }, read)).toEqual(['Buyers is the number of “Buyer”. Each “Buyer” counts once.', 'Only those count where Country is “AT”.', 'For a month or a year, the day that counts is Order day.'])

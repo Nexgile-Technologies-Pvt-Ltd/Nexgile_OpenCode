@@ -55,6 +55,8 @@ export interface Among {
   columns: readonly string[]
   /** How they become the common key. Null: the column is compared as it is. */
   rule: KeyReading | null
+  /** With a rule: the column with the new number of a row that got one. Where it is filled, the key is made of it. */
+  moved?: string
   /** Each once. */
   keys: readonly string[]
 }
@@ -140,11 +142,12 @@ export class RowsWriter {
    * The rows whose key is one of these, and no other one: somebody who asks for the rest of the keys later gets no row a second time. Where the database takes "ac100" and "AC100" as one, a first
    * condition helps its index, and a second one looks at the letters.
    */
-  among({ engine, columns, rule, keys }: Among): string {
+  among({ engine, columns, rule, moved, keys }: Among): string {
     if (keys.length === 0) return NEVER
     const own = columns.map((path) => this.column(path))
+    const keyAt = ({ id, name, sort }: (typeof own)[number]) => ({ field: id.slice(id.indexOf('.') + 1), name, sort })
     const put = (value: string): string => this.place(value)
-    if (rule !== null) return keyIsOneOf(engine, commonKeySql(engine, own.map(({ id, name, sort }) => ({ field: id.slice(id.indexOf('.') + 1), name, sort })), rule, put), keys, put)
+    if (rule !== null) return keyIsOneOf(engine, commonKeySql(engine, own.map(keyAt), rule, put, moved === undefined ? undefined : keyAt(this.column(moved))), keys, put)
     const [column, ...others] = own
     if (column === undefined || others.length > 0) throw new Error('Several columns are one key only with a rule.')
     const { field, name, sort } = column

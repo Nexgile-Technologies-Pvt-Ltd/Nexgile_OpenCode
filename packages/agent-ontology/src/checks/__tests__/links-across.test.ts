@@ -68,6 +68,24 @@ describe('a link to a thing in another source', () => {
     expect((await check(MAP, { rows: invoices(10) })).said('link/invoice-customer').partner).toBe('passed: 10 of 100 keys of invoice (10%) find no partner in crm.')
     expect((await check(MAP, { rows: invoices(11) })).said('link/invoice-customer').partner).toBe('failed: 11 of 100 keys of invoice (11%) find no partner in crm.')
   })
+  test('a number that got a new one is found no more, and the finding says how many invoices still have the old one', async () => {
+    // the first ones of the CRM were typed in twice, and the second row names the other one
+    const map = withEntry('object/account', (object) => ({ ...object, fields: { ...(object.fields as object), now: { type: 'string', nullable: true, column: 'merged_into' } } }))
+    const moved = { ...map, entries: map.entries.map((entry) => (`${entry.kind}/${entry.content.id}` === 'thing/customer' ? { ...entry, content: { ...entry.content, in: { ...(entry.content.in as object), crm: { ...(entry.content.in as { crm: object }).crm, moved_to: 'now' } } } as EntryContent } : entry)) }
+    const ask = async (old: number, more: Partial<DatabaseToCheck['rows']['keys']> = {}) => {
+      const all = sources({ 'erp.INVOICES': Array.from({ length: 100 }, (_, at) => ({ INVNO: String(at), CUSTNO: String(CUSTOMERS[at]), XBLNR: '', POSREF: '', LAND1: 'DE', NETWR: '1', STATE: 'paid', FKDAT: '2026-12-01' })) })
+      all.crm = [made('public.accounts', { account_no: 'text', account_name: 'text', country: 'text', key_account: 'boolean', account_manager: 'text?', merged_into: 'text?' }, CUSTOMERS.map((n, at) => ({ ...account(n), merged_into: at < old ? `C-${pad(CUSTOMERS[150]!, 6)}` : null })))]
+      const databases = databasesFrom(all)
+      const { rows, ...erp } = databases.get('erp')!
+      databases.set('erp', { ...erp, rows: { ...rows, keys: { ...rows.keys!, have: async (_, keys) => ({ ok: true, value: new Set(keys.filter((key) => CUSTOMERS.slice(0, 100).includes(Number(key)))) }), ...more } } })
+      return (await check(moved, { databases })).said('link/invoice-customer').partner
+    }
+    expect(await ask(0)).toBe('passed')
+    expect(await ask(1)).toBe('passed: 1 key of invoice is the old number of a row in crm that got a new one. Nothing is found under an old number.')
+    expect(await ask(10)).toBe('passed: 10 keys of invoice are old numbers of rows in crm that got a new one. Nothing is found under an old number.')
+    expect(await ask(11)).toBe('failed: 11 keys of invoice are old numbers of rows in crm that got a new one. Nothing is found under an old number.')
+    expect(await ask(3, { have: async () => { throw new ConnectionLost('10.0.0.7 is gone') } })).toBe('not_run: The database does not answer any more.')
+  })
   test('an entry that says "one for one" is wrong when two rows mean the same thing', async () => {
     const { said } = await check(withEntry('link/invoice-customer', (link) => ({ ...link, many: 'none' })))
     expect(said('link/invoice-customer')['how many']).toBe('failed: 180 keys of crm are meant by more than one row of invoice. This entry says that there is only one.')

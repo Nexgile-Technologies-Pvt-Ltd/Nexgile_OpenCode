@@ -62,6 +62,8 @@ export interface CheckedTable {
     /** With `keys`: each row leads to one of these rows, also when its source has two with the same key. Then one of them counts. */
     isOne?: true
   } | null
+  /** Of its rows with the same key only one counts: the map says which one (`moved_to` and `first_by` of a part of a thing). Each other row is none. */
+  once?: CommonKey
 }
 /** Rows of other tables that a row of the question must have, or must not have. They choose among its rows, and never make two of one. */
 export interface CheckedChoice {

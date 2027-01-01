@@ -7,7 +7,7 @@ import { X } from 'lucide-react'
 import { withoutParts, withPart } from '@nexgile/agent-ontology/edit'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { SecondaryButton } from '../../pages/page-parts'
-import { entryName } from '../../studio/ontology/entry-words'
+import { entryName, rowsOfPart } from '../../studio/ontology/entry-words'
 import type { MapCalls } from '../../studio/ontology/map-calls'
 import type { MapKey } from '../../studio/ontology/map-entry'
 import { useMapText } from '../../studio/ontology/map-text'
@@ -22,7 +22,7 @@ import { KeyRuleFields } from './KeyRuleFields'
 
 const KEY_NAMES = (key: unknown): string[] => (Array.isArray(key) ? key.map(String) : textOf(key) === '' ? [] : [textOf(key)])
 /** What a part says beside the rule for its key. */
-const ABOUT_PART = ['source', 'object', 'key', 'match', 'fields'] as const
+const ABOUT_PART = ['source', 'object', 'key', 'moved_to', 'first_by', 'match', 'fields'] as const
 
 /** The fields that two parts have or more, by the name that the thing has for them, and which parts have each. */
 export function sharedFields(thing: Fields, read: ReadEntries): { name: string; title: string; parts: string[] }[] {
@@ -42,7 +42,7 @@ export function sharedFields(thing: Fields, read: ReadEntries): { name: string; 
 
 /** A part with these fields as its key there. What was said about a field of the key goes when the key is another one. */
 const withKey = (part: Fields, names: readonly string[]): Fields =>
-  part.match !== undefined ? { ...part, key: names.length > 1 ? [...names] : (names[0] ?? '') } : names.length > 1 ? { ...part, key: [...names], join: part.join ?? '-' } : withField(withField({ ...part, key: names[0] ?? '' }, 'join', undefined), 'by_field', undefined)
+  part.match !== undefined ? { ...part, key: names.length > 1 ? [...names] : (names[0] ?? '') } : names.length > 1 ? { ...withField(part, 'moved_to', undefined), key: [...names], join: part.join ?? '-' } : withField(withField({ ...part, key: names[0] ?? '' }, 'join', undefined), 'by_field', undefined)
 
 /** The parts that somebody has just added get the key of their object, as soon as it was read. `waiting`: their names. Null: nothing changes. */
 export function withKeysOfObjects(thing: Fields, waiting: ReadonlySet<string>, read: ReadEntries): { thing: Fields; done: string[] } | null {
@@ -110,6 +110,7 @@ export function ThingFields({ content, disabled, calls, named, read, onPick, onC
                       <SecondaryButton type="button" disabled={disabled} onClick={() => setPart(name, withField(part, 'match', undefined))}>{t('companyMap.write.thing.useRule')}</SecondaryButton>
                     </div>
                   )}
+                  {part.match === undefined && <SeveralRows part={part} object={object} disabled={disabled} onChange={(next) => setPart(name, next)} />}
                   <OtherNames part={part} object={object} known={[...new Set(parts.filter((other) => other !== one).flatMap((other) => Object.keys(fieldsIn(read, 'object', textOf(other.part.object))).flatMap((own) => nameInThing(fieldsOf(other.part.fields), own) ?? [])))]} disabled={disabled} onChange={(fields) => setPart(name, withField(part, 'fields', fields))} />
                 </li>
               )
@@ -162,6 +163,35 @@ interface OtherNamesProps {
   known: readonly string[]
   disabled: boolean
   onChange(fields: Record<string, unknown> | undefined): void
+}
+
+interface SeveralRowsProps {
+  part: Fields
+  object: Fields
+  disabled: boolean
+  onChange(part: Fields): void
+}
+
+const isDay = (field: unknown): boolean => ['date', 'date-time'].includes(textOf(fieldsOf(field).format))
+
+/** When a source has several rows for one: a customer who was typed in twice and got another number, and a claim with a row for each letter. */
+function SeveralRows({ part, object, disabled, onChange }: SeveralRowsProps) {
+  const t = useMapText()
+  const has = fieldsOf(object.fields)
+  const keys = KEY_NAMES(part.key)
+  const chosen = (test: (name: string, field: unknown) => boolean, now: string): Fields => Object.fromEntries(Object.entries(has).filter(([name, field]) => name === now || test(name, field)))
+  const [moved, first] = [textOf(part.moved_to), textOf(part.first_by)]
+  const said = rowsOfPart({ moved_to: moved || undefined, first_by: first || undefined }, (field) => entryName({ title: textOf(fieldsOf(has[String(field)]).title), id: String(field) }), t)
+  const days = chosen((_, field) => isDay(field), first)
+  return (
+    <details className="min-w-0" data-several-rows={said.length}>
+      <summary className="w-fit max-w-full cursor-pointer rounded-sm text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><span className="font-medium text-accent">{t('companyMap.write.thing.several')}</span> <span className="text-secondary wrap-anywhere">{said.length === 0 ? t('companyMap.write.thing.severalNone') : said.join(' ')}</span></summary>
+      <div className="mt-3 grid min-w-0 items-end gap-3 border-s-2 border-border ps-3 sm:grid-cols-2">
+        {keys.length < 2 && <FieldSelect label={t('companyMap.write.thing.movedTo')} fields={chosen((name, field) => !keys.includes(name) && !isDay(field), moved)} none={t('companyMap.write.thing.movedToNone')} value={moved} disabled={disabled} at="moved_to" onChange={(name) => onChange(withField(part, 'moved_to', name || undefined))} />}
+        {(Object.keys(has).length === 0 || Object.keys(days).length > 0) && <FieldSelect label={t('companyMap.write.thing.firstBy')} fields={days} none={t('companyMap.write.thing.firstByNone')} value={first} disabled={disabled} at="first_by" onChange={(name) => onChange(withField(part, 'first_by', name || undefined))} />}
+      </div>
+    </details>
+  )
 }
 
 /** The same field has another name in another source: `account_name` of the CRM is the `name` of the customer. */

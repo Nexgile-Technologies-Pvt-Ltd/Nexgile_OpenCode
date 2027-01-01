@@ -309,10 +309,11 @@ function fieldSql(engine: KeyEngine, { field, name, sort }: KeyColumn, rule: Key
 /**
  * The common key of a row, as an expression of this database. `put` gives a text of the rule its place beside the query. It is called once for each
  * time that the text stands in the expression, from the beginning to the end, because some systems count the places. Where they have numbers, it may
- * give the same place to the same text.
+ * give the same place to the same text. `moved`: the column with the new number of a row that got one. Where a key stands in it, that is the key of the row.
  */
-export function commonKeySql(engine: KeyEngine, columns: readonly KeyColumn[], reading: KeyReading, put: (value: string) => string): string {
+export function commonKeySql(engine: KeyEngine, columns: readonly KeyColumn[], reading: KeyReading, put: (value: string) => string, moved?: KeyColumn): string {
   if (columns.length === 0) throw new Error('A key has at least one column.')
+  if (moved !== undefined) { const first = commonKeySql(engine, [moved], reading, put); return `coalesce(${first}, ${commonKeySql(engine, columns, reading, put)})` }
   const [sql, texts] = [DIALECTS[engine], [] as string[]]
   // no name of a column has this sign in it, in no database
   const later: Text = (value) => `\0${texts.push(value) - 1}\0`

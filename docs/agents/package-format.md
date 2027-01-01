@@ -1568,8 +1568,8 @@ in:
   crm: { object: account, key: account_no, strip: "C-", zeros: none, fields: { name: account_name } }
   # 0000004711 becomes 4711
   erp: { object: kna1, key: kunnr, zeros: none }
-  # c4711 becomes 4711
-  support: { object: client, key: ref, only: digits, zeros: none }
+  # c4711 becomes 4711. Somebody who was typed in twice has the number that counts beside the old one, and of two rows the older one counts
+  support: { object: client, key: ref, only: digits, zeros: none, moved_to: new_ref, first_by: since }
 leading: crm
 leads: { name: crm, country: erp, account_manager: crm }
 state: approved
@@ -1589,6 +1589,8 @@ approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0
 | `in.<name>.source` |  | text | The connection in which it lies. Only needed when the name of the part is another one, such as for two parts that lie in one source. |
 | `in.<name>.object` | yes | text | What it is there: a file in ontology/objects/. |
 | `in.<name>.key` | yes | text or list: text | Its field that holds the number or the code by which the other sources know it too. A list, when it takes several fields. |
+| `in.<name>.moved_to` |  | text | Where a row can get another number, such as a customer who was typed in twice: the field that holds the new one, such as merged_into. A row in which it is filled belongs to the thing with that number, and is none of its own. |
+| `in.<name>.first_by` |  | text | Where several rows are one thing, such as the letters of a claim: the field with the day or the time by which one of them is the first. Only that one counts, with everything that it says. |
 | `in.<name>.match` |  | text | In place of a rule, where this source has no number of the others: the match of the company map that finds the same ones by name, address and phone. It goes from this object to the object of another part. |
 | `in.<name>.fields` |  | by name: text | Fields that have another name here than in the thing: { name: account_name }. A field that is not in this list has the name of its object. |
 | `leading` |  | text | The part that leads. It says which ones there are. Without this field it is the only part. |
@@ -1599,6 +1601,8 @@ approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0
 - **The parts.** `in` has a part for each source, by the name of its connection. When two parts lie in one source, or the name should be another one, `source` names the connection.
 - **The common key** is the one that comes out after the rules: `4711`. All parts have to come to the same form. A part that fills its keys up with zeros and another one that takes them off never agree, and the check says so.
 - **The fields** of a thing are those of its objects. Two parts that call a field by the same name mean the same field. Where the names differ, `fields` says how the thing calls it: `{ name: account_name }`.
+- **A row with a new number.** A customer was typed in twice, and the second row names the number that counts: `moved_to: merged_into`. A row in which this field is filled belongs to the thing with that number and is none of its own, so nobody counts the customer twice, and the orders of the old number are theirs. It is followed once: a row that names another one that moved itself is found by the check of the map.
+- **Several rows for one thing.** A claim has a row for each letter: `first_by: written_at`. Of the rows with one key only the first one counts, with its day, its stars and everything else that it says. Of two rows of the same time the key of the table decides, and a row without a day comes last. Without `first_by` a number that adds something up goes through all of the rows.
 - **No common number.** The support knows a customer only by a name and a phone number. In place of a rule, such a part names a match of the company map with `match`: `{ object: client, key: ref, match: client-account }`. The match goes from this object to the object of another part, and the pairs that it found are the way from the one key to the other ([matching](matching.md)). The leading part cannot have one.
 - **Who leads.** `leading` says which part knows which customers there are. `leads` says for a field that several parts have which one of them counts. As long as nobody decided that, an answer shows both values and says so.
 

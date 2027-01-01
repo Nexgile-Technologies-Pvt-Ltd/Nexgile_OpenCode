@@ -1,9 +1,9 @@
 id: customers
 title: Customers
-description: Companies that have bought from us at least once and have not left us. Our test accounts do not count.
-thing: customer
-formula: count()
-where: is_missing(left_at) and not is_test
+description: Companies that have bought from us at least once and have not left us. Cancelled orders and our test accounts do not count.
+thing: order
+formula: count_different(customer.customer_no)
+where: state != "X" and is_missing(customer.left_at) and not customer.is_test
 unit: customers
 known: { is: "11352" }
 state: approved

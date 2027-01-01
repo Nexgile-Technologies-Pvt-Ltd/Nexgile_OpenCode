@@ -2,7 +2,7 @@ id: active-customers
 title: Active customers
 description: Different customers with an order in 90 days that end with the day on which we count. Cancelled orders and our test accounts do not count.
 thing: order
-formula: count_different(customer_no)
+formula: count_different(customer.customer_no)
 where: state != "X" and not customer.is_test
 unit: customers
 day: ordered_on

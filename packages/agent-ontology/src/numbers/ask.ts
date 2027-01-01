@@ -23,6 +23,8 @@ export interface PartCall { name: 'sum' | 'count' | 'count_different' | 'min' | 
 export interface PartQuestion {
   /** The object through whose rows it goes. In its expressions a column is `[object, field]`. */
   object: string
+  /** Only those of its rows that stand for this thing, of which the object is a part: each thing once, in the row that the map names (`moved_to` and `first_by`). What is asked about a row is asked about that one. */
+  once?: string
   /** The ways to the other objects that it needs. Each row leads to one row there, or to none, and stays in both cases. */
   ways: ReadonlyMap<string, readonly Step[]>
   where: Expr | null
@@ -69,7 +71,7 @@ export function questionFor(number: AcrossNumber, part: NumberPart, wanted: Want
   const needsDay = wanted.day !== null || wanted.days !== null
   if (needsDay && number.noDays !== null) throw new NoNumber(number.noDays)
   return {
-    object: part.object, ways,
+    object: part.object, ...(part.once !== undefined && { once: part.once }), ways,
     where: and([part.where, wanted.where?.expr, wanted.known ? number.known.get(part.name) : null]),
     days: wanted.days === null ? null : { of: part.day!, spans: wanted.days },
     ...(wanted.chosen && { chosen: wanted.chosen.map(({ at, choice }) => ({ at, choice })) }),

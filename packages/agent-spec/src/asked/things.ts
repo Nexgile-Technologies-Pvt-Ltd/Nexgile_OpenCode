@@ -9,7 +9,7 @@ import { KEY_RULE_FIELDS, type KeyReading } from '../schema/key-rules.ts'
 import type { Link, LinkEnd } from '../schema/links.ts'
 import { isObjectLink } from '../schema/links.ts'
 import type { ObjectField } from '../schema/objects.ts'
-import { commonNames, keyFields, leadingPart, sourceOfPart, type MapThing, type ThingPart } from '../schema/things.ts'
+import { commonNames, isSeveralRows, keyFields, leadingPart, sourceOfPart, type MapThing, type ThingPart } from '../schema/things.ts'
 import type { AskableLink, AskableTable } from './askable.ts'
 
 /** Fields that hold a key, and the rule by which they become the common one. */
@@ -17,7 +17,13 @@ export interface CommonKey {
   /** In the order of the key, by the names that they have in the table beside which this stands. */
   fields: readonly string[]
   rule: KeyReading
+  /** The field with the new number of a row that got one. Where it is filled, the key is made of it, and a row that counts goes before this one. */
+  moved?: string
+  /** Several rows are one, and the first by this day or time counts. */
+  firstBy?: string
 }
+/** Whether the map itself says which of several rows with one key counts. Without that it is the one that says the most. */
+export const saysWhichRow = ({ moved, firstBy }: Pick<CommonKey, 'moved' | 'firstBy'>): boolean => moved !== undefined || firstBy !== undefined
 export interface AskablePart {
   /** As the thing calls it. Mostly that is the name of its connection. */
   name: string
@@ -45,7 +51,9 @@ function readingOf(part: ThingPart): KeyReading {
   return Object.fromEntries(([...KEY_RULE_FIELDS, 'join', 'by_field'] as const).flatMap((name) => (part[name] === undefined ? [] : [[name, part[name]]])))
 }
 /** How the common key of a thing is made in a part of it. */
-export const keyOfPart = (part: ThingPart): CommonKey => ({ fields: keyFields(part), rule: readingOf(part) })
+export const keyOfPart = (part: ThingPart): CommonKey => ({ fields: keyFields(part), rule: readingOf(part), ...(part.moved_to !== undefined && { moved: part.moved_to }), ...(part.first_by !== undefined && { firstBy: part.first_by }) })
+/** Whether a question may read all that it takes to know which row stands for a thing. */
+const isReadable = (table: AskableTable, { moved, firstBy }: CommonKey): boolean => (moved === undefined || mayJoin(table, [moved])) && (firstBy === undefined || rightsOf(own(table.fields, firstBy)).length > 0)
 /** The same rule for the same key, whose fields have other names in another table. */
 export function renamed(rule: KeyReading, fields: readonly string[], names: readonly string[]): KeyReading {
   if (rule.by_field === undefined) return rule
@@ -70,7 +78,7 @@ export function thingTable(thing: MapThing, name: string, tableOf: (object: stri
     // whose partners a match finds: the pairs are no matter of a package
     if (one.match !== undefined || !has(sourceOfPart(part, one))) return []
     const table = tableOf(one.object)
-    if (table === null || table.connection !== sourceOfPart(part, one) || !mayJoin(table, keyFields(one))) return []
+    if (table === null || table.connection !== sourceOfPart(part, one) || !mayJoin(table, keyFields(one)) || !isReadable(table, keyOfPart(one))) return []
     // of a part that somebody may not see, nobody hears that it has anything. Without the one that leads there is nothing at all, and the question says why
     if (table.seen === null && part !== leads) return []
     return [{ name: part, table, key: keyOfPart(one), own: one }]
@@ -151,8 +159,8 @@ export function thingLinks(link: Link, tables: ReadonlyMap<string, AskableTable>
       if (fields !== undefined) return table?.thing && fields.every((name) => Object.hasOwn(table.fields, name)) ? [{ table: thing, key: { fields, rule } }] : []
       const parts = Object.entries(own(known, thing)?.in ?? {}).flatMap(([name, part]): Side[] => {
         const object = tables.get(part.object)
-        if (part.match !== undefined || !object || object.thing || object.connection !== sourceOfPart(name, part) || !mayJoin(object, keyFields(part))) return []
-        return [{ table: object.id, key: keyOfPart(part), isMany: object.key.some((field) => !keyFields(part).includes(field)) }]
+        if (part.match !== undefined || !object || object.thing || object.connection !== sourceOfPart(name, part) || !mayJoin(object, keyFields(part)) || !isReadable(object, keyOfPart(part))) return []
+        return [{ table: object.id, key: keyOfPart(part), isMany: isSeveralRows(part) || object.key.some((field) => !keyFields(part).includes(field)) }]
       })
       return [...(table?.thing ? [{ table: thing, key: keyOfThing(table) }] : []), ...parts]
     }
@@ -179,7 +187,8 @@ export function thingLinks(link: Link, tables: ReadonlyMap<string, AskableTable>
     const part = table.thing!.parts[at]
     if (!part) return []
     // of the part that leads, its own values are at hand, and its database finds them with its index. Any other part would be one source more
-    if (at > 0 && part.key.fields.length === side.fields.length && part.key.fields.every((name) => side.fields.includes(name))) {
+    // the row that is named can have a new number, and only that row knows it
+    if (at > 0 && part.key.moved === undefined && part.key.fields.length === side.fields.length && part.key.fields.every((name) => side.fields.includes(name))) {
       const fields = part.key.fields.map((name) => other.fields[side.fields.indexOf(name)]!)
       return [{ thing: { table: table.id, key: keyOfThing(table) }, other: { table: other.object, key: { fields, rule: renamed(part.key.rule, part.key.fields, fields) } }, isSame: false }]
     }

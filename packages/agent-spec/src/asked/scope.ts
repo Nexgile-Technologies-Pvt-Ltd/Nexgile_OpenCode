@@ -95,10 +95,12 @@ export class Scope {
     }))
     const written = (way: JoinedBy) => way.pairs.map(([mine, theirs]) => `${own.called}.${mine} = ${way.other.called}.${theirs}`).join(' AND ')
     // of a thing that several sources have, the number in any of them names it
-    const named = (used: UsedTable, names: readonly string[], isKey: boolean): Array<readonly string[]> =>
-      (isKey && used.table.thing && names.length === used.table.key.length && names.every((name, at) => name === used.table.key[at]) ? [names, ...namesOfKey(used.table).filter((other) => other.length === names.length)] : [names])
+    const named = ({ table }: UsedTable, names: readonly string[]): Array<readonly string[]> => {
+      const all = table.thing ? [table.key, ...namesOfKey(table)].filter((other) => other.length === names.length) : []
+      return all.some((other) => other.every((name, at) => name === names[at])) ? [names, ...all] : [names]
+    }
     const fitting = pairs === null ? ways : ways.filter((way) => way.pairs.length === pairs.length
-      && named(own, way.pairs.map(([mine]) => mine), way.keys !== undefined).some((mine) => named(way.other, way.pairs.map(([, theirs]) => theirs), way.keys !== undefined).some((theirs) => mine.every((name, at) => pairs.some((pair) => {
+      && named(own, way.pairs.map(([mine]) => mine)).some((mine) => named(way.other, way.pairs.map(([, theirs]) => theirs)).some((theirs) => mine.every((name, at) => pairs.some((pair) => {
         const [a, b] = pair[0].used === own ? pair : [pair[1], pair[0]]
         return a.used === own && a.name === name && b.used === way.other && b.name === theirs[at]
       })))))

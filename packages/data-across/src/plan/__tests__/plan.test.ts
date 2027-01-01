@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { type Askable, askableOf, checkQuestion, type CheckedQuestion } from '@nexgile/agent-spec/asked'
 import { columnsIn } from '@nexgile/agent-spec/meanings'
-import { askThree, THREE_ACROSS, THREE_MAP, THREE_OBJECTS, THREE_TODAY } from '../../../bench/index.ts'
+import { askThree, THREE_ACROSS, THREE_MAP, THREE_MOVED_MAP, THREE_OBJECTS, THREE_TODAY } from '../../../bench/index.ts'
 import { type Plan, planQuestion, type PlanResult, tellPlan, type ToPlan } from '../index.ts'
 
 const askableFor = (roles: string[] | undefined): Askable => askableOf(THREE_MAP, THREE_OBJECTS, () => true, roles, THREE_ACROSS)
@@ -196,6 +196,37 @@ describe('a thing of which its source may have two rows', () => {
     expect([known.last, known.parts[0]!.asks.isGrouped, known.parts[0]!.once]).toEqual([null, true, null])
     // and then it can add up for the others too
     expect(short(plan('select region, sum(credit) from customer group by 1', { isOnce: () => true })).parts[0]).toBe('p0 erp.debtor, rows, kunnr credit')
+  })
+})
+
+describe('a part of a thing of which the map says which row counts', () => {
+  const MOVED = askableOf(THREE_MOVED_MAP, THREE_OBJECTS, () => true, ['boss'], THREE_ACROSS)
+  const moved = (sql: string): Plan => plan(sql, { question: checked(sql, MOVED), tables: MOVED.tables })
+  test('gives all its rows, and a condition about it is looked at when it is known which one counts', () => {
+    const made = moved("select kunnr, country from customer where country = 'DE'")
+    expect(short(made).parts).toEqual(['p0 erp.debtor, rows, kunnr new_no country'])
+    expect(made.parts[0]).toMatchObject({ once: 'kunnr_key', first: { then: ['kunnr'] }, made: [{ field: 'kunnr_key', of: ['kunnr'], moved: 'new_no' }] })
+    expect(columnsIn(made.last!.where!)).toEqual(['p0.country'])
+    // the same condition goes down where no row can stand for another one
+    expect(short(plan("select i.no, c.country from invoice i join customer c on c.kunnr = i.kunnr where c.country = 'DE'")).parts.join()).toContain('where country')
+  })
+  test('is asked for keys by the number under which its rows count, and an order finds the row that it names first', () => {
+    const made = moved("select c.region, sum(i.amount) from invoice i join customer c on c.kunnr = i.kunnr where c.country = 'DE' group by 1")
+    const [invoices, debtors, accounts] = made.parts as [Plan['parts'][number], Plan['parts'][number], Plan['parts'][number]]
+    // the old debtor is put to the invoice in the ERP, by its own number
+    expect(invoices.asks.tables.map(({ id }) => id)).toEqual(['invoice', 'debtor'])
+    expect(invoices.keys!.pairs).toEqual([{ field: 'kunnr_key', columns: ['t3.kunnr'], rule: { zeros: 'none' }, moved: 't3.new_no' }])
+    expect([debtors.keys, debtors.once]).toEqual([null, 'kunnr_key'])
+    expect(accounts.keys!.pairs).toMatchObject([{ field: 'kunnr_key', columns: ['t2.number'], moved: 't2.merged_into' }])
+    // the time decides, and not only its day
+    expect(accounts).toMatchObject({ once: 'number_key', first: { by: 'entered_time', then: ['id'] } })
+    expect(accounts.fields.entered_time).toMatchObject({ format: 'date-time' })
+    expect(made.last!.tables.map(({ on }) => on?.pairs)).toEqual([undefined, [['p1.kunnr_key', 'p0.kunnr_key']], [['p2.number_key', 'p1.kunnr_key']]])
+  })
+  test('is asked also when somebody knows that its source has each number once: the new ones are not among them', () => {
+    const sql = 'select count(*) from customer'
+    expect(plan(sql, { isOnce: () => true }).last).toBeNull()
+    expect(plan(sql, { question: checked(sql, MOVED), tables: MOVED.tables, isOnce: () => true }).parts[0]!.once).toBe('kunnr_key')
   })
 })
 
