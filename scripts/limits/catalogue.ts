@@ -1136,6 +1136,7 @@ const CALLER_NAMES: Record<NonNullable<RateLimitRule['callers']>, string> = {
 const KEY_NAMES: Record<CountedKey, string> = {
   ip: 'IP address',
   user: 'person',
+  caller: 'person, or token of the organisation',
   org: 'organisation',
   token: 'API token',
   runner: 'runner instance',

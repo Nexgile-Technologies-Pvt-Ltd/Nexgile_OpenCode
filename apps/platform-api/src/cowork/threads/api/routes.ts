@@ -26,8 +26,9 @@ import { answerAsk, mayApprove } from './asks.ts'
 import { readAsks, readChanges, readMessages, readPatch } from './inside.ts'
 import { placesOf } from './places.ts'
 
-const READS: RateLimitRule = { key: 'user', limit: 300, windowSeconds: 60 }
-const WRITES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
+// the builds of an organisation do not take each other's allowance, nor that of whoever made their tokens
+const READS: RateLimitRule = { key: 'caller', limit: 300, windowSeconds: 60 }
+const WRITES: RateLimitRule = { key: 'caller', limit: 60, windowSeconds: 60 }
 const SETTINGS: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
 /** A secret is shown, or a program gets workspaces to work in: right after a sign-in, as a new token (modules/api-tokens/handlers.ts). */
 const RECENT_AUTH_SECONDS = 900
