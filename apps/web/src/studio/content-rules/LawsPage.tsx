@@ -39,7 +39,7 @@ export function LawsPage({ rules, edit, page, slug, sets, set, mayReport = false
   const open = set ?? setsInUse(rules as WrittenRules)[0] ?? LAW_SET_IDS[0]
   return (
     <div className="flex min-w-0 flex-col gap-4" data-laws="" data-seen={sets.seen ? '' : undefined}>
-      <ul role="list" className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-3">
+      <ul role="list" className="grid min-w-0 gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 15rem), 1fr))' }}>
         {LAW_SET_IDS.map((id) => <SetCard key={id} id={id} isOpen={id === open} rules={rules} edit={edit} page={page} slug={slug} sets={sets} />)}
       </ul>
       {sets.error !== null && <Problem error={sets.error} onRetry={sets.again} />}

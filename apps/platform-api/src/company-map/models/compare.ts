@@ -143,7 +143,9 @@ export function saidBefore({ ours, places, remembered }: Pick<ModelRead, 'ours' 
 export async function compareModel(env: MapEnv, tx: OrgTx, viewer: Viewer, sent: Sent): Promise<CompanyModelCompared> {
   const model = await readModelDrafts(env, tx, viewer, sent)
   return {
-    entries: comparedJson(model.read, model.finds, model.compared).filter(({ at }) => !model.stays.has(at)).slice(0, COMPANY_MAP_LIMITS.entries).map((one) => {
+    entries: comparedJson(model.read, model.finds, model.compared).slice(0, COMPANY_MAP_LIMITS.entries).map((found) => {
+      // said as what the map has already: what is not in this answer at all cannot come in, and the page says so
+      const one = model.stays.has(found.at) ? { ...found, becomes: 'unchanged' as const, changes: [], brings: [] } : found
       const other = model.ours.get(one.at)
       const row = other?.row
       return { ...one, ours: other && row ? { id: row.entry.content.id, title: row.entry.content.title, state: stateOf(row), digest: row.digest, content: row.entry.content, isSame: other.isSame, says: other.says } : null, choice: saidBefore(model, one.at) }

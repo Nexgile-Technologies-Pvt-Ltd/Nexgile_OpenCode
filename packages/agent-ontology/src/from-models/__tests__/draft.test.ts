@@ -108,6 +108,8 @@ describe('its tables', () => {
         expect(again.finds.map(({ kind }) => kind)).toEqual(['number'])
         expect(again.numbers[0]!.find).toBe(0)
         expect(own(again)).toEqual([])
+        // it is said, so that nobody misses it
+        expect([again.same, again.counts.tables.taken]).toEqual([1, 1])
       }
     })
     test('a column that the source describes too has the words of the model, also the next time', () => {

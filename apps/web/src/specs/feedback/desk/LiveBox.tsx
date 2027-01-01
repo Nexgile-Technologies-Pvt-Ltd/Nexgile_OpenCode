@@ -243,7 +243,7 @@ export function CameBackBox({ back, orgSlug, projectKey, now }: { back: ThemeCam
   return (
     <section aria-labelledby={`${id}-title`} className={`${BOX} border-info/60`} data-desk-back="">
       <h3 id={`${id}-title`} className="flex min-w-0 items-center gap-2 text-label-lg font-semibold"><RotateCcw aria-hidden="true" className="size-4 shrink-0 text-info" />{t('specs.feedback.desk.live.back.title')}</h3>
-      <dl className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(12rem,100%),1fr))] gap-2 text-label-sm">
+      <dl className="grid min-w-0 gap-2 text-label-sm" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(12rem, 100%), 1fr))' }}>
         <div className={cell} data-desk-back-fix="">
           <dt className="text-secondary">{t('specs.feedback.desk.live.back.fix')}</dt>
           <dd className="flex min-w-0 flex-col gap-0.5">{version(back.fixedIn)}<span className="text-secondary">{t('specs.feedback.desk.live.since', { day: dayOf(back.since, now) })}</span></dd>

@@ -91,7 +91,7 @@ function Looks({ design, set, wrong }: { design: MailDesign; set: SetDesign; wro
     set?.({ texts: Object.fromEntries(MAIL_LANGUAGES.flatMap((one) => { const now = one === language ? words : texts[one]; return now ? [[one, now]] : [] })) })
   return (
     <>
-      <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] gap-3">
+      <div className="grid min-w-0 gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(9.5rem, 1fr))' }}>
         <ColourField name="header" label={t('studio.mailDesigns.simple.headerColour')} value={colours.header} problem={wrongAt(wrong, 'colours.header')} onChange={set && ((header) => set({ colours: { ...colours, header } }))} />
         <ColourField name="button" label={t('studio.mailDesigns.simple.buttonColour')} value={colours.button} problem={wrongAt(wrong, 'colours.button')} onChange={set && ((button) => set({ colours: { ...colours, button } }))} />
       </div>

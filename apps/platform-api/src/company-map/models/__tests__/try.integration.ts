@@ -114,6 +114,13 @@ describe('a number that cannot be tried says why', () => {
     const [broken] = await w.tryThem(['broken'])
     expect([broken!.why, broken!.value, broken!.note]).toEqual(['cannot', null, expect.stringContaining('nothing_like_it')])
     expect((await w.entry('number/broken')).checks!.results.find(({ name }) => name === 'formula')!.outcome).toBe('failed')
+    // where somebody lives says something about a person. Somebody allowed it to be counted: it works, and nobody reads here what it gives
+    const { content, revision } = await w.entry('object/customer') as unknown as { content: { fields: Record<string, object> }; revision: number }
+    await w.ok(w.app.call(w.x.P.editor, 'POST', w.at('/entries/object/customer'), { decision: 'change', revision, content: { ...content, fields: { ...content.fields, city: { ...content.fields.city, agents_may: ['group'] } } } }))
+    await w.write('number/cities', { title: 'Cities', object: 'customer', formula: 'count_different(city)' })
+    const [cities] = await w.tryThem(['cities'])
+    expect([cities!.why, cities!.note, cities!.value]).toEqual([null, null, null])
+    expect((await w.entry('number/cities')).checks!.results.find(({ name }) => name === 'formula')!.outcome).toBe('passed')
   })
 })
 

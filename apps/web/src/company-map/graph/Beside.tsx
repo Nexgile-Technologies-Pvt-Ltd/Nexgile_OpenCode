@@ -115,7 +115,7 @@ function Facts({ entry, sources, names }: { entry: GraphEntry; sources: readonly
     ['share', entry.share === undefined || entry.state === 'approved' ? undefined : shareWord(entry.share)],
   ]
   return (
-    <dl className="grid min-w-0 grid-cols-[minmax(5rem,auto)_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-label-sm">
+    <dl className="grid min-w-0 gap-x-3 gap-y-1.5 text-label-sm" style={{ gridTemplateColumns: 'minmax(5rem, auto) minmax(0, 1fr)' }}>
       {facts.map(([name, value]) => value && (
         <Fragment key={name}>
           <dt className="text-secondary">{t(`companyMap.graph.beside.${name}`)}</dt>

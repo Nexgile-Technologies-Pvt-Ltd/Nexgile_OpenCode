@@ -13,7 +13,7 @@ import { FOCUS } from '../changes/parts'
 import { Panel, PANEL_BUTTON, PANEL_LABEL, type PanelProps } from '../edit/panel'
 import { FIELD } from '../ontology/parts'
 import { colourOf, isOwn, stepOf } from './model'
-import { PAPER } from './NoteCards'
+import { PAPER, paperOf } from './NoteCards'
 import type { NotePeople } from './note-people'
 import { NoteText } from './NoteText'
 
@@ -27,7 +27,7 @@ function Colours({ value, disabled, onChange }: { value: NoteColour; disabled: b
       <legend className={`mb-1.5 ${PANEL_LABEL}`}>{t('studio.notes.colour')}</legend>
       <div className="flex min-w-0 flex-wrap gap-2">
         {NOTE_COLOURS.map((colour) => (
-          <label key={colour} title={t(`studio.notes.colours.${colour}`)} className={`relative grid size-9 cursor-pointer place-items-center rounded-lg border-2 ${PAPER[colour]} has-checked:border-accent! has-focus-visible:ring-2 has-focus-visible:ring-accent has-disabled:cursor-default has-disabled:opacity-60`}>
+          <label key={colour} title={t(`studio.notes.colours.${colour}`)} className={`relative grid size-9 cursor-pointer place-items-center rounded-lg border-2 ${PAPER} has-checked:border-accent! has-focus-visible:ring-2 has-focus-visible:ring-accent has-disabled:cursor-default has-disabled:opacity-60`} style={paperOf(colour)}>
             <input type="radio" name={name} value={colour} checked={value === colour} onChange={() => onChange(colour)} aria-label={t(`studio.notes.colours.${colour}`)} className="absolute inset-0 size-full cursor-pointer appearance-none rounded-lg opacity-0 outline-none" data-note-colour-choice={colour} />
             {value === colour && <Check aria-hidden="true" className="size-4 text-accent" />}
           </label>
@@ -105,7 +105,7 @@ export function NotePanel({ note, picture, isHere, draftsOf, changes, onClose, b
   return (
     <Panel ref={heading} kind={<><StickyNote aria-hidden="true" className="size-4" />{t('studio.notes.one')}</>} title={t('studio.notes.of', { name: note.by })} onClose={onClose} back={back} data-note-page={note.id}>
       <SaidWhenClosed note={note} />
-      <div className={`flex min-w-0 flex-col gap-2 rounded-lg border p-3 ${PAPER[colourOf(note)]}`} data-note-text="">
+      <div className={`flex min-w-0 flex-col gap-2 rounded-lg border p-3 ${PAPER}`} style={paperOf(colourOf(note))} data-note-text="">
         {isWriting && changes ? (
           <CommentComposer
             label={t('studio.notes.text')} sendLabel={t('studio.notes.save')} people={changes.people} onMention={changes.onMention} drafts={drafts} draftKey={`studio-note.text.${draftsOf}.${note.id}`} initial={note.text}

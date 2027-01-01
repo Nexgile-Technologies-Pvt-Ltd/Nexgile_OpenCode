@@ -182,7 +182,7 @@ export function Answers({ answers, fields }: { answers: readonly TryAnswer[]; fi
   const shown = answers.find(({ number }) => number === chosen) ?? best
   return (
     <Titled title={t('studio.try.scores.answers')}>
-      <ul role="list" aria-label={t('studio.try.scores.answers')} className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-2" data-answers={answers.length}>
+      <ul role="list" aria-label={t('studio.try.scores.answers')} className="grid min-w-0 gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(6.5rem, 1fr))' }} data-answers={answers.length}>
         {answers.map((one) => (
           <li key={one.number} className="flex min-w-0">
             <button

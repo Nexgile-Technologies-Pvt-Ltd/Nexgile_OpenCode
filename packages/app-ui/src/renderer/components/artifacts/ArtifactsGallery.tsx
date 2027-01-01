@@ -370,7 +370,7 @@ export function ArtifactsGallery() {
   } else if (state.view === 'grid') {
     body = (
       <div
-        className="mx-auto grid w-full max-w-[1440px] grid-cols-[repeat(auto-fill,minmax(min(240px,100%),1fr))] gap-x-4 gap-y-6 px-gutter pb-8 pt-1"
+        className="mx-auto grid w-full max-w-[1440px] gap-x-4 gap-y-6 px-gutter pb-8 pt-1" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(240px, 100%), 1fr))' }}
         data-testid="artifacts-gallery-grid"
       >
         {shown.map(artifact => (

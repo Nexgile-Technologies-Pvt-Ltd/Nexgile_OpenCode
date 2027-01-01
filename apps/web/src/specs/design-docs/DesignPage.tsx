@@ -429,7 +429,7 @@ function DesignContents({ org, project, client }: { org: CurrentOrg; project: Sp
           />
           {hasDocuments && <ComponentList orgSlug={org.slug} projectKey={project.key} entries={registry?.filter(e => e.kind !== 'integration') ?? null} problem={registryProblem === null ? null : specsProblem(registryProblem)} onRetry={() => void loadRegistry(client, org.orgId, project.id)} />}
           {listsIntegrations(project.id) && (hasDocuments || !!integrations?.length) && <IntegrationList orgSlug={org.slug} projectKey={project.key} entries={integrations} />}
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(19rem,100%),1fr))] gap-4 empty:hidden">
+          <div className="grid gap-4 empty:hidden" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(19rem, 100%), 1fr))' }}>
             {usesOn && (
               <DesignTool
                 id="design-uses" icon={FileCode2} href={codeUsesPath(org.slug, project.key)}

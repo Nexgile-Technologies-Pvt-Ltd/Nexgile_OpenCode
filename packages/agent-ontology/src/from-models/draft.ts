@@ -84,6 +84,8 @@ export interface ModelDrafts {
   /** Tables of the model that no connected source has (`fits` is empty), or several have: then a person says which one is meant. `id`: what `which` calls it. */
   unmatched: { id: string; table: string; lies: string; fits: TableAt[] }[]
   counts: { tables: Counted; fields: Counted; links: Counted; numbers: Counted }
+  /** So many objects of the map to which the model adds nothing. They are not among the finds. */
+  same: number
 }
 
 const upTo = (text: string, max: number): string => ([...text].length <= max ? text : `${[...text].slice(0, max - 1).join('')}…`)
@@ -349,7 +351,7 @@ export function draftFromModel({ model, ref, readAt, tables: known = [], which =
   // an object of the map to which the model adds nothing is no news
   const isNews = finds.map((find) => { const known = knownOf.get(find); return known === undefined || contentTextOrNull({ ...known, source: undefined }) !== contentTextOrNull({ ...(find.content as EntryContent), source: undefined }) })
   const placeNow = isNews.map(((at) => (is: boolean) => (is ? at++ : -1))(0))
-  return { finds: finds.filter((_, at) => isNews[at]), numbers: numbers.map((number) => ({ ...number, find: placeNow[number.find]! })), left: left.map(clean), unmatched, counts: { tables: countOf('table', model.tables.length), fields: countOf('field', fields - fieldsGone), links: countOf('link', linksTaken), numbers: countOf('number', numbers.length) } }
+  return { finds: finds.filter((_, at) => isNews[at]), numbers: numbers.map((number) => ({ ...number, find: placeNow[number.find]! })), left: left.map(clean), unmatched, same: isNews.filter((is) => !is).length, counts: { tables: countOf('table', model.tables.length), fields: countOf('field', fields - fieldsGone), links: countOf('link', linksTaken), numbers: countOf('number', numbers.length) } }
 }
 
 /** What stays out is read by a person who decides, so nothing in it may hide or turn a text, and no name fills the page. */

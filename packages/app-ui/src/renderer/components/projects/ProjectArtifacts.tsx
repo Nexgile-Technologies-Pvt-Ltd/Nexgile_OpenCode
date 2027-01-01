@@ -163,7 +163,7 @@ export function ProjectArtifactsGrid({ workspaceId, project, threads, reloadKey,
       ) : shown.length === 0 ? (
         <div className="pane-empty px-1 text-label text-tertiary" data-testid="project-artifacts-none-shown">{t('projectArtifacts.noneForFilter')}</div>
       ) : (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-4" data-testid="project-artifacts-grid">
+        <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))' }} data-testid="project-artifacts-grid">
           {shown.map(({ artifact }) => (
             <LiveArtifactGalleryCard key={artifact.id} workspaceId={workspaceId} artifact={artifact} onOpen={open} />
           ))}

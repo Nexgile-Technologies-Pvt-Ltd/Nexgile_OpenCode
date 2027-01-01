@@ -155,7 +155,7 @@ export function About({ client, at, page, head, host, writing }: { client: PullR
         <h2 className="text-label font-semibold">{t('web.pullRequests.text.title')}</h2>
         {body.trim() === '' ? <p className="text-label-sm text-secondary" data-no-text="">{t('web.pullRequests.text.none')}</p> : (
           <>
-            <div id="pull-request-text" className={isWhole ? '' : 'max-h-28 overflow-hidden mask-b-from-60%'} {...inertIf(!isWhole)}><Marks text={body} /></div>
+            <div id="pull-request-text" className={isWhole ? '' : 'max-h-28 overflow-hidden'} style={isWhole ? undefined : { maskImage: 'linear-gradient(to bottom, black 60%, transparent)' }} {...inertIf(!isWhole)}><Marks text={body} /></div>
             {isLong && <button type="button" aria-expanded={isWhole} aria-controls="pull-request-text" className={`${LINK} min-h-8 self-start max-sm:min-h-11`} onClick={() => setWhole(!isWhole)} data-whole-text="">{t(isWhole ? 'web.pullRequests.text.less' : 'web.pullRequests.text.more')}</button>}
             {isBodyCut && isWhole && <p className="text-label-sm text-secondary">{t('web.pullRequests.text.cut', { host })}</p>}
           </>

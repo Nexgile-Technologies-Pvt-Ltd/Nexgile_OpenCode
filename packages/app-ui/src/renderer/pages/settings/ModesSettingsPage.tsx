@@ -568,7 +568,7 @@ export default function ModesSettingsPage() {
           {!isCustom && <p className="m-0 mb-2 text-label-sm text-secondary">{t('prompts.tools.builtInModesText')}</p>}
           {toolsEditing && customMode ? (
             <>
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2">
+              <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))' }}>
                 {EDITABLE_TOOL_GROUPS.map(group => (
                   <label key={group} className="flex items-start gap-2 text-label" data-testid={`tool-group-${group}`}>
                     <input type="checkbox" className="mt-0.5" checked={customMode.groups.some(entry => getGroupName(entry) === group)} onChange={event => toggleGroup(group, event.target.checked)} />

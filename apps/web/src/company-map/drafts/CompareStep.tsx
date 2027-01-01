@@ -246,9 +246,9 @@ function WhatComes({ drafts, compared, fate, named, hrefOf }: { drafts: ModelDra
   // what changes something in the map comes first: whoever brings in a newer file came for it
   const sorted = [...coming.filter(({ becomes: now }) => now !== 'added'), ...coming.filter(({ becomes: now }) => now === 'added')]
   const changes = coming.filter(({ becomes: now }) => now === 'updated' || now === 'proposed').length
-  const rest = SHOWN.slice(1).filter((one) => one !== 'waits').flatMap((one) => { const count = [...fate.values()].filter((is) => is === one).length; return count > 0 ? [[one, count] as const] : [] })
+  const rest = SHOWN.slice(1).filter((one) => one !== 'waits').flatMap((one) => { const count = [...fate.values()].filter((is) => is === one).length + (one === 'same' ? drafts.same : 0); return count > 0 ? [[one, count] as const] : [] })
   const notTaken = drafts.finds.length - compared.length
-  if (drafts.finds.length === 0) return null
+  if (drafts.finds.length + drafts.same === 0) return null
   return (
     <section className="flex min-w-0 flex-col gap-2" data-model-comes={coming.length}>
       {coming.length > 0 && (

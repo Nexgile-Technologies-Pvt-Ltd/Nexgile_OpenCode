@@ -378,7 +378,7 @@ request over a budget fails with the table.
 |---|---|---|
 | Shell initial JavaScript, gzip (without the locale chunk) | 250 KB | ~231 KB |
 | Locale chunk the shell loads at start (the shell's English strings), gzip, on its own line | 160 KB | ~143 KB |
-| Shell initial CSS | 300 KB | ~288 KB (31 Dec) |
+| Shell initial CSS | 300 KB | ~297 KB (1 Jan) |
 | Workspace page: the shell plus the lazy `@/AppRoot` group and the app's locale chunk, gzip | 2,800 KB | ~2,340 KB |
 
 The shell's JavaScript holds the definitions of the few API routes it calls
