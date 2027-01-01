@@ -121,9 +121,9 @@ const given = (zeros: 'none' | number): string => `"${keyMaker({ zeros })(SAMPLE
 function notAlike(first: ReadKey | null, second: ReadKey | null): { what: string; first: string; second: string; at: ProblemPath } | null {
   if (first === null || second === null) return null
   if (first.pieces.length !== second.pieces.length) {
-    // a text can hold what the other one puts together, and a number cannot
+    // a text can hold what the other one puts together, and a number cannot: no digit stands between two fields
     const [one, several] = first.pieces.length < second.pieces.length ? [first, second] : [second, first]
-    if (one.pieces.length !== 1 || !sureOf(one.pieces[0]!).digits || /^\d*$/.test(several.join)) return null
+    if (one.pieces.length !== 1 || !sureOf(one.pieces[0]!).digits) return null
     const [single, joined] = ['only digits are left', `${several.pieces.length} fields are put together with "${several.join}"`]
     return { what: 'key', first: one === first ? single : joined, second: one === first ? joined : single, at: one === first ? [...second.at, 'join'] : [...one.at, 'key'] }
   }

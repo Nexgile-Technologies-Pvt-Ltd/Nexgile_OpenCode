@@ -50,6 +50,14 @@ describe('two keys that can be alike are left alone', () => {
     expect(codes(number, swap(CUSTOMER, ERP, 'kunnr'))).toEqual([])
     expect(codes(number, swap(CUSTOMER, ERP, 'kunnr'), swap(CUSTOMER, 'strip: "C-", zeros: none', 'strip: "C-", zeros: 10'))).toContain('KEYS_NOT_ALIKE')
   })
+  test('a whole number of which something is taken off can begin with a zero', () => {
+    const [number, ten] = [swap('ontology/objects/kna1.yaml', 'kunnr: { type: string,', 'kunnr: { type: integer,'), swap(CUSTOMER, 'strip: "C-", zeros: none', 'strip: "C-", zeros: 10')]
+    const ofCustomer = (erp: string) => found(number, ten, swap(CUSTOMER, ERP, erp)).filter(({ code, path }) => code === 'KEYS_NOT_ALIKE' && path[1] === 'erp')
+    expect(ofCustomer('kunnr')).toHaveLength(1)
+    expect(ofCustomer('kunnr, strip: "47"')).toEqual([])
+    // and a match compares nothing by a rule
+    expect(ofCustomer('kunnr, match: account-debtor')).toEqual([])
+  })
   test('a day is no number, and a piece of a day can be one', () => {
     const day = swap('ontology/objects/kna1.yaml', 'kunnr: { type: string,', 'kunnr: { type: string, format: date,')
     const digits = swap(CUSTOMER, CRM, 'account_no, only: digits')
@@ -57,6 +65,23 @@ describe('two keys that can be alike are left alone', () => {
     expect(codes(day, digits, swap(CUSTOMER, ERP, 'kunnr, strip_end: "-03-31"'))).toEqual([])
     expect(codes(day, digits, swap(CUSTOMER, ERP, 'kunnr, only: digits'))).toEqual([])
   })
+})
+
+test('nobody is asked to decide about a key, or about what nobody may see', () => {
+  const nobodySaid = (...changes: Change[]) => found(swap(CUSTOMER, 'name: crm, ', ''), ...changes).filter(({ code }) => code === 'FIELD_UNDECIDED')
+  expect(nobodySaid().map(({ message }) => message)).toEqual([expect.stringContaining('"name" is in several parts')])
+  // it stands in one part then, because nobody sees the two others
+  const hidden = ['kna1', 'client'].map((id) => swap(`ontology/objects/${id}.yaml`, /(  name: .*)agents_may: \[show, group\]/.exec(new TextDecoder().decode(good('one-customer').get(`ontology/objects/${id}.yaml`)))![0], `  name: { type: string, title: Name, agents_may: never`))
+  expect(nobodySaid(...hidden)).toEqual([])
+  // the key of two parts has one name in both, and it is the same value by its rule
+  expect(found(swap(CUSTOMER, ERP, 'kunnr, zeros: none, fields: { account_no: kunnr }')).map(({ code }) => code)).toEqual([])
+})
+
+test('a field has to say "join" only where somebody asks its table', () => {
+  const noJoin = swap('ontology/objects/kna1.yaml', "0000004711.', column: KUNNR, agents_may: [show, join]", "0000004711.', column: KUNNR, agents_may: [show]")
+  expect(codes(noJoin)).toContain('KEY_NOT_JOINED')
+  const questions = /questions:\n(?:  .*\n)+/.exec(new TextDecoder().decode(good('one-customer').get('ontology/objects/kna1.yaml')))![0]
+  expect(codes(noJoin, swap('ontology/objects/kna1.yaml', questions, ''))).not.toContain('KEY_NOT_JOINED')
 })
 
 describe('words', () => {
