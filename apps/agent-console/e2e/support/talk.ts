@@ -66,7 +66,7 @@ export async function answerOf({ get, conversation }: Pick<TalkPage, 'get' | 'co
   return messages.find((one: { role: string; turn: number }) => one.role === 'agent' && one.turn === turn)
 }
 
-/** A page takes no yes in the first moment after its button came (src/inbox/use-send.ts). */
+/** A page takes no yes in the first moment after its button came (src/ui/too-soon.ts). */
 export async function read(button: Locator): Promise<void> {
   await expect(button).toBeVisible()
   await button.page().waitForTimeout(800)

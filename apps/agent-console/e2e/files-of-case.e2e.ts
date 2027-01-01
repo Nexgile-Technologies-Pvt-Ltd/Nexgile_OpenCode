@@ -30,7 +30,7 @@ const shown = (page: Page, name: string | RegExp): Locator => page.getByRole('re
 const form = (page: Page): Locator => page.getByRole('region', { name: 'The word that you look at' })
 const paper = (page: Page, name: string | RegExp = /^Page 1 of/): Locator => page.getByRole('img', { name })
 const drawn = (page: Page) => expect(paper(page)).toBeVisible()
-/** The person has looked at the word before they press: a second press on Enter does nothing (`WordForm.tsx`). */
+/** The person has looked at the word before they press: a second press on Enter does nothing (`src/ui/too-soon.ts`). */
 const lookedAt = (page: Page) => page.waitForTimeout(800)
 const correctedIn = async (bench: Bench, page: Page, area: string, run: string): Promise<any[]> => {
   const { events } = await (await page.request.get(`${bench.address}/api/v1/areas/${area}/runs/${run}/events?limit=200`)).json()
@@ -123,14 +123,12 @@ test('with the keyboard alone: from the tab to the word, Escape goes back to whe
   await expect(first).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(field).toBeFocused()
-  // Enter twice in one go is one word, and never the next one too
-  await lookedAt(page)
+  // Enter twice in one go is one word, and never the next one too. Whoever writes what stands there needs not wait before they press
   await page.keyboard.type('12')
   await page.keyboard.press('Enter')
   await expect(field).toHaveValue('3O')
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { name: '1 word to check' })).toBeVisible()
-  await lookedAt(page)
   await page.keyboard.type('30')
   await page.keyboard.press('Enter')
   await expect(form(page)).toHaveCount(0)

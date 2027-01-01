@@ -14,7 +14,7 @@ const search = (page: Page) => main(page).getByRole('region', { name: 'Search in
 const dialog = (page: Page) => page.getByRole('dialog')
 const REASON = 'Reason, for the record'
 
-/** No button takes a press in the first moment: it can be the second one of a double click on what was there before (src/inbox/use-send.ts). */
+/** No button takes a press in the first moment: it can be the second one of a double click on what was there before (src/ui/too-soon.ts). */
 const soon = (page: Page) => page.waitForTimeout(800)
 
 async function open(bench: Bench, context: BrowserContext, area: string, name = 'Adam Admin', roles = ['administrator']) {

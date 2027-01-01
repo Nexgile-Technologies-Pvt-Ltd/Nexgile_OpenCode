@@ -6,12 +6,7 @@ import { serverNow } from '@nexgile/ui/server-clock'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError } from '../api/client.ts'
 import { isHeard } from '../state/lost.ts'
-
-/**
- * A click so soon after the page came is the second one of a double click on the page before, where the button stood in the same place. Nobody
- * has read this page yet.
- */
-const TOO_SOON_MS = 700
+import { isTooSoon } from '../ui/too-soon.ts'
 
 export type Sending =
   | { kind: 'idle' | 'sends' }
@@ -35,7 +30,7 @@ export function useSend(refresh: () => Promise<void>): Send {
   }, [])
   const send = useCallback(
     async <T>(ask: () => Promise<T>, done: (answer: T) => Promise<void> | void): Promise<void> => {
-      if (isBusy.current || performance.now() - cameAt.current < TOO_SOON_MS) return
+      if (isBusy.current || isTooSoon(cameAt.current)) return
       isBusy.current = true
       setState({ kind: 'sends' })
       let answer: T
