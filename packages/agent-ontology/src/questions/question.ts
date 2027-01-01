@@ -39,7 +39,7 @@ export function writeQuestion(sql: QuestionSql, question: CheckedQuestion, table
   const names = new Names()
 
   const keys = question.keys.map((key) => names.add(nameOf(key)))
-  const inner = question.keys.map((key, at) => `${keyOf(rows, key)} as ${sql.quoted(keys[at]!)}`)
+  const inner = question.keys.map((key, at) => `${keyOf(rows, key, question.isPart === true)} as ${sql.quoted(keys[at]!)}`)
   const functions = new Functions(marked, rows, names, inner)
 
   const seen = (as: string): string[] => {
@@ -60,7 +60,7 @@ export function writeQuestion(sql: QuestionSql, question: CheckedQuestion, table
     const conditions = [...on.pairs.map(([own, other]) => rows.joined(own, other)), ...(on.only ? [rows.condition(on.only)] : []), ...seen(as)]
     return `${isOptional ? 'left join' : 'join'} ${rows.from(as)} on ${conditions.join(' and ')}`
   })
-  const conditions = [...seen(question.tables[0]!.as), ...(question.where ? [rows.condition(question.where)] : [])]
+  const conditions = [...seen(question.tables[0]!.as), ...(question.where ? [rows.condition(question.where)] : []), ...(asking.among ? [rows.among(asking.among)] : [])]
 
   // each column of the answer, and those of a formula that is worked out here
   const outer: string[] = []
@@ -74,10 +74,10 @@ export function writeQuestion(sql: QuestionSql, question: CheckedQuestion, table
       const value = `r.${sql.quoted(keys[source.key]!)}`
       const own = placed.get(source.key) ?? place(isNumber(key, column) ? sql.written(value) : value, keys[source.key]!)
       placed.set(source.key, own)
-      return (cells: ReadonlyArray<string | null>) => keyRead(key, column, cells[own] ?? null)
+      return (cells: ReadonlyArray<string | null>) => keyRead(key, column, cells[own] ?? null, question.isPart)
     }
     const { uses, read } = asks[at]!
-    return (cells: ReadonlyArray<string | null>) => numberRead(column, read((value) => cells[functionPlaces.get(value)!] ?? null), uses.isDivided)
+    return (cells: ReadonlyArray<string | null>) => numberRead(column, read((value) => cells[functionPlaces.get(value)!] ?? null), uses.isDivided, question.isPart)
   })
   const functionPlaces = new Map<number, number>()
   for (const { uses } of asks.filter((one) => one !== null)) for (const at of uses.functions) if (!functionPlaces.has(at)) functionPlaces.set(at, place(sql.written(functions.all[at]!.sql), functions.all[at]!.name))
@@ -94,7 +94,7 @@ export function writeQuestion(sql: QuestionSql, question: CheckedQuestion, table
   ]
   // one line has no order
   const isMany = !question.isGrouped || keys.length > 0
-  const ordered = [...order, ...(isMany && question.isGrouped ? keys.flatMap((_, at) => ofKey(at, false)) : [])].filter((one, at, all) => all.findIndex((other) => other.sql === one.sql) === at)
+  const ordered = [...order, ...(isMany && question.isGrouped && !question.isPart ? keys.flatMap((_, at) => ofKey(at, false)) : [])].filter((one, at, all) => all.findIndex((other) => other.sql === one.sql) === at)
   if (isMany) {
     if (ordered.length > 0) lines.push(`order by ${ordered.map((one) => `${one.mayBeEmpty ? `case when ${one.sql} is null then 1 else 0 end, ` : ''}${one.sql}${one.isDescending ? ' desc' : ''}`).join(', ')}`)
     // one more, so that somebody notices that there are others
@@ -116,9 +116,9 @@ class Names {
     return name
   }
 }
-function keyOf(rows: RowsWriter, key: CheckedKey): string {
+function keyOf(rows: RowsWriter, key: CheckedKey, isPart: boolean): string {
   switch (key.kind) {
-    case 'field': return rows.isTime(key.field) ? rows.minutes(key.field) : rows.shown(key.field)
+    case 'field': return isPart && rows.isText(key.field) ? rows.asItIs(key.field) : rows.isTime(key.field) ? rows.minutes(key.field) : rows.shown(key.field)
     case 'part': return rows.part(key.field, key.part)
     case 'number': return rows.number(key.expr)
     // only the number of the group: its name is a text that the model wrote

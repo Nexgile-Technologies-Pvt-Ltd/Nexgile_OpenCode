@@ -1,0 +1,53 @@
+/** Questions by chance over three sources: each answer is held against one database that has all tables. */
+import { describe, expect, test } from 'bun:test'
+import { askableOf, checkQuestion, type CheckedQuestion } from '@nexgile/agent-spec/asked'
+import { askThree, inOneDatabase, THREE_ACROSS, THREE_MAP, THREE_OBJECTS, THREE_TODAY, threeSources } from '../../../bench/index.ts'
+import { putTogether } from '../../join/index.ts'
+import { type Plan, planQuestion } from '../../plan/index.ts'
+import { runPlan } from '../index.ts'
+import { MadeUpSources } from './made-up-sources.ts'
+
+const QUESTIONS = Number(process.env.QUESTIONS_BY_CHANCE ?? 300)
+const asker = { id: 'u-1', email: 'mia@acme.test' }
+
+describe('a question over two and three sources', () => {
+  for (const [role, seed] of [['boss', 1], ['sales', 2]] as const) {
+    test(`has the answer of one database that holds all tables (${role})`, async () => {
+      const askable = askableOf(THREE_MAP, THREE_OBJECTS, () => true, [role], THREE_ACROSS)
+      const rows = threeSources(seed)
+      const sources = await MadeUpSources.with(askable.tables.filter(({ thing }) => !thing).map(({ id, fields }) => ({ id, fields, rows: rows[id]! })))
+      const found: Array<{ text: string; question: CheckedQuestion; plan: Plan }> = []
+      const refused: string[] = []
+      const counts = (id: string): number | null => rows[id]?.length ?? null
+      for (let at = 0; found.length < QUESTIONS / 2; at++) {
+        const text = askThree(seed * 1_000_000 + at)
+        const checked = checkQuestion(text, askable, { today: THREE_TODAY, limit: 2_000 })
+        if (!checked.ok) continue
+        const made = planQuestion({ question: checked.question, tables: askable.tables, rowsOf: at % 3 === 0 ? () => null : counts, limits: at % 3 === 1 ? { keys: 10 } : {} })
+        if (!made.ok) refused.push(`${text}\n${made.message}`)
+        else if (made.plan.last !== null) found.push({ text, question: checked.question, plan: made.plan })
+      }
+      const right = await putTogether(inOneDatabase(found.map(({ question }) => question), askable.tables, rows, role))
+      if (!right.ok) throw new Error(right.message)
+      const wrong: string[] = []
+      let next = 0
+      const work = async (): Promise<void> => {
+        for (let at = next++; at < found.length; at = next++) {
+          const { text, question, plan } = found[at]!
+          const answer = await runPlan(plan, sources.source(), { asker }).catch((error: unknown) => ({ ok: false as const, why: 'thrown', message: String(error) }))
+          const sorted = (lines: ReadonlyArray<ReadonlyArray<string | null>>): string[] => { const all = lines.map((line) => JSON.stringify(line)); return question.order.length > 0 ? all : all.sort() }
+          const wanted = sorted(right.answers[at]!.rows)
+          const got = answer.ok ? sorted(answer.answer.rows) : [answer.why, answer.message]
+          // of a list without an order that is longer than what may come back, each choice of lines is right
+          const isOpen = right.answers[at]!.more && question.order.length === 0
+          if ((isOpen ? got.length !== wanted.length : JSON.stringify(got) !== JSON.stringify(wanted)) || (answer.ok && answer.answer.more !== right.answers[at]!.more)) wrong.push(`${text}\n  got ${got.slice(0, 4).join(' ')} (${got.length})\n  not ${wanted.slice(0, 4).join(' ')} (${wanted.length})`)
+        }
+      }
+      await Promise.all(Array.from({ length: 4 }, work))
+      console.log(role, found.length, 'refused', refused.length, 'wrong', wrong.length, 'empty', right.answers.filter(({ rows }) => rows.length === 0).length, 'statements', sources.asked.length)
+      for (const one of refused.slice(0, 5)) console.log(one)
+      for (const one of wrong.slice(0, 12)) console.log(one)
+      expect(wrong).toEqual([])
+    }, 300_000)
+  }
+})

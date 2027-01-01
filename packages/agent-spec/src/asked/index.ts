@@ -3,7 +3,8 @@
  * table, column, function and link against the map, and gives a tree from which the query of the database is written. The text of the model goes no further.
  */
 export { askableOf, openColumns, queryName, rowsFor } from './askable.ts'
-export type { Askable, AskableExample, AskableLink, AskableNumber, AskableTable, InUse, MapEntries } from './askable.ts'
+export type { AcrossSources, Askable, AskableExample, AskableLink, AskableNumber, AskableTable, InUse, MapEntries, RowsSeen } from './askable.ts'
+export type { AskablePart, AskableThing, CommonKey } from './things.ts'
 export { checkQuestion, FIRST_MONDAY, withNames } from './check.ts'
 export type { CheckedColumn, CheckedKey, CheckedQuestion, CheckedTable, ColumnKind, DayPart, HowMade, QuestionCheck, QuestionOptions } from './check.ts'
 export { columnsFor, type AskedOnce } from './columns.ts'

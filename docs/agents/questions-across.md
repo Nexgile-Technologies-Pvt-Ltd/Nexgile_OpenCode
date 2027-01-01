@@ -1,8 +1,47 @@
 # Questions across sources: how the parts are put together
 
-"Which customers of the CRM have open invoices in the ERP?" No single database can answer that. Each source is asked for its own part, and the parts meet in one place: the **closed process**. This page says what it does, what holds it back, what its limits are and what somebody reads when it cannot answer. It is for the people who run a Runtime or the platform, and for developers who use it.
+"Which customers of the CRM have open invoices in the ERP?" No single database can answer that. A **plan** says which source is asked for which part and in which order, and the parts meet in one place: the **closed process**. This page says how a plan is made, what the closed process does, what holds it back, what the limits are and what somebody reads when there is no answer. It is for the people who run a Runtime or the platform, and for developers who use it.
 
 Nothing asks it yet: the questions of an agent and of Cowork over several sources come with the next tasks of the plan (#2424, ACR-3 and ACR-4), behind their switch. Questions about one source are on [their own page](questions.md) and stay as they are.
+
+## The plan
+
+A question is one SELECT over the names of the map, as for one source. It can name a [thing](package-format.md#things) too: `customer`, and not the account of the CRM and the debtor of the ERP. Before anything is asked, a program makes a plan of it. No model has a say in it, and the same question always gives the same plan.
+
+"Which region has the most open complaints?" goes like this:
+
+| | Who is asked | For what |
+| --- | --- | --- |
+| 1 | Support | the open complaints: how many for each number of a customer |
+| 2 | ERP, which leads | of these numbers, the ones that are customers |
+| 3 | CRM | the region of these customers |
+| | here | the three parts are put together, added up by region, and forgotten |
+
+**What a source does itself.** Everything that leaves the answer the same, so that few rows travel:
+
+| Of the question | Where it is done |
+| --- | --- |
+| Which rows the person may see | in the source, for each part, always |
+| A condition about one source | in this source. With LEFT JOIN only when a line without a partner would go anyway: `state = 'open'` goes down, `state <> 'open'` and `is null` stay |
+| A condition that compares two sources | at the end |
+| Two tables of one source | put together in this source, as today |
+| Sums, counts, the smallest and the largest | added up in one of the sources, by everything that the end still needs of it, and added up again at the end. An average travels as a sum and a count |
+| Counting different things | each of them once from the source, counted at the end |
+| Order and limit | at the end. Only the first lines of a list that no other source can make shorter are chosen in the source |
+
+**Who is asked first.** The part with the fewest rows, as far as anybody knows how many there are. Its keys choose the rows of the next part: 200 customers have 200 numbers, and the ERP is asked for the invoices of these. Parts that do not wait for each other are asked at the same time. Are there no keys, the next source is not asked at all, and the answer is "none".
+
+**A thing is there once.** The source that leads says which customers there are. What another one says about them comes along, and a customer that only the CRM knows is none. Has a source two rows for one customer, the one that says more counts, and the answer says so.
+
+**What is refused before anybody is asked**, always with what to ask in its place:
+
+| Limit | Value | What somebody reads |
+| --- | --- | --- |
+| Keys from one source to the next | 50,000. With more of them the next source is asked for all of its rows, when somebody knows that these are not too many | "… gives more than 50,000 keys, and … is too large to be asked for everything." |
+| Rows that are put together | 5 million | "… has about 6.2 million rows, and nothing in this question chooses among them. … Ask for a part of "Invoice", such as the last month by "booked", or for totals." |
+| Rights | | "Nobody knows which rows of … the one who asks may see, so the question has no answer." |
+
+300 questions put together by chance over two and three sources have the same answer with a plan as in one database that holds all tables, line by line, for a person who sees everything and for one who does not.
 
 ## What happens
 
@@ -75,6 +114,25 @@ Measured with `bun packages/data-across/bench/join/speed.ts` on a machine with 4
 One process waits for the next question for 5 minutes. It holds about 90 MB. When the machine is short of memory, it is ended first.
 
 ## For developers
+
+**`planQuestion`** of `@nexgile/data-across/plan` makes a plan out of a `CheckedQuestion` and the tables that it was held against. A plan is plain data: its parts, the `steps` in which they are asked, and `last`, the question that is asked about the parts at the end. `tellPlan` says it in sentences.
+
+```ts
+const askable = askableOf(map, objects, today, roles, { things: ['customer'], connections: ['crm', 'erp'] })
+const checked = checkQuestion(text, askable, { today, limit: 200 })
+const made = planQuestion({ question: checked.question, tables: askable.tables, rowsOf })
+if (!made.ok) return made.message                  // why, and what would work
+if (made.plan.last === null) …                     // one source: it is asked as it always was
+```
+
+**`runPlan`** of `@nexgile/data-across/run` asks the sources and puts the rows together. Who runs it brings the way to a source, with its rights, its check of the statement, its limits and its record:
+
+```ts
+const answer = await runPlan(made.plan, {
+  mostKeys: (connection) => 1_000,                 // in one statement. With more keys it is asked several times
+  async *ask(part, among, signal) { … },           // part.asks is a question to one source: writeQuestion(sql, part.asks, tables, { …, among })
+}, { asker, signal })
+```
 
 The code is in `packages/data-across/src/join`, and `@nexgile/data-across/join` gives two layers.
 

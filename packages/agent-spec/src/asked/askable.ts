@@ -9,6 +9,8 @@ import type { PackageExample } from '../schema/examples.ts'
 import { isObjectLink, type Link } from '../schema/links.ts'
 import { isObjectNumber, type PackageNumber } from '../schema/numbers.ts'
 import type { BusinessObject } from '../schema/objects.ts'
+import type { MapThing } from '../schema/things.ts'
+import { type AskableThing, type CommonKey, thingLinks, thingTable } from './things.ts'
 
 export interface AskableTable {
   id: string
@@ -26,6 +28,8 @@ export interface AskableTable {
   zone: string | null
   /** Which rows the person sees who asks: every one with `where: null`, and none with null. Undefined: nobody asks, this is a check. */
   seen?: RowsSeen | null
+  /** It is a thing that lies in several sources. `place`, `connection` and `seen` are those of the part that leads. */
+  thing?: AskableThing
 }
 export interface RowsSeen {
   where: Expr | null
@@ -53,6 +57,8 @@ export interface AskableLink {
   to: { table: string; fields: readonly string[] }
   many: Link['many']
   when: { field: string; equals: string | number | boolean } | null
+  /** One of the sides is a thing: the two are the same when their common keys are, and not when their fields are equal. */
+  keys?: { from: CommonKey; to: CommonKey }
 }
 /** A question that was answered right before, with its query (`patterns.ts`). Nobody has held the query against these tables yet. */
 export interface AskableExample {
@@ -74,34 +80,53 @@ export interface MapEntries {
   links: Readonly<Record<string, Link>>
   numbers: Readonly<Record<string, PackageNumber>>
   examples: Readonly<Record<string, PackageExample>>
+  /** Only for a question that may go to several sources. */
+  things?: Readonly<Record<string, MapThing>>
 }
 
 /** Whether an entry can be used now, by the part and the id: `objects/order`. */
-export type InUse = (part: 'objects' | 'links' | 'numbers' | 'examples', id: string) => boolean
+export type InUse = (part: 'objects' | 'links' | 'numbers' | 'examples' | 'things', id: string) => boolean
+/** What a question over several sources can be about beside objects. */
+export interface AcrossSources {
+  /** The ids of the things. */
+  things: readonly string[]
+  /** The connections that it may ask. */
+  connections: readonly string[]
+}
 
 export const queryName = (id: string): string => id.replaceAll('-', '_')
 
 /**
  * The tables with these ids, and the links and numbers between and over them, as far as they are in use: on a day (year-month-day), or as a function says it.
- * A number whose formula has a mistake is left out, as the check of the package has said. `roles`: those of the person who asks.
+ * A number whose formula has a mistake is left out, as the check of the package has said. `roles`: those of the person who asks. `across`: with this
+ * a question can go to several sources. Without it all tables are those of one database.
  */
-export function askableOf(entries: MapEntries, ids: readonly string[], now: string | InUse, roles?: readonly string[]): Askable {
-  const isInUse: InUse = typeof now === 'function' ? now : (part, id) => whyNotInUse(entries[part][id]!, now) === null
+export function askableOf(entries: MapEntries, ids: readonly string[], now: string | InUse, roles?: readonly string[], across?: AcrossSources): Askable {
+  const isInUse: InUse = typeof now === 'function' ? now : (part, id) => whyNotInUse(entries[part]![id]!, now) === null
   const isIn = <T>(record: Readonly<Record<string, T>>, id: string): T | null => (Object.hasOwn(record, id) ? record[id]! : null)
-  const tables = [...new Set(ids)].flatMap((id): AskableTable[] => {
+  const tableOf = (id: string): AskableTable | null => {
     const object = isIn(entries.objects, id)
-    if (!object?.questions || object.table === undefined || !isInUse('objects', id)) return []
+    if (!object?.questions || object.table === undefined || !isInUse('objects', id)) return null
     const { questions } = object
-    return [{
+    return {
       id, name: queryName(id), title: object.title, description: object.description ?? null, also: questions.also ?? [], place: object.table, key: object.key,
       fields: object.fields, connection: questions.connection, zone: questions.time_zone ?? null, ...(roles && { seen: rowsFor(object, roles) }),
-    }]
-  })
-  const has = new Set(tables.map(({ id }) => id))
-  const links = Object.entries(entries.links).flatMap(([id, link]): AskableLink[] =>
+    }
+  }
+  const tables = [...new Set(ids)].flatMap((id) => tableOf(id) ?? []).filter(({ connection }) => across === undefined || across.connections.includes(connection))
+  const ofObjects = new Set(tables.map(({ id }) => id))
+  const linked = (object: string): string[] => Object.entries(entries.links).flatMap(([id, { from, to }]) => (isInUse('links', id) ? [from, to].flatMap((end) => (end.object === object ? (end.fields ?? []) : [])) : []))
+  for (const id of new Set(across?.things)) {
+    const thing = isIn(entries.things ?? {}, id)
+    const table = thing && !ofObjects.has(id) && isInUse('things', id) ? thingTable(thing, queryName(id), tableOf, (connection) => across!.connections.includes(connection), linked) : null
+    if (table) tables.push(table)
+  }
+  const has = new Map(tables.map((table) => [table.id, table]))
+  const plain = Object.entries(entries.links).flatMap(([id, link]): AskableLink[] =>
     isObjectLink(link) && has.has(link.from.object) && has.has(link.to.object) && isInUse('links', id)
       ? [{ id, from: { table: link.from.object, fields: link.from.fields }, to: { table: link.to.object, fields: link.to.fields }, many: link.many, when: link.when ?? null }]
       : [])
+  const links = across === undefined ? plain : [...plain, ...linksOfThings(entries.links, has, isInUse)]
   const numbers = Object.entries(entries.numbers).flatMap(([id, number]): AskableNumber[] => {
     // one over a thing takes more than one source, and is no number of a single database (#2462)
     if (!isObjectNumber(number) || !has.has(number.object) || !isInUse('numbers', id)) return []
@@ -114,6 +139,15 @@ export function askableOf(entries: MapEntries, ids: readonly string[], now: stri
   })
   const examples = Object.entries(entries.examples).flatMap(([id, { title, question, also, query }]): AskableExample[] => (isInUse('examples', id) ? [{ id, title, question, also: also ?? [], query }] : []))
   return { tables, links, numbers, examples }
+}
+
+/** A link that somebody made for a thing comes before one that goes to its part in one source. */
+function linksOfThings(links: MapEntries['links'], tables: ReadonlyMap<string, AskableTable>, isInUse: InUse): AskableLink[] {
+  const used = Object.entries(links).filter(([id]) => isInUse('links', id)).map(([, link]) => link)
+  const own = used.filter((link) => !isObjectLink(link)).flatMap((link) => thingLinks(link, tables))
+  const between = ({ from, to }: AskableLink): string => [from.table, to.table].sort().join('\n')
+  const known = new Set(own.map(between))
+  return [...own, ...used.filter(isObjectLink).flatMap((link) => thingLinks(link, tables)).filter((link) => !known.has(between(link)))]
 }
 
 /** What a person sees of a table. `where: null`: every row. Null: no row at all, because none of their roles is named there. */

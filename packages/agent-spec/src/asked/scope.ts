@@ -5,6 +5,7 @@ import { isNever, rightsOf } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import type { ColumnRight } from '../schema/questions.ts'
 import { sameWord } from '../schema/questions.ts'
+import type { CommonKey } from './things.ts'
 import { openColumns, queryName, type Askable, type AskableLink, type AskableNumber, type AskableTable } from './askable.ts'
 import type { AskedJoin, AskedTableName } from './parse.ts'
 import { QueryError } from './problem.ts'
@@ -32,6 +33,8 @@ export interface JoinedBy {
   other: UsedTable
   isManyOwn: boolean
   isManyOther: boolean
+  /** Of a thing: what the two sides have in common. */
+  keys?: { own: CommonKey; other: CommonKey }
 }
 
 const wordOf = (text: string): string => sameWord(text).replace(/[\s-]+/g, '_')
@@ -84,7 +87,7 @@ export class Scope {
       return sides.flatMap(([mine, theirs, isFrom]): JoinedBy[] => {
         if (mine.table !== own.table.id || theirs.table !== other.table.id) return []
         const [isManyFrom, isManyTo] = [link.many === 'from' || link.many === 'both', link.many === 'to' || link.many === 'both']
-        return [{ link, other, pairs: mine.fields.map((field, at) => [field, theirs.fields[at]!] as const), isManyOwn: isFrom ? isManyFrom : isManyTo, isManyOther: isFrom ? isManyTo : isManyFrom }]
+        return [{ link, other, pairs: mine.fields.map((field, at) => [field, theirs.fields[at]!] as const), isManyOwn: isFrom ? isManyFrom : isManyTo, isManyOther: isFrom ? isManyTo : isManyFrom, ...(link.keys && { keys: isFrom ? { own: link.keys.from, other: link.keys.to } : { own: link.keys.to, other: link.keys.from } }) }]
       })
     }))
     const written = (way: JoinedBy) => way.pairs.map(([mine, theirs]) => `${own.called}.${mine} = ${way.other.called}.${theirs}`).join(' AND ')

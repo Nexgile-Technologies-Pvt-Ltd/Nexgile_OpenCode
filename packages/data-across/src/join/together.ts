@@ -38,9 +38,13 @@ export interface Part {
   /** Its rows, with the fields in the order of `fields` and without those of `keys`. */
   rows: ClosedTable['rows']
   keys?: readonly MadeKey[]
+  /** Of the rows with the same value in this field only one counts: the one with the fewest empty fields, and always the same one. Those without a value all count. For a thing that its source has twice. */
+  once?: string
 }
 export interface Together {
   parts: readonly Part[]
+  /** A row of `part` counts only when `other` has one with the same value in its field. They are looked at in this order, and after `once`. */
+  needs?: ReadonlyArray<{ part: string; field: string; other: { part: string; field: string } }>
   /** Questions about the same rows, such as the answer itself, and how many orders had no partner. */
   asks: readonly CheckedQuestion[]
   /** Who asks. */
@@ -56,7 +60,7 @@ export interface TogetherAnswer {
 }
 export type TogetherWhy = Exclude<ClosedFailure['why'], 'bad_statement'> | 'nobody' | 'no_rights' | 'not_possible'
 export type TogetherResult =
-  | { ok: true; answers: TogetherAnswer[]; used: Omit<ClosedUse, 'rows'> & { rows: Record<string, number> } }
+  | { ok: true; answers: TogetherAnswer[]; used: Omit<ClosedUse, 'rows'> & { rows: Record<string, number>; /** So many rows of a part were there a second time (`once`). */ twice: Record<string, number> } }
   /** `message`: one sentence, or two, for whoever asked. It holds no value of a row. `part`: the one that it is about. */
   | { ok: false; why: TogetherWhy; message: string; part?: string }
 
@@ -104,7 +108,7 @@ function typeOf(part: Part, field: string, { capitals }: Letters): { type: Colum
 }
 
 /** A part as a table: what the closed process gets, and what the program that writes the SQL has to know. */
-function tableOf(part: Part, at: number, letters: Letters): { closed: ClosedTable; asked: Omit<QuestionTable, 'alias'>; first: ClosedWork['first'] } {
+function tableOf(part: Part, at: number, letters: Letters): { closed: ClosedTable; asked: Omit<QuestionTable, 'alias'>; first: NonNullable<ClosedWork['first']>; named: string; places: ReadonlyMap<string, string> } {
   const fields = Object.keys(part.fields)
   const made = new Map((part.keys ?? []).map((key) => [key.field, key]))
   // those that are made come last, because their rows have no value for them
@@ -113,7 +117,16 @@ function tableOf(part: Part, at: number, letters: Letters): { closed: ClosedTabl
   const types = new Map(fields.map((field) => [field, typeOf(part, field, letters)]))
   for (const [field] of made) if (types.get(field)?.column.kind !== 'text') throw new Error(`The key "${field}" of ${part.id} is no field of it that holds a text.`)
   const named = `"${SCHEMA}"."${nameOfPart(at)}"`
+  const onlyOnce = part.once === undefined ? [] : [(({ once }) => {
+    const key = places.get(once)
+    if (key === undefined) throw new Error(`"${once}" is no field of ${part.id}.`)
+    const all = [...places.values()]
+    // the row that says the most
+    const order = [all.map((name) => `if(${name} is null, 1, 0)`).join(' + '), ...all.map((name) => `${name} nulls last`)].join(', ')
+    return { sql: `delete from ${named} where rowid in (select r from (select rowid as r, row_number() over (partition by ${key} order by ${order}, rowid) as n from ${named} where ${key} is not null) where n > 1)` }
+  })(part as { once: string })]
   return {
+    named, places,
     closed: { name: [SCHEMA, nameOfPart(at)], columns: given.map((field) => ({ name: places.get(field)!, type: types.get(field)!.type })), rows: part.rows },
     asked: {
       fields: Object.fromEntries(fields.map((field) => [field, { ...part.fields[field]!, column: places.get(field)! }])),
@@ -130,7 +143,7 @@ function tableOf(part: Part, at: number, letters: Letters): { closed: ClosedTabl
       }), rule, (value) => `$${values.push(value)}`)
       const own = places.get(field)!
       return [{ sql: `alter table ${named} add column ${own} ${types.get(field)!.type}` }, { sql: `update ${named} set ${own} = ${key}`, values }]
-    }),
+    }).concat(onlyOnce),
   }
 }
 
@@ -164,20 +177,35 @@ export async function putTogether(question: Together, { signal, ask = askClosed 
     const tables = parts.map((part, at) => tableOf(part, at, letters))
     const byId = new Map(parts.map(({ id }, at) => [id, tables[at]!.asked]))
     const asked = asks.map((one) => written(one, byId, question))
+    const placeOf = ({ part, field }: { part: string; field: string }): { table: string; column: string } => {
+      const own = tables[parts.findIndex(({ id }) => id === part)]
+      const column = own?.places.get(field)
+      if (!own || column === undefined) throw new Error(`"${field}" is no field of ${part}.`)
+      return { table: own.named, column }
+    }
+    const without = (question.needs ?? []).map(({ other, ...own }) => ({ sql: `delete from ${placeOf(own).table} as own where not exists (select 1 from ${placeOf(other).table} as other where other.${placeOf(other).column} = own.${placeOf(own).column})` }))
+    const counted = parts.flatMap(({ id, once }, at) => (once === undefined ? [] : [{ id, at }]))
     let facts: readonly TableFacts[] = []
     const answer = await ask({
       tables: tables.map(({ closed }) => closed),
       statements: (known) => {
         facts = known
-        return { first: tables.flatMap(({ first }) => first ?? []), questions: asked.map(({ sql, values }, at) => ({ sql, values, limit: asks[at]!.limit })) }
+        return {
+          first: [...tables.flatMap(({ first }) => first), ...without],
+          // how many rows are left of those that may be there only once
+          questions: [...asked.map(({ sql, values }, at) => ({ sql, values, limit: asks[at]!.limit })), ...counted.map(({ at }) => ({ sql: `select cast(count(*) as varchar) from ${tables[at]!.named}`, limit: 1 }))],
+        }
       },
     }, signal && { signal })
     if (answer.ok) {
       const { ms, bytes, memoryBytes } = answer.used
       return {
         ok: true,
-        answers: answer.answers.map(({ rows, more }, at) => ({ columns: asks[at]!.columns, rows: rows.map((cells) => asked[at]!.read(cells)), more })),
-        used: { ms, bytes, memoryBytes, rows: Object.fromEntries(parts.map(({ id }, at) => [id, facts[at]!.rows])) },
+        answers: answer.answers.slice(0, asks.length).map(({ rows, more }, at) => ({ columns: asks[at]!.columns, rows: rows.map((cells) => asked[at]!.read(cells)), more })),
+        used: {
+          ms, bytes, memoryBytes, rows: Object.fromEntries(parts.map(({ id }, at) => [id, facts[at]!.rows])),
+          twice: Object.fromEntries(counted.map(({ id, at }, index) => [id, facts[at]!.rows - Number(answer.answers[asks.length + index]!.rows[0]![0])])),
+        },
       }
     }
     if (answer.why === 'bad_statement') {

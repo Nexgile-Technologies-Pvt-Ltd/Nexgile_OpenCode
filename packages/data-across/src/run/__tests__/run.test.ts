@@ -1,0 +1,161 @@
+/** How a plan is run: who is asked when and for which keys, what happens when a source is away, when there is nothing or too much, and that nothing goes on after the end. */
+import { describe, expect, test } from 'bun:test'
+import { type AskableTable, askableOf, checkQuestion } from '@nexgile/agent-spec/asked'
+import { THREE_ACROSS, THREE_MAP, THREE_OBJECTS, THREE_TODAY } from '../../../bench/index.ts'
+import type { Row } from '../../join/index.ts'
+import { type Plan, type PlanPart, planQuestion, type ToPlan } from '../../plan/index.ts'
+import { type AmongKeys, portionsOf, type RunResult, runPlan, type Source } from '../index.ts'
+import { MadeUpSources } from './made-up-sources.ts'
+
+const BOSS = askableOf(THREE_MAP, THREE_OBJECTS, () => true, ['boss'], THREE_ACROSS)
+const plan = (sql: string, more: Partial<ToPlan> = {}): Plan => {
+  const found = checkQuestion(sql, BOSS, { today: THREE_TODAY, limit: 100 })
+  if (!found.ok) throw new Error(found.problems[0]!.message)
+  const made = planQuestion({ question: found.question, tables: BOSS.tables, rowsOf: () => 100, ...more })
+  if (!made.ok) throw new Error(made.message)
+  return made.plan
+}
+const asker = { id: 'u-1', email: 'mia@acme.test' }
+/** Rows by the names of their fields. What is not said is empty. */
+const rows = (id: string, all: Array<Record<string, string>>): { id: string; fields: AskableTable['fields']; rows: Row[] } => {
+  const { fields } = BOSS.tables.find((table) => table.id === id)!
+  return { id, fields, rows: all.map((one) => Object.keys(fields).map((name) => one[name] ?? null)) }
+}
+const sourcesWith = (given: Given) => MadeUpSources.with(THREE_OBJECTS.map((id) => rows(id, given[id] ?? [])))
+const lines = (result: RunResult): Array<Array<string | null>> => {
+  if (!result.ok) throw new Error(`${result.why}: ${result.message}`)
+  return result.answer.rows
+}
+type Given = Record<string, Array<Record<string, string>>>
+const COMPANY: Given & Record<'account' | 'invoice', Array<Record<string, string>>> = {
+  debtor: [{ kunnr: '0000000001', name: 'One', country: 'DE' }, { kunnr: '0000000002', name: 'Two', country: 'AT' }, { kunnr: '0000000003', name: 'Three' }],
+  account: [{ id: 'A1', number: 'C-0001', region: 'North' }, { id: 'A2', number: 'c-2', region: 'South' }, { id: 'A9', number: 'C-9', region: 'South' }, { id: 'A0', region: 'South' }],
+  client: [{ id: '1', language: 'de' }, { id: '3', language: 'en' }],
+  ticket: [{ id: '1', client_no: '#1', state: 'open', minutes: '10' }, { id: '2', client_no: '1', state: 'open', minutes: '20' }, { id: '3', client_no: '01', state: 'open', minutes: '30' }, { id: '4', client_no: '2', state: 'closed', minutes: '5' }, { id: '5', state: 'open', minutes: '7' }],
+  invoice: [{ company: '10', no: '1', kunnr: '0000000001', amount: '100.10' }, { company: '10', no: '2', kunnr: '0000000001', amount: '0.20' }, { company: '20', no: '1', kunnr: '0000000002', amount: '-5' }],
+  contact: [{ id: 'P1', account_id: 'A1', surname: 'Kern' }, { id: 'P2', account_id: 'A9', surname: 'Li' }, { id: 'P3', account_id: 'A0', surname: 'Öz' }, { id: 'P4', surname: 'Weiß' }],
+}
+
+describe('the normal way', () => {
+  test('each part is asked for what belongs to the one before, in portions, and no row comes twice', async () => {
+    const sources = await sourcesWith(COMPANY)
+    const result = await runPlan(plan('select c.kunnr, c.region, sum(t.minutes) from ticket t join customer c on c.kunnr = t.client_no group by 1, 2 order by 1'), sources.source(1), { asker })
+    expect(lines(result)).toEqual([['0000000001', 'North', '60'], ['0000000002', 'South', '5']])
+    expect(result.ok && result.answer.columns.map(({ title }) => title)).toEqual(['kunnr', 'region', 'minutes'])
+    // two customers have tickets: one question for each of them to the other two sources
+    expect(sources.asked.map(({ connection, keys }) => [connection, keys]).sort()).toEqual([['crm', 1], ['crm', 1], ['erp', 1], ['erp', 1], ['support', null]])
+    expect(result.parts.map(({ id, rows: count, times, keys }) => [id, count, times, keys])).toEqual([['p0', 5, 1, null], ['p1', 2, 2, 2], ['p2', 2, 2, 2]])
+  })
+  test('no key from the first part: nobody else is asked, and the answer is "none" and no mistake', async () => {
+    const sources = await sourcesWith({ ...COMPANY, debtor: [] })
+    const made = plan('select c.kunnr, c.region, c.language from customer c')
+    expect(lines(await runPlan(made, sources.source(), { asker }))).toEqual([])
+    expect(sources.asked.map(({ connection }) => connection)).toEqual(['erp'])
+    expect(lines(await runPlan(plan('select count(*), sum(t.minutes) from ticket t join customer c on c.kunnr = t.client_no'), sources.source(), { asker }))).toEqual([['0', '0']])
+  })
+  test('"without a complaint": a customer without a partner stays, and its other parts come along', async () => {
+    const sources = await sourcesWith(COMPANY)
+    expect(lines(await runPlan(plan('select c.name, c.kunnr from customer c left join ticket t on t.client_no = c.kunnr where t.id is null'), sources.source(), { asker }))).toEqual([[null, '0000000003']])
+  })
+  test('a customer that is not in the source that leads is none, and a line without one shows nothing of it', async () => {
+    const sources = await sourcesWith(COMPANY)
+    expect(lines(await runPlan(plan('select k.surname, c.region, c.kunnr from contact k left join customer c on c.id = k.account_id order by k.surname'), sources.source(), { asker }))).toEqual([['Kern', 'North', '0000000001'], ['Li', null, null], ['Weiß', null, null], ['Öz', null, null]])
+    expect(lines(await runPlan(plan("select t.id, c.kunnr, c.region from ticket t left join customer c on c.kunnr = t.client_no and c.region = 'North' order by t.id"), sources.source(), { asker }))).toEqual([
+      ['1', '0000000001', 'North'], ['2', '0000000001', 'North'], ['3', '0000000001', 'North'], ['4', null, null], ['5', null, null],
+    ])
+  })
+  test('a customer that its source has twice is there once, and the answer says so', async () => {
+    const sources = await sourcesWith({ ...COMPANY, account: [...COMPANY.account, { id: 'A1b', number: '1', region: 'South' }, { id: 'A1c', number: '0001' }] })
+    for (let time = 0; time < 3; time++) {
+      const result = await runPlan(plan('select c.kunnr, c.region from customer c order by 1'), sources.source(), { asker })
+      expect(lines(result)).toEqual([['0000000001', 'South'], ['0000000002', 'South'], ['0000000003', null]])
+      expect(result.ok && result.notes).toEqual(['2 rows of "Account" have a key that another row there has too, and only one row of each key counts here. Say so.'])
+    }
+    // a contact finds its own account, and through it the customer
+    expect(lines(await runPlan(plan("select c.kunnr, count(*) from contact k join customer c on c.id = k.account_id group by 1"), sources.source(), { asker }))).toEqual([['0000000001', '1']])
+  })
+  test('two parts that do not depend on each other are asked at the same time', async () => {
+    const sources = await sourcesWith(COMPANY)
+    const own = sources.source()
+    let [now, most] = [0, 0]
+    const slow: Source = { mostKeys: () => 100, async *ask(part, among, signal) { most = Math.max(most, ++now); await Bun.sleep(60); yield* own.ask(part, among, signal); now-- } }
+    const from = performance.now()
+    expect(lines(await runPlan(plan('select c.kunnr, c.region, c.language from customer c order by 1'), slow, { asker }))).toHaveLength(3)
+    expect(most).toBe(2)
+    expect(performance.now() - from).toBeLessThan(1_500)
+  })
+})
+
+describe('keys for the next part', () => {
+  test('keys that a database takes as one stand in one question', () => {
+    expect(portionsOf(['b', 'A', 'a ', 'Ä', 'c', 'B'], 2)).toEqual([['A', 'a ', 'Ä'], ['B', 'b'], ['c']])
+    expect([portionsOf([], 5), portionsOf(['1'], 1), portionsOf(Array.from({ length: 10 }, (_, at) => String(at)), 4).map(({ length }) => length)]).toEqual([[], [['1']], [4, 4, 2]])
+  })
+  test('of two fields the one with the most different values chooses the rows, and both have to fit', async () => {
+    const sources = await sourcesWith({ ticket: [{ id: '1', company: '10', invoice_no: '1' }, { id: '2', company: '20', invoice_no: '1' }, { id: '3', company: '10', invoice_no: '2' }, { id: '4', company: '10', invoice_no: '7' }], invoice: [...COMPANY.invoice, { company: '20', no: '2', amount: '999' }] })
+    const seen: Array<AmongKeys | null> = []
+    const own = sources.source()
+    const source: Source = { mostKeys: () => 100, ask: (part, among, signal) => { seen.push(among); return own.ask(part, among, signal) } }
+    expect(lines(await runPlan(plan("select t.id, i.amount from ticket t join invoice i on i.company = t.company and i.no = t.invoice_no where t.id < 9 order by t.id"), source, { asker }))).toEqual([['1', '100.1'], ['2', '-5'], ['3', '0.2']])
+    expect(seen).toEqual([null, { columns: ['t1.no'], rule: null, keys: ['1', '2', '7'] }])
+  })
+  test('with more keys than may go: everything is asked where somebody knows that it is not too much, and else nothing', async () => {
+    const debtor = Array.from({ length: 40 }, (_, at) => ({ kunnr: String(at + 1) }))
+    const sources = await sourcesWith({ debtor, account: debtor.map(({ kunnr }) => ({ id: `A${kunnr}`, number: kunnr, region: 'North' })) })
+    const sql = 'select c.region, count(*) from customer c group by 1'
+    const known = await runPlan(plan(sql, { limits: { keys: 20 }, rowsOf: (id) => (id === 'debtor' ? 10 : 100) }), sources.source(), { asker })
+    expect([lines(known), known.parts.map(({ keys, rows: count }) => [keys, count])]).toEqual([[['North', '40']], [[null, 40], [null, 40]]])
+    const unknown = await runPlan(plan(sql, { limits: { keys: 20 }, rowsOf: () => null }), sources.source(), { asker })
+    expect(unknown).toMatchObject({ ok: false, why: 'too_many_keys', part: 'p1', message: '"Debtor" gives more than 20 keys, and "Account" is too large to be asked for everything. Ask for a shorter time, for fewer customers or products, or for totals.' })
+  })
+})
+
+describe('when something fails', () => {
+  const SQL = 'select c.kunnr, c.region, c.language from customer c'
+  test('a source that is away gives its own sentence, no half answer, and the others stop', async () => {
+    const sources = await sourcesWith(COMPANY)
+    const own = sources.source()
+    const stopped: string[] = []
+    const source: Source = {
+      mostKeys: () => 100,
+      async *ask(part, among, signal) {
+        if (part.connection === 'crm') { await Bun.sleep(20); throw new Error('The CRM does not answer. Ask whoever looks after it.') }
+        if (part.connection === 'support') { await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true })); stopped.push(part.connection); return }
+        yield* own.ask(part, among, signal)
+      },
+    }
+    await expect(runPlan(plan(SQL), source, { asker })).rejects.toThrow('The CRM does not answer. Ask whoever looks after it.')
+    expect(stopped).toEqual(['support'])
+  })
+  test('it breaks off in the middle of its rows, and there is no answer', async () => {
+    const source: Source = { mostKeys: () => 100, async *ask(part) { yield [part.asks.columns.map(() => '1')]; if (part.connection === 'erp') throw new Error('The ERP went away.') } }
+    await expect(runPlan(plan(SQL), source, { asker })).rejects.toThrow('The ERP went away.')
+  })
+  test('whoever asked goes away: the sources are told, and nothing comes', async () => {
+    const ends = new AbortController()
+    let told = 0
+    const source: Source = { mostKeys: () => 100, async *ask(_part: PlanPart, _among, signal) { await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true })); told++; yield [] } }
+    const running = runPlan(plan(SQL), source, { asker, signal: ends.signal })
+    setTimeout(() => ends.abort(new Error('The person left.')), 600)
+    await expect(running).rejects.toThrow('The person left.')
+    await Bun.sleep(20)
+    expect(told).toBe(1)
+  })
+  test('more rows than may be put together, or than were asked for, end it with what would work', async () => {
+    const many: Source = { mostKeys: () => 100_000, async *ask(part) { for (let at = 0; at < 100; at++) yield Array.from({ length: 100 }, (_, row) => part.asks.columns.map(() => String(at * 100 + row))) } }
+    expect(await runPlan(plan(SQL, { limits: { rows: 4_000 } }), many, { asker })).toMatchObject({ ok: false, why: 'too_many_rows', message: 'The sources gave more than 4,000 rows, and "Debtor" 4,100 of them. Ask for a shorter time, for fewer customers or products, or for totals.' })
+  })
+  test('nobody asks', async () => {
+    const sources = await sourcesWith(COMPANY)
+    expect(await runPlan(plan(SQL), sources.source(), { asker: { id: '', email: null } })).toMatchObject({ ok: false, why: 'nobody' })
+    expect(sources.asked).toEqual([])
+  })
+})
+
+test('200,000 rows on each side go through without waiting for each other', async () => {
+  const source: Source = {
+    mostKeys: () => 100_000,
+    async *ask(part) { for (let at = 0; at < 200; at++) yield Array.from({ length: 1_000 }, (_, row) => part.asks.columns.map(() => String(at * 1_000 + row + 1))) },
+  }
+  expect(lines(await runPlan(plan('select count(*), sum(t.minutes) from ticket t join customer c on c.kunnr = t.client_no where c.score > 0 and c.goal > 0', { rowsOf: () => 200_000, limits: { keys: 10 } }), source, { asker }))).toEqual([['20000100000', '20000100000']])
+}, 60_000)

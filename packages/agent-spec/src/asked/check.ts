@@ -8,6 +8,7 @@ import type { Askable, AskableNumber } from './askable.ts'
 import { parseQuery, type AskedExpr, type AskedQuery } from './parse.ts'
 import { QueryError, type QueryCode, type QueryProblem } from './problem.ts'
 import { both, call, compare, DAY_PARTS, day, not, Rows, typeOf, type Money, type PeriodUsed } from './rows.ts'
+import type { CommonKey } from './things.ts'
 import { listOf, refTo, Scope, wordOf, type UsedColumn, type UsedTable } from './scope.ts'
 
 export type DayPart = 'year' | 'quarter' | 'month' | 'week' | 'day' | 'quarter_of_year' | 'month_of_year' | 'weekday' | 'day_of_month'
@@ -46,9 +47,19 @@ export interface CheckedTable {
   /** Its rows stay away without taking the others with them. */
   isOptional: boolean
   /** Absent for the first one. The columns that are equal, and what else holds then. */
-  on: { pairs: Array<readonly [own: string, other: string]>; only: Expr | null } | null
+  on: {
+    pairs: Array<readonly [own: string, other: string]>
+    only: Expr | null
+    /** Of a thing that lies in several sources: the two rows belong together when these keys are the same, and `pairs` only names the fields. */
+    keys?: { own: CommonKey; other: CommonKey }
+  } | null
 }
 export interface CheckedQuestion {
+  /**
+   * One source of several is asked, and a program goes on with the rows (`packages/data-across/src/plan`). Each number has all its digits, each text is as it stands there, and the lines
+   * have no order.
+   */
+  isPart?: true
   tables: CheckedTable[]
   where: Expr | null
   keys: CheckedKey[]
@@ -238,7 +249,7 @@ class Check {
       this.scope.joins.set(own, by)
       const only = both(others.map((one) => this.rows.condition(one)))
       const when = by.link.when === null ? null : this.when(by.link.from.table === own.table.id ? own : by.other, by.link.when, join)
-      all.push({ as: own.as, id: own.table.id, isOptional: join.isLeft, on: { pairs: by.pairs.map(([mine, theirs]) => [`${own.as}.${mine}`, `${by.other.as}.${theirs}`] as const), only: both([when, only].filter((one) => one !== null)) } })
+      all.push({ as: own.as, id: own.table.id, isOptional: join.isLeft, on: { pairs: by.pairs.map(([mine, theirs]) => [`${own.as}.${mine}`, `${by.other.as}.${theirs}`] as const), only: both([when, only].filter((one) => one !== null)), ...(by.keys && { keys: by.keys }) } })
     }
     this.countSeveral()
     return all
