@@ -134,7 +134,7 @@ function ModelsHere() {
   if (bytes === 0 && !isRemoved) return null
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-4 text-label-sm" data-dictation-here={isRemoved ? 'removed' : 'kept'}>
-      <p role="status" className="min-w-0 flex-1 text-secondary">{isRemoved ? t('web.settings.ai.dictation.removed') : t('web.settings.ai.dictation.here', { size: Math.round(bytes / 1_000_000) })}</p>
+      <p role="status" data-press-result="" className="min-w-0 flex-1 text-secondary">{isRemoved ? t('web.settings.ai.dictation.removed') : t('web.settings.ai.dictation.here', { size: Math.round(bytes / 1_000_000) })}</p>
       {!isRemoved && <SecondaryButton onClick={() => void removeModels().then(() => setIsRemoved(true))}>{t('web.settings.ai.dictation.remove')}</SecondaryButton>}
     </div>
   )

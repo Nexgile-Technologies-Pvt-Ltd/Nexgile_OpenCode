@@ -63,7 +63,7 @@ export function TalkedAbout({ point, at, address, client, file, mayKeep, hasReco
           {t(isBusy ? 'specs.knowledge.meeting.keepingOpen' : 'specs.knowledge.meeting.keepOpen')}
         </SecondaryButton>
       )}
-      <p role="status" className="empty:hidden" data-meeting-kept={kept ?? undefined}>
+      <p role="status" data-press-result="" className="empty:hidden" data-meeting-kept={kept ?? undefined}>
         {kept !== null && <>{t('specs.knowledge.meeting.keptOpen')} <ShellLink href={openPointPath(address.orgSlug, address.projectKey, kept)} className={LINK} data-meeting-open-point="">{t('specs.knowledge.meeting.openPoint', { number: kept })}</ShellLink></>}
       </p>
       {problem && <SpecsProblemNotice problem={problem} onRetry={() => void keep()} />}

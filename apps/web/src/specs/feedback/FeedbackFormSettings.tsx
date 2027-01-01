@@ -126,7 +126,7 @@ export function FormSettingsView(props: FormSettingsViewProps) {
           <input ref={field} id={`${id}-link`} readOnly value={link} className="h-9 min-w-0 flex-1 basis-40 pointer-coarse:h-11 rounded-lg border border-border bg-background px-3 font-mono text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" onFocus={(event) => event.target.select()} data-form-link="" />
           <SecondaryButton onClick={() => props.onCopy(field.current)} className={FINGER} data-form-copy="">{props.copied === 'yes' ? t('specs.feedback.formSettings.copied') : t('specs.feedback.formSettings.copy')}</SecondaryButton>
         </div>
-        <p role="status" className={props.copied === 'byHand' ? 'text-label-sm text-foreground/70' : 'sr-only'} data-form-copied={props.copied ?? undefined}>
+        <p role="status" data-press-result="" className={props.copied === 'byHand' ? 'text-label-sm text-foreground/70' : 'sr-only'} data-form-copied={props.copied ?? undefined}>
           {props.copied === 'byHand' ? t('specs.feedback.connect.copy.byHand') : props.copied ? t('specs.feedback.formSettings.copied') : ''}
         </p>
         {!settings.enabled && <p className="text-label-sm text-foreground/70">{t('specs.feedback.formSettings.offNote')}</p>}

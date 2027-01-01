@@ -114,8 +114,12 @@ test('A1, A7, A13, A18, C2: the public form and New feedback land in one inbox; 
   await expect(enabled).toHaveAttribute('aria-checked', 'true')
   await expect(owner.locator('[data-form-setting="allowAnonymous"]')).toHaveAttribute('aria-checked', 'true')
   await owner.locator('[data-form-intro]').fill(`Tell us what to fix. ${MARKUP}`)
+  // the sentence stands at the end of the form: in a low window it comes to whoever presses further up
+  const size = owner.viewportSize()!
+  await owner.setViewportSize({ ...size, height: 480 })
   await owner.locator('[data-form-intro-save]').click()
-  await expect(owner.locator('[data-feedback-form-settings]')).toContainText(en('specs.feedback.formSettings.saved'))
+  await expect(owner.locator('[data-feedback-form-settings]').getByText(en('specs.feedback.formSettings.saved'), { exact: true })).toBeInViewport()
+  await owner.setViewportSize(size)
   const link = new URL(await owner.locator('[data-form-link]').inputValue())
   expect(link.pathname).toMatch(new RegExp(`^/f/${team.orgId}/[A-Za-z0-9_-]{43}$`))
   await expectNoSeriousViolations(owner)

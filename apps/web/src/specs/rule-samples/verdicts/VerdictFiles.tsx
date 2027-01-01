@@ -89,7 +89,7 @@ export function VerdictFiles({ client, downloads = platform, params, sample, at,
         {isOpen && <SecondaryButton className="gap-2" onClick={() => setDialog('send')} data-verdicts-open="send"><Download aria-hidden="true" className="size-4 shrink-0" />{t('specs.verdictFiles.send.button')}</SecondaryButton>}
         {mayBring && <SecondaryButton className="gap-2" onClick={() => setDialog('bring')} data-verdicts-open="bring"><FileUp aria-hidden="true" className="size-4 shrink-0" />{t('specs.verdictFiles.bring.button')}</SecondaryButton>}
       </div>
-      <p role="status" className="text-label-sm empty:hidden" data-verdicts-sent={isSent ? '' : undefined}>{isSent && t('specs.verdictFiles.send.done')}</p>
+      <p role="status" data-press-result="" className="text-label-sm empty:hidden" data-verdicts-sent={isSent ? '' : undefined}>{isSent && t('specs.verdictFiles.send.done')}</p>
       {mayBring && <Files client={client} params={params} sample={sample} at={at} seq={seq} />}
       {dialog === 'send' && <SendDialog client={downloads} params={own} sample={sample} onClose={() => setDialog(null)} onSent={() => {
         setDialog(null)

@@ -159,7 +159,7 @@ export function AreaSteps({ areas, place, mayDismiss, onStart, onChange, onDismi
           {t('specs.project.areas.undecided', { areas: formatList(undecided) })}
         </p>
       )}
-      <div role="status" className="empty:hidden text-label-sm text-foreground/70" data-areas-status="">{changed ? t('specs.project.areas.changed') : null}</div>
+      <div role="status" data-press-result="" className="empty:hidden text-label-sm text-foreground/70" data-areas-status="">{changed ? t('specs.project.areas.changed') : null}</div>
       {error !== null && <SpecsProblemNotice problem={specsProblem(error)} />}
     </section>
   )
