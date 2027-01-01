@@ -11,7 +11,9 @@ import type { Browser } from '@playwright/test'
 import { createInstance, type i18n as I18n } from 'i18next'
 import { LOCALE_REGISTRY, quantityFormatter } from '@nexgile/shared/i18n'
 import { written } from '@nexgile/agent-spec/signs'
+import { outOfItsPlace } from '@nexgile/ui/from-right'
 import { isForEyes, NAMES_IN_PLACE, namesInPlace } from '../names-in-place'
+import { nameInWhole } from '../specs/by-name'
 
 const NAMES = ['شركة', 'النور', 'عقد', 'مكتب', 'فاتورة', 'قسم', 'مدير', 'بريد', 'طلب', 'تقرير', 'عميل', 'منتج']
 const VALUE = /\{\{\s*([A-Za-z]+)[^}]*\}\}/g
@@ -87,6 +89,21 @@ describe('the sentences of Studio and Specs with names in Arabic', () => {
     expect(await inDisorder(all)).toEqual([])
     // the same where the page takes the direction of a line from its first letter. A name alone, with nothing of ours beside it, may run from the right
     expect((await inDisorder(all.filter((one) => /[a-z0-9]/i.test(one)), 'auto'))).toEqual([])
+  }, 120_000)
+
+  test.skipIf(typeof browser === 'string')('a document by the names of its spec and its own, in every text of Specs that takes a name', async () => {
+    const names = /^(?:name|title|document|place|what|table|file|spec)$/
+    const all = texts('specs.').flatMap(([key, text]) => {
+      const values = [...new Set([...text.matchAll(VALUE)].map(([, name]) => name!))]
+      const say = (name: string) => i18n.t(key.replace(/_(?:one|other)$/, ''), { ...Object.fromEntries(values.map((value) => [value, names.test(value) ? name : '4711'])), lng: 'en' })
+      return values.some((value) => names.test(value)) ? [say(nameInWhole('شركة', 'Requirements 2')), say(nameInWhole('شركة', 'عقد')), say('شركة: Requirements 2')] : []
+    })
+    const [held, asOne] = [all.filter((_, at) => at % 3 < 2), all.filter((_, at) => at % 3 === 2)]
+    expect(asOne.length).toBeGreaterThan(1_000)
+    // as one name they stand the other way round in many of them: what is measured is there
+    expect((await inDisorder(asOne)).length).toBeGreaterThan(200)
+    expect(await inDisorder(held)).toEqual([])
+    expect(await inDisorder(held.filter((one) => /[\p{L}\p{N}]/u.test(outOfItsPlace(one).replace(/شركة: (?:Requirements 2|عقد)/, ''))), 'auto')).toEqual([])
   }, 120_000)
 
   test('what Studio saves or sends has no sign that nobody sees, and neither has any other part of the app', () => {

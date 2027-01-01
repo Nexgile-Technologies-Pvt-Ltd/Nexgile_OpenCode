@@ -21,6 +21,7 @@ import {
 } from '@nexgile/platform-client'
 import { formatDate, formatNumber } from '../../format'
 import { codeOf, detailNumber, detailString, detailsOf, reasonOf } from '../../shell/errors'
+import { nameAndTell } from '../by-name'
 import { KIND_KEYS } from '../personal-data/model'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { FileGone, TABLE_ACCEPT, TABLE_FILE_KEYS, tableBody } from '../table-file'
@@ -43,7 +44,7 @@ const BETWEEN = ' · '
 /** `NEW · DE`: a row, by the values that tell it from the others. */
 export const rowName = (key: readonly string[]): string => key.join(BETWEEN)
 /** `T_LIMITS (ERP, production)`. */
-export const tableName = ({ name, system }: Pick<ConfigTable, 'name' | 'system'>): string => (system ? `${name} (${system})` : name)
+export const tableName = ({ name, system }: Pick<ConfigTable, 'name' | 'system'>): string => nameAndTell(name, system)
 
 // ── the file ────────────────────────────────────────────────────────────────
 

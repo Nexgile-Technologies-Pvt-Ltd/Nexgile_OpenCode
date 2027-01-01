@@ -9,6 +9,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { documentPath } from '../agent/chat/answer-changes'
+import { nameInWhole } from '../by-name'
 import { ROLE_KEYS, ShellLink, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { knowledgeDownloadPath } from '../knowledge/model'
@@ -162,7 +163,7 @@ export function useLinkWords() {
     if (link.spec) return { name: link.spec.title, note: t('specs.openPoints.links.spec'), href: specPath(at.orgSlug, at.projectKey, link.spec.slug) }
     const d = link.document!
     const href = documentPath({ documentId: d.id, kind: d.kind as never, name: d.name, specSlug: d.specSlug }, at)
-    const title = d.specTitle ? `${d.specTitle}: ${d.title}` : d.title
+    const title = nameInWhole(d.specTitle, d.title)
     if (link.kind !== 'place' || !link.anchor) return { name: title, note: t('specs.openPoints.links.document'), href }
     const { id, nth } = writtenAnchorId(link.anchor)
     const kind = kindOfAnchorId(link.anchor)
