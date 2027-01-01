@@ -1756,7 +1756,7 @@ export class Gateway implements ActionGateway {
     // the rules of the area for what an agent and the record may see hold for the values of a question as for its answer
     const { value } = await this.parts.content.check({ areaId, caseId, place: 'from_outside', value: recorded, onlyHere: true, sent: p.shown, about: aboutOf(p.request, p.run) })
     const event: RunEvent = {
-      type: 'database.asked', v: 1, requestKey, connection: connection.name, system, sql, values: value as string[], tables: asked.tables.map(({ id }) => id), ...(part !== undefined && { part }), links: question.used.links, numbers: question.used.numbers,
+      type: 'database.asked', ...(part === undefined ? { v: 1 } : { v: 2, part }), requestKey, connection: connection.name, system, sql, values: value as string[], tables: asked.tables.map(({ id }) => id), links: question.used.links, numbers: question.used.numbers,
       person: asked.asker.id, today: question.today, limits: { rows: asked.asks.limit, bytes: mostBytes }, ...(example !== null && { example }), ...(partly.length > 0 && { partly }),
       ...(brief !== undefined && { brief }), ...(way && { way }),
     }

@@ -63,11 +63,12 @@ export interface FindsAsked {
   limit?: number
 }
 
-/** What each rule found. Of runs whose record is still there. */
+/** What each rule found. Of runs whose record is still there. A severity that only a newer version of the Runtime knows stands there as it is, and first, because nobody here can say how bad it is. */
 export async function listFoundByRules(tx: AreaTx, { from, to, severities, package: name, agent, by = 'worst', limit }: FindsAsked): Promise<FoundByRule[]> {
   const part = partOf(tx)
   return all(await sqlOf(tx)<FoundByRule>`
-    select f.what, f.rule, (${WORST}::text[])[max(array_position(${WORST}::text[], f.severity))] as severity, (${STRICTEST}::text[])[max(array_position(${STRICTEST}::text[], f.follows))] as follows,
+    select f.what, f.rule, coalesce((${WORST}::text[])[max(array_position(${WORST}::text[], f.severity))], max(f.severity)) as severity,
+      coalesce((${STRICTEST}::text[])[max(array_position(${STRICTEST}::text[], f.follows))], max(f.follows)) as follows,
       sum(f.times)::int as times, count(f.run_id)::int as runs, coalesce(sum(f.times) filter (where f.run_id is null), 0)::int as "notLetIn", min(f.first_at) as "firstAt", max(f.last_at) as "lastAt",
       (array_agg(f.run_id order by f.last_at desc, f.run_id) filter (where f.run_id is not null))[1] as "lastRun"
     from rule_finds f left join runs r on r.area_id = f.area_id and r.id = f.run_id
@@ -76,7 +77,7 @@ export async function listFoundByRules(tx: AreaTx, { from, to, severities, packa
       ${severities === undefined ? part`` : part`and f.severity = any(${listOf(severities)}::text[])`}
       ${name === undefined ? part`` : part`and f.package = ${name}`} ${agent === undefined ? part`` : part`and (f.agent = ${agent} or u.uses @> array['agent:' || ${agent}::text])`}
     group by f.what, f.rule
-    order by ${by === 'worst' ? part`max(array_position(${WORST}::text[], f.severity)) desc,` : by === 'most' ? part`sum(f.times) desc,` : part``} max(f.last_at) desc, f.what, f.rule limit ${pageSize(limit, 1000)}`)
+    order by ${by === 'worst' ? part`max(array_position(${WORST}::text[], f.severity)) desc nulls first,` : by === 'most' ? part`sum(f.times) desc,` : part``} max(f.last_at) desc, f.what, f.rule limit ${pageSize(limit, 1000)}`)
 }
 
 /** What was not let in, and what has no use any more: the rows of the runs go with the days. */

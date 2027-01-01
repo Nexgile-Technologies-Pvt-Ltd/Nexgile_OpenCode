@@ -57,6 +57,9 @@ export const FactMapSchema = z
   })
 export type FactMap = z.infer<typeof FactMapSchema>
 
+/** As it was kept. What a newer version of the Runtime has written beside it, this one does not know. */
+export const KeptMapSchema = z.object({ kinds: z.array(KindSchema.strip()), links: z.array(LinkKindSchema.strip()), trusted: z.array(z.string()) })
+
 export const NO_MAP: FactMap = { kinds: [], links: [], trusted: [] }
 export const kindOf = ({ kinds }: Pick<FactMap, 'kinds'>, id: string): FactKind | null => kinds.find((kind) => kind.id === id) ?? null
 export const linkOf = ({ links }: Pick<FactMap, 'links'>, id: string): FactLink | null => links.find((link) => link.id === id) ?? null

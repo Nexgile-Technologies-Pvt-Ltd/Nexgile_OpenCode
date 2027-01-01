@@ -38,6 +38,7 @@ const OVER_ALL_AREAS: Record<string, string> = {
   takeDueTalks: 'one program looks after the tasks of other agents for all areas',
   putArea: 'the settings of the installation make the areas',
   listPartsFromStart: 'as putArea: what each area began with, before anybody asks which parts it has',
+  areTablesNewer: 'the number of the newest change of the tables belongs to no area',
   listKnownKeys: 'the keys of the settings are those of all areas; names of keys and no key',
   lockKnownKeys: 'as listKnownKeys',
   putKnownKeys: 'as listKnownKeys',

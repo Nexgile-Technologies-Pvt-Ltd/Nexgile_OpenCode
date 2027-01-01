@@ -22,6 +22,7 @@ import type { ExchangeMark, LeavesRecord, ReadUse } from './tools.ts'
 export type RunEvent =
   | RunStarted
   | RunStartedWithHeaders
+  | RunStartedWithChoices
   | FileGiven
   | FileCame
   | FileSent
@@ -62,6 +63,7 @@ export type RunEvent =
   | PlanTold
   | PlanEnded
   | MemoryUsed
+  | MemoryUsed2
   | MemoryProposed
   | KeptFound
   | KnowledgeKept
@@ -70,8 +72,10 @@ export type RunEvent =
   | FitChecked
   | CodeAsked
   | CodeEnded
+  | CodeEnded2
   | CodeKept
   | ComputerOpenedNow
+  | ComputerOpenedThere
   | ComputerActed
   | ComputerTaken
   | ComputerGivenBack
@@ -105,11 +109,13 @@ export type RunEvent =
   | OutsideEnded
   | ContentChecked
   | DatabaseAsked
+  | DatabaseAskedInPart
   | DatabasePutTogether
   | OtherAgentTold
   | OtherAgentAnswered
   | ConversationHeard
   | CaseGivenOut
+  | CaseGivenOutWithNote
   | CaseKeptBack
   | CaseClassed
   | CaseClassAsked
@@ -152,10 +158,16 @@ interface RunStartedWithHeaders extends Omit<RunStarted, 'v'> {
   v: 2
   /** By names in small letters. Mostly there are none. They are personal. */
   headers: Record<string, string>
-  /** The choice of the area with which it works, for each connection as the package calls it: `{ supplier: 'south' }` (`../connection-choices`). Left out: there was nothing to choose. */
+  /** Only of runs that began in the last two days of 2026. Since then such a run has version 3. */
   connections?: Record<string, string>
   /** The releases of other packages that this run and all below it take. Only of a run that no other one has started. Left out: it uses none. */
   uses?: Array<{ package: string; /** As the package writes it: `^3.2`. */ range: string } & ({ version: string; digest: string; problem?: undefined } | { /** There was none. */ problem: string; version?: undefined; digest?: undefined })>
+}
+/** With choices of the area, which a version of the Runtime from before 1 January 2027 does not know. Without any, version 2 is written. */
+interface RunStartedWithChoices extends Omit<RunStartedWithHeaders, 'v' | 'connections'> {
+  v: 3
+  /** The choice with which it works, for each connection as the package calls it: `{ supplier: 'south' }` (`../connection-choices`). */
+  connections: Record<string, string>
 }
 
 /** A file with which the run began (FIL-1), one event for each. An event of its own says when an agent reads one. */
@@ -836,6 +848,11 @@ interface MemoryUsed {
   /** `texts`: what the model got. */
   output: JsonObject
 }
+/** With a reason that a version of the Runtime from before 1 January 2027 does not know. For all others, version 1 is written. */
+interface MemoryUsed2 extends Omit<MemoryUsed, 'v' | 'refused'> {
+  v: 2
+  refused: 'classed'
+}
 
 /** After the answer of an agent, a model looked through the case for what is worth keeping (#2081). At most three facts. */
 interface MemoryProposed {
@@ -974,6 +991,11 @@ interface CodeEnded {
   errors: string
   files: CodeFile[]
 }
+/** In a kind of box that a version of the Runtime from before 1 January 2027 does not know. For all others, version 1 is written. */
+interface CodeEnded2 extends Omit<CodeEnded, 'v' | 'way'> {
+  v: 2
+  way: 'e2b'
+}
 
 /** What a program of an agent has given is kept as an answer of its own (SBX-3), so that a decision and an action can rest on it, as on a read. */
 interface CodeKept {
@@ -999,8 +1021,14 @@ interface ComputerOpenedNow {
   forms: string[]
   /** Until it was ready. */
   ms: number
-  /** The browser runs in this account of the customer (APP-4). Left out: in the own box. */
+  /** Only of boxes from the last two days of 2026. Left out: the own box. */
   place?: string
+}
+/** Somewhere else, which a version of the Runtime from before 1 January 2027 does not know. */
+interface ComputerOpenedThere extends Omit<ComputerOpenedNow, 'v' | 'place'> {
+  v: 2
+  /** The browser runs in this account of the customer (APP-4). */
+  place: string
 }
 
 /** What people see of the page. The bytes lie with the values of the run under this digest, encrypted with the key of the case. */
@@ -1653,7 +1681,7 @@ interface DatabaseAsked {
   sql: string
   /** As texts. What the area hides stands here as a sign, and the address of the person who asks as "person.email". */
   values: string[]
-  /** Of a question over several sources (#2459): which part of it this is, `p0`. Not there: the source knows all of it. Keys of another source stand in neither `sql` nor `values`. */
+  /** Only of questions from the last two days of 2026. Left out: the source knows all of it. */
   part?: string
   /** The business objects, links and numbers of the map that it rests on. */
   tables: string[]
@@ -1672,6 +1700,12 @@ interface DatabaseAsked {
   /** Of documents (KNW-6): the steps of the query in one short line, and what each of them did. Not there: it is SQL, or it was written before #2160. */
   brief?: string
   way?: WayStep[]
+}
+/** Of a question over several sources (#2459), which a version of the Runtime from before 1 January 2027 does not know. */
+interface DatabaseAskedInPart extends Omit<DatabaseAsked, 'v' | 'part'> {
+  v: 2
+  /** Which part of the question this is, `p0`. Keys of another source stand in neither `sql` nor `values`. */
+  part: string
 }
 
 /**
@@ -1830,8 +1864,14 @@ interface CaseGivenOut {
   digest: string
   /** All that goes there, word for word. */
   file: string
-  /** Beside the file: what people wrote about the run, and why judges gave it a low mark. Only a set of tests has it. */
+  /** Only of cases that were given out in the last two days of 2026. */
   note?: string
+}
+/** Of a set of tests, with more than a version of the Runtime from before 1 January 2027 knows. */
+interface CaseGivenOutWithNote extends Omit<CaseGivenOut, 'v' | 'note'> {
+  v: 2
+  /** Beside the file: what people wrote about the run, and why judges gave it a low mark. */
+  note: string
 }
 
 /** The actor took it back before Studio had said that it is there. */
@@ -1925,7 +1965,7 @@ type RunFinished = RunFinished1 | RunFinished2
  * cannot be forgotten by those who go through this list.
  */
 export const RUN_EVENTS = {
-  'run.started': [1, 2],
+  'run.started': [1, 2, 3],
   'file.given': [1, 2],
   'file.came': [1],
   'file.sent': [1],
@@ -1962,7 +2002,7 @@ export const RUN_EVENTS = {
   'job.stopped': [1],
   'plan.told': [1],
   'plan.ended': [1],
-  'memory.used': [1],
+  'memory.used': [1, 2],
   'memory.proposed': [1],
   'kept.found': [1],
   'knowledge.kept': [1],
@@ -1970,9 +2010,9 @@ export const RUN_EVENTS = {
   'sentences.checked': [1],
   'fit.checked': [1],
   'code.asked': [1],
-  'code.ended': [1],
+  'code.ended': [1, 2],
   'code.kept': [1],
-  'computer.opened': [1],
+  'computer.opened': [1, 2],
   'computer.acted': [1],
   'computer.taken': [1],
   'computer.given_back': [1],
@@ -2005,12 +2045,12 @@ export const RUN_EVENTS = {
   'outside.answered': [1, 2],
   'outside.ended': [1],
   'content.checked': [1, 2],
-  'database.asked': [1],
+  'database.asked': [1, 2],
   'database.put_together': [1],
   'other_agent.told': [1],
   'other_agent.answered': [1],
   'conversation.heard': [1],
-  'case.given_out': [1],
+  'case.given_out': [1, 2],
   'case.kept_back': [1],
   'case.classed': [1],
   'case.class_asked': [1],

@@ -13,6 +13,7 @@ import { authorize, type Caller, hiddenFrom, noSuchArea, notedCaller, onCaller }
 import { hearsBreaks } from './downloads.ts'
 import { errorPage, isOpenedByPerson } from './error-page.ts'
 import { HTTP_ERRORS, HttpError, httpError } from './errors.ts'
+import { inForm } from './newer-words.ts'
 import { isDescribed } from './openapi.ts'
 import { featuresOf, type Route, type RouteTable } from './routes.ts'
 
@@ -196,7 +197,7 @@ async function answerRoute(route: Route, request: Request, runtime: Runtime, req
     if (route.answer === null) return new Response(null, { status: 204 })
     if ('own' in route.answer) return result as Response
     // through the schema: a field that it does not name does not leave
-    return Response.json(route.answer.parse(result), { status: route.status ?? 200 })
+    return Response.json(await inForm(route.answer, result, runtime, { route: route.id, request: requestId }), { status: route.status ?? 200 })
   } finally {
     for (const end of places) end()
   }

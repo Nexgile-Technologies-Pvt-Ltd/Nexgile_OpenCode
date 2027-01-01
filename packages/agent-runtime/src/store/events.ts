@@ -522,7 +522,8 @@ async function listEventsOf(tx: AreaTx, { found, setting }: { found: SqlFragment
     )
     select e.number, e.at, e.type, e.v, e.actor_kind, e.actor_id, e.details::text as details, e.previous_digest, e.digest, was.value::text as value_before, is_now.value::text as value_after
     from found e
-      left join area_settings is_now on e.type = 'setting.changed' and is_now.area_id = e.area_id and is_now.number = (e.details ->> 'number')::int
+      -- only of a change: the events of a secret can have a word there, and PostgreSQL may read it before it looks at the type
+      left join area_settings is_now on is_now.area_id = e.area_id and is_now.number = case when e.type = 'setting.changed' then (e.details ->> 'number')::int end
       left join area_settings was on was.area_id = is_now.area_id and was.number = is_now.replaces
     order by e.number desc limit ${limit}`
   const read = (text: string | null): Json => (text === null ? null : (JSON.parse(text) as Json))

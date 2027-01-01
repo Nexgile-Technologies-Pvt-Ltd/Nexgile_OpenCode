@@ -702,7 +702,7 @@ export class StoredComputers {
         // the time until a browser was there is no work
         waits(held, new Date(clock.now().getTime() - opened.startMs))
         Object.assign(held, { times: held.times + 1, rules: digest, place, ...(signedOut !== undefined && { saved: signedOut === null ? null : closed(at, 'saved', caseKey, signedOut) }) })
-        await this.write(tx, scope, `computer.opened:${at.step}:${held.times}`, { kind: 'system' }, { type: 'computer.opened', v: 1, step: at.step, times: held.times, sites, never, forms, ms: opened.startMs, ...(place !== null && { place }) })
+        await this.write(tx, scope, `computer.opened:${at.step}:${held.times}`, { kind: 'system' }, { type: 'computer.opened', ...(place === null ? { v: 1 } : { v: 2, place }), step: at.step, times: held.times, sites, never, forms, ms: opened.startMs })
       }
       // what a person does with their own hands is no work of the agent
       if (held.takenBy === null) held.workingSince ??= clock.now()

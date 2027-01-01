@@ -1,7 +1,7 @@
 /** Who calls: a person with a session, a program with an access key, or nobody. And whether they may call a route. */
 import { RESTED_DAYS } from '@nexgile/agent-runtime/changes'
 import { addAreaEventIn } from '@nexgile/agent-runtime/record'
-import { type DoorGrant, findAccessKey, type KeyMemory, type GuardGrant, hiddenClasses, type KeyRole, ownFiles, type ProgramGrant, type ProgramMay, sha256, touchAccessKey, type WorkerGrant } from '@nexgile/agent-runtime/store'
+import { type DoorGrant, findAccessKey, type KeyMemory, type GuardGrant, hiddenClasses, type KeyRole, ownFiles, type ProgramGrant, type ProgramMay, ROLES, sha256, touchAccessKey, type WorkerGrant } from '@nexgile/agent-runtime/store'
 import { VISITORS_ROLE } from '@nexgile/agent-runtime/people'
 import { hasFeature } from '../features.ts'
 import type { Runtime } from '../runtime.ts'
@@ -97,6 +97,7 @@ const KEY = /^nx[rdacmgp]_[A-Za-z0-9_-]{43}$/
 /** How a key of this role begins. */
 const STARTS: Partial<Record<KeyRole, string>> = { agent: AGENT_KEY_START, caller: CALLER_KEY_START, costs: COSTS_KEY_START, memory: MEMORY_KEY_START, guard: GUARD_KEY_START, program: PROGRAM_KEY_START }
 export const keyStartOf = (role: KeyRole): string => STARTS[role] ?? KEY_START
+const KNOWN_ROLES: ReadonlySet<string> = new Set([...ROLES, 'worker', ...Object.keys(STARTS)])
 /** The time of the last use is written at most this often. */
 const TOUCH_MS = 60_000
 
@@ -105,8 +106,8 @@ export async function keyCaller(runtime: Runtime, header: string | null): Promis
   if (header === null) return null
   const key = /^Bearer +(\S+)$/i.exec(header)?.[1] ?? ''
   const known = KEY.test(key) ? await callerByHash(runtime, sha256(key)) : null
-  // a key that begins as the keys of another kind do was not made by this program
-  const found = known && key.startsWith(keyStartOf(known.role)) ? known : null
+  // a key that begins as the keys of another kind do was not made by this program, and one with a role that it does not know may nothing here
+  const found = known && KNOWN_ROLES.has(known.role) && key.startsWith(keyStartOf(known.role)) ? known : null
   // one answer for a wrong, an old and a revoked key: only who has a list of the keys is told which
   if (!found) throw new HttpError('not_signed_in', 'This access key is not known here, or it has ended.', { headers: { 'www-authenticate': 'Bearer' } })
   return found

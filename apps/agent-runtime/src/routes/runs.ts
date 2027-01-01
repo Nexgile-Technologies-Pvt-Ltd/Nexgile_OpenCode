@@ -19,6 +19,7 @@ import { whoHears } from '../http/downloads.ts'
 import { HttpError } from '../http/errors.ts'
 import { wantsStream } from '../http/event-streams.ts'
 import { BudgetStop, Cursor, cursorOf, Id, RunNames, runNames, Time } from '../http/fields.ts'
+import { inForm } from '../http/newer-words.ts'
 import { route } from '../http/routes.ts'
 import { choicesOfRun, RunChoiceToSee } from '../runs/chosen.ts'
 import type { Runtime } from '../runtime.ts'
@@ -372,7 +373,7 @@ export const runRoutes = [
       or: { 204: 'The run is over, and nothing comes after this number' },
     },
     errors: ['too_many'],
-    async handle({ runtime, request, area, caller, params: { run: id }, query: { after, limit } }) {
+    async handle({ runtime, request, requestId, area, caller, params: { run: id }, query: { after, limit } }) {
       if (wantsStream(request) && caller.kind !== 'nobody' && hasFeature(runtime.settings, area, 'programs')) {
         const from = lastNumber(request) ?? after
         const [run] = await runtime.store.inArea(area, (tx) => listRuns(tx, { ids: [id], limit: 1, ...runsOf(caller, area) }), 'runs.events')
@@ -386,7 +387,7 @@ export const runRoutes = [
       const [run] = await runtime.store.inArea(area, (tx) => listRuns(tx, { ids: [id], limit: 1, ...runsOf(caller, area) }), 'runs.events')
       if (!run) throw noSuchRun()
       const { events, isCut } = await runtime.record.page({ areaId: area, runId: run.id, after, limit, size: limit === 1 ? WHOLE_EVENT : EVENTS_PAGE })
-      return Response.json(RunEvents.parse({ ...(await toldOf(runtime, { area, runId: run.id }, events, caller)), state: run.state, more: isCut }))
+      return Response.json(await inForm(RunEvents, { ...(await toldOf(runtime, { area, runId: run.id }, events, caller)), state: run.state, more: isCut }, runtime, { route: 'runs.events', request: requestId }))
     },
   }),
   route({
@@ -427,11 +428,12 @@ export const runRoutes = [
     summary: 'The whole record of a run as one JSON file: the result of its check, and every event with its digest.',
     params: RunPath,
     answer: { own: 'A file: `{ "format": "nexgile.run-record/v1", "run", "check", "record": [...] }`. `record` has the lines of the export of the whole area. For who may not see the values of the case, or some of them, these are left out, and the line says so' },
-    handle: async ({ runtime, area, caller, params }) => {
+    handle: async ({ runtime, requestId, area, caller, params }) => {
       const runId = params.run
+      const about = { route: 'runs.export', request: requestId }
       const [run] = await runtime.store.inArea(area, async (tx) => described(tx, await listRuns(tx, { ids: [runId], limit: 1, ...runsOf(caller, area) }), maySeeValues(caller, area), choicesNow(runtime.settings, runtime.areaSettings)(area)), 'runs.export')
       if (!run) throw noSuchRun()
-      const check = Check.parse(await checked(runtime, area, runId))
+      const check = await inForm(Check, await checked(runtime, area, runId), runtime, about)
       const { store, settings } = runtime
       const reader = readerOf(caller, area)
       const leftOut = async (): Promise<IsLeftOut> => {
@@ -439,7 +441,7 @@ export const runRoutes = [
         const own = await ownDataOf(runtime, area, runId, reader.person)
         return (event, number) => !own?.isIn(event, number)
       }
-      const head = JSON.stringify({ format: 'nexgile.run-record/v1', run: Run.parse(run), check })
+      const head = JSON.stringify({ format: 'nexgile.run-record/v1', run: await inForm(Run, run, runtime, about), check })
       return new Response(
         jsonStream(`${head.slice(0, -1)},"record":[`, ']}\n', (write) => exportRecords({ store, keys: settings.encryptionKeys, leftOut }, { areaId: area, runId }, write)),
         { headers: { 'content-type': 'application/json', 'content-disposition': `attachment; filename="run-${runId.replace(/[^\w.-]/g, '_')}.json"` } },

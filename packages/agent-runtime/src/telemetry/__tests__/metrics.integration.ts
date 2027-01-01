@@ -145,7 +145,7 @@ describe('what happened', () => {
 
 test('programs in sealed boxes are counted by their language, how they ended, and how long they took', async () => {
   const limits = { seconds: 60, memory: 1, processes: 1, disk: 1, output: 1, files: 1 }
-  const program = async (requestKey: string, language: 'python' | 'javascript', ended: Partial<Extract<RunEvent, { type: 'code.ended' }>>) => {
+  const program = async (requestKey: string, language: 'python' | 'javascript', ended: Partial<Extract<RunEvent, { type: 'code.ended'; v: 1 }>>) => {
     await then(0, { type: 'code.asked', v: 1, step: 'add-up', requestKey, language, writtenBy: 'agent', program: 'print("Ada Example")', files: [], sites: [] })
     await then(5000, { type: 'code.ended', v: 1, step: 'add-up', requestKey, result: 'done', limit: null, refusal: null, way: 'gvisor', limits, times: { waitedMs: 1000, startMs: 250, tookMs: 2000 }, exit: 0, output: 'Ada Example', errors: '', files: [], ...ended })
   }

@@ -5,7 +5,9 @@
 import { LATE_STATISTICS, lateStatistics } from '@nexgile/db/src/testing.ts'
 import { SQL } from 'bun'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { addAreaEvent } from '../../record/area-record.ts'
 import * as store from '../index.ts'
+import { sqlOf } from '../internal.ts'
 import { addTestRun, createTestStore, type TestStore } from '../testing/index.ts'
 
 let t: TestStore
@@ -77,4 +79,19 @@ describe('no more is taken than asked for', () => {
       })
     }
   }
+})
+
+/** A secret's events can have a word where a change of the settings has its number. Among many settings PostgreSQL reads that place of all events before it looks which of them is a change. */
+test('the history of a secret, in whichever order PostgreSQL reads it', async () => {
+  const actor = { kind: 'person', id: 'ann' } as const
+  const types = ['secret.saved', 'secret.old_key_given']
+  const clock = { now: () => at }
+  await inFinance(async (tx) => {
+    for (const type of types) await addAreaEvent(tx, clock, { type, v: 1, actor, details: { named: 'shop-key', number: 'older' } })
+  })
+  const seen = await inFinance(async (tx) => {
+    await sqlOf(tx)`set local enable_nestloop = off`
+    return store.listSecretEvents(tx, 'shop-key')
+  })
+  expect(seen.map(({ type }) => type)).toEqual(types.toReversed())
 })

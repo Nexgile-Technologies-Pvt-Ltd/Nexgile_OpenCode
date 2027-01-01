@@ -117,7 +117,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
     case 'run.started': {
       const { kind, id } = event.startedBy
       const workflow = words.workflow(event.workflow)
-      const given = [fact('runs.fact.input', event.input), event.v === 2 ? fact('runs.fact.headers', event.headers) : null, event.v === 2 ? usedPackages(event.uses, words) : null]
+      const given = [fact('runs.fact.input', event.input), event.v === 1 ? null : fact('runs.fact.headers', event.headers), event.v === 1 ? null : usedPackages(event.uses, words)]
       switch (kind) {
         case 'person': return say('plain', sentence('runs.story.startedByPerson', { who: words.person(id), workflow }), ...given)
         case 'api': return say('plain', sentence('runs.story.startedByApi', { who: words.accessKey(id), workflow }), ...given)
