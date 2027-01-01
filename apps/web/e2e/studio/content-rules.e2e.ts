@@ -76,6 +76,7 @@ const client = (page: Page) => platformClient(page.request)
 
 test('from an empty page to a version that works in a Runtime, and back again in one press', async ({ page, org, addMember, browser }) => {
   test.slow()
+  await setGaps(page.request, org, 'mdl', false) // without it nothing asks for makers and places of models; the next test turns it on
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto(`/o/${org.slug}/studio`)
   await page.getByRole('link', { name: en('studio.contentRules.pageTitle') }).click()

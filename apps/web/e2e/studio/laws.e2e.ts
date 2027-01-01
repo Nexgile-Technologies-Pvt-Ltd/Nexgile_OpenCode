@@ -769,6 +769,8 @@ test('a server that is slow or away: the page waits, says one sentence, and what
 test('an answer that somebody types: the server is away, the sign-in ends, and another person answers at the same moment', async ({ page, org, addMember, consoleGuard }) => {
   consoleGuard.allow(/status of (401|409|502)/)
   await addMember(org, ADMIN, 'admin')
+  // a sign-in of its own: the one in the middle ends the one before it, and that is another test's too when it comes out of the run's cache
+  await signInAs(page, org.owner.email, '/', { fresh: true })
   await makeKey(page.request, org, 'Key of 2027')
   await signedRules(page, org, on('soc2'))
   const question = line(page, 'providers')
