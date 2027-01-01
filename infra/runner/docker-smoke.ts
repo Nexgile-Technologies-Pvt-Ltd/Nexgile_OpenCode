@@ -16,7 +16,8 @@
  *    Browser panel; its files are the project's. A container reaches the PostgreSQL that runs beside the workspace (MCH-6).
  * 4. Nobody gets out: privileged containers, the host's folders and processes, the runner's own files and ports, other
  *    networks, the engine's socket used from inside a container. Of the company's own network a container reaches what an Admin opened.
- * 5. A container that takes too much memory ends, and the workspace goes on; memory is never two programs' at once.
+ * 5. A container that takes too much memory ends, and the workspace goes on; memory is never two programs' at once. Twelve
+ *    commands that take more than the workspace has, each less than Docker: some of them end, and the containers go on.
  * 6. The runner stops and starts: images, volumes and the project are there. The engine is killed, and so is the runner
  *    (`--kills`, usually 3 times): the next command says it, or works, and nothing that was written is lost.
  * 7. The workspace's own switch, "delete everything", and the organisation's switch.
@@ -218,6 +219,11 @@ async function main(): Promise<number> {
     const memory = await me.run(two, `cc -O1 -static -pthread -o smoke/memory-test ${FILES}/memory-test.c && docker run --rm -v $PWD/smoke:/w ${POSTGRES} /w/memory-test 4 400`)
     check(memory.text === 'moved: 0 wrong, scattered: 0 wrong, together: 0 foreign, 0 changed', 'no program sees the memory of another', memory.text)
     check(state().memoryMb === 1024 && (state().memoryBytes ?? 0) > 0 && (state().diskBytes) > 0, 'its use is told', JSON.stringify(state()))
+
+    const hungry = await me.run(two, `for i in $(seq 12); do perl -e '$x = "x" x 4e8; sleep 5; print "kept\\n"' 2> /dev/null & done; wait; docker compose -f smoke/compose.yaml ps --format "{{.Service}} {{.State}}"`, 120_000)
+    const survived = hungry.text.match(/^kept$/gm)?.length ?? 0
+    check(survived < 12 && /^db running$/m.test(hungry.text) && /^web running$/m.test(hungry.text) && !/"event":"containers.ended"[^\n]*"result":"failed"/.test(log()),
+      'twelve commands take more memory than there is: some of them end, and not Docker', `${survived} of 12 commands went through: ${hungry.text.slice(-300)}`)
 
     console.log('6. it stops, and it dies')
     const again = async () => {

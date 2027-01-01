@@ -1,6 +1,6 @@
 /**
  * Stands in for `nexgile-engine machine` in the tests: it takes the settings, says that it is ready, and does on its API's
- * socket what a request asks for: `/ports/8080,5432`, `/usage/<containers>`, `/die/<reason>`, `/hold`; anything else is
+ * socket what a request asks for: `/ports/8080,5432`, `/usage/<containers>`, `/die/<reason>`, `/killed`, `/hold`; anything else is
  * answered with the settings. What `behave` in the disk's folder says happens at its start: `fail <reason>` or `slow`.
  */
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -28,7 +28,7 @@ createServer({ allowHalfOpen: true }, (socket) => {
   socket.on('end', () => socket.end())
   socket.once('data', (chunk) => {
     const path = decodeURIComponent(chunk.toString().split(' ')[1] ?? '')
-    const [, what, given = ''] = /^\/(\w+)\/?(.*)$/.exec(path) ?? []
+    const [, what, given = ''] = /^\/(\w+)\/?([^]*)$/.exec(path) ?? []
     if (what === 'hold') return
     if (what === 'ports') {
       const ports = given.split(',').filter(Boolean).map(Number)
@@ -36,6 +36,7 @@ createServer({ allowHalfOpen: true }, (socket) => {
       say({ event: 'ports', ports })
     }
     if (what === 'usage') say({ event: 'usage', usage: { containers: Number(given), diskUsed: 1, diskTotal: 2, memoryUsed: 300, memoryTotal: 400 } })
+    if (what === 'killed') process.kill(process.pid, 'SIGKILL')
     if (what === 'die') {
       say({ event: 'failed', failed: given })
       process.exit(3)

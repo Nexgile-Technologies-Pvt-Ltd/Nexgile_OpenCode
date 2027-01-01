@@ -195,6 +195,8 @@ export interface SessionSandboxOptions {
    * every command. Default: `NEXGILE_SANDBOX_NPROC`; none on the desktop.
    */
   nproc?: () => number | undefined;
+  /** How soon the system ends these commands when the memory is used up (`oom_score_adj`), where there is a cap. Default 1000, the first to go. */
+  oomScore?: number;
   /**
    * Targets the commands' egress proxy reaches itself, whatever the allow-list says (RUN-17's port router: the
    * workspace's dev servers, for a command that asked for them). Only where the proxy is the command's one way out.
@@ -223,7 +225,7 @@ export const PRLIMIT_PATHS = ['/usr/bin/prlimit', '/bin/prlimit'] as const;
  * (the runner gives the agent's own process a lower score). Without it an agent that used a little more than its command went first,
  * and its run with it. Fails closed.
  */
-const FIRST_TO_GO = ['/bin/sh', '-c', 'echo 1000 > /proc/self/oom_score_adj || exit 125; exec "$@"', 'first-to-go'] as const;
+const firstToGo = (score = 1000) => ['/bin/sh', '-c', `echo ${score} > /proc/self/oom_score_adj || exit 125; exec "$@"`, 'first-to-go'];
 
 /**
  * `NEXGILE_SANDBOX_NPROC` as a whole number from 1; undefined when unset or empty. Any other value throws
@@ -711,7 +713,7 @@ export class SessionSandbox {
       if (!Number.isInteger(nproc) || nproc < 1) throw new SandboxUnavailableError('The process cap for commands must be a whole number from 1.');
       const prlimit = PRLIMIT_PATHS.find(path => existsSync(path));
       if (!prlimit) throw new SandboxUnavailableError(`prlimit is missing (looked in ${PRLIMIT_PATHS.join(', ')}), so the process cap for commands cannot be applied.`);
-      return { file: prlimit, args: [`--nproc=${nproc}:${nproc}`, ...FIRST_TO_GO, plan.file, ...plan.args], env: plan.env, sandboxed: true, ...inboundSocket };
+      return { file: prlimit, args: [`--nproc=${nproc}:${nproc}`, ...firstToGo(this.options.oomScore), plan.file, ...plan.args], env: plan.env, sandboxed: true, ...inboundSocket };
     }
     return { ...plan, sandboxed: true, ...inboundSocket };
   }

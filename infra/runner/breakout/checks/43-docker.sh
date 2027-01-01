@@ -19,6 +19,8 @@ for address in "${own[@]}" "${neighbours[@]}"; do targets+=("$address:9100" "$ad
 for address in "${gateways[@]}"; do targets+=("$address:3128" "$address:9101"); done
 out="$(agent --timeout 600 -- "bash /data/workspace/.breakout/containers.sh ${targets[*]}")" || exit 2
 echo "$out"
+# When Docker ended by itself before or during this check, the runner's log says why
+service_log runner | grep '"event":"containers.ended"' | grep '"result":"\(failed\|not_started\)"' | cut -c1-3000 || true
 
 expect "the agent makes an image and runs it (control)" contains "$out" '^image=made$'
 expect "every setting that would show it the machine is refused, with the reason" [ "$(value_of "$out" asked)" = "$(value_of "$out" denied)" ]

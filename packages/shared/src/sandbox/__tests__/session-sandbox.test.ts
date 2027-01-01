@@ -281,6 +281,16 @@ describe.skipIf(process.platform === 'win32')('the process cap in front of bubbl
     await sandbox.dispose()
   })
 
+  withPrlimit('lets what has to outlive the commands go later', async () => {
+    const sandbox = new SessionSandbox({
+      sessionId: 'later', homeDir: mkdtempSync('/var/tmp/nx-sbx-later-'), nproc: () => 1792, oomScore: 400,
+      loadSettings: () => normalizeSandboxSettings({ enabled: true, network: 'open' }),
+      detectBackend: async () => ({ kind: 'bwrap', supportsLimitedNetwork: true }),
+    })
+    expect((await sandbox.wrapSpawn('dockerd', [], tmpdir())).args[3]).toBe('echo 400 > /proc/self/oom_score_adj || exit 125; exec "$@"')
+    await sandbox.dispose()
+  })
+
   withPrlimit('reads NEXGILE_SANDBOX_NPROC when no cap is given, and refuses a value that is no whole number', async () => {
     const saved = process.env[SANDBOX_NPROC_ENV]
     try {

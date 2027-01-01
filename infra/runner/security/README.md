@@ -307,7 +307,7 @@ Every process the runner starts for an agent, a hook or an MCP server runs under
 | Control | Value | Why |
 |---|---|---|
 | nice | 10 | the runner's own work (RPC, pushes, health, shutdown) gets the CPU first |
-| `oom_score_adj` | 1000 | the kernel's OOM killer picks a command before the runner (0). The agent's own subprocess has 500, so its commands go before it: with one score for both, the kernel ended the agent when it used a little more than the command that took the last memory |
+| `oom_score_adj` | 1000 | the kernel's OOM killer picks a command before the runner (0). The agent's own subprocess has 500, so its commands go before it: with one score for both, the kernel ended the agent when it used a little more than the command that took the last memory. Docker, the databases and the phones of a workspace have 400: a command of any size goes before them, since none of them takes more than it was given (Docker at most 0.6 of the memory, which counts as 600) |
 | `RLIMIT_NPROC`, soft and hard | the runner's PID limit minus 256; minus 128 for the agent's own subprocess | a fork bomb stops at the cap (`EAGAIN`, "Cannot fork") while the agents keep 128 threads and the runner 128 more to answer and to stop cleanly |
 
 At start the runner reads the PID limit from the cgroup (`/sys/fs/cgroup/pids.max`, cgroup v2, else
