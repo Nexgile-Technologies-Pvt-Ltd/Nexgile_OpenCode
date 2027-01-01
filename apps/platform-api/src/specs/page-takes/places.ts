@@ -136,6 +136,8 @@ export const DOCUMENT_PLACES: Readonly<Record<string, PlaceMeans>> = {
   // a design, or a feature under it, that the press did not put there
   'spec_documents.design_feature_id': 'other',
   'spec_documents.parent_id': 'other',
+  // which words of the company map a program read in it
+  'spec_map_reads.document_id': 'with',
   // a spec that was said to change it since
   'spec_feature_links.document_id': 'other',
   // where it stands: a move is in the activity
