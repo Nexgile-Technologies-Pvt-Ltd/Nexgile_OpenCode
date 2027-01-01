@@ -596,6 +596,7 @@ describe('runner settings (PLT-07)', () => {
       otlpEndpoint: null,
       layersUrl: null,
       phonesOnTrial: null,
+      onOneHost: 1,
       extensionStoreUrl: null,
       tlsCaFile: null,
       dialProxy: null,
@@ -709,6 +710,13 @@ describe('runner settings (PLT-07)', () => {
     for (const region of ['EU-WEST-1', 'eu_west_1', 'x', '-eu', `eu-${'x'.repeat(40)}`]) expect(problems({ BACKUP_REGION: region }).join('\n')).toContain('BACKUP_REGION: must be a region name')
     expect(problems({ ...prod, BACKUP_VOLUME_SNAPSHOTS: 'on' }).join('\n')).toContain('BACKUP_VOLUME_SNAPSHOTS: needs a runner provider with volume snapshots')
     expect(loadConfig({ ...prod, BACKUP_VOLUME_SNAPSHOTS: 'off' }).backups.volumeSnapshots).toBe(false)
+  })
+
+  test('RUNNERS_ON_ONE_HOST: a whole number from 1, more than one in development and test only', () => {
+    expect(loadConfig({ RUNNERS_ON_ONE_HOST: '12' }).runners.onOneHost).toBe(12)
+    expect(loadConfig({ ...prod, RUNNERS_ON_ONE_HOST: '1' }).runners.onOneHost).toBe(1)
+    expect(() => loadConfig({ ...prod, RUNNERS_ON_ONE_HOST: '2' })).toThrow('RUNNERS_ON_ONE_HOST')
+    for (const bad of ['0', '-1', '1.5', '65', 'many']) expect(() => loadConfig({ RUNNERS_ON_ONE_HOST: bad })).toThrow('RUNNERS_ON_ONE_HOST')
   })
 
   test('RUNNER_PHONES_ON_TRIAL (MCH-8): two values, in development and test only', () => {

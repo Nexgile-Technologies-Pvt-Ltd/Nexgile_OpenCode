@@ -205,6 +205,7 @@ export function runnerEnv(config: PlatformConfig, provider: RunnerProvider, ctx:
   if (config.runners.otlpEndpoint && !isClosed('telemetry') && (provider.sendsTelemetry ?? true)) env.NEXGILE_RUNNER_OTLP_ENDPOINT = config.runners.otlpEndpoint
   if (config.runners.layersUrl) env.NEXGILE_RUNNER_LAYERS_URL = config.runners.layersUrl
   if (config.runners.phonesOnTrial) env.NEXGILE_RUNNER_PHONES_ON_TRIAL = config.runners.phonesOnTrial
+  if (config.runners.onOneHost > 1) env.NEXGILE_RUNNERS_ON_ONE_HOST = String(config.runners.onOneHost)
   if (config.runners.extensionStoreUrl) env.NEXGILE_RUNNER_EXTENSION_STORE_URL = config.runners.extensionStoreUrl
   if (ctx.workspace.kind === 'specs_agent' && !isClosed('web_search')) Object.assign(env, specsWebEnv())
   if (config.env === 'staging' && provider.name !== 'own-machines' && config.runners.egressPrivateAllow.length > 0 && mayReachPrivateTestHosts(ctx.orgSlug)) {

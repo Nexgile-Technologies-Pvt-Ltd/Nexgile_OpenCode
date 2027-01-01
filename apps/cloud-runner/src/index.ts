@@ -323,9 +323,9 @@ const pidsMax = readPidsMax()
 // Without a PID limit (a host runner in development shares its user id with the desktop session), commands
 // get their share above what the user id already runs
 const userTasks = typeof pidsMax.value === 'number' ? null : readUserTasks()
-const limits = commandLimits(pidsMax.value, readNprocHardLimit(), userTasks ?? 0)
 // The cap counts per user id across the kernel: where runners share the host's ids they count together
 const sharedUids = sharesHostUids()
+const limits = commandLimits(pidsMax.value, readNprocHardLimit(), userTasks ?? 0, sharedUids === false ? 1 : cfg.onOneHost)
 process.env[NPROC_ENV] = String(limits.nproc)
 const wrapper = commandWrapper(limits)
 if (wrapper.argv) {
@@ -342,6 +342,7 @@ logEvent('runner.process_limits', {
   ...(pidsMax.host !== undefined ? { pidsLimitFromHost: pidsMax.host } : {}),
   commandNproc: limits.nproc,
   agentNproc: limits.agentNproc,
+  ...(cfg.onOneHost ? { onOneHost: cfg.onOneHost } : {}),
   ...(userTasks !== null ? { userTasks } : {}),
   nice: limits.nice,
   oomScoreAdj: limits.oomScoreAdj,

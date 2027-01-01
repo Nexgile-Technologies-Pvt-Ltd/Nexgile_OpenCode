@@ -321,7 +321,9 @@ get 768 above the threads its user id already runs at start (`userTasks` on the 
 cannot read. That is the case of a host runner in development, outside a container: it shares the developer's
 user id with their desktop session, whose browsers alone can hold more than 768 threads, and a flat 768 made
 every command fail with "Cannot fork" (measured as a user id running 1,012 threads). A limit that leaves fewer than 64 processes after the runner's 256
-gives commands half of it, and the cap is never above the runner's own hard limit. It logs one
+gives commands half of it, and the cap is never above the runner's own hard limit. Several runners on one developer's
+machine share the host's user id and count together, so the local stack sets `NEXGILE_RUNNERS_ON_ONE_HOST=12` and the cap is twelve
+times as high (refused in staging and production); a command there is held by its container's PID limit alone. It logs one
 `runner.process_limits` line with what it found and applied.
 
 The engine starts command hooks and MCP servers over stdio (in sessions and in Test connection) through

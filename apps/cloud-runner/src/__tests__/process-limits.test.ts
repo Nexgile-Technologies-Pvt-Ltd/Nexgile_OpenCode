@@ -180,6 +180,12 @@ describe('commandLimits', () => {
     expect(commandLimits(2048, 'unlimited', 5_000)).toEqual({ nproc: 1792, agentNproc: 1920, nice: 10, oomScoreAdj: 1000 })
     expect(commandLimits(100, 'unlimited', 5_000).nproc).toBe(50)
   })
+
+  it('gives the runners that the kernel counts together a cap that holds for all of them', () => {
+    expect(commandLimits(1024, 'unlimited', 0, 12)).toEqual({ nproc: 9_216, agentNproc: 10_752, nice: 10, oomScoreAdj: 1000 })
+    expect(commandLimits(1024, 'unlimited', 0, 1)).toEqual(commandLimits(1024))
+    expect(commandLimits(1024, 5_000, 0, 12)).toMatchObject({ nproc: 5_000, agentNproc: 5_000 })
+  })
 })
 
 describe('commandLimits: the agent subprocess cap (RUN-16)', () => {
