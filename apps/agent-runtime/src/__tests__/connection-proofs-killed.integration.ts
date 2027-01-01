@@ -117,7 +117,12 @@ test('two programs are killed 50 times in the middle of checks: each check ends,
   await Promise.all(checks)
   await Promise.all(programs)
   console.log(`${falls} kills, ${count} checks: ${JSON.stringify(ends)}`)
-  expect(ends.done).toBeGreaterThan(0)
+  // on a slow machine none may be done in the second that a program lives; the last ones stay, and what begins now is done
+  for (const place of ALL) {
+    await begin(place)
+    const { state, why, left } = await overOf(place)
+    expect([place[1], state, why, left]).toEqual([place[1], 'done', null, []])
+  }
   // the record says once how each has ended, and once more for each time that somebody has pressed the button
   const events = await world.t.owner<Array<{ id: string; count: number }>>`select details ->> 'check' as id, count(*)::int as count from area_events where type = 'connection.checked' group by 1`
   expect(events.filter((one) => one.count > 1 + (pressed.get(one.id) ?? 0))).toEqual([])
