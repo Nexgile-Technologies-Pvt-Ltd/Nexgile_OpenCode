@@ -238,6 +238,41 @@ test('the list of five hundred finds one by its name, its owner and its state, a
   await expect(dialog(page)).toContainText('This area has as many knowledge bases as it can have.')
 })
 
+test('the roles come late: letters typed until then choose nothing, and without an answer a role can be written', async ({ page, context, bench }) => {
+  await bench.signInAs(context, 'Ada Admin', { [AREA]: ['administrator'] })
+  let come = (): void => {}
+  await page.route(/\/knowledge-base-choices$/, async (route) => {
+    await new Promise<void>((done) => (come = done))
+    await route.continue()
+  })
+  const owner = dialog(page).getByLabel('Owner', { exact: true })
+  const open = async (): Promise<void> => {
+    await page.goto(`${bench.address}/areas/${AREA}/knowledge-bases`)
+    await main(page).getByRole('button', { name: 'New knowledge base' }).click()
+    await expect(owner.locator('option')).toHaveText(['Loading…'])
+  }
+  await open()
+  await owner.focus()
+  // "a" is the first letter of "Another role …" too
+  await page.keyboard.type('adm')
+  come()
+  await expect(owner.locator('option')).toContainText(['Choose a role', 'administrator', 'Another role …'])
+  await expect(owner).toHaveValue('')
+  await expect(owner).toBeFocused()
+  // for a second the browser takes more letters for the end of the same word
+  await page.waitForTimeout(1_200)
+  await page.keyboard.type('adm')
+  await expect(owner).toHaveValue('administrator')
+
+  await page.unroute(/\/knowledge-base-choices$/)
+  await page.route(/\/knowledge-base-choices$/, (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":{"code":"internal","message":"x","requestId":"r-1"}}' }))
+  await page.goto(`${bench.address}/areas/${AREA}/knowledge-bases`)
+  await main(page).getByRole('button', { name: 'New knowledge base' }).click()
+  await owner.selectOption('Another role …')
+  await dialog(page).getByLabel('Name of the role').fill('clerk')
+  await expect(dialog(page).getByLabel('Name of the role')).toHaveValue('clerk')
+})
+
 test('an area with sixty packages: somebody finds the one whose agents search in the base by a part of its name, and Enter sends nothing (#2215)', async ({ page, context, bench }) => {
   await bench.signInAs(context, 'Ada Admin', { [AREA]: ['administrator'] })
   await page.route(/\/knowledge-base-choices$/, async (route) => {
@@ -496,7 +531,9 @@ test('a person makes a base, chooses documents and takes them out with the keybo
   await page.keyboard.type(title)
   await page.keyboard.press('Enter')
   // an owner is missing, and the keyboard is there
-  await expect(dialog(page).getByLabel('Owner', { exact: true })).toBeFocused()
+  const owner = dialog(page).getByLabel('Owner', { exact: true })
+  await expect(owner).toBeFocused()
+  await expect(owner.locator('option')).toContainText(['Choose', 'administrator', 'Another role'])
   await page.keyboard.type('adm')
   await onto(dialog(page).getByRole('button', { name: 'Make it' }))
   await page.keyboard.press('Enter')

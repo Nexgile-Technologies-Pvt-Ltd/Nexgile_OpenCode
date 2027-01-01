@@ -5,6 +5,7 @@ import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
+import { seen } from './support/opens-in.ts'
 import { walkTo } from './support/walk.ts'
 
 const main = (page: Page) => page.getByRole('main')
@@ -487,7 +488,7 @@ test('with a thousand entries the pages are there within a second', async ({ con
     for (let n = 0; n < 20; n++) {
       const from = Date.now()
       await page.reload()
-      await expect(shown()).toBeVisible()
+      await seen(shown())
       times.push(Date.now() - from)
     }
     times.sort((a, b) => a - b)

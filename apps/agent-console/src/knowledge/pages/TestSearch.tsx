@@ -22,7 +22,6 @@ import { listOf, standsOutside } from '../words.ts'
 import type { OfBase } from './BasePage.tsx'
 import { AgeFields } from './AgeFields.tsx'
 import { FoundParts } from './FoundParts.tsx'
-import { FromRun } from './FromRun.tsx'
 import { KeepSettings, SettingsPanel, useWrittenHow, type WrittenHow } from './HowSearched.tsx'
 import { Refused } from './Refused.tsx'
 import { SearchAsField } from './SearchAs.tsx'
@@ -30,6 +29,9 @@ import { useMoved } from './use-moved.ts'
 
 /** Below what somebody has asked, so it may come a moment later. A base in an index of the company has none. */
 const KNOWN = { path: 'knowledge-bases/known-answers', load: async () => (await withLateTexts(import('./KnownAnswers.tsx'), 'bases', 'bases.age', 'bases.known', 'bases.test', 'inside', 'pieces', 'sending')).KnownAnswers }
+
+/** Only for whoever comes from the page of a run. */
+const FROM_RUN = { path: 'knowledge-bases/from-run', load: async () => (await withLateTexts(import('./FromRun.tsx'), 'bases', 'bases.test', 'inside', 'sending')).FromRun }
 
 export function TestSearch(of: OfBase) {
   const { base } = of
@@ -183,7 +185,8 @@ function Tester({ settings, ...of }: TesterProps) {
         )}
       </form>
       {run !== null && read !== null && (
-        <FromRun
+        <OpenPage
+          page={FROM_RUN}
           key={`${run} ${read}`}
           area={area.id}
           me={me}
