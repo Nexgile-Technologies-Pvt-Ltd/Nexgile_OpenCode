@@ -61,6 +61,22 @@ describe('the process', () => {
       expect(await runMaker<unknown>(folder, 'make')).toEqual({ refused: 'no_font' })
     }))
 
+  test('takes the first of the shorter files that is one page, and the last where none is', () =>
+    inMakerFolder(async (folder) => {
+      const head = { ...job().head, hasContents: false }
+      const write = (file: string, lines: number, word: string) =>
+        Bun.write(join(folder, file), JSON.stringify({ text: { markdown: Array.from({ length: lines }, (_, i) => `${word} ${i}`).join('\n\n') }, changes: null, comments: [], pictures: {}, links: {}, videos: [] }))
+      await Promise.all([write('d0.json', 200, 'everything'), write('s1.json', 100, 'most'), write('s2.json', 9, 'some'), write('s3.json', 3, 'little')])
+      const made = async (...shorter: string[]) => {
+        await Bun.write(join(folder, 'job.json'), JSON.stringify({ ...job(), format: 'pdf', head, shorter } satisfies DocFileJob))
+        expect(await runMaker<unknown>(folder, 'make')).toHaveProperty('ok')
+        const { text, pages } = await pdfFile(await Bun.file(join(folder, 'out')).bytes())
+        return [pages.length === 1, ['everything', 'most', 'some', 'little'].filter((word) => text.includes(word))]
+      }
+      expect(await made('s1.json', 's2.json', 's3.json')).toEqual([true, ['some']])
+      expect(await made('s1.json')).toEqual([false, ['most']])
+    }))
+
   test('knows no secret of the service: only PATH and its folder', () =>
     inMakerFolder(async (folder) => {
       process.env.MAKER_TEST_SECRET = 'secret'

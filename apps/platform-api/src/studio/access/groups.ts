@@ -51,21 +51,27 @@ const usedBy = (tx: OrgTx, isOf: SqlFragment) => tx.fragment`
     (select count(*)::int from org_rule_set_places x where x.org_id = ${tx.orgId} and ${isOf}) as "ruleSets",
     (select count(*)::int from shared_chat_people x where x.org_id = ${tx.orgId} and (x.until is null or x.until > now()) and ${isOf}) as chats`
 
-/** Both kinds of groups. Projects that are shut to whoever asks count too, so this runs for nobody. */
-const allGroups = (tx: OrgTx) => tx.fragment`(
+/** Both kinds of groups, and those of `some` only: what is counted for a group is counted for each of them. Projects that are shut to whoever asks count too, so this runs for nobody. */
+const allGroups = (tx: OrgTx, some: SqlFragment) => tx.fragment`(
   select g.id, false as "fromDirectory", g.name::text as name, g.description, g.created_at as "createdAt", ${peopleOfGroup(tx, tx.fragment`g.id`)} as people,
     (select count(*)::int from studio_project_people e join studio_projects p on p.org_id = e.org_id and p.id = e.project_id and p.deleted_at is null where e.org_id = g.org_id and e.group_id = g.id) as projects,
     ${usedBy(tx, tx.fragment`x.group_id = g.id`)}
-  from org_groups g where g.org_id = ${tx.orgId}
+  from org_groups g where g.org_id = ${tx.orgId} and g.id in ${some}
   union all
   select d.id, true, d.display_name::text, '', d.created_at, ${peopleOfDirectoryGroup(tx, tx.fragment`d.id`)},
     (select count(*)::int from studio_project_people e join studio_projects p on p.org_id = e.org_id and p.id = e.project_id and p.deleted_at is null where e.org_id = d.org_id and e.directory_group_id = d.id),
     ${usedBy(tx, tx.fragment`x.directory_group_id = d.id`)}
-  from org_directory_groups d where d.org_id = ${tx.orgId})`
+  from org_directory_groups d where d.org_id = ${tx.orgId} and d.id in ${some})`
 
 export async function listGroups(tx: OrgTx, { q, offset }: { q: string; offset: number }): Promise<StudioGroupList> {
+  // the directory of a large company sends thousands: first which of them stand on this page, and only then what each has
   const groups = await forNobody(tx, () => tx.named('studio.groups.list')<GroupRow>`
-    select * from ${allGroups(tx)} a where a.name ~ ${lookedForIn(q)} or a.description ~ ${lookedForIn(q)} order by a."fromDirectory", lower(a.name), a.id limit ${L.page} offset ${offset}`)
+    with page as materialized (
+      select a.id from (
+        select id, false as "fromDirectory", name::text as name, description from org_groups where org_id = ${tx.orgId}
+        union all select id, true, display_name::text, '' from org_directory_groups where org_id = ${tx.orgId}) a
+      where a.name ~ ${lookedForIn(q)} or a.description ~ ${lookedForIn(q)} order by a."fromDirectory", lower(a.name), a.id limit ${L.page} offset ${offset})
+    select * from ${allGroups(tx, tx.fragment`(select page.id from page)`)} a order by a."fromDirectory", lower(a.name), a.id`)
   const [counted] = await tx.named('studio.groups.count')<{ total: number }>`
     select (select count(*) from org_groups where org_id = ${tx.orgId} and (name::text ~ ${lookedForIn(q)} or description ~ ${lookedForIn(q)}))::int
       + (select count(*) from org_directory_groups where org_id = ${tx.orgId} and display_name::text ~ ${lookedForIn(q)})::int as total`
@@ -73,7 +79,7 @@ export async function listGroups(tx: OrgTx, { q, offset }: { q: string; offset: 
 }
 
 async function groupOf(tx: OrgTx, id: string): Promise<StudioGroup> {
-  const [row] = await forNobody(tx, () => tx.named('studio.groups.get')<GroupRow>`select * from ${allGroups(tx)} a where a.id = ${id}`)
+  const [row] = await forNobody(tx, () => tx.named('studio.groups.get')<GroupRow>`select * from ${allGroups(tx, tx.fragment`(${id}::uuid)`)} a`)
   if (!row) throw missing()
   return groupJson(row)
 }

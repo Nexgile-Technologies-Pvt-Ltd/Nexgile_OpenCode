@@ -125,7 +125,7 @@ export class OwnMachineRunners implements MachineRunners {
     if (!this.o.enabled(tx.orgId)) return false
     if (ws.ownMachineId) return (await machineOf(tx, ws.ownMachineId))?.poolId != null
     if (ws.ownMachinePoolId) return true
-    if (this.o.hasCloud() && (await rulesOf(tx)).every((p) => !p.onlyHere)) return false
+    if (this.o.hasCloud() && (await rulesOf(tx, [])).every((p) => !p.onlyHere)) return false
     try {
       const needs = await this.o.placement.needs(tx, ws.id)
       return typeof needs === 'object' && needs.pool !== null
@@ -146,7 +146,7 @@ export class OwnMachineRunners implements MachineRunners {
   }
 
   async mayHold(tx: OrgTx, workspaceId: string, repositoryIds: readonly string[]): Promise<boolean> {
-    const rules = await rulesOf(tx)
+    const rules = await rulesOf(tx, repositoryIds)
     if (rules.length === 0) return true
     const [ws] = await placedWorkspaces(tx, [workspaceId])
     if (!ws) return true
@@ -157,12 +157,12 @@ export class OwnMachineRunners implements MachineRunners {
   }
 
   async mayRepositoriesLieInCloud(tx: OrgTx, repositoryIds: readonly string[]): Promise<void> {
-    const places = placesFor(await rulesOf(tx), { repositoryIds: repositoryIds.map((r) => r.toLowerCase()), userId: null, system: 'linux' })
+    const places = placesFor(await rulesOf(tx, repositoryIds), { repositoryIds: repositoryIds.map((r) => r.toLowerCase()), userId: null, system: 'linux' })
     if (!places.cloud) throw onlyOnMachines(places)
   }
 
   async keptOutOfCloud(tx: OrgTx, repositoryIds: readonly string[]): Promise<ReadonlySet<string>> {
-    const rules = await rulesOf(tx)
+    const rules = await rulesOf(tx, repositoryIds)
     return new Set(rules.length === 0 ? [] : repositoryIds.filter((id) => !placesFor(rules, { repositoryIds: [id.toLowerCase()], userId: null, system: 'linux' }).cloud))
   }
 

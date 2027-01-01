@@ -48,7 +48,7 @@ export class PoolAdmin {
   constructor(private readonly deps: PoolAdminDeps) {}
 
   async create(tx: OrgTx, who: Asker, body: MachinePoolInput): Promise<MachinePool> {
-    if ((await rulesOf(tx)).length >= MACHINE_LIMITS.pools) throw new ApiError('limit_reached', `The organisation has ${MACHINE_LIMITS.pools} pools, the most there can be.`, { details: { limit: MACHINE_LIMITS.pools, what: 'pools' } })
+    if ((await rulesOf(tx, [])).length >= MACHINE_LIMITS.pools) throw new ApiError('limit_reached', `The organisation has ${MACHINE_LIMITS.pools} pools, the most there can be.`, { details: { limit: MACHINE_LIMITS.pools, what: 'pools' } })
     await this.nameIsFree(tx, body.name, null)
     await this.areOurs(tx, body)
     const id = Bun.randomUUIDv7()
@@ -135,7 +135,7 @@ export class PoolAdmin {
   }
 
   private async nameIsFree(tx: OrgTx, name: string, except: string | null): Promise<void> {
-    if ((await rulesOf(tx)).some((p) => p.id !== except?.toLowerCase() && p.name.toLowerCase() === name.toLowerCase())) throw new ApiError('conflict', 'Another pool has this name.', { details: { reason: 'name_taken' } })
+    if ((await rulesOf(tx, [])).some((p) => p.id !== except?.toLowerCase() && p.name.toLowerCase() === name.toLowerCase())) throw new ApiError('conflict', 'Another pool has this name.', { details: { reason: 'name_taken' } })
   }
 
   /** Repositories that are connected, and members. */
