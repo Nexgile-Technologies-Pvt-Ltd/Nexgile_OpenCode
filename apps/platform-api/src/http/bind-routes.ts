@@ -53,7 +53,7 @@ import { isAction, type Action } from '../authz/actions.ts'
 import { AREA_ROUTES } from '../authz/area-routes.ts'
 import { GUEST_PROJECT_ROUTES } from '../authz/guest-project-routes.ts'
 import { HANDOVER_ROUTES } from '../authz/handover-routes.ts'
-import { AuthzRefusal, bindAuthorizer, deniedError, isServiceToken, memberIdOf, type AuthzTarget, type Denied, type OrgScope, type ResourceRef } from '../authz/authorize.ts'
+import { AuthzRefusal, bindAuthorizer, deniedError, isServiceToken, memberIdOf, refusalBehind, type AuthzTarget, type Denied, type OrgScope, type ResourceRef } from '../authz/authorize.ts'
 import { isOAuthScope, isScope, scopesCover } from '../authz/scopes.ts'
 import { studioProjectOf } from '../authz/studio-project.ts'
 import { ReadersToCheck } from '../knowledge/readers/fresh.ts'
@@ -1001,11 +1001,18 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
         ctx,
       )
     }
-    /** A handler's error after it started: an `AuthzRefusal` is audited as `authz.denied`, anything else as a failure. */
+    /** A handler's error after it started: an `AuthzRefusal`, and the refusal of an organisation that the handler asked, is audited as `authz.denied`, anything else as a failure. */
     const handlerFailed = async (err: unknown, orgId?: string) => {
       if (err instanceof AuthzRefusal) {
         const target = orgId ? { org_id: orgId, ...err.auditTarget } : err.auditTarget
         await writeDenied({ action: err.action, reason: err.reason, status: err.status, orgId, target })
+        return
+      }
+      // the handler itself asked an organisation, which the address of the route does not name, and was refused
+      const refused = refusalBehind(err)
+      if (refused && refused.decision.status !== 404) {
+        if (refused.decision.reason === 'sso_required') deps.sso.metrics.enforcementRefusals.inc()
+        await writeDenied({ action: refused.action, reason: refused.decision.reason, status: refused.decision.status, orgId: refused.orgId, target: { org_id: refused.orgId }, isRepeat: refused.decision.isRepeat?.() === true })
       } else {
         await audit('failure', err instanceof ApiError ? err.status : 500)
       }
@@ -1042,7 +1049,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
           decision.reason === 'not_member' ? { organization_id: orgId } : resource ? { org_id: orgId, [`${resource.type}_id`]: resource.id } : { org_id: orgId }
         // CTL-5: their place in the workspace is closed, and they are told why
         const closed = decision.reason === 'not_member' ? null : await deps.rights.whyClosed(ctx.principal, orgId, input)
-        await writeDenied({ action, reason: closed ? 'repository_rights' : decision.reason, status: decision.status, orgId, target: auditTarget, isRepeat: decision.isRepeat === true })
+        await writeDenied({ action, reason: closed ? 'repository_rights' : decision.reason, status: decision.status, orgId, target: auditTarget, isRepeat: decision.isRepeat?.() === true })
         if (decision.reason === 'scope') throw insufficientScope(scopesFor(ctx.principal, route.scopes ?? []))
         if (decision.reason === 'sso_required') deps.sso.metrics.enforcementRefusals.inc()
         throw closed ?? deniedError(decision)

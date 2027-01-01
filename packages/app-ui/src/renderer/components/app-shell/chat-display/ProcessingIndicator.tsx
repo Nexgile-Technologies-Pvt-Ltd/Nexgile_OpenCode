@@ -49,6 +49,7 @@ export function statusParts(
   t: TFunction,
 ): Pick<ProcessingIndicatorProps, 'statusMessage' | 'modelWork' | 'progress'> {
   const progress = lastTurn ? turnProgress(lastTurn) : undefined
+  if (status?.statusType === 'waiting_for_memory') return { statusMessage: t('chat.processing.waitingForMemory'), progress }
   if (status?.statusType === 'waiting_for_tools') return { statusMessage: t('chat.processing.startingTools', { names: status.message }), progress }
   if (status?.statusType !== 'model_at_work') return { statusMessage: status?.message, progress }
   return {

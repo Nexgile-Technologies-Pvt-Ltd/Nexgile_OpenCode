@@ -458,7 +458,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
         if (!ws || ws.state === 'deleting' || ws.state === 'deleted' || ws.desiredState === 'deleted') status = 404
       }
       if (status === 403 && result.decision.reason === 'resource') return noPlace()
-      if (!result.decision.isRepeat) await recordDenied({ requestId: req.requestId, clientIp: req.clientIp, userAgent: req.userAgent, principal, orgId, workspaceId, status, reason: result.decision.reason })
+      if (!result.decision.isRepeat?.()) await recordDenied({ requestId: req.requestId, clientIp: req.clientIp, userAgent: req.userAgent, principal, orgId, workspaceId, status, reason: result.decision.reason })
       return { kind: 'denied', status, error: status === 404 ? new ApiError('not_found') : deniedError(result.decision, 'You were not added to this workspace.') }
     }
     return result.value.kind === 'no_access' ? noPlace() : result.value

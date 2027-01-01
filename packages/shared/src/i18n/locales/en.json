@@ -2464,6 +2464,7 @@
   "chat.processing.thinking": "Thinking...",
   "chat.processing.ticking": "Ticking...",
   "chat.processing.trucking": "Trucking...",
+  "chat.processing.waitingForMemory": "Waiting for memory: other chats are working here…",
   "chat.processing.warmingUp": "Warming up...",
   "chat.processing.whirring": "Whirring...",
   "chat.processing.whizzing": "Whizzing...",

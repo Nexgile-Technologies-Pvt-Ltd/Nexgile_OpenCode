@@ -72,6 +72,6 @@ If no Owner can sign in or read their email any more, support helps after it has
 ## What is written down
 
 - **The audit log** has each change of the list (`address_list.updated`): whether it watches or is on, how many ranges it has, and which were added and removed (up to 50 of each). It has each refusal as a decision that was
-  denied, for one person, address and organisation once an hour.
+  denied, for one person, address and organisation once an hour. Whichever door they tried first writes it, also the address of a preview.
 - **Would have been refused** and **Refused** on the page: who, from which address, with which program, how often, first and last. Such a row is deleted 30 days after its last time.
 - The export of the organisation has the list and these rows. The export of a person has the rows about themselves.

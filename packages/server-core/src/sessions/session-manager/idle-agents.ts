@@ -13,7 +13,9 @@
  *
  * Only a runner knows how much memory it has left (its cgroup's limit); on a person's computer nothing is ended.
  *
- * Where every chat works, nothing can be ended. The answers and jobs of a project's agent then wait for room (`bookTurn`):
+ * Where every chat works, nothing can be ended. A message then waits up to two minutes until one of them is through, and its chat says so
+ * (`makeRoomForAgent`): ten messages in the same second took a workspace of 2 GiB, and the kernel ended the work of two people.
+ * The answers and jobs of a project's agent wait for room too (`bookTurn`):
  * a team that asks at the same time, or ten automations of one event, took the memory of a runner of 2 GiB, and the
  * kernel ended answers that were half written. A job leaves the room of one answer free: nobody sits in front of a job, and the four
  * that look over the pages of an answer took the last of it, so that the person's next question waited until they were through.
@@ -40,6 +42,8 @@ const WATCH_MS = 5_000
 export const TURN_MB = 200
 /** After this long the memory of a turn that began counts as used. */
 export const BOOKED_MS = 10_000
+/** So long a message waits for the work of other chats, then it starts beside them. */
+export const WAIT_FOR_ROOM_MS = 120_000
 
 export interface ReleaseIdleAgentsOptions {
   /** So much memory is wanted, in MB. */
@@ -87,11 +91,41 @@ export async function releaseIdleAgents(this: SessionManager, options: ReleaseId
 /** When each agent started whose memory the kernel may not count yet. */
 const starts = new WeakMap<SessionManager, number[]>()
 
-/** Chats that nobody works in give their memory back before `managed` gets its agent. Those that start in the same moment find none of it taken yet, so each asks for its own. */
-export async function makeRoomForAgent(this: SessionManager, managed: ManagedSession, now = Date.now()): Promise<void> {
-  const begun = (starts.get(this) ?? []).filter(at => now - at < BOOKED_MS)
-  if (!managed.agent) starts.set(this, [...begun, now])
-  await this.releaseIdleAgents({ roomMb: ROOM_FOR_TURN_MB + begun.length * TURN_MB, keep: managed.id, settleMs: AGENT_SETTLE_WHEN_SHORT_MS })
+export interface MakeRoomOptions {
+  freeMb?: () => number | null
+  now?: () => number
+  sleep?: (ms: number) => Promise<unknown>
+}
+
+/**
+ * Chats that nobody works in give their memory back before `managed` gets its agent. Those that start in the same moment find none of it
+ * taken yet, so each asks for its own. A message waits while others work and their memory leaves no room for it; not one that was
+ * stopped meanwhile, and not where nobody else works: waiting would free nothing.
+ */
+export async function makeRoomForAgent(this: SessionManager, managed: ManagedSession, { freeMb = cgroupFreeMb, now = Date.now, sleep = ms => Bun.sleep(ms) }: MakeRoomOptions = {}): Promise<void> {
+  const begun = () => (starts.get(this) ?? []).filter(at => now() - at < BOOKED_MS)
+  const say = (message: string) => this.sendEvent({ type: 'status', sessionId: managed.id, message, statusType: 'waiting_for_memory' }, managed.workspace.id)
+  const others = () => [...this.sessions.values()].filter(other => other !== managed && other.agent)
+  const until = now() + WAIT_FOR_ROOM_MS
+  for (let waits = false; ; waits = true) {
+    const before = begun()
+    const roomMb = ROOM_FOR_TURN_MB + before.length * TURN_MB
+    const free = freeMb()
+    const isShort = free !== null && free + others().filter(other => agentIsIdle(other, now(), AGENT_SETTLE_WHEN_SHORT_MS)).length * IDLE_AGENT_MB < roomMb
+    const waitsNow = isShort && !managed.agent && managed.isProcessing && now() < until && (before.length > 0 || others().some(other => other.isProcessing || now() - lastUsedAt(other) < AGENT_SETTLE_WHEN_SHORT_MS))
+    // taken before anything is awaited: the next one that asks counts it
+    if (!waitsNow && !managed.agent) starts.set(this, [...before, now()])
+    await this.releaseIdleAgents({ roomMb, keep: managed.id, settleMs: AGENT_SETTLE_WHEN_SHORT_MS, freeMb, now: now() })
+    if (!waitsNow) {
+      if (waits) say('')
+      return
+    }
+    if (!waits) {
+      sessionLog.info(`A message waits for memory: ${Math.round(free)} MB are free, ${roomMb} MB are wanted`)
+      say('memory')
+    }
+    await sleep(500)
+  }
 }
 
 /** The memory that ending every idle chat's process gives back at least, in MB; 0 where no limit is known. */

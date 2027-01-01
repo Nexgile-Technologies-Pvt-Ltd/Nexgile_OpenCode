@@ -400,7 +400,7 @@ A plugin lies in the folder of the workspace, and the company does not allow it.
 | Without an own sign-in, Terminal | A terminal has no sources: they belong to agents. Whoever types there uses their own programs. | dev18 |
 | Without an own sign-in, SSH | A shell has no sources: they belong to agents. Whoever types there uses their own programs. | dev18 |
 | Without an own sign-in, Preview | A preview has no sources. | dev18 |
-| A plugin that is not allowed, Shared chat | A chat has the plugins of its workspace, whoever writes in it, so what holds at the page holds here. The agent runs no command for whoever has only this one chat. | nobody yet |
-| A plugin that is not allowed, Terminal | A terminal has no plugins: they belong to agents. Whoever types there uses their own programs. | nobody yet |
-| A plugin that is not allowed, SSH | A shell has no plugins: they belong to agents. Whoever types there uses their own programs. | nobody yet |
-| A plugin that is not allowed, Preview | A preview has no plugins. | nobody yet |
+| A plugin that is not allowed, Shared chat | A chat has the plugins of its workspace, whoever writes in it, so what holds at the page holds here. The agent runs no command for whoever has only this one chat. | dev200 |
+| A plugin that is not allowed, Terminal | A terminal has no plugins: they belong to agents. Whoever types there uses their own programs. | dev200 |
+| A plugin that is not allowed, SSH | A shell has no plugins: they belong to agents. Whoever types there uses their own programs. | dev200 |
+| A plugin that is not allowed, Preview | A preview has no plugins. | dev200 |

@@ -259,9 +259,9 @@ export const FIELDS: Readonly<Record<RuleId, Readonly<Record<DoorId, Field>>>> =
   },
   plugin: {
     page: NOT_LOADED, api: NOT_LOADED, program: NOT_LOADED, mcp: NOT_LOADED, slack: NOT_LOADED, teams: NOT_LOADED, voice: NOT_LOADED, comment: NOT_LOADED, ticket: NOT_LOADED, finding: NOT_LOADED, alert: NOT_LOADED, address: NOT_LOADED, schedule: NOT_LOADED,
-    shared: never('A chat has the plugins of its workspace, whoever writes in it, so what holds at the page holds here. The agent runs no command for whoever has only this one chat.'),
-    terminal: never('A terminal has no plugins: they belong to agents. Whoever types there uses their own programs.'),
-    ssh: never('A shell has no plugins: they belong to agents. Whoever types there uses their own programs.'),
-    preview: never('A preview has no plugins.'),
+    shared: never('A chat has the plugins of its workspace, whoever writes in it, so what holds at the page holds here. The agent runs no command for whoever has only this one chat.', 'dev200'),
+    terminal: never('A terminal has no plugins: they belong to agents. Whoever types there uses their own programs.', 'dev200'),
+    ssh: never('A shell has no plugins: they belong to agents. Whoever types there uses their own programs.', 'dev200'),
+    preview: never('A preview has no plugins.', 'dev200'),
   },
 }

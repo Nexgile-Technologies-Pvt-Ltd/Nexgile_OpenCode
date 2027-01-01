@@ -647,7 +647,7 @@ export type SessionEvent =
   | { type: 'typed_error'; sessionId: string; error: TypedError; timestamp?: number }
   | { type: 'complete'; sessionId: string; tokenUsage?: Session['tokenUsage']; hasUnread?: boolean; backgroundTasksAlive?: boolean }
   | { type: 'interrupted'; sessionId: string; message?: Message; queuedMessages?: string[]; /** Who wrote each of `queuedMessages`, where several people share the workspace (`Message.author.id`): it goes back into that person's box only */ queuedMessageAuthors?: Array<string | null>; /** Bubbles the Stop took back (stored and optimistic ids) */ queuedMessageIds?: string[] }
-  | { type: 'status'; sessionId: string; message: string; statusType?: 'compacting' | 'waiting_for_tools' | 'model_at_work' }
+  | { type: 'status'; sessionId: string; message: string; statusType?: 'compacting' | 'waiting_for_memory' | 'waiting_for_tools' | 'model_at_work' }
   /** `goalEvent`: a `/goal` line; the session's goal may have changed */
   | { type: 'info'; sessionId: string; message: string; statusType?: 'compaction_complete' | 'computer_waits' | 'computer_answered'; level?: 'info' | 'warning' | 'error' | 'success'; timestamp?: number; goalEvent?: boolean; budgetEnd?: BudgetEndNotice; /** Which limit of the chat ended the turn */ limit?: 'cost' | 'steps' }
   | { type: 'title_generated'; sessionId: string; title: string }
