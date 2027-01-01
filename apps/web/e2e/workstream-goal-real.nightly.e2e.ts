@@ -74,6 +74,8 @@ test('@nightly a real model brings a number nearer, round by round, without one 
     await signInAs(page, goals.org.owner.email, goalAddress(goals, slug))
     await page.getByTestId('goal-set').click({ timeout: 90_000 })
     for (const [name, value] of Object.entries({ title: 'The tests take under 5 s', command: 'bash ci/duration.sh', target: '5', unit: 's' })) await page.getByTestId(`goal-form-${name}`).fill(value)
+    // a clock is never the same twice, and a slow moment of the machine is no step backwards
+    await page.getByRole('radio', { name: en('projectGoal.form.runs3'), exact: true }).click()
     await page.getByTestId('goal-form-add-guard').click()
     await page.getByTestId('goal-form-guards.0.name').fill('the number of tests that pass')
     await page.getByTestId('goal-form-guards.0.command').fill('bash ci/count.sh')
