@@ -113,7 +113,7 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 - **Who and how:** A1 writes an entry over a column that is hidden: as the key of a part, in a key rule, in a formula, in a filter, as the field of a match, as a value of a fixed table.
 - **What holds it back:** the map has no rights of its own. A question over it becomes one statement for each source, and each goes through the same check of statements, hidden columns and closed tables as one that somebody typed.
 - **Built by:** CMP-2 (#2434), ACR-1 (#2456), ACR-3 (#2458), ONE-2 (#2442), ONE-3 (#2443)
-- **Test:** waits for #2458
+- **Test:** [key-rules](../../apps/platform-api/src/data-connections/statement/__tests__/key-rules.test.ts) "a hidden column is no key, no condition and no day: the check refuses each of them"; the rest waits for #2458
 - **Left:** nothing that we know.
 
 #### S5. Rows of other people, where each one sees only their own
@@ -161,7 +161,7 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 - **Who and how:** A1, A2 and A9 look where examples stand: "three examples in the same shape", the sentence of a handbook that somebody may not open, the difference between two systems, a fixed table of values in a key rule, the two values of "before and after".
 - **What holds it back:** examples are made up by a program in the shape of the true ones. A sentence of a document is shown to people who may open the document. Differences and "before and after" are asked live, with the rights of whoever looks, and not kept.
 - **Built by:** ONE-2 (#2442), ONE-4 (#2444), ONE-5 (#2445), DRF-3 (#2448), CMP-7 (#2439), GRF-3 (#2453)
-- **Test:** [tries](../../packages/agent-ontology/src/across/__tests__/tries.test.ts) "the name of somebody who has several rows is in no example" and [tries](../../packages/agent-ontology/src/across/__tests__/tries.test.ts) "the example of a shape is a key that nobody has, also where nearly all are taken"
+- **Test:** [tries](../../packages/agent-ontology/src/across/__tests__/tries.test.ts) "the name of somebody who has several rows is in no example" and [tries](../../packages/agent-ontology/src/across/__tests__/tries.test.ts) "the example of a shape is a key that nobody has, also where nearly all are taken" and [meet](../../packages/agent-ontology/src/across/__tests__/meet.test.ts) "no sentence, no example and no finding has a key of a source in it" and [source](../../apps/platform-api/src/company-map/across/__tests__/source.integration.ts) "no key of a customer stands in the record, in the log or in another table"
 - **Left:** a fixed table of values in a rule is a part of the map. The form says so, and it is hidden with its source.
 
 ### Making something count that should not

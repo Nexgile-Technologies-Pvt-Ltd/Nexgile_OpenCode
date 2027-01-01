@@ -133,6 +133,7 @@ A person who gets 400 drafts approves them without reading. So let the data spea
 ```sh
 nexgile-agents map check shop --from-sql ORDERS_DATABASE_URL    # objects and links: is each key a key, does each link find its other side?
 nexgile-agents map check shop --cases refunds-2026.csv          # rules: what do they say to the cases of last year?
+nexgile-agents map check shop --from-sql crm=CRM_DATABASE_URL --from-sql erp=ERP_DATABASE_URL   # things: is a customer of the one a customer of the other?
 ```
 
 The command names what is wrong with the number of rows and the keys of a few of them, in the order of a review: what can do the most harm comes first. A draft that passes everything gets `state: tested` in its file, and still needs its approval. What cannot be checked, such as a table without rows, is `not known` and stays a draft. All results are kept in `.nexgile-map.json`.
@@ -142,6 +143,7 @@ The command names what is wrong with the number of rows and the keys of a few of
 - **On a build server** the command ends with 1 when a check has failed.
 - **`--results results.json`** writes a file for the people who review in Studio: somebody takes it in on the page of the business map ([more](map-checks.md#the-results-in-studio)).
 - **`--report refund`** prints one page about the workflow `refund` in place of the list: is its data ready for an agent? It is written for the person to whom the process belongs ([more](map-checks.md#is-the-data-of-a-process-ready)).
+- **Several databases** each have their name in front of their variable, as the map calls them ([more](map-checks.md#a-thing-in-several-sources)). `--time-zone erp=Europe/Berlin` then holds for one of them.
 - **Reads and actions** call a system, and only the Runtime can do that. Its command [`check-map`](map-checks.md#reads-and-actions) is this one with `--connection`.
 
 What each check asks, and when it fails, is in [The checks of the business map](map-checks.md).

@@ -140,16 +140,17 @@ const isGone = (why: NotHeard): boolean => why === 'lost' || why === 'no_login'
 
 /** The keys that end in the same digits, in every table and every source, whatever stands in front of them. */
 async function sliceOf(ask: KeyQuestions, place: KeyPlace, count: KeyCount): Promise<Slice | null> {
-  const digits = Math.min(END.length, Math.max(0, Math.ceil(Math.log10((place.part === undefined ? count.keys : (place.table.rows.count ?? count.keys)) / IN_A_SLICE))))
+  const most = Math.min(IN_A_SLICE, (ask.most ?? Number.POSITIVE_INFINITY) - 1)
+  const digits = Math.min(END.length, Math.max(0, Math.ceil(Math.log10((place.part === undefined ? count.keys : (place.table.rows.count ?? count.keys)) / most))))
   const column = place.columns.length - 1
   const all: KeyPlace = { table: place.table, columns: place.columns }
   const some = async (way: EndWay): Promise<Slice | null> => {
-    const found = await heard(ask.keys(all, IN_A_SLICE, digits === 0 ? undefined : { column, ...(way === null ? {} : { without: way }), in: [END.slice(-digits)] }))
+    const found = await heard(ask.keys(all, most, digits === 0 ? undefined : { column, ...(way === null ? {} : { without: way }), in: [END.slice(-digits)] }))
     return found.ok && found.value.keys.length > 0 ? { digits, way, keys: found.value.keys.map(({ key }) => key) } : null
   }
   const first = await some(null)
   if (first !== null) return digits === 0 ? { ...first, way: wayOf(first.keys) } : first
-  const look = await heard(ask.look(all, LOOKED_AT))
+  const look = await heard(ask.look(all, Math.min(LOOKED_AT, ask.most ?? LOOKED_AT)))
   const way = look.ok ? wayOf(look.value) : null
   return way === null ? null : some(way)
 }

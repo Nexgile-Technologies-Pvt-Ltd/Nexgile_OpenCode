@@ -7,12 +7,12 @@ import { LEAST_SURE, WITH_A_WARNING, type Against } from './judge.ts'
 import type { Meeting } from './meet.ts'
 import { findKeyRule } from './meet.ts'
 import { inTurns, looksLikeKey, placeIn, type Profile, type ProfileLimits } from './profile.ts'
-import type { KeyRule } from './rule.ts'
+import type { SideRule } from './rule.ts'
 import { pointsTo } from './words.ts'
 
 /** Where a column can lead: a table with its key, in one source. */
 export interface Target { profile: Profile; key: readonly string[]; /** The sources that have a part of this thing. */ sources: ReadonlySet<string> }
-export interface LinkEnd { source: string; table: TableDescription; columns: string[]; rule: KeyRule }
+export interface LinkEnd { source: string; table: TableDescription; columns: string[]; rule: SideRule }
 export interface LinkProposal {
   from: LinkEnd
   to: LinkEnd

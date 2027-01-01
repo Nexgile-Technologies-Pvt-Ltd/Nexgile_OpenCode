@@ -6,11 +6,14 @@
  */
 import { commonKeyMaker, type KeyReading } from '@nexgile/agent-spec/key-rules'
 import type { EntryContent } from '../entry/entry.ts'
+import { heard } from '../across/heard.ts'
+import { WHY_NOT_HEARD } from '../across/say.ts'
 import { columnOf, type TableDescription } from '../from-sql/describe.ts'
 import { ROWS } from '../from-sql/limits.ts'
 import { canBeKey } from '../questions/key-sql.ts'
 import { ASKED_AT_ONCE } from './common-keys.ts'
 import { HOLDS } from './links.ts'
+import { ruleAt } from './links-across.ts'
 import { failed, fieldsAt, namesIn, notRun, passed, WHY_NOT, type Checked, type FieldAt, type Finding } from './look.ts'
 import { noRows } from './objects.ts'
 import { EXAMPLES, type NoAnswer, type RowQuestions } from './rows.ts'
@@ -99,12 +102,13 @@ async function lookAtPart({ name, part, object }: PartEnd, end: { table: TableDe
   const { keys: ask } = end.rows
   if (!ask) return { why: 'Its keys cannot be looked at yet: it is not asked in SQL.' }
   const place = { table: end.table, columns: all.map(({ column }) => column) }
-  const no = (why: NoAnswer) => ({ why: WHY_NOT[why] })
-  const counted = await ask.count(place)
+  // one source that is away is no reason to know nothing about the others
+  const no = (why: keyof typeof WHY_NOT_HEARD) => ({ why: WHY_NOT_HEARD[why] })
+  const counted = await heard(ask.count(place))
   if (!counted.ok) return no(counted.why)
   const { rows, empty, long, isKey } = counted.value
   if (rows === 0) return { why: noRows(end.table) }
-  const some = await ask.keys(place, ROWS)
+  const some = await heard(ask.keys(place, ROWS))
   if (!some.ok) return no(some.why)
 
   const reading = part as KeyReading
@@ -119,6 +123,9 @@ async function lookAtPart({ name, part, object }: PartEnd, end: { table: TableDe
   made.delete(null)
 
   const names = all.map(({ field }) => field)
+  // of some of the keys nobody sees that two of the rest become one, so the database counts that for all of them
+  const whole = isKey && same === 0 && !some.value.all ? await heard(ask.joined(place, ruleAt(names, reading))) : null
+  const sameOfAll = whole?.ok ? whole.value.same : 0
   const isShown = !all.some(({ personal }) => personal) && end.rows.showsNothing !== true
   const findings: Finding[] = []
   const say = (code: Finding['code'], n: number, of: number, text: string) => findings.push({ code, fields: names, count: n, of, text: `In ${quote(name)}, ${text}` })
@@ -126,15 +133,16 @@ async function lookAtPart({ name, part, object }: PartEnd, end: { table: TableDe
     const examples = together.slice(0, EXAMPLES).map(([common, keys]) => `${keys.slice(0, 2).map(shownKey).join(' and ')} both become ${shownValue(common)}`)
     say('keys_same', same, raw.length, `the rule makes ${same.toLocaleString('en-US')} of ${count(raw.length, 'key')} the same as another one${isShown ? `: ${examples.join('; ')}` : ''}.${isKey ? ' Each of them has a row of its own there. If two of them are not one and the same, the rule is the wrong one.' : ''}`)
   }
+  if (sameOfAll > 0) say('keys_same', sameOfAll, rows, `the rule makes ${count(sameOfAll, 'key')} the same as another one, of all ${rows.toLocaleString('en-US')}. Each of them has a row of its own there. If two of them are not one and the same, the rule is the wrong one.`)
   if (gone.length > 0) say('key_lost', gone.length, raw.length, `the rule leaves nothing of ${gone.length.toLocaleString('en-US')} of ${count(raw.length, 'key')}${isShown ? `, such as ${gone.slice(0, EXAMPLES).map(shownKey).join(', ')}` : ''}.`)
   if (empty + long > 0) say('key_empty', empty + long, rows, `${(empty + long).toLocaleString('en-US')} of ${count(rows, 'row')} ${empty + long === 1 ? 'has' : 'have'} no key${long > 0 ? ', or a text that is too long for one' : ''}. Such a row belongs to nobody in an answer.`)
   const tooMany = (n: number) => raw.length - n < HOLDS * raw.length
   return {
     name, end, fields: all, reading, common: new Set([...made.keys()] as string[]), all: some.value.all, findings,
-    rows, empty: empty + long, keys: raw.length, lost: gone.length, same, asked: null, found: null,
+    rows, empty: empty + long, keys: raw.length, lost: gone.length, same: same + sameOfAll, asked: null, found: null,
     // the part that leads says which ones there are, so no two of its rows can be one. In another part a customer can have two rows, and a few of them are no mistake of the
     // rule. Nothing but rows without a key is no part at all
-    isWrong: raw.length === 0 || tooMany(gone.length) || (isKey && (leads ? same > 0 : tooMany(same))),
+    isWrong: raw.length === 0 || tooMany(gone.length) || (isKey && (leads ? same + sameOfAll > 0 : tooMany(same) || rows - sameOfAll < HOLDS * rows)),
   }
 }
 

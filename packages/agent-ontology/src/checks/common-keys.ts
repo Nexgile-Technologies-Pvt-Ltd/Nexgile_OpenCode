@@ -14,7 +14,7 @@ export interface CommonKeyPlace {
   fields: readonly { field: string; column: string }[]
   reading: KeyReading
 }
-export interface CommonKeyQuestions extends Pick<KeyQuestions, 'count' | 'keys'> {
+export interface CommonKeyQuestions extends KeyQuestions {
   /** Those of these common keys that a row of the table has, at most `ASKED_AT_ONCE` of them. The database makes the key of each row. */
   have(place: CommonKeyPlace, keys: readonly string[]): Promise<Answer<Set<string>>>
 }
@@ -23,9 +23,8 @@ export const ASKED_AT_ONCE = 500
 
 export function commonKeyQuestions(connection: SqlConnection, engine: SqlEngine): CommonKeyQuestions {
   const sql = QUESTION_SQL[engine]
-  const { count, keys } = keyQuestions(connection, engine)
   return {
-    count, keys,
+    ...keyQuestions(connection, engine),
     have: ({ table, fields, reading }, wanted) => answered(async () => {
       if (wanted.length === 0) return new Set()
       const values: string[] = []

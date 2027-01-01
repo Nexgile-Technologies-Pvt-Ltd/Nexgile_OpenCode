@@ -61,7 +61,7 @@ function sourceOf(engine: SqlEngine, name: string, server: MeaningsServer, opene
 }
 const open = (server: MeaningsServer, name: string): OpenedDatabase => (typeof server.url === 'string' ? openDatabase({ url: server.url, name, timeoutMs: 20_000 })! : server.url())
 
-/** `large`: rows of the two large tables (`TEST_KEY_ROWS=5000000` tries more). Null for a made-up warehouse, whose rows come one by one. */
+/** `large`: rows of the two large tables (`TEST_KEY_ROWS=5000000` tries more, with `TEST_KEY_PRIMARY=1` where the limit of 30 seconds is too short for it). Null for a made-up warehouse, whose rows come one by one. */
 export function keyRuleTests(engine: SqlEngine, start: () => Promise<MeaningsServer>, large: number | null = Number(process.env.TEST_KEY_ROWS ?? 300_000)): void {
   const types = TYPES[engine]
   const id = randomBytes(3).toString('hex')
@@ -93,8 +93,8 @@ export function keyRuleTests(engine: SqlEngine, start: () => Promise<MeaningsSer
         const met = expectRule(await findKeyRule(lead, await erp.end(t('KNA1'), [column])))
         expect({ column, lead: keyBy(met.lead, ['C-004711']), other: keyBy(met.other, [column === 'KUNNR' ? '0000004711' : '4711']) }).toEqual({ column, lead: '4711', other: '4711' })
         expect(met.proof).toEqual({
-          lead: { source: 'CRM', rows: 903, empty: 3, long: 0, keys: 900, looked: 900, one: 870, none: 30, several: 0, same: 0 },
-          other: { source: 'ERP', rows: 900, empty: 0, long: 0, keys: 900, looked: 900, one: 870, none: 30, several: 0, same: 0 }, all: true,
+          lead: { source: 'CRM', rows: 903, empty: 3, long: 0, keys: 900, looked: 900, one: 870, none: 30, several: 0, same: 0, sameOf: 900 },
+          other: { source: 'ERP', rows: 900, empty: 0, long: 0, keys: 900, looked: 900, one: 870, none: 30, several: 0, same: 0, sameOf: 900 }, all: true,
         })
       }
     }, 60_000)
@@ -104,7 +104,7 @@ export function keyRuleTests(engine: SqlEngine, start: () => Promise<MeaningsSer
       const lead = await crm.end(t('keyed'), ['no'])
       const asked = crm.asked.length
       const met = expectRule(await findKeyRule(lead, await erp.end(t('KNA1'), ['KUNNR'])))
-      expect(met.proof.lead).toEqual({ source: 'CRM', rows: 900, empty: 0, long: 0, keys: 900, looked: 900, one: 870, none: 30, several: 0, same: 0 })
+      expect(met.proof.lead).toEqual({ source: 'CRM', rows: 900, empty: 0, long: 0, keys: 900, looked: 900, one: 870, none: 30, several: 0, same: 0, sameOf: 900 })
       expect(crm.asked[asked]).not.toContain('group by')
     }, 60_000)
 
@@ -131,7 +131,7 @@ export function keyRuleTests(engine: SqlEngine, start: () => Promise<MeaningsSer
       await crm.table(t('branches'), { code: 'varchar(20)' }, customers.map((n, at) => [`${1_000 * (1 + (at % 3))}-${n}`]))
       await erp.table(t('KNB1'), { MANDT: types.text(3), BUKRS: types.text(4), KUNNR: types.int }, [...customers.map((n, at) => ['100', String(1_000 * (1 + (at % 3))), n]), ...customers.slice(0, 10).map((n) => ['200', '9000', n])])
       const two = expectRule(await findKeyRule(await crm.end(t('branches'), ['code']), await erp.end(t('KNB1'), ['BUKRS', 'KUNNR'], { when: { column: 'MANDT', equals: '100' } })))
-      expect(two.other).toMatchObject({ columns: [0, 1], between: '-' })
+      expect(two.other).toMatchObject({ columns: [0, 1], join: '-' })
       expect(two.proof.other).toMatchObject({ rows: 900, one: 900, none: 0 })
       // without the client the ten of the other one are there too
       const three = expectRule(await findKeyRule(await crm.end(t('branches'), ['code']), await erp.end(t('KNB1'), ['BUKRS', 'KUNNR'])))
@@ -145,6 +145,21 @@ export function keyRuleTests(engine: SqlEngine, start: () => Promise<MeaningsSer
       expect(met).toMatchObject({ ok: false, why: 'joins', proof: { lead: { keys: 306, same: 3 } } })
     }, 60_000)
 
+    test('two customers that become one, and that are not in the part that was compared: the database counts them', async () => {
+      // no part begins with the keys that end in zeros
+      await erp.table(t('whole'), { no: types.text(10) }, [...customers.map((n) => pad(n, 10)), '0000008100', '8100', '00008200', '8200'].map((no) => [no]))
+      const [lead, other] = [await crm.end(t('accounts'), ['account_no']), await erp.end(t('whole'), ['no'])]
+      const met = await findKeyRule(lead, other, { most: 300 })
+      expect(met).toMatchObject({ ok: false, why: 'joins', proof: { all: false, other: { keys: 904, same: 2, sameOf: 904 }, lead: { same: 0, sameOf: 900 } } })
+      expect(met.proof!.other.looked).toBeLessThan(400)
+      expect(sayMeeting(met, { lead: 'CRM', other: 'ERP' })[0]).toBe('The rule that fits best (no zeros in front) is refused: it makes 2 keys of ERP the same as another one, of 904. They would become one.')
+      // all of them are ten signs long here, and one begins in another way
+      await erp.table(t('whole_2'), { no: types.text(10) }, [...customers.map((n) => `C-${pad(n, 8)}`), 'C-00008100', '0000008100'].map((no) => [no]))
+      const mixed = await erp.end(t('whole_2'), ['no'])
+      expect(await mixed.ask.joined(mixed, { strip: 'C-', zeros: 'none' })).toEqual({ ok: true, value: { rows: 902, same: 1 } })
+      expect(await mixed.ask.joined(mixed, { zeros: 'none' })).toEqual({ ok: true, value: { rows: 902, same: 0 } })
+    }, 60_000)
+
     test('no rows, one row, and a column that is empty nearly everywhere', async () => {
       await crm.table(t('nothing'), { no: 'varchar(10)' }, [])
       await crm.table(t('one'), { no: 'varchar(10)' }, [['C-1']])
@@ -153,7 +168,7 @@ export function keyRuleTests(engine: SqlEngine, start: () => Promise<MeaningsSer
       expect(await findKeyRule(await crm.end(t('nothing'), ['no']), other)).toEqual({ ok: false, why: 'no_keys', source: 'CRM' })
       expect(await findKeyRule(await crm.end(t('one'), ['no']), other)).toMatchObject({ ok: false, why: 'few_keys' })
       const met = expectRule(await findKeyRule(await crm.end(t('accounts'), ['account_no']), other))
-      expect(met.proof.other).toEqual({ source: 'ERP', rows: 5_000, empty: 4_950, long: 0, keys: 50, looked: 50, one: 50, none: 0, several: 0, same: 0 })
+      expect(met.proof.other).toEqual({ source: 'ERP', rows: 5_000, empty: 4_950, long: 0, keys: 50, looked: 50, one: 50, none: 0, several: 0, same: 0, sameOf: 50 })
     }, 60_000)
 
     test('one rule for the leading source and its two others, also when one of them fits none', async () => {
@@ -186,6 +201,8 @@ export function keyRuleTests(engine: SqlEngine, start: () => Promise<MeaningsSer
         const place = `${q(erp.schema)}.${q(t('many'))}`
         // one in ten of the leading side is not there
         await erp.run(MANY[engine]!(place, large))
+        // TEST_KEY_PRIMARY=1: with a primary key, as a table of customers mostly has one
+        if (process.env.TEST_KEY_PRIMARY === '1') for (const one of engine === 'sqlserver' ? [`alter table ${place} alter column no varchar(10) not null`, `alter table ${place} add primary key (no)`] : [`alter table ${place} add primary key (no)`]) await erp.run(one)
         const [lead, other] = [await crm.end(t('many'), ['no']), await erp.end(t('many'), ['no'])]
         const before = performance.now()
         const met = expectRule(await findKeyRule(lead, other))
@@ -305,9 +322,9 @@ export function keyRuleTests(engine: SqlEngine, start: () => Promise<MeaningsSer
 /** A table `no` with the numbers 3, 6, 9 … written with ten digits, without one in ten of them. `of`: so many different ones, which come again and again. */
 const MANY: Partial<Record<SqlEngine, (place: string, rows: number, of?: number) => string>> = {
   postgresql: (place, rows, of = rows) => `create table ${place} as select lpad(((n % ${of} + 1) * 3)::text, 10, '0') as no from generate_series(0, ${rows - 1}) n where (n::bigint * 7919) % 101 >= 10; analyze ${place}`,
-  mysql: (place, rows, of = rows) => `set session cte_max_recursion_depth = 2000; create table ${place} (no varchar(10)) as with recursive d as (select 0 as i union all select i + 1 from d where i < 1499) select lpad(((a.i * 1500 + b.i) % ${of} + 1) * 3, 10, '0') as no from d a cross join d b where a.i * 1500 + b.i < ${rows} and ((a.i * 1500 + b.i) * 7919) % 101 >= 10; analyze table ${place}`,
+  mysql: (place, rows, of = rows) => `set session cte_max_recursion_depth = 3000; create table ${place} (no varchar(10)) as with recursive d as (select 0 as i union all select i + 1 from d where i < 2299) select lpad(((a.i * 2300 + b.i) % ${of} + 1) * 3, 10, '0') as no from d a cross join d b where a.i * 2300 + b.i < ${rows} and ((a.i * 2300 + b.i) * 7919) % 101 >= 10; analyze table ${place}`,
   // its version of 2017 has no series of numbers
-  sqlserver: (place, rows, of = rows) => `with d as (select top (1500) row_number() over (order by (select null)) - 1 as i from sys.all_columns), n as (select cast(a.i as bigint) * 1500 + b.i as value from d a cross join d b) select right('0000000000' + cast((value % ${of} + 1) * 3 as varchar(10)), 10) as no into ${place} from n where value < ${rows} and (value * 7919) % 101 >= 10`,
+  sqlserver: (place, rows, of = rows) => `with d as (select top (2300) row_number() over (order by (select null)) - 1 as i from sys.all_columns), n as (select cast(a.i as bigint) * 2300 + b.i as value from d a cross join d b) select right('0000000000' + cast((value % ${of} + 1) * 3 as varchar(10)), 10) as no into ${place} from n where value < ${rows} and (value * 7919) % 101 >= 10`,
 }
 
 /** An account that may sign in and read one table, and nothing else. */

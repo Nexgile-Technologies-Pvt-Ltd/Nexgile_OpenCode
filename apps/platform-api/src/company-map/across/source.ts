@@ -1,0 +1,98 @@
+/**
+ * ONE-2 (#2442), ONE-1 (#2441): a source as one person may ask it, for the programs that look for key rules and for tables that hold the same things.
+ *
+ * There is one way to a source, `ask` (data-connections/ask.ts), and each question of these programs goes through it in the name of this person, as if they had typed it: their right to
+ * the connection, closed tables, hidden columns, the limits for rows, bytes and the day, and the record of questions. Without a person nothing is asked.
+ *
+ * A question can have keys of customers as its values. They go to the source and not into the record, where the statement stands without them.
+ */
+import { keyQuestions, type Source } from '@nexgile/agent-ontology/across'
+import { ConnectionLost, SqlFailed, tableKey, type SqlConnection, type TableDescription, type WhyOf, writtenType } from '@nexgile/agent-ontology/from-sql'
+import { DATA_LIMITS, type DataReason } from '@nexgile/platform-client'
+import { ask } from '../../data-connections/ask.ts'
+import type { DataEnv } from '../../data-connections/env.ts'
+import { withValues } from '../../data-connections/statement/values.ts'
+import * as store from '../../data-connections/store.ts'
+import { ApiError } from '../../http/errors.ts'
+
+/** Whose rights count. */
+export interface Reader {
+  orgId: string
+  userId: string
+  /** They look after the connections (`data.manage`). */
+  manages: boolean
+}
+export interface PersonSource extends Source {
+  connectionId: string
+}
+
+/** So long a question waits for a place while others of this person run. */
+const PLACE_MS = 60_000
+
+const WHY: Partial<Record<DataReason, ReturnType<WhyOf>>> = {
+  time: 'too_slow', too_many_at_once: 'too_slow', no_table: 'gone', no_column: 'gone', no_right: 'no_right', hidden_column: 'no_right', look_at_view: 'no_right', lost_rule: 'no_right', database: 'failed',
+}
+/** Over a limit of the connection, which is no fault of the source. */
+const OVER: ReadonlySet<DataReason> = new Set(['bytes', 'day', 'no_estimate', 'too_large'])
+const AWAY: ReadonlySet<DataReason> = new Set(['not_reachable', 'connection_lost', 'not_ready', 'stopped'])
+/** As PostgreSQL says it, which everybody here knows. */
+const NO_LOGIN = '28000'
+
+/** Throws `not_found` for a source that is not there and for one that this person may not ask: nobody learns which of the two it is. */
+export async function sourceOfPerson(env: DataEnv, reader: Reader, connectionId: string, { title, signal }: { title: string; signal: AbortSignal }): Promise<PersonSource> {
+  if (!reader?.orgId || !reader.userId) throw new ApiError('forbidden', 'A source is asked in the name of a person. Nobody was named, so nothing was asked.')
+  const found = await env.db.withOrg(reader.orgId, async (tx) => {
+    const row = await store.connectionFor(tx, connectionId, reader)
+    return row && { row, tables: (await store.allTables(tx, row.id)).filter(({ state }) => state === 'seen') }
+  }, { name: 'company_map.source_of_person' })
+  if (!found) throw new ApiError('not_found')
+  const { row, tables } = found
+
+  const connection: SqlConnection = {
+    query: async (text, values) => {
+      const written = values.map(String)
+      const { question, answer } = await ask(env, {
+        ...reader, connectionId, questionId: Bun.randomUUIDv7(), workspaceId: null, sessionId: null, title: title.slice(0, DATA_LIMITS.titleChars), statement: withValues(row.system, text, written), recorded: recordedOf(text, written.length), waitsForPlaceMs: PLACE_MS,
+      }, signal).catch((error: unknown) => {
+        // the right to it was taken away since: the other sources go on
+        throw error instanceof ApiError && error.code === 'not_found' ? new SqlFailed('no_right', 'This connection is not open for this person any more.') : error
+      })
+      signal.throwIfAborted()
+      if (answer === null) throw failureOf(question.reason, question.message)
+      // a part of an answer would be counted as if it were all of it
+      if (answer.isCut) throw new SqlFailed('too_large', 'The answer has more rows than this connection gives.')
+      return answer.rows.map((values) => Object.fromEntries(answer.columns.map(({ name }, at) => [name, values[at] ?? null])))
+    },
+  }
+  const isHidden = new Set(tables.filter(({ hidden, others }) => Object.keys(hidden).length > 0 || others.length > 0).map(tableKey))
+  return {
+    connectionId, name: row.name, tables: tables.flatMap((table) => describe(table, row.system) ?? []), firstRows: (table) => isHidden.has(tableKey(table)),
+    ask: keyQuestions(connection, row.system, { most: row.limits.rows, whyOf: ({ code }) => (OVER.has(code as DataReason) ? 'too_much' : WHY[code as DataReason] ?? null) }),
+  }
+}
+
+function failureOf(reason: DataReason | null, message: string | null): Error {
+  if (reason === null || AWAY.has(reason)) return new ConnectionLost(message ?? 'The question was asked, and its answer was lost on the way.')
+  return new SqlFailed(reason === 'sign_in' ? NO_LOGIN : reason, message ?? 'The source gave no answer.')
+}
+
+const recordedOf = (text: string, values: number): string => (values === 0 ? text : `${text}\n-- ${values === 1 ? 'One value was' : `${values} values were`} asked with it and ${values === 1 ? 'is' : 'are'} not written down, because ${values === 1 ? 'it' : 'they'} can be a key of a record.`)
+
+/** What the catalogue knows of a table, without the columns that are hidden. Null for a part of another table, and where nothing is left. */
+function describe({ schema, name, kind, about, rows, columns, hidden, primaryKey, references, isPartOf }: store.TableRow, system: store.ConnectionRow['system']): TableDescription | null {
+  const shown = columns.filter((column) => !Object.hasOwn(hidden, column.name))
+  if (isPartOf.length > 0 || shown.length === 0) return null
+  const has = new Set(shown.map((column) => column.name))
+  return {
+    schema, name, kind, ...(about ? { comment: about } : {}),
+    columns: shown.map((column) => {
+      const { kind: holds } = writtenType(column.type, system)
+      const length = holds === 'text' ? /\((\d{1,9})\)/.exec(column.type)?.[1] : undefined
+      return { name: column.name, type: column.type, kind: holds, nullable: !primaryKey?.includes(column.name), ...(length === undefined ? {} : { maxLength: Number(length) }), ...(column.about ? { comment: column.about } : {}) }
+    }),
+    primaryKey: primaryKey !== null && primaryKey.length > 0 && primaryKey.every((column) => has.has(column)) ? primaryKey : null,
+    uniqueKeys: [],
+    foreignKeys: (references ?? []).filter((one) => one.columns.every((column) => has.has(column))).map((one) => ({ name: one.columns.join('_'), columns: [...one.columns], to: { ...one.to }, toColumns: [...one.toColumns] })),
+    rows: rows === null ? { count: null, how: 'unknown' } : { count: rows, how: 'statistics' }, readable: true,
+  }
+}

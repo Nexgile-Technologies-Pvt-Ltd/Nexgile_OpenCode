@@ -59,10 +59,12 @@ nexgile-agents map check shop --from-sql crm=CRM_URL --from-sql erp=ERP_URL --en
 Each part lies in a database of its own, so each one gets its name: the name of the part, or the one that stands there as `source`. The [key rule](package-format.md#key-rules) of each part is tried on the keys that are really there, and then they are held against the ones of the part that leads.
 
 - The databases are never connected with each other. The keys of both come into the memory of this program, are compared there and are forgotten.
-- At most 50,000 keys of each part are looked at. Of a leading part with more, 500 keys are looked for, and its database makes the common key of each row by itself.
-- A part whose database nobody named is not known, and then the whole thing is `not_run`.
+- At most 50,000 keys of each part are looked at. Of a leading part with more, 500 keys are looked for, and its database makes the common key of each row by itself. Of every part with more, its database also counts how many rows the rule makes the same as another one, so the two that become one are found wherever they stand.
+- A part whose database nobody named, or whose database is away, is not known, and then the whole thing is `not_run`. The other parts are looked at all the same.
 - Documents of MongoDB and records of a service cannot be looked at yet.
-- A link or a number that names a thing is still `not_run`.
+- **A link that leads to a thing** is checked when the databases of both of its sides are named. The values of its fields are held against the key of the part that leads, or against the `fields` that the link names, by the key rules of both sides. `partner` fails when more than one in ten of them lead to nothing, and `how many` when one of them leads to several rows. A condition (`when`) holds here too.
+- A number that names a thing is still `not_run`.
+- `--time-zone erp=Europe/Berlin` is the clock of one of the databases. Without a name it is the clock of all of them.
 
 ## A number and its known answer
 

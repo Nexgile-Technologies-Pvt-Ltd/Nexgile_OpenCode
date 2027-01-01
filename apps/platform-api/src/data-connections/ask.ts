@@ -39,6 +39,8 @@ export interface Asking {
   isHere?: (tx: OrgTx) => Promise<boolean>
   title: string
   statement: string
+  /** What the record of questions has of it, where the statement holds values that do not belong there (company-map/across/source.ts). Without it, the statement itself. */
+  recorded?: string
   /** So many milliseconds it waits for a place while other questions of this person run. Without it, it says at once that there are too many. */
   waitsForPlaceMs?: number
 }
@@ -251,7 +253,7 @@ export async function ask(env: DataEnv, asking: Asking, signal: AbortSignal): Pr
   const maySee = async (tx: OrgTx): Promise<boolean> => (await store.mayStillAsk(tx, row, userId)) && (asking.isHere === undefined || (await asking.isHere(tx)))
   const at = new Date(env.now())
   const entry = (more: Pick<store.NewQuestion, 'state' | 'tables' | 'statedBytes'> & Partial<store.NewQuestion>): store.NewQuestion => ({
-    id: questionId, connectionId: row.id, connectionName: row.name, userId, workspaceId: asking.workspaceId, sessionId: asking.sessionId, title: asking.title, statement: asking.statement, at, ...more,
+    id: questionId, connectionId: row.id, connectionName: row.name, userId, workspaceId: asking.workspaceId, sessionId: asking.sessionId, title: asking.title, statement: asking.recorded ?? asking.statement, at, ...more,
   })
   const entered = async (tx: OrgTx, no: NoAnswer, names: readonly string[]): Promise<Asked> => {
     const isNew = await store.insertQuestion(tx, entry({ state: no.state, reason: no.reason, message: no.message, tables: names, statedBytes: no.statedBytes }))

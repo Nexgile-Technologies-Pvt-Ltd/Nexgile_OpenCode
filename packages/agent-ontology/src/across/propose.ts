@@ -146,7 +146,7 @@ function worthOf({ evidence: { pair: { left, right }, meeting: { proof }, rows }
 function counting(source: Source, counted: { questions: number }): Source {
   const count = <A extends unknown[], R>(ask: (...given: A) => R) => (...given: A): R => { counted.questions++; return ask(...given) }
   const { ask } = source
-  return { ...source, ask: { count: count((...given) => ask.count(...given)), keys: count((...given) => ask.keys(...given)), look: count((...given) => ask.look(...given)), rows: count((...given) => ask.rows(...given)), newest: count((...given) => ask.newest(...given)) } }
+  return { ...source, ask: { count: count((...given) => ask.count(...given)), keys: count((...given) => ask.keys(...given)), look: count((...given) => ask.look(...given)), rows: count((...given) => ask.rows(...given)), newest: count((...given) => ask.newest(...given)), joined: count((...given) => ask.joined(...given)) } }
 }
 
 /** The tables of a source whose keys are looked at: first those that a name speaks for, in turns for each other source, then the ones that others name. */

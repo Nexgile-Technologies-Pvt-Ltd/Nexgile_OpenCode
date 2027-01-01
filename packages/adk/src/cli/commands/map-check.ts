@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { checkMap, databasesOf, sourcesOfThing, reportOn, RESULTS_FORMAT, resultsFile, sayReport, withResults, type AnsweredRecords, type Looks } from '@nexgile/agent-ontology/checks'
+import { ConnectionLost, SqlFailed } from '@nexgile/agent-ontology/from-sql'
 import { keyOf, reviewRank, type BusinessMap, type CheckResult, type MapEntry } from '@nexgile/agent-ontology/entry'
 import { isZone } from '@nexgile/agent-spec/expr'
 import { bytesOfDraft, type PackageFiles } from '@nexgile/agent-spec/files'
@@ -60,9 +61,9 @@ export const mapCheckWith = (calls?: SystemCalls): Command => ({
   summary: 'Check the business map against real data, before a person reads it',
   words: '[folder]',
   options: {
-    'from-sql': { value: '<variable>', many: true, says: 'For objects, links and numbers: the variable with the address of their database: PostgreSQL, SQL Server, Oracle, MySQL or MariaDB. For a thing in several sources once for each, with its name: crm=CRM_URL.' },
+    'from-sql': { value: '<variable>', many: true, says: 'For objects, links and numbers: the variable with the address of their database. For a thing, once for each source: crm=CRM_URL.' },
     name: { value: '<name>', says: 'What the entries call this database, as in "map draft". Without it, the name of the database.' },
-    'time-zone': { value: '<zone>', says: 'For numbers: the clock of times that this database writes without a zone, such as Europe/Berlin. Without it, UTC.' },
+    'time-zone': { value: '<zone>', many: true, says: 'For numbers: the clock of times that a database writes without a zone. Without it, UTC. For one of several: erp=Europe/Berlin.' },
     cases: { value: '<file>', says: 'For rules: settled cases of the past, as CSV or JSON. A column belongs to a field when it has its name.' },
     ...calls?.options,
     entry: { value: '<entry>', many: true, says: 'Only this one, such as link/customer-of-order, or the path of its file.' },
@@ -94,12 +95,11 @@ export const mapCheck = mapCheckWith()
 
 /** `knowsSystems`: this program can call systems, also when nobody named one. */
 async function checkWith(systems: OpenedSystems | null, { words, options, lists, switches }: Call, around: Surroundings, knowsSystems: boolean): Promise<Result> {
-  const { name, 'time-zone': zone, cases: file, results: forStudio } = options
-  const variables = lists['from-sql'] ?? []
+  const { name, cases: file, results: forStudio } = options
+  const [variables, zones] = [lists['from-sql'] ?? [], lists['time-zone'] ?? []]
   if (variables.length === 0 && file === undefined && !systems) throw wrongUse(`Say what to check with: --from-sql <variable> for objects, links and numbers, --cases <file> for rules, ${knowsSystems ? '--connection <name>=<file> for reads and actions, or several of them' : 'or both'}.`)
   if (name !== undefined && variables.length === 0) throw wrongUse('--name belongs to --from-sql.')
-  if (zone !== undefined && variables.length === 0) throw wrongUse('--time-zone belongs to --from-sql.')
-  if (zone !== undefined && !isZone(zone)) throw wrongUse(`"${zone.slice(0, 80)}" is no time zone. Write a name such as Europe/Berlin, or UTC.`)
+  if (zones.length > 0 && variables.length === 0) throw wrongUse('--time-zone belongs to --from-sql.')
   if (switches.has('with-examples') && forStudio === undefined) throw wrongUse('--with-examples belongs to --results. Without --results, the examples are always written.')
   if (switches.has('with-examples') && switches.has('without-examples')) throw wrongUse('--with-examples and --without-examples do not go together.')
   const examples = forStudio === undefined ? !switches.has('without-examples') : switches.has('with-examples')
@@ -112,6 +112,7 @@ async function checkWith(systems: OpenedSystems | null, { words, options, lists,
   const { map } = read.folder.disk
 
   const processes = lists.report ? processesIn(lists.report, read.folder.files, map) : []
+  const zoneOf = zonesIn(zones, databases.map((one) => one.name))
   const chosen = chooseIn(map, { wanted: lists.entry?.map(entryIn), databases: databases.map((one) => one.name), cases: cases !== undefined, systems: systems?.names ?? null })
 
   let told = Date.now()
@@ -128,8 +129,8 @@ async function checkWith(systems: OpenedSystems | null, { words, options, lists,
   const withAll = async (waiting: readonly NamedDatabase[], open: ReadonlyMap<string, OpenedDatabase>): Promise<readonly [Looks, string[]]> => {
     const [first, ...rest] = waiting
     if (first) return first.use((opened) => withAll(rest, new Map([...open, [first.name, opened]])))
-    const looks = await look(new Map([...open].map(([called, opened]) => [called, { ...opened, ...(zone === undefined ? {} : { zone }) }])))
-    const accounts = await Promise.all([...open].map(async ([called, opened]) => (await aboutAccount(opened)).map((text) => (open.size > 1 ? `${called}: ${text}` : text))))
+    const looks = await look(new Map([...open].map(([called, opened]) => [called, { ...opened, ...zoneOf(called) }])))
+    const accounts = await Promise.all([...open].map(async ([called, opened]) => (await accountOf(opened, open.size > 1)).map((text) => (open.size > 1 ? `${called}: ${text}` : text))))
     return [looks, accounts.flat()]
   }
   const [others, rights] = await withAll(databases, new Map())
@@ -201,8 +202,10 @@ function chooseIn(map: BusinessMap, { wanted, databases, cases, systems }: { wan
   const known = new Set(map.entries.map(keyOf))
   for (const key of wanted ?? []) if (!known.has(key)) throw wrongUse(`There is no ${key} in the package.`)
   const inside = new Map<unknown, string[]>(map.entries.filter(({ kind }) => kind === 'object').map(({ content }) => [content.id, databasesOf(content)]))
-  // a link and a number lie where their objects do, also one that a person wrote
-  const placesOf = ({ kind, content }: MapEntry): string[] => (kind === 'thing' ? sourcesOfThing(content) : kind === 'link' ? [content.from, content.to].flatMap((side) => inside.get((side as { object?: string } | undefined)?.object) ?? []) : kind === 'number' ? inside.get(content.object) ?? [] : databasesOf(content))
+  // a link and a number lie where their objects do, also one that a person wrote, and a link to a thing where that thing does
+  const inSources = new Map<unknown, string[]>(map.entries.filter(({ kind }) => kind === 'thing').map(({ content }) => [content.id, sourcesOfThing(content)]))
+  const placesOfSide = (side: unknown): string[] => { const { object, thing } = (side ?? {}) as { object?: string; thing?: string }; return inside.get(object) ?? inSources.get(thing) ?? [] }
+  const placesOf = ({ kind, content }: MapEntry): string[] => (kind === 'thing' ? inSources.get(content.id)! : kind === 'link' ? [content.from, content.to].flatMap(placesOfSide) : kind === 'number' ? inside.get(content.object) ?? [] : databasesOf(content))
   const isInDatabase = (entry: MapEntry) => ['object', 'link', 'number', 'thing'].includes(entry.kind) && placesOf(entry).some((place) => databases.includes(place))
   const isCalled = ({ kind, content }: MapEntry) => (kind === 'read' || kind === 'action') && systems !== null && systems.has(String(content.connection))
   const read = new Set(map.entries.flatMap((entry) => (entry.kind === 'read' && isCalled(entry) && typeof entry.content.object === 'string' ? [entry.content.object] : [])))
@@ -218,6 +221,29 @@ function chooseIn(map: BusinessMap, { wanted, databases, cases, systems }: { wan
   if (systems && !possible.some(isCalled)) throw wrongUse(`No read and no action of this map uses ${[...systems].map((name) => `"${name}"`).join(', ')}.`)
   const chosen = new Set(wanted ? possible.filter((entry) => wanted.includes(keyOf(entry))) : possible)
   const left = (wanted ?? []).filter((key) => ![...chosen].some((entry) => keyOf(entry) === key))
-  if (left.length > 0) throw wrongUse(`${left.join(', ')} cannot be checked with this: a database is for objects, links and numbers, --cases is for rules, and reads and actions are checked ${systems ? 'with their connection' : 'in a Runtime'}.`)
+  if (left.length > 0) throw wrongUse(`${left.join(', ')} cannot be checked with this: a database is for objects, links, numbers and things, --cases is for rules, and reads and actions are checked ${systems ? 'with their connection' : 'in a Runtime'}.`)
   return chosen
+}
+
+/** `Europe/Berlin` for all of them, or `erp=Europe/Berlin` for one. */
+function zonesIn(words: readonly string[], names: readonly string[]): (name: string) => { zone?: string } {
+  const zones = new Map<string | null, string>()
+  for (const word of words) {
+    const [, name = null, zone = ''] = /^(?:([a-z0-9][a-z0-9-]*)=)?(.*)$/s.exec(word)!
+    if (!isZone(zone)) throw wrongUse(`"${zone.slice(0, 80)}" is no time zone. Write a name such as Europe/Berlin, or UTC.`)
+    if (name !== null && !names.includes(name)) throw wrongUse(`--time-zone names "${name}", and no --from-sql has that name.`)
+    if (zones.has(name)) throw wrongUse(name === null ? '--time-zone is there twice. For several databases write erp=Europe/Berlin.' : `--time-zone names "${name}" twice.`)
+    zones.set(name, zone)
+  }
+  return (name) => { const zone = zones.get(name) ?? zones.get(null); return zone === undefined ? {} : { zone } }
+}
+
+/** What an account may do. One of several that is away has said so in its checks, and is no reason to write nothing. */
+async function accountOf(database: OpenedDatabase, isOneOfSeveral: boolean): Promise<string[]> {
+  try {
+    return await aboutAccount(database)
+  } catch (error) {
+    if (isOneOfSeveral && (error instanceof ConnectionLost || error instanceof SqlFailed)) return []
+    throw error
+  }
 }

@@ -16,6 +16,7 @@ import { init, Parser } from '@guanmingchiu/sqlparser-ts'
 import { isTangled, TANGLED } from '@nexgile/agent-ontology/from-sql'
 import { givesRows, isCall, mayCall } from './functions.ts'
 import { WRITING, type SystemKind, type Writing } from './systems.ts'
+import { UNSEEN_SIGN } from './values.ts'
 import { EMPTY, FIELDS, NAMED_TYPES, STATEMENTS, TEXTS, TYPES, VARIANTS } from './vocabulary.ts'
 
 export type Shown = 'nothing' | 'last_four' | 'behind_at' | 'whether'
@@ -71,7 +72,7 @@ export async function checkStatement(text: string, shows: Shows): Promise<Checke
   await (ready ??= init())
   const writing = WRITING[shows.system]
   if (text.length > MOST_LETTERS) refuse('too_long', `The statement has more than ${MOST_LETTERS.toLocaleString('en-US')} letters.`)
-  if (!text.isWellFormed() || /[\p{Cc}\p{Cf}\u2028\u2029]/u.test(text.replace(/[\n\r\t]/g, ''))) refuse('not_read', 'The statement has a sign in it that nobody sees. Write it without such signs.')
+  if (!text.isWellFormed() || UNSEEN_SIGN.test(text.replace(/[\n\r\t]/g, ''))) refuse('not_read', 'The statement has a sign in it that nobody sees. Write it without such signs.')
   // one that takes the reader's memory ends the questions of everybody
   if (isTangled(text)) refuse('too_long', TANGLED)
   // the texts are taken out first, so that nothing that follows has to know how one is written

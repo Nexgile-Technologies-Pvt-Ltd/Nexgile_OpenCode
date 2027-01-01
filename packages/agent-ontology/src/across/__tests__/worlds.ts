@@ -2,6 +2,7 @@
  * Made-up companies with two or three systems each, in memory, to measure the proposals: other names, other languages, other keys, and the traps that real systems have. Each
  * number gives the same world again. What the right answer is, is known, because the same things were written into both systems.
  */
+import { keyBy } from '../rule.ts'
 import type { ColumnDescription, ColumnKind, TableDescription } from '../../from-sql/describe.ts'
 import type { KeyEnds, KeyPlace, KeyQuestions } from '../keys.ts'
 import { markOf } from '../marks.ts'
@@ -28,6 +29,7 @@ export function memorySource(name: string, tables: readonly MemoryTable[], links
     count: (place) => { const [all, keys] = [rowsOf(place.table), grouped(place)]; const filled = keys.reduce((sum, { rows }) => sum + rows, 0); return ok({ rows: all.length, empty: all.length - filled, long: 0, keys: keys.length, isKey: keys.every(({ rows }) => rows === 1) }) },
     keys: (place, most, slice) => { const found = slice ? grouped(place).filter(({ key }) => ends(slice)(key)) : grouped(place); return ok({ keys: found.slice(0, most), all: found.length <= most }) },
     look: (place, most) => ok(grouped(place).map(({ key }) => key).sort((a, b) => Bun.hash.crc32(a.join()) - Bun.hash.crc32(b.join())).slice(0, most)),
+    joined: (place, rule) => { const all = grouped(place).flatMap(({ key, rows }) => { const common = keyBy(rule, key); return common === null ? [] : [{ common, rows }] }); return ok({ rows: all.length, same: all.length - new Set(all.map(({ common }) => common)).size }) },
     rows: ({ table, columns }, keys, wanted) => { const lasts = new Set(keys.map((key) => key.at(-1))); return ok(rowsOf(table).filter((row) => lasts.has(row[columns.at(-1)!]?.trim())).map((row) => ({ key: keyOf(row, columns), values: wanted.map((column) => markOf(dayless(row[column] ?? null))) }))) },
     newest: (table, columns, today) => ok(columns.map((column) => rowsOf(table).reduce<string | null>((newest, row) => { const day = row[column]?.slice(0, 10) ?? null; return day !== null && day <= today && (newest === null || day > newest) ? day : newest }, null))),
   }

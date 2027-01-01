@@ -164,7 +164,7 @@ test('rules are tried on past cases, in the same call or alone', async () => {
   expect(stateOf('ontology/rules/small.yaml')).toBe('tested')
 
   // a database says nothing about a rule
-  expect(await check(...STOCKLY, '--entry', 'object/product', '--entry', 'rule/small')).toEqual({ exit: 2, out: '', error: 'rule/small cannot be checked with this: a database is for objects, links and numbers, --cases is for rules, and reads and actions are checked in a Runtime.\n' })
+  expect(await check(...STOCKLY, '--entry', 'object/product', '--entry', 'rule/small')).toEqual({ exit: 2, out: '', error: 'rule/small cannot be checked with this: a database is for objects, links, numbers and things, --cases is for rules, and reads and actions are checked in a Runtime.\n' })
 
   rule('smaller', '200')
   const both = await check('--cases', cases, ...STOCKLY)

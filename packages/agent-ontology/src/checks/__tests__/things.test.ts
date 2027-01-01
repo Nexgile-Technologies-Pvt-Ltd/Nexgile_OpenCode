@@ -5,7 +5,7 @@ import type { EntryContent, MapEntry } from '../../entry/index.ts'
 import { ROWS } from '../../from-sql/limits.ts'
 import { ConnectionLost } from '../../from-sql/index.ts'
 import { memoryDatabase, table } from '../../from-sql/__tests__/memory-database.ts'
-import type { RawKey } from '../../across/index.ts'
+import { keyBy, type RawKey } from '../../across/index.ts'
 import type { CommonKeyQuestions } from '../common-keys.ts'
 import { checkMap, sourcesOfThing, type Answer, type DatabaseToCheck, type RowQuestions } from '../index.ts'
 
@@ -17,6 +17,10 @@ function keysOf({ keys, empty = 0, isKey = true, why, gone, asked }: Source): Co
   return {
     count: () => say({ rows: keys.length + empty, empty, long: 0, keys: keys.length, isKey }),
     keys: (_, most) => say({ keys: keys.slice(0, most).map((key) => ({ key, rows: 1 })), all: keys.length <= most }),
+    look: (_, most) => say(keys.slice(0, most)),
+    rows: no,
+    newest: no,
+    joined: (_, rule) => { const made = keys.flatMap((key) => keyBy(rule, key) ?? []); return say({ rows: made.length, same: made.length - new Set(made).size }) },
     have: ({ fields, reading }, wanted) => { asked?.push([...wanted]); const make = commonKeyMaker(fields.map(({ field }) => field), reading); const all = new Set(keys.map((key) => make(key))); return say(new Set(wanted.filter((key) => all.has(key)))) },
   }
 }
@@ -125,7 +129,7 @@ test('what nobody could look at is no pass, and says why', async () => {
   expect(await said({ keys: [['1']] }, { leftOut: ['erp'] })).toEqual(['not_run: "erp": Nobody said where its database is.', unseen, null])
   // the connection breaks in the middle
   const lost = await look({ crm, erp: { keys: [['1']], gone: true } })
-  expect(lost['common key']).toBe('not_run: The database does not answer any more.')
+  expect(lost['common key']).toBe('not_run: "erp": The database does not answer any more.')
   // the part that leads
   expect((await look({ crm: { keys: [], why: 'too_slow' }, erp: crm })).partners).toBe('not_run: Nobody could look at "crm", which leads.')
 })
@@ -159,4 +163,22 @@ test('names that JavaScript knows already, as ids, fields and parts', async () =
   expect(sourcesOfThing({ id: 'x', title: 'x', in: JSON.parse('{"__proto__": {"object": "a"}, "constructor": {"source": "toString"}}') } as EntryContent)).toEqual(['__proto__', 'toString'])
   const { constructor, toString } = sources as Record<string, Source>
   expect((await look({ constructor: constructor!, toString: toString! } as never)).partners).toBe('passed')
+})
+
+test('of a very large part only some keys are looked at, and the database counts for all of them whether two become one', async () => {
+  const off = { crm: { zeros: 'none' }, erp: { zeros: 'none' } }
+  const crm = numbers(1_000_000, ROWS + 500)
+  const last = crm.at(-1)![0]!
+  expect((await look({ crm: { keys: crm }, erp: { keys: numbers(1_000_000, 100) } }, off))['common key']).toStartWith('passed')
+  const { numbers: counted, ...said } = await look({ crm: { keys: [...crm, [`0${last}`]] }, erp: { keys: numbers(1_000_000, 100) } }, off)
+  expect(said['common key']).toStartWith(`failed: In "crm", the rule makes 1 key the same as another one, of all ${(ROWS + 501).toLocaleString('en-US')}. Each of them has a row of its own there.`)
+  expect(said['common key']).not.toContain(last)
+  expect(counted.crm!.same).toBe(1)
+})
+
+test('one source that is away says so, and the others are looked at all the same', async () => {
+  const said = await look({ crm: { keys: numbers(1, 200) }, erp: { keys: numbers(1, 180), gone: true }, support: { keys: numbers(1, 60) } })
+  expect(said['common key']).toBe('not_run: "erp": The database does not answer any more.')
+  expect(said.partners).toBe('not_run: Nobody could look at "erp".')
+  expect(said.numbers).toMatchObject({ crm: { keys: 200 }, erp: null, support: { asked: 60, found: 60 } })
 })
