@@ -185,6 +185,9 @@ finding as its source. The two belong together:
 | Taken back while it waits | As before |
 | Taken back after it was accepted | Open again, with a note, and the text is as it was before |
 
+- **At a heading**, a sentence is added below it, and never takes its place: "The opening hours are those on the door." at **Architecture** is
+  the first sentence of that section. Another name for a heading replaces it, except for the headings that a document begins with, such as
+  **Overview** in a design.
 - **Accept at once.** Whoever may decide on suggestions can have the same press accept the change. It is a choice of each person, off at first
   (`acceptsAtOnce` of `me.update`). For whoever may only suggest, and in an [approved](approvals.md) document, the change waits: an approved
   document is never opened again by this press. A change that belongs to a section which is itself only suggested yet, such as an answer to a

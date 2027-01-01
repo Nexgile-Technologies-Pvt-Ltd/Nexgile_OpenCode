@@ -49,6 +49,8 @@ interface Block {
 export interface PlacedFlag {
   anchor: SpecAnchor
   line: string
+  /** The words of the heading that it stands at, all of it; null at any other place (`belowHeading`). */
+  heading: string | null
 }
 
 /** The words of a quote with anything between them that is no letter and no digit: marks, a line that was broken elsewhere. */
@@ -94,7 +96,7 @@ export function placeFlags(live: LiveDoc, adapter: CollabDocAdapter, kind: SpecD
     const i = blockOf(blocks, flag)
     const line = blocks[i]
     if (!line) return null
-    const whole = { from: line.from, to: line.from + Math.min(line.text.length, COMMENT_LIMITS.quoteExact), line: line.text }
+    const whole = { from: line.from, to: line.from + Math.min(line.text.length, COMMENT_LIMITS.quoteExact), line: line.text, heading: line.level > 0 ? line.text : null }
     if (flag.quote === null) return whole
     let end = i + 1
     if (line.level > 0) while (end < blocks.length && !(blocks[end]!.level > 0 && blocks[end]!.level <= line.level)) end++
@@ -103,14 +105,14 @@ export function placeFlags(live: LiveDoc, adapter: CollabDocAdapter, kind: SpecD
     for (const block of blocks.slice(i, end)) {
       if (block !== line && line.level === 0 && (block.level > 0 || BEGINS_WITH_ID.test(block.text))) break
       const at = quoteIn(block.text, flag.quote)
-      if (at) return { from: block.from + at.from, to: block.from + at.to, line: block.text }
+      if (at) return { from: block.from + at.from, to: block.from + at.to, line: block.text, heading: block.level > 0 && block.text.slice(at.from, at.to).trim() === block.text.trim() ? block.text : null }
     }
     return whole
   })
   const found = ranges.flatMap((r) => (r && r.from < r.to ? [r] : []))
   const anchors = adapter.anchorsAt(live, kind, found)
   let next = 0
-  return ranges.map((r) => (r && r.from < r.to ? { anchor: anchors[next++]!, line: r.line } : null))
+  return ranges.map((r) => (r && r.from < r.to ? { anchor: anchors[next++]!, line: r.line, heading: r.heading } : null))
 }
 
 /** Of a line without a level: how many blocks after it are looked at. */
