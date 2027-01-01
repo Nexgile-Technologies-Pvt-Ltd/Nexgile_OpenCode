@@ -41,6 +41,8 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
 /** They stand beside the number. */
 const ALWAYS = 'Counted over all days: the time in this query chooses only among the rows of order and claim, and "Turnover" and "Claims" have none here.';
 const ALWAYS_SAYS = 'Counted over all days: Turnover and Claims. The period in the question only chooses among the rows of order and claim.';
+const TWICE = 'Counted by "customer_no" of order: two of them can stand for one and the same of "Customer", and then it counts twice. To count each once, join customer and take customer.account_no.';
+const TWICE_SAYS = 'Each different “customer_no” of order counts here. One entry of “Customer” can have two of them, and then it counts twice.';
 const APART = '"Shipping cost" and "Claims" count all rows, and "Turnover" only those that the person who asks may see. So they are not about the same, and what is worked out of both can be wrong. Say this right beside the number.';
 const APART_SAYS = 'All rows count in Shipping cost and Claims, and only those that you may see in Turnover. So they are not about the same, and what is worked out of both can be wrong.';
 
@@ -91,9 +93,9 @@ describe('a card', () => {
     expect(restsInWords(card, 'en', t)).toEqual({ beside: [APART_SAYS], below: [NOTES[1]![1]], from: [] });
   });
   it('has beside the number that it is of all days, where the question named a time', () => {
-    const card = cardOf([NOTES[1]![0], ALWAYS, ALWAYS.replace('"Turnover" and "Claims" have', '"Turnover" has')]);
-    expect(isKnownNote(ALWAYS)).toBe(true);
-    expect(restsInWords(card, 'en', t)).toEqual({ beside: [ALWAYS_SAYS, ALWAYS_SAYS.replace('Turnover and Claims', 'Turnover')], below: [NOTES[1]![1]], from: [] });
+    const card = cardOf([NOTES[1]![0], ALWAYS, ALWAYS.replace('"Turnover" and "Claims" have', '"Turnover" has'), TWICE]);
+    expect([ALWAYS, TWICE].map(isKnownNote)).toEqual([true, true]);
+    expect(restsInWords(card, 'en', t)).toEqual({ beside: [ALWAYS_SAYS, ALWAYS_SAYS.replace('Turnover and Claims', 'Turnover'), TWICE_SAYS], below: [NOTES[1]![1]], from: [] });
   });
   it('of one source without the map is as it was', () => {
     expect(cardOf(['Hidden in customer: "email".'], false)).not.toHaveProperty('says');

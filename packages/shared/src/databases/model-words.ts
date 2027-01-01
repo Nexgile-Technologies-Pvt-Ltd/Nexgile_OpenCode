@@ -123,6 +123,12 @@ const A_SHARE = /%|(?<!\p{L})(?:percent|per cent|percentage|(?:what|which|for wh
 /** Whether a question asks for a part of a hundred: "what share of", "by how many percent". An amount is no answer to it. */
 export const asksForShare = (question: string): boolean => A_SHARE.test(question)
 
+const ONE_NUMBER = /^\W*(?:(?:for|with|in) )?(?:how (?:many|much)|what (?:is|was|were|are|did|do|does)|(?:für |mit |in )?(?:wie ?viele?n?|wie hoch|was))(?!\p{L})/iu
+/** What asks for a number of each of several: "by country", "for each", "which", "how did it develop". Rather one word too many: then nobody is asked whether one number was meant. */
+const OF_SEVERAL = /(?<!\p{L})(?:by|per|each|every|(?<!for )which|spread|split|compared?|versus|vs|between|and (?:how|what|when|where)|top|largest|smallest|most|least|months|weeks|monthly|weekly|quarterly|yearly|over time|nach|pro|je|jede[mnrs]?|(?<!für )welche[mnrs]?|verteil\p{L}*|vergl\p{L}*|zwischen|und (?:wie|was|wann|wo)|größte[nr]?|kleinste[nr]?|meisten|monate\p{L}*|wochen|monatlich|wöchentlich|jährlich)(?!\p{L})/iu
+/** Whether a question asks for one number of everything: "what are the open opportunities of our key accounts worth". A line for each region is no answer to it. */
+export const asksForOne = (question: string): boolean => ONE_NUMBER.test(question) && !OF_SEVERAL.test(question)
+
 const withoutComments = (statement: string): string => statement.replace(/--[^\n]*|\/\*[\s\S]*?\*\//g, ' ')
 /** The days and years that a statement is about, for the words of its time. */
 export const daysIn = (statement: string): string => (withoutComments(statement).match(DATE) ?? []).join(' ')

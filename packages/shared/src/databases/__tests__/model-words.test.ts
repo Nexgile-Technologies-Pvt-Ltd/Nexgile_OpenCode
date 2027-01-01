@@ -1,6 +1,6 @@
 /** USE-10: what of a model's words may stand on a card, and which numbers a statement may bring along. */
 import { describe, expect, test } from 'bun:test'
-import { asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, partOf, shown, thisOneIn, timeIn, unseenIn } from '../model-words.ts'
+import { asksForOne, asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, partOf, shown, thisOneIn, timeIn, unseenIn } from '../model-words.ts'
 
 const known = () => new Known().add('How many customers had an order in November 2026?', 'sales.orders', 'customer_no, order_date')
 
@@ -46,6 +46,10 @@ describe('words of a model on a card', () => {
   test('a question asks for a share with a word for it', () => {
     for (const question of ['What share of our orders came over the web?', 'For what share of the parcels did we get a claim, by carrier?', 'By how many percent did our turnover change?', 'Welcher Anteil der Rechnungen wurde zu spät bezahlt?', 'Um wie viel Prozent ist der Umsatz gestiegen?', 'Turnover from key accounts in %', 'Quel pourcentage des commandes ?', '¿Qué porcentaje de los pedidos?']) expect([question, asksForShare(question)]).toEqual([question, true])
     for (const question of ['How many shares did we sell?', 'Who shares an address with a customer?', 'How many orders did we get in November?', 'Anteilseigner nach Land', 'What did our parcels cost?']) expect([question, asksForShare(question)]).toEqual([question, false])
+  })
+  test('one number is asked for, or one for each of several', () => {
+    for (const question of ['What are the open opportunities of our key accounts worth?', 'How many stars did clients give us on average for the claims of 2026?', 'For how many returns have we not paid the money back yet?', 'What are the orders worth for which a claim is open?', 'With how many customers did we win something?', 'Wie viele Kunden haben eine offene Reklamation?', 'Was haben unsere Pakete im Dezember gekostet?', 'Für wie viele Rechnungen kam kein Geld?']) expect([question, asksForOne(question)]).toEqual([question, true])
+    for (const question of ['How many orders did we get, by region?', 'How many parcels did each carrier take?', 'Which region sells most?', 'How many customers did we have this year, and how many a year before?', 'How did our turnover develop?', 'Turnover by month', 'How much did we sell over the months of 2026?', 'How many orders does every one of our shops get?', 'Wie viel Umsatz machen wir je Region?', 'Wie viele Aufträge hat jeder Kunde?', 'Was kosten die Pakete nach Land?', '']) expect([question, asksForOne(question)]).toEqual([question, false])
   })
   test('a period has only days and years that the question or the statement has', () => {
     const time = known().add(daysIn("where d >= '2026-11-01' and d < '2026-12-01'"))

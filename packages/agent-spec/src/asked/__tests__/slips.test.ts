@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { company } from '../../meanings/across/__tests__/company.ts'
 import type { MapForNumbers } from '../../meanings/index.ts'
 import { fixture } from '../../schema/__tests__/fixtures.ts'
-import { type Askable, askableOf, checkQuestion, COUNTED_ALWAYS, LOOKED_IN_MORE } from '../index.ts'
+import { type Askable, askableOf, checkQuestion, COUNTED_ALWAYS, COUNTED_NUMBERS, LOOKED_IN_MORE } from '../index.ts'
 import { asked, ASKABLE, said } from './world.ts'
 
 const COMPANY = company()
@@ -77,6 +77,25 @@ describe('rows that are looked for beside a number of the company', () => {
     expect(among(`SELECT turnover FROM customer c WHERE EXISTS (${LETTER} AND l.reason <> 'test')`, askable)).toEqual([])
     expect(among(`SELECT turnover FROM customer c WHERE EXISTS (${LETTER} AND l.reason = 'late')`, askable)).toEqual([])
     expect(among('SELECT turnover FROM customer c', askable)).toEqual([])
+  })
+})
+
+describe('numbers of a source in place of customers', () => {
+  /** Whoever got a new number has two rows in the ERP, and the old one names the new one. */
+  const moved = over({
+    ...COMPANY, objects: { ...COMPANY.objects, buyer: { ...COMPANY.objects.buyer!, fields: { ...COMPANY.objects.buyer!.fields, new_no: { type: 'string', nullable: true, agents_may: ['show', 'join'] } } } },
+    things: { ...COMPANY.things, customer: { ...COMPANY.things.customer!, in: { ...COMPANY.things.customer!.in, erp: { object: 'buyer', key: 'buyer_no', moved_to: 'new_no' } } } },
+  })
+  const twice = starting(COUNTED_NUMBERS)
+  const says = (table: string) => [`Counted by "buyer_no" of ${table}: two of them can stand for one and the same of "Customers", and then it counts twice. To count each once, join customer and take customer.account_no.`]
+  test('are said to count twice, as different ones and as lines', () => {
+    for (const query of ['SELECT count(DISTINCT o.buyer_no) FROM order o', "SELECT o.channel, count(DISTINCT CASE WHEN o.state = 'open' THEN o.buyer_no END) FROM order o GROUP BY o.channel", 'SELECT o.buyer_no, turnover FROM order o GROUP BY o.buyer_no', 'SELECT o.channel, count(*) FROM order o GROUP BY o.channel HAVING count(DISTINCT o.buyer_no) > 3', 'SELECT o.buyer_no, count(DISTINCT o.buyer_no) FROM order o GROUP BY o.buyer_no']) expect([query, twice(query, moved)]).toEqual([query, says('order')])
+    expect(twice('SELECT count(DISTINCT b.buyer_no) FROM buyer b', moved)).toEqual(says('buyer'))
+  })
+  test('and not where each of them is there once, or nothing is counted by them', () => {
+    for (const query of ['SELECT count(DISTINCT c.account_no) FROM order o JOIN customer c ON c.buyer_no = o.buyer_no', 'SELECT count(DISTINCT c.buyer_no) FROM customer c', 'SELECT o.buyer_no, o.state FROM order o', 'SELECT count(DISTINCT o.channel) FROM order o', 'SELECT count(DISTINCT l.client_ref) FROM letter l', "SELECT count(DISTINCT o.channel) FILTER (WHERE o.buyer_no = '7') FROM order o"]) expect([query, twice(query, moved)]).toEqual([query, []])
+    // without a rule for two numbers nobody has two
+    expect(twice('SELECT count(DISTINCT o.buyer_no) FROM order o')).toEqual([])
   })
 })
 

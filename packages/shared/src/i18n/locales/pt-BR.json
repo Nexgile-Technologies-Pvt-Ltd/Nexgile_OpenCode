@@ -9808,6 +9808,7 @@
   "dataAnswer.says.changed": "Valores em {{from}} foram convertidos para {{into}} com as taxas de “{{rates}}”.",
   "dataAnswer.says.countedAlways": "Contado em todos os dias: {{numbers}}. O período da pergunta só escolhe entre as linhas de {{of}}.",
   "dataAnswer.says.countedMore": "Todas as linhas de {{of}} contam aqui. A maioria dos números da empresa considera só as que têm {{where}}.",
+  "dataAnswer.says.countedNumbers": "Cada “{{field}}” diferente de {{of}} conta aqui. Uma entrada de “{{thing}}” pode ter dois deles e, nesse caso, conta duas vezes.",
   "dataAnswer.says.elsewhere": "“{{field}}” de {{of}} é o de {{source}}.",
   "dataAnswer.says.hasNumber": "A empresa tem um número aprovado para isso, “{{title}}”, e este foi contado sem ele.",
   "dataAnswer.says.hasNumberWhere": "A empresa tem um número aprovado para isso, “{{title}}”. Ele conta só linhas com {{where}}, e este conta todas.",

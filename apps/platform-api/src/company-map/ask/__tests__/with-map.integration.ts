@@ -10,7 +10,7 @@ import type { RowsPart } from '../../../data-connections/ask.ts'
 import { addMember, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { HERE } from '../../../data-connections/__tests__/data-world.ts'
 import { type DataEnv, dataEnv } from '../../../data-connections/env.ts'
-import { type AcrossWorld, acrossWorld, BY_REGION, COMPLAINTS, CUSTOMERS, ENTRIES, euros, INVOICES, openTurnover, regionOf } from '../../across/__tests__/across-world.ts'
+import { type AcrossWorld, acrossWorld, BY_REGION, COMPLAINTS, CUSTOMERS, debtorNo, ENTRIES, euros, INVOICES, openTurnover, regionOf } from '../../across/__tests__/across-world.ts'
 import { keepChoice } from '../../across/chosen.ts'
 import { countAgain } from '../../quality/known.ts'
 import { askTheMap, type MapAsking } from '../answer.ts'
@@ -29,7 +29,7 @@ const ALL = euros(INVOICES.reduce((sum, { cents }) => sum + cents, 0))
 
 beforeAll(async () => {
   // two tables that the map left out: an old copy of one of its things, and something else
-  w = await acrossWorld(async ({ erpShop }) => { await erpShop.admin.query(`create table sales.old_customers (no int primary key, name text); create table sales.carriers (no int primary key, name text); grant select on sales.old_customers, sales.carriers to ${erpShop.reader}`) })
+  w = await acrossWorld(async ({ erpShop }) => { await erpShop.admin.query(`alter table sales.debtors add column new_no text; create table sales.old_customers (no int primary key, name text); create table sales.carriers (no int primary key, name text); grant select on sales.old_customers, sales.carriers to ${erpShop.reader}`) })
   app = w.x.w.app({ deps: { flags: w.x.w.deps.flags }, config: { rateLimitFactor: 1_000, dataHosts: { allowPrivateAddresses: HERE } } })
   env = dataEnv(app.deps)
   const made = await app.call(w.admin, 'POST', `/api/v1/orgs/${w.x.A}/ai-connections`, { slug: 'quick', name: 'Quick', providerType: 'pi', presetId: 'deepseek', models: [MODEL], defaultModel: MODEL, workspaceScope: 'all', apiKey: 'sk-made-up-company-map' })
@@ -317,6 +317,16 @@ describe('a question over two systems', () => {
     expect(answer!.card).toMatchObject({ statement: expect.stringContaining('100 * turnover') })
     model.reset(first([amount], [amount]))
     expect((await ask('What is our turnover, and how many percent is it of itself?')).answer!.card).toMatchObject({ value: ALL })
+    expect(model.asked).toHaveLength(2)
+  })
+
+  test('one number was asked for and each region has one: the model is told once, and is free to stay with it', async () => {
+    const regions = withMap({ query: BY_REGION, row: 'all', no_check: 'There is only one table of them.' })
+    model.reset(first([regions], [withMap({ query: 'SELECT turnover FROM invoice' })]))
+    expect((await ask('What is our turnover?')).answer!.card).toMatchObject({ kind: 'number', value: ALL })
+    expect(told()).toContain('The question asks for one number, and query gives one for each of several lines. Leave out GROUP BY')
+    model.reset(first([regions], [regions]))
+    expect((await ask('What is our turnover here and there?')).answer!.card).toMatchObject({ kind: 'rows' })
     expect(model.asked).toHaveLength(2)
   })
 
@@ -794,8 +804,34 @@ test('nothing before the first row of a source is no 0, and nothing after it is 
     expect(answer).toMatchObject({ result: 'no', no: { why: 'no_rows', message: 'The first row of what was counted is of 2026-01-15. Nothing is known here of the time before, so there is no number of it. 0 would be a wrong one.' } })
     expect(model.asked).toHaveLength(1)
   }
+  // the same when the query writes the days out, whichever way
+  for (const [at, where] of ['year(sent_on) = 2025', "sent_on BETWEEN '2025-01-01' AND '2025-12-31'", "sent_on >= '2025-01-01' AND sent_on < '2026-01-01'"].entries()) for (const query of [`SELECT invoices FROM invoice WHERE ${where}`, `SELECT count(*) AS n FROM invoice WHERE ${where}`]) {
+    model.reset(first([withMap({ query, no_check: 'One way.' })]))
+    expect([query, (await ask(`How many invoices were there in 2025, way ${at}?`)).answer]).toMatchObject([query, { result: 'no', no: { why: 'no_rows', message: expect.stringContaining('is of 2026-01-15') } }])
+  }
+  // after the last row it is a 0 in these ways too
+  for (const where of ["sent_on >= '2027-01-01'", 'year(sent_on) = 2027']) {
+    model.reset(first([withMap({ query: `SELECT invoices FROM invoice WHERE ${where}`, no_check: 'One way.' })]))
+    expect([where, (await ask('How many invoices were there in 2027?')).answer!.card?.value]).toEqual([where, '0'])
+  }
   for (const [days, value] of [['2027', '0'], ['2025 to 2026', String(INVOICES.length)], ['2026-01-16 to 2026-02-14', '0']] as const) for (const [at, query] of counts(days).entries()) {
     model.reset(first([withMap({ query, no_check: 'One way.' })]))
     expect([days, (await ask(`How many invoices were there in ${days}, ${at}?`)).answer!.card?.value]).toEqual([days, value])
   }
+})
+test('customers counted by a number of which one of them can have two: said once to the model, and on the card of whoever means the numbers', async () => {
+  // customer 2 had the number 1 before, and the map says that the old row names the new one
+  await w.erpShop.admin.query(`update sales.debtors set new_no = '${debtorNo(2)}' where customer_no = '${debtorNo(1)}'`)
+  const [{ fields }, part] = [ENTRIES['object/debtor'] as { fields: object }, { object: 'debtor', key: 'customer_no', zeros: 'none', moved_to: 'new_no' }]
+  await w.change('object/debtor', { fields: { ...fields, new_no: { type: 'string', nullable: true, description: 'Its new number.', agents_may: ['show', 'join'] } } })
+  await w.change('thing/customer', { in: { ...(ENTRIES['thing/customer'] as { in: object }).in, erp: part } })
+  const byNumber = withMap({ query: 'SELECT count(DISTINCT i.customer_no) AS n FROM invoice i', no_check: 'One way.' })
+  const byCustomer = withMap({ query: 'SELECT count(DISTINCT c.account_no) AS n FROM invoice i JOIN customer c ON c.customer_no = i.customer_no', no_check: 'One way.' })
+  model.reset(first([byNumber], [byCustomer]))
+  expect((await ask('How many different customers bought something?')).answer!.card).toMatchObject({ value: String(CUSTOMERS - 1) })
+  expect(told()).toContain('Counted by "customer_no" of invoice: two of them can stand for one and the same of "Customer", and then it counts twice. To count each once, join customer and take customer.account_no. When these numbers themselves are meant, count again as it is.')
+  model.reset(first([byNumber], [byNumber]))
+  const { card } = (await ask('How many customer numbers of the ERP have an invoice?')).answer!
+  expect(card).toMatchObject({ value: String(CUSTOMERS), says: [expect.stringContaining('then it counts twice')] })
+  expect(model.asked).toHaveLength(2)
 })

@@ -9339,6 +9339,7 @@
   "dataAnswer.says.changed": "Beträge in {{from}} wurden mit den Kursen von „{{rates}}“ in {{into}} umgerechnet.",
   "dataAnswer.says.countedAlways": "Über alle Tage gezählt: {{numbers}}. Der Zeitraum in der Frage wählt nur aus den Zeilen von {{of}} aus.",
   "dataAnswer.says.countedMore": "Hier zählen alle Zeilen von {{of}}. Die meisten Zahlen des Unternehmens berücksichtigen nur die mit {{where}}.",
+  "dataAnswer.says.countedNumbers": "Jedes unterschiedliche „{{field}}“ von {{of}} zählt hier. Ein Eintrag von „{{thing}}“ kann zwei davon haben und zählt dann zweimal.",
   "dataAnswer.says.elsewhere": "„{{field}}“ von {{of}} ist das von {{source}}.",
   "dataAnswer.says.hasNumber": "Das Unternehmen hat dafür eine freigegebene Zahl, „{{title}}“, und diese hier wurde ohne sie gezählt.",
   "dataAnswer.says.hasNumberWhere": "Das Unternehmen hat dafür eine freigegebene Zahl, „{{title}}“. Sie zählt nur Zeilen mit {{where}}, und diese hier zählt alle.",

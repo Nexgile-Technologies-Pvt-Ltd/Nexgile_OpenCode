@@ -98,8 +98,9 @@ one of its other words. The model hears the same of every other question. When i
 | `SELECT turnover FROM customer HAVING …`, without groups, for "the customers with …". It is the turnover of everybody, or nothing | It is refused, and the sentence says how rows and groups are chosen |
 | A time only inside of `EXISTS`: the customers of 2026, and what they bought in all years | The model is told once. Who stays with it gets the number with a sentence beside it: "Counted over all days" |
 | Rows that are only looked for, such as "customers with an order", with the cancelled ones among them, which most numbers of the company leave out | The model is told once. Who stays with it gets the number with the sentence below it |
-| 0 for a time before the first row of its source | There is no number, and the person reads of which day the first row is. A page does not keep such a 0 either |
-| A name beside the number, though one number was asked for: `SELECT region, turnover …` | The model is told once that there is a row for each name and no total |
+| 0 for a time before the first row of its source, whether the question says `during('2022')`, `year(ordered_on) = 2022` or the two days | There is no number, and the person reads of which day the first row is. A page does not keep such a 0 either |
+| Customers counted by a number that one of them can have twice: the customer number of the orders, where the map says that an old number names the new one (`moved_to`, `first_by`) | The model is told once how each counts once. Who stays with it gets the number with a sentence beside it |
+| A name beside the number, or a number for each region, though one number was asked for: `SELECT region, turnover …` | The model is told once that there is a row for each name and no total. A list stays where the question asks for one: "by", "each", "which" |
 | A single day, for a number whose sentence says "in the 90 days that end with the day" | The model is told once to ask for the 90 days |
 | 0 in a time, with a number that says how things are today, such as the contracts that run | The model is told once to leave the time out |
 | Two ways of counting that differ, and one of them counts the test accounts, which most numbers of the company leave out | There is no number yet, and the model reads which conditions these numbers have |

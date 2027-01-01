@@ -41,7 +41,7 @@ import { Desk, type EarlierQuestion, ENDS } from './desk.ts'
 import { exampleOf, inNamesOfMap, isReady, notesMark, type Offer, offersFor, type Source, sourcesFor, stoppedIn } from './sources.ts'
 import * as asked from './store.ts'
 import { askMapForAnswer, type AskingMap, countedIn, lookInMap, markOfMap, THE_MAP, toldOfMap } from './with-map.ts'
-import { asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, partOf, shown, thisOneIn, timeIn, unseenIn } from '@nexgile/shared/databases/model-words'
+import { asksForOne, asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, partOf, shown, thisOneIn, timeIn, unseenIn } from '@nexgile/shared/databases/model-words'
 
 /** Questions to the model, and how long it may look before it has to end. */
 const ROUNDS = 9
@@ -370,6 +370,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     /** And once of a share that the question asks for, when the query gives amounts. */
     let isToldOfShare = false
     let isToldOfEach = false
+    let isToldOfTwice = false
     let isToldOfMore = false
     let isToldOfMuch = false
     /** Once, when they give up before they have tried to count. */
@@ -603,7 +604,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         const [told] = (await (rules ? rules.clean([no.message], signal) : [no.message])) ?? []
         return { tell: told ?? 'It could not be counted.' }
       }
-      const { card, numbers, days, isMore, isAlways, isEach } = counted
+      const { card, numbers, days, isMore, isAlways, isEach, isTwice } = counted
       if (!isLast && numbers.length === 0 && check === null && said('no_check') === null) return { tell: 'No number of the company stands in query: you count by yourself. Count it in a second way too, in check_query. When there is none, or only the same in other words, send the same query again and say in no_check why, such as "no other table has it".' }
       if (!isLast && !isToldOfTime && isOfOtherYear(look.question, `${daysIn(query)} ${days}`)) return otherYear(days)
       if (!isLast && !isToldOfTime && isAlways !== null) {
@@ -619,9 +620,17 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         isToldOfMore = true
         return { tell: isMore.startsWith(LOOKED_IN_MORE) ? `${isMore} Write these conditions inside of EXISTS too. When all these rows are meant, count again as it is.` : `${isMore} Take the number of the company that fits, or write these conditions too, also inside of EXISTS. When all these rows are meant, count again as it is.` }
       }
+      if (!isLast && !isToldOfTwice && isTwice !== null) {
+        isToldOfTwice = true
+        return { tell: `${isTwice} When these numbers themselves are meant, count again as it is.` }
+      }
       if (!isLast && !isToldOfEach && isEach.length > 0) {
         isToldOfEach = true
         return { tell: `${isEach.slice(0, 5).join(', ')} beside the number splits it: there is one row for each, and no total. When the question wants one number, leave ${isEach.length === 1 ? 'it' : 'them'} out of SELECT. When it wants a row for each, count again with row all, and name label_column.` }
+      }
+      if (!isLast && !isToldOfEach && (card.points?.labels.length ?? 0) > 1 && asksForOne(look.question)) {
+        isToldOfEach = true
+        return { tell: 'The question asks for one number, and query gives one for each of several lines. Leave out GROUP BY and what it stands for, and one number of everything comes. When it was asked for each of them after all, count again as it is.' }
       }
       if (!isLast && !isToldOfShare && asksForShare(look.question) && card.unit !== '%' && !query.includes('/')) {
         isToldOfShare = true

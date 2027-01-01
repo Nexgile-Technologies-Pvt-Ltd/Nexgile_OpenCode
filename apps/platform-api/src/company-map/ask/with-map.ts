@@ -4,7 +4,7 @@
  * why there is none.
  */
 import { createHash } from 'node:crypto'
-import { type ChosenWords, COUNTED_ALWAYS, COUNTED_MORE, inWords, LOOKED_IN_MORE, parseQuery, queryName } from '@nexgile/agent-spec/asked'
+import { type ChosenWords, COUNTED_ALWAYS, COUNTED_MORE, COUNTED_NUMBERS, inWords, LOOKED_IN_MORE, parseQuery, queryName } from '@nexgile/agent-spec/asked'
 import type { OrgTx } from '@nexgile/db'
 import { DATA_LIMITS, DATA_REASONS, type DataAnswerCard, type DataAnswerLook, type DataNoAnswer, type DataReason } from '@nexgile/platform-client'
 import { bytesOf, sourcesOf, usdOf } from '@nexgile/shared/databases'
@@ -21,7 +21,7 @@ import { headThatCounts } from '../store.ts'
 import { type MapAt, markOfTried } from '../tried.ts'
 import type { AcrossRow } from '../across/asked.ts'
 import { type Asker, notesMark, type Source } from './sources.ts'
-import { type Counted, daysOfFacts, firstDayOfAll } from './since.ts'
+import { type Counted, firstDayOfAll, lastDayOf } from './since.ts'
 import { HOW_MANY } from './store.ts'
 
 /** What an answer says it came from, in a follow-up: a name for a model. */
@@ -64,7 +64,7 @@ export interface MapQuestion {
 }
 /** `part`: of which sources only a part was counted. `numbers`: what of the map was used as it is, by its names in a question. `tell`: a model can put it right. */
 export type MapAnswered =
-  | { card: DataAnswerCard; part: RowsPart[]; numbers: string[]; days: string; /** As it stands in the record. */ question: AcrossRow; /** What most numbers of the company leave out of the rows that were counted here, or looked for. */ isMore: string | null; /** That a time stands only where rows are looked for. */ isAlways: string | null; /** The query names these columns beside its numbers, and nobody said that a row for each of them was wanted. */ isEach: string[] }
+  | { card: DataAnswerCard; part: RowsPart[]; numbers: string[]; days: string; /** As it stands in the record. */ question: AcrossRow; /** What most numbers of the company leave out of the rows that were counted here, or looked for. */ isMore: string | null; /** That a time stands only where rows are looked for. */ isAlways: string | null; /** The query names these columns beside its numbers, and nobody said that a row for each of them was wanted. */ isEach: string[]; /** That it counts numbers of a source, of which one customer can have two. */ isTwice: string | null }
   | { no: DataNoAnswer; isForModel: boolean; isTooMuch?: true; hasChanged?: true; /** Why a source gave nothing. */ reason?: DataReason | null; /** It was counted in these days, and there was nothing yet. */ days?: string }
 
 const wayTitle = (title: string): string => `${title.slice(0, DATA_LIMITS.titleChars - 14)} (second way)`
@@ -116,13 +116,13 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
   if (beside !== null && card.look) card.look = { ...card.look, labelColumn: null, valueColumn: null }
   const names = numbers.map(queryName)
   const isEach = isCount || asked.answer.rows.length < 2 || (look.labelColumn !== null && look.row !== 'last') ? [] : eachIn(query, names, look.row === 'last')
-  return { card, part, numbers: names, days, question: asked.question, isMore: noted(asked, COUNTED_MORE, LOOKED_IN_MORE), isAlways: noted(asked, COUNTED_ALWAYS), isEach }
+  return { card, part, numbers: names, days, question: asked.question, isMore: noted(asked, COUNTED_MORE, LOOKED_IN_MORE), isAlways: noted(asked, COUNTED_ALWAYS), isEach, isTwice: noted(asked, COUNTED_NUMBERS) }
 }
 
 /** Nothing in 2025 is no 0 when the first row is of 2026. Null: it can be a 0. */
 async function beginsLater(env: DataEnv, asking: AskingMap, { title, ...counted }: Counted & { title: string }, signal: AbortSignal): Promise<string | null> {
-  const last = daysOfFacts(counted.days).map(({ to }) => to).sort().at(-1)
-  if (last === undefined) return null
+  const last = lastDayOf(counted)
+  if (last === null) return null
   const first = await firstDayOfAll(env, asking, counted, (query) => lookInMap(env, asking, { title: `${title} (since when there are rows)`, query }, signal))
   return first !== null && last < first ? first : null
 }

@@ -8870,6 +8870,7 @@
   "dataAnswer.says.changed": "{{from}}의 금액을 “{{rates}}”의 환율로 {{into}}로 바꿨습니다.",
   "dataAnswer.says.countedAlways": "모든 날짜를 기준으로 집계했습니다: {{numbers}}. 질문의 기간은 {{of}}의 행 중에서 선택할 뿐입니다.",
   "dataAnswer.says.countedMore": "여기서는 {{of}}의 모든 행을 집계합니다. 회사의 대부분 숫자는 {{where}}인 행만 집계합니다.",
+  "dataAnswer.says.countedNumbers": "여기서는 {{of}}의 서로 다른 “{{field}}”마다 하나씩 셉니다. “{{thing}}” 항목 하나에 두 개가 있을 수 있으며, 이 경우 두 번 셉니다.",
   "dataAnswer.says.elsewhere": "{{of}}의 “{{field}}”는 {{source}}의 것입니다.",
   "dataAnswer.says.hasNumber": "회사에 이에 대한 승인된 숫자 “{{title}}”가 있으며, 이 숫자는 그것 없이 집계했습니다.",
   "dataAnswer.says.hasNumberWhere": "회사에 이에 대한 승인된 숫자 “{{title}}”가 있습니다. 그것은 {{where}}인 행만 세고, 이 숫자는 모두 셉니다.",

@@ -370,6 +370,7 @@ export const ALSO_RIGHT: Readonly<Record<string, (look: Look) => Row[]>> = {
     look.claims((claim, customer) => { if (claim.stars !== null) { const branch = customer ? branchOf(customer) : 'unknown'; stars.add(branch, claim.stars); many.add(branch) } }, '2026-01-01', LAST)
     return stars.rows((sum, branch) => sum / many.get(branch))
   },
+  'claims-2026-by-country': (look) => { const sums = new Sums(); look.claims((_, customer) => { sums.add(customer?.country ?? '') }, '2026-01-01', LAST); return withoutName(sums.rows()) },
   'turnover-fourth-quarter-by-region': (look) => withoutName(look.by('2026-10-01', LAST, regionInCrm)),
   'parcels-december-by-region': (look) => withoutName(parcelsOfDecember(look, regionInCrm)),
   'turnover-against-target-by-region': (look) => ANSWERS['turnover-against-target-by-region']!(look).map(([region, reached]) => [IN_ERP[region!]!, reached]),
