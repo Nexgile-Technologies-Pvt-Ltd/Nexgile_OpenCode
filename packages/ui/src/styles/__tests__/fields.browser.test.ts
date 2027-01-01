@@ -1,5 +1,5 @@
 /**
- * The edge of a field and the line of the focus (`.field-surface` in base.css, `ring-accent` in tokens.css), in Chromium, in light and in dark and on each
+ * The edge of a field and the line of the focus (`.field-surface` and a field that names no colour in base.css, `ring-accent` in tokens.css), in Chromium, in light and in dark and on each
  * ground of the app: what has no words needs 3 to 1 (WCAG 1.4.11), and hundreds of places take their look from these two.
  *
  * Needs Chromium (`npx playwright install chromium`); without it the tests are skipped with that reason.
@@ -32,8 +32,8 @@ afterAll(async () => {
   if (typeof browser !== 'string') await Promise.race([browser.close().catch(() => {}), Bun.sleep(15_000)])
 })
 
-const body = GROUNDS.map((ground) => `<div class="${ground}"><input class="field-surface" aria-label="Field on ${ground}"><button class="${FOCUS}">${ground}</button></div>`).join('')
-const styles = (await compile(`@layer theme, base, components, utilities; ${read('tokens.css')} ${read('base.css')} @tailwind utilities;`)).build([...GROUNDS, ...FOCUS.split(' ')])
+const body = GROUNDS.map((ground) => `<div class="${ground}"><input class="field-surface" aria-label="Field on ${ground}"><textarea class="border ${FOCUS}" aria-label="Border without a colour on ${ground}"></textarea><button class="${FOCUS}">${ground}</button></div>`).join('')
+const styles = (await compile(`@layer theme, base, components, utilities; ${read('tokens.css')} ${read('base.css')} @tailwind utilities;`)).build([...GROUNDS, 'border', ...FOCUS.split(' ')])
 
 describe.skipIf(typeof browser === 'string')('what has no words can be seen', () => {
   test.each(['light', 'dark'])('a field and the line of the focus have 3 to 1 on every ground, in %s', async (theme) => {
@@ -41,7 +41,7 @@ describe.skipIf(typeof browser === 'string')('what has no words can be seen', ()
     try {
       await page.setContent(`<!doctype html><html class="${theme}" data-theme="${theme}"><head><style>${styles} div { padding: 20px }</style></head><body class="bg-background">${body}</body></html>`)
       expect(await page.locator('.bg-sunken').evaluate((one) => getComputedStyle(one).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)')
-      expect(await palePartsOf(page, { stops: 2 * GROUNDS.length })).toEqual([])
+      expect(await palePartsOf(page, { stops: 3 * GROUNDS.length })).toEqual([])
     } finally {
       await page.close()
     }

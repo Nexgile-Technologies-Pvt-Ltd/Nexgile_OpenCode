@@ -10,6 +10,13 @@
     border-color: var(--border);
   }
 
+  /* The edge of a field is what it is found by while it is empty: 3 to 1 (WCAG 1.4.11), also where the field names no colour. */
+  input,
+  textarea,
+  select {
+    border-color: var(--border-control);
+  }
+
   /* The window canvas is the navigator surface on every host (no mid-gray chrome, P0-1).
      Electron sets data-vibrancy only when the native window has a vibrancy/Mica material. */
   html {
