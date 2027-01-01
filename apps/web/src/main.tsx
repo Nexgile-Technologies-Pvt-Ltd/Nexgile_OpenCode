@@ -31,6 +31,7 @@ import { matchShellRoute } from './shell/router'
 import { SHELL_ROUTES } from './shell/routes'
 import { ShellApp } from './shell/ShellApp'
 import { startAreaCode } from './shell/routes'
+import { installAnswerInSight } from '@nexgile/ui/answer-in-sight'
 import { installFocusClear } from '@nexgile/ui/focus-clear'
 import { installFrameFocus } from '@nexgile/ui/frame-focus'
 import { installTranslatedPage } from '@nexgile/ui/translated-page'
@@ -94,6 +95,7 @@ const cleanupSteadyPlaces = installSteadyPlaces()
 const cleanupTranslated = installTranslatedPage()
 const cleanupFrameFocus = installFrameFocus()
 const cleanupFocusClear = installFocusClear()
+const cleanupAnswerInSight = installAnswerInSight()
 const cleanupInputMethod = installInputMethodKeys()
 const cleanupUsualDigits = installUsualDigits()
 const cleanupWholeNames = installWholeNames()
@@ -115,6 +117,7 @@ if (import.meta.hot) import.meta.hot.dispose(cleanupSteadyPlaces)
 if (import.meta.hot) import.meta.hot.dispose(cleanupTranslated)
 if (import.meta.hot) import.meta.hot.dispose(cleanupFrameFocus)
 if (import.meta.hot) import.meta.hot.dispose(cleanupFocusClear)
+if (import.meta.hot) import.meta.hot.dispose(cleanupAnswerInSight)
 if (import.meta.hot) import.meta.hot.dispose(cleanupInputMethod)
 if (import.meta.hot) import.meta.hot.dispose(cleanupUsualDigits)
 if (import.meta.hot) import.meta.hot.dispose(cleanupWholeNames)

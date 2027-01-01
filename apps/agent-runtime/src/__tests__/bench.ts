@@ -1400,6 +1400,13 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     await installation.owner.unsafe(`create function ${name}() returns trigger language plpgsql as $$ begin raise exception 'could not extend file "base/16384/2619": No space left on device' using errcode = '53100'; end $$`)
     await installation.owner.unsafe(`create trigger ${name} before insert on access_keys for each row when (new.name = '${key.replaceAll("'", "''")}') execute function ${name}()`)
   },
+  /** Whether the database takes changes. It does not after another server has taken its place, and with some providers when its disk is nearly full: then it can only be read. */
+  async takesChanges({ takes }: { takes: boolean }) {
+    const [{ name }] = (await installation.owner`select current_database() as name`) as [{ name: string }]
+    await installation.owner.unsafe(`alter database "${name}" ${takes ? 'reset default_transaction_read_only' : 'set default_transaction_read_only = on'}`)
+    // the connections that are there keep what they began with
+    await installation.owner`select pg_terminate_backend(pid) from pg_stat_activity where datname = ${name} and pid <> pg_backend_pid()`
+  },
   /** `RecordedOptions` of recorded-run.ts: a run with its events. `isOfRefund`: of the example "refund", which decides about a person. */
   async run({ at, isOfRefund, ...options }) {
     const release = isOfRefund ? { release: { id: await installedRelease(program!), package: 'refund' } } : {}

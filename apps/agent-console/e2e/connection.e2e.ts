@@ -216,6 +216,42 @@ test('a page whose code does not come because the Runtime is away opens when it 
   await expect(page.getByRole('heading', { level: 1, name: 'People and keys' })).toBeVisible({ timeout: 30_000 })
 })
 
+test('while the database takes no changes, every page opens, and whoever changes something reads why it was not done', async ({ page, context, bench }) => {
+  await bench.signInAs(context, 'Ada', { finance: ['administrator'] })
+  await page.goto(`${bench.address}/areas/finance/access`)
+  const main = page.getByRole('main')
+  await main.getByRole('button', { name: 'Make an access key' }).click()
+  const form = page.getByRole('form', { name: 'Make an access key' })
+  await form.getByLabel('What is the program called?').fill('Night of the disk')
+  await form.getByRole('radio', { name: /^Auditor/ }).check()
+  await bench.tell('takesChanges', { takes: false })
+  try {
+    const why = form.getByRole('alert')
+    // a click right after the form came counts as the second one of a double click
+    await expect(async () => {
+      await form.getByRole('button', { name: 'Make the key' }).click({ timeout: 1000 })
+      await expect(why).toBeVisible({ timeout: 2000 })
+    }).toPass()
+    await expect(why).toBeInViewport({ ratio: 1 })
+    await expect(why).toContainText('Nothing can be changed at the moment, so this could not be done. Everything can still be read. Try it again in a moment.')
+    await expect(statusOf(page)).toHaveCount(0)
+    await expectAccessible(page)
+    // another page, which asks the Runtime
+    const other = await context.newPage()
+    await other.goto(`${bench.address}/areas/finance/runs`)
+    await expect(other.getByRole('heading', { level: 1, name: 'Runs' })).toBeVisible()
+    await expect(other.getByRole('alert')).toHaveCount(0)
+    await expect(statusOf(other)).toHaveCount(0)
+    await other.close()
+  } finally {
+    await bench.tell('takesChanges', { takes: true })
+  }
+  // what was typed is still there, and the same press does it now
+  await form.getByRole('button', { name: 'Make the key' }).click()
+  await expect(main.getByText('Night of the disk').first()).toBeVisible()
+  await expect(form.getByRole('alert')).toHaveCount(0)
+})
+
 test('a page that opens while the Runtime is away says so, and opens when it is back', async ({ page, context, bench }) => {
   await bench.signInAs(context, 'Ada', { finance: ['administrator'] })
   // The document is there, and then nothing more: as when the Runtime goes in this very moment

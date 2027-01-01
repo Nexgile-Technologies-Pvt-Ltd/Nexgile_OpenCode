@@ -121,6 +121,8 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 
 /** The reason of an error: the disk of the database or of the object store is full. */
 export const DISK_FULL = 'disk_full'
+/** The same while the database takes no change: its provider keeps it so because the disk is nearly full, or another server is taking its place. It passes. */
+export const NO_CHANGES = 'no_changes'
 /** The same for the storage that a whole Runtime may take, where it has a limit: what is at work goes on, and nothing new begins. */
 export const RUNTIME_FULL = 'runtime_full'
 /** The same where a text has to be looked at first and nobody can do that now: a check of the company or of its cloud, or the one for the data of people. Nothing was done. */
@@ -210,9 +212,9 @@ export function createFetchFile({ base, onAnswer = () => {}, timeoutMs = 90_000,
 
 /**
  * Not the Runtime is away but a system of the company, and the page has a sentence for that: the index of a knowledge base (KBS-7), or a document
- * system that it reads (KBS-8). A check that every text has to pass is away (`NOT_LOOKED_AT`). Or its disk is full (`DISK_FULL`): then everything can be read, and each change is refused until somebody makes room.
+ * system that it reads (KBS-8). A check that every text has to pass is away (`NOT_LOOKED_AT`). Or its disk is full (`DISK_FULL`), or its database takes no change (`NO_CHANGES`): then everything can be read, and each change is refused until that is over.
  */
-const SAYS_WHAT_IS_AWAY: ReadonlySet<string> = new Set(['index_away', 'system_away', ...NOT_LOOKED_AT, DISK_FULL, RUNTIME_FULL, 'link_away'])
+const SAYS_WHAT_IS_AWAY: ReadonlySet<string> = new Set(['index_away', 'system_away', ...NOT_LOOKED_AT, DISK_FULL, NO_CHANGES, RUNTIME_FULL, 'link_away'])
 
 export function createClient({ base, timeoutMs = 20_000, onAnswer = () => {}, ...options }: ClientOptions): Client {
   const send = options.fetch ?? ((url, init) => globalThis.fetch(url, init))

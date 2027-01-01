@@ -18909,6 +18909,7 @@
   "shell.error.conflict": "Somebody else was faster, or it is over already.",
   "shell.error.diskFull": "The disk of the Runtime is full, so this could not be done. The people who run it have to make room. After that, do it once more.",
   "shell.error.forbidden": "Your role does not allow this.",
+  "shell.error.noChanges": "Nothing can be changed at the moment, so this could not be done. Everything can still be read. Try it again in a moment. If it stays so, tell the people who run this.",
   "shell.error.notFound": "This does not exist, or you may not see it.",
   "shell.error.notLookedAt": "The check for the data of people cannot look at this now, so nothing was done. Try it again in a moment.",
   "shell.error.notSignedIn": "You are not signed in.",

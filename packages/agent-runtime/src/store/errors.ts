@@ -54,6 +54,10 @@ export class StoreError extends Error {
    * the service or of the network, or which setting is wrong.
    */
   readonly objectStore: string | undefined
+  /** The database answers, and refuses each change: another server has taken its place, or its provider keeps it so because the disk is nearly full. */
+  get takesNoChanges(): boolean {
+    return this.code === 'unreachable' && takesNoChanges(this.cause)
+  }
 }
 
 const AWAY = new Set<StoreProblem>(['busy', 'unreachable', 'too_slow', 'full', 'login_refused', 'certificate_refused'])

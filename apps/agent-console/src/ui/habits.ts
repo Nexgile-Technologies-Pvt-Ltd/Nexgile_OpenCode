@@ -2,6 +2,7 @@
  * What the whole Console does for the ways in which people use it: how they write, click and read. It comes a moment after the page, because a start has little room
  * (`scripts/size-budget.ts`), and nobody does any of it that early.
  */
+import { installAnswerInSight } from '@nexgile/ui/answer-in-sight'
 import { installCutPasteNotice } from '@nexgile/ui/cut-paste'
 import { installFrameFocus } from '@nexgile/ui/frame-focus'
 import { installInputMethodKeys } from '@nexgile/ui/input-method'
@@ -16,6 +17,8 @@ export function lookAfterHabits(cut: (characters: number, max: number) => string
   // The browser translates the page for whoever reads neither English nor German
   installTranslatedPage()
   installFrameFocus()
+  // Why something was not done stands below its form, which can be below the window
+  installAnswerInSight()
   watchSecondClick()
   // Who writes Japanese or Chinese picks a word with Enter and gives it up with Escape: neither sends a message nor closes a window
   installInputMethodKeys()

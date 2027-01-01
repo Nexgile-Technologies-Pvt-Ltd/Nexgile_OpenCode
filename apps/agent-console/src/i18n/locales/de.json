@@ -18909,6 +18909,7 @@
   "shell.error.conflict": "Jemand anderes war schneller, oder es ist schon vorbei.",
   "shell.error.diskFull": "Der Speicherplatz der Runtime ist voll, deshalb ging das nicht. Wer sie betreibt, muss Platz schaffen. Machen Sie es danach noch einmal.",
   "shell.error.forbidden": "Ihre Rolle erlaubt das nicht.",
+  "shell.error.noChanges": "Im Moment lässt sich nichts ändern, deshalb ging das nicht. Lesen können Sie weiter alles. Versuchen Sie es gleich noch einmal. Wenn es so bleibt, sagen Sie es den Leuten, die das hier betreiben.",
   "shell.error.notFound": "Das gibt es nicht, oder Sie dürfen es nicht sehen.",
   "shell.error.notLookedAt": "Die Prüfung auf Daten von Personen kann sich das gerade nicht ansehen, deshalb wurde nichts getan. Versuchen Sie es gleich noch einmal.",
   "shell.error.notSignedIn": "Sie sind nicht angemeldet.",

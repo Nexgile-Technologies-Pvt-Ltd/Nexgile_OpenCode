@@ -1,5 +1,5 @@
 import { useLayoutEffect } from 'react'
-import { type ApiError, DISK_FULL, ONLY_LOOK, RUNTIME_FULL } from '../api/client.ts'
+import { type ApiError, DISK_FULL, NO_CHANGES, ONLY_LOOK, RUNTIME_FULL } from '../api/client.ts'
 import type { TextKey } from '../i18n/index.ts'
 import { useConnection, useConsole, useTexts } from '../state/console.tsx'
 import { Notice } from './Notice.tsx'
@@ -19,6 +19,7 @@ const WORDS: Record<string, TextKey> = {
 /** Where the reason says more than the code. */
 const WHY: Record<string, TextKey> = {
   [DISK_FULL]: 'shell.error.diskFull',
+  [NO_CHANGES]: 'shell.error.noChanges',
   [RUNTIME_FULL]: 'shell.error.runtimeFull',
   [ONLY_LOOK]: 'shell.error.onlyLook',
   check_away: 'shell.error.checkAway',
