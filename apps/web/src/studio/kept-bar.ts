@@ -1,5 +1,5 @@
 /**
- * A bar that stays at the bottom of the window lies over what stands there. What the keyboard comes to has to be scrolled above it, and the
+ * A bar that stays in the window lies over what stands there. What the keyboard comes to has to be scrolled beside it, and the
  * browser knows nothing of the bar. So the box that scrolls says how high the bar is, and `kept-bar.css` keeps that much room.
  */
 import { useCallback, useRef } from 'react'
@@ -11,7 +11,7 @@ function scrollerOf(bar: HTMLElement): HTMLElement {
   return document.documentElement
 }
 
-/** For the `ref` of a bar that stays, at least on some screens. The bar has `data-kept-bar`, so that its own fields need no room. `own`: the ref that the page itself keeps. */
+/** For the `ref` of a bar that stays, at least on some screens. The bar has `data-kept-bar`, and `data-kept-bar="top"` where it stays at the top: nothing moves while somebody writes in it. `own`: the ref that the page itself keeps. */
 export function useKeptBar<Bar extends HTMLElement>(own?: { current: Bar | null }): (bar: Bar | null) => void {
   const stop = useRef<(() => void) | null>(null)
   return useCallback((bar) => {
@@ -26,7 +26,7 @@ export function useKeptBar<Bar extends HTMLElement>(own?: { current: Bar | null 
     }
     const watch = new ResizeObserver(tell)
     watch.observe(bar)
-    scroller.setAttribute('data-has-kept-bar', '')
+    scroller.setAttribute('data-has-kept-bar', bar.dataset.keptBar === 'top' ? 'top' : 'bottom')
     stop.current = () => {
       watch.disconnect()
       scroller.removeAttribute('data-has-kept-bar')

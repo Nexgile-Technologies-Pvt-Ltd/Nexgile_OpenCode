@@ -2,6 +2,7 @@
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { lostInHighContrast } from '@nexgile/ui/high-contrast'
 import { expectAccessible } from './support/axe.ts'
+import { expectNeverBehindTheBar } from './support/bars.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
@@ -173,6 +174,21 @@ test('two questions with their form at once: the second is answered first, one h
   await main(inbox).getByRole('button', { name: 'Send the answer' }).click()
   await expect(one).toContainText('Answered', SOON)
   await expect(main(page).getByText('I have written down what you said: whole, broken.')).toBeVisible()
+})
+
+test('the field for the message lies over nothing that the keyboard comes to, wherever the page stands just now, and nothing moves while somebody writes in it', async ({ bench, context }) => {
+  const { page, card } = await talking(bench, context, `Look at the parcel of ${invoice()} and the parcel of ${invoice()}, please.`, { area: 'talk-five' })
+  const field = page.getByRole('textbox', { name: /^Write to/ })
+  await expect(card('Is the parcel damaged?')).toHaveCount(2)
+  const words = card('Is the parcel damaged?').first().getByLabel(/^In your words/)
+  await expectNeverBehindTheBar(page, words)
+  await words.evaluate((one) => window.scrollBy(0, one.getBoundingClientRect().top - 300))
+  const stands = await page.evaluate(() => window.scrollY)
+  await field.evaluate((one: HTMLElement) => one.focus())
+  await field.pressSequentially('One more thing')
+  await field.press('Shift+Enter')
+  await field.pressSequentially('and another')
+  expect(await page.evaluate(() => window.scrollY)).toBe(stands)
 })
 
 test('when the invoice has changed since the card came, a yes is not sent before the person has seen it, and nothing old is booked', async ({ bench, context, browserName }) => {

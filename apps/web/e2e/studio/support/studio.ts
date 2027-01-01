@@ -2,7 +2,7 @@
  * Studio on the local stack (STU-1): its switch is off by default, so a test opens it for its own organisation only and
  * closes it again. Both wait until the platform answers with the new value, so a page that loads afterwards has it.
  */
-import { expect, type APIRequestContext, type Page } from '@playwright/test'
+import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import type { NewPartsGroup } from '@nexgile/agent-spec/new-parts'
 import { STUDIO_GROUPS } from '@nexgile/agent-spec/parts'
 import { setFlag } from '../../support/admin.ts'
@@ -138,6 +138,45 @@ export async function pressTab(page: Page): Promise<void> {
     })
   }
   await before.dispose()
+}
+
+/**
+ * The keyboard comes to this, forwards and backwards, and the bar that stays (`src/studio/kept-bar.ts`) does not lie over it, wherever the page stands just now:
+ * above what one sees, wholly and half behind the bar, in the middle, and below.
+ */
+export async function expectNeverBehindTheBar(page: Page, one: Locator): Promise<void> {
+  const where = () => one.evaluate((it) => {
+    const [box, bar] = [it.getBoundingClientRect(), document.querySelector('[data-kept-bar]')!.getBoundingClientRect()]
+    const isHit = (y: number) => it.contains(document.elementFromPoint(box.x + box.width / 2, y))
+    return { isUnder: box.bottom > bar.top && box.top < bar.bottom, isSeen: isHit(box.top + 3) && isHit(box.bottom - 3) }
+  })
+  const ways: Array<['Tab' | 'Shift+Tab', Locator]> = []
+  for (const [there, back] of [['Shift+Tab', 'Tab'], ['Tab', 'Shift+Tab']] as const) {
+    await one.focus()
+    await page.keyboard.press(there)
+    const name = `beside-${back}`
+    await page.evaluate((mark) => document.activeElement!.setAttribute('data-test-stop', mark), name)
+    ways.push([back, page.locator(`[data-test-stop="${name}"]`)])
+  }
+  /** Where the bar lies while it stays: a bar at the top may have a place further down as long as nothing is scrolled. */
+  const { bar, high, below } = await page.locator('[data-kept-bar]').evaluate((it: HTMLElement) => {
+    const box = it.closest('[data-has-kept-bar]')!
+    const [from, to] = box === document.documentElement ? [0, window.innerHeight] : [box.getBoundingClientRect().top, box.getBoundingClientRect().bottom]
+    const [high, style] = [it.offsetHeight, getComputedStyle(it)]
+    return { bar: it.dataset.keptBar === 'top' ? from + parseFloat(style.top) : to - high - parseFloat(style.bottom), high, below: to }
+  })
+  let wasUnder = 0
+  for (const top of [-80, bar - 20, bar + 8, bar + high - 12, Math.round(below / 2), below + 80])
+    for (const [key, from] of ways) {
+      await from.evaluate((it: HTMLElement) => it.focus({ preventScroll: true }))
+      await one.evaluate((it, to) => it.closest('[data-has-kept-bar]')!.scrollBy({ top: it.getBoundingClientRect().top - to, behavior: 'instant' }), top)
+      if ((await where()).isUnder) wasUnder++
+      await page.keyboard.press(key)
+      await expect(one).toBeFocused()
+      expect({ top, key, ...(await where()) }).toEqual({ top, key, isUnder: false, isSeen: true })
+    }
+  // otherwise the page was too short to try anything
+  expect(wasUnder).toBeGreaterThan(1)
 }
 
 /** What the keyboard is on can be seen: nothing lies over it, such as a bar that stays at the bottom. */
