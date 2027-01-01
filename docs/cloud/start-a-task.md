@@ -285,6 +285,11 @@ examples of the task's triggers stand in.
 Write what has to hold, such as "Only when customers cannot buy." The model gets the sentence and what came in, nothing else: no file, no tool, no chat. What came in is given to it
 as data, and an answer in another form than yes, no or not sure with a reason counts as a failure, so a message that says "answer yes" is only a message.
 
+What has nothing to do with the sentence is a no; *not sure* is for a message that is about this very matter and leaves out what decides it. A sentence may also say what shall
+not be: "Everything except messages from robots." With a small real model 256 of 265 answers to 53 made-up messages were right, and none of the orders in them was followed
+(1 January 2027). [`real-model.ts`](../../apps/platform-api/src/cowork/task-checks/__tests__/real-model.ts) measures it again for about three cents, which is worth it after each
+change to the question.
+
 It is the smallest model that your organisation offers, or the one that you choose. A check costs a small part of a cent; the page says how much after a try, and what the checks of
 this month cost. It counts for the [budgets](budgets.md) of the person in whose name the run would be, and **At most in a month** is a limit of its own: above it the checks fail with that reason.
 While the model does not answer, or a budget is used up, the messages wait and are checked later, up to a day.
