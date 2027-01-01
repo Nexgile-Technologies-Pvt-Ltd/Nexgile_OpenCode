@@ -30,7 +30,7 @@ export function payloadOf(card: DataAnswerCard): AnswerPayload {
   const { rows, more } = card.kind === 'rows' ? rowsOf(card) : { rows: [], more: 0 }
   return {
     connection: card.connection, value: card.value && cut(card.value, 100), unit: card.unit, period: card.period, askedAt: card.askedAt!, change: card.change && { ...card.change, value: cut(card.change.value, 100), label: cut(card.change.label, 200) },
-    rows: rows.map(({ label, value }) => ({ label: cut(label, 200), value: value && cut(value, 100) })), moreRows: more, check: card.check.state, ...(card.across && { ofMap: true as const }), second: card.check.state === 'differs' && card.check.value ? cut(card.check.value, 100) : null, ...(rows.length > 0 && card.older && { older: { labels: endsOf(card.older.labels).map((label) => cut(label, 200)), at: card.older.at } }), ...(card.ownRows && { ownRows: true }), ...(card.from && { from: card.from }), ...(card.missing && { missing: card.missing }), ...(card.notCounted && { notCounted: card.notCounted }),
+    rows: rows.map(({ label, value }) => ({ label: cut(label, 200), value: value && cut(value, 100) })), moreRows: more, check: card.check.state, ...(card.across && { ofMap: true as const }), second: card.check.state === 'differs' && card.check.value ? cut(card.check.value, 100) : null, ...(rows.length > 0 && card.older && { older: { labels: endsOf(card.older.labels).map((label) => cut(label, 200)), at: card.older.at } }), ...(card.ownRows && { ownRows: true }), ...(card.from && { from: card.from }), ...(card.missing && { missing: card.missing }), ...(card.notCounted && { notCounted: card.notCounted }), ...(card.says && { says: card.says }),
   }
 }
 
@@ -46,7 +46,7 @@ export const checkInWords = ({ state, value }: Pick<DataAnswerCard['check'], 'st
 
 /** ACR-6: the sources with their times and rows, and which rows found no partner. Many of them stand with the number, a few below. Of a message that holds only so much, the app has the rest. */
 const SOURCES_SAID = 6
-export function restsSaid(card: Pick<DataAnswerCard, 'from' | 'missing' | 'notCounted'>, timeZone: string): { beside: string | null; below: string | null; from: string | null } {
+export function restsSaid(card: Pick<DataAnswerCard, 'from' | 'missing' | 'notCounted' | 'says'>, timeZone: string): { beside: string | null; below: string | null; from: string | null } {
   const { beside, below, from } = restsInWords(card, 'en', (key, values) => String(emailTranslator()(key, values)))
   const inLines = (all: readonly string[]): string | null => (all.length === 0 ? null : [...all.slice(0, SOURCES_SAID).map((one) => said(one, 600)), ...(all.length > SOURCES_SAID ? [`And ${all.length - SOURCES_SAID} more in the app.`] : [])].join('\n'))
   const listed = from.slice(0, SOURCES_SAID).map(({ source, at, says }) => `- **${said(source, 100)}**, ${plain(timeIn(at, timeZone))}: ${said(says)}`)

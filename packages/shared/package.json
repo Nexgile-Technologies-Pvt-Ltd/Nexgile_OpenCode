@@ -110,6 +110,7 @@
     "./computers/offered": "./src/computers/offered.ts",
     "./databases": "./src/databases/index.ts",
     "./databases/answer": "./src/databases/answer.ts",
+    "./databases/answer-notes": "./src/databases/answer-notes.ts",
     "./databases/answer-words": "./src/databases/answer-words.ts",
     "./databases/asks-numbers": "./src/databases/asks-numbers.ts",
     "./databases/given-numbers": "./src/databases/given-numbers.ts",

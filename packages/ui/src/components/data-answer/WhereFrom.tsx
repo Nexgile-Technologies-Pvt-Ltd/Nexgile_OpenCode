@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { ListOrdered, TriangleAlert } from 'lucide-react'
 import type { AnswerCard } from '@nexgile/shared/databases/answer'
 import { type AnswerMissing, behindWords, fromWords, isBeside, keysWords, type MissingWords, missingWords, notCountedInWords } from '@nexgile/shared/databases/missing'
+import { noteInWords } from '@nexgile/shared/databases/answer-notes'
 import { cn } from '../../lib/utils'
 import { DataAnswerWorkedOutContext } from './actions'
 import { timeOfDay } from './answer-format'
@@ -32,7 +33,7 @@ export function Missing({ missing, isTinted = false }: { missing: readonly Answe
   )
 }
 
-export function WhereFrom({ card: { from = [], missing = [], notCounted = [], across } }: { card: Pick<AnswerCard, 'from' | 'missing' | 'notCounted' | 'across'> }) {
+export function WhereFrom({ card: { from = [], missing = [], notCounted = [], says = [], across } }: { card: Pick<AnswerCard, 'from' | 'missing' | 'notCounted' | 'says' | 'across'> }) {
   const { t, i18n } = useTranslation()
   const say = useSaying()
   const worked = React.useContext(DataAnswerWorkedOutContext)
@@ -44,7 +45,7 @@ export function WhereFrom({ card: { from = [], missing = [], notCounted = [], ac
     </button>
   )
   // one of before has no sources, and only how it was worked out
-  if (from.length === 0 && few.length === 0 && notCounted.length === 0) return button ? <div>{button}</div> : null
+  if (from.length === 0 && few.length === 0 && notCounted.length === 0 && says.length === 0) return button ? <div>{button}</div> : null
   const language = i18n.resolvedLanguage ?? i18n.language
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-1.5 rounded-md border border-subtle bg-sunken px-3 py-2.5" data-answer-from={from.length}>
@@ -63,7 +64,8 @@ export function WhereFrom({ card: { from = [], missing = [], notCounted = [], ac
         </ul>
       )}
       {few.length > 0 && <Missing missing={few} />}
-      {notCountedInWords(notCounted, language, t).map(({ why, says }) => <p key={why} dir="auto" className="m-0 text-label-sm text-secondary wrap-anywhere" data-not-counted={why}>{says}</p>)}
+      {notCountedInWords(notCounted, language, t).map((one) => <p key={one.why} dir="auto" className="m-0 text-label-sm text-secondary wrap-anywhere" data-not-counted={one.why}>{one.says}</p>)}
+      {says.map((note) => <p key={note} dir="auto" className="m-0 text-label-sm text-secondary wrap-anywhere" data-answer-says="">{noteInWords(note, language, t)}</p>)}
     </section>
   )
 }

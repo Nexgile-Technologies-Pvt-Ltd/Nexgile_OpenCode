@@ -549,6 +549,7 @@ describe('an answer from a database (WIS-5)', () => {
     for (const words of ['2,847 customers, 11% less than W 52', '4 January 2027 at 08:00 (Europe/Berlin)', 'sales', `/o/${SAMPLE_ORG.slug}/agents/data/${answer.pageId}`]) expect(said).toContain(words)
     expect(text('data.answer', { ...answer, check: 'differs', second: '2850' }).said).toContain('2,850')
     expect([answer, { ...answer, ownRows: true as const }].map((one) => text('data.answer', one).said.includes('It counts only what you may see'))).toEqual([false, true])
+    expect(text('data.answer', { ...answer, says: ['Amounts in USD were changed into EUR with the rates of "Rates <b>".'] }).html).toContain('Amounts in USD were changed into EUR with the rates of “Rates &lt;b&gt;”.')
     expect(text('data.answer', { ...answer, value: null, change: null, rows: [{ label: 'North <b>', value: '12' }], moreRows: 3 }).html).toContain('North &lt;b&gt;: 12 customers')
   })
   test('of an answer over the company map: no number in the subject, and what changed since the last one, with the day where the reader is', () => {

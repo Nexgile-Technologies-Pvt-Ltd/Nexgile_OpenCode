@@ -78,6 +78,8 @@ export const DataAnswerCard = z.strictObject({
   from: z.array(AnswerFrom).max(20).optional(),
   missing: z.array(AnswerMissing).max(20).optional(),
   notCounted: z.array(AnswerNotCounted).max(20).optional(),
+  /** What else an answer over several sources says beside its rows, such as the rates with which amounts were changed. English, as the program says it. */
+  says: z.array(Text).max(20).optional(),
   /** ACR-3: it was asked with the names of the company map, over the sources that `connection` names. `id`: the whole question, whose plan can be opened. */
   across: z.strictObject({ id: Id }).optional(),
   /** There is a company map, and this statement is not out of it. */

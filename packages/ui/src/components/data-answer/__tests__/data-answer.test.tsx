@@ -205,6 +205,13 @@ describe('where an answer comes from (ACR-6)', () => {
     const worked = { show: () => undefined, isShown: () => true }
     expect([html(card({})).includes('data-worked-out-of'), html(card({}), worked).includes('aria-expanded="true"'), html(card({ from: undefined }), worked).includes('data-worked-out-of="q-1"'), html(made(), worked).includes('data-worked-out-of')]).toEqual([false, true, true, false])
   })
+  it('says what else the program says beside the rows, in the language of the app and below the sources', () => {
+    const text = html(card({ says: ['Amounts in USD were changed into EUR with the rates of "Rates".', 'Something new, <b>as it is</b>.'] }))
+    expect([text.match(/data-answer-says=/g)?.length, text.includes('dataAnswer.says.changed'), text.includes('Something new, &lt;b&gt;as it is&lt;/b&gt;.')]).toEqual([2, true, true])
+    expect(text.indexOf('data-answer-says')).toBeGreaterThan(text.indexOf('data-source-of-answer'))
+    // one that has nothing else to say beside its rows keeps its place for it
+    expect([html(card({ from: undefined, says: ['Something new.'] })).includes('data-answer-says'), html(card({})).includes('data-answer-says')]).toEqual([true, false])
+  })
   it('writes a time of today without its day, and how far behind a copy is without making it newer', () => {
     const t = (key: string, { time }: Record<string, string>) => `${key} ${time}`
     const now = new Date(2026, 11, 31, 12, 0)

@@ -75,6 +75,18 @@ before the switch was turned on gets the tools with its next message.
 [Quality](company-map-quality.md). Its model writes the question with the names of the map, twice where it knows a second way, and everything on this page holds for both. What was counted so is
 counted again the same way, without a model, as long as the map says the same and nobody changed a note.
 
+## What stands with each answer
+
+A program counts all of this, and no model has a say in it. It is the same on a card in a chat, in Ask, in Slack and Teams, in an email, in the terminal and in the answer of a tool.
+
+- **Where it comes from**: each source with the time at which it was asked, what it was asked about and how many rows came. Of a copy, how far it is behind.
+- **What found no partner**: "3 of 1,204 rows of Complaint in Support (0.2 %) have no Customer in ERP, so they are not in this answer." Up to 2 % it stands below the answer, above that
+  beside the number. Above 20 % there is no number. Each link of the map can have [other borders](../agents/package-format.md).
+- **What nobody could count**, and why: whoever may see only some of the partners is not told that one is missing, and not how many.
+- **What else the program did or left out**: amounts that were changed into another currency and with which rates, a number that is empty and why, a source that begins later than the time in
+  the question, a table of which this person sees only a part, which one of two systems a value is taken from. A person reads it in the language of the app, an agent in English
+  (`packages/shared/src/databases/answer-notes.ts`). A new sentence of a program without a text there stands on the card as it is, and a test asks for the text.
+
 ## How it was worked out
 
 The view **Data** beside a chat shows the plan of the last answer over several sources, and the button **How it was worked out** at a card shows the plan of that answer. The plan has one

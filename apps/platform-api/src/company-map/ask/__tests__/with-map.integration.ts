@@ -344,6 +344,8 @@ describe('what the map does not have', () => {
     expect(told(model.asked[1]!)).toContain('No number of the company stands in query')
     expect(answer!.card).toMatchObject({ value: ALL, check: { state: 'same', value: ALL, how: 'As the sum of the regions' } })
     expect(answer!.card).not.toHaveProperty('checkedNumber')
+    // what the program says beside the rows stands on the card, and not only in front of the model (ACR-6)
+    expect(answer!.card!.says).toEqual(['The company has a number of its own for this: turnover (Turnover).'])
     model.reset(first([withMap({ ...mine, check_query: "SELECT sum(amount) AS total FROM invoice WHERE customer_no <> '0000000001'" })], ['cannot_answer', { reasons: [{ why: 'missing' }], closest: [] }] as never))
     const differs = await ask('The sum of all invoices, please')
     expect(differs.answer!.result).not.toBe('card')

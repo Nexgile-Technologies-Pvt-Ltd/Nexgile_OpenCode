@@ -1967,6 +1967,7 @@ export const NOTIFICATION_TYPES = {
       from: z.array(AnswerFrom).max(20).optional(),
       missing: z.array(AnswerMissing).max(20).optional(),
       notCounted: z.array(AnswerNotCounted).max(20).optional(),
+      says: z.array(z.string().max(2_000)).max(20).optional(),
       /** USE-3: the first and the last of the rows that the sources do not have whole any more, and from when those numbers are. */
       older: z.strictObject({ labels: z.array(Display).min(1).max(2), at: Moment }).optional(),
       /** It was asked over the company map (USE-3): the subject of its email has no number. */
