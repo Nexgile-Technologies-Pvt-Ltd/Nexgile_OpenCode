@@ -22795,6 +22795,8 @@
   "specs.connections.detail.center": "Show its connections",
   "specs.connections.detail.expected": "Expected: {{words}}",
   "specs.connections.detail.failed": "What it says could not be read.",
+  "specs.connections.detail.firstPlaces_one": "These lines belong to the first place in the list below.",
+  "specs.connections.detail.firstPlaces_other": "These lines belong to the first {{count}} places in the list below.",
   "specs.connections.detail.how": "How it is connected",
   "specs.connections.detail.open": "Open its page",
   "specs.connections.detail.openLine": "Open the file at this line",

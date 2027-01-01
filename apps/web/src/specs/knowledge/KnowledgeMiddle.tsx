@@ -371,7 +371,7 @@ export function KnowledgeSearchPage({ where, text, search, hrefOf, onAgain, onCl
           <>
             {/* seen only while the names are not known: "nothing matches" would say more than the passages do */}
             <p role="status" className={noNames && search.hits.length === 0 ? 'text-label text-foreground/70' : 'sr-only'}>{t('specs.knowledge.search.results', { count: search.hits.length })}</p>
-            <NamedFiles files={search.named.files} hrefOf={hrefOf} />
+            <NamedFiles files={search.named.files} isMore={search.named.isMore} hrefOf={hrefOf} />
             <NotRead choices={{ problem: noNames, again: onAgain }} />
             {search.hits.length === 0 && search.named.files.length === 0 ? noNames === null && <NothingFound words={search.query} onClear={onClear} /> : <SearchHits hits={search.hits} query={search.query} hrefOf={hrefOf} />}
             <NotChecked sources={search.notChecked} />

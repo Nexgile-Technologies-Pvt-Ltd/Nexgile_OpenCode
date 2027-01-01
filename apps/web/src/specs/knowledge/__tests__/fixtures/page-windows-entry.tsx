@@ -72,7 +72,7 @@ function Fixture() {
           from={open === 'move' ? 'f6' : null}
           findPages={async (words) => {
             await new Promise((done) => setTimeout(done, page.slow[words] ?? 0))
-            return did(['find', words], pages.filter(({ name }) => name.toLowerCase().includes(words.toLowerCase())))
+            return did(['find', words], { items: pages.filter(({ name }) => name.toLowerCase().includes(words.toLowerCase())), nextCursor: null })
           }}
           move={(under: KnowledgeTreeRef | null) => did(['move', under], undefined)}
           onClose={close}

@@ -760,7 +760,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
             </PrimaryButton>
           </form>
           {search.status === 'searching' && <p role="status" className="text-label-sm text-foreground/70">{t('specs.knowledge.search.searching')}</p>}
-          {search.status === 'done' && <NamedFiles files={search.named.files} hrefOf={hrefOf} />}
+          {search.status === 'done' && <NamedFiles files={search.named.files} isMore={search.named.isMore} hrefOf={hrefOf} />}
           {search.status === 'done' && search.named.problem && <NotRead choices={{ problem: search.named.problem, again: () => void runSearch(search.query) }} />}
           {search.status === 'done' && (search.named.problem && search.hits.length === 0
             ? <p className="text-label-sm text-foreground/70">{t('specs.knowledge.search.results', { count: 0 })}</p>
