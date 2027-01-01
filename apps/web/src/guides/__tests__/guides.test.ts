@@ -18,10 +18,11 @@ import { COMPANY_RIGHT_KEYS, PLACE_RIGHT_KEYS, READER_PLACE_RIGHT_KEYS, READER_R
 import { rightsOf } from '../../settings/pages/publish-model'
 import { en } from '../../specs/__tests__/fixtures'
 import { GITHUB_EVENT_KEYS, GITLAB_EVENT_KEYS, LINEAR_EVENT_KEYS } from '../../specs/trackers/sync-model'
-import { CONNECTION_GUIDES, GUIDE_FILES, guidePath, guideProblems, GUIDES, isGuide, readGuide, type GuideId } from '../guides'
+import { asShown, CONNECTION_GUIDES, GUIDE_FILES, guidePath, guideProblems, GUIDES, isGuide, readGuide, type GuideId } from '../guides'
 
 const REPO = resolve(import.meta.dir, '../../../../..')
-const source = (id: GuideId) => readFileSync(join(REPO, GUIDE_FILES[id]), 'utf8').replace(/\r\n/g, '\n')
+/** As the app shows it. */
+const source = (id: GuideId) => asShown(readFileSync(join(REPO, GUIDE_FILES[id]), 'utf8').replace(/\r\n/g, '\n'), GUIDE_FILES[id])
 const guide = (id: GuideId) => readGuide(source(id))!
 
 /** The guides of the document systems and trackers, whose rights the code compares with (SRC-2, JSY-1); the one of Azure DevOps' repositories is a Git host's (RPO-3). */
@@ -231,6 +232,18 @@ describe('the links of the pages of the settings and the account', () => {
   })
 })
 describe('reading a guide', () => {
+  test('a link to another document opens it in the app when it is there, and is only words when it is not', () => {
+    const file = GUIDE_FILES['company-map']
+    expect(asShown('See [ask](company-map-ask.md), [the switches](company-map-run.md#the-switches), [the switch](../runbooks/kill-switches.md#x) and [the API](rest-api.md).', file)).toBe('See [ask](/guides/company-map-ask), [the switches](/guides/company-map-run#the-switches), the switch and the API.')
+    expect(asShown('[Folders](meetings-arrive.md)', GUIDE_FILES['connect-zoom'])).toBe('[Folders](/guides/meetings-arrive)')
+    const others = '[here](#part) [there](https://example.test/a.md) [a page](/pricing) ![A picture](assets/company-map-first.webp)'
+    expect(asShown(others, file)).toBe(others)
+  })
+  test('each link from one guide to a part of another one leads to a heading that is there', () => {
+    const headings = new Map(GUIDES.map((id) => [id, guide(id).blocks.flatMap((block) => (block.type === 'heading' ? [block.id] : []))]))
+    const lost = GUIDES.flatMap((id) => [...source(id).matchAll(/\]\(\/guides\/([a-z-]+)(?:#([^)]+))?\)/g)].filter(([, to, part]) => !isGuide(to) || (part !== undefined && !headings.get(to)!.includes(part))).map(([link]) => `${GUIDE_FILES[id]}: ${link}`))
+    expect(lost).toEqual([])
+  })
   test('its first line is the title; without one it is no guide', () => {
     expect(readGuide('# A title\r\n\r\nText.\r\n')).toEqual({ title: 'A title', blocks: parseMarkdown('Text.') })
     for (const text of ['', 'Text.', '## Section\n', '\n# Late\n']) {

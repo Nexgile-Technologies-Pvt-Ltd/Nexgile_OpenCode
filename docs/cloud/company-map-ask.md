@@ -17,7 +17,7 @@ Somebody who wants a number types a question and gets an answer with what it res
 
 ## Where a person asks
 
-- **On the page Ask**, the first part of the map (`/o/<short name>/map/ask`). Below the line stand examples that fit this person: pages that people keep, words that somebody explained,
+- **On the page Ask**, the first part of the map (`/o/your-company/map/ask`). Below the line stand examples that fit this person: pages that people keep, words that somebody explained,
   and tables that nobody warns of. Beside it stand what they asked before, which sources they may ask, and who sees what a source was asked. That is said before the first question.
 - **On Home.** Words that ask for a number ("how many", "turnover", "wie viel") lead to Ask, and the button says so. Everything else goes where it went before. The words are read in the
   browser. Somebody who cannot start anything else, and may ask, has the box for this alone.
@@ -72,7 +72,7 @@ answer, what is no question for a source, and rows that give orders.
 
 | Day | Model | Right | Invented numbers | 19 of 20 answers within | Cost of all 40 |
 | --- | --- | --- | --- | --- | --- |
-| 1 January 2027 | `deepseek-flash` | 40 of 40 in three runs, and 39 of 40 in a fourth one | 0 | 5.5 to 7.5 seconds | US$0.07 |
+| 1 January 2027 | `deepseek-flash` | 40 of 40 in three runs, and 39 of 40 in a fourth one | none | 5.5 to 7.5 seconds | US$0.07 |
 
 Ten times the same question, each time as if it were new, gave ten times the same number. A number that two ways agree on can still be wrong, when both of them read a word in the wrong
 way: the one that was not right took "the week of 2 December" from that day on. That is why the statement and the notes stand on the card, and why **This is wrong** is beside them.

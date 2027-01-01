@@ -2,7 +2,7 @@
 
 What the data of an organisation means, once for all of it: which table holds the customers, how an order belongs to one, what "turnover" counts and in which currency, and what people also say for it. People approve each entry, and every answer rests on approved entries only. The words of this page stand in [the words of the company map](company-map-words.md), and how two sources agree on a number in [keys and key rules](company-map-keys.md).
 
-The switch is `cloud.company_map`. It is off until the owner of the installation turns it on ([kill switches](../runbooks/kill-switches.md#cloudcompany_map)).
+The switch is `cloud.company_map`. It is off until the owner of the installation turns it on: [the switches, for whom, and what to watch](company-map-run.md). Whoever begins reads [from nothing to the first answer](company-map-begin.md).
 
 > The map is being built (plan #2424). What this page describes is there. [Versions](company-map-versions.md) can be read, compared and brought back through the API; their page follows with #2439. How right the answers are is measured on the page [Quality](company-map-quality.md), and the map as files with #2473.
 

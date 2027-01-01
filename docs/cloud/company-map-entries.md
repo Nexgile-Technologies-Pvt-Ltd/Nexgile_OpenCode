@@ -42,13 +42,15 @@ Whoever may approve has these buttons below an entry. After each of them the nex
 | **Not right any more** | With a reason. It stays readable, and no answer uses it any more |
 | **Take out** | With a reason. It can be brought back, as a draft |
 
+In a personal space nobody else is there, so **Give to somebody else** is called **Change who is responsible**. Escape closes the field for a reason while nothing is written in it.
+
 You cannot approve what you wrote yourself, unless you are alone in the organisation. The page says so, and who can. It also says when an action needs two people.
 
 **Several at once.** Choose up to 50 of the list, or press the line above the list that chooses all that can be approved together. You see each of them in plain words, and take out the ones that you are not sure of, before you approve the rest with one press. Actions, numbers and rules about money, guesses and whatever has a high risk have no box: they are read one by one. When somebody else decided one of them meanwhile, nothing is approved, and the page says which one it was.
 
 ## Write an entry
 
-**New entry**, then what it is:
+Nobody has to write all of it: **Let the agent draft** has the agent read the sources and write drafts ([how](company-map-drafts.md)). For one entry press **New entry**, then say what it is:
 
 | Kind | Such as | What the form asks |
 | --- | --- | --- |
@@ -63,7 +65,7 @@ You cannot approve what you wrote yourself, unless you are alone in the organisa
 | Example | Turnover of a year | a question and what was asked to get the right answer |
 
 - Type a few letters wherever the form asks for a table, a column or another entry, and take one that it proposes.
-- **What it says now** stands below the form and changes while you type: the sentence that everybody will read, what is still missing, and what the checks say. Nothing is saved for that.
+- **What it says now** stands below the form and changes while you type: the sentence that everybody will read, what is still missing, and what the checks say. Of a mistake in a formula it also says at which place. Nothing is saved for that.
 - **Save as a draft** works too when something is missing. It can be approved when nothing is.
 - **Write all of it as text** shows the same as a file. You never need it.
 - A name that is taken is said, with a link to the entry that has it.

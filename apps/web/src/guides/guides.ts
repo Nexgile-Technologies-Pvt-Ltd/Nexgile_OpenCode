@@ -6,6 +6,8 @@
  *
  * A guide starts with its title (`# …`) and is written in the Markdown of `../legal/markdown.ts`, with code blocks and pictures.
  *
+ * The guides of the company map (PRV-5) are for everybody who uses it: the first page of an empty map opens `company-map`.
+ *
  * `whats-new` (WLK-5, `docs/specs/whats-new.md`) is for everybody who works with Specs: Help opens it.
  */
 import type { KnowledgeConnectionKind } from '@nexgile/platform-client'
@@ -68,6 +70,11 @@ export const GUIDE_FILES = {
   'good-examples': 'docs/specs/good-examples.md',
   'feedback-button': 'docs/specs/feedback-button.md',
   'whats-new': 'docs/specs/whats-new.md',
+  'company-map': 'docs/cloud/company-map-begin.md',
+  'company-map-entries': 'docs/cloud/company-map-entries.md',
+  'company-map-sources': 'docs/cloud/company-map-sources.md',
+  'company-map-ask': 'docs/cloud/company-map-ask.md',
+  'company-map-run': 'docs/cloud/company-map-run.md',
 } as const
 export type GuideId = keyof typeof GUIDE_FILES
 export const GUIDES = Object.keys(GUIDE_FILES) as GuideId[]
@@ -106,6 +113,20 @@ export const isGuide = (id: string | undefined): id is GuideId => id !== undefin
 export const guidePath = (id: GuideId): string => `/guides/${id}`
 
 const TITLE = /^# (.+)\n/
+
+/** A link from one document to another, such as `[ask](company-map-ask.md#and-then)`. */
+const TO_DOCUMENT = /\[([^\]\n]+)\]\((?!https?:|\/|#)([^()\s#]+\.md)(#[^()\s]*)?\)/g
+/**
+ * The text of a guide as the app shows it. In the repository it leads to the documents beside it: one that the app shows too opens here, and of any other, which is for people who
+ * build or run the product, only the words stay.
+ */
+export function asShown(source: string, file: string): string {
+  const shown = new Map(GUIDES.map((id) => [`/${GUIDE_FILES[id]}`, id]))
+  return source.replace(TO_DOCUMENT, (_, text: string, to: string, part = '') => {
+    const id = shown.get(new URL(to, `https://docs/${file}`).pathname)
+    return id === undefined ? text : `[${text}](${guidePath(id)}${part})`
+  })
+}
 
 export function readGuide(source: string): Guide | null {
   const text = source.replace(/\r\n?/g, '\n')

@@ -8,7 +8,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import type { Plugin } from 'vite'
-import { GUIDE_FILES, guideProblems, GUIDES, readGuide, type Guide, type GuideId, type GuidePages } from '../src/guides/guides'
+import { asShown, GUIDE_FILES, guideProblems, GUIDES, readGuide, type Guide, type GuideId, type GuidePages } from '../src/guides/guides'
 
 export const GUIDES_MODULE = 'virtual:nexgile-guides'
 const RESOLVED = `\0${GUIDES_MODULE}`
@@ -46,7 +46,7 @@ export function guideBuildProblems(root: string = REPO_ROOT): string[] {
   return GUIDES.flatMap((id) => {
     const file = GUIDE_FILES[id]
     if (!existsSync(join(root, file))) return [`${file} is missing`]
-    const source = readFileSync(join(root, file), 'utf8')
+    const source = asShown(readFileSync(join(root, file), 'utf8'), file)
     const pictures = (readGuide(source)?.blocks ?? []).flatMap((block) => {
       const problem = block.type === 'image' ? pictureProblem(join(root, dirname(file), block.src)) : null
       return block.type === 'image' && problem ? [`the picture ${block.src} ${problem}`] : []
@@ -59,7 +59,7 @@ export function guidePages(root: string = REPO_ROOT): GuidePages {
   const pages: GuidePages = {}
   for (const id of GUIDES) {
     const file = join(root, GUIDE_FILES[id])
-    const guide = existsSync(file) ? readGuide(readFileSync(file, 'utf8')) : null
+    const guide = existsSync(file) ? readGuide(asShown(readFileSync(file, 'utf8'), GUIDE_FILES[id])) : null
     if (guide) pages[id] = guide
   }
   return pages

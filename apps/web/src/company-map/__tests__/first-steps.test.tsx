@@ -43,8 +43,8 @@ describe('the page', () => {
     expect(html.replace(/<[^>]+>/g, ' ')).not.toMatch(/companyMap\.|\{\{/)
   })
   test('leads an owner to the page of each step, and to the settings while the map has no page of its sources', () => {
-    expect(hrefs(draw({ tabs: ALL }).html)).toEqual(['/o/acme/map/sources', '/o/acme/map/drafts', '/o/acme/map/entries?state=open', '/o/acme/map/ask', '/o/acme/map/example'])
-    expect(hrefs(draw({ tabs: ['graph'] }).html)).toEqual(['/o/acme/settings/databases', '/o/acme/map/example'])
+    expect(hrefs(draw({ tabs: ALL }).html)).toEqual(['/guides/company-map', '/o/acme/map/sources', '/o/acme/map/drafts/new', '/o/acme/map/entries?state=open', '/o/acme/map/ask', '/o/acme/map/example'])
+    expect(hrefs(draw({ tabs: ['graph'] }).html)).toEqual(['/guides/company-map', '/o/acme/settings/databases', '/o/acme/map/example'])
     expect(hrefs(draw({ tabs: ['graph', 'entries'] }).step('draft'))).toEqual(['/o/acme/map/entries?page=new'])
     expect(draw({ tabs: ['graph'] }).step('ask')).toContain('data-step-soon')
   })
@@ -54,10 +54,10 @@ describe('the page', () => {
     expect(hrefs(step('sources'))).toEqual([])
     expect(hrefs(step('ask'))).toEqual(['/o/acme/map/ask'])
     const writes = draw({ may: { write: true, approve: false }, tabs: ALL })
-    expect([hrefs(writes.step('draft')), hrefs(writes.step('decide'))]).toEqual([['/o/acme/map/drafts'], []])
+    expect([hrefs(writes.step('draft')), hrefs(writes.step('decide'))]).toEqual([['/o/acme/map/drafts/new'], []])
     const viewer = draw({ org: { slug: 'acme', role: 'viewer' }, sources: null, may: { write: false, approve: false }, tabs: ALL })
-    // the made-up company is for everybody
-    expect(hrefs(viewer.html)).toEqual(['/o/acme/map/example'])
+    // the guide and the made-up company are for everybody
+    expect(hrefs(viewer.html)).toEqual(['/guides/company-map', '/o/acme/map/example'])
     // whoever may ask no source is not told that there is none
     expect(viewer.step('sources')).not.toContain('data-step-there')
   })

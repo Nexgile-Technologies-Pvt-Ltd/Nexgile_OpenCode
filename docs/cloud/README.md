@@ -126,6 +126,8 @@ Every guide for the cloud product — platform-api and the web app — in one pl
 ## The company map
 
 - [The company map](company-map.md)
+- [From nothing to the first answer with the company map](company-map-begin.md)
+- [Run the company map: the switches, for whom, and what to watch](company-map-run.md)
 - [Find, read, decide and write in the company map](company-map-entries.md)
 - [Ask: one line for everybody](company-map-ask.md)
 - [The company map as a graph](company-map-graph.md)
