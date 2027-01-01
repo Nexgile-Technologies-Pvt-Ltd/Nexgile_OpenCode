@@ -248,6 +248,17 @@ describe('a question over two systems', () => {
     expect((await ask('What was our whole turnover, seen in 2026?')).answer!.card).toMatchObject({ value: ALL, period: null })
   })
 
+  test('"this year" is never answered with the year before', async () => {
+    const year = new Date(w.x.w.clock.now).getUTCFullYear()
+    const of = (during: string) => withMap({ query: `SELECT turnover FROM invoice WHERE during('${during}')`, period: null })
+    model.reset(first([of(String(year - 1))], [of('this year')]))
+    const { answer } = await ask('What is our turnover of this year?')
+    expect(told()).toContain(`"this year" is ${year} as far as it has come, and never the one before. Write during('this year').`)
+    expect(answer!.card!.statement).toContain("during('this year')")
+    model.reset(first([of(String(year - 1))], [of(`${year - 1}-Q4`)]))
+    expect((await ask('What is our turnover, so far this year?')).answer).toMatchObject({ result: 'none', card: null })
+  })
+
   test('a share was asked for and an amount is counted: the model is told once, and is free to stay with it', async () => {
     const [amount, share] = [withMap({ query: 'SELECT turnover FROM invoice' }), withMap({ query: 'SELECT 100 * turnover FILTER (WHERE turnover.amount > 0) / turnover AS share FROM invoice'.replace('turnover.amount', 'amount') })]
     model.reset(first([amount], [share]))

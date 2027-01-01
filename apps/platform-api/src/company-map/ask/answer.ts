@@ -39,7 +39,7 @@ import { Desk, type EarlierQuestion, ENDS } from './desk.ts'
 import { exampleOf, notesMark, type Offer, offersFor, type Source, sourcesFor, stoppedIn } from './sources.ts'
 import * as asked from './store.ts'
 import { askMapForAnswer, type AskingMap, countedIn, lookInMap, markOfMap, THE_MAP, toldOfMap } from './with-map.ts'
-import { asksForShare, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, partOf, shown, timeIn, unseenIn } from '@nexgile/shared/databases/model-words'
+import { asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, partOf, shown, thisOneIn, timeIn, unseenIn } from '@nexgile/shared/databases/model-words'
 
 /** Questions to the model, and how long it may look before it has to end. */
 const ROUNDS = 9
@@ -486,6 +486,18 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       // the question goes on from an earlier one, and names what is stopped only together with it
       const stopped = stoppedIn(sources, wholeOf(args, time))
       if (stopped) return { ending: endingOf(stopped) }
+      // "by month this year", on a day on which this year has nothing yet, came as every month that there ever was
+      const [meant, thisOne] = [timeIn(wholeOf(args, time)), thisOneIn(wholeOf(args, time), dayIn(now(), q.timeZone))]
+      const ofThisOne = thisOne === null ? '' : ` ${itIs(thisOne)} When there is nothing in it yet, 0 is the answer: count it as one number, with coalesce(…, 0).`
+      if (meant !== null && !isToldOfTime && !choosesDays(statement)) {
+        isToldOfTime = true
+        return { tell: `The question names a time ("${meant}"), and nothing in sql chooses these days: it would count everything that there ever was. Put the days into WHERE, in check_sql too. When what is counted has no day, or the number says how things are today, count again as it is.${ofThisOne}` }
+      }
+      // told each time: the numbers of the year before under "this year" are worse than none
+      if (thisOne !== null && missesThisOne(thisOne.is, statement)) {
+        isUnsure = true
+        return { tell: `sql counts other days than the question names.${ofThisOne}` }
+      }
       const column = (key: string): string | null => said(key)?.slice(0, 1_000) ?? null
       const look: DataAnswerLook = {
         question: wholeOf(args, time), unit: shown(args.unit, 40, 'none', known, chain), period: shown(args.period, 120, 'time', time, chain), dataUntil: null, why: null, valueColumn: column('value_column'), labelColumn: column('label_column'), seriesColumn: null,
@@ -501,7 +513,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (no.why === 'away' || no.why === 'stopped' || hasChanged || reason === 'day' || reason?.startsWith('rows_')) return { ending: { result: 'no', no: no.why === 'away' && sources.length > 1 ? { ...no, source: source.row.name } : no, connection: placeOf(source) } }
         isUnsure ||= reason === null
         const [told] = (await (rules ? rules.clean([no.message], signal) : [no.message])) ?? []
-        return { tell: told ?? 'It could not be counted.' }
+        // nothing yet in January is an answer, and no reason to count the year before
+        return { tell: `${told ?? 'It could not be counted.'}${no.why === 'no_rows' || no.why === 'no_value' ? ofThisOne : ''}` }
       }
       const { card } = counted
       const made = problemOf(card, statement)
@@ -534,6 +547,11 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       if (meant !== null && !isOfSomeTime && !isToldOfTime) {
         isToldOfTime = true
         return { tell: `The question names a time ("${meant}"), and nothing in query chooses these days: it would count everything that there ever was. Put the time into WHERE, such as during('2026'), during('2026-Q4') or during('last month'). When what is counted has no day, or the number says how things are today, count again as it is.` }
+      }
+      const thisOne = thisOneIn(look.question, dayIn(now(), q.timeZone))
+      if (thisOne !== null && missesThisOne(thisOne.is, query)) {
+        isUnsure = true
+        return { tell: `query counts other days than the question names. ${itIs(thisOne)} Write during('this ${thisOne.is.length === 4 ? 'year' : 'month'}').` }
       }
       const named = new Set((Array.isArray(args.notes) ? args.notes : []).flatMap((one) => (typeof one === 'string' ? [shortId(one)] : [])))
       const noteIds = [...new Set([...map!.notes.items, ...sources.flatMap(({ notes }) => notes)].map(({ id: note }) => note))].filter((note) => named.has(shortId(note))).slice(0, 20)
@@ -606,5 +624,6 @@ const endingOf = ({ note, source }: { note: KeptNote; source: Source }): Ending 
 /** Through the map no single source has the question: its card names all of them. */
 const placeOf = (source: Source | null) => source && { id: source.row.id, name: source.row.name }
 const nearest = (offers: readonly Offer[]) => offers.filter(({ score }) => score > 0).slice(0, MAP_ASK_LIMITS.closest).map(exampleOf)
+const itIs = ({ said, is }: { said: string; is: string }): string => `"${said}" is ${is} as far as it has come, and never the one before.`
 const dayIn = (at: Date, timeZone: string): string => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at)
 const todayIn = (at: Date, timeZone: string): string => `${new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'long' }).format(at)}, ${dayIn(at, timeZone)}`
