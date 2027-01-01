@@ -52,7 +52,7 @@ cat bot.crt bot.key > bot.pem
 
 Upload `bot.crt` under **Certificates**, and never the key. `bot.pem` goes to the Runtime. Delete all three files afterwards.
 
-With a certificate the bot needs no client secret at all, and we recommend it: a certificate says itself when it ends, so the operators of the area [read it 14 days before](change-secrets.md#what-ends-by-itself). A client secret does not. When the bot has one, write its day [into the settings file](change-secrets.md#a-day-for-a-secret-of-the-settings-file), or into your calendar when it was given on the page.
+With a certificate the bot needs no client secret at all, and we recommend it: a certificate says itself when it ends, so the operators of the area [read it 14 days before](change-secrets.md#what-ends-by-itself). A client secret does not. When the bot has one, keep it as a [secret of the area with a name of its own](named-secrets.md), which has a day, and choose it on the page with **Use a secret of the area**. When it stands in the settings file, write its day [there](change-secrets.md#a-day-for-a-secret-of-the-settings-file).
 
 ## 3. Give it its agents here
 

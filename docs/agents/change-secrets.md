@@ -29,7 +29,7 @@ Certificates, and many keys and passwords, end on a day that somebody else has c
 | A [secret with a name of its own](named-secrets.md#before-the-day) | Its `renewBy` | 30, 7 and 1 days before |
 | The certificate of the bot in [Microsoft Teams](teams-channel.md) | It reads it | 14 days before |
 | The certificate of a [connection to models](models.md#settings) | It reads it | 14 days before |
-| The key of a connection to models | Keep it as a [secret with a name of its own](named-secrets.md), which has a day | 30, 7 and 1 days before |
+| The secret of a bot, the key of a connection to models, and the password or key with which a system sends events | Keep it as a [secret with a name of its own](named-secrets.md), which has a day | 30, 7 and 1 days before |
 | The certificate of whoever [sends events](event-addresses.md#a-client-certificate) | It reads it at the address. A new one of the same name beside it is enough | 14 days before |
 | [Access keys](runtime.md#access-keys) and [release keys](releases.md#when-the-time-of-a-key-ends) | It made them, or their `validUntil` says it | 14 days before |
 | [A model](models.md#when-a-model-ends), and [an agent](identities.md#when-somebody-leaves-and-when-the-time-is-over) | The page of the model, and that of the agent | 14 days before |
