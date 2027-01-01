@@ -340,7 +340,7 @@ export function createLine(deps: LineDeps): Line {
       return { state: 'started', isNew: done.started.includes(ws.id) }
     },
     async take(orgId, workspaceId, request) {
-      const answer = await deps.db.withOrg(
+      const { runs, ...answer } = await deps.db.withOrg(
         orgId,
         async (tx) => {
           await lockOrgLimits(tx)
@@ -348,11 +348,13 @@ export function createLine(deps: LineDeps): Line {
           const isLocked = await tryLockWorkspace(tx, workspaceId)
           const ws = await getWorkspace(tx, workspaceId, { forUpdate: isLocked })
           if (!ws || ws.state === 'deleted') throw new WorkspaceUnavailableError('not_found')
-          return line.ask(tx, ws, 'subject' in request ? request : plainRequest(ws, request.reason, request.actor), isLocked)
+          const runs = ws.desiredState === 'running' && ws.state === 'running'
+          return { runs, ...(await line.ask(tx, ws, 'subject' in request ? request : plainRequest(ws, request.reason, request.actor), isLocked)) }
         },
         { name: 'runners.line_take' },
       )
-      if (answer.state === 'started') await deps.kick(orgId, workspaceId)
+      // One that runs needs no look after it, and is asked for with every message of every thread (LST-4)
+      if (answer.state === 'started' && (answer.isNew || !runs)) await deps.kick(orgId, workspaceId)
       return answer
     },
     async hasRoom(tx, opts = {}) {
