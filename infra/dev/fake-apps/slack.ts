@@ -195,6 +195,29 @@ export function blocksProblem(blocks: unknown, home = false): string | null {
         // "The cumulative limit for all markdown blocks in a single payload is 12,000 characters."
         if (markdown > 12_000) return at(`${i}/text`, 'must be less than 12001 characters in all markdown blocks')
         break
+      case 'data_visualization': {
+        // https://docs.slack.dev/reference/block-kit/blocks/data-visualization-block/, read on 1 January 2027
+        const named = (value: unknown, most: number): boolean => typeof value === 'string' && value !== '' && value.length <= most
+        if (!named(block.title, 50)) return at(`${i}/title`, 'must have 1 to 50 characters')
+        if (blocks.filter(other => isRecord(other) && other.type === 'data_visualization').length > 2) return at(`${i}`, 'only 2 data_visualization blocks are allowed in a message')
+        const chart = block.chart
+        if (!isRecord(chart) || !['pie', 'bar', 'area', 'line'].includes(String(chart.type))) return at(`${i}/chart/type`, 'must be one of pie, bar, area, line')
+        if (chart.type === 'pie') {
+          const isRight = Array.isArray(chart.segments) && chart.segments.length >= 1 && chart.segments.length <= 12 && chart.segments.every(one => isRecord(one) && named(one.label, 20) && Number(one.value) > 0)
+          if (!isRight) return at(`${i}/chart/segments`, 'must have 1 to 12 items with a label and a value over 0')
+          break
+        }
+        const categories = isRecord(chart.axis_config) ? chart.axis_config.categories : undefined
+        if (!Array.isArray(categories) || categories.length < 1 || categories.length > 20 || !categories.every(one => named(one, 20)) || new Set(categories).size !== categories.length) return at(`${i}/chart/axis_config/categories`, 'must have 1 to 20 different items of 1 to 20 characters')
+        if (!Array.isArray(chart.series) || chart.series.length < 1 || chart.series.length > 12) return at(`${i}/chart/series`, 'must have 1 to 12 items')
+        if (new Set(chart.series.map(one => (isRecord(one) ? one.name : undefined))).size !== chart.series.length) return at(`${i}/chart/series`, 'names must be unique')
+        for (const [n, one] of chart.series.entries()) {
+          if (!isRecord(one) || !named(one.name, 20)) return at(`${i}/chart/series/${n}/name`, 'must have 1 to 20 characters')
+          const isRight = Array.isArray(one.data) && one.data.length === categories.length && one.data.every(point => isRecord(point) && categories.includes(point.label) && typeof point.value === 'number') && new Set(one.data.map(point => (point as { label: unknown }).label)).size === categories.length
+          if (!isRight) return at(`${i}/chart/series/${n}/data`, 'must have one point for each category')
+        }
+        break
+      }
       case 'image':
         if (typeof block.alt_text !== 'string' || block.alt_text === '' || block.alt_text.length > 2000) return at(`${i}/alt_text`, 'must have 1 to 2000 characters')
         if (block.slack_file === undefined && (typeof block.image_url !== 'string' || block.image_url.length > 3000)) return at(`${i}/image_url`, 'missing required field: image_url')

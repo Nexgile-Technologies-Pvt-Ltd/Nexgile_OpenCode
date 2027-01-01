@@ -509,6 +509,9 @@ export class SlackChannel implements Channel {
       return await this.service.call(method, { ...to, text: wordsOf(message), blocks: blocksOf(message, key) })
     } catch (error) {
       if (!(error instanceof ChannelProblem) || !/^(?:invalid_blocks|invalid_blocks_format|msg_blocks_too_long|msg_too_long)$/.test(error.word)) throw error
+      // a Slack that draws no chart still shows everything else as it is
+      const { chart, ...rest } = message
+      if (chart) return this.write(method, to, rest, key)
       // blocks that Slack does not take are said in words. An empty list takes those away that stand there
       return this.service.call(method, { ...to, text: wordsOf(message, { isAll: true }), blocks: [] })
     }

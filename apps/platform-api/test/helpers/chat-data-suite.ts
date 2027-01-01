@@ -573,6 +573,19 @@ export function chatDataSuite<F extends ChatFake>(tag: string, make: (now: () =>
       expect(found).toEqual([])
     })
 
+    test('several rows are drawn by the chat program itself, with the same numbers in the text', async () => {
+      const names = ['North', '<!here>', '@channel', '[West](https://evil.example)']
+      await X.shop.admin.query('update sales.orders set "order" = name from unnest($1::text[]) with ordinality as names(name, n) where id = n', [names])
+      const { at } = await asRoom('dana')
+      counts(count({ sql: 'select "order" as name, id * 10 as n from sales.orders where id <= 4 order by id', check_sql: null, no_check: 'none', label_column: 'name', row: 'all', unit: 'orders' }))
+      await says(who.dana, at, 'How many orders are there by region?')
+      const shown = last(at)
+      for (const value of ['10 orders', '20 orders', '30 orders', '40 orders']) expect(shown.text).toContain(value)
+      const raw = JSON.stringify((W.fake as unknown as { state(): unknown }).state())
+      expect(raw).toContain(W.fake.kind.kind === 'slack' ? '"label":"North","value":10}' : '{"x":"North","y":10}')
+      expect(raw).not.toContain('<!here>')
+    })
+
     test('who was shown something is in the audit log, without the number; what goes to one person alone is not', async () => {
       const { at, id } = await asRoom('dana', 'ravi')
       counts(ORDERS)

@@ -3,6 +3,8 @@
  * behind this interface. Who somebody is, what may be said where and that nothing is said twice is decided once, in `desk.ts`.
  */
 
+import type { Chart } from './chart.ts'
+
 /** In the settings and in the address for its events: `teams`, `slack`, `telegram`. */
 export type ChannelKind = string
 
@@ -218,6 +220,8 @@ export interface Message {
   grows?: boolean
   /** In place of a text. */
   file?: AnswerFile
+  /** Below the text, drawn by the chat program itself, where it can. Its numbers stand in the text too. */
+  chart?: Chart
   /** What stands there in place of the text, which is then only for the notice about it, and for a chat program that does not take the card. */
   card?: AskCard
   /** It only changes the message that is there. When somebody has deleted that one, nothing is sent. */

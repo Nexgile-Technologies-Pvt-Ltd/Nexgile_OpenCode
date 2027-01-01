@@ -4,10 +4,10 @@
  * Two kinds of messages. `dataMessage` makes those that can be made again at any time, because nothing of an answer is in them. `answerShown` and `askedBack` hold what was
  * counted: they are made once, go to the chat program, and are kept nowhere (work.ts).
  */
-import { type Button, type Message, plain } from '@nexgile/agent-runtime/chat'
+import { type Button, type Chart, CHART_LIMITS, type Message, plain } from '@nexgile/agent-runtime/chat'
 import type { DataAnswerCard, DataNoAnswer, MapAnswer, MapAskReason } from '@nexgile/platform-client'
 import { OWN_ROWS } from '@nexgile/shared/databases/answer'
-import { changeOf } from '@nexgile/shared/databases/answer-words'
+import { changeOf, isInTime, isSafe, unitBeside } from '@nexgile/shared/databases/answer-words'
 import type { RowsPart } from '../../../data-connections/ask.ts'
 import { checkInWords, rowsOf, said, timeIn, withUnit } from '../../../data-connections/answer-says.ts'
 import { emailTranslator } from '../../../notifications/email/templates/layout.ts'
@@ -144,11 +144,22 @@ export interface Shown {
   rows: number
 }
 
+/** What the chat program draws below the numbers: several rows, or a number with those before it. Null: it would say nothing, or not the same. */
+export function chartIn({ points, question, unit }: Pick<DataAnswerCard, 'points' | 'question' | 'unit'>, row: 'first' | 'last' | 'all'): Chart | null {
+  if (!points || points.isCut || points.labels.length < 3 || points.labels.length > CHART_LIMITS.labels || points.series.length > CHART_LIMITS.series) return null
+  if (points.series.some(({ values }) => values.some((value) => value === null || !isSafe(value)))) return null
+  return {
+    title: said(question, CHART_LIMITS.titleChars), isLine: isInTime(points, row) && points.labels.length > 6, labels: points.labels,
+    series: points.series.map(({ name, values }) => ({ name: name || unitBeside(unit) || unit || 'Number', values: values.map(Number) })),
+  }
+}
+
 const meButton = (id: string): Button => ({ label: ME_LABEL, choice: `dme:${id}`, isMain: true })
 const openButton = (link: string): Button => ({ label: 'Open', link })
 
 export function answerShown(card: DataAnswerCard, part: readonly RowsPart[], { id, agent, to, link, timeZone, aside, isLess, rows: most, hasTable }: Shown & { hasTable: boolean }): Message {
   const change = changeOf(card, 'en')
+  const chart = chartIn(card, card.look?.row ?? (card.kind === 'rows' ? 'all' : 'last'))
   const { rows, more } = card.kind === 'rows' ? rowsOf(card, most) : { rows: [], more: 0 }
   const number = card.value === null ? null : `${withUnit(card.value, card.unit)}${change ? `, ${said(String(emailTranslator()(change.key, change.values)))}` : ''}`
   const list = rows.map(({ label, value }) => `- ${said(label, 100)}: ${value === null ? 'nothing' : withUnit(value, card.unit)}`).join('\n')
@@ -159,7 +170,7 @@ export function answerShown(card: DataAnswerCard, part: readonly RowsPart[], { i
     : card.ownRows ? `${plain(OWN_ROWS)}${words === null ? '' : `: ${words}`}.` : null
   return {
     text: lines(aside, number, list, more > 0 && `And ${more} more in the app.`, about, only, plain(checkInWords(card.check, card.unit))),
-    agent,
+    agent, ...(chart && { chart }),
     buttons: [...(to === 'all' && (isLess || only !== null) ? [meButton(id)] : []), openButton(link), ...(hasTable ? [{ label: WRONG_LABEL, choice: `dx:${id}` }] : [])],
   }
 }

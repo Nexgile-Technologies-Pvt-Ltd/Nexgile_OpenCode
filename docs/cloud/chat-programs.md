@@ -83,6 +83,7 @@ Its owner adds this start on the page of the task: [a message in a channel](star
 
 "@Nexgile turnover of December?" is no task. Where the [company map](company-map-ask.md) is on, the bot counts it in the sources of the organisation and answers in the same message, without a
 workspace: the number, its period, the source and the time, whether two ways of counting said the same, and **Open**, which shows the whole of it in the app.
+Several rows stand there as text, and as a chart that Slack or Teams draws itself: no picture is made or uploaded, and the app needs no right for files. A client that draws none shows the text.
 
 **In your own chat with the bot** you get what you may see, as on the page Ask.
 
