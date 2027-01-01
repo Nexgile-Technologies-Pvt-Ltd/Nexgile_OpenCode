@@ -126,7 +126,11 @@ export async function setUpRoles(urls: Addresses, say: (line: string) => void, s
   await withServer(urls.admin, (sql) => runSteps(sql, steps.server))
   const vector = await withServer(withCredentials(urls.admin, { database }), async (sql) => {
     await runSteps(sql, steps.database)
-    for (const whose of EVERYBODY) await sql.unsafe(`alter role ${ROLE_OF[whose]} password '${scramVerifier(databasePassword(urls[whose])!)}'`)
+    for (const whose of EVERYBODY) {
+      // A fixed name of ours, and a verifier that scramVerifier() writes with digits, base64 and `$ : -` alone.
+      // nosemgrep: sql-built-from-strings
+      await sql.unsafe(`alter role ${ROLE_OF[whose]} password '${scramVerifier(databasePassword(urls[whose])!)}'`)
+    }
     const [found] = (await sql.unsafe("select extversion as version from pg_extension where extname = 'vector'")) as Array<{ version: string }>
     return found?.version
   })
