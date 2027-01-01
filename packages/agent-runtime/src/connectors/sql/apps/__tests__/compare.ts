@@ -2,6 +2,7 @@
 import { expect } from 'bun:test'
 import type { DuckDBConnection } from '@duckdb/node-api'
 import type { RawAnswer, Scalar } from '../../driver.ts'
+import { SqlFailure } from '../../failure.ts'
 import type { App, Cell } from '../app.ts'
 import { engineType } from '../engine.ts'
 import { AppSession, type AppSessionOptions } from '../session.ts'
@@ -17,6 +18,15 @@ export const ask = (session: AppSession, sql: string, values: Record<string, Sca
   const parts = sql.split(/(:[a-z]\w*)/).map((part) => (part.startsWith(':') && Object.hasOwn(values, part.slice(1)) ? { parameter: part.slice(1) } : part))
   return session.read({ question: { kind: 'query', parts, values: new Map(Object.entries(values)), isRead: true }, limit, person: null, timeoutMs: 30_000 }, new AbortController().signal)
 }
+
+/** What a question is refused with. */
+export const refusalOf = async (work: Promise<unknown>): Promise<SqlFailure> => {
+  const error = await work.then(() => null, (one: unknown) => one)
+  if (!(error instanceof SqlFailure)) throw new Error(`It was not refused: ${String(error)}`)
+  return error
+}
+/** Values that would be a part of the question, if somebody forgot that they are values. */
+export const TRAPS = ["x' OR Name != '", "O'Brien", 'back\\slash', "\\' OR Id != null OR Name = '", "x' or Nummer ne '", "')&$top=1", 'x&$filter=true', 'a\nb', '%', '_', '*', '😀', '%27 or 1 eq 1', '%2e%2e/', '../..', '^ORname!=', 'javascript:gs.getUserID()', '#', '+', '/$count']
 
 /** The same rows in DuckDB, as this system would compare them. */
 export async function whole(tables: readonly MadeUpTable[], zone: string, ignoresCase: boolean, /** An amount has more of them than people see. */ digits?: readonly [number, number]): Promise<DuckDBConnection> {

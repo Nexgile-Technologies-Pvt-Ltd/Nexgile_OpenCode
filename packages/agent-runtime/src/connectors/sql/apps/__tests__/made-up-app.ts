@@ -11,6 +11,8 @@ export interface Ways {
   isVague?: boolean
   canSum?: boolean
   page?: number
+  /** Records without a value come first in every order, and last when it goes down. */
+  hasLowestEmpties?: boolean
   /** A sum with more groups is not given. */
   mostGroups?: number
 }
@@ -21,12 +23,14 @@ export class MadeUpApp implements App {
   readonly schema = 'main'
   readonly keysAtOnce = 40
   readonly ignoresCase: boolean
+  readonly empties?: 'lowest'
   /** What it was asked. */
   readonly log: string[] = []
   readonly client = { calls: 0, bytes: 0, most: Number.POSITIVE_INFINITY, begin(most = Number.POSITIVE_INFINITY) { this.calls = 0; this.most = most } }
 
   constructor(private readonly connection: DuckDBConnection, private readonly tables: readonly MadeUpTable[], private readonly ways: Ways) {
     this.ignoresCase = ways.ignoresCase
+    if (ways.hasLowestEmpties) this.empties = 'lowest'
   }
   async fill(): Promise<this> {
     for (const { name, fields, rows } of this.tables) await fill(this.connection, { name, columns: fields.map((field) => ({ name: field.name, type: engineType(field, this.ignoresCase) })), rows })
@@ -48,8 +52,9 @@ export class MadeUpApp implements App {
       all: (parts) => `(${parts.join(' AND ')})`, any: (parts) => `(${parts.join(' OR ')})`,
       leaf: (one) => {
         const { field: { name, type }, field } = one
-        // a whole number that is asked for with digits behind the point
-        if (type === 'whole' && [...('value' in one ? [one.value] : []), ...('values' in one ? one.values : [])].some((value) => !/^-?\d+$/.test(value))) throw new Error(`${name} is a whole number`)
+        // a number with more digits behind the point than the field has
+        const behind = type === 'whole' ? 0 : field.digits?.[1]
+        if (behind !== undefined && [...('value' in one ? [one.value] : []), ...('values' in one ? one.values : [])].some((value) => (value.split('.')[1]?.length ?? 0) > behind)) throw new Error(`${name} has ${behind} digits behind the point`)
         if (field.not?.has('filter')) return null
         const exact = (text: string) => ({ text, isExact: true })
         if (!('value' in one) && !('values' in one)) return exact(`"${name}" IS ${one.is === 'empty' ? '' : 'NOT '}NULL`)
@@ -73,7 +78,7 @@ export class MadeUpApp implements App {
     return Number((await this.ask(`SELECT count(*) FROM "${table.name}"${where === null ? '' : ` WHERE ${where}`}`))[0]![0])
   }
   async *pages({ table, fields, where, top }: Wanted): AsyncIterable<Cell[][]> {
-    const order = [...(top?.order ?? []).map(({ field, down, emptyFirst }) => `"${field.name}" ${down ? 'DESC' : 'ASC'} NULLS ${emptyFirst ? 'FIRST' : 'LAST'}`), '"Id"']
+    const order = [...(top?.order ?? []).map(({ field, down, emptyFirst }) => `"${field.name}" ${down ? 'DESC' : 'ASC'} NULLS ${(this.empties ? !down : emptyFirst) ? 'FIRST' : 'LAST'}`), '"Id"']
     const page = this.ways.page ?? 100
     for (let from = 0; ; from += page) {
       const most = top ? Math.min(page, top.rows - from) : page

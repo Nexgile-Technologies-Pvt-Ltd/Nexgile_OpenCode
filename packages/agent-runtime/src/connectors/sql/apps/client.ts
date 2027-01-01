@@ -20,6 +20,8 @@ export interface ClientOptions {
   failure(said: Said): SqlFailure | null
   mayPass?(said: Said): boolean | 'too_many'
   isSignedOut?(said: Said): boolean
+  /** For answers that are no JSON. `read` reads them as JSON, and throws for others. */
+  read?(text: string, read: (text: string) => unknown): unknown
 }
 
 export const MOST_CALLS = 20
@@ -35,14 +37,14 @@ export class Client {
   private readonly caller: Caller
 
   constructor(private readonly options: ClientOptions) {
-    const { title, base, around: { fetch, now }, signIn, mayPass, isSignedOut } = options
+    const { title, base, around: { fetch, now }, signIn, mayPass, isSignedOut, read = (text, asJson) => asJson(text) } = options
     this.caller = new Caller({
       base, title, now, signIn, ...(mayPass && { mayPass }), ...(isSignedOut && { isSignedOut }),
       fetch,
-      read: (text) => {
+      read: (text: string) => {
         this.bytes += text.length
         // an amount has more digits than a number of this language holds
-        return exactJson(text)
+        return read(text, exactJson)
       },
       before: () => {
         if (this.calls >= this.most) throw tooManyCalls(title, this.most)

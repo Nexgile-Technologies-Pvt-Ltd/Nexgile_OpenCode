@@ -2,9 +2,8 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import type { DuckDBConnection } from '@duckdb/node-api'
 import type { FakeApps } from '../../../../../../../infra/dev/fake-apps.ts'
 import { deskToken } from '../../../../../../../infra/dev/fake-apps/desk.ts'
-import { SqlFailure } from '../../failure.ts'
 import type { Salesforce } from '../salesforce.ts'
-import { ask, NOW, sessionOf, shownRows, whole } from './compare.ts'
+import { ask, NOW, refusalOf as no, sessionOf, shownRows, TRAPS, whole } from './compare.ts'
 import { asked } from './duck.ts'
 import type { MadeUpTable } from './made-up-app.ts'
 import { QUESTIONS } from './questions.ts'
@@ -17,11 +16,6 @@ let apps: FakeApps
 beforeAll(async () => void (apps = await fakeApps()))
 afterAll(() => apps.stop())
 
-const no = async (work: Promise<unknown>): Promise<SqlFailure> => {
-  const error = await work.then(() => null, (one: unknown) => one)
-  if (!(error instanceof SqlFailure)) throw new Error(`It was not refused: ${String(error)}`)
-  return error
-}
 const used = (w: SalesforceWorld): number => (w.world.state('salesforce') as { calls_today: number }).calls_today
 const of = (app: Salesforce, more = {}) => sessionOf(app, { zone: ZONE, ...more })
 
@@ -51,7 +45,7 @@ describe('the small company', () => {
 
   test('a value is a value, whatever signs it has', async () => {
     const session = of(w.app)
-    for (const name of ["x' OR Name != '", "O'Brien", 'back\\slash', "\\' OR Id != null OR Name = '", 'a\nb', '%', '_', '😀', "%27 OR Name != %27"]) {
+    for (const name of TRAPS) {
       const { rows } = await ask(session, 'select count(*) from Account where Name = :name', { name })
       expect([name, rows]).toEqual([name, [['0']]])
       expect([name, (await ask(session, `select count(*) from Account where Name like '%${name.replaceAll("'", "''").replaceAll(/[%_]/g, '')}zzz%'`)).rows]).toEqual([name, [['0']]])

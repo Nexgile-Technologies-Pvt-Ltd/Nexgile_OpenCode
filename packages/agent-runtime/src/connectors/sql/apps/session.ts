@@ -7,7 +7,7 @@ import { type AskDocuments, type DocumentService, SqlFailed, type TableDescripti
 import type { AccountReport, Around, Column, Question, RawAnswer, ReadRequest, Session, TablePath } from '../driver.ts'
 import { noQueries, SqlFailure } from '../failure.ts'
 import { Rows, tooLarge } from '../guard.ts'
-import { type App, type AppField, type AppTable, both, type Cell, type Test, type Wanted } from './app.ts'
+import { ALWAYS, type App, type AppField, type AppTable, both, type Cell, NEVER, type Sums, type Test, type Wanted } from './app.ts'
 import { MOST_CALLS, tooManyCalls } from './client.ts'
 import { type EngineTable, engineType, sumType, type WorkOut } from './engine.ts'
 import { type Link, type Reading, readingOf, type Scan } from './reading.ts'
@@ -48,7 +48,7 @@ interface Step {
 interface Planned { reading: Reading; steps: Step[]; links: Map<Scan, Link> }
 
 /** What the map calls each kind. */
-const KINDS_OF_A_MAP = { text: 'text', whole: 'integer', decimal: 'decimal', double: 'decimal', yes_no: 'boolean', day: 'date', clock: 'time', moment: 'moment' } as const
+const KINDS_OF_A_MAP = { text: 'text', whole: 'integer', decimal: 'decimal', double: 'decimal', yes_no: 'boolean', day: 'date', clock: 'time', moment: 'moment', local: 'moment' } as const
 const number = (count: number): string => count.toLocaleString('en-US')
 const refused = (code: string, message: string): SqlFailure => new SqlFailure('refused', code, message)
 
@@ -175,6 +175,7 @@ export class AppSession implements Session {
     const { app } = this
     const steps = await eachOf(reading.scans.filter(({ isIdle }) => !isIdle), async (scan): Promise<Step> => {
       const where = this.whereOf(scan, scan.test)
+      if (where === NEVER) return { scan, parts: [{ where, records: 0 }] }
       if (scan.sums) return { scan, parts: [{ where, records: 1 }] }
       // the first ones are so many at the most, and for a single call nobody has to count them
       if (scan.top && app.callsFor(scan.table, scan.top.rows) <= 1) return { scan, parts: [{ where, records: scan.top.rows }] }
@@ -212,14 +213,16 @@ export class AppSession implements Session {
   }
 
   private whereOf({ table }: Scan, test: Test | null): string | null {
-    return test === null ? null : (this.app.worded(table, test)?.text ?? null)
+    const where = test === null ? null : (this.app.worded(table, test)?.text ?? null)
+    return where === ALWAYS ? null : where
   }
 
   private callsOf({ scan, parts }: Step): number {
-    return parts.reduce((sum, { records }) => sum + (scan.sums ? 1 : records === null ? 1 : records === 0 ? 0 : this.app.callsFor(scan.table, records)), 0)
+    return parts.reduce((sum, { records }) => sum + (scan.sums ? Number(records !== 0) : records === null ? 1 : records === 0 ? 0 : this.app.callsFor(scan.table, records)), 0)
   }
 
   private async count(table: AppTable, where: string | null, signal: AbortSignal): Promise<number | null> {
+    if (where === NEVER) return 0
     const now = this.options.around.now().getTime()
     const key = JSON.stringify([table.schema, table.name, where])
     const known = this.counted.get(key)
@@ -240,7 +243,7 @@ export class AppSession implements Session {
     await eachOf(steps.filter(({ scan }) => !links.has(scan)), async (step) => {
       const { scan, parts: [part] } = step
       if (!scan.sums) return void rows.set(scan, await this.fetched([step], signal))
-      const sums = await app.sums!({ table: scan.table, where: part!.where }, scan.sums, signal)
+      const sums = part!.where === NEVER ? ofNothing(scan.sums) : await app.sums!({ table: scan.table, where: part!.where }, scan.sums, signal)
       if (sums === null) isTooMany = true
       else rows.set(scan, sums)
     })
@@ -272,7 +275,7 @@ export class AppSession implements Session {
         for await (const page of this.app.pages(wanted, signal)) {
           for (const row of page) all.push(row)
           // there are more now than there were a moment ago
-          if (!scan.top && all.length > this.mostRecords) throw this.tooMuch(this.app.client.calls, [{ scan, parts: [{ where, records: all.length }] }])
+          if (all.length > this.mostRecords) throw this.tooMuch(this.app.client.calls, [{ scan, parts: [{ where, records: all.length }] }])
           if (this.app.client.bytes > MOST_BYTES) throw tooLarge()
         }
       }
@@ -386,6 +389,7 @@ export class AppSession implements Session {
 
   private async some(wanted: Wanted, most: number, signal: AbortSignal): Promise<Cell[][]> {
     const all: Cell[][] = []
+    if (wanted.where === NEVER) return all
     for await (const page of this.app.pages(wanted, signal)) {
       all.push(...page)
       if (all.length >= most) break
@@ -420,6 +424,8 @@ export class AppSession implements Session {
   }
 }
 
+/** What a sum over no record is. */
+const ofNothing = ({ by, of }: Sums): Cell[][] => (by.length > 0 ? [] : [of.map(({ how }) => (how === 'records' || how === 'filled' ? '0' : null))])
 const recordsIn = (steps: readonly Step[]): number => steps.reduce((sum, { parts, scan }) => sum + (scan.sums ? 0 : parts.reduce((all, { records }) => all + (records ?? 0), 0)), 0)
 const bytesOf = ({ sums, fields }: Scan): number => (sums ? 1 : Math.max(1, fields.length) * BYTES_OF_A_FIELD)
 /** "How many are there" names no field, and the records have to be counted by something. */

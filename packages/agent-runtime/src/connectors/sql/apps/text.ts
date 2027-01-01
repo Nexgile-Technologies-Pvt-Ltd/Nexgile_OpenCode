@@ -6,7 +6,7 @@ import { numberText, type SimpleKind } from '../values.ts'
 import type { AppField, AppTable, FieldType } from './app.ts'
 import { type Edit, edited, low, quoted, wordsIn } from './tree.ts'
 
-const KINDS: Readonly<Record<FieldType, SimpleKind>> = { text: 'text', whole: 'integer', decimal: 'decimal', double: 'float', yes_no: 'boolean', day: 'date', clock: 'clock', moment: 'moment' }
+const KINDS: Readonly<Record<FieldType, SimpleKind>> = { text: 'text', whole: 'integer', decimal: 'decimal', double: 'float', yes_no: 'boolean', day: 'date', clock: 'clock', moment: 'moment', local: 'local_moment' }
 export const kindOf = ({ type }: Pick<AppField, 'type'>): SimpleKind => KINDS[type]
 const inText = (text: string): string => `'${text.replaceAll("'", "''")}'`
 
@@ -16,7 +16,7 @@ export const duckdbDialect: Dialect = {
   quoted,
   place: (at) => `${PLACE}${at}`,
   given: (_, name) => name,
-  typed: ({ kind }, text, place) => (kind === 'date' ? `cast(${place(text)} as date)` : kind === 'moment' ? `cast(${place(text)} as timestamptz)` : kind === 'clock' ? `cast(${place(text)} as time)` : place(kind === 'boolean' ? String(text === '1' || text === 'true' || text === 't') : text, 'plain')),
+  typed: ({ kind }, text, place) => (kind === 'date' ? `cast(${place(text)} as date)` : kind === 'moment' ? `cast(${place(text)} as timestamptz)` : kind === 'local_moment' ? `cast(${place(text)} as timestamp)` : kind === 'clock' ? `cast(${place(text)} as time)` : place(kind === 'boolean' ? String(text === '1' || text === 'true' || text === 't') : text, 'plain')),
   number: (text, place) => place(text, 'plain'),
   flag: (value, place) => place(String(value), 'plain'),
   compared: (_, name, sign, text, place) => `${name} ${sign} ${place(text)}`,

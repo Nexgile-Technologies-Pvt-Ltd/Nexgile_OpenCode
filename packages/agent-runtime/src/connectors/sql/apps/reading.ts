@@ -38,7 +38,7 @@ export interface Reading {
   unknown: readonly string[]
 }
 export interface ReadingOptions extends Clock {
-  app: Pick<App, 'ignoresCase' | 'canSum' | 'worded'>
+  app: Pick<App, 'canSum' | 'empties' | 'ignoresCase' | 'worded'>
   tableOf(name: { schema: string | null; name: string }): AppTable
   /** Whoever asks takes no more rows than this. */
   most: number
@@ -115,7 +115,7 @@ const SUMS: Readonly<Record<string, 'records' | 'filled' | 'sum' | 'least' | 'mo
 /** Functions that make one value of one. Behind another one nobody knows whether it adds up, and then every row is asked for. */
 const SCALARS = new Set('abs ceil ceiling coalesce concat concat_ws contains date_diff date_part date_trunc datediff datepart datetrunc day dayname dayofmonth dayofweek dayofyear ends_with epoch floor format greatest hour if ifnull instr last_day least left length lower lpad ltrim make_date minute month monthname nullif power quarter replace right round rpad rtrim second sign starts_with strftime strpos strptime substr substring to_char trim trunc upper week weekofyear year yearweek isoyear mod printf'.split(' '))
 const COUNTED: ReadonlySet<AppField['type']> = new Set(['whole', 'decimal', 'double'])
-const IN_ORDER: ReadonlySet<AppField['type']> = new Set(['whole', 'decimal', 'double', 'day', 'moment'])
+const IN_ORDER: ReadonlySet<AppField['type']> = new Set(['whole', 'decimal', 'double', 'day', 'moment', 'local'])
 /** Keys of a part that hold a name of something else than a column. */
 const NO_COLUMN = new Set(['alias', 'aliases', 'data_type', 'span', 'name', 'collation'])
 
@@ -153,7 +153,7 @@ class Reader {
       const { name, table, fields, sums } = draft
       const test = both(...draft.tests.filter(({ through }) => isOne(through)).map((one) => one.test))
       // the first ones of too many are not the first ones
-      const top = draft.top && isOne(draft.top.through) && (test === null || this.options.app.worded(table, test)?.isExact === true) ? draft.top.top : null
+      const top = draft.top && isOne(draft.top.through) && (test === null || this.options.app.worded(table, test)?.isExact === true) && this.canOrder(draft.top.top, test) ? draft.top.top : null
       const columnsOf = sums
         ? [...[...sums.by].map(([column, field]) => ({ name: column, from: { field } })), ...[...sums.of].map(([column, sum]) => ({ name: column, from: { sum } }))]
         : table.fields.filter((field) => fields.has(field) || this.hasStar || this.mentioned.has(low(field.name))).map((field) => ({ name: field.name, from: fields.has(field) ? { field } : null }))
@@ -644,6 +644,12 @@ class Reader {
     })
     if (!fields.every((one) => one !== null)) return
     flat.draft.top = { top: { order: fields, rows }, through: source.shared ? [source.shared, ...throughOf(source)] : throughOf(source) }
+  }
+
+  /** Some systems have a place of their own for records without a value, and with a limit they would take that of others. */
+  private canOrder({ order }: Top, test: Test | null): boolean {
+    const filled = new Set((test === null ? [] : partsOf(test)).flatMap((one) => ('field' in one && one.is !== 'empty' ? [one.field] : [])))
+    return this.options.app.empties === undefined || order.every(({ field, down, emptyFirst }) => down !== emptyFirst || field.isFilled === true || filled.has(field))
   }
 
   // --- places in the text ---

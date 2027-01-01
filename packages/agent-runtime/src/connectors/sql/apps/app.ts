@@ -7,7 +7,8 @@
 import type { AccountReport } from '../driver.ts'
 import type { Client } from './client.ts'
 
-export type FieldType = 'text' | 'whole' | 'decimal' | 'double' | 'yes_no' | 'day' | 'clock' | 'moment'
+/** `local`: a time that says no zone, as somebody reads it from a clock on the wall. */
+export type FieldType = 'text' | 'whole' | 'decimal' | 'double' | 'yes_no' | 'day' | 'clock' | 'moment' | 'local'
 export interface AppField {
   /** As the system writes it. */
   name: string
@@ -24,6 +25,8 @@ export interface AppField {
   choices?: readonly string[]
   /** Where a reference leads to. */
   to?: ReadonlyArray<{ table: string; field: string }>
+  /** It has a value in every record. */
+  isFilled?: true
   /** The system takes no condition on it, no order by it, no group by it or no sum of it. */
   not?: ReadonlySet<'filter' | 'sort' | 'group' | 'sum'>
 }
@@ -40,7 +43,8 @@ export interface AppTable extends AppObject {
 }
 
 /**
- * A condition. Its values are as the system and the engine take them: a number without an exponent, `2026-12-31`, `2026-12-31T23:00:00.000Z`, `true`. For a field without
+ * A condition. Its values are as the system and the engine take them: a number without an exponent and with no more digits than its field has, `2026-12-31`,
+ * `2026-12-31T23:00:00.000Z`, `2026-12-31T23:00:00` for a time without a zone, `true`. For a field without
  * a value only `empty` is true, also of `<>`: where the system sees that in another way, its `App` says it in more words, or says that it is not exact.
  */
 export type Test =
@@ -82,6 +86,8 @@ export interface App {
   client: Pick<Client, 'begin' | 'calls' | 'bytes'>
   /** For this system "Berlin" and "BERLIN" are one text. */
   ignoresCase: boolean
+  /** Where records without a value stand in an order. Without it, the system puts them where it is told. */
+  empties?: 'lowest'
   /** Its own name of a place, when a name has none in front. */
   schema: string | null
   objects(signal: AbortSignal): Promise<AppObject[]>
@@ -111,18 +117,28 @@ export const both = (...tests: ReadonlyArray<Test | null>): Test | null => {
   return all.length === 0 ? null : all.length === 1 ? all[0]! : { all }
 }
 
+/** The words for a condition that no record fulfils, or every one: for a system without words for that. `session.ts` does not ask then, or asks for all. */
+export const NEVER = '\u0000never'
+export const ALWAYS = '\u0000always'
+
 /** The words for a condition out of those for its smallest parts. In an `all` a part without words is left out, and the engine looks at it. */
-export function wordedBy(test: Test, { leaf, all, any }: { leaf(test: Exclude<Test, { all: unknown } | { any: unknown }>): Worded | null; all(parts: string[]): string; any(parts: string[]): string }): Worded | null {
-  const within = (one: Test): Worded | null => wordedBy(one, { leaf, all, any })
+export function wordedBy(test: Test, { leaf, all, any, mayAny }: { /** Whether the system takes these beside each other. */ mayAny?(tests: readonly Test[]): boolean; leaf(test: Exclude<Test, { all: unknown } | { any: unknown }>): Worded | null; all(parts: string[]): string; any(parts: string[]): string }): Worded | null {
+  const within = (one: Test): Worded | null => wordedBy(one, { leaf, all, any, ...(mayAny && { mayAny }) })
   if ('all' in test) {
     const parts = test.all.map(within)
-    const said = parts.filter((part) => part !== null)
-    return said.length === 0 ? null : { text: said.length === 1 ? said[0]!.text : all(said.map(({ text }) => text)), isExact: parts.every((part) => part?.isExact === true) }
+    const isExact = parts.every((part) => part?.isExact === true)
+    if (parts.some((part) => part?.text === NEVER)) return { text: NEVER, isExact: true }
+    const said = parts.filter((part) => part !== null && part.text !== ALWAYS) as Worded[]
+    if (said.length === 0 && parts.some((part) => part !== null)) return { text: ALWAYS, isExact }
+    return said.length === 0 ? null : { text: said.length === 1 ? said[0]!.text : all(said.map(({ text }) => text)), isExact }
   }
   if ('any' in test) {
+    if (mayAny?.(test.any) === false) return null
     const parts = test.any.map(within)
     if (parts.some((part) => part === null)) return null
-    const said = parts as Worded[]
+    const said = (parts as Worded[]).filter(({ text }) => text !== NEVER)
+    if (said.length === 0) return { text: NEVER, isExact: true }
+    if (said.some(({ text }) => text === ALWAYS)) return { text: ALWAYS, isExact: said.some(({ text, isExact }) => text === ALWAYS && isExact) }
     return { text: said.length === 1 ? said[0]!.text : any(said.map(({ text }) => text)), isExact: said.every(({ isExact }) => isExact) }
   }
   return leaf(test)

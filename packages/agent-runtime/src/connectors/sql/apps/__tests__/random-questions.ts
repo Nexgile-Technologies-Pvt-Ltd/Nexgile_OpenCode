@@ -95,6 +95,13 @@ function leaf(roll: Dice, { fields }: AppTable, as: string): string {
         () => `year(${column}) = ${one([2025, 2026, 2027])}`, () => `${column} >= now() - interval ${below(300)} day`, () => `${column} < date_trunc('month', current_date)`, () => `strftime(${column}, '%Y-%m-%d') = '${value.slice(0, 10)}'`,
       ])()
     }
+    case 'local': {
+      const value = moment(roll).slice(0, 19).replace('T', ' ')
+      return one([
+        () => `${column} ${sign(roll)} ${one([`TIMESTAMP '${value}'`, `'${value}'`, `DATE '${value.slice(0, 10)}'`, `TIMESTAMPTZ '${value}+00'`])}`, () => `cast(${column} as date) ${sign(roll)} DATE '${value.slice(0, 10)}'`,
+        () => `date_trunc('month', ${column}) = DATE '${value.slice(0, 7)}-01'`, () => `year(${column}) = ${one([2025, 2026, 2027])}`, () => `${column} >= now() - interval ${below(300)} day`, () => `strftime(${column}, '%Y-%m') = '${value.slice(0, 7)}'`,
+      ])()
+    }
     case 'clock': return 'true'
   }
 }
@@ -111,7 +118,7 @@ function grouped(roll: Dice, { fields }: AppTable, as: string): { by: string[]; 
   const { one, some, chance } = roll
   const by = some(fields.filter(({ name, type }) => type !== 'double' && name !== 'Id'), 2).map(({ name, type }) => {
     const column = `${as}.${name}`
-    return type === 'day' || type === 'moment' ? one([column, `date_trunc('month', ${column})`, `year(${column})`, `strftime(${column}, '%Y-%m')`]) : type === 'text' && chance(0.2) ? `coalesce(${column}, 'none')` : type === 'decimal' ? `round(${column} / 100)` : column
+    return type === 'day' || type === 'moment' || type === 'local' ? one([column, `date_trunc('month', ${column})`, `year(${column})`, `strftime(${column}, '%Y-%m')`]) : type === 'text' && chance(0.2) ? `coalesce(${column}, 'none')` : type === 'decimal' ? `round(${column} / 100)` : column
   })
   const numbers = fields.filter(({ type }) => type === 'decimal' || type === 'whole').map(({ name }) => `${as}.${name}`)
   const times = fields.filter(({ type }) => type === 'day' || type === 'moment').map(({ name }) => `${as}.${name}`)
@@ -184,6 +191,13 @@ export function question(seed: number, tables: readonly AppTable[]): Made {
 
 /** A box that somebody ticks is never without a value. */
 export const ticked = (tables: readonly MadeUpTable[]): MadeUpTable[] => tables.map((table) => ({ ...table, rows: table.rows.map((row) => row.map((cell, at) => (cell === null && table.fields[at]!.type === 'yes_no' ? 'false' : cell))) }))
+
+/** A system that says no zone with its times. */
+export const withoutZones = (tables: readonly MadeUpTable[]): MadeUpTable[] => tables.map((table) => ({
+  ...table,
+  fields: table.fields.map((one) => (one.type === 'moment' ? { ...one, type: 'local' as const, said: 'local' } : one)),
+  rows: table.rows.map((row) => row.map((cell, at) => (table.fields[at]!.type === 'moment' ? (cell?.slice(0, 19) ?? null) : cell))),
+}))
 
 /** The same question with the names that a system has for these tables and fields: `{ 'Opportunity': 'VBAK', 'Opportunity.Amount': 'NETWR' }`. */
 export function inWordsOf(sql: string, names: Readonly<Record<string, string>>): string {

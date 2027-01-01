@@ -94,7 +94,7 @@ export function conditionIn(expr: Json, at: Looking): Found {
       const side = list && sideOf(what, at)
       if (!list || !side || side.unit) return NOTHING
       const values = list.map((item) => { const value = constantOf(item, at); return value && fitting(side.field, value, at) })
-      if (!values.every((value) => value !== null) || values.length === 0 || (side.field.type === 'whole' && values.some((value) => value!.includes('.'))) || (side.isText && !values.every((value) => side.isText!(value)))) return NOTHING
+      if (!values.every((value) => value !== null) || values.length === 0 || values.some((value) => isTooFine(side.field, value!)) || (side.isText && !values.every((value) => side.isText!(value)))) return NOTHING
       const different = [...new Set(values)]
       if (negated === true) return whole({ all: different.map((value): Test => ({ field: side.field, is: '<>', value })) })
       return whole(different.length === 1 ? { field: side.field, is: '=', value: different[0]! } : { field: side.field, is: 'in', values: different })
@@ -139,7 +139,7 @@ function sideOf(expr: Json, at: Looking): Side | null {
   if (field) return { field }
   const [kind, inside] = only(one)
   if (!isPart(inside)) return null
-  const isTime = (found: AppField | null): found is AppField => found?.type === 'day' || found?.type === 'moment'
+  const isTime = (found: AppField | null): found is AppField => found?.type === 'day' || found?.type === 'moment' || found?.type === 'local'
   const yearOf = (found: AppField): Side => ({ field: found, unit: 'year', begins: (value) => (value.is === 'number' && /^\d{4}$/.test(value.value) ? `${value.value}-01-01` : null) })
   if (kind === 'Cast') {
     const found = at.fieldOf(withoutBrackets(inside.expr!))
@@ -178,17 +178,30 @@ function compared(left: Json, sign: Comparison, right: Json, at: Looking): Found
   const { field, unit, begins, isText } = side
   if (unit) return within(field, unit, sign, begins ? begins(value) : dayIn(value, unit, at.zone), at.zone)
   const text = fitting(field, value, at)
-  if (field.type === 'whole' && text?.includes('.')) return betweenWholes(field, sign, text)
+  if (text !== null && isTooFine(field, text)) return betweenSteps(field, sign, text)
   if (text === null && field.type === 'day') return aroundNoon(field, sign, value, at.zone)
   if (text === null || (isText && (!isText(text) || (sign !== '=' && sign !== '<>')))) return null
   return whole({ field, is: sign, value: text })
 }
 
-/** A whole number and one that is none: some systems take such a question for a mistake. */
-function betweenWholes(field: AppField, sign: Comparison, text: string): Found | null {
-  const below = BigInt(Math.floor(Number(text)))
+const behindPoint = (text: string): number => text.split('.')[1]?.length ?? 0
+/** No value of the field has as many digits behind the point as this one. */
+const isTooFine = ({ type, digits }: AppField, text: string): boolean => (type === 'whole' || (type === 'decimal' && digits !== undefined)) && behindPoint(text) > (type === 'whole' ? 0 : digits![1])
+
+/** A number between two that the field can have: some systems take such a question for a mistake, and others round it. */
+function betweenSteps(field: AppField, sign: Comparison, text: string): Found | null {
+  if (sign === '=') return null
   if (sign === '<>') return whole({ field, is: 'not_empty' })
-  return sign === '=' || !Number.isSafeInteger(Number(below)) ? null : whole(sign.startsWith('<') ? { field, is: '<=', value: String(below) } : { field, is: '>=', value: String(below + 1n) })
+  const behind = field.type === 'whole' ? 0 : field.digits![1]
+  const [before, after] = text.replace('-', '').split('.') as [string, string]
+  // what is cut off makes a number below zero larger
+  const cut = BigInt(before + after.slice(0, behind))
+  const below = text.startsWith('-') ? -cut - 1n : cut
+  const written = (steps: bigint): string => {
+    const digits = String(steps < 0n ? -steps : steps).padStart(behind + 1, '0')
+    return `${steps < 0n ? '-' : ''}${digits.slice(0, digits.length - behind)}${behind > 0 ? `.${digits.slice(-behind)}`.replace(/\.?0+$/, '') : ''}`
+  }
+  return whole(sign.startsWith('<') ? { field, is: '<=', value: written(below) } : { field, is: '>=', value: written(below + 1n) })
 }
 
 /** A day and a time in the middle of another one: the day after it is the first that is later. */
@@ -209,7 +222,7 @@ function dayIn(value: Constant, unit: Unit, zone: string): string | null {
 /** "The month of it is December" as a time from and a time to. */
 function within(field: AppField, unit: Unit, sign: Comparison, begin: string | null, zone: string): Found | null {
   if (begin === null) return null
-  const edge = (day: string): string => (field.type === 'day' ? day : timeForColumn(day, 'moment', zone)!)
+  const edge = (day: string): string => (field.type === 'day' ? day : field.type === 'local' ? `${day}T00:00:00` : timeForColumn(day, 'moment', zone)!)
   const [from, to] = [edge(begin), edge(plus(begin, 1, unit))]
   const one = (is: Comparison, value: string): Test => ({ field, is, value })
   switch (sign) {
@@ -240,6 +253,14 @@ export function fitting(field: Pick<AppField, 'type'>, value: Constant, { zone }
       if (value.is === 'flag' || value.is === 'number') return null
       const text = value.value.trim().replace(' ', 'T')
       return timeForColumn(/T\d\d:\d\d$/.test(text) ? `${text}:00` : text, 'moment', zone)
+    }
+    case 'local': {
+      if (value.is === 'flag' || value.is === 'number') return null
+      const text = value.value.trim().replace(' ', 'T')
+      const whole = /T\d\d:\d\d$/.test(text) ? `${text}:00` : /T/.test(text) ? text : `${text}T00:00:00`
+      const local = timeForColumn(whole, 'local_moment', zone)
+      // a clock shows some hours twice, and nobody knows which one is meant
+      return local !== null && (value.is !== 'moment' || Date.parse(timeForColumn(local, 'moment', zone) ?? '') === Date.parse(value.value)) ? local : null
     }
     case 'clock': return null
   }

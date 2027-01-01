@@ -34,6 +34,7 @@ export function engineType({ type, digits: [all, behind] = [38, 6], keepsCase }:
     case 'day': return 'DATE'
     case 'clock': return 'TIME'
     case 'moment': return 'TIMESTAMPTZ'
+    case 'local': return 'TIMESTAMP'
   }
 }
 /** Of a sum: with room for all of them. */
