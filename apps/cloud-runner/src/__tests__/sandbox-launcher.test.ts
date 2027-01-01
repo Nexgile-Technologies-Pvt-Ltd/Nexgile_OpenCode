@@ -12,7 +12,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import http from 'node:http'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, posix } from 'node:path'
 import { detectSandboxBackend, OTHER_COMMANDS, OWN_SECRETS_ENV, OWN_SECRETS_ROOT_ENV, ownSecretsFolder, ownSecretsGrant, ownSecretsPlace, SANDBOX_DOCKER_ENV, SANDBOX_SERVICES_ENV, SANDBOX_SYSTEM_ENV, SandboxUnavailableError, SESSION_GIT_ENV, SESSION_IDENTITY_ENV, sessionGitName, sessionIdentityFolder, shellOf } from '@nexgile/shared/sandbox'
 import { setSessionKeptApart } from '@nexgile/shared/agent/session-callbacks'
 import type { LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
@@ -101,7 +101,7 @@ describe('makeToolFolders', () => {
       const failed: string[] = []
       makeToolFolders(home, folder => failed.push(folder))
       makeToolFolders(home, () => {})
-      expect(failed).toEqual([join(home, '.gradle')])
+      expect(failed).toEqual([posix.join(home, '.gradle')])
       expect(existsSync(join(home, '.m2', 'kept'))).toBe(true)
       expect(toolFolders(home).every(folder => existsSync(folder))).toBe(true)
       // where `aws` keeps the keys of a role (MCH-13): commands see an empty one in its place, and so they may not have this one
@@ -220,7 +220,8 @@ describe('linkImagePythons', () => {
 })
 
 describe('linkImageBrowsers', () => {
-  it('links the image\'s browsers beside a project\'s own, and takes away links of an earlier image', () => {
+  // The image is Linux
+  it.skipIf(process.platform === 'win32')('links the image\'s browsers beside a project\'s own, and takes away links of an earlier image', () => {
     const root = mkdtempSync('/tmp/nx-browsers-')
     try {
       const image = join(root, 'image')
@@ -251,7 +252,7 @@ describe('linkImageBrowsers', () => {
     }
   })
 
-  it('links the headers of the image\'s Node.js into node-gyp\'s cache, beside another version\'s', () => {
+  it.skipIf(process.platform === 'win32')('links the headers of the image\'s Node.js into node-gyp\'s cache, beside another version\'s', () => {
     const root = mkdtempSync('/tmp/nx-headers-')
     try {
       const image = join(root, 'image')
@@ -398,6 +399,7 @@ describe('createSandboxLauncher with a stand-in sandbox', () => {
     }
   })
 
+  const shell = process.platform === 'win32' ? 'bash.exe' : '/bin/sh'
   it('puts limit-run in front of bwrap, and the sandbox\'s variables over the command\'s', async () => {
     const seen: Array<{ file: string; args: string[]; cwd: string }> = []
     const outcomes: LaunchOutcome[] = []
@@ -410,9 +412,9 @@ describe('createSandboxLauncher with a stand-in sandbox', () => {
       onLaunch: o => outcomes.push(o),
     })
     const plan = await launcher.launch(req())
-    expect(seen).toEqual([{ file: '/bin/sh', args: ['-c', 'npm ci'], cwd: '/' }])
+    expect(seen).toEqual([{ file: shell, args: ['-c', 'npm ci'], cwd: '/' }])
     expect(plan.file).toBe('/opt/nexgile/bin/limit-run')
-    expect(plan.args).toEqual(['--nproc=1792', 'bwrap', '--unshare-pid', '--', '/bin/sh', '-c', 'npm ci'])
+    expect(plan.args).toEqual(['--nproc=1792', 'bwrap', '--unshare-pid', '--', shell, '-c', 'npm ci'])
     expect(plan.env).toEqual({ PATH: '/usr/bin', NPM_TOKEN: 'npm-secret', STRIPE_KEY: 'sk_test_x', NEXGILE_SANDBOX: 'bwrap', TMPDIR: '/tmp' })
     expect(outcomes).toEqual([{ purpose: 'setup', result: 'sandboxed' }])
     // Without limit-run (a host runner without one) bwrap comes first

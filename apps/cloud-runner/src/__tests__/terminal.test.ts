@@ -623,7 +623,7 @@ describe('a terminal of one\'s own, where people have secrets of their own (CTL-
     const [ofA, ofB] = launched.map(req => req.writable![0]!) as [string, string]
     expect(ofA).not.toBe(ofB)
     for (const [i, folder] of [ofA, ofB].entries()) {
-      expect(folder.startsWith(`${historyFolder(home)}/people/`)).toBe(true)
+      expect(dirname(folder)).toBe(join(historyFolder(home), 'people'))
       expect(folder).not.toContain(A.sub)
       expect(readFileSync(join(folder, 'bash_history'), 'utf8')).toBe('npm test\n')
       expect(launched[i]!.env).toMatchObject({ HISTFILE: join(folder, 'bash_history'), PROMPT_COMMAND: PROMPT_WITH_OWN_SECRETS })

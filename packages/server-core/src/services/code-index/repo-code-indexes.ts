@@ -44,6 +44,7 @@
  */
 import { spawn } from 'node:child_process'
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
+import { constants, setPriority } from 'node:os'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import { CodebaseIndex, indexCacheFileName, searchKeptIndex, type CodebaseSearchHit, type CodeRules, type IndexAreas, type IndexBudget, type ContentReport, type LeftOut, type IndexStart, type TrackedFile, type WalkLimits } from '@nexgile/shared/codebase-index'
@@ -278,7 +279,8 @@ export function spawnCodeIndexGit(options: { gitConfigArgs?: () => string[]; env
       ...(options.gitConfigArgs?.() ?? []),
       ...args,
     ]
-    const [command, argv] = options.lowPriority ? ['nice', ['-n', '10', 'git', ...gitArgs]] as const : ['git', gitArgs] as const
+    // Windows has no `nice`: there the process is put back once it runs (MCH-11)
+    const [command, argv] = options.lowPriority && process.platform !== 'win32' ? ['nice', ['-n', '10', 'git', ...gitArgs]] as const : ['git', gitArgs] as const
     let stdout = ''
     let stdoutBytes = 0
     // a path in another script can lie across two chunks: its bytes are decoded together
@@ -293,6 +295,9 @@ export function spawnCodeIndexGit(options: { gitConfigArgs?: () => string[]; env
     } catch (error) {
       done({ code: null, stdout: '', stderr: error instanceof Error ? error.message : String(error), timedOut: false, cut: false })
       return
+    }
+    if (options.lowPriority && process.platform === 'win32' && child.pid) {
+      try { setPriority(child.pid, constants.priority.PRIORITY_BELOW_NORMAL) } catch { /* it has ended already */ }
     }
     const timer = setTimeout(() => {
       timedOut = true

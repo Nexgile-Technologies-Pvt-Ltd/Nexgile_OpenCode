@@ -96,7 +96,7 @@ describe.skipIf(!found.ok)('the runner\'s code graphs', () => {
     await runner.dispose()
     resetDisabledFeatures()
     for (const end of stop) end()
-    rmSync(workspace, { recursive: true, force: true })
+    rmSync(workspace, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
   })
 
   it('has the idle chats give their memory back for a build, besides what stays for the agent', async () => {
@@ -320,7 +320,7 @@ END payroll_api;
       resetDisabledFeatures()
       await runner.dispose()
       quiet()
-      rmSync(workspace, { recursive: true, force: true })
+      rmSync(workspace, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
     }
   }, 90_000)
 })
@@ -382,7 +382,7 @@ test('marks the latest', async () => {
     } finally {
       await runner.dispose()
       quiet()
-      rmSync(workspace, { recursive: true, force: true })
+      rmSync(workspace, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
     }
   }, 90_000)
 })

@@ -54,9 +54,10 @@ export interface GitConfigOptions {
  */
 export function credentialHelperValue(helpersDir: string, platform: NodeJS.Platform = process.platform, bun: string = process.execPath): string {
   const helper = join(helpersDir, 'git-credential-nexgile')
+  const quoted = (word: string) => `'${word.replace(/'/g, `'\\''`)}'`
   // Git for Windows brings a shell in which the helper's first line finds no `bun` (MCH-11)
-  if (platform === 'win32') return `!${[bun, '--no-env-file', '--config=NUL', helper].map((word) => `'${word.replaceAll('\\', '/')}'`).join(' ')}`
-  return /^[\w@%+=:,./-]+$/.test(helper) ? helper : `!'${helper.replace(/'/g, `'\\''`)}'`
+  if (platform === 'win32') return `!${[bun, '--no-env-file', '--config=NUL', helper].map((word) => quoted(word.replaceAll('\\', '/'))).join(' ')}`
+  return /^[\w@%+=:,./-]+$/.test(helper) ? helper : `!${quoted(helper)}`
 }
 
 /** The file's text. Values are quoted for Git's config syntax. */

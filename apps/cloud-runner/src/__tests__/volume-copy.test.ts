@@ -223,7 +223,7 @@ describe('the first start on a copy', () => {
     writeFileSync(at('workspace/org/project/repo/run.sh'), '#!/bin/sh\n', { mode: 0o755 })
     symlinkSync('run.sh', at('workspace/org/project/repo/link'))
     ;(await claimVolume(opts())).release()
-    expect(statSync(at('workspace/org/project/repo/run.sh')).mode & 0o777).toBe(0o755)
+    if (process.platform !== 'win32') expect(statSync(at('workspace/org/project/repo/run.sh')).mode & 0o777).toBe(0o755)
     expect(readlinkSync(at('workspace/org/project/repo/link'))).toBe('run.sh')
   })
 })
