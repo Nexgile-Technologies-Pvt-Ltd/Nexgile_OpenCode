@@ -475,6 +475,55 @@ describe.skipIf(launchProblem !== null)('the app shell in a browser, on the test
     expect(await page.getByRole('button', { name: 'Unstage all changes' }).isVisible()).toBe(true)
   }, PAGE_TIMEOUT_MS * 2)
 
+  test('the Explorer shows a file that is made while its folder is being read, and its mark (#2493)', async () => {
+    const { page } = await open()
+    await answerWith(page, RPC_CHANNELS.sessions.CREATE, { id: 'in-a-folder', workspaceId: 'test-workspace', workspaceName: 'Test workspace', createdAt: Date.now(), lastMessageAt: Date.now(), messages: [], isProcessing: false, workingDirectory: '/w/shop' })
+    await page.evaluate(({ read, status }) => {
+      const at = window as unknown as { __nexgileTestHost: { rpc: { answer(channel: string, value: unknown): void } }; names: string[]; held: Record<string, () => void>; isHeld: Record<string, boolean> }
+      // the look of every four seconds rests, so that only what was told counts
+      document.hasFocus = () => false
+      Object.assign(at, { names: ['one.ts'], held: {}, isHeld: {} })
+      const answer = (channel: string, name: string, now: () => unknown) => at.__nexgileTestHost.rpc.answer(channel, () => {
+        const value = now()
+        if (!at.isHeld[name]) return value
+        at.isHeld[name] = false
+        return new Promise(done => { at.held[name] = () => done(value) })
+      })
+      answer(read, 'folder', () => ({ path: '/w/shop', entries: at.names.map(name => ({ name, path: `/w/shop/${name}`, kind: 'file' })) }))
+      answer(status, 'status', () => ({ repo: true, repoRoot: '/w/shop', gitDir: '/w/shop/.git', branch: 'main', files: Object.fromEntries(at.names.slice(1).map(name => [name, 'untracked'])) }))
+    }, { read: RPC_CHANNELS.workbench.READ_DIRECTORY, status: RPC_CHANNELS.workbench.EXPLORER_STATUS })
+    const make = (name: string) => page.evaluate(({ name, channel }) => {
+      const at = window as unknown as { __nexgileTestHost: { rpc: { emit(channel: string, ...args: unknown[]): void } }; names: string[] }
+      at.names.push(name)
+      at.__nexgileTestHost.rpc.emit(channel, ['/w/shop'])
+    }, { name, channel: RPC_CHANNELS.workbench.FOLDERS_CHANGED })
+    const hold = (name: string) => page.evaluate(name => { (window as unknown as { isHeld: Record<string, boolean> }).isHeld[name] = true }, name)
+    const letGo = async (name: string) => {
+      await page.waitForFunction(name => !!(window as unknown as { held: Record<string, () => void> }).held[name], name, { timeout: PAGE_TIMEOUT_MS })
+      await page.evaluate(name => (window as unknown as { held: Record<string, () => void> }).held[name]!(), name)
+      await settle(page)
+    }
+    await page.getByRole('navigation', { name: 'Navigation' }).getByRole('button', { name: /^New/ }).first().click()
+    await shown(page, 'shop')
+    await page.keyboard.press('ControlOrMeta+Shift+E')
+    const file = (name: string) => page.locator(`[role="treeitem"][data-path="/w/shop/${name}"]`)
+    await file('one.ts').waitFor({ timeout: PAGE_TIMEOUT_MS })
+
+    await hold('folder')
+    await hold('status')
+    await make('two.ts')
+    // git's status is asked for a moment after a change
+    await page.waitForFunction(() => !!(window as unknown as { held: Record<string, () => void> }).held.status, undefined, { timeout: PAGE_TIMEOUT_MS })
+    await make('three.ts')
+    await file('three.ts').waitFor({ timeout: PAGE_TIMEOUT_MS })
+    await letGo('folder')
+    expect(await file('three.ts').count()).toBe(1)
+
+    await page.waitForTimeout(300)
+    await letGo('status')
+    await page.locator('[data-path="/w/shop/three.ts"][data-git-status="untracked"]').waitFor({ timeout: PAGE_TIMEOUT_MS })
+  }, PAGE_TIMEOUT_MS * 2)
+
   test('still renders when the crash reporter fails to start, and logs that once', async () => {
     const visit = await open('?crash=throws')
     expect(visit.pageErrors).toEqual([])
