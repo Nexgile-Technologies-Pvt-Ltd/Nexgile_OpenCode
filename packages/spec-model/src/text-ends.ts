@@ -158,9 +158,40 @@ export function replaceBetween(text: string, marks: readonly (readonly [open: st
   return out + text.slice(done);
 }
 
+/** So much of a text is looked through for the end of one address, so that no text makes it slow. */
+const ADDRESS_CHARS = 2_000;
+const ADDRESS_BRACKETS = 64;
+
+/**
+ * The `)` behind the address of a link that begins at `from`, or -1. Brackets in pairs belong to the address (`/wiki/Bike_(part)`), and so
+ * does everything between `<` and `>`. Where its brackets are no pairs it is the first one.
+ */
+function addressEnd(text: string, from: number): number {
+  const first = text.indexOf(')', from);
+  if (first === -1) return -1;
+  if (text[from] === '<') {
+    const end = /^<[^<>\n]*>(?=\))/.exec(text.slice(from, from + ADDRESS_CHARS));
+    if (end) return from + end[0].length;
+  }
+  let open = 0;
+  for (let at = from, seen = 0; at < text.length && seen < ADDRESS_BRACKETS; at++) {
+    const sign = text[at]!;
+    if (/\s/.test(sign)) {
+      // behind a blank stands the title of the link
+      const end = open === 0 ? text.indexOf(')', at) : -1;
+      return end === -1 ? first : end;
+    }
+    if (sign === '(') open++;
+    else if (sign !== ')') continue;
+    else if (open-- === 0) return at;
+    seen++;
+  }
+  return first;
+}
+
 /**
  * Links and images as their words: `[words](address)` is `words`. The words begin at the first bracket behind the last `]`, the address
- * ends at the first `)`. `images: 'only'` takes images alone, `'too'` both, `'no'` leaves the `!` before the words; links without words
+ * ends as `addressEnd` says. `images: 'only'` takes images alone, `'too'` both, `'no'` leaves the `!` before the words; links without words
  * stay where `empty` is not set.
  */
 export function linksAsWords(text: string, images: 'only' | 'too' | 'no', empty = images !== 'no'): string {
@@ -175,7 +206,7 @@ export function linksAsWords(text: string, images: 'only' | 'too' | 'no', empty 
       const at = text.slice(from, end).indexOf(opens);
       const words = from + at + opens.length;
       if (at !== -1 && (empty || words < end)) {
-        const close = text.indexOf(')', end + 2);
+        const close = addressEnd(text, end + 2);
         if (close === -1) break;
         const start = from + at - (images === 'too' && from + at > done && text[from + at - 1] === '!' ? 1 : 0);
         out += text.slice(done, start) + text.slice(words, end);

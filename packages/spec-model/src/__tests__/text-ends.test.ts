@@ -69,6 +69,24 @@ test('linksAsWords keeps the words of links, of images, or of both', () => {
   expect(linksAsWords('a] [b] (c) [d](e)', 'no')).toBe('a] [b] (c) d');
 });
 
+describe('linksAsWords and brackets in an address', () => {
+  test.each([
+    ['in pairs', 'see [the wheel](https://en.example.org/wiki/Wheel_(bike)) and ([a tube](b_(c)_(d(e)))).', 'see the wheel and (a tube).'],
+    ['with a title', '[a](x_(y) "the title") stays', 'a stays'],
+    ['between < and >', '[a](<x y(z>) and [b](<c)) stay', 'a and b) stay'],
+    ['a picture', '![a](x(1).png)!', 'a!'],
+    ['behind the link', '([a](b)) and [c](d)) end', '(a) and c) end'],
+    ['that nothing closes', '[a](x(y) ends [b](c', 'a ends [b](c'],
+    ['that nothing closes, and a blank', '[a](x((y z) ends', 'a ends'],
+  ])('%s', (_name, text, want) => expect(linksAsWords(text, 'too')).toBe(want));
+
+  test('a long text of nothing but brackets takes no time', () => {
+    const begin = performance.now();
+    for (const piece of ['[a](()', '[a](<x)', '[a](((', '[a](', '[a](<', '[a](x(y) ']) linksAsWords(piece.repeat(60_000), 'too');
+    expect(performance.now() - begin).toBeLessThan(5_000);
+  });
+});
+
 describe('code in a text', () => {
   const codes = (text: string, opens: 'first' | 'last' | 'whole', escaped = false) => {
     const spans = codeSpans(text, opens, escaped);
