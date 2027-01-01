@@ -7,9 +7,10 @@ import { useTranslation } from 'react-i18next'
 import { CodeXml, FileText, GitCompare } from 'lucide-react'
 import { OLD_SPEC_LIMITS, OLD_SPEC_VERDICTS, type OldSpecDifferenceState, type OldSpecFile, type OldSpecPlan, type SpecProjectDetail } from '@nexgile/platform-client'
 import { unlessGone } from '../specs-errors'
+import { DeleteForGood } from '../components/DeleteForGood'
+import { insideOldSpecs } from '../inside'
 import { formatDate, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
-import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell, wayFromHere, useShellSearch } from '../../shell/router'
 import { JobTrouble } from '../agent/JobTrouble'
@@ -338,25 +339,24 @@ export function PlanView({ org, project, client, planId }: { org: CurrentOrg; pr
         />
       )}
       {dialog === 'delete' && (
-        <ConfirmDialog
+        <DeleteForGood
           name="old-specs-delete"
+          row={plan}
+          read={() => client.call('specs.oldSpecs.get', { params })}
+          inside={insideOldSpecs}
           title={t('specs.oldSpecs.delete.title', { name: plan.name })}
-          description={<p>{t('specs.oldSpecs.delete.text')}</p>}
+          description={() => <p>{t('specs.oldSpecs.delete.text')}</p>}
           confirmLabel={t('specs.oldSpecs.delete.confirm')}
           busyLabel={t('specs.oldSpecs.delete.busy')}
-          danger
           describe={oldSpecsProblem}
-          onConfirm={async () => {
-            const leadOn = wayFromHere()
+          remove={() => {
             deleting.current = true
-            try {
-              await unlessGone(client.call('specs.oldSpecs.delete', { params }))
-            } catch (error) {
+            return unlessGone(client.call('specs.oldSpecs.delete', { params })).catch((error: unknown) => {
               deleting.current = false
               throw error
-            }
-            leadOn(oldSpecsPath(org.slug, project.key), { isGone: true })
+            })
           }}
+          onDeleted={(leadOn) => leadOn(oldSpecsPath(org.slug, project.key), { isGone: true })}
           onClose={() => {
             setDialog(null)
             readAgain()

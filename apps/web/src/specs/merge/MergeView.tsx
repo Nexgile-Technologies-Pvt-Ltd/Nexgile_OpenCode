@@ -7,10 +7,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bot, Check, FolderTree, GitMerge, Pencil, Trash2 } from 'lucide-react'
 import { PRODUCT_MERGE_LIMITS, type MergeShow, type ProductMerge, type ProductMergeChanged, type ProductMergeRow, type ProductMergeTree, type SpecProjectDetail } from '@nexgile/platform-client'
-import { unlessGone } from '../specs-errors'
+import { DeleteForGood } from '../components/DeleteForGood'
+import { insideMerge } from '../inside'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
-import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import type { PageAnswer } from '../../settings/components/paged-list'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -252,17 +252,19 @@ export function MergeView({ org, project, client, mergeId, enabled, query, seq, 
         />
       )}
       {dialog?.kind === 'delete' && (
-        <ConfirmDialog
+        <DeleteForGood
           name="merge-delete"
+          row={merge}
+          read={() => client.call('specs.productMerges.get', { params })}
+          inside={insideMerge}
           title={t('specs.productMerge.delete.title', { name: merge.name })}
-          description={<p>{t('specs.productMerge.delete.intro')}</p>}
+          description={() => <p>{t('specs.productMerge.delete.intro')}</p>}
           confirmLabel={t('specs.productMerge.delete.open')}
           busyLabel={t('specs.parity.delete.busy')}
-          danger
           describe={mergeProblem}
           onClose={() => setDialog(null)}
-          onConfirm={async () => {
-            await unlessGone(client.call('specs.productMerges.delete', { params }))
+          remove={() => client.call('specs.productMerges.delete', { params })}
+          onDeleted={() => {
             setDialog(null)
             onDeleted()
           }}

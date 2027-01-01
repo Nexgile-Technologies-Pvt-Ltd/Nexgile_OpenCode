@@ -13,6 +13,8 @@ import { AI_TEST_LIMITS, type AiTestResult, type AiTestSetDetail, type PlatformC
 import { Download } from 'lucide-react'
 import { serverNow } from '../../../server-clock'
 import { unlessGone } from '../../specs-errors'
+import { DeleteForGood } from '../../components/DeleteForGood'
+import { insideAiTestSet } from '../../inside'
 import { activeLanguage, dateTimeFormat, formatDate, formatNumber } from '../../../format'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../../pages/page-parts'
 import { saveBlobAs } from '../../../settings/audit-export'
@@ -352,19 +354,18 @@ function TestSet({ org, project, setId, client }: { org: CurrentOrg; project: Sp
         />
       )}
       {dialog?.kind === 'delete' && (
-        <ConfirmDialog
+        <DeleteForGood
           name="delete-ai-test-set"
-          danger
+          row={set}
+          read={read}
+          inside={insideAiTestSet}
           title={t('specs.ai.sets.deleteTitle', { name: set.name })}
-          description={<p>{t(set.targets.length > 0 ? 'specs.ai.sets.deleteHelpTargets' : 'specs.ai.sets.deleteHelp', { count: set.targets.length })}</p>}
+          description={({ targets }) => <p>{t(targets.length > 0 ? 'specs.ai.sets.deleteHelpTargets' : 'specs.ai.sets.deleteHelp', { count: targets.length })}</p>}
           confirmLabel={t('specs.ai.sets.deleteConfirm')}
           busyLabel={t('specs.ai.sets.removing')}
           describe={setsProblem}
-          onConfirm={async () => {
-            const leadOn = wayFromHere()
-            await unlessGone(client.call('specs.aiTestSets.remove', { params }))
-            leadOn(aiTestSetsPath(org.slug, project.key), { isGone: true })
-          }}
+          remove={() => client.call('specs.aiTestSets.remove', { params })}
+          onDeleted={(leadOn) => leadOn(aiTestSetsPath(org.slug, project.key), { isGone: true })}
           onClose={close}
         />
       )}

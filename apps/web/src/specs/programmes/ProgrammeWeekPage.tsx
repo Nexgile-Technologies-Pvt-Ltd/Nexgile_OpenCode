@@ -244,12 +244,11 @@ function Week({ org, project, weekId, client }: ProgrammePlace & { weekId: strin
       {dialog === 'delete' && (
         <DeleteWeekDialog
           date={date}
+          row={week}
+          read={read}
+          remove={() => client.call('specs.programmeWeeks.delete', { params })}
+          onDeleted={(leadOn) => leadOn(all, { isGone: true })}
           onClose={close}
-          onConfirm={async () => {
-            const leadOn = wayFromHere()
-            await unlessGone(client.call('specs.programmeWeeks.delete', { params }))
-            leadOn(all, { isGone: true })
-          }}
         />
       )}
     </section>

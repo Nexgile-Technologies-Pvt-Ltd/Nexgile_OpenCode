@@ -183,7 +183,7 @@ function PlacesOf({ org, project, client }: { org: CurrentOrg; project: SpecProj
         : dialog.kind === 'state' ? <StateDialog {...common} onSaved={(answer) => saved(answer, true)} chosen={dialog.chosen} columns={matrix.columns} state={dialog.now.state} since={dialog.now.since} />
         : dialog.kind === 'group' ? <GroupDialog {...common} places={data} chosen={dialog.places} />
         : dialog.kind === 'rename' ? <RenameDialog {...common} place={dialog.place.place.id} name={dialog.place.place.name ?? ''} />
-        : <DeleteDialog {...common} onSaved={(answer) => said(answer, t('specs.places.delete.done', { name: placeName(dialog.place.place, dialog.place.n + 1, t) }))} place={dialog.place.place.id} name={placeName(dialog.place.place, dialog.place.n + 1, t)} states={matrix.rows.filter((r) => r.cells.has(dialog.place.n)).length} />
+        : <DeleteDialog {...common} onSaved={(answer) => said(answer, t('specs.places.delete.done', { name: placeName(dialog.place.place, dialog.place.n + 1, t) }))} place={dialog.place.place.id} name={placeName(dialog.place.place, dialog.place.n + 1, t)} places={data} />
       )}
     </ProjectFrame>
   )

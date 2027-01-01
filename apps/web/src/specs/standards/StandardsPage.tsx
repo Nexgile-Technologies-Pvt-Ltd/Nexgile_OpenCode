@@ -7,7 +7,8 @@
  * A rule's words change with its file only. Its level (must or should), the kinds of project it is for and its owner
  * are chosen here, and stay while its number does.
  */
-import { unlessGone } from '../specs-errors'
+import { DeleteForGood } from '../components/DeleteForGood'
+import { insideStandardsFile } from '../inside'
 import { SPECS_LIST, SPECS_SECTION as SECTION } from '../components/specs-styles'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -15,7 +16,6 @@ import { BookOpen, Scale } from 'lucide-react'
 import type { PlatformClient, StandardException, StandardRule, Standards, StandardsFile, StandardsOverview } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
-import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { nameProps } from '../../shell/display'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -318,18 +318,18 @@ export default function StandardsPage({ client = platform }: { client?: Client }
           {dialog?.kind === 'rule' && <RuleDialog client={client} orgId={orgId} rule={dialog.rule} allKinds={state.value.kinds} people={people} onSaved={(value) => saved(value, t('specs.standards.saved'))} onClose={() => setDialog(null)} />}
           {dialog?.kind === 'owner' && <OwnerDialog client={client} orgId={orgId} file={dialog.file} people={people} onSaved={(value) => saved(value, t('specs.standards.saved'))} onClose={() => setDialog(null)} />}
           {dialog?.kind === 'remove' && (
-            <ConfirmDialog
+            <DeleteForGood
               name="remove-standards"
-              danger
+              row={dialog.file}
+              read={async () => (await client.call('specs.standards.get', { params: { orgId } })).files.find((f) => f.id === dialog.file.id) ?? null}
+              inside={insideStandardsFile}
               title={t('specs.standards.file.removeTitle', { name: dialog.file.name })}
-              description={<p>{t('specs.standards.file.removeIntro')}</p>}
+              description={() => <p>{t('specs.standards.file.removeIntro')}</p>}
               confirmLabel={t('common.remove')}
               busyLabel={t('specs.standards.decide.saving')}
               describe={standardsProblem}
-              onConfirm={async () => {
-                await unlessGone(client.call('specs.standards.remove', { params: { orgId, standardId: dialog.file.id } }))
-                decided(t('specs.standards.file.removed'))
-              }}
+              remove={() => client.call('specs.standards.remove', { params: { orgId, standardId: dialog.file.id } })}
+              onDeleted={() => decided(t('specs.standards.file.removed'))}
               onClose={() => setDialog(null)}
             />
           )}

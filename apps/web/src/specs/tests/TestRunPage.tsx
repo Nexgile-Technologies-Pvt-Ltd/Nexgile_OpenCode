@@ -23,7 +23,8 @@
  * Names are plain text. The run and its table are read again after each change and when the project's event stream says
  * something changed.
  */
-import { unlessGone } from '../specs-errors'
+import { DeleteForGood } from '../components/DeleteForGood'
+import { insideTestRun } from '../inside'
 import { serverNow } from '../../server-clock'
 import { AtFoot, ChosenBar, CLEAR_OF_FOOT, LetGoButton, RefusedAtFoot, SaidAtFoot } from '../components/AtFoot'
 import { FilterFold } from '../components/FilterFold'
@@ -1200,20 +1201,19 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
         />
       )}
       {answer && dialog === 'delete' && (
-        <ConfirmDialog
+        <DeleteForGood
           name="delete-test-run"
+          row={answer.run}
+          read={async () => (await client.call('specs.testRuns.get', { params: { orgId: org.orgId, runId } })).run}
+          inside={insideTestRun}
           title={t('specs.tests.run.deleteTitle', { name: answer.run.name })}
-          description={t('specs.tests.run.deleteDescription', { count: answer.run.counts.total })}
+          description={({ counts }) => t('specs.tests.run.deleteDescription', { count: counts.total })}
           confirmLabel={t('specs.tests.run.delete')}
           busyLabel={t('specs.tests.run.deleteBusy')}
-          danger
           describe={(error) => testsProblem(error)}
           onClose={() => setDialog(null)}
-          onConfirm={async () => {
-            const leadOn = wayFromHere()
-            await unlessGone(client.call('specs.testRuns.delete', { params: { orgId: org.orgId, runId } }))
-            leadOn(testRunsPath(org.slug, project.key), { isGone: true })
-          }}
+          remove={() => client.call('specs.testRuns.delete', { params: { orgId: org.orgId, runId } })}
+          onDeleted={(leadOn) => leadOn(testRunsPath(org.slug, project.key), { isGone: true })}
         />
       )}
     </ProjectFrame>

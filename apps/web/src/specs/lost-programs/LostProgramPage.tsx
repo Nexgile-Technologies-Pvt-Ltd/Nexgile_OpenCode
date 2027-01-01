@@ -20,10 +20,12 @@ import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { wayFromHere } from '../../shell/router'
+import { useLastLook } from '../components/last-look'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useQuietRead } from '../feature-rules/useQuietRead'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { insideLostProgram, insideLostScreen } from '../inside'
 import { WithProject } from '../pages/WithProject'
 import { featurePath, lostProgramsPath } from '../paths'
 import { NoteDialog, ProgramDialog, ScreenDialog, TryDialog, type NoteDialogOf } from './dialogs'
@@ -336,9 +338,11 @@ function ProgramOf({ org, project, programId, client }: { org: CurrentOrg; proje
         <DeleteDialog
           dialog={dialog}
           program={program}
+          read={read}
           onClose={close}
-          onDelete={async () => {
+          onDelete={async (look) => {
             const leadOn = wayFromHere()
+            await look()
             if (dialog.kind === 'delete-program') {
               await unlessGone(client.call('specs.lostPrograms.delete', { params: at }))
               return leadOn(lostProgramsPath(org.slug, project.key), { isGone: true })
@@ -356,8 +360,18 @@ function ProgramOf({ org, project, programId, client }: { org: CurrentOrg; proje
 }
 
 /** Asks before something is deleted, and says what goes with it. */
-function DeleteDialog({ dialog, program, onClose, onDelete }: { dialog: Dialog; program: LostProgram; onClose(): void; onDelete(): Promise<void> }) {
+function DeleteDialog({ dialog, program, read, onClose, onDelete }: { dialog: Dialog; program: LostProgram; read(): Promise<LostProgram>; onClose(): void; onDelete(look: () => Promise<void>): Promise<void> }) {
   const { t } = useTranslation()
+  const screenIn = (of: LostProgram) => (dialog.kind === 'delete-screen' ? of.screens.find((s) => s.id === dialog.screen.id) : undefined)
+  const readNow = async () => {
+    const now = await read()
+    return dialog.kind === 'delete-screen' && !screenIn(now) ? null : now
+  }
+  const { look, since } = useLastLook(program, readNow, (of) => {
+    const screen = screenIn(of)
+    // one value, picture or question is what it is
+    return dialog.kind === 'delete-program' ? insideLostProgram(of) : screen ? insideLostScreen(screen) : { parts: {} }
+  })
   const words: { title: Words; text: Words } | null =
     dialog.kind === 'delete-program'
       ? { title: { key: 'specs.lostPrograms.remove.program', values: { name: program.name } }, text: { key: program.document ? 'specs.lostPrograms.remove.programKept' : 'specs.lostPrograms.remove.programText' } }
@@ -381,7 +395,9 @@ function DeleteDialog({ dialog, program, onClose, onDelete }: { dialog: Dialog; 
       danger
       describe={lostProblem}
       onClose={onClose}
-      onConfirm={onDelete}
-    />
+      onConfirm={() => onDelete(look)}
+    >
+      {since}
+    </ConfirmDialog>
   )
 }
