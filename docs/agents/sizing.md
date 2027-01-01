@@ -67,6 +67,8 @@ Kubernetes ends all processes of a container together when they have more than `
 
 A container with 1 GiB, whose Runtime has 350 MB, leaves about 580 MB for them. If people hear that a document is too large which they have to use, or that the Runtime has too little memory for a package, give the container more memory: 1.5 GiB are enough for the largest package. This works on Linux, where the system tells how much memory a container has.
 
+**A package that comes anew every night** stays in memory for a while with what it brought: a price list of 19 MB takes about as much there, and a package can have 20 MB. Each program keeps the last 100 releases that somebody needed. Of those that nobody has asked for in ten minutes it keeps only as many as fit into 64 MB, in each of the three places that need them, and reads an older one again when a case comes back to it. So a program does not grow with the weeks. Only releases in use at the same time add up: with five agents that have 15 MB each, count 75 MB.
+
 ## Reads that bring very much
 
 A read may bring up to 10 MB, and a run holds what it has read until it ends. So the runs of one program [hold 150 MB together](engine.md#runs-that-hold-much), only three large answers are looked at, at the same time, and what does not fit waits.

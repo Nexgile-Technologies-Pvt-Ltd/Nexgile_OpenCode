@@ -9,6 +9,7 @@ import { work } from './world.ts'
 const FILES: Record<string, () => Promise<unknown>> = {
   accounts: () => import('./accounts.integration.ts'),
   'after-restore': () => import('./after-restore.integration.ts'),
+  answers: () => import('./answers.integration.ts'),
   'asked-back': () => import('./asked-back.integration.ts'),
   attempts: () => import('./attempts.integration.ts'),
   'each-moment': () => import('./each-moment.integration.ts'),

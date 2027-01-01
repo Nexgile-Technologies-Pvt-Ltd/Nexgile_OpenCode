@@ -1,6 +1,7 @@
 /** One page as a source, and everything that leads out of the list. */
+import { heapStats } from 'bun:jsc'
 import { expect, test } from 'bun:test'
-import { CUSTOMS, done, OUTSIDE, POST, rigOf, rows, settingsOf, TRACKING } from './world.ts'
+import { createMadeUpWeb, CUSTOMS, done, NOW, OUTSIDE, POST, rigOf, rows, settingsOf, TRACKING } from './world.ts'
 
 const HAMBURG = `https://${CUSTOMS}/offices/hamburg`
 
@@ -100,4 +101,26 @@ test('a call that is stopped ends at once', async () => {
   const reading = connector.read({ areaId: 'finance', connection: 'the-web', operation: { page: '${input.address}', limit: 1 }, input: { address: `https://${CUSTOMS}/endless` }, outputSchema: null, forPerson: null, attemptId: null, key: null, expectVersion: null, timeoutMs: 30_000 }, stop.signal)
   setTimeout(() => stop.abort(), 50)
   expect(await reading).toMatchObject({ kind: 'not_known', code: 'canceled' })
+})
+
+test('what is known of a site goes when nobody asks it any more: an agent comes to new ones for weeks', async () => {
+  const web = createMadeUpWeb({ now: () => NOW })
+  const here = `https://${CUSTOMS}/`
+  const { page } = rigOf(settingsOf(null, { sites: ['*.example.test'] }), {
+    web, lookUp: () => web.lookUp(CUSTOMS), fetch: (_, init) => web.fetch(here, init),
+  })
+  const gates = (): number => {
+    Bun.gc(true)
+    return heapStats().objectTypeCounts.Gate ?? 0
+  }
+  const before = gates()
+  const visit = async (from: number, to: number) => {
+    const read = await Promise.all(Array.from({ length: to - from }, (_, at) => page(`https://site-${from + at}.example.test/`)))
+    expect(read.filter(({ kind }) => kind !== 'done')).toEqual([])
+  }
+  await visit(0, 500)
+  // the calls of the last second still count
+  await Bun.sleep(1_000)
+  await visit(500, 600)
+  expect(gates() - before).toBeLessThanOrEqual(110)
 })

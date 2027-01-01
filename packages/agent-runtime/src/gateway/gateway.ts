@@ -49,6 +49,7 @@ import { awayWords, CheckAway } from '../content-checks/check-away.ts'
 import { rulesBehind } from '../content-checks/judged/words.ts'
 import { askedRole } from '../content-checks/note.ts'
 import { notPutBack } from '../content-checks/signs.ts'
+import { KeptReleases } from '../kept-releases/index.ts'
 import { approvalsIn, isStillApproved, notesFor, operationFor, pagesOf, sourcesOf, usableOf, versionsOf } from '../knowledge/index.ts'
 import { type AttemptTools, carryOut, compareAmounts, dayOf, inputDigest, isAmount, isUsableKey, keyPart, type LedgerAttempt, isWithOther, resolveAttempt, untilItAnswers } from '../ledger/index.ts'
 import { Eyes, Later, questionOf } from '../observations/index.ts'
@@ -86,8 +87,6 @@ export interface GatewayOptions {
   closing?: AbortSignal
 }
 
-/** Releases whose packages are kept ready. */
-const MOST_RELEASES = 100
 const LONGEST_REQUEST_KEY = 500
 const NAMED_CHANGES = 20
 /** How many documents are looked at in the same moment, right before an action. */
@@ -201,7 +200,7 @@ interface CheckedInput {
 }
 
 export class Gateway implements ActionGateway {
-  private readonly releases = new Map<string, Promise<PreparedRelease | null>>()
+  private readonly releases: KeptReleases<PreparedRelease | null>
   private readonly systems: Systems
   private readonly closing: AbortSignal
   private readonly working = new Set<Promise<unknown>>()
@@ -211,6 +210,7 @@ export class Gateway implements ActionGateway {
     options: GatewayOptions = {},
   ) {
     this.systems = new Systems(parts)
+    this.releases = new KeptReleases({ weigh: (release) => release?.bytes ?? 0, clock: parts.clock })
     this.closing = options.closing ?? new AbortController().signal
   }
 
@@ -1686,19 +1686,12 @@ export class Gateway implements ActionGateway {
   private release(areaId: string, digest: string): Promise<PreparedRelease | null> {
     const key = `${areaId}/${digest}`
     const known = this.releases.get(key)
-    if (known) {
-      // the one that was used last stays longest
-      this.releases.delete(key)
-      this.releases.set(key, known)
-      return known
-    }
-    const made = this.parts.packages.load(areaId, digest).then((pkg) => pkg && new PreparedRelease(pkg, this.parts.documents ? { index: this.parts.documents, release: digest } : null, this.parts.caseFiles ?? null, this.parts.classes ?? null))
-    this.releases.set(key, made)
+    if (known) return known
+    const made = this.releases.set(key, this.parts.packages.load(areaId, digest).then((pkg) => pkg && new PreparedRelease(pkg, this.parts.documents ? { index: this.parts.documents, release: digest } : null, this.parts.caseFiles ?? null, this.parts.classes ?? null)))
     made.then(
       (release) => release || this.releases.delete(key),
       () => this.releases.delete(key),
     )
-    if (this.releases.size > MOST_RELEASES) this.releases.delete(this.releases.keys().next().value!)
     return made
   }
 
