@@ -413,6 +413,15 @@ describe('one release', () => {
     contains(show({ places: [{ runtime: 'Plant one', area: 'finance' }, { runtime: null, area: 'try-out' }] }), ['The step of its branch sends it to these areas alone: finance in Plant one and try-out'])
     expect(show()).not.toContain('data-release-goes-to')
   })
+  test('one that was made with entries of the company map names the version, or its moment for whoever is not told the number (CMP-5)', () => {
+    const at = '2026-12-20T08:00:00.000Z'
+    const [known, closed] = [32, null].map((number) => show({}, { companyMap: { version: { at, number }, copies: number === null ? 1 : 3 } })) as [string, string]
+    contains(known, ['Made with version 32 of the company map: 3 entries are copies.'])
+    expect(known).toContain('data-made-with="32"')
+    contains(closed, ['of the company map: 1 entry is a copy.'])
+    expect(closed).toContain(`data-made-with="${at}"`)
+    expect(show()).not.toContain('data-made-with')
+  })
   test('the decision comes when all above it is read: nothing pushes its buttons away; whoever may not decide reads that at once', () => {
     const early = show({}, {}, false)
     expect(parts(early)).toEqual(['steps', 'editors', 'different', 'report', 'not-tested', 'review'])

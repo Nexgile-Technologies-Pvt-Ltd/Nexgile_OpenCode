@@ -3,7 +3,8 @@
  * what is different between two of them, what that does to a number, who uses it, and the way back.
  */
 import { History } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazyPart } from '@nexgile/ui/lazy-part'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { memberAllows, type CompanyMapVersionChange, type CompanyMapVersionMark } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
@@ -31,6 +32,9 @@ import { Uses } from './Uses'
 import { useChanges, useSeldom, useUses, useVersions, type VersionsClient } from './use-versions'
 import { VersionList } from './VersionList'
 import { pairName, shortVersion, versionName } from './words'
+
+/** What projects of Studio have of the map (CMP-5). Read after the page: most people came for the versions. */
+const ProjectsOfMap = lazyPart(() => import('../../studio/company-map/ProjectsOfMap'), { isQuiet: true })
 
 /** As many changed entries stand open. With more, each of them opens with a press. */
 const OPEN = 3
@@ -94,13 +98,18 @@ export function Versions({ org, client }: { org: CurrentOrg; client: VersionsPag
           <div className={`min-w-0 min-[56rem]:block min-[56rem]:w-80 min-[56rem]:flex-none ${isBeside ? 'hidden' : ''}`}>
             <VersionList list={list.value} open={open?.version.at ?? null} hrefOf={(at) => hrefOf({ to: at })} isMore={list.isMore} moreError={list.moreError} onMore={list.more} />
           </div>
-          <div className={`min-w-0 flex-1 flex-col gap-4 min-[56rem]:flex ${isBeside ? 'flex' : 'hidden'}`}>
-            <p className="min-[56rem]:hidden"><ShellLink href={hrefOf({})} className={`${LINK} ${THUMB} text-label-sm`} data-versions-back="">{t('companyMap.versions.back')}</ShellLink></p>
-            <Comparison
-              key={`${place.entry} ${place.from} ${place.to}`} org={org} client={client} place={place} read={changes} versions={versions.map(({ version }) => version)} now={versions.find(({ isNow }) => isNow)?.version ?? null} turn={turn}
-              isLast={list.value.next === null} onOlder={list.more} isOlder={list.isMore} hrefOf={hrefOf} onOld={() => look.current()}
-              onWent={(version, waits) => { setDone(t(waits ? 'companyMap.goBack.doneWaits' : 'companyMap.goBack.done', { version })); look.current(); leadOn(hrefOf({})) }}
-            />
+          <div className="flex min-w-0 flex-1 flex-col gap-4">
+            <p className={`min-[56rem]:hidden ${isBeside ? '' : 'hidden'}`}><ShellLink href={hrefOf({})} className={`${LINK} ${THUMB} text-label-sm`} data-versions-back="">{t('companyMap.versions.back')}</ShellLink></p>
+            {/* a narrow page has the list first, and a comparison in its place once somebody opens a version */}
+            <div className={`min-[56rem]:contents ${isBeside ? 'contents' : 'hidden'}`}>
+              <Comparison
+                key={`${place.entry} ${place.from} ${place.to}`} org={org} client={client} place={place} read={changes} versions={versions.map(({ version }) => version)} now={versions.find(({ isNow }) => isNow)?.version ?? null} turn={turn}
+                isLast={list.value.next === null} onOlder={list.more} isOlder={list.isMore} hrefOf={hrefOf} onOld={() => look.current()}
+                onWent={(version, waits) => { setDone(t(waits ? 'companyMap.goBack.doneWaits' : 'companyMap.goBack.done', { version })); look.current(); leadOn(hrefOf({})) }}
+              />
+            </div>
+            {/* what counts now is what a project can take: beside an older version it would speak of another one */}
+            {place.to === null && place.entry === null && memberAllows(org, 'studio.project.view') && <Suspense><ProjectsOfMap client={client} turn={turn} onChanged={again} /></Suspense>}
           </div>
         </div>
       )}

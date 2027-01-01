@@ -229,7 +229,8 @@ export function rowsOf(t: TFunction, kind: MapKind, content: Readonly<Record<str
     const owner = all.owner === undefined ? [] : [{ field: 'owner', lines: all.owner_of_rule === true ? [say.t('studio.map.say.ownerOfRule', { who: v.who(all.owner, say) })] : [v.who(all.owner, say)] }]
     return [...variantFields(content, say), ...owner].map(({ field, lines }) => ({ field, label: written(fieldLabel(t, kind, field)), lines: lines.map((line) => written(line)) }))
   }
-  const names = Object.keys(content).filter((name) => name !== 'id' && name !== 'title' && content[name] !== undefined)
+  // of which version of the company map it is a copy stands in a part of its own (../company-map/FromMap.tsx), and no agent gets it
+  const names = Object.keys(content).filter((name) => name !== 'id' && name !== 'title' && name !== 'company_map' && content[name] !== undefined)
   const known = [...ORDER[kind], ...LAST]
   const order = [...ORDER[kind].filter((name) => names.includes(name)), ...names.filter((name) => !known.includes(name)), ...LAST.filter((name) => names.includes(name))]
   return order.flatMap((field) => {

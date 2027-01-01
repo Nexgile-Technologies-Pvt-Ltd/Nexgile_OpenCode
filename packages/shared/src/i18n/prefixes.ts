@@ -851,6 +851,10 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   // CNX-13: what the file of a service is, by its form.
   'studio.map.service.file.*': 'apps/web/src/studio/ontology/service/FromWhere.tsx',
   // STU-7: a sentence for each key and kind of a change of an agent package, and the words of the format in it.
+  'studio.companyMap.count.*': 'apps/web/src/studio/company-map/words.ts',
+  'studio.companyMap.given.*': 'apps/web/src/studio/company-map/GiveDialog.tsx',
+  'studio.companyMap.givenAbout.*': 'apps/web/src/studio/company-map/GiveDialog.tsx',
+  'studio.companyMap.notTaken.*': 'apps/web/src/studio/company-map/TakeDialog.tsx',
   'studio.changes.say.*': 'apps/web/src/studio/changes/sentences.ts',
   'studio.changes.unknown.*': 'apps/web/src/studio/changes/sentences.ts',
   'studio.changes.word.*': 'apps/web/src/studio/changes/values.ts',

@@ -61,8 +61,8 @@ describe('an entry', () => {
     for (const { from, kind, content } of EXAMPLES) {
       const markup = view(entry({ kind, id: String(content.id), title: String(content.title), content }))
       expect(textOf(markup), from).not.toMatch(RAW)
-      // a variant says all of its table in one field, "own" (variants.test.tsx)
-      for (const field of kind === 'variant' ? ['values', 'own', 'owner'] : Object.keys(content)) if (field !== 'id' && field !== 'title') expect(markup, `${from} ${field}`).toContain(`data-entry-field="${field}"`)
+      // a variant says all of its table in one field, "own" (variants.test.tsx); that it is a copy of the company map has a part of its own (`company-map/FromMap.tsx`)
+      for (const field of kind === 'variant' ? ['values', 'own', 'owner'] : Object.keys(content)) if (!['id', 'title', 'company_map'].includes(field)) expect(markup, `${from} ${field}`).toContain(`data-entry-field="${field}"`)
     }
     const action = EXAMPLES.find(({ from }) => from === 'refund/book-refund.yaml')!
     const markup = view(entry({ kind: 'action', content: action.content }))

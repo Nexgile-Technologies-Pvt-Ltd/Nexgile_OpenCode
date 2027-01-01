@@ -32,15 +32,19 @@ does, so it changes no approval, and the Runtime does not look at it.
   see the whole list, and why each one is there. An entry names others only when all of them are in the project, so none of them can be left out.
 - **A source of the map becomes a connection of the project.** When the project has a connection for it already, that one is used. If not, you say how
   the connection is called. Taking never writes a password or an address: whoever runs the project enters them in the Runtime.
-- **Who may see which rows** is a rule of the project. A table that lets everybody see everything in the map comes with a rule for the people that you
-  choose, so a release does not open it for more people than you meant.
+- **Who may see which rows** is a rule of the project. Where the map lets everybody who may ask the source see all rows, you choose a role of the project
+  that sees them. Without one the agents get no row of the table, so a release opens it for nobody by accident.
 - **It is a draft in the project.** Somebody who answers for the map of the project approves it there, as every other entry ([who decides](#who-may-do-what)).
 - **Nothing is taken that you did not see.** When somebody approves another text while you look, Studio says so and shows the new one (409 `newer_map`).
 
-**An entry of the project has the same id already.** Then you see both beside each other, and say which one holds, for each place where they
-differ. Nothing is replaced before that.
+**An entry of the project has the same id already.** Then you see what would be different with the text of the map, and say which of the two stays as
+a whole. Nothing is replaced before that.
 
 When a project starts, or connects a database that the company map knows, Studio offers what the map has about it.
+
+**Where it is.** Under the steps of the project, above its rules, one line says what the project has of the map and what is newer, with the buttons
+**Take from the company map** and **Give to the company map**. The page of each entry has the part **In the company map**. On the page of the map,
+the tab [Versions](../cloud/company-map-versions.md) shows each project that has a copy, with the same buttons.
 
 ## A newer version is there
 
@@ -52,7 +56,8 @@ When somebody approves another text in the map, the projects that have a copy of
   you have to look at yourself.
 - **What the [check](checks.md) would find** that it does not find now.
 
-**Take version 32** brings the newer texts in, as one new version of the project.
+**Take version 32** brings the newer texts in, as one new version of the project. One press is enough when nobody has to say anything. When somebody
+does, it opens **See the difference** first.
 
 - What the project changed in its copy and what the map changed both hold, when they are at different places.
 - When both changed the same place, you say what holds: what the project says, or what the map says. Until you did, nothing is taken.

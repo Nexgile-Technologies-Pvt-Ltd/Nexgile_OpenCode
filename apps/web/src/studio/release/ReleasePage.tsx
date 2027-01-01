@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import { studioReleaseFilePath, type StudioRelease, type StudioReleaseDetails, type StudioReleaseState, type StudioReviewRefusal, type StudioTestRule } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { versionInText } from '../../company-map/versions/words'
 import { formatBytes, formatList, formatNumber } from '../../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -246,7 +247,7 @@ export function OneRelease({ client, params, orgSlug, isPersonal, isOfSome, head
     onSay(words, holds)
     onChanged()
   }
-  const { release, needs, editors, report, may } = details
+  const { release, needs, editors, report, may, companyMap } = details
   const { asked, reviewed, published, takenBack, state, isOutdated, forTests } = release
   const isLive = (state === 'asked' || state === 'approved') && !isOutdated
   const isAllRead = isCompared && (forTests || areTestsRead)
@@ -280,6 +281,7 @@ export function OneRelease({ client, params, orgSlug, isPersonal, isOfSome, head
           {state === 'withdrawn' && <li data-release-step="withdrawn">{t('studio.releases.happened.withdrawn')}</li>}
         </ol>
         <p className="text-label-sm text-secondary">{t('studio.releases.steps.version', { version: release.projectVersion })} <span className="font-mono wrap-anywhere" data-digest="">{release.digest}</span></p>
+        {companyMap && <p className="text-label-sm text-secondary" data-made-with={companyMap.version.number ?? companyMap.version.at}>{t('studio.releases.steps.companyMap', { version: versionInText(t, companyMap.version), count: companyMap.copies, number: formatNumber(companyMap.copies) })}</p>}
         {release.places && <p dir="auto" className="text-label-sm wrap-anywhere" data-release-goes-to={release.places.length}>{t('studio.releases.goesTo', { places: formatList(release.places.map(({ runtime, area }) => runtime === null ? area : t('studio.releases.need.place.one', { area, runtime }))) })}</p>}
         {may.withdraw && (
           <>

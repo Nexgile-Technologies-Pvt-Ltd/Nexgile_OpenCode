@@ -2,7 +2,7 @@
  * The business map of a project (ONT-6, docs/agents/map-review.md): the list on one side, and on the other the entry that is open. After a
  * decision the next entry opens. On a phone the entry takes the place of the list. The address keeps the filters and the entry.
  */
-import { lazyCode } from '@nexgile/ui/lazy-part'
+import { lazyCode, lazyPart } from '@nexgile/ui/lazy-part'
 import { LoadingRows } from '../../shell/LoadingState'
 import { Suspense, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { EmptyState } from '../EmptyState'
@@ -14,6 +14,7 @@ import type { StudioMapEntry } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { PrimaryButton } from '../../pages/page-parts'
 import { useGap } from '../gaps'
+import { useSetFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
@@ -49,6 +50,9 @@ import { NumberPage } from './questions/NumberPage'
 import { TogetherPage } from './TogetherPage'
 import { useReview } from './use-review'
 
+/** CMP-5: whether the company map has the entry too, and what it says now. */
+const FromMap = lazyPart(() => import('../company-map/FromMap'), { isQuiet: true })
+
 /** Read when somebody opens it: most people never take in a service. */
 const ServicePage = lazyCode(() => import('./service/ServicePage').then(({ ServicePage: page }) => ({ default: page })))
 
@@ -76,6 +80,7 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
   const takesInServices = useGap('cnx', org.orgId)
   const hasQuestions = useGap('dat', org.orgId)
   const hasContent = useGap('saf', org.orgId)
+  const hasCompanyMap = useSetFlag('cloud.company_map', org.orgId)
 
   const calls = useMemo(() => projectMap(client, params), [client, params])
   const list = useMemo(() => new MapStore(calls, keptCount('map')), [calls])
@@ -258,7 +263,7 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
             {isShown && (
               <EntryView
                 ref={heading} calls={calls} entry={shown.entry!} was={shown.was} refused={shown.refused} busy={shown.sending !== null} mayDecide={decidesHere} hrefOf={hrefOf}
-                uses={<Uses model={read.package.model} entry={shown.entry!} />} keptIn={<InFile entry={shown.entry!} />}
+                uses={<Uses model={read.package.model} entry={shown.entry!} />} keptIn={<>{hasCompanyMap && <Suspense><FromMap key={`map ${openText}`} client={client} project={project} version={version} entry={shown.entry!} onReload={onReload} /></Suspense>}<InFile entry={shown.entry!} /></>}
                 tableHref={tableHrefOf(shown.entry!)} textsHref={textsHrefOf(shown.entry!)} {...(hasQuestions && { asked })}
                 {...(hasQuestions && isAsked(shown.entry!) && { notRight: <AnswersNotRight key={`not right ${openText}`} client={client} params={params} entry={shown.entry!} chatHref={(chat) => studioProjectPath(org.slug, project.id, 'try', triedAt({ chat }))} /> })}
                 {...(mayEdit && hasQuestions && isAsked(shown.entry!) && { checkNow: <CheckNow key={`check ${openText}`} client={client} params={params} entry={shown.entry!} asked={asked} databaseHref={path({ page: 'database' })} onChecked={() => { void one.read(); void list.read(filters); void tables.read() }} /> })}

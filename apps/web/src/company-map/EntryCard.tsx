@@ -18,6 +18,7 @@ import { keyText } from '../studio/ontology/place'
 import { Columns } from '../studio/ontology/questions/AskedCards'
 import { numberWords } from '../studio/ontology/questions/asked-words'
 import { CHIP, StateChip } from './Chips'
+import { GivenFrom } from './GivenFrom'
 import { ownerWord } from './graph/words'
 import { KeyTable } from './KeyTable'
 import { fieldsOfOthers, namedIn, plainOf, type Named } from './plain'
@@ -114,6 +115,7 @@ export function EntryCard({ entry, calls, heading, hrefOf, area, usedBy, onAnswe
   const facts: Fact[] = [
     ...(words?.unit ? [{ name: 'unit', label: t('companyMap.card.countedIn'), value: words.unit }] : []),
     ...(entry.sources.length > 0 ? [{ name: 'sources', label: t('companyMap.card.sources', { count: entry.sources.length }), value: formatList([...new Set(entry.sources.map(nameOf))]) }] : []),
+    ...(entry.from ? [{ name: 'given', label: t('companyMap.card.given'), value: <GivenFrom {...entry.from} /> }] : []),
     { name: 'owner', label: t('studio.map.field.owner'), value: entry.ownerPerson?.name ?? (entry.owner?.startsWith('person:') ? t('companyMap.card.ownerGone') : ownerWord(t, entry.owner ?? undefined)) },
     ...(textsOf(content.also).length > 0 && kind !== 'example' ? [{ name: 'also', label: t('studio.map.field.also'), value: formatList(textsOf(content.also).map((one) => written(one))) }] : []),
     ...(area !== undefined ? [{ name: 'area', label: t('companyMap.area'), value: area }] : textOf(entry.area) ? [{ name: 'area', label: t('companyMap.area'), value: entry.area }] : []),
