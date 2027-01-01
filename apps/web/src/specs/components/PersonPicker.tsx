@@ -196,7 +196,7 @@ export function PersonInput<P extends Pickable = Member>({ people, exclude, busy
         {children}
       </div>
       {problem && <p id={`${id}-problem`} role="alert" className="text-label-sm text-destructive">{problem}</p>}
-      <p id={`${id}-hint`} className="text-label-sm text-foreground/70">
+      <p id={`${id}-hint`} className="text-label-sm text-foreground/70" data-answer-waits={people.status === 'loading' ? '' : undefined}>
         {people.status === 'loading' ? t('specs.members.peopleLoading') : people.status === 'error' ? t(people.again ? 'specs.members.peopleNotRead' : 'specs.members.peopleFailed') : nobody ? <NobodyToChoose why={nobody} hint={hint} /> : (hint ?? t('specs.members.personHint'))}
       </p>
       <p aria-live="polite" className="text-label-sm text-foreground/70 empty:sr-only" data-person-matches="">

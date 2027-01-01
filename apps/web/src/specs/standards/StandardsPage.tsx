@@ -308,7 +308,7 @@ export default function StandardsPage({ client = platform }: { client?: Client }
               client={client}
               orgId={orgId}
               standards={state.value}
-              spentTodayUsd={overview.value?.spentTodayUsd ?? null}
+              spentTodayUsd={overview.value ? overview.value.spentTodayUsd : overview.error ? null : undefined}
               isUnpriced={overview.value?.withoutPrice === true}
               onSaved={(value) => saved(value, t('specs.standards.saved'))}
               onChanged={() => void load()}

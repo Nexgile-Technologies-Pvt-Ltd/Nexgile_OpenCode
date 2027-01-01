@@ -48,6 +48,8 @@ export interface TreeLook {
   isEmpty?: boolean
   /** After the name; its words are in `words` too. */
   mark?: ReactNode
+  /** It stands for the rows that are still being read. */
+  isWaiting?: boolean
 }
 
 export interface TreeRowsProps<R extends TreeLine> {
@@ -336,6 +338,7 @@ function Row<R extends TreeLine>({ row, index, place, isTabStop, isCurrent, isPl
       data-kind={node.kind}
       data-on-the-way={node.onTheWay ? '' : undefined}
       data-empty={look.isEmpty ? '' : undefined}
+      data-answer-waits={look.isWaiting ? '' : undefined}
       data-drop={drop ?? undefined}
     >
       {row.hasChildren && (

@@ -81,10 +81,10 @@ function Connect({ org, project, client, onNotAllowed }: { org: CurrentOrg; proj
   useProjectEvents(org.orgId, project.id, refresh)
   useAddHelpEntry('feedbackButton', 'specs.feedback.connect.help', openGuide, 'guide')
 
-  const [hasRepository, setHasRepository] = useState<boolean | null>(null)
+  const [hasRepository, setHasRepository] = useState<boolean | null>()
   const askRepositories = useCallback(() => {
     if (!mayChange) return
-    client.call('specs.repositories.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 1 } }).then(({ items }) => setHasRepository(items.length > 0), () => {})
+    client.call('specs.repositories.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 1 } }).then(({ items }) => setHasRepository(items.length > 0), () => setHasRepository((known) => known ?? null))
   }, [client, org.orgId, project.id, mayChange])
   useEffect(askRepositories, [askRepositories])
   usePeriodicRefresh(askRepositories, REPOSITORIES_REFRESH_MS)

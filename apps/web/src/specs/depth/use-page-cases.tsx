@@ -55,6 +55,10 @@ const Context = createContext<OpenPageCases | null>(null)
 /** The cases of the page around; null where it has none, while they are off, and until they are known. */
 export const usePageCases = (): OpenPageCases | null => useContext(Context)
 
+const ComingContext = createContext(false)
+/** Whether the cases of the page around are on their way: what shows them keeps its place (`packages/ui/src/lib/from-above.ts`). */
+export const useCasesCome = (): boolean => useContext(ComingContext)
+
 /** Whether the page can have cases, before it is known which. A guest asks for no switch of the organisation: the answer itself says that they are off. */
 export function useMayHaveCases(ctx: Pick<SpecDocumentContext, 'guest' | 'orgId' | 'kind'>): boolean {
   const isSwitchedOn = useSetFlag('specs.full_depth', ctx.guest ? null : ctx.orgId)
@@ -84,7 +88,11 @@ export function PageCasesProvider({ client, ctx, editor, children }: { client: C
     [client, orgId, documentId, set, again],
   )
   const value = useMemo((): OpenPageCases | null => (states?.enabled ? { ...pageCases(states, live), say } : null), [states, live, say])
-  return <Context.Provider value={value}>{children}</Context.Provider>
+  return (
+    <ComingContext.Provider value={isOn && states === null}>
+      <Context.Provider value={value}>{children}</Context.Provider>
+    </ComingContext.Provider>
+  )
 }
 
 /** What the server knows, kept fresh. */

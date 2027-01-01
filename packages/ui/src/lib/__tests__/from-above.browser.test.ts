@@ -197,6 +197,25 @@ describe.skipIf(typeof browser === 'string')('a page that fills from the top dow
     await page.close()
   })
 
+  test('a panel that was drawn hidden and is shown a moment later fills from the top down too; what was seen in it stays when it is hidden and shown again', async () => {
+    const page = await opened(`<aside id="panel" hidden>${WAITS('list')}<p id="ways">Your question</p></aside>`)
+    const shows = (isHidden: boolean) => page.evaluate((now) => { document.getElementById('panel')!.hidden = now }, isHidden)
+    await page.waitForTimeout(200)
+    await shows(false)
+    await soon(page)
+    expect(await seen(page, 'panel', 'ways')).toEqual(['panel'])
+    await answers(page, 'list')
+    await soon(page)
+    expect(await seen(page, 'panel', 'ways')).toEqual(['panel', 'ways'])
+    expect(await moved(page)).toBe(0)
+    await shows(true)
+    await soon(page)
+    await shows(false)
+    await soon(page)
+    expect(await seen(page, 'panel', 'ways')).toEqual(['panel', 'ways'])
+    await page.close()
+  })
+
   test('what is not seen yet can have the focus and is read aloud', async () => {
     const page = await opened(`${WAITS('list')}<section id="next"><button id="make">Make a key</button></section>`)
     await soon(page)

@@ -73,6 +73,12 @@ export function noteJumps(mark: string): void {
     for (let up: Node | null = node; up; up = up.parentNode) at = Math.max(at, since.get(up) ?? 0)
     return at
   }
+  /** A box that stood there with "Loading…" in it and has its content now: nobody had seen that before. */
+  const isFilledNow = (node: Node, at: number): boolean => {
+    if (at - (since.get(node) ?? 0) < STOOD_MS) return true
+    const parts = [...node.childNodes].filter((part) => part instanceof Element ? part.getClientRects().length > 0 : wordsOf(part) !== '')
+    return parts.length > 0 && parts.every((part) => isFilledNow(part, at))
+  }
   const highest = (at: number): string | null => {
     let best: { name: string; height: number } | null = null
     for (const one of came) {
@@ -86,10 +92,11 @@ export function noteJumps(mark: string): void {
     for (const shift of list.getEntries() as Shift[]) {
       const at = shift.startTime
       if (!shift.hadRecentInput) for (const { node, previousRect: before, currentRect: now } of shift.sources) {
-        if (!node?.isConnected) continue
+        // what was out of the window before, nobody saw
+        if (!node?.isConnected || before.height === 0) continue
         const stood = at - stoodSince(node)
         const isOut = now.height === 0
-        if (stood >= STOOD_MS && (isOut || Math.abs(now.y - before.y) >= MOVED_PX)) {
+        if (stood >= STOOD_MS && (isOut || Math.abs(now.y - before.y) >= MOVED_PX) && !isFilledNow(node, at)) {
           const words = gone.filter((one) => one.at <= at + 20 && at - one.at <= REASON_MS).map((one) => one.words)
           console.debug(mark + JSON.stringify({
             path: location.pathname + location.search, width: innerWidth, what: nameOf(node), from: Math.round(before.y), to: isOut ? null : Math.round(now.y), stood: Math.round(stood),

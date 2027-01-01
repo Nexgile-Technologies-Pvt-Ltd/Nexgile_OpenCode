@@ -93,6 +93,29 @@ describe.skipIf(typeof browser === 'string')('NEXGILE_E2E_JUMPS', () => {
     expect(jumps).toEqual([])
   })
 
+  test('nothing is written of what comes into the window from below it: nobody saw it before', async () => {
+    const jumps = await jumpsOf(async (page) => {
+      await put(page, 900, 'A long list')
+      await page.waitForTimeout(600)
+      await page.evaluate(() => document.querySelectorAll('p')[0]!.style.setProperty('height', '300px'))
+    })
+    expect(jumps.filter(({ what }) => what.startsWith('button'))).toEqual([])
+  })
+
+  test('nothing is written of a box that waited and has its content now, and of what is beside it there is', async () => {
+    const jumps = await jumpsOf(async (page) => {
+      await page.evaluate(() => document.querySelector('button')!.insertAdjacentHTML('afterend', '<section id="list"><p>Loading</p></section><section id="other"><p>Stays</p></section>'))
+      await page.waitForTimeout(600)
+      await page.evaluate(() => {
+        (window as never as { put(height: number, words: string): void }).put(60, 'Two people wait for you')
+        document.querySelector('#list')!.innerHTML = '<h2 style="margin:0">Runs</h2><p>No run yet</p>'
+      })
+    })
+    const moved = jumps.map(({ what }) => what.split(' ')[0])
+    expect(moved).toContain('button')
+    expect(moved).not.toContain('section#list')
+  })
+
   test('without a file the browser stays as it is', () => {
     const one = { newContext: async () => { throw new Error('not asked') } }
     expect(withJumps(one, '').newContext).toBe(one.newContext)
