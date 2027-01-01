@@ -18,6 +18,7 @@ import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { routes } from '@/lib/navigate'
 import { X, MoreHorizontal, Pencil, Trash2, Star, ChevronDown, ChevronRight, CheckCircle2, AlertTriangle, RefreshCcw, Settings2, MessageSquareMore, Zap, Clock, Check, Plus, Copy, Brain, SlidersHorizontal } from 'lucide-react'
 import type { CredentialHealthStatus, CredentialHealthIssue } from '../../../shared/types'
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { Spinner, Tooltip, TooltipTrigger, TooltipContent, AnimatedCollapsibleContent } from '@nexgile/ui'
 import { DECISION_SETTINGS_CHANGED_EVENT } from '@/atoms/permission-modes'
 import type { LlmConnectionWithStatus, ThinkingLevel, WorkspaceSettings, Workspace } from '../../../shared/types'
@@ -2313,7 +2314,7 @@ export default function AiSettingsPage() {
               ) : (
                 <SettingsInput
                   inCard
-                  type="password"
+                  type="password" {...KEY_FIELD}
                   label={t("settings.ai.decisions.apiKey")}
                   description={decisionKeyHelpUrl
                     ? t("settings.ai.decisions.apiKeyDesc", { url: decisionKeyHelpUrl })

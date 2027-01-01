@@ -19,6 +19,7 @@
  * A key lives only in this dialog's state: it is emptied when the dialog saves or closes, and never put in a URL,
  * browser storage, `console` or a crash report (`reportSettingsProblem` reports codes only).
  */
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useTranslation } from 'react-i18next'
@@ -334,11 +335,7 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
           value={form.apiKey}
           placeholder={preset?.keyPlaceholder}
           disabled={busy}
-          autoComplete="off"
-          spellCheck={false}
-          autoCapitalize="none"
-          data-1p-ignore=""
-          data-lpignore="true"
+          {...KEY_FIELD}
           aria-invalid={shown('apiKey') ? true : undefined}
           aria-describedby={described}
           data-ai-field="apiKey"
@@ -747,11 +744,7 @@ export function ReplaceKeyDialog({ connection, refused = null, onSaved, onClose 
             type="password"
             value={apiKey}
             disabled={busy}
-            autoComplete="off"
-            spellCheck={false}
-            autoCapitalize="none"
-            data-1p-ignore=""
-            data-lpignore="true"
+            {...KEY_FIELD}
             aria-invalid={shown ? true : undefined}
             aria-describedby={described}
             data-ai-field="newKey"

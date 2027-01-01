@@ -29,6 +29,7 @@ import { closeSettings } from '@/atoms/workbench'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { Spinner } from '@nexgile/ui'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { MarketplaceLoadFailed } from './MarketplaceLoadFailed'
@@ -437,7 +438,7 @@ function GithubTokenSection({ hasToken, onChanged }: { hasToken: boolean; onChan
             value={value}
             onChange={(e) => setValue(e.target.value)}
             className="w-64"
-            autoComplete="off"
+            {...KEY_FIELD}
           />
           <Button size="sm" variant="secondary" disabled={busy || !value.trim()} onClick={() => void save(value)}>
             {t('skillsMarketplace.github.save')}

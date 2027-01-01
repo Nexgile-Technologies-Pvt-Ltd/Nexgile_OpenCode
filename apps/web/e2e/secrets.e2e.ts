@@ -148,7 +148,7 @@ test('owner: Secrets among the pages about security; DEPLOY_TOKEN added with its
   await nameField(dialog).pressSequentially('deploy_token')
   await expect(nameField(dialog)).toHaveValue('DEPLOY_TOKEN')
   await expect(valueField(dialog)).toHaveAttribute('type', 'password')
-  await expect(valueField(dialog)).toHaveAttribute('autocomplete', 'off')
+  await expect(valueField(dialog)).toHaveAttribute('autocomplete', 'new-password')
   await expect(dialog.getByRole('switch', { name: en('web.settings.secrets.share') })).not.toBeChecked()
   await valueField(dialog).fill(value)
   await expectNoSeriousViolations(page)

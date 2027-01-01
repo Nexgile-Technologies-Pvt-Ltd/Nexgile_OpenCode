@@ -56,7 +56,7 @@ describe('a locked file', () => {
     const html = form()
     const [, id] = html.match(/<label for="([^"]+)"/) ?? []
     const input = html.match(/<input[^>]*>/)![0]
-    for (const part of [`id="${id}"`, 'type="password"', 'autoComplete="off"', 'maxLength="255"', 'data-1p-ignore=""', 'data-lpignore="true"']) expect(input).toContain(part)
+    for (const part of [`id="${id}"`, 'type="password"', 'autoComplete="new-password"', 'maxLength="255"', 'data-1p-ignore=""', 'data-lpignore="true"']) expect(input).toContain(part)
     expect(textOf(html)).toContain('It is used once to read the file and is not kept.')
     // nothing to send yet
     expect(html).toMatch(/<button[^>]*type="submit"[^>]*disabled=""/)

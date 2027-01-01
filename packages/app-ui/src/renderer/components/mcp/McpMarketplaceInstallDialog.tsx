@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { Spinner, usePlatform } from '@nexgile/ui'
 import { openSettingsFile } from '@/lib/settings-file'
 import { useRegisterModal } from '@/context/ModalContext'
@@ -247,7 +248,7 @@ export default function McpMarketplaceInstallDialog({ workspaceId, sessionId, re
                     <Input
                       type={input.isSecret ? 'password' : 'text'}
                       autoComplete="off"
-                      spellCheck={false}
+                      spellCheck={false} {...(input.isSecret && KEY_FIELD)}
                       aria-label={input.name}
                       placeholder={input.default && !input.isSecret ? input.default : undefined}
                       value={values[input.name] ?? ''}

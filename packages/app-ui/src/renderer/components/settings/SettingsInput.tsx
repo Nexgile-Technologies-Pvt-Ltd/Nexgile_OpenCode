@@ -7,6 +7,7 @@
  * destructive ring when invalid.
  */
 
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Eye, EyeOff } from 'lucide-react'
@@ -278,7 +279,7 @@ export function SettingsSecretInput({
       <div className="relative">
         <Input
           id={id}
-          type={showValue ? 'text' : 'password'}
+          type={showValue ? 'text' : 'password'} {...KEY_FIELD}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}

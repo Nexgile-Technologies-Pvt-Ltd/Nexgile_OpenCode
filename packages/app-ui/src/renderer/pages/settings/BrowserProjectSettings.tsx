@@ -12,6 +12,7 @@
  *   they are kept in the workspace for every member, not in the person's keychain, and the section says so.
  */
 
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BROWSER_PROJECT_WORKSPACE_PLACE } from '@nexgile/shared/config/browser-project-file'
@@ -270,7 +271,7 @@ function SecretControls({ secretKey, saved, onChanged }: { secretKey: string; sa
       <span className="flex flex-col items-end gap-1">
         <span className="flex items-center gap-2">
           <input
-            type="password"
+            type="password" {...KEY_FIELD}
             autoFocus
             aria-label={t('settings.browser.testAccounts.valueFor', { key: secretKey })}
             className="h-7 w-40 rounded border border-border bg-background px-2 text-label-sm"
