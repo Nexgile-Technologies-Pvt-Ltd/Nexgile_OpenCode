@@ -177,8 +177,9 @@ such a provider, the grant keeps the provider and the session's end (`identity_p
 and counts as that sign-in until then; the person signs the app in again afterwards. Allowed in another session, a grant
 keeps what it had.
 
-When the first-party client asks for nothing its live grant does not already cover, the request says `covered` and
-the page allows it without asking.
+Nobody is ever allowed without a press of the person, the first-party client neither, also when its live grant covers
+all that it asks for (RFC 8252 §8.6). Its id is no secret, and the answer goes to whoever listens at the port that was
+asked for: otherwise any program on the computer, such as a command of an agent, could open the page and get an access.
 
 ## Sign in with a code
 

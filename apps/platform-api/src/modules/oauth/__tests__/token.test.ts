@@ -121,7 +121,6 @@ describe('the consent view', () => {
         { scope: 'specs:write', granted: false },
       ],
       resources: ['/mcp'],
-      covered: false,
       expiresAt: '2026-12-02T10:10:00.000Z',
     })
   })
@@ -132,12 +131,9 @@ describe('the consent view', () => {
     expect(v.loopbackOnly).toBe(false)
   })
 
-  test('only a first-party client is verified, never warned about, and covered by a grant that has everything', () => {
+  test('only a first-party client is verified; it is warned about like every app whose answer stays on this computer, whatever it was allowed before', () => {
     const first = { ...base, clientKind: 'first_party' as const, clientId: 'nexgile-desktop-cloud', clientUri: null }
-    expect(consentView(first)).toMatchObject({ client: { verified: true, host: null }, loopbackOnly: false, covered: false })
-    expect(consentView({ ...first, grant: { scopes: ['specs:read', 'specs:write'], resources: ['/mcp', '/api'] } }).covered).toBe(true)
-    expect(consentView({ ...first, resources: ['/mcp', '/api'], grant: { scopes: ['specs:read', 'specs:write'], resources: ['/mcp'] } }).covered).toBe(false)
-    expect(consentView({ ...base, grant: { scopes: ['specs:read', 'specs:write'], resources: ['/mcp'] } }).covered).toBe(false)
+    for (const grant of [null, first.grant, { scopes: first.scopes, resources: first.resources }]) expect(consentView({ ...first, grant })).toMatchObject({ client: { verified: true, host: null }, loopbackOnly: true })
   })
 
   test('the scopes of Cowork (DOR-3): where they count is named, a person without such an organisation is not asked for them, and one who is asked for nothing else is told so', () => {
