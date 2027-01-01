@@ -158,6 +158,33 @@ describe('what holds a question back holds it back for each of its systems', () 
     })
   })
 
+  test('the settings of any one of them, and a class that does not go there, also when that comes between our look and the question', async () => {
+    const { connectors } = w.parts
+    try {
+      for (const connection of ['warehouse', 'crm']) {
+        for (const isLate of [false, true]) {
+          for (const why of ['settings', 'class'] as const) {
+            const calls: ToolCall[] = []
+            const all = Object.assign(Object.create(w.connector) as ToolConnector, { read: (call: ToolCall, signal?: AbortSignal) => { calls.push(call); return w.connector.read(call, signal) } })
+            let looks = 0
+            const isClosed = (what: typeof why, account: string): boolean => why === what && account === connection && looks++ >= (isLate ? 1 : 0)
+            w.parts.connectors = { of: async (_, account) => (isClosed('settings', account) ? null : all) }
+            w.parts.whyNotTo = async (_, __, account) => (isClosed('class', account) ? 'Nothing of this class goes there.' : null)
+            w.restart()
+            const { result, scope } = await w.ask('olivia', LATE)
+            const [kind, code] = { settings: [['refused', 'unavailable'], ['failed', 'no_connection']], class: [['refused', 'not_for_class'], ['failed', 'no_access']] }[why][isLate ? 1 : 0]!
+            expect([connection, isLate, why, result]).toMatchObject([connection, isLate, why, { kind, code, message: expect.stringContaining(why === 'settings' ? `The connection "${connection}" is not set up in this area.` : 'Nothing of this class goes there.') }])
+            expect([calls, await w.asked(scope), await w.together(scope)]).toEqual([[], [], []])
+          }
+        }
+      }
+    } finally {
+      w.parts.connectors = connectors
+      delete w.parts.whyNotTo
+      w.restart()
+    }
+  })
+
   test('a policy, a person without a role, and nobody', async () => {
     const policies = Object.fromEntries(Object.entries(w.package.policies).map(([name, text]) => [name, text.replace('principal in Role::"finance-lead" ||', '')]))
     await has({ package: { ...w.package, policies } }, async () => expect(await nothingAsked(() => w.ask('olivia', LATE))).toMatchObject({ kind: 'refused', code: 'not_allowed' }))
