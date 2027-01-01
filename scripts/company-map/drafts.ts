@@ -9,7 +9,7 @@
  *   --most 5         so many US dollars one draft may cost
  *   --language de    the language in which the agent writes
  *   --number 8       another made-up company of the same shape
- *   --papers         it reads the papers of the company too, and its numbers are held against the 31 of the right map (DRF-2, #2447)
+ *   --papers         it reads the papers of the company too, and its numbers are held against those of the right map (DRF-2, #2447)
  *   --write          adds the runs to docs/agents/company-map-drafts-measured.json and writes its tables anew
  *   --show           says each entry that is not right, and what it could not find out
  *

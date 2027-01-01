@@ -52,19 +52,33 @@ async function facesFor(tx: OrgTx, viewer: Viewer, runs: readonly store.DraftRun
 }
 const isFor = (viewer: Viewer, run: store.DraftRun, faces: ReadonlyMap<string, unknown>): boolean => seesDrafts(viewer) && run.sources.length === run.about.sources.length && run.about.sources.every((key) => faces.has(key))
 
-type Written = CompanyMapDraftEntry & { runId: string; part: string; partTitle: string }
-/** What these runs wrote and this person sees, as it stands in the map now. */
-const written = (tx: OrgTx, open: OpenSources, runIds: readonly string[]): SqlFragment => tx.fragment`
-  select d.run_id, d.part, d.title as part_title, d.place, e.kind, e.entry_id, e.title, e.state, e.risk, e.alone, e.sources,
-    e.state in ('draft', 'tested') or coalesce(json_array_length(e.about -> 'proposals'), 0) > 0 as is_open from company_draft_entries d join company_map_entries e on e.org_id = d.org_id and e.kind = d.kind and e.entry_id = d.entry_id
-  where d.org_id = ${tx.orgId} and d.run_id = any(${runIds}::uuid[]) and e.state <> 'removed' and ${isVisible(tx, open, 'entries', tx.fragment`e.needs`)}`
+/**
+ * The entries that these runs wrote and this person sees, as they stand in the map now: `e`. `is true`: what the runs wrote is put together once, and each entry is looked up in it. Joined with it,
+ * PostgreSQL goes through the whole map for each entry of a run when it knows little of an organisation that is new: half a second for 1,000.
+ */
+const writtenBy = (tx: OrgTx, open: OpenSources, runIds: readonly string[]): SqlFragment => tx.fragment`
+  company_map_entries e where e.org_id = ${tx.orgId} and e.state <> 'removed' and ${isVisible(tx, open, 'entries', tx.fragment`e.needs`)}
+    and ((e.kind, e.entry_id) in (select kind, entry_id from company_draft_entries where org_id = ${tx.orgId} and run_id = any(${runIds}::uuid[]))) is true`
+const isOpen = (tx: OrgTx): SqlFragment => tx.fragment`e.state in ('draft', 'tested') or coalesce(json_array_length(e.about -> 'proposals'), 0) > 0`
+
+/** What one run wrote and this person sees, in the order in which somebody decides on it. */
+async function writtenIn(tx: OrgTx, open: OpenSources, places: readonly store.WrittenEntry[], runId: string): Promise<Array<{ entry: CompanyMapDraftEntry; part: string; partTitle: string }>> {
+  const placed = new Map(places.map((one) => [`${one.kind}/${one.id}`, one] as const))
+  const rows = await tx.named('company_map.draft_written')<CompanyMapDraftEntry>`
+    select e.kind, e.entry_id as id, e.title, e.state, e.risk, e.alone, e.sources, ${isOpen(tx)} as "isOpen" from ${writtenBy(tx, open, [runId])} order by e.kind = 'link', e.kind, e.title, e.entry_id`
+  return rows.flatMap((row) => { const at = placed.get(`${row.kind}/${row.id}`); return at ? [{ entry: { ...row }, part: at.part, partTitle: at.title, place: at.place }] : [] })
+    .sort((a, b) => a.place - b.place || (a.part < b.part ? -1 : a.part > b.part ? 1 : 0)).slice(0, L.entries)
+}
 
 async function summaries(tx: OrgTx, viewer: Viewer, runs: readonly store.DraftRun[], faces: ReadonlyMap<string, { key: string; name: string }>): Promise<CompanyMapDraftRunSummary[]> {
   if (runs.length === 0) return []
   const ids = runs.map(({ id }) => id)
   const open = await openSources(tx, viewer)
   const counted = new Map((await tx.named('company_map.draft_counts')<{ id: string; all: number; open: number }>`
-    select w.run_id as id, count(*)::int as "all", (count(*) filter (where w.is_open))::int as open from (${written(tx, open, ids)}) w group by w.run_id`).map((row) => [row.id, row] as const))
+    with seen as materialized (select e.kind, e.entry_id, ${isOpen(tx)} as is_open from ${writtenBy(tx, open, ids)})
+    select d.run_id as id, (count(*) filter (where (d.kind, d.entry_id) in (select kind, entry_id from seen)))::int as "all",
+      (count(*) filter (where (d.kind, d.entry_id) in (select kind, entry_id from seen where is_open)))::int as open
+    from company_draft_entries d where d.org_id = ${tx.orgId} and d.run_id = any(${ids}::uuid[]) group by d.run_id`).map((row) => [row.id, row] as const))
   const asked = new Map((await tx.named('company_map.draft_open_questions')<{ id: string; n: number }>`
     select q.run_id as id, count(*)::int as n from company_draft_questions q where q.org_id = ${tx.orgId} and q.run_id = any(${ids}::uuid[]) and q.answer is null and not q.is_used group by q.run_id`).map(({ id, n }) => [id, n] as const))
   const papers = await store.countPapers(tx, ids)
@@ -90,10 +104,10 @@ export async function seesDraft(tx: OrgTx, viewer: Viewer, id: string): Promise<
 export async function draftRunView(tx: OrgTx, viewer: Viewer, id: string): Promise<CompanyMapDraftRun> {
   const { run, faces } = await ofPerson(tx, viewer, id)
   const [summary] = await summaries(tx, viewer, [run], faces)
-  const rows = await tx.named('company_map.draft_written')<Written>`
-    select w.run_id as "runId", w.part, w.part_title as "partTitle", w.kind, w.entry_id as id, w.title, w.state, w.risk, w.alone, w.sources, w.is_open as "isOpen" from (${written(tx, await openSources(tx, viewer), [id])}) w order by w.place, w.part, w.kind = 'link', w.kind, w.title, w.entry_id limit ${L.entries}`
+  const places = await store.entriesOfRun(tx, id)
+  const rows = await writtenIn(tx, await openSources(tx, viewer), places, id)
   const groups = new Map<string, Omit<CompanyMapDraftGroup, 'entries'> & { entries: CompanyMapDraftEntry[] }>()
-  for (const { runId: _run, part, partTitle, ...entry } of rows) {
+  for (const { entry, part, partTitle } of rows) {
     const of = part.slice(0, part.indexOf(' ')) as CompanyMapDraftGroup['kind']
     // what came out of documents belongs to no source: the page has its own words for it
     if (!groups.has(part)) groups.set(part, { id: part, kind: of, title: of === 'paper' || of === 'numbers' ? '' : partTitle, entries: [] })
@@ -101,7 +115,7 @@ export async function draftRunView(tx: OrgTx, viewer: Viewer, id: string): Promi
   }
   const may = isActive(run) && mayWrite(viewer)
   const questions = await store.questionsOf(tx, id)
-  const papers = await papersView(tx, viewer, run, questions.flatMap(({ question }) => question.papers ?? []).map(({ fileId }) => fileId))
+  const papers = await papersView(tx, viewer, run, places, questions.flatMap(({ question }) => question.papers ?? []).map(({ fileId }) => fileId))
   return {
     ...summary!, tokens: run.tokens, asked: { sources: run.askedSources, model: run.askedModel }, steps: run.steps, groups: [...groups.values()], papers: papers.papers, numbers: await numbersView(tx, viewer, run, papers.names), leftOut: run.leftOut, openPoints: run.openPoints,
     questions: questions.map(({ id: question, asks, question: { text, because, options, source, reasons = [], papers: quotes = [], numbers = [], rows }, askedAt, answer, answeredBy, answeredAt }) => ({
@@ -134,13 +148,12 @@ async function numbersView(tx: OrgTx, viewer: Viewer, run: store.DraftRun, paper
 const namesOfPlace = (place: string): { schema: string; name: string }[] => [...place.matchAll(/\./g)].map(({ index }) => ({ schema: place.slice(0, index), name: place.slice(index + 1) }))
 
 /** What became of each document, for this person. One that they may not open has no name for them, and no word. `also`: files of which a question has a sentence. */
-async function papersView(tx: OrgTx, viewer: Viewer, run: store.DraftRun, also: readonly string[]): Promise<{ papers: CompanyMapDraftPaper[]; names: Map<string, string> }> {
+async function papersView(tx: OrgTx, viewer: Viewer, run: store.DraftRun, written: readonly store.WrittenEntry[], also: readonly string[]): Promise<{ papers: CompanyMapDraftPaper[]; names: Map<string, string> }> {
   const rows = await store.papersOfRun(tx, run.id)
   if (rows.length + also.length === 0 || viewer.userId === null) return { papers: [], names: new Map() }
   const files = await readableKnowledgeFiles(tx, viewer.userId, [...rows.map(({ fileId }) => fileId), ...also])
   const names = new Map([...files].map(([id, { name }]) => [id, name]))
   const origins = await originsOf(tx, rows.flatMap(({ fileId }) => (files.has(fileId) ? [fileId] : [])))
-  const written = (await store.entriesOfRun(tx, run.id)).map(({ kind, id }) => ({ kind, id }))
   const entries = rows.some(({ used }) => used > 0) ? await readEntries(tx, written, await openSources(tx, viewer)) : []
   const quotes = new Map<string, CompanyMapDraftPaper['quotes']>()
   for (const { entry, documents = {}, removed } of entries) {

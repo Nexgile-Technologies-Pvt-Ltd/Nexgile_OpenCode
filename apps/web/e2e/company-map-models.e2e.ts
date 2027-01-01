@@ -177,6 +177,17 @@ test('a dbt model becomes drafts that are tried in the shop, somebody else appro
   await takeIn(page)
   expect(await entryOf(page, org, 'number', 'turnover')).toMatchObject({ state: 'approved', content: { formula: 'sum(total)' } })
   expect(await entryOf(page, org, 'number', 'cities')).toMatchObject({ state: 'draft' })
+
+  // whoever looks at the drafts and comes back finds what came in, and whoever presses once more begins with another model
+  const toDrafts = page.locator('[data-bring-model] a').first()
+  await expect(step(page, 3)).toBeVisible()
+  await toDrafts.click()
+  await expect(page.locator('[data-model-open]')).toBeVisible()
+  await page.goBack()
+  await expect(step(page, 3)).toBeVisible()
+  await toDrafts.click()
+  await page.locator('[data-model-open]').click()
+  await expect(step(page, 1)).toBeVisible()
 })
 
 test('a number that the map has already: keep ours, take theirs or two numbers, by keyboard and on a phone', async ({ page, org }) => {
