@@ -37,7 +37,7 @@ import { suggestionsIn } from '@nexgile/spec-editor'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatNumber } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
-import { focusSoon } from '@nexgile/ui/focus-soon'
+import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { openThread } from '../comments/attach'
 import { commentStoreFor } from '../comments/store'
 import { ShellLink } from '../components/parts'
@@ -803,8 +803,7 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
     void reload().then(() => {
       if (!alive.current) return
       setReadingAgain(false)
-      const at = document.activeElement
-      if (records.isRead() && (at === null || at === document.body || at.matches('[data-suggestions-read-again]'))) focusSoon(() => document.getElementById('spec-suggestions-heading'))
+      if (records.isRead() && (isFocusLost() || document.activeElement?.matches('[data-suggestions-read-again]'))) focusSoon(() => document.getElementById('spec-suggestions-heading'))
     })
   }
 
