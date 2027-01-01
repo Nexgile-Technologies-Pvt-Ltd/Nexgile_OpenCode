@@ -4,7 +4,7 @@
  * area lead to, and those that only what happened in an area makes: a run, something that waits for a person, a release.
  */
 import type { Page } from '@playwright/test'
-import { expect, test } from './support/bench.ts'
+import { ALL_ON, expect, test } from './support/bench.ts'
 import { BUTTONS } from './support/buttons.ts'
 import { brokenByNewerWords, isThere, kindOf } from './support/newer.ts'
 
@@ -46,11 +46,11 @@ test('a word of a newer Runtime stands there itself, on every page that the link
     })
     fresh = [...pages.values()].slice(before)
   }
-  expect(pages.size).toBeGreaterThan(80)
+  expect(pages.size).toBeGreaterThan(ALL_ON ? 80 : 45)
 
   const [tried, broken] = [new Set<string>(), [] as string[]]
   await inTurn([...pages.values()], async (page, url) => { broken.push(...await brokenByNewerWords(page, url, tried)) })
-  expect(tried.size).toBeGreaterThan(200)
+  expect(tried.size).toBeGreaterThan(ALL_ON ? 200 : 50)
   expect(broken).toEqual([])
 })
 

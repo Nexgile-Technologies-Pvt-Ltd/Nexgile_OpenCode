@@ -491,7 +491,7 @@ test('after a release, a tab from before that cannot read an answer says that th
     const asked = page.waitForRequest((request) => new URL(request.url()).pathname === '/' && request.resourceType() === 'fetch')
     await page.goto(`${base}/automations`)
     await asked
-    await expect(page.locator('[data-specs-page]').getByText(en('specs.project.errors.unexpected')).first()).toBeVisible()
+    await expect(page.locator('[data-specs-page]').getByText(en('web.common.unexpectedAnswer')).first()).toBeVisible()
     await holds(() => notice.count(), 0, 2_000, 'the notices')
   })
 
@@ -515,7 +515,7 @@ test('after a release, a tab from before that cannot read an answer says that th
     await page.keyboard.press('Enter')
     await expect(notice).toHaveCount(0)
     await place(page, 'automations').click()
-    await expect(page.locator('[data-specs-page]').getByText(en('specs.project.errors.unexpected')).first()).toBeVisible()
+    await expect(page.locator('[data-specs-page]').getByText(en('web.common.unexpectedAnswer')).first()).toBeVisible()
     await holds(() => notice.count(), 0, 2_000, 'the notices')
     await page.goto(`${base}/settings/templates`)
     await expect(notice).toContainText(en('web.shell.newer.text'))
@@ -529,7 +529,7 @@ test('after a release, a tab from before that cannot read an answer says that th
     ;[isServerNew, isSiteNew] = [false, false]
     await reload.click()
     await expect(notice).toHaveCount(0)
-    await expect(page.locator('[data-specs-page]').getByText(en('specs.project.errors.unexpected'))).toHaveCount(0)
+    await expect(page.locator('[data-specs-page]').getByText(en('web.common.unexpectedAnswer'))).toHaveCount(0)
     // the panel is open as it was
     await expect(box).toHaveValue('What does the shop promise about refunds?')
   })

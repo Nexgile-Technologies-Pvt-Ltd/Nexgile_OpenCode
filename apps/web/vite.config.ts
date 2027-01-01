@@ -15,6 +15,7 @@ import tailwindcss from '@tailwindcss/vite'
 import { resolve } from 'node:path'
 import { localeChunk } from '@nexgile/shared/i18n/vite'
 import { firstFiles } from '@nexgile/ui/first-files'
+import { lateFiles } from '@nexgile/ui/late-files'
 import { editionViteDefine } from '../../scripts/build/edition'
 import { keepDiffStyles } from '../../scripts/build/keep-diff-styles'
 import { watchPackages } from '../../scripts/build/watch-packages'
@@ -85,6 +86,8 @@ export default defineConfig(({ command, mode }): UserConfig => ({
     webBuildGuards(),
     // The first files can get lost on the way: the page asks for them again. English, as the other sentence in index.html
     firstFiles({ box: '#_unsupported', says: [{ lang: 'en', words: 'The connection was lost while Nexgile Code was loading. The page tries again by itself.', button: 'Reload' }] }),
+    // The files of every part that is loaded later are fetched before one of them runs: Chrome and Safari keep that one got lost for as long as the page is open
+    lateFiles(),
     // WEB-10: the page's policy and headers (dist/_headers.json; the development policy on the dev server)
     webSecurity(),
     // BTN-2: the script of the feedback button for customers' own pages, every released version, at /button/

@@ -83,6 +83,7 @@
     "./moved-under": "./src/lib/moved-under.ts",
     "./take-back": "./src/lib/take-back.ts",
     "./first-files": "./src/lib/first-files.ts",
+    "./late-files": "./src/lib/late-files.ts",
     "./broken-page": "./src/lib/broken-page.ts",
     "./second-click": "./src/lib/second-click.ts",
     "./key-field": "./src/lib/key-field.ts",
