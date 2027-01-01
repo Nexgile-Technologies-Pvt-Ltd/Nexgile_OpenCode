@@ -11,6 +11,7 @@ import {
   againAbout, checkQuestion, type Measure, type ModelNumber, moreBeside, type NumberGroup, type NumbersGiven, type NumbersQuestion, numbersQuestions, readCheck, readNumbers, readRows, type RowsGiven, rowsBeside, rowsQuestion, sayPlace, shownSaid, withRows, type WithRows,
 } from '@nexgile/agent-ontology/drafting/numbers'
 import { type DraftModelRequest, listOf } from '@nexgile/agent-ontology/from-sql'
+import { refOf } from '@nexgile/agent-ontology/drafting'
 import type { SaidNumber } from '@nexgile/agent-ontology/from-queries'
 import type { MapForNumbers } from '@nexgile/agent-spec/meanings'
 import type { BusinessObject } from '@nexgile/agent-spec/schema'
@@ -96,7 +97,9 @@ export class SaidNumbers {
     }
     const ids = new Map(lines.map(({ key }, at) => [key, `s${at + 1}`]))
     const withIds = (all: readonly Raw[]) => all.map((one) => ({ ...one, sentences: one.sentences.flatMap((key) => ids.get(key) ?? []) }))
-    return withRows(map, readRows({ moved: withIds(kept.moved), first: withIds(kept.first) }, given, question.data))
+    // a thing of several systems waits while nobody has said which one of two tables counts. What is written of it now has its name already, because a name that the map has stays
+    const called = ({ table, questions }: BusinessObject): string | null => { const ref = table !== undefined && questions ? refOf(questions.connection, table) : null; return ref !== null && work.pool.thingWith(ref) ? work.pool.partOf(ref).title : null }
+    return withRows(map, readRows({ moved: withIds(kept.moved), first: withIds(kept.first) }, given, question.data), called)
   }
 
   async read({ map, groups, measures, currencies }: ToRead): Promise<SaidByModel[]> {

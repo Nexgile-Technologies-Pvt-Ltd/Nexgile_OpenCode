@@ -113,11 +113,25 @@ describe('each tool, and what it may not', () => {
     expect([early.do, textOf(early)]).toEqual(['decide', expect.stringContaining('one of its tables waits for a person. Your words are kept')])
     expect(textOf(early)).toContain('no such thing was found')
     answered()
+    // neither of its tables has words yet, and with the thing they would come into the map as the programs call them. That is said once
+    expect(textOf(await call('write_things', words))).toContain('nobody has said yet what crm sales.accounts, erp dbo.KNA1 hold. Say it with write_tables, and call write_things again after that. Your words are kept')
+    expect([pool.openThings.length, pool.decisions.things['crm sales.accounts']]).toEqual([1, expect.objectContaining({ title: 'Customer' })])
     const deed = await call('write_things', words)
     const finds = entriesOf(deed)
     expect(finds.filter(({ find }) => find.kind === 'object').length).toBe(2)
     expect(finds.find(({ find }) => find.kind === 'thing')!.find.content).toMatchObject({ title: 'Customer' })
     expect(new Set(finds.map(({ part }) => part.title))).toEqual(new Set(['Customer']))
+  })
+  test('write_things: after write_tables nothing is said about words any more', async () => {
+    answered()
+    const entries: object[] = []
+    for (const [source, table] of [['crm', 'sales.accounts'], ['erp', 'dbo.KNA1']] as const) {
+      const finds = entriesOf(await call('write_tables', { source, tables: [{ table, title: `${source} customer`, meaning: 'A company that buys from us.' }] }))
+      entries.push(...finds.map(({ find: { kind, content } }) => ({ kind, content, state: 'draft' })))
+      pool.knows({ ...EMPTY_MAP, entries } as unknown as BusinessMap)
+    }
+    const deed = await call('write_things', { things: [{ thing: 'crm sales.accounts', title: 'Customer' }] })
+    expect(entriesOf(deed).filter(({ find }) => find.kind === 'thing').map(({ find }) => find.content.title)).toEqual(['Customer'])
   })
   test('write_things: a table whose names say something else is left out of the thing, however well the numbers meet, and a person reads why', async () => {
     answered()

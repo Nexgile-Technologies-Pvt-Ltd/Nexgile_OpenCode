@@ -86,6 +86,7 @@ const percent = (share: number): string => `${Math.floor(share * 100)} %`
 export class Desk {
   pool: Pool
   private isSureToEnd = false
+  private readonly saidToBeWordless = new Set<Ref>()
   constructor(readonly o: DeskOptions) { this.pool = o.pool }
 
   get tools(): readonly DraftTool[] { return [...TOOLS, ...(this.o.more ?? [])] }
@@ -313,6 +314,9 @@ Rules:
       for (const [ref, { why }] of unlike) if (!pool.decisions.notes.some((note) => namesBoth(note.text, lead, ref))) this.writeDown({ text: why!, source: partsOfRef(ref).connection, of: partsOfRef(ref).place })
       if (!pool.thing(lead)) { problems.push(`${lead}: then it is no thing of several systems. Your reason is written down for a person`); continue }
       if (!pool.isWhole(pool.thing(lead)!)) { problems.push(`${lead}: one of its tables waits for a person. Your words are kept`); continue }
+      // with the thing its tables come into the map, and one that nobody has described would stand there as "KNA1" for good. That is said once: a second call writes them as they are
+      const wordless = pool.thing(lead)!.parts.map(pool.refIn).filter((ref) => pool.stateOf(ref) === 'free')
+      if (wordless.length > 0 && !this.saidToBeWordless.has(lead)) { this.saidToBeWordless.add(lead); problems.push(`${lead}: nobody has said yet what ${some(wordless)} ${wordless.length === 1 ? 'holds' : 'hold'}. Say it with write_tables, and call write_things again after that. Your words are kept`); continue }
       leads.push(lead)
     }
     if (leads.length === 0) return problems.length > 0 ? { do: 'decide', text: `Not: ${problems.join('; ')}.` } : no('Give things in things.')

@@ -137,8 +137,8 @@ export interface WithRows {
   things: Map<string, { thing: MapThing; rows: RowsOfOne; isNew: boolean }>
   objects: Set<string>
 }
-/** The map in which the things know it. */
-export function withRows(map: MapForNumbers, rows: readonly RowsOfOne[]): WithRows {
+/** The map in which the things know it. `called`: what the draft calls the thing of this table, when it has one that is not in the map yet. */
+export function withRows(map: MapForNumbers, rows: readonly RowsOfOne[], called: (object: BusinessObject) => string | null = () => null): WithRows {
   const result: WithRows = { map, things: new Map(), objects: new Set() }
   for (const one of rows) {
     const object = result.map.objects[one.object]
@@ -149,7 +149,7 @@ export function withRows(map: MapForNumbers, rows: readonly RowsOfOne[]): WithRo
     const changed = before.map(({ thing, name, part }) => ({ thing: { ...thing, in: { ...thing.in, [name]: { ...part, ...reading } } }, isNew: false }))
     if (changed.length === 0) {
       if (Object.values(result.map.things).some((thing) => Object.values(thing.in).some((part) => part.object === object.id))) continue
-      const title = one.kind === 'first' ? one.title : object.title
+      const title = called(object) ?? (one.kind === 'first' ? one.title : object.title)
       const { state, source, owner, valid } = object
       changed.push({ thing: { id: freeId(idFrom(title, 'thing'), result.map.things), title, in: { [object.questions!.connection]: { object: object.id, key: one.kind === 'first' ? one.key : object.key[0]!, ...reading } }, state, source, owner, valid } as MapThing, isNew: true })
     }

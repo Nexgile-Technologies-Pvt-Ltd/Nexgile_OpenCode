@@ -84,6 +84,9 @@ describe('what the map knows then', () => {
   test('a table that is in no thing becomes one, and one that lost the column none', () => {
     const alone = withRows({ ...map, things: {} }, [{ object: 'reader', kind: 'moved', field: 'NEU' }])
     expect(alone.things.get('reader')).toMatchObject({ isNew: true, thing: { title: 'Reader', in: { library: { object: 'reader', key: 'no', moved_to: 'NEU' } } } })
+    // a draft may have a name for the thing already, and then a name that the map has stays
+    const named = withRows({ ...map, things: {} }, [{ object: 'reader', kind: 'moved', field: 'NEU' }, { object: 'complaint', kind: 'first', key: 'case_no', by: 'sent_on', title: 'Case' }], ({ id }) => (id === 'reader' ? 'Person who reads' : null))
+    expect([...named.things].map(([id, { thing }]) => [id, thing.title])).toEqual([['person-who-reads', 'Person who reads'], ['case', 'Case']])
     expect(withRows(map, [{ object: 'reader', kind: 'moved', field: 'gone' }, { object: 'gone', kind: 'moved', field: 'x' }]).things.size).toBe(0)
   })
   test('the question about numbers says it, and a number over the thing counts each case once', () => {
