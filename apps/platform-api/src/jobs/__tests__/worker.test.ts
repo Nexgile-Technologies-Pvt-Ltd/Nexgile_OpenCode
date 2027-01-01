@@ -86,6 +86,28 @@ describe('worker', () => {
     expect(took).toBeLessThan(1_900)
   })
 
+  test('a place that is free is taken again although another job ends each moment', async () => {
+    const { logger } = createCapturingLogger()
+    const registry = new JobRegistry()
+    // one of the four ends every 30 ms, and the first look after a job that ended comes 50 ms later
+    let begun = 0
+    const starts: number[] = []
+    registry.register('quick.job', {
+      handler: async () => {
+        starts.push(performance.now())
+        await Bun.sleep(30 * (1 + (begun++ % 4)))
+      },
+      samplePayload: {},
+    })
+    const { queue, done } = memoryQueue(40, 1)
+    const w = startWorker({ logger, lifecycle: new Lifecycle(), db: fakeDb(), jobs: { pollMs: 1000, concurrency: 4, lockSeconds: 30 }, registry, queue })
+    for (let i = 0; i < 400 && done() < 40; i++) await Bun.sleep(10)
+    await w.stop()
+    expect(done()).toBe(40)
+    // the fifth begins when the first is over, not when all four are (120 ms and the pause after them)
+    expect(starts[4]! - starts[0]!).toBeLessThan(100)
+  })
+
   test('a kind with places of its own that is first gets them while the others are full, unless its places are all there are', async () => {
     const asked = async (most: number): Promise<string[]> => {
       const registry = new JobRegistry()

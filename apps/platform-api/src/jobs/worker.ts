@@ -29,6 +29,8 @@ export const QUEUE_DEPTH_INTERVAL_MS = 30_000
 export const MAX_POLL_BACKOFF_MS = 30_000
 /** How soon the worker looks again after a job has finished: its place is free, and more may be waiting. */
 export const SOON_MS = 50
+/** How soon when the last look got as many jobs as it had places for, so that others wait for a place. */
+export const NEXT_MS = 10
 /** How often a worker asks for the time of the database; in between it counts itself. */
 export const CLOCK_ASKED_MS = 60_000
 
@@ -133,9 +135,13 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
   const taken = new Map<JobPlaces, number>()
   let stopping = false
   let pollTimer: ReturnType<typeof setTimeout> | null = null
+  let pollAt = 0
   let ticking = false
   /** A job finished while a poll was going on, which may have asked for less than is free now. */
   let freed = false
+  /** The last look got as many jobs as it had places for: others wait. */
+  let others = false
+  const soon = () => Math.min(pollMs, others ? NEXT_MS : SOON_MS)
   let failures = 0
   let lastFailureLog = 0
   /** Jobs that ended here while the database could not be told. They are not given back, because they ran. */
@@ -143,7 +149,13 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
 
   const schedulePoll = (delayMs: number) => {
     if (stopping) return
-    if (pollTimer) clearTimeout(pollTimer)
+    const at = performance.now() + delayMs
+    if (pollTimer) {
+      // a job that ends never puts off the look that the one before it asked for: eight quick ones would leave their places empty until the last
+      if (at >= pollAt) return
+      clearTimeout(pollTimer)
+    }
+    pollAt = at
     pollTimer = setTimeout(() => void poll(), delayMs)
   }
 
@@ -170,6 +182,7 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
     if (stopping || ticking) return
     ticking = true
     freed = false
+    others = false
     let next = pollMs
     try {
       if (failures > 0) {
@@ -190,6 +203,7 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
           if (jobs.length < ask) return
           free -= ask
         }
+        others ||= free === 0
       }
       const claimShared = async (isFirst: boolean) => {
         for (const [places, kinds] of shared) {
@@ -204,7 +218,7 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
       failures = 0
       await tellUntold()
       // Quick jobs are done before the claims are: whoever waited its full time then let them wait for nothing
-      if (freed) next = Math.min(pollMs, SOON_MS)
+      if (freed) next = soon()
     } catch (err) {
       failures += 1
       next = Math.min(MAX_POLL_BACKOFF_MS, pollMs * 2 ** Math.min(failures, 10))
@@ -299,7 +313,7 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
         if (places) taken.set(places, (taken.get(places) ?? 1) - 1)
         // A free slot: look for more work soon instead of waiting for the next poll.
         if (ticking) freed = true
-        else if (!stopping) schedulePoll(Math.min(pollMs, SOON_MS))
+        else if (!stopping) schedulePoll(soon())
       }
     })()
     running.set(job.id, run)
