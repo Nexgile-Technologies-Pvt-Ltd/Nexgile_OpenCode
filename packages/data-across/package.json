@@ -1,0 +1,23 @@
+{
+  "name": "@nexgile/data-across",
+  "version": "0.0.0",
+  "private": true,
+  "description": "One question over several sources: its plan, the closed process that puts the parts together, and the match of records without a common number. Keeps no rows.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./bench": "./bench/index.ts",
+    "./*": "./src/*/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bun test src bench",
+    "lint": "eslint src/ bench/"
+  },
+  "dependencies": {
+    "@nexgile/agent-ontology": "workspace:*",
+    "@nexgile/agent-spec": "workspace:*"
+  }
+}

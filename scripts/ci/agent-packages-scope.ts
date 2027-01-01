@@ -35,6 +35,8 @@ export interface FolderRule {
 export const RULES: Record<string, FolderRule> = {
   'packages/agent-spec': { may: [], without: ['bun', 'node'] },
   'packages/agent-ontology': { may: ['@nexgile/agent-spec'], without: ['bun', 'node'] },
+  // One question over several sources (#2424): the plan, the closed process and the match of records. The Runtime loads it in a customer's house
+  'packages/data-across': { may: ['@nexgile/agent-spec', '@nexgile/agent-ontology'] },
   // Descriptions of outside systems (#2011): Studio's pages, the kits and the Runtime read them, so they load nothing and call nobody
   'packages/agent-connectors': { may: ['@nexgile/agent-spec'], without: ['bun', 'node'] },
   // A workflow as a picture (#2048), and the pane with the sheets of an agent beside a chat (#2176): the pages of Studio and of the Console draw them, so both show
@@ -46,9 +48,9 @@ export const RULES: Record<string, FolderRule> = {
   // Google Drive, Confluence and Notion of Specs, whose documents a knowledge base of the Runtime holds too (#2001). @nexgile/diagram-source imports nothing: what the
   // source of a diagram has to be before it is drawn, in the documents of Specs and in a sheet of an agent (#2176). @nexgile/protect brings @nexgile/agent-spec alone:
   // what a step locks and signs, which the Runtime does and Studio tries with made-up keys (#2169)
-  'packages/agent-runtime': { may: ['@nexgile/agent-spec', '@nexgile/agent-ontology', '@nexgile/agent-connectors', '@nexgile/db', '@nexgile/diagram-source', '@nexgile/document-systems', '@nexgile/file-readers', '@nexgile/protect', '@nexgile/redaction', '@nexgile/sheet-cells', '@nexgile/text-recognition', '@nexgile/text-vectors'] },
+  'packages/agent-runtime': { may: ['@nexgile/agent-spec', '@nexgile/agent-ontology', '@nexgile/agent-connectors', '@nexgile/data-across', '@nexgile/db', '@nexgile/diagram-source', '@nexgile/document-systems', '@nexgile/file-readers', '@nexgile/protect', '@nexgile/redaction', '@nexgile/sheet-cells', '@nexgile/text-recognition', '@nexgile/text-vectors'] },
   'packages/adk': { may: ['@nexgile/agent-spec', '@nexgile/agent-ontology', '@nexgile/agent-connectors'], without: ['bun'] },
-  'apps/agent-runtime': { may: ['@nexgile/agent-spec', '@nexgile/agent-ontology', '@nexgile/agent-connectors', '@nexgile/agent-runtime', '@nexgile/adk', '@nexgile/db', '@nexgile/diagram-source', '@nexgile/document-systems', '@nexgile/file-readers', '@nexgile/protect', '@nexgile/redaction', '@nexgile/sheet-cells', '@nexgile/text-recognition', '@nexgile/text-vectors'] },
+  'apps/agent-runtime': { may: ['@nexgile/agent-spec', '@nexgile/agent-ontology', '@nexgile/agent-connectors', '@nexgile/agent-runtime', '@nexgile/adk', '@nexgile/data-across', '@nexgile/db', '@nexgile/diagram-source', '@nexgile/document-systems', '@nexgile/file-readers', '@nexgile/protect', '@nexgile/redaction', '@nexgile/sheet-cells', '@nexgile/text-recognition', '@nexgile/text-vectors'] },
   // Only files of @nexgile/ui that reach neither @nexgile/shared nor @nexgile/core, such as its tokens.css. The catalogue of ready connections is
   // the same in the page and in the program that serves it (#2011)
   'apps/agent-console': { may: ['@nexgile/agent-spec', '@nexgile/agent-connectors', '@nexgile/agent-picture', '@nexgile/ui'], typesOnly: ['@nexgile/agent-runtime'], onlyBuiltIn: ['@nexgile/ui'] },

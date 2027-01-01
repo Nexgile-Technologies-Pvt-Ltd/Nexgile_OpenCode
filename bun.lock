@@ -673,6 +673,14 @@
       "name": "curry",
       "version": "1.2.0",
     },
+    "packages/data-across": {
+      "name": "@nexgile/data-across",
+      "version": "0.0.0",
+      "dependencies": {
+        "@nexgile/agent-ontology": "workspace:*",
+        "@nexgile/agent-spec": "workspace:*",
+      },
+    },
     "packages/db": {
       "name": "@nexgile/db",
       "version": "0.0.0",
@@ -1644,6 +1652,8 @@
     "@nexgile/code-graph": ["@nexgile/code-graph@workspace:packages/code-graph"],
 
     "@nexgile/core": ["@nexgile/core@workspace:packages/core"],
+
+    "@nexgile/data-across": ["@nexgile/data-across@workspace:packages/data-across"],
 
     "@nexgile/db": ["@nexgile/db@workspace:packages/db"],
 
