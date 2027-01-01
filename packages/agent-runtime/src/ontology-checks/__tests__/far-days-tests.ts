@@ -237,6 +237,15 @@ export function farDaysTests(engine: Engine, start: () => Promise<MeaningsServer
         // an hour that a clock shows twice says nothing, and there is one in a year
         expect([zones, right.filter((one) => one === null).length < AT_TURNS.length / 5]).toEqual([zones, true])
         expect({ zones, wrong: lines.filter(([no, at, day]) => right[Number(no)] !== null && (at !== right[Number(no)] || day !== at.slice(0, 10))).slice(0, 5) }).toEqual({ zones, wrong: [] })
+        // "on this day" is another sentence to the database: from its first moment to that of the next one, by the clock of the source
+        const days = [...new Set(right.flatMap((one) => one?.slice(0, 10) ?? []))]
+        const wrong: unknown[] = []
+        for (const day of days) {
+          const found = (await ask(`select row_no from far where at = '${day}'`, zones, { of: of! })).map(Number).filter((no) => right[no] !== null).sort((one, two) => one - two)
+          const should = right.flatMap((one, no) => (one?.startsWith(day) ? [no] : []))
+          if (found.join() !== should.join()) wrong.push({ day, found: found.map((no) => AT_TURNS[no]), should: should.map((no) => AT_TURNS[no]) })
+        }
+        expect({ zones, days: days.length > 20, wrong: wrong.slice(0, 5) }).toEqual({ zones, days: true, wrong: [] })
       }
       expect(AT_TURNS.length).toBeGreaterThan(400)
     }, 120_000)

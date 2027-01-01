@@ -4,12 +4,15 @@
  * `packages/agent-runtime/src/ontology-checks/__tests__/parts-tests.ts`, and the plans alone in `packages/data-across/src/run/__tests__/by-chance.test.ts`, with the same company and questions.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import type { SqlEngine } from '@nexgile/agent-ontology/from-sql'
+import { QUESTION_SQL } from '@nexgile/agent-ontology/questions'
 import { askableOf, checkQuestion, type CheckedQuestion, type MapEntries } from '@nexgile/agent-spec/asked'
 import { askThree, inOneDatabase, THREE_ACROSS, THREE_MAP, threeSources } from '@nexgile/data-across/bench'
 import { putTogether } from '@nexgile/data-across/join'
 import type { DataConnectionBody, DataSystem } from '@nexgile/platform-client'
-import { tableStatements } from '../../../../../../packages/agent-runtime/src/testing/figures.ts'
+import { columnIn, tableStatements } from '../../../../../../packages/agent-runtime/src/testing/figures.ts'
 import { openShop } from '../../../data-connections/__tests__/data-world.ts'
+import { type AnyShop, bodyOf } from '../../../data-connections/__tests__/systems-tests.ts'
 import { sourcesEnv } from '../../sources/env.ts'
 import { takeInWhatIsNew } from '../../sources/jobs.ts'
 import { type AcrossWorld, acrossWorld } from './across-world.ts'
@@ -18,12 +21,12 @@ const SEED = Number(process.env.TEST_CHANCE_SEED ?? 1)
 const AT_ONCE = 4
 /** A connection may bring 1,000 rows, and the last one of them only says that there are more. */
 const LINES = 999
-/** The clock stands at noon, so that it is the same day by every clock that the sources have. */
+/** The sources sign people in by their own clocks, so the one of the test is right too. That their days begin at other hours is no matter here: each question names the day. */
 const TODAY = new Date().toISOString().slice(0, 10)
 
 /** A database with a schema `sales` that the connection may read. */
 export interface ChanceShop {
-  system: Extract<DataSystem, 'postgresql' | 'sqlserver'>
+  system: Extract<DataSystem, SqlEngine>
   run(statement: string): Promise<unknown>
   body(name: string): DataConnectionBody
   grant(table: string): Promise<unknown>
@@ -31,8 +34,15 @@ export interface ChanceShop {
 }
 export async function postgresShop(): Promise<ChanceShop> {
   const shop = await openShop()
-  return { system: 'postgresql', run: (text) => shop.admin.query(text), body: (name) => shop.body({ name }), grant: (table) => shop.admin.query(`grant select on ${table} to ${shop.reader}`), close: () => shop.close() }
+  return { system: 'postgresql', run: (text) => shop.admin.query(text), body: (name) => shop.body({ name }), grant: (table) => shop.admin.query(`grant select on ${placeIn('postgresql', table)} to ${shop.reader}`), close: () => shop.close() }
 }
+/** One of the other kinds, as its own tests open it. */
+export async function shopOf(system: ChanceShop['system'], shop: AnyShop): Promise<ChanceShop> {
+  await shop.makeSchema(columnIn(system, 'sales'))
+  return { system, run: (text) => shop.run(text), body: (name) => bodyOf(shop.connections.warehouse!, name), grant: (table) => shop.grant(columnIn(system, table)), close: () => shop.close() }
+}
+const quotedIn = (system: ChanceShop['system'], name: string): string => QUESTION_SQL[system].quoted(columnIn(system, name))
+const placeIn = (system: ChanceShop['system'], table: string): string => table.split('.').map((name) => quotedIn(system, name)).join('.')
 
 /** What the company calls its three sources here: the world has a CRM and an ERP of its own. */
 const NAMES: Readonly<Record<string, string>> = { crm: 'Club', erp: 'Books', support: 'Desk' }
@@ -75,7 +85,7 @@ export function chanceTests(title: string, open: () => Promise<{ crm: ChanceShop
     let rows: Record<string, Array<Array<string | null>>>
 
     beforeAll(async () => {
-      const [world, { crm, support, close }, erp] = await Promise.all([acrossWorld(undefined, undefined, { at: `${TODAY}T12:00:00Z`, entries: {} }), open(), postgresShop()])
+      const [world, { crm, support, close }, erp] = await Promise.all([acrossWorld(undefined, undefined, { entries: {} }), open(), postgresShop()])
       a = world
       end = async () => { await a.close(); await erp.close(); await crm.close(); await support.close(); await close() }
       isAny = crm.system === 'sqlserver'
@@ -86,11 +96,12 @@ export function chanceTests(title: string, open: () => Promise<{ crm: ChanceShop
         const shop = shops[asked!.connection]!
         const names = Object.entries(fields)
         const all = rows[id]!.map((row) => Object.fromEntries(names.map(([name, { type }], at) => [name, type === 'boolean' && row[at] !== null ? row[at] === 'true' : row[at]!])))
-        for (const statement of tableStatements(shop.system, fields, all, placeOf(id), (name) => (shop.system === 'sqlserver' ? `[${name}]` : `"${name}"`))) await shop.run(statement)
+        const { quoted } = QUESTION_SQL[shop.system]
+        for (const statement of tableStatements(shop.system, fields, all, placeIn(shop.system, placeOf(id)), quoted)) await shop.run(statement)
         await shop.grant(placeOf(id))
       }
       for (const [name, shop] of Object.entries(shops)) {
-        const connection = await a.x.connected(shop.body(name[0]!.toUpperCase() + name.slice(1)))
+        const connection = await a.x.connected(shop.body(name[0]!.toUpperCase() + name.slice(1)), { seen: { schemas: [columnIn(shop.system, 'sales')], tables: [] } })
         await a.limits(connection, { rows: LINES + 1 } as never)
       }
       await takeInWhatIsNew(sourcesEnv(a.deps))
@@ -102,7 +113,8 @@ export function chanceTests(title: string, open: () => Promise<{ crm: ChanceShop
       const askable = askableOf(OWN, TABLES, () => true, ['boss'], { things: THREE_ACROSS.things, connections: THREE_ACROSS.connections.map(keyOf) })
       const found: Array<{ text: string; question: CheckedQuestion }> = []
       for (let at = SEED * 9_000_000; found.length < questions; at++) {
-        const text = isAny ? askThree(at).replaceAll("'kern'", "'Kernig'") : askThree(at)
+        const plain = askThree(at).replaceAll('current_date', `date '${TODAY}'`)
+        const text = isAny ? plain.replaceAll("'kern'", "'Kernig'") : plain
         const checked = checkQuestion(text, askable, { today: TODAY, limit: LINES })
         if (checked.ok) found.push({ text, question: checked.question })
       }
