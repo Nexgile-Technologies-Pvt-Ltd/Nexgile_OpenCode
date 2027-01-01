@@ -1,4 +1,4 @@
-/** What is not right yet in an entry, for people who write it in a form (CMP-4): a field without a value is missing, and the rest is a sentence of the format. */
+/** What is not right yet in an entry, for people who write it in a form (CMP-4): a field without a value is missing, an entry that is not there is named, and the rest is a sentence of the format. */
 import type { TFunction } from 'i18next'
 import { written } from '@nexgile/agent-spec/signs'
 import { fieldLabel } from '../studio/ontology/entry-words'
@@ -14,5 +14,6 @@ export function problemWords(t: TFunction, kind: MapKind, content: Readonly<Reco
   if (path.length === 0) return written(message)
   const value = valueAt(content, path)
   if (value === undefined || value === '') return t('companyMap.write.isMissing', { field: placeWords(t, kind, path) })
-  return <><span className="font-medium">{placeWords(t, kind, path)}: </span>{written(message)}</>
+  const says = typeof value === 'string' && /^The map has no [a-z ]+ "/.test(message) ? t('companyMap.write.notInMap', { name: written(value) }) : written(message)
+  return <><span className="font-medium">{placeWords(t, kind, path)}: </span>{says}</>
 }

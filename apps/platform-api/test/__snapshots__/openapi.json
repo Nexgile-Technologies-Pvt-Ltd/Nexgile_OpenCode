@@ -22027,13 +22027,17 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "counts": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
                           "kind",
                           "id",
                           "title",
-                          "state"
+                          "state",
+                          "counts"
                         ],
                         "additionalProperties": false
                       }

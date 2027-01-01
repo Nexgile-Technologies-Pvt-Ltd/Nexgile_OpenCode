@@ -71,6 +71,8 @@ export interface TextRow extends Pick<About, 'documents'> {
 }
 
 export const stateOf = (row: Pick<MapRow, 'entry' | 'removed'>): CompanyMapState => (row.removed ? 'removed' : row.entry.state)
+/** An approved text of it is in use, whatever is written now. */
+export const countsNow = ({ entry, removed }: Pick<MapRow, 'entry' | 'removed'>): boolean => !removed && (entry.state === 'approved' || entry.inUse !== undefined)
 export const keyOfRow = ({ entry }: Pick<MapRow, 'entry'>): CompanyMapKey => ({ kind: entry.kind, id: entry.content.id })
 
 const clip = (text: string, characters: number): string => {
@@ -326,7 +328,7 @@ export async function writeEntries(tx: OrgTx, write: Write, rows: readonly NewRo
       if (digest === null) throw new Error(`${entry.kind}/${entry.content.id} holds a value that no entry can have`)
       return {
         kind: entry.kind, entry_id: entry.content.id, state: removed ? 'removed' : entry.state, content: JSON.stringify(entry.content), digest, about: aboutText(row), restart: restart === true, area,
-        counts: !removed && (entry.state === 'approved' || entry.inUse !== undefined), ...columnsOf(entry, objects),
+        counts: countsNow({ entry, removed }), ...columnsOf(entry, objects),
       }
     }))
     // `name`: what stands there is new, or needs something else by itself than before
@@ -509,10 +511,16 @@ function seen(tx: OrgTx, viewer: Viewer, open: OpenSources): { first: SqlFragmen
   }
 }
 
+const patternsOf = (search: string): string[] => [...new Set(plainWords(search).trim().split(' ').filter((word) => word !== ''))].slice(0, 20).map((word) => `%${word.replace(/[\\%_]/g, '\\$&')}%`)
 /** Every word of the search stands somewhere in the words of the entry. */
 const searched = (tx: OrgTx, search: string): SqlFragment => {
-  const words = [...new Set(plainWords(search).trim().split(' ').filter((word) => word !== ''))].slice(0, 20)
-  return words.length === 0 ? tx.fragment`true` : tx.fragment`e.words like all(${textList(tx, words.map((word) => `%${word.replace(/[\\%_]/g, '\\$&')}%`))})`
+  const patterns = patternsOf(search)
+  return patterns.length === 0 ? tx.fragment`true` : tx.fragment`e.words like all(${textList(tx, patterns)})`
+}
+/** The place of an entry in the list: the riskiest first. Whoever searches gets what is called so before what only speaks of it. A rank by itself is below 1,000. */
+const listRank = (tx: OrgTx, search: string): SqlFragment => {
+  const patterns = patternsOf(search)
+  return patterns.length === 0 ? tx.fragment`e.rank` : tx.fragment`(e.rank + case when lower(e.title) = ${plainWords(search).trim()} then 0 when lower(e.title) like all(${textList(tx, patterns)}) then 1000 else 2000 end)::smallint`
 }
 
 const filtered = (tx: OrgTx, open: OpenSources, f: ListFilter): SqlFragment => tx.fragment`
@@ -537,19 +545,19 @@ export interface Facets {
 }
 
 /**
- * One page, the riskiest entries first and then by title, with how many entries the filters leave and how many there are of each: the states over the whole map, everything else in
+ * One page, the riskiest entries first and then by title, and in a search what is called so first, with how many entries the filters leave and how many there are of each: the states over the whole map, everything else in
  * the chosen states. In one statement, so the numbers fit the page, and the rows that this person sees are read once.
  */
 export async function listEntries(tx: OrgTx, viewer: Viewer, open: OpenSources, filter: ListFilter, after: ListPlace | null, limit: number): Promise<{ page: ItemRow[]; facets: Facets }> {
   const { first, rows: all } = seen(tx, viewer, open)
   const rows = await tx.named('company_map.list')<{ facet: string; value: string | null; count: number; item: (Omit<ItemRow, 'updatedAt'> & { updatedAt: string }) | null }>`
     with ${first} every as materialized (select e.* from ${all} e),
-    fits as materialized (select e.* from every e where ${filtered(tx, open, filter)}),
+    fits as materialized (select e.*, ${listRank(tx, filter.search)} as list_rank from every e where ${filtered(tx, open, filter)}),
     chosen as (select e.kind, e.risk, e.owner, e.area, e.sources from every e where e.state = any(${textList(tx, filter.states)})),
     page as (
-      select e.*, row_number() over (order by e.rank, e.title, e.kind, e.entry_id) as place from fits e
-      where ${after === null} or (e.rank, e.title, e.kind, e.entry_id) > (${after?.rank ?? 0}::smallint, ${after?.title ?? ''}, ${after?.kind ?? ''}, ${after?.id ?? ''} collate "C")
-      order by e.rank, e.title, e.kind, e.entry_id limit ${limit})
+      select e.*, row_number() over (order by e.list_rank, e.title, e.kind, e.entry_id) as place from fits e
+      where ${after === null} or (e.list_rank, e.title, e.kind, e.entry_id) > (${after?.rank ?? 0}::smallint, ${after?.title ?? ''}, ${after?.kind ?? ''}, ${after?.id ?? ''} collate "C")
+      order by e.list_rank, e.title, e.kind, e.entry_id limit ${limit})
     select 'total' as facet, null as value, count(*)::int as count, null::json as item from fits
     union all select 'state', state, count(*)::int, null from every group by state
     union all select 'kind', kind, count(*)::int, null from chosen group by kind
@@ -558,7 +566,7 @@ export async function listEntries(tx: OrgTx, viewer: Viewer, open: OpenSources, 
     union all (select 'area', area, count(*)::int, null from chosen group by area order by 3 desc, 2 limit 50)
     union all (select 'source', source, count(*)::int, null from chosen, unnest(sources) source where ${isVisibleName(tx, open, tx.fragment`source`)} group by source order by 3 desc, 2 limit 50)
     union all select 'item', null, e.place::int, json_build_object(
-      'kind', e.kind, 'id', e.entry_id, 'title', e.title, 'state', e.state, 'risk', e.risk, 'rank', e.rank, 'alone', e.alone, 'owner', e.owner, 'ownerName', u.display_name, 'ownerIsHere', m.user_id is not null,
+      'kind', e.kind, 'id', e.entry_id, 'title', e.title, 'state', e.state, 'risk', e.risk, 'rank', e.list_rank, 'alone', e.alone, 'owner', e.owner, 'ownerName', u.display_name, 'ownerIsHere', m.user_id is not null,
       'sources', e.sources, 'area', e.area, 'counts', e.counts, 'revision', e.revision, 'digest', e.digest, 'updatedAt', e.updated_at)
     from page e left join memberships m on m.org_id = ${tx.orgId} and 'person:' || m.user_id::text = e.owner left join users u on u.id = m.user_id`
   const of = <T extends string | null>(facet: string) => rows.filter((row) => row.facet === facet).map(({ value, count }) => ({ value: value as T, count }))

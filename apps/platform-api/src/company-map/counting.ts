@@ -14,7 +14,7 @@ import { textList } from '../studio/lists.ts'
 import { DATABASE, isVisible, openSources, seesDrafts, tableOf, type OpenSources, type Viewer } from './access.ts'
 import { asNodes, nameOf, namesIn } from './needs.ts'
 import { withoutClosedParts } from './parts.ts'
-import { readEntries, readHead, readTexts, seenVersion, stateOf, titleOf, type MapRow, type TextRow } from './store.ts'
+import { countsNow, readEntries, readHead, readTexts, seenVersion, stateOf, titleOf, type MapRow, type TextRow } from './store.ts'
 
 /** A text that counts. */
 export interface CountingEntry extends CompanyMapKey {
@@ -84,7 +84,7 @@ export interface SeenEntry extends CompanyMapKey {
   more: boolean
 }
 
-const ofRow = (row: MapRow) => ({ kind: row.entry.kind, content: row.entry.content, state: stateOf(row), counts: !row.removed && (row.entry.state === 'approved' || row.entry.inUse !== undefined), area: row.area, revision: row.revision })
+const ofRow = (row: MapRow) => ({ kind: row.entry.kind, content: row.entry.content, state: stateOf(row), counts: countsNow(row), area: row.area, revision: row.revision })
 const ofText = ({ kind, content, state, area, revision }: TextRow) => ({ kind, content, state, counts: state === 'approved', area, revision })
 
 /** The rows that somebody sees: as they are written now, or the texts that count. Entries that somebody took out only when they are asked for. */

@@ -189,7 +189,7 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
   const userId = useKnownSession().session?.user.id
   // to whoever answers for a variant, the page says that the table comes first: with it they may decide
   const isMine = entry.kind === 'variant' && entry.ownerPerson !== null && entry.ownerPerson.id === userId
-  const blocks = !mayDecide ? (isMine ? entry.blocks.filter((block) => block === 'rule_first') : []) : entry.blocks.filter((block) => block !== 'nothing_to_approve' && block !== 'no_right')
+  const blocks = !mayDecide ? (isMine ? entry.blocks.filter((block) => block === 'rule_first') : []) : entry.blocks.filter((block) => block !== 'nothing_to_approve' && block !== 'no_right' && !(block === 'you_wrote' && entry.may?.approve === false))
   const name = entryName(entry)
   const checks = (
     <Section title={t('studio.map.part.checks')} name="checks">

@@ -221,8 +221,11 @@ export const CompanyMapEntry = CompanyMapItem.extend({
   origins: z.array(StudioMapSource),
   /** There is more that the caller may not see: parts of a thing in a source that they may not ask. Said only to people who may write. */
   more: z.boolean(),
-  /** The entries that this one names, such as the two objects of a link. `state` is null for one that the map does not have, or that does not count for the caller. */
-  names: z.array(CompanyMapKey.extend({ title: z.string().nullable(), state: z.enum(COMPANY_MAP_STATES).nullable() })),
+  /**
+   * The entries that this one names, such as the two objects of a link. `state` is null for one that the map does not have, or that does not count for the caller. `counts`: an approved text of it is in
+   * use. No answer comes out of an entry that names one that does not count.
+   */
+  names: z.array(CompanyMapKey.extend({ title: z.string().nullable(), state: z.enum(COMPANY_MAP_STATES).nullable(), counts: z.boolean() })),
   open: z.array(StudioMapPoint),
   /** What keeps the entry from being complete: the field, and a sentence. */
   problems: z.array(StudioMapProblem).max(L.problems),

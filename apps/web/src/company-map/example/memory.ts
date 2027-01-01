@@ -64,6 +64,7 @@ export function digestOf(content: unknown): string {
   return `sha256:${[one, two].map((half) => (half >>> 0).toString(16).padStart(8, '0')).join('').padEnd(64, '0')}`
 }
 const keyOf = ({ kind, content }: Row): string => `${kind}/${content.id}`
+const countsNow = ({ approved, state }: Row): boolean => approved !== null && state !== 'removed' && state !== 'outdated'
 const isOpen = (state: CompanyMapState): boolean => state === 'draft' || state === 'tested' || state === 'outdated'
 const LETTERS = ({ id: _id, ...content }: EntryContent): string => JSON.stringify(content).toLowerCase()
 
@@ -180,7 +181,7 @@ export class MapInMemory {
     const mayWork = who.write || who.approve
     return {
       kind, id: content.id, title: String(content.title ?? content.id), state: mayWork || row.state === 'outdated' ? row.state : 'approved', risk: kind === 'thing' || kind === 'word' ? 'low' : riskOf(asked), alone: kind === 'thing' || kind === 'word' ? null : aloneBecause(asked),
-      owner, ownerPerson: this.personOf(owner?.startsWith('person:') ? owner.slice(7) : null), sources, area, counts: row.approved !== null && row.state !== 'removed' && row.state !== 'outdated', revision, digest: digestOf(content), updatedAt: this.options.now(),
+      owner, ownerPerson: this.personOf(owner?.startsWith('person:') ? owner.slice(7) : null), sources, area, counts: countsNow(row), revision, digest: digestOf(content), updatedAt: this.options.now(),
     }
   }
 
@@ -225,7 +226,7 @@ export class MapInMemory {
       if (typeof id !== 'string' || to === 'variant') continue
       const other = this.rows.get(`${to}/${id}`)
       const isSeen = other !== undefined && other.state !== 'removed' && !other.hiddenFrom.includes(who.id) && (who.write || who.approve || other.approved !== null)
-      names.set(`${to}/${id}`, { kind: to, id, title: isSeen ? String(other.content.title ?? id) : null, state: isSeen ? other.state : null })
+      names.set(`${to}/${id}`, { kind: to, id, title: isSeen ? String(other.content.title ?? id) : null, state: isSeen ? other.state : null, counts: isSeen && countsNow(other) })
     }
     return [...names.values()]
   }
@@ -242,8 +243,8 @@ export class MapInMemory {
     const items = all.map((row) => ({ row, item: this.itemOf(who, row) }))
     const states = Object.fromEntries(COMPANY_MAP_STATES.map((state) => [state, items.filter(({ item }) => item.state === state).length])) as CompanyMapList['states']
     const inState = items.filter(({ item }) => (query.state === 'all' ? item.state !== 'removed' : query.state === 'open' ? isOpen(item.state) : item.state === query.state))
-    /** What waits comes first, and of it what can do the most harm. */
-    const rankOf = ({ kind, id, state }: CompanyMapItem): number => { const { content, open, origins } = this.rows.get(`${kind}/${id}`)!; return (isOpen(state) ? 0 : 10_000) + reviewRank(asEntry(kind, { ...content, source: origins.map(({ foundBy }) => ({ found_by: foundBy })) as never }, open)) }
+    /** The riskiest first, and in a search what is called so before what only speaks of it. */
+    const rankOf = ({ kind, id, title }: CompanyMapItem): number => { const { content, open, origins } = this.rows.get(`${kind}/${id}`)!; const name = title.toLowerCase(); return (words.length === 0 || name === words.join(' ') ? 0 : words.every((word) => name.includes(word)) ? 1000 : 2000) + reviewRank(asEntry(kind, { ...content, source: origins.map(({ foundBy }) => ({ found_by: foundBy })) as never }, open)) }
     const words = query.search.toLowerCase().split(/\s+/).filter(Boolean)
     const left = inState
       .filter(({ row, item }) => (!query.kind || item.kind === query.kind) && (!query.risk || item.risk === query.risk) && (!query.owner || (query.owner === 'none' ? item.owner === null : item.owner === query.owner)))

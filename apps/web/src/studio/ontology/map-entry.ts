@@ -14,7 +14,8 @@ type OfProject = Pick<StudioMapItem, 'inPackage'>
 type OfCompany = Pick<CompanyMapItem, 'area' | 'counts'>
 export interface MapItem extends Omit<StudioMapItem, 'kind' | 'id' | keyof OfProject>, MapKey, Partial<OfProject>, Partial<OfCompany> {}
 
-export interface MapName extends MapKey { title: string | null; state: MapItem['state'] | null }
+/** `counts`: an approved text of it is in use. Only the company map says it. */
+export interface MapName extends MapKey { title: string | null; state: MapItem['state'] | null; counts?: boolean }
 export type MapDecision = Omit<StudioMapDecision, 'decision' | 'version'> & { decision: StudioMapDecision['decision'] | CompanyMapDecision['decision']; version: StudioMapDecision['version'] | CompanyMapDecision['version'] }
 export interface MapHistory { decisions: MapDecision[]; more: boolean }
 

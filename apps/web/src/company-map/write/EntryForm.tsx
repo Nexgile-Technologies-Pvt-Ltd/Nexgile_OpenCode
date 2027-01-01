@@ -18,6 +18,7 @@ import type { MapCalls } from '../../studio/ontology/map-calls'
 import type { MapEntry } from '../../studio/ontology/map-entry'
 import { useMapText } from '../../studio/ontology/map-text'
 import { FIELD, LABEL } from '../../studio/ontology/parts'
+import { keyText } from '../../studio/ontology/place'
 import { cleaned, fieldsOf, INPUT, Labelled, TEXT_BUTTON, textOf, withField, type Fields } from '../../studio/ontology/questions/form-parts'
 import { NumberFields } from '../../studio/ontology/questions/NumberFields'
 import { Sentences } from '../EntryCard'
@@ -95,7 +96,9 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
   const [picked, setPicked] = useState<MapEntry['names']>([])
   const [unread, setUnread] = useState<string[]>([])
   const [lacks, setLacks] = useState(false)
-  const objects = useRead(calls, (kind === 'read' || kind === 'action') && textOf(content.object) !== '' ? [`object/${textOf(content.object)}`] : fieldsOfOthers(kind, content))
+  // what the map does not have is not asked for
+  const notThere = new Set(names.filter(({ state }) => state === null).map(keyText))
+  const objects = useRead(calls, ((kind === 'read' || kind === 'action') && textOf(content.object) !== '' ? [`object/${textOf(content.object)}`] : fieldsOfOthers(kind, content)).filter((key) => !notThere.has(key)))
   const nameOf = useSourceName()
   const named = useMemo(() => namedIn({ names: [...names, ...picked] }, objects, nameOf), [names, picked, objects, nameOf])
   const sentences = useMemo(() => (text === null ? plainOf(t, { kind, id: id ?? '', title: textOf(content.title) || t('companyMap.write.it'), content }, named) : []), [t, kind, id, content, named, text])

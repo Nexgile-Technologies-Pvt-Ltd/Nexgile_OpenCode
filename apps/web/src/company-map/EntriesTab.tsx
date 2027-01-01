@@ -180,7 +180,7 @@ function Entries({ org, client, matches, pathOf, isExample = false }: EntriesTab
         )}
         {page === 'together' && (
           <TogetherPage
-            items={[...chosen.values()]} calls={calls} hrefOf={hrefOf} said={(entry) => <PlainWords entry={entry} calls={calls} />} onTakeOut={(some) => choose(some, false)}
+            items={[...chosen.values()]} calls={calls} hrefOf={hrefOf} said={(entry) => <PlainWords entry={entry} calls={calls} />} sayProblem={({ kind, content }, problem) => problemWords(t, kind, content, problem)} onTakeOut={(some) => choose(some, false)}
             onApproved={({ approved }) => {
               choose([...chosen.values()].filter((item) => approved.some((key) => sameKey(key, item))), false)
               setDone({ words: t('studio.map.done.together', { count: approved.length }), key: null })

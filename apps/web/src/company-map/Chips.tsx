@@ -38,7 +38,7 @@ export function Row({ item, isWithOthers }: { item: MapItem; isWithOthers: boole
       <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-sunken text-secondary"><Icon aria-hidden="true" className="size-4" /></span>
       <span className="flex min-w-0 flex-1 flex-col">
         <span dir="auto" className="text-label font-semibold wrap-anywhere">{entryName(item)}</span>
-        <span dir="auto" className="text-label-sm text-secondary wrap-anywhere">{words(item)}{item.counts && waits(item) && <> · {t('companyMap.row.change')}</>}{item.risk === 'high' && waits(item) && <> · <span className="font-medium text-destructive">{t('studio.map.risk.high')}</span></>}</span>
+        <span dir="auto" className="text-label-sm text-secondary wrap-anywhere">{words(item)}{item.counts && waits(item) && <> · {t('companyMap.row.change')}</>}{item.risk === 'high' && waits(item) && <> · <span className="font-medium whitespace-nowrap text-destructive">{t('studio.map.risk.high')}</span></>}</span>
         {isWithOthers && <span className="text-label-sm text-secondary">{t('companyMap.row.youDid')}</span>}
       </span>
       <StateChip item={item} />

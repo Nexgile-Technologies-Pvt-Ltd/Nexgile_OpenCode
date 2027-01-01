@@ -19,13 +19,14 @@ export const nameOf = ({ title, id }: Pick<GraphEntry, 'title' | 'id'>): string 
 /** What an entry names by an id: who is responsible (`person:<id>`), and where it stands (`source:crm`). */
 export type Names = Readonly<Record<string, string>>
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
-/** `role:sales-head` as "Sales head": a role has no other name in an entry. */
+/** `finance-head` is "Finance head": a role has no other name in an entry. */
+export const roleWord = (name: string): string => written(startSentence(name.replace(/[-_]+/g, ' ').trim()))
 export function ownerWord(t: TFunction, owner: string | undefined, names: Names = {}): string {
   if (!owner) return t('companyMap.graph.filter.noOwner')
   const [, kind, name] = /^(role|person):(.+)$/s.exec(owner) ?? []
   if (!name) return written(owner)
   if (kind === 'person') return names[owner] ? written(names[owner]) : UUID.test(name) ? t('companyMap.card.ownerGone') : written(name)
-  return written(startSentence(name.replace(/[-_]+/g, ' ').trim()))
+  return roleWord(name)
 }
 /** What people call a source. A document is called as the entry calls it. */
 export const sourceWord = (source: string, names: Names = {}): string => written(names[`source:${source}`] ?? source)

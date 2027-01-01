@@ -95,12 +95,20 @@ test('what an entry rests on and what does not count is said with it: nothing is
   await m.addApproved('example/how-many-baskets', { query: 'SELECT day, baskets FROM basket GROUP BY day', source: from('crm') })
   const keys: CompanyMapKey[] = [{ kind: 'number', id: 'baskets' }, { kind: 'link', id: 'basket-shelf' }, { kind: 'word', id: 'basket' }, { kind: 'example', id: 'how-many-baskets' }]
   const missing = async (which: { keys?: CompanyMapKey[] } = {}) => Object.fromEntries((await counting(m.viewer, which)).entries.flatMap((entry) => (entry.missing.length > 0 ? [[`${entry.kind}/${entry.id}`, entry.missing.map(({ kind, id }) => `${kind}/${id}`)]] : [])))
-  expect([await missing(), await missing({ keys })]).toEqual([{}, {}])
+  /** The same as a page says it, for somebody who decides and for somebody who reads. */
+  const onPage = (who = m.admin) => Promise.all(keys.slice(0, 2).map(async ({ kind, id }) => (await m.entry(`${kind}/${id}`, who)).names.filter(({ counts }) => !counts).map((name) => `${name.kind}/${name.id}`).sort()))
+  expect([await missing(), await missing({ keys }), await onPage(), await onPage(m.viewer)]).toEqual([{}, {}, [[], []], [[], []]])
+  // a change that waits takes nothing away: the approved text is in use
+  const basket = await m.entry('object/basket')
+  expect((await m.w.call(m.editor, 'PUT', m.url('/entries/object/basket'), { revision: basket.revision, content: { ...basket.content, description: 'What lies in the basket.' } })).status).toBe(200)
+  expect((await m.entry('number/baskets')).names.map(({ id, state, counts }) => [id, state, counts])).toEqual([['basket', 'draft', true]])
+  expect([await missing(), await onPage()]).toEqual([{}, [[], []]])
 
   await m.decide('object/shelf', { decision: 'take_out', revision: (await m.entry('object/shelf')).revision, note: '' })
   await m.decide('object/basket', { decision: 'stop', revision: (await m.entry('object/basket')).revision, note: 'The table moved' })
   const expected = { 'example/how-many-baskets': ['object/basket'], 'link/basket-shelf': ['object/basket', 'object/shelf'], 'number/baskets': ['object/basket'] }
   expect([await missing(), await missing({ keys })]).toEqual([expected, expected])
+  expect([await onPage(), await onPage(m.viewer)]).toEqual(Array(2).fill([['object/basket'], ['object/basket', 'object/shelf']]))
   // a number that is outdated too: the column `day` of the table that is not there is no number that is missing
   await m.decide('number/baskets', { decision: 'stop', revision: (await m.entry('number/baskets')).revision, note: 'Counted twice' })
   expect(await missing({ keys })).toEqual({ 'example/how-many-baskets': ['object/basket', 'number/baskets'], 'link/basket-shelf': ['object/basket', 'object/shelf'], 'word/basket': ['number/baskets'] })

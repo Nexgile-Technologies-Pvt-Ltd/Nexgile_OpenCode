@@ -308,6 +308,19 @@ describe('the list', () => {
     expect(await found('100%')).toEqual([])
     expect(await found('_')).toEqual([])
   })
+  test('whoever searches for a name gets what is called so first, and then the riskiest of what speaks of it, over the pages too', async () => {
+    for (const [id, title, description] of [['lamps', 'Lamps', 'They light a room.'], ['lamps-of-shops', 'Worth of the lamps in all shops', 'In euros.'], ['profit', 'Profit', 'What is left of the money for lamps, in euros.'], ['lamps-lit', 'How many lamps are lit', 'Counted at noon.']] as const) await m.add(`word/${id}`, { title, description, stands_for: undefined })
+    await m.add('number/lamp-sales', { title: 'Sold', description: 'What we got for lamps.', unit: 'EUR' })
+    const order = ['lamps', 'lamps-lit', 'lamps-of-shops', 'lamp-sales', 'profit']
+    expect((await m.list('?state=all&search=LAMPS')).entries.map(({ id }) => id)).toEqual(order)
+    const pages: string[] = []
+    for (let after: string | null = ''; after !== null;) {
+      const page: Awaited<ReturnType<typeof m.list>> = await m.list(`?state=all&search=lamps&limit=1${after && `&after=${encodeURIComponent(after)}`}`)
+      pages.push(...page.entries.map(({ id }) => id))
+      after = page.next
+    }
+    expect(pages).toEqual(order)
+  })
   test('the history goes on where the entry ends', async () => {
     const entry = await m.entry('number/net-sales')
     expect(entry.history.length).toBeGreaterThan(5)

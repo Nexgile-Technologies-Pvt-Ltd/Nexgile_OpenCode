@@ -3,8 +3,11 @@
  * speaks about the project, its files or its agents, and what only the company map knows.
  */
 import type { OtherWords } from '../studio/ontology/map-text'
+import { roleWord } from './graph/words'
 
 export const COMPANY_WORDS: OtherWords = {
+  'studio.changes.value.role': ({ name }) => roleWord(String(name)),
+  'studio.changes.word.source.person': ({ name }) => String(name),
   'studio.map.kind.object': 'companyMap.kind.object',
   'studio.map.kind.number': 'companyMap.kind.number',
   'studio.map.kind.example': 'companyMap.kind.example',

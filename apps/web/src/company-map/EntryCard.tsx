@@ -6,6 +6,7 @@ import { useMemo, type ReactNode, type Ref } from 'react'
 import { KNOWN_ANSWER } from '@nexgile/agent-ontology/entry'
 import { written } from '@nexgile/agent-spec/signs'
 import { formatDate, formatList } from '../format'
+import { Notice } from '../pages/page-parts'
 import { ShellLink } from '../shell/ShellLink'
 import { CARD } from '../studio/layout'
 import { entryName, kindWord, rowsOf } from '../studio/ontology/entry-words'
@@ -28,17 +29,30 @@ interface Fact { name: string; label: string; value: ReactNode }
 const textOf = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null)
 const textsOf = (value: unknown): string[] => (Array.isArray(value) ? value.flatMap((one) => textOf(one) ?? []) : [])
 
+const WRITES: ReadonlySet<string> = new Set(['write', 'change', 'take'])
+const ENDS: ReadonlySet<string> = new Set(['take_out', 'stop', 'outdated'])
+/** The decision that put these words into the map. After a change that somebody rejected the approved text stands again, and it is not from whoever wrote the change. */
+export function wroteLast<D extends { decision: string }>(history: readonly D[]): D | undefined {
+  const at = history.findIndex(({ decision }) => decision === 'reject' || WRITES.has(decision))
+  if (at < 0 || history[at]!.decision !== 'reject') return history[at]
+  const older = history.slice(at + 1)
+  const approved = older.findIndex(({ decision }) => decision === 'approve')
+  return wroteLast(approved < 0 || older.slice(0, approved).some(({ decision }) => ENDS.has(decision)) ? older : older.slice(approved + 1))
+}
+
 /** Who put these words into the map, and when. */
 function useWrittenBy(entry: MapEntry): string {
   const t = useMapText()
-  const wrote = entry.history.find(({ decision }) => decision === 'write' || decision === 'change' || decision === 'take')
+  const wrote = wroteLast(entry.history)
   if (wrote?.person) return t('companyMap.card.writtenBy', { name: wrote.person.name, day: formatDate(wrote.at) })
   const isFound = entry.origins.some(({ foundBy }) => foundBy !== null && foundBy.method !== 'person')
   return t(isFound && !wrote ? 'companyMap.card.foundBy' : 'companyMap.card.written', { day: formatDate(wrote?.at ?? entry.updatedAt) })
 }
 
 function useOthers(entry: MapEntry, calls: Pick<MapCalls, 'get'>) {
-  const read = useRead(calls, fieldsOfOthers(entry.kind, entry.content))
+  // what the map does not have is not asked for
+  const notThere = new Set(entry.names.filter(({ state }) => state === null).map(keyText))
+  const read = useRead(calls, fieldsOfOthers(entry.kind, entry.content).filter((key) => !notThere.has(key)))
   const nameOf = useSourceName()
   return { read, named: useMemo(() => namedIn(entry, read, nameOf), [entry, read, nameOf]) }
 }
@@ -94,6 +108,7 @@ export function EntryCard({ entry, calls, heading, hrefOf, area, usedBy, onAnswe
   const failed = checks?.results.filter(({ outcome }) => outcome === 'failed').length ?? 0
   const isKnownRight = checks?.results.some(({ name, outcome }) => name === KNOWN_ANSWER && outcome === 'passed') ?? false
   const formula = textOf(content.formula)
+  const waitsFor = entry.state === 'approved' ? entry.names.filter(({ counts }) => counts === false) : []
   const valid = (content.valid ?? {}) as { from?: unknown; until?: unknown }
   const facts: Fact[] = [
     ...(words?.unit ? [{ name: 'unit', label: t('companyMap.card.countedIn'), value: words.unit }] : []),
@@ -118,6 +133,7 @@ export function EntryCard({ entry, calls, heading, hrefOf, area, usedBy, onAnswe
         <p className="ms-auto text-label-sm text-secondary" data-written-by="">{by}</p>
       </header>
       {entry.counts && entry.state !== 'approved' && entry.state !== 'outdated' && <p className="text-label-sm text-secondary" data-entry-counts="">{t('companyMap.card.stillCounts')}</p>}
+      {waitsFor.length > 0 && <Notice tone="info"><span data-entry-waits-for="">{t('companyMap.card.waitsFor', { count: waitsFor.length, names: formatList(waitsFor.map((one) => entryName(one))) })}</span></Notice>}
       {description !== null && <p dir="auto" className="whitespace-pre-line text-label wrap-anywhere" data-entry-description="">{written(description)}</p>}
       {/* where each part lies, and its rule, stands in the table below */}
       <Sentences kind={kind} of={kind === 'thing' ? sentences.slice(0, 1) : sentences} />
