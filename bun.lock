@@ -709,7 +709,7 @@
     },
     "packages/feedback-button": {
       "name": "@nexgile/feedback-button",
-      "version": "1.0.3",
+      "version": "1.0.4",
     },
     "packages/file-readers": {
       "name": "@nexgile/file-readers",

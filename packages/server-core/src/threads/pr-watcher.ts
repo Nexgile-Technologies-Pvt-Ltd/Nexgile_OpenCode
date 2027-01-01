@@ -32,7 +32,7 @@
 
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { stillMay } from '@nexgile/shared/agent/person-rights'
+import { mayStillMerge } from '@nexgile/shared/agent/person-rights'
 import { projectPrPollMinutes } from '@nexgile/shared/threads/project-settings'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import { appendProjectChatEntry, getProjectThreadsPath, newThreadsId, readThreadsIndex, updateThreads } from '@nexgile/shared/threads'
@@ -504,7 +504,7 @@ export class ThreadPrWatcher {
     const failed = `merge-failed:${head}:${entry.changedAt ?? ''}`
     if (seen.has(asked) || seen.has(failed)) return false
     // CTL-3: whoever turned it on may merge at the moment it merges; while nobody knows, the next read asks again
-    const may = stillMay(thread.pr?.mergeWhenReadyBy, 'merge')
+    const may = await mayStillMerge(thread.pr?.mergeWhenReadyBy)
     if (may === 'later') return false
     let method: ThreadMergeMethod
     try {

@@ -62,9 +62,10 @@ export async function personOf(name: string, email: string, from: string): Promi
 export const told = ({ status, body, text }: { status: number; body: any; text: string }): string =>
   body?.error ? `${status} ${body.error.code} ${JSON.stringify(body.error.details ?? {})} ${body.error.message}` : `${status} ${text.slice(0, 300)}`
 
-export async function tokenOf(person: Person, orgId: string, scopes: string[]): Promise<string> {
+/** A person has one token of each name. */
+export async function tokenOf(person: Person, orgId: string, scopes: string[], name = 'The long walk'): Promise<string> {
   const { request } = await signedInRequestContext(person.email)
-  const { token } = await platformClient(request).call('me.apiTokens.create', { params: { orgId }, body: { name: 'The long walk', scopes: scopes as ApiTokenScope[], expiresInDays: 1 } })
+  const { token } = await platformClient(request).call('me.apiTokens.create', { params: { orgId }, body: { name, scopes: scopes as ApiTokenScope[], expiresInDays: 1 } })
   await request.dispose()
   return token
 }
@@ -239,9 +240,9 @@ export interface Round {
 interface Message { role?: string; tool_call_id?: string; tool_calls?: Array<{ id?: string; function?: { name?: string; arguments?: string } }> }
 const messagesOf = (body: unknown): Message[] => (body as { messages?: Message[] }).messages ?? []
 
-/** Puts a commit on the main branch, as a merge at the command line does. Others may do the same at this moment. */
+/** Puts a commit on the main branch, as a merge at the command line does. Others may do the same at this moment. Only what it prints has the number beside `merged-`, not what is typed. */
 export const mergeFor = (n: number): string =>
-  `git commit -q --allow-empty -m 'walk-${n}'; for i in 1 2 3 4 5; do git pull -q --rebase origin main; git push origin HEAD:main 2>&1 && echo "merged-${n}" && break; sleep 1; done; true`
+  `git commit -q --allow-empty -m 'walk-${n}'; for i in 1 2 3 4 5; do git pull -q --rebase origin main; git push origin HEAD:main 2>&1 && echo "merged-$((${n}))" && break; sleep 1; done; true`
 
 /**
  * The model does what the last "Do the walk <label>" in its messages asks for: what is before the first dash says which things it tries. It reads the guide of the

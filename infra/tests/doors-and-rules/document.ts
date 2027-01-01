@@ -65,6 +65,7 @@ NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --web=dist --detach --gitlab=fake
 \`\`\`
 
 \`WALK_RULES=merge,budget\` takes some rules only, \`WALK_DOORS=page,terminal\` some doors, \`WALK_WAYS=pages\` one way of setting them, and \`WALK_HAND=0\` leaves the clicks out.
+All ten rules have six workspaces at work at the same time. A machine with 16 GB takes them in two halves, and \`bun infra/tests/doors-and-rules/page.ts <walk.json>… > walk.html\` puts what each run left into one page.
 
 ## A new door, a new rule
 

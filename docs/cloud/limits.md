@@ -697,6 +697,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `runner.librarySkills.list` (GET /internal/v1/runner/library-skills) | runner instance | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-03 |
 | `runner.messageService` (POST /internal/v1/runner/message-rules/service) | runner instance | 1,200 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.messageSubjects` (POST /internal/v1/runner/message-rules/subjects) | runner instance | 600 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-15 |
+| `runner.people` (GET /internal/v1/runner/people) | runner instance | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.personGit` (POST /internal/v1/runner/person-git) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | PRQ-6 |
 | `runner.personGitBot` (POST /internal/v1/runner/person-git/bot) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | CTL-5 |
 | `runner.personGitPull` (POST /internal/v1/runner/person-git/pull) | runner instance | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | PRQ-6 |

@@ -455,6 +455,23 @@ describe('Merge when ready', () => {
     expect(get(th.id).resolvedAt).toBeDefined()
   })
 
+  it('what counts is the right at the moment of the merge, not half a minute before (LST-3)', async () => {
+    const th = threadWithPr()
+    github.view.reviewDecision = 'APPROVED'
+    await watcher.setMergeWhenReady('ws', projectId, th.id, true, 'mia')
+    await runner.settled()
+    github.view.statusCheckRollup = [{ name: 'test', status: 'COMPLETED', conclusion: 'SUCCESS' }]
+    let may = true
+    setPersonRights({ behind: () => [], refusal: () => (may ? undefined : 'no'), known: () => true, askNow: async () => { may = false } })
+    try {
+      await watcher.poll('ws', projectId, th.id)
+      await runner.settled()
+      expect([github.merges.length, news().filter(n => n === 'merge_failed').length]).toEqual([0, 1])
+    } finally {
+      setPersonRights(null)
+    }
+  })
+
   it('merges only while whoever turned it on may merge here (CTL-3)', async () => {
     const th = threadWithPr()
     github.view.reviewDecision = 'REVIEW_REQUIRED'

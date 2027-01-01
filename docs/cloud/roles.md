@@ -133,10 +133,11 @@ An agent works for whoever wrote to it, often long after they did. It does these
 Where `cloud.auto_approve` is on, an agent never approves a pull request, whoever wrote to it: only a [rule of the organisation](approval-rules.md) approves one
 without a person, with a record.
 
-The answer of each heartbeat of the workspace (every 30 seconds) names whoever may work in it, with the rights of those who do not have all. So a change holds for
-running work within that time. If several people wrote to one turn, all of them need the right. Work that nobody known asked for, such as a schedule, has the rights
-of the owner of the workspace. Somebody who left is refused. If the platform has not answered for two minutes, the agent does none of these things and says so;
-"Merge when ready" waits.
+The answer of each heartbeat of the workspace (every 30 seconds) names whoever may work in it, with the rights of those who do not have all. So a change holds
+for running work within that time. A merge cannot be taken back, so right before each one the workspace asks who may do what now, and a right that was taken
+away a second ago holds; without an answer nothing is merged. What waited for somebody to press Allow is looked at once more after they did. If several people
+wrote to one turn, all of them need the right. Work that nobody known asked for, such as a schedule, has the rights of the owner of the workspace. Somebody who
+left is refused. If the platform has not answered for two minutes, the agent does none of these things and says so; "Merge when ready" waits.
 
 **A workspace with an image of the runner from before own roles** does not know these three. The gateway refuses every call without its right there too, but
 an agent merges and uses sources and saved sign-ins for whoever may write to it, until the workspace starts with today's image.

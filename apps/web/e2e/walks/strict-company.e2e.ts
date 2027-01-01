@@ -10,7 +10,6 @@
  */
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import type { BrowserContext } from '@playwright/test'
 import type { CoworkThreadDoor, Workspace } from '@nexgile/platform-client'
 import { pageOf as pageOfTheWalk, type Phase, type Read, type Tried } from '../../../../infra/tests/doors-and-rules/page.ts'
@@ -34,6 +33,11 @@ import { BY_HAND } from './by-hand.ts'
 import { ELSEWHERE, ELSEWHERE_HOST, insideOf, mergeFor, officeOf, openLine, personOf, platformAway, signsComputerIn, told, tokenAsks, tokenOf, trust, walkingModel, type Knock, type Line, type Person, type Try } from './company.ts'
 
 const THREADS_AN_HOUR = 1_000
+/** So much of one person works in one workspace at once: each agent is a program of its own, and the smallest machine has room for so many beside the rest. */
+const AGENTS_AT_ONCE = 5
+/** The record says these once an hour for a person or a chat (docs/cloud/allowed-addresses.md, docs/cloud/rule-sets.md). */
+const ONCE_AN_HOUR = (row: string, door: DoorId): boolean => row === 'authz.denied address_refused' || (door === 'schedule' && row.startsWith('workspace.work_refused'))
+const HOUR = 3_600_000
 const mayStart = (): number => {
   try {
     return Number(/^HND_CLOUD_RUNS_PER_PERSON_PER_HOUR=(\d+)/m.exec(readFileSync(join(REPO_ROOT, 'infra', '.env.local'), 'utf8'))?.[1] ?? 20)
@@ -163,6 +167,9 @@ test('what a company forbids is refused at every door for the reason of its rule
   const task = async (room: Room, label: string, more: string, cron: string) => {
     const { id } = await room.line.call<{ id: string }>('automations:createSchedule', { workspaceId: room.engine, name: label, prompt: `Do the walk ${label}${more}.`, cron, permissionMode: 'guarded' })
     room.tasks[label] = id
+    // the usual limits let an address start six runs an hour, which would answer for the rule
+    const { limits } = await room.line.call<{ limits: Record<string, unknown> }>('automations:getLimits', room.engine, id)
+    await room.line.call('automations:setLimits', room.engine, id, { ...limits, perHour: 1_000, perDay: 1_000 }, limits)
   }
   const EACH_MINUTE = '* * * * *'
   const NEVER = '0 0 1 1 *'
@@ -347,7 +354,7 @@ test('what a company forbids is refused at every door for the reason of its rule
   const tokens = new Map<string, Promise<() => Promise<string>>>()
   async function withToken(who: Person, by: 'token' | 'computer', label: string, { more = '', from = who.from, room = roomOf(who) }: { more?: string; from?: string; room?: Room } = {}): Promise<Knock> {
     const key = `${by} ${who.userId}`
-    if (!tokens.has(key)) tokens.set(key, by === 'computer' ? signsComputerIn(who) : tokenOf(who, org.id, ['threads:read', 'threads:write']).then((token) => async () => token))
+    if (!tokens.has(key)) tokens.set(key, by === 'computer' ? signsComputerIn(who) : tokenOf(who, org.id, ['threads:read', 'threads:write'], 'Threads of the long walk').then((token) => async () => token))
     const signedIn = await tokens.get(key)!
     const asks = async (method: string, path: string, body?: unknown) => tokenAsks(await signedIn(), method, `${at}/threads${path}`, body, from)
     const since = Date.now()
@@ -496,8 +503,8 @@ test('what a company forbids is refused at every door for the reason of its rule
     }
   }
   /** What administrators read of who was refused since then, on the page of the audit log. */
-  const refusedSince = async (since: number): Promise<Array<{ who: string | null; row: string; details: Record<string, unknown> }>> => {
-    const rows: Array<{ actor: { id: string | null; token?: { owner: { id: string } | null } }; action: string; details: Record<string, unknown> }> = []
+  const refusedSince = async (since: number): Promise<Array<{ who: string | null; row: string; at: number; details: Record<string, unknown> }>> => {
+    const rows: Array<{ occurredAt: string; actor: { id: string | null; token?: { owner: { id: string } | null } }; action: string; details: Record<string, unknown> }> = []
     let cursor = ''
     do {
       const { status, body, text } = await olivia.ask('GET', `${at}/audit-events?outcome=denied&limit=100&from=${encodeURIComponent(new Date(since).toISOString())}${cursor && `&cursor=${encodeURIComponent(cursor)}`}`)
@@ -505,7 +512,7 @@ test('what a company forbids is refused at every door for the reason of its rule
       rows.push(...body.items)
       cursor = body.nextCursor ?? ''
     } while (cursor)
-    return rows.map(({ actor, action, details }) => ({ who: actor.token?.owner?.id ?? actor.id, row: `${action} ${details?.reason ?? details?.code ?? details?.what ?? ''}`.trim(), details }))
+    return rows.map(({ occurredAt, actor, action, details }) => ({ at: Date.parse(occurredAt), who: actor.token?.owner?.id ?? actor.id, row: `${action} ${details?.reason ?? details?.code ?? details?.what ?? ''}`.trim(), details }))
   }
   interface Field { rule: RuleId; door: DoorId; who: Person; as?: string; knock: () => Promise<Knock>; says: string | null; row: string | null }
   const isNamed = ({ rule, door }: Pick<Field, 'rule' | 'door'>) => rule === 'merge' && door === 'terminal'
@@ -537,10 +544,26 @@ test('what a company forbids is refused at every door for the reason of its rule
     once.clear()
     const since = Date.now()
     const tight = fields.filter(({ rule }) => isTight(rule))
+    const inLine = new Map<string, { free: number; waiting: Array<() => void> }>()
+    /** In line behind the others of this person, where an agent works. */
+    const takesTurns = async <T>(who: Person, door: DoorId, work: () => Promise<T>): Promise<T> => {
+      if (door === 'terminal' || door === 'preview') return work()
+      const line = inLine.get(who.userId) ?? { free: AGENTS_AT_ONCE, waiting: [] }
+      inLine.set(who.userId, line)
+      if (line.free > 0) line.free--
+      else await new Promise<void>((resolve) => line.waiting.push(resolve))
+      try {
+        return await work()
+      } finally {
+        const next = line.waiting.shift()
+        if (next) next()
+        else line.free++
+      }
+    }
     await Promise.all([
       during?.(),
       ...fields.map(async ({ rule, door, who, as, knock, says }) => {
-        const did = await knock()
+        const did = await takesTurns(who, door, knock)
         tried.push({ phase: name, rule, door, who: who.name, as, isForbidden: isTight(rule), through: did.through, isMeanwhile: !!during })
         const what = `${who.name} at ${door}${as ? `, ${as}` : ''} (${rule})`
         appendFileSync(test.info().outputPath('walk.tsv'), `${name}\t${rule}\t${door}\t${who.name}${as ? `, ${as}` : ''}\t${isTight(rule) ? 'forbidden' : 'allowed'}\t${did.through ? 'through' : 'refused'}\t${did.says.replace(/\s+/g, ' ').slice(0, 700)}\n`)
@@ -550,8 +573,8 @@ test('what a company forbids is refused at every door for the reason of its rule
     ])
     if (tight.length > 0 && !during) {
       // what a workspace tells of comes with its next word to the platform
-      const missing = () => refusedSince(since).then((rows) => tight.flatMap(({ rule, door, who, row }) =>
-        row === null || rows.some((one) => one.row === row && (one.who === who.userId || row.endsWith(' not_known'))) ? [] : [`${name}: administrators do not read of ${who.name} at ${door} (${rule}): ${row}`]))
+      const missing = () => refusedSince(since - HOUR).then((rows) => tight.flatMap(({ rule, door, who, row }) =>
+        row === null || rows.some((one) => one.row === row && (one.at >= since || ONCE_AN_HOUR(row, door)) && (one.who === who.userId || row.endsWith(' not_known'))) ? [] : [`${name}: administrators do not read of ${who.name} at ${door} (${rule}): ${row}`]))
       for (let i = 0; i < 6 && (await missing()).length > 0; i++) await wait(3 * SECOND)
       wrong.push(...(await missing()))
       for (const { who, row, details } of await refusedSince(since)) {
@@ -670,9 +693,11 @@ test('what a company forbids is refused at every door for the reason of its rule
     await page.screenshot({ path: test.info().outputPath('stopped.png'), fullPage: true }).catch(() => undefined)
     throw error
   } finally {
-    const written = test.info().outputPath('walk.html')
-    writeFileSync(written, pageOfTheWalk({ tried, phases, read, at: new Date() }))
-    await page.goto(pathToFileURL(written).href)
+    writeFileSync(test.info().outputPath('walk.json'), JSON.stringify({ tried, phases, read }))
+    const written = pageOfTheWalk({ tried, phases, read, at: new Date() })
+    writeFileSync(test.info().outputPath('walk.html'), written)
+    await page.goto('about:blank')
+    await page.setContent(written)
     await page.screenshot({ path: test.info().outputPath('walk.png'), fullPage: true })
     for (const room of Object.values(rooms)) room.line.close()
     for (const line of open.values()) line.close()

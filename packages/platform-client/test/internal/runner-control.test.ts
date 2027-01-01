@@ -170,6 +170,7 @@ describe('the routes', () => {
       'runner.workspace': 'GET /internal/v1/runner/workspace',
       'runner.refresh': 'POST /internal/v1/runner/refresh',
       'runner.heartbeat': 'POST /internal/v1/runner/heartbeat',
+      'runner.people': 'GET /internal/v1/runner/people',
       'runner.identityTokens': 'POST /internal/v1/runner/identity-tokens',
       'runner.personalSecrets': 'POST /internal/v1/runner/personal-secrets',
       'runner.gitCredentials': 'POST /internal/v1/runner/git-credentials',

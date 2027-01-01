@@ -190,7 +190,8 @@ const WAITS: Recorded = { nobody: 'Nothing is refused: the message waits, and th
 
 // what an agent hears in a workspace is the same through whichever door its work came
 const NO_MERGE = there('do not have the right "Merge"', inside('merge'))
-const NO_MERGE_TYPED = there('do not have the right', inside('merge'))
+/** The push goes to the platform, which passes it on in the person's name (docs/security/person-git-tokens.md). */
+const NO_MERGE_TYPED = there('do not have the right "Merge"', { row: 'git.person_push right_missing' })
 const NOT_IN_THE_SET = there('(set of rules: Strict)', inside('network'))
 const IN_BUDGETS: Recorded = { nobody: 'The page of budgets says whose budget is used, and the person can ask for more there. It is no try to do something forbidden.' }
 const MAY_ASK: Recorded = { nobody: 'Nothing is refused yet: the page lets them ask whoever the app belongs to, who says yes or no.' }

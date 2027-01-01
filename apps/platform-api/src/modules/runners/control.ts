@@ -36,6 +36,7 @@ import {
   type RunnerContainers,
   type RunnerPhones,
   type RunnerHeartbeatResponse,
+  type RunnerPeopleResponse,
   type RunnerRegisterRequest,
   type RunnerRegisterResponse,
   type RunnerRefreshResponse,
@@ -216,6 +217,8 @@ export interface RunnerControl {
   refresh(p: RunnerPrincipal, meta: RunnerRequestMeta): Promise<RunnerRefreshResponse>
   workspace(p: RunnerPrincipal): Promise<WorkspaceInfo>
   heartbeat(p: RunnerPrincipal, body: RunnerHeartbeat, meta: RunnerRequestMeta): Promise<RunnerHeartbeatResponse>
+  /** CTL-3: who may do what in the workspace now, as the heartbeat says it every half minute. */
+  people(p: RunnerPrincipal): Promise<RunnerPeopleResponse>
   gitCredentials(p: RunnerPrincipal, body: GitCredentialsRequest, meta: RunnerRequestMeta): Promise<GitCredentialsResponse>
   protectorKey(p: RunnerPrincipal, meta: RunnerRequestMeta): Promise<ProtectorKeyResponse>
   secrets(p: RunnerPrincipal, meta: RunnerRequestMeta): Promise<WorkspaceSecretsResponse>
@@ -480,6 +483,15 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
     return ws.info
   }
 
+  async function people(p: RunnerPrincipal): Promise<RunnerPeopleResponse> {
+    const out = await o.db.withOrg(p.orgId, async (tx) => {
+      const ws = await heartbeatWorkspace(tx, p.workspaceId)
+      return ws && { people: ws.agent ? undefined : await peopleForRunner(tx, p.homeWorkspaceId) }
+    }, { name: 'runners.people' })
+    if (!out) throw new ApiError('not_found')
+    return out.people ? { people: out.people } : {}
+  }
+
   async function heartbeat(p: RunnerPrincipal, body: RunnerHeartbeat, meta: RunnerRequestMeta): Promise<RunnerHeartbeatResponse> {
     const at = new Date(o.now())
     const provider = providerOf(p)
@@ -555,6 +567,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
     refresh,
     workspace,
     heartbeat,
+    people,
     gitCredentials: deliveries.gitCredentials,
     protectorKey: deliveries.protectorKey,
     secrets: deliveries.secrets,

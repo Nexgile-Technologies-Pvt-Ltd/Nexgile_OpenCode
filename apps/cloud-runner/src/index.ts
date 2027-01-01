@@ -589,7 +589,7 @@ const [
   { startPublicCodeCheck },
   { createPersonSources },
   { BrowserSignIns },
-  { createWorkspacePeople, STALE_MS },
+  { createWorkspacePeople, peopleAsker, STALE_MS },
   { personRefusal, setPersonRights, stillMay },
   { createRepositoryWiki },
   { createComputers },
@@ -696,7 +696,11 @@ const specsConnection = platformApi && session
   ? createSpecsConnection({ api: createPlatformApi({ baseUrl: platformApi.baseUrl, retries: 1, timeoutMs: 3_000, backoffMs: 250 * cfg.timeScale }), token: session.token, configDir: cfg.configDir })
   : null
 // CTL-3: what the agent does for somebody only with their right; the heartbeat says what each of them may do here
-const people = createWorkspacePeople({ hasPlatform: !!platformApi, staleMs: STALE_MS * cfg.timeScale })
+const people = createWorkspacePeople({
+  hasPlatform: !!platformApi,
+  staleMs: STALE_MS * cfg.timeScale,
+  ...(platformApi && session && { ask: peopleAsker(createPlatformApi({ baseUrl: platformApi.baseUrl, retries: 1, timeoutMs: 4_000, backoffMs: 250 * cfg.timeScale }), session.token) }),
+})
 // Null until the engine runs. It stands before everything that asks it, because rules and commands of the start ask before the engine is there
 let browserSessions: SessionManagerT | null = null
 const askersOf = (sessionId: string): string[] => {
@@ -707,6 +711,7 @@ setPersonRights({
   behind: askersOf,
   refusal: (asked, act) => people.refusal(asked, act),
   known: () => people.known(),
+  askNow: () => people.askNow(),
   mainBranches: () => session?.registration.workspace.repositories.map(repository => repository.defaultBranch) ?? [],
   approvals: neverApproves,
 })
@@ -757,7 +762,8 @@ if (platformApi && session) onRefusedWork(tellRefusedWork({
 }))
 // PRQ-6: whose name stands on commits and pull requests here, when the organisation chose the person who works
 const personGit = platformApi && session && github && !building
-  ? await startPersonGit({ cfg, github, api: (timeoutMs, retries) => createPlatformApi({ baseUrl: platformApi.baseUrl, retries, timeoutMs, backoffMs: 250 * cfg.timeScale }), token: session.token, emit: (events) => { enqueueRunnerEvents(events); eventsFlusher?.kick() }, mergeRefusal: (id, who) => {
+  ? await startPersonGit({ cfg, github, api: (timeoutMs, retries) => createPlatformApi({ baseUrl: platformApi.baseUrl, retries, timeoutMs, backoffMs: 250 * cfg.timeScale }), token: session.token, emit: (events) => { enqueueRunnerEvents(events); eventsFlusher?.kick() }, mergeRefusal: async (id, who) => {
+      await people.askNow()
       const isPerson = who !== 'idle' && who.kind === 'person'
       const asked = isPerson ? [who.id] : askersOf(id)
       // a shell in which several people typed is no session: nobody knows whose command it is

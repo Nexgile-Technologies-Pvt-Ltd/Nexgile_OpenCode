@@ -118,7 +118,7 @@ import { CLOUD_PATH_REFUSAL, cloudFileToolRefusal } from './cloud-path-guard.ts'
 import { engineFolderRefusal } from './engine-folder-guard.ts';
 import { appRecordsRefusal, ownerSettingsRefusal } from './owner-settings-guard.ts';
 import { sharedChatRefusal } from './shared-chat-guard.ts';
-import { personToolRefusal } from './person-rights.ts';
+import { personToolRefusal, rightsOfNow, type PersonCall } from './person-rights.ts';
 import { approvalByRules, approvalWords, refusedByRules, type RuledCall } from './rule-checks.ts';
 
 // ============================================================
@@ -895,6 +895,24 @@ function ruledCall({ toolName, input, sessionId, workspaceRootPath }: PreToolUse
   return { toolName, input, sessionId, workspaceRootPath, ...(tool.length > 0 && !BUILT_IN_MCP_SERVERS.has(slug) ? { source: { slug, tool: tool.join('__') } } : {}) };
 }
 
+/** What a call does, as far as the rights of a person go. */
+function personCall(toolName: string, input: Record<string, unknown>): PersonCall {
+  const [, server = '', ...tool] = toolName.startsWith('mcp__') ? toolName.split('__') : [];
+  return tool.length > 0 && !BUILT_IN_MCP_SERVERS.has(server) ? { source: server, tool: tool.join('__'), input } : { command: input.command };
+}
+
+/** To wait for before `runPreToolUseChecks`: what a person may do is asked at this moment where the call cannot be taken back. Undefined: nothing to wait for. */
+export const beforeToolChecks = (toolName: string, input: Record<string, unknown>): Promise<void> | undefined => rightsOfNow(personCall(toolName, input));
+
+/**
+ * Why a call that somebody has just allowed does not run after all. They can have thought about it for hours, and the rights of whoever the turn works for
+ * and the sets of rules of the chat hold at the moment in which it runs.
+ */
+export async function refusedMeanwhile(ctx: PreToolUseInput): Promise<string | undefined> {
+  await beforeToolChecks(ctx.toolName, ctx.input);
+  return personToolRefusal(ctx.sessionId, personCall(ctx.toolName, ctx.input)) ?? refusedByRules(ruledCall(ctx));
+}
+
 /** A folder without a permissions.json. */
 const NO_WORKSPACE = '/nonexistent/workspace';
 /** Nothing was allowed before: what a set of rules asks for, it asks for each time. */
@@ -1229,9 +1247,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     return { type: 'block', reason: notForReaders };
   }
   // CTL-3: what whoever the turn works for may not do themselves, in every mode
-  const [, server = '', ...tool] = toolName.startsWith('mcp__') ? toolName.split('__') : [];
-  const isSource = tool.length > 0 && !BUILT_IN_MCP_SERVERS.has(server);
-  const notTheirs = personToolRefusal(sessionId, isSource ? { source: server, tool: tool.join('__'), input } : { command: input.command });
+  const notTheirs = personToolRefusal(sessionId, personCall(toolName, input));
   if (notTheirs) {
     onDebug?.(`Person's rights: blocking ${toolName}`);
     return { type: 'block', reason: notTheirs };
