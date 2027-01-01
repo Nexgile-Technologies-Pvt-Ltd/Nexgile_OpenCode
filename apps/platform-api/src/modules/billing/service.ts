@@ -19,6 +19,7 @@ import type { RateLimitStore } from '../../http/middleware/rate-limit.ts'
 import type { Notifier } from '../../notifications/notify.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { MetricsRegistry } from '../../observability/metrics.ts'
+import { fetchOut } from '../installation/gate.ts'
 import { applyCustomerDeleted, applySubscriptionUpdated, graceStep, type ApplyDeps } from './apply.ts'
 import { FakeBillingProvider } from './fake-provider.ts'
 import { createBillingMetrics, type BillingMetrics } from './metrics.ts'
@@ -108,7 +109,7 @@ export function providerFor(config: PlatformConfig, now: () => number): BillingP
 }
 
 export function createBillingServices(o: BillingServicesOptions): BillingServices {
-  let send: (request: Request) => Promise<Response> = (request) => fetch(request)
+  let send: (request: Request) => Promise<Response> = (request) => fetchOut('payments')(request)
   const metrics = createBillingMetrics(o.registry)
   const provider = o.provider ?? providerFor(o.config, o.now)
   const config = o.config.billing

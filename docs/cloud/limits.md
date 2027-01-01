@@ -357,6 +357,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `incidents.repair` (POST /api/v1/orgs/:orgId/incidents/:incidentId/repair) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | AUT-6 |
 | `incidents.repair` (POST /api/v1/orgs/:orgId/incidents/:incidentId/repair) | organisation | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | AUT-6 |
 | `incidents.say` (POST /api/v1/orgs/:orgId/incidents/:incidentId/messages) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-6 |
+| `installation.get` (GET /api/v1/orgs/:orgId/installation) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-10 |
+| `installation.look` (POST /api/v1/orgs/:orgId/installation/look) | person | 6 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-10 |
+| `installation.switch` (PUT /api/v1/orgs/:orgId/installation/outgoing) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-10 |
+| `installation.update` (GET /api/v1/orgs/:orgId/installation/update) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-10 |
 | `invitations.accept` (POST /api/v1/invitations/accept) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `invitations.accept` (POST /api/v1/invitations/accept) | IP address | 2,000 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `invitations.lookup` (POST /api/v1/invitations/lookup) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |

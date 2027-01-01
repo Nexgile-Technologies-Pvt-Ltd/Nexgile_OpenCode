@@ -329,6 +329,7 @@ Scopes: `settings_workspaces:read` and `settings_workspaces:write`.
 | Installing the app on GitHub | GitHub asks the person who installs it, in the browser. |
 | A sign-in of the browser at a test environment for every workspace | Somebody signs in there in a browser first, and an administrator who is signed in says for how long it holds for all. |
 | Connecting a chat program, and whose account is whose there | The chat program asks the person who connects it, in the browser. |
+| What may leave an installation of your own, and the question whether there is a newer version | Each switch lets something out of the company, or stops something that people wait for: an Owner or Admin who has just signed in decides it. Whoever runs the installation closes a line for good with PLATFORM_OUTGOING_OFF. |
 | Plan and payment | It is a purchase: a person makes it at the payment provider, and says where the invoices go. |
 | Opening a new part of Studio, and who is in charge of Studio | Whoever opens a part says why, and that stands beside it. |
 | What Studio keeps for itself: its units, Runtimes, content rules, ways from development to live, signatures and the hosted Runtime | The people in charge of Studio set it there, and for much of it a second person signs. A program works in Studio with the scopes studio:read and studio:write. |

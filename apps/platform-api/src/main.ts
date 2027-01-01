@@ -57,6 +57,9 @@ import { registerSourceSignInsExportPart } from './modules/person-sources/privac
 import { registerPersonalSecretHooks } from './modules/personal-secrets/hooks.ts'
 import { registerOwnSecretsExportPart } from './modules/personal-secrets/privacy.ts'
 import { registerAddressListJobs } from './modules/address-lists/jobs.ts'
+import { isClosed } from './modules/installation/gate.ts'
+import { registerInstallationJobs } from './modules/installation/jobs.ts'
+import { registerModelHosts } from './modules/installation/workspaces.ts'
 import { registerAddressListsExportPart } from './modules/address-lists/privacy.ts'
 import { registerMessageRuleHits } from './modules/message-rules/hits.ts'
 import { registerCloudSignInJobs } from './modules/cloud-sign-ins/jobs.ts'
@@ -605,6 +608,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // the definitions' defaults (kill switches on) until it can.
   await deps.flags.start()
   deps.lifecycle.onShutdown('flags.refresh', () => deps.flags.stop())
+  // CTL-10: what may go out of this installation is known before anything does
+  await deps.installation.start()
+  deps.lifecycle.onShutdown('installation', () => deps.installation.stop())
   // CTL-4: read before the first request is answered; without a database each question reads its list itself
   await deps.addressLists.start()
   deps.lifecycle.onShutdown('address_lists', () => deps.addressLists.stop())
@@ -755,8 +761,11 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // SPC-02: a person removed from the organisation loses their open co-editing connections (idempotent)
   registerCollabRightsHooks()
   // PLT-06: a runner may reach the hosts of its workspace's GitLab and generic connections (read when it starts)
-  const removeGitTokenHosts = registerWorkspaceEgressHosts((orgId, workspaceId) => deps.db.withOrg(orgId, (tx) => workspaceTokenHosts(tx, workspaceId), { name: 'git_tokens.egress_hosts' }))
+  const removeGitTokenHosts = registerWorkspaceEgressHosts(async (orgId, workspaceId) => (isClosed('git_host') ? [] : deps.db.withOrg(orgId, (tx) => workspaceTokenHosts(tx, workspaceId), { name: 'git_tokens.egress_hosts' })))
   deps.lifecycle.onShutdown('git_tokens.egress_hosts', async () => removeGitTokenHosts())
+  // CTL-10: in an installation for one organisation a workspace reaches the AI providers of its organisation because they stand in its list
+  const removeModelHosts = registerModelHosts(deps.db, config)
+  deps.lifecycle.onShutdown('installation.model_hosts', async () => removeModelHosts())
   // SCN-2: the workspace of a search reaches its model and its Git host, and nothing else
   const removeSearchHosts = registerSearchHosts(deps.db, config)
   deps.lifecycle.onShutdown('runners.search_hosts', async () => removeSearchHosts())
@@ -1511,6 +1520,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerSourceSignInJobs(registry)
     registerBrowserSignInJobs(registry, deps.browserSignIns)
     registerAddressListJobs(registry)
+    registerInstallationJobs(registry, deps.installation, config.installation.updatesUrl !== null)
     registerCloudSignInJobs(registry)
     registerMessageRuleJobs(registry)
     // PLT-18: verified domains are looked up again every day; 7 days without the record and they lapse

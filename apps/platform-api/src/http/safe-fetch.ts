@@ -18,6 +18,8 @@
  *   (SRC-4: files of a document system) an answer with a 2xx status keeps its body as a stream for the caller, who caps
  *   it; `timeoutMs` then ends with the headers, and the caller's `signal` ends the body.
  *
+ * Each call says to whom it goes (`out`), and is refused while the installation keeps that kind closed (CTL-10).
+ *
  * A refusal is `SafeFetchError` with a `reason` (and the refused `range` for an address), never the response. The gap
  * between the lookup and the connection (DNS rebinding) is closed in production by the egress policy of OPS-02, which
  * blocks private ranges from platform-api (docs/cloud/git-hosts.md). With `pinned: true` (DOR-2) it is closed here too: the
@@ -25,20 +27,22 @@
  */
 import { lookup as dnsLookup } from 'node:dns/promises'
 import { BlockList, isIP } from 'node:net'
+import type { OutgoingKind } from '@nexgile/platform-client'
+import { isClosed } from '../modules/installation/gate.ts'
 
 export const SAFE_FETCH_TIMEOUT_MS = 10_000
 export const SAFE_FETCH_MAX_BYTES = 5 * 1024 * 1024
 /** Most redirects a caller may allow. */
 export const SAFE_FETCH_MAX_REDIRECTS = 5
 
-export type SafeFetchReason = 'scheme' | 'userinfo' | 'invalid_url' | 'host_not_allowed' | 'address_blocked' | 'dns_failed' | 'timeout' | 'redirect' | 'too_large' | 'network'
+export type SafeFetchReason = 'scheme' | 'userinfo' | 'invalid_url' | 'host_not_allowed' | 'address_blocked' | 'dns_failed' | 'timeout' | 'redirect' | 'too_large' | 'network' | 'closed'
 
 export class SafeFetchError extends Error {
   override readonly name = 'SafeFetchError'
   constructor(
     readonly reason: SafeFetchReason,
     message: string,
-    /** The blocked range (`address_blocked`) or the redirect status (`redirect`); never a token or a body. */
+    /** The blocked range (`address_blocked`), the redirect status (`redirect`) or the kind (`closed`); never a token or a body. */
     readonly detail?: string,
   ) {
     super(message)
@@ -46,6 +50,8 @@ export class SafeFetchError extends Error {
 }
 
 export interface SafeFetchOptions {
+  /** To whom it goes (CTL-10, modules/installation/outgoing.ts): refused with `closed` while this installation lets nothing out to them. */
+  out: OutgoingKind
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD'
   headers?: Record<string, string>
   /** Header names (any case) also dropped on a hop to another origin, as `Authorization` and `Cookie` are. */
@@ -287,7 +293,8 @@ async function readCapped(res: Response, maxBytes: number): Promise<Uint8Array> 
 }
 
 /** One call to a customer-given host, under the rules above. */
-export async function safeFetch(input: string | URL, opts: SafeFetchOptions = {}): Promise<SafeResponse> {
+export async function safeFetch(input: string | URL, opts: SafeFetchOptions): Promise<SafeResponse> {
+  if (isClosed(opts.out)) throw new SafeFetchError('closed', 'this installation lets no calls out to this kind of host', opts.out)
   const maxRedirects = opts.maxRedirects ?? 0
   if (!Number.isInteger(maxRedirects) || maxRedirects < 0 || maxRedirects > SAFE_FETCH_MAX_REDIRECTS) {
     throw new TypeError(`safeFetch follows 0 to ${SAFE_FETCH_MAX_REDIRECTS} redirects`)

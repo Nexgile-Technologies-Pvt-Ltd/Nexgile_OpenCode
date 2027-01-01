@@ -65,7 +65,7 @@ export function attackTestEnv(deps: AppDeps, reach: Partial<TargetReach> = deps.
         reach?.readText ??
         (async (url) => {
           const { safeFetch } = await import('../../http/safe-fetch.ts')
-          const answer = await safeFetch(url, { method: 'GET' })
+          const answer = await safeFetch(url, { out: 'addresses', method: 'GET' })
           return { status: answer.status, text: await answer.text() }
         }),
       txt,
@@ -76,6 +76,7 @@ export function attackTestEnv(deps: AppDeps, reach: Partial<TargetReach> = deps.
       const { safeFetch } = await import('../../http/safe-fetch.ts')
       const hasBody = probe.body !== undefined && probe.method !== 'GET' && probe.method !== 'HEAD'
       const answer = await safeFetch(`https://${probe.host}${probe.path}`, {
+        out: 'addresses',
         method: probe.method as 'GET' | 'POST' | 'PUT' | 'PATCH' | 'HEAD',
         headers: { ...(hasBody ? { 'content-type': 'application/json' } : {}), ...probe.headers },
         ...(hasBody ? { body: JSON.stringify(probe.body) } : {}),

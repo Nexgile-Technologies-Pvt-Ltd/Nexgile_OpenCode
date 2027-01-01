@@ -815,6 +815,7 @@ const ofVisitor = (body: Record<string, unknown> = {}) => ({
     return { input: { body: { name, ...body } }, ids, expect: 404 as const }
   },
 })
+const OWN_INSTALLATION = 'of an installation for one organisation alone: 404 for everybody in this suite; who may there, and somebody of another organisation, in installation.integration.ts'
 const WITH_THE_LINK = { exempt: 'public: a page that is for everybody with the link opens for whoever has it; every other name gets one answer (publications.integration.ts)' }
 /** CLI-7: a computer of A's owner whose folders their chats may use. */
 async function aComputer(ctx: TwoOrgContext) {
@@ -7654,6 +7655,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'me.sourceSignIns.list': { setup: async (ctx) => ({ input: { query: {} }, ids: (await aPersonSource(ctx)).ids, expect: 200 }) },
   'me.sourceSignIns.begin': personSource((s) => ({ params: { sourceId: s.id }, body: {} })),
   'me.sourceSignIns.end': personSource((s) => ({ params: { sourceId: s.id } })),
+  // CTL-10: where several organisations share the product, as here, these are 404 for everybody; in an installation for one there is nobody of another one
+  'installation.get': { exempt: OWN_INSTALLATION },
+  'installation.switch': { exempt: OWN_INSTALLATION },
+  'installation.look': { exempt: OWN_INSTALLATION },
+  'installation.update': { exempt: OWN_INSTALLATION },
   // CTL-4: the addresses that A listed, whom to ask, and who came from elsewhere. It only watches, so nobody is kept out of the other rows
   'addressList.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: await anAddressList(ctx) }) },
   'addressList.set': {

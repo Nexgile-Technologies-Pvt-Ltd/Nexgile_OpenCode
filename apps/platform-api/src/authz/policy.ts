@@ -52,6 +52,8 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'org.sso.manage': OWNER,
   // CTL-4: from which addresses the organisation is reached
   'org.addresses.manage': ADMINS,
+  // CTL-10: what an installation for one organisation lets out, and its versions
+  'org.installation.manage': ADMINS,
   'test_data.real': OWNER,
   'directory.sync': ADMINS,
   'workspace.create': WRITERS,

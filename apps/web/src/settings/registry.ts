@@ -55,6 +55,8 @@ export interface OrgSettingsPageDef {
   flag?: FlagKey
   /** With `flag`: the flags of other parts that the page belongs to as well. It is there as soon as one of all of them is on. */
   flagOr?: readonly FlagKey[]
+  /** With `flag`: an installation for one organisation has it in any case, for the parts that only such an installation has (CTL-10). */
+  ofOwnInstallation?: boolean
   /** The page in the navigation that it belongs to, and is opened from: it does not stand there itself, and that one is marked while it is open. */
   under?: string
   load: () => Promise<{ default: ComponentType }>

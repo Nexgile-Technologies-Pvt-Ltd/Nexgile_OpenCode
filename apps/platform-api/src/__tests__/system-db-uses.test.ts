@@ -64,6 +64,8 @@ describe('SYSTEM_DB_USES.md', () => {
       'guests.lookup',
       'idempotency',
       'identity.lookup',
+      'installation',
+      'installation.look',
       'invitations.lookup',
       'jobs.claim',
       'keys.master',

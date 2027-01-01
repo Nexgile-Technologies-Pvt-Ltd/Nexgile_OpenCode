@@ -96,6 +96,9 @@ export function ShellApp({ routes = SHELL_ROUTES }: { routes?: readonly ShellRou
   const entryPath = membership && !membership.suspended ? (inWorkspace ? path : retained) : undefined
   const here = session?.memberships.find(item => item.slug === route.params.orgSlug)
   useEffect(() => watchSecondClick(), [])
+  // CTL-10: a company's own installation sends nothing home, from its browsers neither
+  const isOwnInstallation = !!session?.isSingleOrg
+  useLayoutEffect(() => { if (isOwnInstallation) webCrashReporter.forbid() }, [isOwnInstallation])
   useLayoutEffect(() => {
     if (entryPath) return trackWorkspaceEntry(entryPath)
   }, [entryPath])

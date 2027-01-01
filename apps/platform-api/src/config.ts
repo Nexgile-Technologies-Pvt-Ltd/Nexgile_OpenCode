@@ -33,6 +33,8 @@ import { loadDockerRunnerSecurity } from './modules/runners/providers/docker-sec
 import { loadRunnerPodSecurity } from './modules/runners/providers/hosted-security.ts'
 import type { KubernetesGraphics } from './modules/runners/providers/kubernetes-host.ts'
 import { loadRunnerCa } from './modules/runners/providers/runner-ca.ts'
+import { SWITCHED } from './modules/installation/outgoing.ts'
+import { INSTALLATION_VARIABLES, type InstallationConfig, parseInstallation } from './modules/installation/settings.ts'
 import { type HostedConfig, parseHosted } from './studio/hosted/real/settings.ts'
 import { parsePreviews, type PreviewsConfig } from './modules/previews/settings.ts'
 import { parseTrials, TRIAL_SECRETS, type TrialsConfig } from './studio/hosted/settings.ts'
@@ -250,6 +252,8 @@ export interface PlatformConfig {
    * at startup.
    */
   singleOrg: boolean
+  /** What an installation for one organisation knows of itself: what may go out of it, and its version (CTL-10). */
+  installation: InstallationConfig
   /** Exact origins allowed for cookie requests and CORS; always holds `publicOrigin`. */
   allowedOrigins: readonly string[]
   trustProxyHops: number
@@ -1461,6 +1465,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_SSO_DNS_SERVERS',
   'PLATFORM_SSO_ENFORCEMENT_OFF',
   'PLATFORM_SINGLE_ORG',
+  ...INSTALLATION_VARIABLES,
   'STUDIO_GIVEN_CHECKERS',
   'PLATFORM_OPERATORS',
   ...SECRET_VARIABLES.filter((name) => name.startsWith('PLATFORM_')).map((name) => `${name}_FILE`),
@@ -1812,6 +1817,9 @@ const EnvSchema = z.object({
   PLATFORM_OPERATORS: z.string().max(4096).optional(),
   PLATFORM_SSO_ENFORCEMENT_OFF: z.enum(['0', '1'], { message: 'must be 0 or 1' }).default('0'),
   PLATFORM_SINGLE_ORG: z.enum(['0', '1'], { message: 'must be 0 or 1' }).default('0'),
+  PLATFORM_OUTGOING_OFF: z.string().max(1000).optional(),
+  PLATFORM_UPDATES_URL: z.string().max(2048).optional(),
+  PLATFORM_INSTALLED_VERSION: z.string().max(40).optional(),
   OAUTH_ACCESS_TOKEN_TTL_SECONDS: int(60, 86_400).default(3600),
   OAUTH_REFRESH_IDLE_DAYS: int(1, 365).default(30),
   OAUTH_REFRESH_ABSOLUTE_DAYS: int(1, 365).default(90),
@@ -3393,6 +3401,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const previews = parsePreviews({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin }, problems)
   const gitHosts = parseGitHosts(e, problems)
   // before the problems are told: one that is found while the answer is put together would be told to nobody
+  const installation = parseInstallation(e, rawEnv, SWITCHED, e.NEXGILE_ENV === 'development' || e.NEXGILE_ENV === 'test', problems)
   const advisoriesUrl = advisoriesUrlOf(e.ADVISORIES_URL, e.NEXGILE_ENV, problems)
   const sourcesFakeUrl = fakeUrlOf(e, 'SOURCES_FAKE_URL', 'sources', 4130, problems)
   const chatProgramsFakeUrl = fakeUrlOf(e, 'CHAT_PROGRAMS_FAKE_URL', 'chat programs', 4145, problems)
@@ -3435,6 +3444,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     publicUrl,
     publicOrigin,
     singleOrg: e.PLATFORM_SINGLE_ORG === '1',
+    installation,
     allowedOrigins,
     trustProxyHops: e.PLATFORM_TRUST_PROXY_HOPS,
     edgeSecrets,
@@ -3590,6 +3600,9 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     public_url: config.publicUrl,
     allowed_origins: config.allowedOrigins,
     single_org: config.singleOrg,
+    outgoing_closed: config.installation.closed,
+    updates_url: config.installation.updatesUrl,
+    installed_version: config.installation.version,
     trust_proxy_hops: config.trustProxyHops,
     edge_secret_required: config.edgeSecrets.length > 0,
     edge_secret_rotation: config.edgeSecrets.length > 1,

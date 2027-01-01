@@ -77,6 +77,7 @@ import { BROWSER_SIGN_IN_ROUTES } from './schemas/browser-sign-ins.ts'
 import { PERSON_SOURCE_ROUTES } from './schemas/person-sources.ts'
 import { PERSONAL_SECRET_ROUTES } from './schemas/personal-secrets.ts'
 import { ADDRESS_LIST_ROUTES } from './schemas/address-list.ts'
+import { INSTALLATION_ROUTES } from './schemas/installation.ts'
 import { RELAY_ROUTES } from './schemas/relay.ts'
 import { COMPANY_SOURCE_ROUTES } from './schemas/company-map-sources.ts'
 import { COMPANY_MAP_AREA_ROUTES } from './company-map-routes.ts'
@@ -513,6 +514,7 @@ export const ROUTES = {
   ...BROWSER_SIGN_IN_ROUTES,
   // CTL-4: from which addresses the organisation is reached
   ...ADDRESS_LIST_ROUTES,
+  ...INSTALLATION_ROUTES,
   ...KNOWLEDGE_PRIVATE_ROUTES,
   ...KNOWLEDGE_TREE_ROUTES,
   ...KNOWLEDGE_REMOVAL_ROUTES,

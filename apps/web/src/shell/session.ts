@@ -58,6 +58,8 @@ export interface ShellSession {
   currentOrgId: string | null
   /** SWI-2: one of the people who run the product, whom the settings of the installation name. */
   operates?: true
+  /** CTL-10: an installation for one organisation: nobody creates another one or a personal space. */
+  isSingleOrg?: true
   /** EVR-5: the languages that count for them; absent: everything is in English. */
   languages?: Me['languages']
 }
@@ -212,7 +214,7 @@ export class SessionStore {
         this.post(signedInMessage(me.user.id))
       }
       const currentOrgId = this.ownOrg(me.memberships) ?? me.currentOrgId
-      this.set({ state: 'signed-in', session: { user: me.user, memberships: me.memberships, currentOrgId, ...(me.operates && { operates: true as const }), ...(me.languages && { languages: me.languages }) }, ...(this.snap.reauth ? { reauth: this.snap.reauth } : {}) })
+      this.set({ state: 'signed-in', session: { user: me.user, memberships: me.memberships, currentOrgId, ...(me.operates && { operates: true as const }), ...(me.isSingleOrg && { isSingleOrg: true as const }), ...(me.languages && { languages: me.languages }) }, ...(this.snap.reauth ? { reauth: this.snap.reauth } : {}) })
     } catch (error) {
       if (mine !== this.sequence) return
       const code = (error as { code?: unknown } | null)?.code

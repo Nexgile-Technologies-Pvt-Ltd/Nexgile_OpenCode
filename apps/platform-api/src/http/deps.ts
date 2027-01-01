@@ -52,6 +52,7 @@ import { guestVisits } from '../specs/guests/visits.ts'
 import { memberDays, type MemberDays } from '../modules/orgs/people/days.ts'
 import { ADDRESS_LISTS_FLAG, AddressLists, createAddressListMetrics } from '../modules/address-lists/address-lists.ts'
 import { withAddresses } from '../modules/address-lists/came-from.ts'
+import { Installation } from '../modules/installation/installation.ts'
 import { createRunnerCalls, type RunnerCalls } from '../modules/runners/call-runner.ts'
 import { ThreadCopies } from '../modules/runners/threads/copies.ts'
 import { ThreadMachines } from '../modules/runners/threads/machines.ts'
@@ -191,6 +192,8 @@ export interface AppDeps {
   memberDays: MemberDays
   /** CTL-4: from which addresses each organisation is reached. The authorizer asks it; whatever stays open asks it again (modules/address-lists). */
   addressLists: AddressLists
+  /** CTL-10: an installation for one organisation: what may go out of it, and its versions (modules/installation). */
+  installation: Installation
   /** LST-3: the event streams that end once their caller has to sign in through the organisation (modules/sso/open-streams.ts). */
   openStreams: OpenStreams
   /**
@@ -705,6 +708,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       },
     ), config.trustProxyHops),
     addressLists,
+    installation: overrides.installation ?? new Installation({ config, db, auditSink, logger, now }),
     openStreams: overrides.openStreams ?? new OpenStreams({ db: ownDb, logger, ssoEnforcementOff: config.sso.enforcementOff }),
     csrfVerifier: overrides.csrfVerifier ?? refuseAllCsrfVerifier,
     audit: overrides.audit ?? logAuditHook(logger),

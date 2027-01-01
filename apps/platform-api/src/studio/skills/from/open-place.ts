@@ -141,7 +141,7 @@ export class OpenPlace implements SkillPlace {
  */
 export async function nameNow(rules: OpenRules, address: SkillAddress): Promise<SkillAddress | null | undefined> {
   try {
-    const answer = await safeFetch(address.repository, { ...rules, method: 'HEAD', answerRedirect: true, timeoutMs: PAGE_TIMEOUT_MS, readBody: false, headers: { accept: 'text/html', 'user-agent': 'nexgile-platform' } })
+    const answer = await safeFetch(address.repository, { out: 'git_host', ...rules, method: 'HEAD', answerRedirect: true, timeoutMs: PAGE_TIMEOUT_MS, readBody: false, headers: { accept: 'text/html', 'user-agent': 'nexgile-platform' } })
     if (answer.status === 429 || answer.status >= 500) return undefined
     const to = answer.status >= 300 && answer.status < 400 ? answer.headers.get('location') : null
     if (!to || !URL.canParse(to, address.repository)) return null

@@ -105,6 +105,7 @@ interface Way {
 async function send({ kind, address, secret }: Way, id: string, body: string, now: number, own: ChatRules): Promise<StudioChatProblem | null> {
   try {
     const { status } = await safeFetch(address, {
+      out: 'chat',
       method: 'POST', body, timeoutMs: ANSWERS_WITHIN_MS, readBody: false, headers: secret === null || kind !== 'webhook' ? { 'content-type': 'application/json' } : signed(secret, id, now, body), ...own,
     })
     if (status >= 200 && status < 300) return null

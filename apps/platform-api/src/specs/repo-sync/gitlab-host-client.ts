@@ -353,6 +353,7 @@ export class GitLabHostClient implements GitHostClient, FollowedHost, RequestsTo
     let res: SafeResponse
     try {
       res = await safeFetch(url, {
+        out: 'git_host',
         ...(a.rules ?? this.rules),
         method: c.method ?? 'GET',
         headers,

@@ -50,7 +50,7 @@ export interface IncidentsEnv {
   decrypt: DecryptForOrg
   times: IncidentTimes
   /** Rules for the network of a webhook. */
-  fetch: Omit<SafeFetchOptions, 'headers' | 'method' | 'body'>
+  fetch: Omit<SafeFetchOptions, 'headers' | 'method' | 'body' | 'out'>
 }
 
 export const incidentsOn = ({ flags }: Pick<AppDeps, 'flags'>, orgId: string): boolean => flags.isEnabled(INCIDENT_AGENT_FLAG, { orgId }) && flags.isEnabled('cloud.start_outside', { orgId })

@@ -30,7 +30,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
       'cloud/single-sign-on-okta', 'cloud/directory', 'cloud/organisations-and-roles', 'cloud/roles', 'cloud/groups', 'cloud/rule-sets', 'cloud/message-rules', 'cloud/plugin-rules', 'cloud/cloud-sign-in', 'cloud/personal-secrets', 'cloud/organisation-settings', 'cloud/settings-api', 'cloud/settings-as-code', 'cloud/api-tokens', 'cloud/oauth', 'cloud/home', 'cloud/setup',
       'cloud/notifications', 'cloud/notifications-and-tokens', 'cloud/on-the-phone', 'specs/roles', 'specs/guests', 'specs/deputies', 'specs/handover',
     ],
-    routes: ['auth', 'me', 'orgs', 'addressList', 'roles', 'ruleSets', 'messageRules', 'orgPlugins', 'cloudSignIns', 'personalSecrets', 'identity', 'settingsApi', 'invitations', 'setupHandovers', 'sso', 'scim', 'oauth', 'guests', 'guest', 'legal', 'waitlist', 'keys', 'notifications', 'push', 'handover', 'specs.guests', 'specs.members', 'specs.deputies'],
+    routes: ['auth', 'me', 'orgs', 'addressList', 'roles', 'ruleSets', 'messageRules', 'orgPlugins', 'cloudSignIns', 'personalSecrets', 'identity', 'settingsApi', 'invitations', 'setupHandovers', 'installation', 'sso', 'scim', 'oauth', 'guests', 'guest', 'legal', 'waitlist', 'keys', 'notifications', 'push', 'handover', 'specs.guests', 'specs.members', 'specs.deputies'],
     channels: ['auth', 'onboarding', 'credentials', 'cloud-workspace'],
   },
   {

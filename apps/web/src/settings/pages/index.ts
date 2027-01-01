@@ -55,8 +55,8 @@ registerOrgSettingsPage({ id: 'network', group: 'security', titleKey: 'web.setti
 registerOrgSettingsPage({ id: 'message-rules', group: 'security', titleKey: 'web.settings.messages.title', order: 43.5, action: 'rules.manage', flag: 'cloud.message_rules', load: () => import('./MessageRulesPage') })
 // CTL-14: which plugins may be used, and the ones that everybody gets. Whoever may set rules; a personal space can have some too
 registerOrgSettingsPage({ id: 'plugins', group: 'security', titleKey: 'web.settings.plugins.title', order: 43.7, action: 'rules.manage', flag: 'cloud.plugin_rules', load: () => import('./PluginsPage') })
-// CTL-4: from which addresses the organisation is reached. Owners and Admins
-registerOrgSettingsPage({ id: 'sign-in-data', group: 'security', titleKey: 'web.settings.signInData.title', order: 44, action: 'org.addresses.manage', flag: 'cloud.ip_list', load: () => import('./SignInDataPage') })
+// CTL-4: from which addresses the organisation is reached. CTL-10: whom an installation of its own goes out to. Owners and Admins
+registerOrgSettingsPage({ id: 'sign-in-data', group: 'security', titleKey: 'web.settings.signInData.title', order: 44, action: 'org.addresses.manage', flag: 'cloud.ip_list', ofOwnInstallation: true, load: () => import('./SignInDataPage') })
 // SHW-2: the addresses at which apps of workspaces are open to others, and how far people may share
 registerOrgSettingsPage({ id: 'previews', group: 'security', titleKey: 'web.settings.previews.title', order: 60, action: 'org.update', flag: 'cloud.previews', load: () => import('./PreviewsPage') })
 registerOrgSettingsPage({ id: 'published-pages', group: 'security', titleKey: 'web.settings.publishedPages.title', order: 61, action: 'org.update', flag: 'cloud.published_creations', load: () => import('./PublishedPagesPage') })

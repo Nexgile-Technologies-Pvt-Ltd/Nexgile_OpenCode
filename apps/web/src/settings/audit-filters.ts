@@ -42,6 +42,7 @@ export const AUDIT_ACTION_FAMILIES = [
   'role_request',
   'guest',
   'incident',
+  'installation',
   'workspace',
   'preview',
   'publication',

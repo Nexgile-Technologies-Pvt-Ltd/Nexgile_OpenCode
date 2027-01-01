@@ -1,0 +1,39 @@
+/**
+ * The gate for calls that leave the installation (CTL-10): each of them names its kind (outgoing.ts) and is refused while that kind is closed.
+ *
+ * What is closed belongs to the process, as the addresses of its settings do: `main.ts` sets it at the start, `state.ts` again whenever an administrator
+ * switches one. Where several organisations share the product, only `PLATFORM_OUTGOING_OFF` closes anything.
+ */
+import type { OutgoingKind } from '@nexgile/platform-client'
+
+let closed: ReadonlySet<OutgoingKind> = new Set()
+
+export function setClosed(kinds: Iterable<OutgoingKind>): void {
+  closed = new Set(kinds)
+}
+
+export const isClosed = (kind: OutgoingKind): boolean => closed.has(kind)
+
+/** The call did not leave. Nothing outside is at fault, so whoever tries again gets the same until somebody opens it. */
+export class OutgoingClosed extends Error {
+  override readonly name = 'OutgoingClosed'
+  constructor(readonly kind: OutgoingKind) {
+    super(`this installation lets no calls out to ${kind.replaceAll('_', ' ')}`)
+  }
+}
+
+/** Before a call that `safeFetch` does not make. */
+export function leave(kind: OutgoingKind): void {
+  if (closed.has(kind)) throw new OutgoingClosed(kind)
+}
+
+type Send = (input: string | URL | Request, init?: RequestInit) => Promise<Response>
+
+/** `send`, `fetch` without it, for calls of one kind: refused like a host that cannot be reached while the kind is closed. */
+export function fetchOut(kind: OutgoingKind, send?: Send): typeof fetch {
+  const out: Send = async (input, init) => {
+    leave(kind)
+    return send ? send(input, init) : fetch(input, init)
+  }
+  return Object.assign(out, { preconnect: fetch.preconnect }) as typeof fetch
+}

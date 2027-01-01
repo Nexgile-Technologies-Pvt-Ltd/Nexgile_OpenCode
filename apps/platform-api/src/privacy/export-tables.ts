@@ -96,6 +96,14 @@ export const TABLE_FILES: Record<string, TableFile> = {
       from org_address_refusals where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },
+  org_outgoing: {
+    columns: ['org_id', 'kind', 'is_on', 'changed_at', 'changed_by'],
+    page: async (tx, after) => (after ? [] : tx.named('privacy.export_t_org_outgoing')<Row>`select org_id, kind, is_on, changed_at, changed_by from org_outgoing where org_id = ${tx.orgId} order by kind`),
+  },
+  org_update_looks: {
+    columns: ['org_id', 'asked_at', 'is_answered', 'versions'],
+    page: async (tx, after) => (after ? [] : tx.named('privacy.export_t_org_update_looks')<Row>`select org_id, asked_at, is_answered, versions from org_update_looks where org_id = ${tx.orgId}`),
+  },
   person_sources: {
     columns: ['id', 'org_id', 'kind', 'address', 'name', 'mode', 'unattended', 'version', 'set_by', 'set_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_person_sources')<Row>`

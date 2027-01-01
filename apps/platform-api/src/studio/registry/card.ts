@@ -62,7 +62,7 @@ function placesFor(address: string): string[] {
 
 async function askAt(address: string, rules: CardRules): Promise<CardFound> {
   try {
-    const { status, body } = await safeFetch(address, { timeoutMs: ANSWERS_WITHIN_MS, maxBytes: L.card, maxRedirects: 3, headers: { accept: 'application/json' }, ...rules })
+    const { status, body } = await safeFetch(address, { out: 'addresses', timeoutMs: ANSWERS_WITHIN_MS, maxBytes: L.card, maxRedirects: 3, headers: { accept: 'application/json' }, ...rules })
     if (status === 401 || status === 403) return { ok: false, problem: 'sign_in' }
     if (status >= 500) return { ok: false, problem: 'not_reached' }
     if (status !== 200) return { ok: false, problem: 'not_found' }

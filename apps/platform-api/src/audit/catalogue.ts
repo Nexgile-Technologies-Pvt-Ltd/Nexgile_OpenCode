@@ -312,7 +312,7 @@ import {
   STUDIO_GIVEN_REPORTS,
   PEOPLE_COLUMNS, STUDIO_BUILDERS_BY, STUDIO_USE_BY,
   USAGE_LIST_KINDS,
-  ADDRESS_LIST_MODES, CALLER_GROUPS,
+  ADDRESS_LIST_MODES, CALLER_GROUPS, OUTGOING_KINDS,
 } from '@nexgile/platform-client'
 import { RUNNER_AUTH_REFUSALS, SIGN_REFUSALS } from '@nexgile/platform-client/internal'
 import { z } from 'zod'
@@ -1011,6 +1011,13 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ until: z.iso.datetime() }),
     description: 'The owner used the link: this one sign-in is let in from any address until then.',
     sample: { until: '2026-12-31T10:00:00.000Z' },
+  },
+  // CTL-10: an installation for one organisation (docs/cloud/single-customer.md)
+  'installation.outgoing_switched': {
+    targetType: ORG,
+    details: z.strictObject({ kind: z.enum(OUTGOING_KINDS), is_on: z.boolean() }),
+    description: 'In an installation for one organisation somebody switched a kind of outgoing connection on or off, such as the update service or error reports.',
+    sample: { kind: 'updates', is_on: true },
   },
   'network.system_access_changed': {
     targetType: 'network_system',

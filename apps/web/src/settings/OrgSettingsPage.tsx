@@ -27,6 +27,7 @@ import { nameProps } from '../shell/display'
 import { FlagGate } from '../shell/FlagGate'
 import { useFlag, useSetFlag, useSetFlags } from '../shell/flags'
 import { navigateShell } from '../shell/router'
+import { useKnownSession } from '../shell/session'
 import type { ShellPageProps } from '../shell/routes'
 import { spaceName } from '../shell/spaces'
 import { useShellTitle } from '../shell/titles'
@@ -83,7 +84,8 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
   const hasStudio = useSetFlag('studio.enabled', org.orgId)
   const groupsOn = useGroupsOn(org.orgId)
   const isSetOn = useSetFlags(org.orgId)
-  const pages = useMemo(() => orgSettingsRegistry.allowedPages(org, org.personal).filter(page => page.under === undefined && (usesAi || !page.aboutAgents) && (hasStudio || !page.ofStudio) && (page.gap === undefined || groupsOn.has(page.gap)) && (page.flag === undefined || [page.flag, ...(page.flagOr ?? [])].some(isSetOn))), [org, usesAi, hasStudio, groupsOn, isSetOn])
+  const isOwnInstallation = !!useKnownSession().session?.isSingleOrg
+  const pages = useMemo(() => orgSettingsRegistry.allowedPages(org, org.personal).filter(page => page.under === undefined && (usesAi || !page.aboutAgents) && (hasStudio || !page.ofStudio) && (page.gap === undefined || groupsOn.has(page.gap)) && (page.flag === undefined || [page.flag, ...(page.flagOr ?? [])].some(isSetOn) || (isOwnInstallation && page.ofOwnInstallation))), [org, usesAi, hasStudio, groupsOn, isSetOn, isOwnInstallation])
   const groups = useMemo(() => settingsGroups(pages), [pages])
   const id = useId()
   const def = orgSettingsRegistry.page(pageId)
@@ -110,7 +112,7 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
     content = <UsesNoAiPage text={t('web.noAi.page')} />
   } else if (def && pageAllowed(def, org, org.personal)) {
     const Page = pageComponent(def)
-    content = <UnderHeading.Provider value={<KeptInCode page={def.id} />}>{def.flag ? <FlagGate flag={def.flag} or={def.flagOr} offByDefault><Page /></FlagGate> : <Page />}</UnderHeading.Provider>
+    content = <UnderHeading.Provider value={<KeptInCode page={def.id} />}>{def.flag && !(isOwnInstallation && def.ofOwnInstallation) ? <FlagGate flag={def.flag} or={def.flagOr} offByDefault><Page /></FlagGate> : <Page />}</UnderHeading.Provider>
   } else if (def) {
     content = <NotAllowedPage def={def} />
   } else if (Object.hasOwn(PENDING_PAGES, pageId)) {

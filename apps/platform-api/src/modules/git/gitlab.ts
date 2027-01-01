@@ -23,7 +23,7 @@ export const GITLAB_GIT_USERNAME = 'nexgile'
 export const GITLAB_PROJECTS_MAX = GIT_CONNECTION_REPOSITORIES_MAX
 const PER_PAGE = 100
 
-export type FetchRules = Omit<SafeFetchOptions, 'headers' | 'method' | 'body'>
+export type FetchRules = Omit<SafeFetchOptions, 'headers' | 'method' | 'body' | 'out'>
 
 /** A refusal of the input, answered 400 `validation_failed` with this path and message. */
 export class ConnectionInputError extends Error {
@@ -100,7 +100,7 @@ interface Answer {
 }
 
 async function get(baseUrl: string, path: string, token: string, rules: FetchRules): Promise<Answer> {
-  const res = await safeFetch(`${baseUrl}/api/v4${path}`, { ...rules, method: 'GET', headers: { 'private-token': token, accept: 'application/json', 'user-agent': 'nexgile-platform' } })
+  const res = await safeFetch(`${baseUrl}/api/v4${path}`, { out: 'git_host', ...rules, method: 'GET', headers: { 'private-token': token, accept: 'application/json', 'user-agent': 'nexgile-platform' } })
   if (res.status === 429) throw new HostUnavailableError('GitLab asks to slow down', 'http_429')
   if (res.status >= 500) throw new HostUnavailableError(`GitLab answered ${res.status}`, `http_${res.status}`)
   let json: unknown = null
@@ -127,6 +127,7 @@ function wordsOf(json: unknown): string | null {
 /** BLD-8: one call whose answer is the caller's to read, a refusal too; with `json` it is a POST. */
 export async function sendGitLab(baseUrl: string, path: string, token: string, rules: FetchRules, json?: unknown): Promise<{ status: number; json: unknown; said: string | null; insufficientScope: boolean }> {
   const res = await safeFetch(`${baseUrl}/api/v4${path}`, {
+    out: 'git_host',
     ...rules,
     method: json === undefined ? 'GET' : 'POST',
     headers: { 'private-token': token, accept: 'application/json', 'user-agent': 'nexgile-platform', ...(json === undefined ? {} : { 'content-type': 'application/json' }) },
