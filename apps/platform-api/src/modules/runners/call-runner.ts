@@ -111,8 +111,8 @@ export interface RunnerCallOptions {
   actingFor: PlatformCallActingFor
   /** From when the runner is reached to the answer (default 30 s, at most 10 minutes). */
   timeoutMs?: number
-  /** Start a stopped workspace first (default true). */
-  wake?: boolean
+  /** Start a stopped workspace first (default true). `unless_stopped`: only one that fell asleep by itself, because whoever stopped it wants it to rest. */
+  wake?: boolean | 'unless_stopped'
   /** How long to wait, before `timeoutMs` counts, for a runner that still gets its repositories (default 0, at most 11 minutes). */
   startingMs?: number
   /** Ends that wait: the call rejects with `disconnected` (`stopped`). */
@@ -304,9 +304,13 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
     else o.logger.warn('A platform call to a runner did not succeed', fields)
   }
 
-  async function reach(target: RunnerCallTarget, service: string, wake: boolean): Promise<RunningRunner> {
+  async function reach(target: RunnerCallTarget, service: string, wake: boolean | 'unless_stopped'): Promise<RunningRunner> {
     try {
-      if (wake) return await o.runners.ensureRunning(target.orgId, target.workspaceId, 'platform_call', { actor: { type: 'system', id: `platform:${service}` } })
+      if (wake) {
+        return await o.runners.ensureRunning(target.orgId, target.workspaceId, 'platform_call', {
+          actor: { type: 'system', id: `platform:${service}` }, ...(wake === 'unless_stopped' ? { unlessStopped: true } : {}),
+        })
+      }
       const running = await o.runners.runningEndpoint(target.orgId, target.workspaceId)
       if (!running) throw new RunnerCallError('workspace_unavailable', 'The workspace is not running, and the call asked not to wake it', 'not_running')
       return running

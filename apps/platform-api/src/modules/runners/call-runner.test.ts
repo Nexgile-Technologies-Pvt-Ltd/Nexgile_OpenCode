@@ -45,7 +45,7 @@ afterAll(() => runner.close())
 
 interface Harness {
   calls: RunnerCalls
-  ensured: Array<{ orgId: string; workspaceId: string; reason: string; actor: unknown }>
+  ensured: Array<{ orgId: string; workspaceId: string; reason: string; actor: unknown; unlessStopped?: boolean }>
   looked: number
   log: ReturnType<typeof createCapturingLogger>
   metrics: ReturnType<typeof createHttpMetrics>
@@ -61,7 +61,7 @@ function harness(opts: { running?: () => RunningRunner | null; ensure?: () => Pr
   h.calls = createRunnerCalls({
     runners: {
       async ensureRunning(orgId, workspaceId, reason, o) {
-        h.ensured.push({ orgId, workspaceId, reason, actor: o?.actor })
+        h.ensured.push({ orgId, workspaceId, reason, actor: o?.actor, ...(o?.unlessStopped ? { unlessStopped: true } : {}) })
         if (ensure) return ensure()
         const r = running()
         if (!r) throw new WorkspaceUnavailableError('timeout')
@@ -212,6 +212,15 @@ describe('callRunner', () => {
     expect(await h.calls.callRunner(target, 'test:echo', [1], { ...asUser, wake: false })).toEqual([1])
     expect(h.ensured).toEqual([])
     expect(h.looked).toBe(2)
+  })
+
+  it("with wake: 'unless_stopped' the start itself leaves a workspace alone that a person stopped", async () => {
+    const h = harness()
+    await h.calls.callRunner(target, 'test:echo', [1], { ...asUser, wake: 'unless_stopped' })
+    expect(h.ensured).toMatchObject([{ reason: 'platform_call', unlessStopped: true }])
+    const stopped = harness({ ensure: async () => Promise.reject(new WorkspaceUnavailableError('not_running')) })
+    const e = await failure(stopped.calls.callRunner(target, 'test:echo', [], { ...asUser, wake: 'unless_stopped' }))
+    expect([e.reason, e.detail]).toEqual(['workspace_unavailable', 'not_running'])
   })
 
   it('maps what the runner answers: a refused handshake, an unknown channel, a handler error', async () => {

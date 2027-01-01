@@ -565,7 +565,8 @@ Each call:
 2. with `wake` (the default) asks PLT-07's `ensureRunning(orgId, workspaceId, 'platform_call')`, which starts a
    stopped workspace (audited `workspace.started`, `reason: platform_call`, actor `system` `platform:<service>`) and
    waits for it up to `RUNNER_START_TIMEOUT_SECONDS`; with `wake: false` a workspace that is not running now answers
-   `workspace_unavailable` (`not_running`) and is left as it is;
+   `workspace_unavailable` (`not_running`) and is left as it is, and with `wake: 'unless_stopped'` only one that a
+   person stopped is, which the start checks under the workspace's lock (the report of a thread's machine);
 3. connects to the runner's RPC endpoint (from the provider) with a `WsRpcClient` and a platform-call token, or reuses
    the open connection of the same runner instance, service and `act.sub`; callers that ask while that connection is
    still being opened share it too, so a subscription and the call made right after it are on one connection (a
