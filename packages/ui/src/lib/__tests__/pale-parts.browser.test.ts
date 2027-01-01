@@ -63,6 +63,8 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
     const drawing = (line: string) => `<style>.part:focus-visible { outline: none } .part:focus-visible rect { stroke: ${line}; stroke-width: 3 }</style><svg width="90" height="30"><g class="part" role="button" tabindex="0" aria-label="Basket"><rect width="80" height="20" fill="#eee"/><text x="4" y="14">Basket</text></g></svg>`
     expect(await found(drawing('#1a73e8'), 1)).toEqual([])
     expect(await found(drawing('#ddd'), 1)).toEqual([expect.stringContaining('the line of the focus is too pale')])
+    // the sign on a button has a line too, and it says nothing of the focus
+    expect(await found(`<style>.plain:focus-visible { outline: none }</style><button class="plain" aria-label="Close">${sign('#555')}</button>`, 1)).toEqual(['the line of the focus is too pale (1.0 on #ffffff): button "Close" (.plain)'])
     expect(await found(`<button aria-label="Close" id="late">${sign('#ddd')}</button><script>setTimeout(() => document.querySelector('#late path').setAttribute('stroke', '#333'), 120)</script>`)).toEqual([])
   })
 

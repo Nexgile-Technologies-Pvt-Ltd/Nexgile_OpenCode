@@ -831,7 +831,7 @@
 
   & > div { display: flex; flex-wrap: wrap; align-items: center; gap: .0625rem; }
   & > form { display: flex; flex-wrap: wrap; align-items: center; gap: .1875rem; }
-  & > form > input { width: 15rem; min-width: 0; height: 1.875rem; flex: 1 1 10rem; padding-inline: .5rem; border-radius: .4375rem; background: var(--fill-hover); outline: none; }
+  & > form > input { width: 15rem; min-width: 0; height: 1.875rem; flex: 1 1 10rem; padding-inline: .5rem; border: 1px solid var(--border-control); border-radius: .4375rem; background: var(--fill-hover); outline: none; }
   & > form > input::placeholder { color: var(--text-secondary); opacity: 1; }
   & > form > input:focus { box-shadow: 0 0 0 2px var(--accent-solid); }
   & > form > input[aria-invalid] { box-shadow: 0 0 0 2px var(--destructive); }
@@ -1344,7 +1344,7 @@
   inset-block-start: -.25rem;
 
   & input,
-  & select { height: 2rem; border-color: var(--border); border-radius: .4375rem; }
+  & select { height: 2rem; border-radius: .4375rem; }
   @media (pointer: coarse) { & input, & select { height: 2.75rem; } }
 }
 

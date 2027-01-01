@@ -221,7 +221,7 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
         {rows.length > 0 && !isEmptyFolder && isFilled && (
           <>
             <div className="flex min-w-0 flex-wrap items-center gap-2 print:hidden">
-              <div className="min-w-[min(14rem,100%)] flex-1 [&_input]:h-9 [&_input]:rounded-md [&_input]:border-border">
+              <div className="min-w-[min(14rem,100%)] flex-1 [&_input]:h-9 [&_input]:rounded-md">
                 <ListSearch aria-label={t('specs.contents.index.filter')} placeholder={t('specs.contents.index.filter')} value={text} maxLength={200} onChange={(event) => look(event.target.value)} data-index-filter="" />
               </div>
               <label className="flex min-w-0 items-center gap-2 text-label-sm">

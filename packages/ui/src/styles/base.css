@@ -117,6 +117,11 @@ html[data-font="inter"] {
    ============================================================================= */
 
 @layer utilities {
+  /* `border-border` on a field means "an edge like the others" and not that line */
+  :is(input, textarea, select).border-border:where(:not(.border-destructive)) {
+    border-color: var(--border-control);
+  }
+
   .scrollbar-hide {
     -ms-overflow-style: none;
     scrollbar-width: none;

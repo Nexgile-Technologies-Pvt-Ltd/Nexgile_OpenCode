@@ -15,6 +15,8 @@
  * - In the built app a page looks the same whichever of the style files was loaded last (`support/style-order.ts`).
  * - On paper (Ctrl+P) each page says its name, fits the sheet and cuts nothing off (`support/on-paper.ts`).
  * - With a contrast theme of the system nothing is lost that a colour, a background or a shadow says (`support/high-contrast.ts`).
+ * - What has no words can be seen (WCAG 1.4.11, `@nexgile/ui/pale-parts`): the edge of a field, a box to tick, the sign on a button and the
+ *   line of the focus, in light and dark.
  * - For who asked the system for less motion (the Editor) all of this holds too, and nothing slides, turns or goes round for ever, from
  *   the first moment of a page on (`support/less-motion.ts`).
  * - As Owner, Editor, Viewer and as a guest with the whole project: each link leads to a page that is there, and nothing a page asks for is
@@ -30,6 +32,7 @@
  */
 import type { Browser, BrowserContext, Page } from '@playwright/test'
 import { lostInHighContrast } from '@nexgile/ui/high-contrast'
+import { palePartsOf } from '@nexgile/ui/pale-parts'
 import { failingViolations, scanAccessibility } from '../support/axe.ts'
 import { loadUntilShown } from '../support/load.ts'
 import { signInNew } from '../support/people.ts'
@@ -56,6 +59,8 @@ import { typedIsLost } from './support/typed-stays.ts'
 const lanes = () => (test.info().config.workers === 1 ? 4 : 2)
 /** So many pages of one kind, such as the items of a list, are looked at. */
 const OF_A_KIND = 3
+/** With so many presses of Tab on each page the line of the focus is looked at. */
+const STOPS = 25
 /** Under these the next part of the address is the name of a thing. */
 const NAMED = /^(s|features|design|product|skills|knowledge)$/
 const VIEWER = 'viewer@acme.test'
@@ -277,6 +282,7 @@ async function walk(context: BrowserContext, base: string, pages: Pages, { sizes
         await page.waitForFunction((isDark) => document.documentElement.classList.contains('dark') === isDark, colorScheme === 'dark')
         const serious = failingViolations(await scanAccessibility(page))
         say(first, `axe, ${colorScheme}`, serious.map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => `${n.target.join(' ')} (${n.failureSummary?.split('\n').at(1)?.trim()})`).join(' | ')}`))
+        say(first, `too pale, ${colorScheme}`, await palePartsOf(page, { stops: look === 'phone' ? 0 : STOPS }))
       }
     } catch (error) {
       say(first, 'does not open', [String(error).split('\n')[0]!, ...errors])

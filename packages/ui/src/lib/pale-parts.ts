@@ -64,7 +64,7 @@ function lookForPale({ of, least }: { of: 'page' | 'focus'; least: number }): st
   const edge = (one: Element, around: number[]): number => {
     const style = getComputedStyle(one)
     const lines = (['Bottom', 'Top', 'Left', 'Right'] as const).filter((side) => !/none|hidden/.test(style[`border${side}Style`]) && Number.parseFloat(style[`border${side}Width`]) >= 1).map((side) => contrast(over(parts(style[`border${side}Color`]), around), around))
-    const ring = /(rgba?\([^)]*\)|oklch\([^)]*\)|color\([^)]*\)|#\w+) 0px 0px 0px [1-9]/.exec(style.boxShadow)?.[1]
+    const ring = /(rgba?\([^)]*\)|oklch\([^)]*\)|oklab\([^)]*\)|color\([^)]*\)|#\w+) 0px 0px 0px [1-9]/.exec(style.boxShadow)?.[1]
     const ground = area(one)
     return Math.max(1, ...lines, ...(ring ? [contrast(over(parts(ring), around), around)] : []), ...(ground ? [contrast(ground, around)] : []))
   }
@@ -88,19 +88,20 @@ function lookForPale({ of, least }: { of: 'page' | 'focus'; least: number }): st
       if (!around) return least
       const lines = style.outlineStyle === 'none' || Number.parseFloat(style.outlineWidth) < 1 ? [] : [style.outlineColor]
       // a line with a gap is two rings, and the first one has the colour of the ground. One pixel is enough on the inside, where it makes the edge thicker
-      for (const [, ring] of style.boxShadow.matchAll(/(rgba?\([^)]*\)|oklch\([^)]*\)|color\([^)]*\)|#\w+) 0px 0px 0px (?:[2-9]|\d\d|1px inset)/g)) lines.push(ring!)
-      // a part of a drawing has its line in the drawing
-      if (at instanceof SVGElement && style.stroke !== 'none' && Number.parseFloat(style.strokeWidth) >= 2) lines.push(style.stroke)
+      for (const [, ring] of style.boxShadow.matchAll(/(rgba?\([^)]*\)|oklch\([^)]*\)|oklab\([^)]*\)|color\([^)]*\)|#\w+) 0px 0px 0px (?:[2-9]|\d\d|1px inset)/g)) lines.push(ring!)
       // the edge between two parts of a page shows it with a line that stands in it
       if (part && one.matches('[role="separator"]')) lines.push(style.backgroundColor)
+      // a part of a drawing has its line in the drawing. The sign on a button has one too, always
+      if (one instanceof SVGElement && at instanceof SVGGeometryElement && style.stroke !== 'none' && Number.parseFloat(style.strokeWidth) >= 2) lines.push(style.stroke)
       return Math.max(1, ...lines.map((color) => contrast(over(parts(color), around), around)))
     })
     if (Math.max(...seen) < least) say('the line of the focus', one, Math.max(...seen))
     return [...found]
   }
 
+  // not the text of a document (`.spec-editor-content`): it stands on the page like any other text, and is found by its words
   for (const one of document.querySelectorAll('input:not([type="hidden"], [type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="submit"], [type="button"]), textarea, select, [role="textbox"], [role="combobox"]')) {
-    if (isOff(one) || !isSeen(one) || one.closest('.cm-editor, .monaco-editor, .xterm')) continue
+    if (isOff(one) || !isSeen(one) || one.closest('.cm-editor, .monaco-editor, .xterm, .spec-editor-content')) continue
     // a list to choose from shows what is chosen, and people find it by these words
     if (one.matches('select, button, [role="combobox"]:not(input)') && (one as HTMLElement).innerText?.trim()) continue
     // a field without an edge of its own lies in a box that has one

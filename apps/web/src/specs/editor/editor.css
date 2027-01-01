@@ -656,7 +656,7 @@
 .spec-editor .spec-editor-content .spec-image__field {
   flex: 1 1 14rem;
   min-width: 0;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: 0.25rem;
   padding: 0.125rem 0.5rem;
   background: var(--background);
