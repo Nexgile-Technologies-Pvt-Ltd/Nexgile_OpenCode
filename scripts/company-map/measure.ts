@@ -9,7 +9,7 @@
  *   --runs 3               how often. Every run is written down, never the best one alone
  *   --people all|one       also the two people who may not see everything (all, and with a real model one)
  *   --only a,b             these questions
- *   --show                 below each answer that is not right: what was asked, what came and what is known. Of a right one: what it says of rows without a partner
+ *   --show                 below each answer that is not right: what was asked, what came and what is known. Of each one: what it says of rows without a partner
  *   --write                adds the runs to docs/agents/company-map-measured.json and writes its table anew
  *   --most 5               stops before it has cost more than so many US dollars
  *
@@ -61,7 +61,7 @@ function shownOf({ answer, out }: Came, should: Expected): string {
   const known = 'rows' in should ? should.rows.map((rows) => rows.map(([name, value]) => (name === null ? value : `${name}=${value}`)).join('; ')).join(' | or ') : 'closed' in should ? `closed: ${should.closed.join()}` : 'nobody knows it'
   return `       asked: ${(card?.statement ?? '').replace(/\s+/g, ' ')}\n       came:  ${String(came).slice(0, 400)}\n       right: ${known.slice(0, 400)}`
 }
-/** What a right answer says of rows without a partner (ACR-6): whoever reads it is stopped by it. */
+/** What an answer says of rows without a partner (ACR-6): whoever reads a right one is stopped by it, and a wrong one is warned of by it. */
 const saidMissing = ({ answer }: Came, id: string): string[] => [...(answer?.card?.missing ?? []).map(missingText), ...notCountedText(answer?.card?.notCounted ?? [])].map((text) => `       ${id}: ${text}`)
 /** What somebody gets who steps into a trap of this question. */
 async function wrongRows(world: MeasuredWorld, question: Question): Promise<Map<string, Row[]>> {
@@ -116,7 +116,7 @@ export async function measure({ way, model, runs, people, only, seed = FIXED_NUM
           ofTraps: () => ('wrong' in question ? wrongRows(world, question) : Promise.resolve(new Map<string, Row[]>())), ofAll: mail === whole || !('wrong' in question) ? [] : rowsOf(whole, question),
         })
         if (model) say(`${result.verdict.padEnd(6)} ${result.id} ${result.why ?? ''} ${result.trap ?? ''} ${(came.ms / 1_000).toFixed(1)} s ${came.answer?.card?.value ?? came.answer?.reasons.map(({ why }) => why).join() ?? ''}`)
-        if (show) for (const line of result.verdict === 'right' ? saidMissing(came, question.id) : [shownOf(came, should)]) say(line)
+        if (show) for (const line of [...(result.verdict === 'right' ? [] : [shownOf(came, should)]), ...saidMissing(came, question.id)]) say(line)
         return result
       })
       const spent = await world.spent()

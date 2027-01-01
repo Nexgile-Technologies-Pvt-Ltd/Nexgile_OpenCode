@@ -209,6 +209,8 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
   const { places, rests, uses, person } = ready
   /** All parts, in the order in which they are asked, as a person reads the plan. */
   const records: PartRecord[] = []
+  /** So many parts have a name already. */
+  let named = 0
   const planned = new Map([...ready.plans].map(([asks, plan]) => [asks, recorded(plan)]))
   const other = await env.db.withOrg(orgId, async (tx) => ((await insertAcross(tx, entry({ state: 'running', uses, parts: records }))) ? null : acrossById(tx, id)), { name: 'data_across.running' })
   // whoever asked the same one at the same moment goes on with it
@@ -252,7 +254,7 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     const lines = beside === null ? all : { ...all, columns: all.columns.slice(0, width), rows: all.rows.map((row) => row.slice(0, width)) }
     const plain = {
       differs: [], rows: lines.rows.map((row) => [...row]), notes: [...new Set([...sayMissing(partners), ...begun.flatMap(({ plan, source }) => [...plan.notes, ...source.notes()]), ...lines.notes])],
-      plan: question.across ? tellPlans(begun.map(({ plan }) => plan), nameOf) : tellPlan(begun[0]!.plan, nameOf),
+      plan: question.across ? tellPlans(begun.map(({ plan, records: own }) => ({ plan, isAsked: (part) => records.includes(own.get(part)!) })), nameOf) : tellPlan(begun[0]!.plan, nameOf, (part) => records.includes(begun[0]!.records.get(part)!)),
     }
     // the sums are worked out of what the systems that count say, and only then the others are heard
     answer = { ...lines, partners, part: begun.flatMap(({ source }) => source.part()), from: fromOf(begun.flatMap(({ records: own }) => [...own.values()]), new Date(env.now()).toISOString()), facts: factsOf(question, lines.rows, lines.isCut), orderedBy: orderOf(question), ...(await sayMany(question, lines, beside === null ? plain : await lookFurther(beside, all.rows, plain))) }
@@ -263,7 +265,7 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     clearInterval(seen)
   }
   // what a sum would have asked if the sources had answered something else
-  if (!no) for (const { isBegun, records: own } of planned.values()) if (!isBegun) for (const record of own.values()) records.splice(records.indexOf(record), 1)
+  if (!no) for (const { isBegun, records: own } of planned.values()) if (!isBegun) for (const record of own.values()) if (records.includes(record)) records.splice(records.indexOf(record), 1)
   await writes
   return env.db.withOrg(orgId, async (tx) => {
     // somebody took the right away, hid a column or changed the map while it ran
@@ -286,14 +288,21 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
   function recorded(plan: Plan): Planned {
     // what is asked only to see who has no partner comes at the end
     const order = [...plan.steps.flat(), ...plan.parts.flatMap(({ id: part, isExtra }) => (isExtra ? [part] : []))]
-    const [begin, own] = [records.length, new Map<string, PartRecord>()]
+    const [begin, own] = [named, new Map<string, PartRecord>()]
+    named += plan.parts.length
     const idOf = (part: string): string => `p${begin + Number(part.slice(1))}`
     for (const part of plan.parts.toSorted((a, b) => order.indexOf(a.id) - order.indexOf(b.id))) {
       const record = recordOf(part, places, plan.parts)
       own.set(part.id, Object.assign(record, { id: idOf(part.id), waitsFor: record.waitsFor && idOf(record.waitsFor) }))
     }
-    records.push(...own.values())
-    return { plan, records: own, isBegun: false, source: partsSource({ env, places, records: own, person, onChange: () => goesOn(), ask: (asks, until) => askPart({ ...asks, part: own.get(asks.part)!.id }, until) }) }
+    // what is asked only when many have no partner has its line when it is asked
+    records.push(...plan.parts.flatMap(({ id: part, isIfNeeded }) => (isIfNeeded ? [] : [own.get(part)!])).toSorted((a, b) => [...own.values()].indexOf(a) - [...own.values()].indexOf(b)))
+    const asks: Parameters<typeof partsSource>[0]['ask'] = (one, until) => {
+      const record = own.get(one.part)!
+      if (!records.includes(record)) records.push(record)
+      return askPart({ ...one, part: record.id }, until)
+    }
+    return { plan, records: own, isBegun: false, source: partsSource({ env, places, records: own, person, onChange: () => goesOn(), ask: asks }) }
   }
   async function askPart({ part, connectionId, statement, recorded: written, lines }: AskOfPart, until: AbortSignal): Promise<Asked> {
     const now = await env.db.withOrg(orgId, (tx) => askerNow(tx, asking), { name: 'data_across.still_may' })
@@ -616,10 +625,13 @@ function written(write: () => string): string | NotWritten {
   }
 }
 
+/** What the answer needs comes first, then what is good to know, and then what is only asked when much of that is missing. */
+const lastOf = ({ isExtra, isIfNeeded }: PlanPart): number => Number(isExtra ?? false) + Number(isIfNeeded ?? false)
+
 /** Step 3. Whether each part would be asked, and all of them together fit into a day. Throws `NoPart` before the first source has given a row. */
 async function lookAtAll(env: DataEnv, { orgId, id, userId, workspaceId, sessionId, chatId, isForOthers, readers, isProgram }: AskingAcross, { places, person, manages }: Ready, planned: readonly Planned[], signal: AbortSignal): Promise<void> {
   // what the answer needs is looked at first: what is only good to know takes nothing of its limits
-  const parts = planned.flatMap((of) => of.plan.parts.map((part) => ({ of, part }))).sort((a, b) => Number(a.part.isExtra ?? false) - Number(b.part.isExtra ?? false))
+  const parts = planned.flatMap((of) => of.plan.parts.map((part) => ({ of, part }))).sort((a, b) => lastOf(a.part) - lastOf(b.part))
   // one source looks at its own question right before it is asked
   if (parts.length < 2) return
   const byConnection = Map.groupBy(parts, ({ part }) => places.get(part.connection)!.row.id)

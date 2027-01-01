@@ -30,6 +30,8 @@ const BY_NUMBER = ((): Askable => {
 type Given = Record<string, Array<Record<string, string>>>
 const sourcesWith = (given: Given, askable = BOSS) => MadeUpSources.with(THREE_OBJECTS.map((id) => { const { fields } = askable.tables.find((table) => table.id === id)!; return { id, fields, rows: (given[id] ?? []).map((one): Row => Object.keys(fields).map((name) => one[name] ?? null)) } }))
 const good = (result: RunResult): Extract<RunResult, { ok: true }> => { if (!result.ok) throw new Error(`${result.why}: ${result.message}`); return result }
+/** Parts that are asked to count who has no partner, whatever comes. */
+const extraOf = (plan: Plan): PlanPart[] => plan.parts.filter(({ isExtra, isIfNeeded }) => isExtra && !isIfNeeded)
 /** `3 of 7 Ticket (crm …) without Customer: 2 keys` */
 const said = (one: PartnersFound): string => `${one.kind} ${one.of.title} in ${one.of.connection} without ${one.partner.title} in ${one.partner.connection}: ${one.notCounted ?? `${one.without} of ${one.rows}, ${one.keys} keys, ${one.level}`}`
 
@@ -57,7 +59,7 @@ describe('whose rows find no partner', () => {
     expect(lines).toEqual([['AT', '2'], ['DE', '2']])
     // the two tickets of customer 8 are two rows and one key, and the one without a customer has no key
     expect(partners).toEqual(['lost Ticket in support without Customer in erp: 3 of 7, 1 keys, no_number'])
-    expect(plan.parts.filter(({ isExtra }) => isExtra)).toEqual([])
+    expect(extraOf(plan)).toEqual([])
   })
   test('only among the rows that the question is about', async () => {
     expect((await ask("select c.country, count(*) from ticket t join customer c on c.kunnr = t.client_no where t.state = 'closed' group by 1")).partners).toEqual(['lost Ticket in support without Customer in erp: 1 of 2, 1 keys, no_number'])
@@ -70,7 +72,7 @@ describe('whose rows find no partner', () => {
     const { lines, partners, plan, sources } = await ask("select c.kunnr, sum(t.minutes) from customer c join ticket t on t.client_no = c.kunnr where c.country = 'AT' group by 1 order by 1", { rowsOf: (id) => (id === 'ticket' ? 1_000 : 10) })
     expect(lines).toEqual([['0000000002', '5'], ['0000000003', '2']])
     expect(partners).toEqual(['lost Ticket in support without Customer in erp: 3 of 7, 1 keys, no_number'])
-    const extra = plan.parts.filter(({ isExtra }) => isExtra)
+    const extra = extraOf(plan)
     expect(extra.map(({ connection, keys }) => [connection, keys?.part ?? null])).toEqual([['support', null], ['erp', extra[0]!.id]])
     // nothing but keys and how many rows have each of them
     expect(extra.map(({ fields }) => Object.keys(fields))).toEqual([['client_no', 'rows', 'client_no_key'], ['kunnr', 'kunnr_key']])
@@ -93,7 +95,7 @@ describe('whose rows find no partner', () => {
       expect(lines).toEqual([['AT', '1'], ['DE', '1']])
       expect(partners).toEqual(['lost Customer in crm without Customer in erp: 1 of 3, 1 keys, no_number'])
       // the contacts were asked first, so everything is there
-      expect(plan.parts.filter(({ isExtra }) => isExtra)).toEqual([])
+      expect(extraOf(plan)).toEqual([])
       // where a contact names the very record of a customer, the contacts are counted
       expect((await ask(`select count(*) from customer c where ${withContact()}`, {}, people)).partners).toEqual(['lost Contact in crm without Customer in erp: 1 of 4, 1 keys, no_number'])
       expect((await ask(`select count(*) from customer c where ${withContact(' and k.age < 50')}`, {}, people, BY_NUMBER)).partners).toEqual(['lost Customer in crm without Customer in erp: 0 of 2, 0 keys, none'])
@@ -106,7 +108,7 @@ describe('whose rows find no partner', () => {
       const tickets = await ask(`select count(*) from ticket t join customer c on c.kunnr = t.client_no where ${withContact()}`, { rowsOf: (id) => (id === 'ticket' ? 100_000 : id === 'contact' ? 5 : 1_000) }, people, BY_NUMBER)
       expect(tickets.lines).toEqual([['3']])
       expect(tickets.partners.toSorted()).toEqual(['lost Customer in crm without Customer in erp: 1 of 3, 1 keys, no_number', 'lost Customer in erp without Customer in support: 1 of 2, 1 keys, no_number'])
-      expect(tickets.plan.parts.filter(({ isExtra }) => isExtra).map(({ connection, tables, fields }) => [connection, tables.map(({ id }) => id), Object.keys(fields)])).toEqual([['support', ['client'], ['id', 'id_key']]])
+      expect(extraOf(tickets.plan).map(({ connection, tables, fields }) => [connection, tables.map(({ id }) => id), Object.keys(fields)])).toEqual([['support', ['client'], ['id', 'id_key']]])
     })
     test('customers without one: nobody knows whether one of them is the one of a contact that has no customer', async () => {
       const without = `select count(*) from customer c where not ${withContact()}`
@@ -119,11 +121,73 @@ describe('whose rows find no partner', () => {
       const one = `select count(*) from customer c where c.kunnr = '0000000001' and ${withContact()}`
       const rowsOf = (id: string) => (id === 'debtor' ? 1 : 1_000)
       const { lines, partners, plan, sources } = await ask(one, { rowsOf }, people, BY_NUMBER)
-      expect([lines, partners]).toEqual([[['1']], ['lost Customer in crm without Customer in erp: 1 of 3, 1 keys, no_number']])
-      const extra = plan.parts.filter(({ isExtra }) => isExtra)
+      // one of those with a contact is not in the ERP, and the customer who was asked for is in both
+      expect([lines, partners]).toEqual([[['1']], ['lost Customer in crm without Customer in erp: 1 of 3, 1 keys, below']])
+      const extra = extraOf(plan)
       expect(extra.map(({ connection, tables }) => [connection, tables.map(({ id }) => id)])).toEqual([['crm', ['account', 'contact']], ['erp', ['debtor']]])
       expect(sources.asked.filter(({ part }) => part === extra[0]!.id).map(({ sql }) => /contact/.test(sql))).toEqual([true])
       expect((await ask(one, { rowsOf, canChoose: () => false }, people, BY_NUMBER)).partners).toEqual(['lost Customer in crm without Customer in erp: not_possible'])
+    })
+  })
+  describe('two lists that do not have the same customers', () => {
+    // all ten customers have somebody to call, the Support knows two of them, and a few that the ERP does not know
+    const no = (n: number): string => String(n).padStart(10, '0')
+    const ten = Array.from({ length: 10 }, (_, at) => at + 1)
+    const world = (strangers: number, nobodys = 0): Given => ({
+      debtor: ten.map((n) => ({ kunnr: no(n), country: 'DE', name: `No. ${n}` })), account: ten.map((n) => ({ id: `A${n}`, number: `C-${n}`, region: 'North' })), contact: ten.map((n) => ({ id: `P${n}`, account_id: `A${n}`, age: '40' })),
+      client: [1, 2, ...Array.from({ length: strangers }, (_, at) => 90 + at)].map((n) => ({ id: String(n), language: 'de' })),
+      ticket: [1, 1, 2, ...Array.from({ length: strangers }, (_, at) => 90 + at), ...Array.from({ length: nobodys }, () => null)].map((n, at) => ({ id: String(at + 1), state: 'open', minutes: '5', ...(n !== null && { client_no: `#${n}` }) })),
+    })
+    const IN_THE_ERP = 'lost Customer in crm without Customer in erp: 0 of 10, 0 keys, none'
+    const TICKETS = `select count(*) from ticket t join customer c on c.kunnr = t.client_no where exists (select 1 from contact k where k.account_id = c.id)`
+    const rowsOf = (id: string) => (id === 'ticket' ? 100_000 : 1_000)
+    const late = ({ plan, sources }: Awaited<ReturnType<typeof ask>>) => { const own = new Set(plan.parts.filter(({ isIfNeeded }) => isIfNeeded).map(({ id }) => id)); return sources.asked.filter(({ part }) => own.has(part)).length }
+
+    test('most of them never had a ticket, so there is a number, and how many they are is said', async () => {
+      const all = await ask(TICKETS, { rowsOf }, world(0), BY_NUMBER)
+      expect([all.lines, all.partners, late(all)]).toEqual([[['3']], ['lost Customer in erp without Customer in support: 8 of 10, 8 keys, below', IN_THE_ERP], 2])
+      const told = (isAsked: boolean) => tellPlan(all.plan, undefined, () => isAsked).filter((line) => line.startsWith('Many had none'))
+      expect([told(false), told(true)[0]]).toEqual([[], 'Many had none, so then support: Ticket too, keys and counts alone: what is missing has no partner in either of the two.'])
+    })
+    test('no more is missing than has no partner in either of the two: of ten customers one can be the stranger of a ticket, and that stands beside the number', async () => {
+      const [stranger, nobody] = [await ask(TICKETS, { rowsOf }, world(1), BY_NUMBER), await ask(TICKETS, { rowsOf }, world(0, 1), BY_NUMBER)]
+      expect([stranger.lines, stranger.partners]).toEqual([[['3']], ['lost Customer in erp without Customer in support: 8 of 10, 8 keys, below', 'lost Ticket in support without Customer in erp: 1 of 4, 1 keys, beside', IN_THE_ERP]])
+      // a ticket that names nobody can be the one of each of them
+      expect([nobody.lines, nobody.partners]).toEqual([[['3']], ['lost Customer in erp without Customer in support: 8 of 10, 8 keys, below', 'lost Ticket in support without Customer in erp: 1 of 4, 0 keys, beside', IN_THE_ERP]])
+    })
+    test('when it can be too many, when nobody can look, and when somebody may not see it, there is no number', async () => {
+      const NONE = ['lost Customer in erp without Customer in support: 8 of 10, 8 keys, no_number', IN_THE_ERP]
+      expect((await ask(TICKETS, { rowsOf }, world(3), BY_NUMBER)).partners).toEqual(NONE)
+      const [plan, source] = [planOf(TICKETS, { rowsOf }, BY_NUMBER), (await sourcesWith(world(0), BY_NUMBER)).source()]
+      const late = new Set(plan.parts.filter(({ isIfNeeded }) => isIfNeeded).map(({ id }) => id))
+      const isAway = async (ask: Source['ask']) => { const result = good(await runPlan(plan, { ...source, ask }, { asker })); return [result.answer.rows, result.partners.map(said)] }
+      expect(await isAway(async function* (part, among, signal) { if (late.has(part.id)) throw new Error('It is away.'); yield* source.ask(part, among, signal) })).toEqual([[['3']], NONE])
+      expect(good(await runPlan(plan, { ...source, seesAll: (part) => !late.has(part.id) }, { asker })).partners.map(said)).toEqual(NONE)
+    })
+    test('a list shows who is there, so it is given in any case, and where nobody is missing no source is asked a second time', async () => {
+      const list = await ask('select c.kunnr, c.name from customer c join ticket t on t.client_no = c.kunnr where exists (select 1 from contact k where k.account_id = c.id) order by 1', { rowsOf }, world(3), BY_NUMBER)
+      expect([list.lines.length, list.partners.filter((one) => one.includes('no_number'))]).toEqual([3, []])
+      const whole = await ask(TICKETS, { rowsOf }, { ...world(0), client: ten.map((n) => ({ id: String(n), language: 'de' })) }, BY_NUMBER)
+      expect([whole.partners, late(whole)]).toEqual([['lost Customer in erp without Customer in support: 0 of 10, 0 keys, none', IN_THE_ERP], 0])
+    })
+    test('the same where the choice names the customer itself, and a customer without one is asked for', async () => {
+      // ten have a contact in the CRM and one of them is not in the ERP, which has thirty more of whom the CRM knows nothing
+      const ours = Array.from({ length: 40 }, (_, at) => at + 1).filter((n) => n !== 10)
+      const sold: Given = { ...world(0), debtor: ours.map((n) => ({ kunnr: no(n), country: 'DE', name: `No. ${n}` })), invoice: ours.map((n) => ({ company: '10', no: String(n), kunnr: no(n), amount: '100' })) }
+      const of = async (isNot: string, more = '') => { const { lines, partners } = await ask(`select sum(i.amount) from invoice i where ${isNot} exists (select 1 from customer c join contact k on k.account_id = c.id where c.kunnr = i.kunnr${more})`, { rowsOf }, sold, BY_NUMBER); return [lines, partners] }
+      const ONE = 'lost Customer in crm without Customer in erp: 1 of 10, 1 keys, beside'
+      expect(await of('')).toEqual([[['900']], [ONE]])
+      expect(await of('not')).toEqual([[['3000']], [ONE]])
+    })
+    test('"not in the North, or nobody knows" shows the customers of whom nobody knows it, so they are counted', async () => {
+      const { lines, partners } = await ask("select c.region, count(*) from customer c where c.region is null or c.region <> 'North' group by 1 order by 1", {}, COMPANY)
+      expect([lines, partners]).toEqual([[['South', '1'], [null, '1']], ['empty Customer in erp without Customer in crm: 1 of 3, 1 keys, beside']])
+    })
+    test('whoever stops the question is not kept waiting by it', async () => {
+      const [plan, source, stop] = [planOf(TICKETS, { rowsOf }, BY_NUMBER), (await sourcesWith(world(0), BY_NUMBER)).source(), new AbortController()]
+      const late = new Set(plan.parts.filter(({ isIfNeeded }) => isIfNeeded).map(({ id }) => id))
+      const result = await runPlan(plan, { ...source, async *ask(part, among, signal) { if (late.has(part.id)) { setTimeout(() => stop.abort(), 20); await new Promise((_, reject) => { signal.addEventListener('abort', () => reject(new Error('stopped')), { once: true }) }) } yield* source.ask(part, among, signal) } }, { asker, signal: stop.signal })
+      expect(result).toMatchObject({ ok: false, why: 'stopped' })
     })
   })
   test('what a partner would say is empty: the line stays, and there is a number', async () => {
@@ -205,7 +269,7 @@ describe('what is only good to know takes nothing away', () => {
   test('when its source is away', async () => {
     for (const at of [0, 1]) {
       const plan = planOf(sql, more)
-      const extra = plan.parts.filter(({ isExtra }) => isExtra)[at]!
+      const extra = extraOf(plan)[at]!
       const result = good(await withSource((source, part, among, signal) => { if (part.id === extra.id) throw new Error('away'); return source.ask(part, among, signal) }, plan))
       expect(result.answer.rows).toEqual(RIGHT)
       expect(result.partners.map(said)).toEqual(['lost Ticket in support without Customer in erp: failed'])
@@ -337,7 +401,7 @@ describe('where a match of the map knows the partners', () => {
     const { lines, partners, plan } = await askPaired("select c.country, count(*) from client x join customer c on c.kunnr = x.id where c.country = 'FR' group by 1", { rowsOf: (id) => (id === 'client' ? 1_000 : 10) })
     expect(lines).toEqual([['FR', '1']])
     expect(partners).toEqual(['lost Client in support without Customer in erp: 1 of 5, 1 keys, beside'])
-    expect(plan.parts.filter(({ isExtra }) => isExtra).map(({ connection }) => connection)).toEqual(['support'])
+    expect(extraOf(plan).map(({ connection }) => connection)).toEqual(['support'])
     expect(new Set(plan.parts.map(({ id }) => id)).size).toBe(plan.parts.length)
   })
 })

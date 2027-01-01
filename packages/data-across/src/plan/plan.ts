@@ -52,11 +52,11 @@ function planned({ question, tables, rowsOf = () => null, isOnce = () => false, 
   // whoever reads the first lines of a list sees in them what is empty
   let objects: ReturnType<typeof objectsOf> | undefined
   const beside = partners && first === null ? partnersOf({ ...partners, parts: groups.length + before.length, named: new Set(everyTableOf(question).map(({ as }) => as)), groups, divided: made, keys, rowsOf, canChoose, seesSome: (object) => (objects ??= objectsOf(tables)).get(object)?.seen?.where != null }) : null
-  const extra = (beside?.extra ?? []).map(({ part, from, once: which }: Extra): PlanPart => {
+  const extra = (beside?.extra ?? []).map(({ part, from, once: which, isIfNeeded }: Extra): PlanPart => {
     const { rows } = sizeOf(part.group, rowsOf, fits)
     return {
       id: part.group.id, connection: part.group.connection, title: titleOf(part.group), tables: tablesOf(part.group), asks: part.asks(question, limits.rows), keys: from && lookedFor(part, from.id, from.pairs, rows, limits), ...fieldsOf(part),
-      once: which && fieldOf(which.path), ...(which?.first && { first: which.first }), isFirstLines: false, expected: rows, isExtra: true,
+      once: which && fieldOf(which.path), ...(which?.first && { first: which.first }), isFirstLines: false, expected: rows, isExtra: true, ...(isIfNeeded && { isIfNeeded }),
     }
   })
   const { pairs, asked } = pairsFor([...parts, ...before.map(({ part }) => part), ...(beside?.extra ?? []).map(({ part }) => part)], tables, question, rowsOf, limits)
@@ -79,7 +79,7 @@ function planned({ question, tables, rowsOf = () => null, isOnce = () => false, 
       id: part.group.id, connection: part.group.connection, title: titleOf(part.group), tables: tablesOf(part.group), asks: part.asks(question, limits.keys), keys: null, ...fieldsOf(part), once: null, isFirstLines: false, expected: few, isForKeys: true,
     })), ...extra, ...asked],
     ...(pairs.length > 0 && { pairs }),
-    steps: [asked.map(({ id }) => id), ...stepsWith(before.map(({ of, part }) => [of.group.id, part.group.id]), steps, keys)].filter((step) => step.length > 0), needs: needs.map(({ own, other }) => ({ part: tableOf(own), field: fieldOf(own), other: { part: tableOf(other), field: fieldOf(other) } })), last, ...(beside && beside.partners.length > 0 && { also: beside.also, partners: beside.partners }), columns: question.columns, limits, notes,
+    steps: [asked.map(({ id }) => id), ...stepsWith(before.map(({ of, part }) => [of.group.id, part.group.id]), steps, keys)].filter((step) => step.length > 0), needs: needs.map(({ own, other }) => ({ part: tableOf(own), field: fieldOf(own), other: { part: tableOf(other), field: fieldOf(other) } })), last, ...(beside && beside.partners.length > 0 && { also: beside.also, partners: beside.partners, ...(beside.instead.length > 0 && { instead: beside.instead }) }), columns: question.columns, limits, notes,
   }
 }
 const fieldsOf = (part: Part): Pick<PlanPart, 'fields' | 'made'> => ({ fields: { ...part.fields, ...Object.fromEntries(part.made.map(({ field }) => [field, { type: 'string' as const }])) }, made: part.made })
