@@ -39,9 +39,13 @@ export const columnsNamed = (text: string): Set<string> =>
 
 /** With this begins the note of an answer that was counted over more rows than most numbers of the company take. */
 export const COUNTED_MORE = 'Counted without a number of the company'
+/** And the note of one that is a number of the company, where such rows are only looked for: "customers with an order", and the cancelled ones are among them. */
+export const LOOKED_IN_MORE = 'Looked for among all rows'
 /** Null: the question says something about each of these columns, whatever it is. */
-export function sayUnusual(askable: Askable, table: { id: string; name: string }, question: string): string | null {
+export function sayUnusual(askable: Askable, table: { id: string; name: string }, question: string, begin: typeof COUNTED_MORE | typeof LOOKED_IN_MORE = COUNTED_MORE): string | null {
   const said = columnsNamed(question.replaceAll('"', ' '))
   const open = usualOf(askable, table.id).filter((one) => ![...columnsNamed(one)].some((name) => said.has(name)))
-  return open.length === 0 ? null : `${COUNTED_MORE}: most of them take only the rows of ${table.name} with ${open.join(' and ')}, and this question says nothing about that.`
+  if (open.length === 0) return null
+  return begin === COUNTED_MORE ? `${begin}: most of them take only the rows of ${table.name} with ${open.join(' and ')}, and this question says nothing about that.`
+    : `${begin} of ${table.name}: most numbers of the company take only those with ${open.join(' and ')}, and this question says nothing about that.`
 }

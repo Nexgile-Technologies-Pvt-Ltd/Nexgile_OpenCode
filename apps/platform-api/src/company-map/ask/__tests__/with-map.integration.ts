@@ -655,3 +655,39 @@ test('who counts without a number of the company hears once what these numbers l
     expect(answer!.card).toMatchObject({ statement: expect.stringContaining("during('2026')") })
   } finally { w.x.w.clock.now = now }
 })
+test('a time that only says which rows are looked for, and rows that most numbers leave out among them: each is said once, and stands on the card of whoever means it so', async () => {
+  const withInvoice = (more: string): Call => withMap({ query: `SELECT turnover FROM invoice i JOIN debtor d ON d.customer_no = i.customer_no WHERE ${more}EXISTS (SELECT 1 FROM invoice j WHERE j.customer_no = d.customer_no AND during(j.sent_on, '2026-Q4'))` })
+  const question = 'What is the turnover with customers who bought something in the last quarter of 2026?'
+  model.reset(first([withInvoice('')], [withInvoice("during('2026-Q4') AND ")]))
+  expect((await ask(question)).answer!.card).toMatchObject({ statement: expect.stringContaining("WHERE during('2026-Q4') AND EXISTS") })
+  expect(told()).toContain('Counted over all days: the time in this query chooses only among the rows of invoice, and "Turnover" has none here. A time inside of EXISTS says only which rows are looked for. Put it into WHERE of the query itself too')
+  expect(model.asked).toHaveLength(2)
+  model.reset(first([withInvoice('')], [withInvoice('')]))
+  const all = (await ask(`${question} Of all years, please.`)).answer!.card!
+  expect(all.says).toEqual(['Counted over all days: the time in this query chooses only among the rows of invoice, and "Turnover" has none here.'])
+  const late = new Set(INVOICES.filter(({ no }) => no % 12 > 8).map(({ customer }) => customer))
+  expect(all.value).toBe(euros(INVOICES.filter(({ customer }) => late.has(customer)).reduce((sum, { cents }) => sum + cents, 0)))
+
+  for (const id of ['complaints-now', 'complaining-now']) {
+    await w.write(`number/${id}`, { title: id.replaceAll('-', ' '), object: 'complaint', formula: id === 'complaints-now' ? 'count()' : 'count_different(account_no)', where: 'state == "open"' })
+    await w.approve(`number/${id}`)
+  }
+  model.reset(first([withMap({ query: OPEN.replace(" AND t.state = 'open'", '') })], [withMap()]))
+  expect((await ask()).answer!.card).toMatchObject({ value: openTurnover() })
+  expect(told()).toContain("Looked for among all rows of complaint: most numbers of the company take only those with state = 'open', and this question says nothing about that. Write these conditions inside of EXISTS too.")
+})
+test('nothing before the first row of a source is no 0, and nothing after it is one', async () => {
+  await w.write('number/invoices', { title: 'Invoices', object: 'invoice', formula: 'count()', day: 'sent_on' })
+  await w.approve('number/invoices')
+  const counts = (days: string): string[] => [`SELECT invoices FROM invoice WHERE during('${days}')`, `SELECT count(*) AS n FROM invoice i WHERE during(i.sent_on, '${days}')`]
+  for (const [at, query] of counts('2025').entries()) {
+    model.reset(first([withMap({ query, no_check: 'One way.' })]))
+    const { answer } = await ask(`How many invoices were there in 2025, ${at}?`)
+    expect(answer).toMatchObject({ result: 'no', no: { why: 'no_rows', message: 'The first row of what was counted is of 2026-01-15. Nothing is known here of the time before, so there is no number of it. 0 would be a wrong one.' } })
+    expect(model.asked).toHaveLength(1)
+  }
+  for (const [days, value] of [['2027', '0'], ['2025 to 2026', String(INVOICES.length)], ['2026-01-16 to 2026-02-14', '0']] as const) for (const [at, query] of counts(days).entries()) {
+    model.reset(first([withMap({ query, no_check: 'One way.' })]))
+    expect([days, (await ask(`How many invoices were there in ${days}, ${at}?`)).answer!.card?.value]).toEqual([days, value])
+  }
+})

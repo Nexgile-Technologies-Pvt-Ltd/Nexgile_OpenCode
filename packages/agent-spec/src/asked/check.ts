@@ -14,7 +14,8 @@ import { QueryError, type QueryCode, type QueryProblem } from './problem.ts'
 import { both, call, compare, day, not, onlyOneIn, Rows, typeOf, type Money, type PeriodUsed } from './rows.ts'
 import type { CommonKey } from './things.ts'
 import { listOf, refTo, Scope, wordOf, type JoinedBy, type UsedColumn, type UsedTable } from './scope.ts'
-import { sayUnusual } from './usual.ts'
+import { chosenByNothing, slipsIn } from './slips.ts'
+import { columnsNamed, sayUnusual } from './usual.ts'
 import { wordsFor } from './words.ts'
 
 export type DayPart = 'year' | 'quarter' | 'month' | 'week' | 'day' | 'quarter_of_year' | 'month_of_year' | 'weekday' | 'day_of_month'
@@ -142,13 +143,21 @@ const isSame = (a: unknown, b: unknown): boolean => bare(a) === bare(b)
 export function checkQuestion(text: string, askable: Askable, options: QuestionOptions): QuestionCheck {
   const parsed = parseQuery(text, { mayChoose: askable.isAcross === true })
   if (!parsed.ok) return { ok: false, problems: [parsed.problem] }
-  const overThings = checkNumbers(text, parsed.query, askable, options)
+  const slip = chosenByNothing(parsed.query)
+  if (slip !== null) return { ok: false, problems: [slip] }
+  const checked = checkParsed(text, parsed.query, askable, options)
+  if (!checked.ok) return checked
+  return { ok: true, question: { ...checked.question, notes: [...checked.question.notes, ...slipsIn(text, checked.question, askable)] } }
+}
+
+function checkParsed(text: string, query: AskedQuery, askable: Askable, options: QuestionOptions): QuestionCheck {
+  const overThings = checkNumbers(text, query, askable, options)
   if (overThings) return overThings
-  const first = new Check(text, parsed.query, askable, options, null).run()
-  if (!first.ok) return checkBeside(text, parsed.query, askable, options, first)
+  const first = new Check(text, query, askable, options, null).run()
+  if (!first.ok) return checkBeside(text, query, askable, options, first)
   if (first.always === null) return first
   // what holds for every number of the query is a condition of its rows, so that an index can help and no group stands there with nothing in it
-  return new Check(text, parsed.query, askable, options, first.always).run()
+  return new Check(text, query, askable, options, first.always).run()
 }
 
 class Check {
@@ -227,7 +236,7 @@ class Check {
     const sorted = order.filter((one) => one !== null)
     // the same question gives the same order each time
     if (sorted.length === 0 && isGrouped) sorted.push(...this.keys.map((_, key) => ({ by: { key }, isDescending: false })))
-    this.hints()
+    this.hints(where)
     const partly = this.onlySomeRows()
     if (isGrouped || chosen.length > 0) this.countedMore()
     return {
@@ -670,15 +679,23 @@ class Check {
     return this.fail('not_allowed', 'ORDER BY names a column of the answer.', expr)
   }
 
-  /** The company has a number for this, and the model wrote a sum of its own. */
-  private hints(): void {
+  /**
+   * The company has a number for this, and the model wrote a sum of its own. What the number says of its rows can stand in the query already, and whoever says something else of these columns asks for
+   * something else: then there is nothing to say.
+   */
+  private hints(where: Expr | null): void {
+    const inQuery = where === null ? [] : allOf(where)
+    const said = columnsNamed(this.text.replaceAll('"', ' '))
     for (const { made } of this.items) {
       if (made.number !== null) continue
       for (const number of this.scope.askable.numbers) {
         // how many customers there are is another question than how many are new
         if (columnsIn(number.formula).length === 0) continue
         const used = this.scope.used.find(({ table }) => table.id === number.table)
-        if (used && isSame(made.expr, withNames(number.formula, (name) => `${used.as}.${name}`))) this.notes.add(`The company has a number of its own for this: ${number.name} (${number.title}).${number.written.where === null ? '' : ` It counts only rows with ${number.written.where}, and this query counts all.`}`)
+        if (!used || !isSame(made.expr, withNames(number.formula, (name) => `${used.as}.${name}`))) continue
+        const open = number.where === null ? [] : allOf(withNames(number.where, (name) => `${used.as}.${name}`)).filter((one) => !inQuery.some((part) => isSame(part, one)))
+        if (open.flatMap(columnsIn).some((path) => said.has(path.slice(path.indexOf('.') + 1).toLowerCase()))) continue
+        this.notes.add(`The company has a number of its own for this: ${number.name} (${number.title}).${open.length === 0 ? '' : ` It counts only rows with ${number.written.where}, and this query counts all.`}`)
       }
     }
   }

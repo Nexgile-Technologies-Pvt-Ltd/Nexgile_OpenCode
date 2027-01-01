@@ -15,6 +15,7 @@
  * Kept are the question and how it was counted. Nothing of a question, a statement, a row or an answer is logged.
  */
 import type { Message } from '@earendil-works/pi-ai'
+import { LOOKED_IN_MORE } from '@nexgile/agent-spec/asked'
 import { isDbUnavailable, type OrgTx, patiently, throughOutage } from '@nexgile/db'
 import { type CoworkRulesKnown, DATA_LIMITS, type DataAnswerCard, type DataAnswerLook, MAP_ASK_LIMITS, MAP_ASK_REASONS, type MapAnswer, type MapAskExample, type MapAskLine, type MapAskReason } from '@nexgile/platform-client'
 import { shortId } from '@nexgile/shared/databases'
@@ -579,8 +580,14 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       const plan: asked.Plan = { statement: query, checkStatement: checkQuery, look, noteIds, isMap: true, ...(args.row === 'how_many' && { isCount: true as const }) }
       q.emit({ step: { do: 'count', source: null } })
       const counted = await countMapPlan(plan, { isAgain: false, mark })
+      const otherYear = (days: string) => {
+        isToldOfTime = true
+        return { tell: `The question names a year, and query counts other days${days === '' ? '' : ` (${days})`}. Write the days that the question names. When other days are meant after all, count again as it is.` }
+      }
       if ('no' in counted) {
         const { no, isForModel, isTooMuch } = counted
+        // that there was nothing yet in another year than the one that was asked about answers nothing
+        if (!isLast && !isToldOfTime && counted.days !== undefined && isOfOtherYear(look.question, `${daysIn(query)} ${counted.days}`)) return otherYear(counted.days)
         if (!isForModel || (isTooMuch && isToldOfMuch)) return { ending: { result: 'no', no } }
         isToldOfMuch ||= isTooMuch === true
         // two ways that differ leave nobody sure; a question that was not understood says nothing about the number
@@ -588,15 +595,16 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         const [told] = (await (rules ? rules.clean([no.message], signal) : [no.message])) ?? []
         return { tell: told ?? 'It could not be counted.' }
       }
-      const { card, numbers, days, isMore } = counted
+      const { card, numbers, days, isMore, isAlways } = counted
       if (!isLast && numbers.length === 0 && check === null && said('no_check') === null) return { tell: 'No number of the company stands in query: you count by yourself. Count it in a second way too, in check_query. When there is none, or only the same in other words, send the same query again and say in no_check why, such as "no other table has it".' }
-      if (!isLast && !isToldOfTime && isOfOtherYear(look.question, `${daysIn(query)} ${days}`)) {
+      if (!isLast && !isToldOfTime && isOfOtherYear(look.question, `${daysIn(query)} ${days}`)) return otherYear(days)
+      if (!isLast && !isToldOfTime && isAlways !== null) {
         isToldOfTime = true
-        return { tell: `The question names a year, and query counts other days${days === '' ? '' : ` (${days})`}. Write the days that the question names. When other days are meant after all, count again as it is.` }
+        return { tell: `${isAlways} A time inside of EXISTS says only which rows are looked for. Put it into WHERE of the query itself too, such as during('2026'), and the number counts in that time. When all days are meant after all, count again as it is.` }
       }
       if (!isLast && !isToldOfMore && isMore !== null) {
         isToldOfMore = true
-        return { tell: `${isMore} Take the number of the company that fits, or write these conditions too, also inside of EXISTS. When all these rows are meant, count again as it is.` }
+        return { tell: isMore.startsWith(LOOKED_IN_MORE) ? `${isMore} Write these conditions inside of EXISTS too. When all these rows are meant, count again as it is.` : `${isMore} Take the number of the company that fits, or write these conditions too, also inside of EXISTS. When all these rows are meant, count again as it is.` }
       }
       if (!isLast && !isToldOfShare && asksForShare(look.question) && card.unit !== '%' && !query.includes('/')) {
         isToldOfShare = true

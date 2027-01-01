@@ -183,6 +183,8 @@ FROM customer GROUP BY region
 - **A line without a name** holds what belongs to none of the others, such as the orders of a customer whom the CRM does not know. It stays in the answer, so the lines add up to the whole.
 - **What is refused, with the reason:** a sum of one's own beside it (`sum(x)` goes through the rows of one table), `SELECT DISTINCT`, groups by `CASE`, a split that would count something twice, and a question with more than 24 sums in all its numbers.
 - **`EXISTS` chooses which rows count:** "turnover of the customers with an open complaint". Each of the sums needs a way to the customer.
+- **`HAVING` needs `GROUP BY`.** Without groups it gives the number of everybody or nothing, and never that of "those with more than three". It is refused with a sentence that says how rows are chosen.
+- **A time inside of `EXISTS` is not the time of the number beside it.** The answer says "Counted over all days" then. It also says when rows that are only looked for are more than most numbers of the company take, such as the cancelled orders of "customers with an order".
 - **A year that begins in October has no word of its own.** `during('this year')` is the year of the calendar, and so are its quarters. Write the months: `during('2026-10 to 2027-09')`.
 - **A customer stands where its source says today.** When it moved from North to South in July, its orders of spring count for South too. For the region of that time the order needs a field of its own that keeps it.
 - **Whoever may not ask one of the sources gets no number.** A part of it would look like the whole. The answer names the number and not the source. Somebody who sees only some rows of a source gets the number of these rows, and the answer says so.

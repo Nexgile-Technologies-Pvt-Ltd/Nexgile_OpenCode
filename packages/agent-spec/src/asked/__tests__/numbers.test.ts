@@ -89,7 +89,7 @@ describe('a query about a number over several sources', () => {
     expect(wanted("SELECT orders FILTER (WHERE during('2026-Q1')) FROM order WHERE during('2026')")).toEqual([{ id: 'orders', days: ['2026-01-01/2026-03-31'] }])
     expect(wanted('SELECT 100 * orders FILTER (WHERE channel = \'web\') / orders FROM order')).toEqual([{ id: 'orders', where: ['p0:order'] }, { id: 'orders' }])
     // it is asked once, however often it stands there
-    expect(wanted('SELECT orders, orders + 1, round(orders / 7, 2) FROM order HAVING orders > 3 ORDER BY orders DESC')).toHaveLength(1)
+    expect(wanted('SELECT channel, orders, orders + 1, round(orders / 7, 2) FROM order GROUP BY channel HAVING orders > 3 ORDER BY orders DESC')).toHaveLength(1)
   })
 
   test('is added up over the lines of an answer only when it is a single sum, and two times are compared by its own day', () => {

@@ -35,8 +35,12 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   ['The person who asks may see only some rows of "Orders": those with region = \'North\'. This answer is about those rows alone. Say so in a few words, so that nobody takes it for all of "Orders".', "Of “Orders” you may see only the rows with region = 'North', and this answer is about those alone."],
   ['The match "Customers" finds records that have no number in common with the others, and it gives no pairs now. Its tries fail. So these records are not in this answer, or stand in it without a partner. Say so.', 'The match “Customers” cannot be used now, so records that only it finds are missing here, or stand without a partner.'],
   ['Where a row of "Return" has no "Order" here, there can be one that the person who asks may not see: they see only some rows of "Order".', 'Where a row of “Return” has no “Order” here, there can be one that you may not see: you see only some rows of “Order”.'],
+  ["Counted without a number of the company: most of them take only the rows of order with state != 'cancelled' and not customer.is_test, and this question says nothing about that.", "All rows of order count here. Most numbers of the company take only those with state != 'cancelled' and not customer.is_test."],
+  ["Looked for among all rows of order: most numbers of the company take only those with state != 'cancelled', and this question says nothing about that.", "Looked for among all rows of order. Most numbers of the company take only those with state != 'cancelled'."],
 ];
 /** They stand beside the number. */
+const ALWAYS = 'Counted over all days: the time in this query chooses only among the rows of order and claim, and "Turnover" and "Claims" have none here.';
+const ALWAYS_SAYS = 'Counted over all days: Turnover and Claims. The period in the question only chooses among the rows of order and claim.';
 const APART = '"Shipping cost" and "Claims" count all rows, and "Turnover" only those that the person who asks may see. So they are not about the same, and what is worked out of both can be wrong. Say this right beside the number.';
 const APART_SAYS = 'All rows count in Shipping cost and Claims, and only those that you may see in Turnover. So they are not about the same, and what is worked out of both can be wrong.';
 
@@ -85,6 +89,11 @@ describe('a card', () => {
     const card = cardOf([NOTES[1]![0], APART]);
     expect(isKnownNote(APART)).toBe(true);
     expect(restsInWords(card, 'en', t)).toEqual({ beside: [APART_SAYS], below: [NOTES[1]![1]], from: [] });
+  });
+  it('has beside the number that it is of all days, where the question named a time', () => {
+    const card = cardOf([NOTES[1]![0], ALWAYS, ALWAYS.replace('"Turnover" and "Claims" have', '"Turnover" has')]);
+    expect(isKnownNote(ALWAYS)).toBe(true);
+    expect(restsInWords(card, 'en', t)).toEqual({ beside: [ALWAYS_SAYS, ALWAYS_SAYS.replace('Turnover and Claims', 'Turnover')], below: [NOTES[1]![1]], from: [] });
   });
   it('of one source without the map is as it was', () => {
     expect(cardOf(['Hidden in customer: "email".'], false)).not.toHaveProperty('says');

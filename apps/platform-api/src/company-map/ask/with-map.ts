@@ -4,7 +4,7 @@
  * why there is none.
  */
 import { createHash } from 'node:crypto'
-import { type ChosenWords, COUNTED_MORE, inWords, queryName } from '@nexgile/agent-spec/asked'
+import { type ChosenWords, COUNTED_ALWAYS, COUNTED_MORE, inWords, LOOKED_IN_MORE, queryName } from '@nexgile/agent-spec/asked'
 import type { OrgTx } from '@nexgile/db'
 import { DATA_LIMITS, DATA_REASONS, type DataAnswerCard, type DataAnswerLook, type DataNoAnswer, type DataReason } from '@nexgile/platform-client'
 import { bytesOf, sourcesOf, usdOf } from '@nexgile/shared/databases'
@@ -21,6 +21,7 @@ import { headThatCounts } from '../store.ts'
 import { type MapAt, markOfTried } from '../tried.ts'
 import type { AcrossRow } from '../across/asked.ts'
 import { type Asker, notesMark, type Source } from './sources.ts'
+import { type Counted, daysOfFacts, firstDayOfAll } from './since.ts'
 import { HOW_MANY } from './store.ts'
 
 /** What an answer says it came from, in a follow-up: a name for a model. */
@@ -63,8 +64,8 @@ export interface MapQuestion {
 }
 /** `part`: of which sources only a part was counted. `numbers`: what of the map was used as it is, by its names in a question. `tell`: a model can put it right. */
 export type MapAnswered =
-  | { card: DataAnswerCard; part: RowsPart[]; numbers: string[]; days: string; /** As it stands in the record. */ question: AcrossRow; /** What most numbers of the company leave out of the rows that were counted here without one. */ isMore: string | null }
-  | { no: DataNoAnswer; isForModel: boolean; isTooMuch?: true; hasChanged?: true; /** Why a source gave nothing. */ reason?: DataReason | null }
+  | { card: DataAnswerCard; part: RowsPart[]; numbers: string[]; days: string; /** As it stands in the record. */ question: AcrossRow; /** What most numbers of the company leave out of the rows that were counted here, or looked for. */ isMore: string | null; /** That a time stands only where rows are looked for. */ isAlways: string | null }
+  | { no: DataNoAnswer; isForModel: boolean; isTooMuch?: true; hasChanged?: true; /** Why a source gave nothing. */ reason?: DataReason | null; /** It was counted in these days, and there was nothing yet. */ days?: string }
 
 const wayTitle = (title: string): string => `${title.slice(0, DATA_LIMITS.titleChars - 14)} (second way)`
 const TOO_MANY = `More than ${DATA_LIMITS.rowsMax.toLocaleString('en')} rows come back, or the query has a LIMIT or a CASE, so how many come back says nothing. Let the query give one row for each thing that fits, or count them with count(*).`
@@ -102,7 +103,21 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
   const others = isCount || shownOne === null ? [] : asked.answer.columns.filter(({ from, title, kind }) => !('key' in from) && (kind === 'number' || kind === 'whole') && title !== shownOne).map(({ title }) => title)
   // the sources say it with their names before it, and the card says it as of one source (ACR-5)
   const card = { ...made.card, ...(others.length > 0 && { says: [onlyOne(shownOne!, others), ...(made.card.says ?? [])].slice(0, 20) }), connection: made.card.connection.slice(0, 200), ...(part.length > 0 && { ownRows: true as const }) } as DataAnswerCard
-  return { card, part, numbers: asked.question.uses.flatMap(({ kind, id }) => (kind === 'number' ? [queryName(id)] : [])), days: daysOf(asked.answer), question: asked.question, isMore: asked.answer.notes.find((note) => note.startsWith(COUNTED_MORE)) ?? null }
+  const [days, numbers] = [daysOf(asked.answer), asked.question.uses.flatMap(({ kind, id }) => (kind === 'number' ? [id] : []))]
+  if (card.kind === 'number' && Number(card.value) === 0) {
+    const begins = await beginsLater(env, asking, { title, question: asked.question.question, numbers, days }, signal)
+    if (begins !== null) return { no: { why: 'no_rows', message: `The first row of what was counted is of ${begins}. Nothing is known here of the time before, so there is no number of it. 0 would be a wrong one.` }, isForModel: false, days }
+  }
+  const noted = (...begins: string[]): string | null => asked.answer!.notes.find((note) => begins.some((begin) => note.startsWith(begin))) ?? null
+  return { card, part, numbers: numbers.map(queryName), days, question: asked.question, isMore: noted(COUNTED_MORE, LOOKED_IN_MORE), isAlways: noted(COUNTED_ALWAYS) }
+}
+
+/** Nothing in 2025 is no 0 when the first row is of 2026. Null: it can be a 0. */
+async function beginsLater(env: DataEnv, asking: AskingMap, { title, ...counted }: Counted & { title: string }, signal: AbortSignal): Promise<string | null> {
+  const last = daysOfFacts(counted.days).map(({ to }) => to).sort().at(-1)
+  if (last === undefined) return null
+  const first = await firstDayOfAll(env, asking, counted, (query) => lookInMap(env, asking, { title: `${title} (since when there are rows)`, query }, signal))
+  return first !== null && last < first ? first : null
 }
 
 /**
