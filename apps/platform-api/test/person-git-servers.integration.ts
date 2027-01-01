@@ -799,7 +799,8 @@ test('no answer, log line, audit row, job or table shows an access of a person, 
   await link(olivia, s.all.GitLab)
   const tables = (await admin()`select table_name as t from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'`) as Array<{ t: string }>
   const rows: string[] = []
-  for (const { t } of tables) rows.push(...((await admin().unsafe(`select row_to_json(x)::text as r from "${t}" x`)) as Array<{ r: string }>).map((r) => r.r))
+  // `x.*` is the whole row; `x` alone would be the column `x` in a table that has one
+  for (const { t } of tables) rows.push(...((await admin().unsafe(`select row_to_json(x.*)::text as r from "${t}" x`)) as Array<{ r: string }>).map((r) => r.r))
   const places = { answers, logs: [...s.lines, ...app.logs().map((e) => JSON.stringify(e)), ...w.logs().map((e) => JSON.stringify(e))], rows }
   const secrets = all().flatMap((at) => [at.ownToken, at.application.clientSecret, ...at.oauth.issued])
   expect(secrets.length).toBeGreaterThan(50)

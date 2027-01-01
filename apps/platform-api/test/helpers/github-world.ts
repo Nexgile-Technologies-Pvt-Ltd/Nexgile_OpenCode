@@ -249,7 +249,8 @@ export async function githubWorld(opts: { statelessTokens?: boolean; previousSec
       search('answers', answers)
       const tables = (await w.t.admin`select table_name as t from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'`) as Array<{ t: string }>
       for (const { t } of tables) {
-        const rows = (await w.t.admin.unsafe(`select row_to_json(x)::text as r from "${t.replaceAll('"', '')}" x`)) as Array<{ r: string }>
+        // `x.*` is the whole row; `x` alone would be the column `x` in a table that has one
+        const rows = (await w.t.admin.unsafe(`select row_to_json(x.*)::text as r from "${t.replaceAll('"', '')}" x`)) as Array<{ r: string }>
         search(`table ${t}`, rows.map((r) => r.r))
       }
       return { searched, found: [...new Set(found)] }
