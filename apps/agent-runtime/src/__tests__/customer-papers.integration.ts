@@ -4,7 +4,7 @@
  * between both in `packages/agent-runtime/src/gateway/__tests__/document-records*.integration.ts`.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { judgedAnswer, judgedPapers } from '@nexgile/agent-runtime/testing'
+import { asksForSources, judgedAnswer, judgedPapers, verdictsFor } from '@nexgile/agent-runtime/testing'
 import type { Program } from '../program.ts'
 import type { Heard, Says, Talker } from './helpdesk.ts'
 import { asker, compared, isSure, jsonIn, papersBase, papersClock, papersIn, papersSay, PapersWorld, RECORDS, type SaidPart, withCustomers } from './papers-world.ts'
@@ -228,5 +228,26 @@ describe('an area without the part "across"', () => {
     const parts = jsonIn<SaidPart[]>(await told())!
     expect([parts.length, parts.flatMap(({ about }) => about)]).toEqual([8, []])
     expect([await database(found), await database(asked)]).toEqual(before)
+  })
+})
+
+describe('an area in which every sentence needs a source', () => {
+  test('a number that neither the paper nor the record says does not get to the person', async () => {
+    const settings = t.settings()
+    await program.stop()
+    program = await t.start({ fetch: world.desk.fetch, clock: papersClock(), env: world.env }, {
+      ...settings, areas: settings.areas.map((area) => ({ ...area, features: [...area.features, 'answer_sources'], content: { ...area.content, sources: { least: '1', below: 'person' } } })),
+    })
+    const LIMIT = "select a.account_no, a.account_name, a.credit_limit from account a where a.account_no = 'C-004071'"
+    const [record, paper] = ['The credit limit of Wiesenbek Textil GmbH (C-004071) is 12500.00 EUR.', 'Wiesenbek Textil GmbH (C-004071) pays within 10 days.']
+    // the model that looks for the sources says yes to each sentence, so only the program itself is left to find the wrong number
+    const yes = { 'The credit limit': '["C-004071"', Wiesenbek: ['10 days', 'about Customer C-004071'] }
+    for (const [says, became, state] of [[`${record} ${paper}`, 'enough', 'answered'], [record.replace('12500', '13500'), 'asks', 'waits'], [paper.replace('10', '14'), 'asks', 'waits'], [paper.replace('C-004071', 'C-004072'), 'asks', 'waits']] as const) {
+      const does: Says[] = [{ tool: 'find-papers', input: { question: 'invoice due days payment', customer: 'C-004071' } }, { tool: 'ask-customers', input: { query: LIMIT } }, says]
+      world.desk.script = ({ told, asked, answers }) => (asksForSources(told) ? verdictsFor(asked.at(-1)!, yes) : does[answers.length]!)
+      const { run, state: isNow } = await olga.answer(await olga.begin('What is the credit limit of Wiesenbek Textil, and when do they pay?'), ['answered', 'waits', 'failed'], 40_000)
+      const [checked] = await database(`select details->>'became' as became from run_events where run_id = '${run}' and type = 'sentences.checked'`)
+      expect([says, checked, isNow]).toEqual([says, { became }, state])
+    }
   })
 })

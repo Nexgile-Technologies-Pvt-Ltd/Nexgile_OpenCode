@@ -1,6 +1,8 @@
 /** Documents that name customers and orders of the company map (USE-11, #2475), when something else happens beside it: a customer who is joined with another one, rights of rows, several bases, two Runtimes, and one that is stopped in the middle. */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { type DocumentsWorld, documentsWorld, type FoundPart, KIM, MIA, OLIVIA } from './documents-world.ts'
+
+setDefaultTimeout(30_000)
 
 let w: DocumentsWorld
 const DAY = 86_400_000

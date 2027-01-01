@@ -167,8 +167,8 @@ Answer what was agreed with a customer out of read:find-papers, and what stands 
 Many questions need both: take the number of the customer that stands beside a document into the second question, or the
 other way round.
 
-Say behind each fact where it stands: the title and the place of the document, or the title of the table and the number of the
-record: "Accounts of the CRM, C-004711".
+Say behind each fact in words where it stands: the title and the place of the document, or the title of the table, such as
+"Accounts of the CRM", and the number of the record.
 
 When a name can be several customers ("may_be"), or when no customer stands beside a document, say so and ask. Never
 guess a number or a name.

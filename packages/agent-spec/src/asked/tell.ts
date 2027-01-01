@@ -6,7 +6,7 @@
 import { rightsOf, splitsOf } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import { openColumns, type Askable, type AskableAcross, type AskableLink, type AskableNumber, type AskableTable } from './askable.ts'
-import type { Meaning, Meant } from './meant.ts'
+import { columnsIn, type Meaning, type Meant } from './meant.ts'
 import { namesElsewhere, sayNames } from './names.ts'
 import { examplesText, fittingExamples, namedIn, type FittingExample } from './patterns.ts'
 import { PERIOD_HELP } from './periods.ts'
@@ -263,12 +263,10 @@ function doubts(askable: Askable, question: Question): string[] {
     meanings.set(key, known)
   }
   for (const { name, title, also: words } of [...askable.numbers, ...(askable.overThings?.numbers ?? [])]) for (const word of new Set([title, ...words].map(fold))) add(word, `the number ${name} (${title})`)
-  for (const table of askable.tables) {
-    for (const column of openColumns(table)) {
-      const field = table.fields[column]!
-      // two tables may each have a "state": the question is about one of them. A number and a column of one name are two answers
-      for (const word of new Set([field.title ?? column.replaceAll('_', ' '), ...(field.also ?? [])].map(fold))) if (rightsOf(field).includes('add_up') || meanings.has(word)) add(word, `the column ${table.name}.${column} (${field.title ?? column})`)
-    }
+  for (const { table, column } of columnsIn(askable.tables)) {
+    const field = table.fields[column]!
+    // two tables may each have a "state": the question is about one of them. A number and a column of one name are two answers
+    for (const word of new Set([field.title ?? column.replaceAll('_', ' '), ...(field.also ?? [])].map(fold))) if (rightsOf(field).includes('add_up') || meanings.has(word)) add(word, `the column ${table.name}.${column} (${field.title ?? column})`)
   }
   return askBack([...meanings.values()].filter(({ word, means }) => means.size > 1 && question.has(word)).map(({ word, means }) => ({ word, means: [...means] })))
 }

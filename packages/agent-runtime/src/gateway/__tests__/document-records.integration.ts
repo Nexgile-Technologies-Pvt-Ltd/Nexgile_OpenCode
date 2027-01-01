@@ -1,6 +1,8 @@
 /** Documents that name customers of the company map (USE-11, #2475): who hears which customer, on a real knowledge base and a real CRM. Nothing of a customer is ever kept. */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { type DocumentsWorld, documentsWorld, type FoundPart, KIM, MIA, OLIVIA, OLIVIAS_PROGRAM } from './documents-world.ts'
+
+setDefaultTimeout(30_000)
 
 let w: DocumentsWorld
 const keysOf = ({ parts }: { parts: Array<{ about?: Array<{ key: string | null }> }> }) => parts.map(({ about = [] }) => about.map(({ key }) => key))
