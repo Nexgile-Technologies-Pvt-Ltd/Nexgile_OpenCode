@@ -116,7 +116,8 @@ const ROWS_OF_A_KEY = 10
 function ordered(groups: readonly Group[], sizes: ReadonlyMap<string, Size>, limits: PlanLimits, isFirstLines: boolean): { keys: Map<string, string>; steps: string[][] } {
   const rows = ({ id }: Group): number => sizes.get(id)!.rows ?? Number.POSITIVE_INFINITY
   const byId = new Map(groups.map((group) => [group.id, group]))
-  const mayGive = (from: Group, to: Group): boolean => to.other === from.id || (from.other === to.id && !from.isOptional)
+  // one that only adds to a line is reached from that line alone, so it never gives a key to it
+  const mayGive = (from: Group, to: Group): boolean => to.other === from.id || from.other === to.id
   // those that every line has
   const core = new Set<Group>([groups[0]!])
   for (const group of groups) if (group.other !== null && !group.isOptional && core.has(byId.get(group.other)!)) core.add(group)

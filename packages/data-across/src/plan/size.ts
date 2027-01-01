@@ -13,11 +13,13 @@ export interface Size {
 
 /** Which share of the rows is left when those of another table choose among them. */
 const CHOSEN = 0.5
-/** Which share of the rows a condition lets through, by its form alone. */
-function share(expr: Expr): number {
+/** Which share of the rows a condition lets through, by its form alone. `known`: where more than its form is known. */
+function share(expr: Expr, known: (expr: Expr) => number | null): number {
+  const sure = known(expr)
+  if (sure !== null) return sure
   switch (expr.kind) {
-    case 'logic': return expr.op === 'and' ? share(expr.left) * share(expr.right) : Math.min(1, share(expr.left) + share(expr.right))
-    case 'not': return Math.max(0.1, 1 - share(expr.of))
+    case 'logic': return expr.op === 'and' ? share(expr.left, known) * share(expr.right, known) : Math.min(1, share(expr.left, known) + share(expr.right, known))
+    case 'not': return Math.max(0.1, 1 - share(expr.of, known))
     case 'compare': return expr.op === '==' ? 0.1 : expr.op === '!=' ? 0.9 : 0.4
     case 'call': return expr.name === 'is_missing' ? 0.1 : 0.2
     default: return 0.5
@@ -28,13 +30,14 @@ export function sizeOf({ tables, where, chosen }: Group, rowsOf: (object: string
   const counts = tables.map(({ table }) => rowsOf(table.id))
   if (counts.some((count) => count === null)) return { rows: null, surely: null }
   const most = Math.max(...(counts as number[]))
-  /** With the number of one customer there is one of them, and of its orders as many as a customer has. */
-  const shareOf = (expr: Expr): number => {
-    const at = expr.kind === 'compare' && expr.op === '==' ? tables.findIndex(({ as, table: { key } }) => key.length === 1 && [expr.left, expr.right].some((side) => columnOf(side) === `${as}.${key[0]!}`)) : -1
-    return at < 0 ? share(expr) : 1 / Math.max(1, counts[at]!)
+  /** With the number of one customer there is one of them, and of its orders as many as a customer has. With the numbers of three there are three. */
+  const byKey = (expr: Expr): number | null => {
+    const [sides, values] = expr.kind === 'compare' && expr.op === '==' ? [[expr.left, expr.right], 1] : expr.kind === 'call' && expr.name === 'one_of' ? [expr.args.slice(0, 1), expr.args.length - 1] : [[], 0]
+    const at = tables.findIndex(({ as, table: { key } }) => key.length === 1 && sides.some((side) => columnOf(side) === `${as}.${key[0]!}`))
+    return at < 0 ? null : Math.min(1, values / Math.max(1, counts[at]!))
   }
   const conditions = [...where, ...tables.flatMap(({ table }) => everyOf(table.seen.where)), ...tables.flatMap(({ on }) => on?.only ?? [])]
-  const rows = Math.max(1, Math.round(conditions.reduce((left, expr) => left * shareOf(expr), most) * CHOSEN ** chosen.length))
+  const rows = Math.max(1, Math.round(conditions.reduce((left, expr) => left * share(expr, byKey), most) * CHOSEN ** chosen.length))
   return { rows: most === 0 ? 0 : rows, surely: conditions.length + chosen.length === 0 && tables.length === 1 ? most : null }
 }
 
