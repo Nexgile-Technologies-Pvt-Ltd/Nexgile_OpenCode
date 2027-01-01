@@ -189,6 +189,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.access.about.people': 'team',
   'studio.access.elsewhere.store': 'team',
   'studio.access.find.none': 'team',
+  'studio.access.group.deletePeople_one': 'team',
+  'studio.access.group.deletePeople_other': 'team',
   'studio.access.letIn.reasonHint': 'team',
   'studio.access.means.release': 'team',
   'studio.access.newProjects.everyone': 'team',
