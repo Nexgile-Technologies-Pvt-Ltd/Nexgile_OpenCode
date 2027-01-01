@@ -113,19 +113,19 @@ export const DEFAULT_CONSOLE_ALLOW: ReadonlyArray<{ pattern: RegExp; where?: Reg
     reason: 'Firefox reports an app event stream that a navigation cut off as an error',
   },
   {
-    // The connection of an open document (its WebSocket, `/collab?ticket=…`) when the page is loaded again or left
-    // while it is being opened: Firefox reports it with one of these sentences or both, although the next page opens
-    // its own. It writes the first also when the server refuses, which Chromium and WebKit report as well, in words
-    // of their own that stay caught. Only the connections of the app's own documents.
-    pattern: /^\[JavaScript Error: "(?:Firefox can.t establish a connection to the server at|The connection to) wss?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/api\/v1\/orgs\/[\w-]+\/collab\?[^\s"]+(?: was interrupted while the page was loading)?\." \{file: "[^"]*" line: \d+\}\]$/,
-    reason: 'Firefox reports the connection of a document that a navigation cut off as an error',
+    // The connection of an open document (its WebSocket, `/collab?ticket=…`) or of a workspace (`/rpc?…`) when the page
+    // is loaded again or left while it is being opened: Firefox reports it with one of these sentences or both,
+    // although the next page opens its own. It writes the first also when the server refuses, which Chromium and
+    // WebKit report as well, in words of their own that stay caught. Only these connections of the app.
+    pattern: /^\[JavaScript Error: "(?:Firefox can.t establish a connection to the server at|The connection to) wss?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/api\/v1\/orgs\/[\w-]+\/(?:collab|workspaces\/[\w-]+\/rpc)\?[^\s"]+(?: was interrupted while the page was loading)?\." \{file: "[^"]*" line: \d+\}\]$/,
+    reason: 'Firefox reports the connection of a document or a workspace that a navigation cut off as an error',
   },
   {
     // The same in WebKit: it writes an error when the page itself closes a connection that is not open yet, as the page
     // of a document does when it is left at once. What the server refuses or the network loses, it says in other words
     // ("Unexpected response code", "The network connection was lost."), which stay caught.
-    pattern: /^WebSocket connection to 'wss?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/api\/v1\/orgs\/[\w-]+\/collab\?[^\s']+' failed: WebSocket is closed before the connection is established\.$/,
-    reason: 'WebKit reports the connection of a document that the page closed before it was open as an error',
+    pattern: /^WebSocket connection to 'wss?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/api\/v1\/orgs\/[\w-]+\/(?:collab|workspaces\/[\w-]+\/rpc)\?[^\s']+' failed: WebSocket is closed before the connection is established\.$/,
+    reason: 'WebKit reports the connection of a document or a workspace that the page closed before it was open as an error',
   },
   {
     // The same in WebKit, in its words for a cancelled `fetch` above: an event stream of the app that a navigation

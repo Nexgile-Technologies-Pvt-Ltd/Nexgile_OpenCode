@@ -200,6 +200,7 @@ describe('ConsoleGuard', () => {
     const address = 'ws://localhost:5180/api/v1/orgs/01a2b668-308e-7328-8737-f1883f648fdb/collab?ticket=M-Hf7z_x&documentId=01a2b668-7bf4-7590-8fa1-660837f3b3ea'
     p.emit('console', said(`Firefox can’t establish a connection to the server at ${address}.`))
     p.emit('console', said(`The connection to ${address} was interrupted while the page was loading.`))
+    p.emit('console', said(`The connection to ${address.replace('collab?', 'workspaces/01a2d1fe-7ba8-7657-833d-5a2e1507a8ac/rpc?')} was interrupted while the page was loading.`))
     expect(guard.problems()).toEqual([])
     p.emit('console', said(`Firefox can’t establish a connection to the server at ${address.replace('localhost:5180', 'evil.example')}.`))
     p.emit('console', said(`Firefox can’t establish a connection to the server at ${address.replace('collab?', 'terminal?')}.`))
