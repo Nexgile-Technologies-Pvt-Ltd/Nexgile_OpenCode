@@ -133,6 +133,8 @@ export type FakeLlmServerOptions = FakeLlmOptions
 
 export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeLlmServer> {
   const requests: RecordedRequest[] = []
+  // A chat can outlive this server: a second one must not give out the same ids of tool calls again
+  const started = Date.now().toString(36)
   const defaultModel = options.model ?? options.models?.[0] ?? 'fake-model'
   const advertised = options.emptyModelList ? [] : options.models?.length ? options.models : [defaultModel]
 
@@ -214,7 +216,7 @@ export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeL
             send({
               tool_calls: [{
                 index,
-                id: `call_e2e_${requests.length}_${index}`,
+                id: `call_e2e_${started}_${requests.length}_${index}`,
                 type: 'function',
                 function: { name: call.name, arguments: JSON.stringify(call.arguments) },
               }],

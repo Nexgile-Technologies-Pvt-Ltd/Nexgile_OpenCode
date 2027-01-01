@@ -1,10 +1,11 @@
 /** MCH-9 (#2334): the settings of a machine, whom it trusts and through which proxy it goes. */
 import { afterAll, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { rootCertificates } from 'node:tls'
 import { gatewayVariables } from '../src/egress.ts'
+import { mayKeep } from '../src/identity.ts'
 import { certificatesOf, folderOf, isLocal, Problem, proxyFor, readSettings, takeProxy, updateWindow } from '../src/settings.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'machine-settings-'))
@@ -31,6 +32,27 @@ test('only the address is needed; everything else has a value that is safe', () 
   expect(s.image).toBeUndefined()
   expect(isLocal(s)).toBe(false)
   expect(gatewayVariables(s, null)).toEqual([['NEXGILE_EGRESS_MACHINE_NETWORKS', '']])
+})
+
+test('the image that came with the program counts where the company names none of its own', () => {
+  process.env.NEXGILE_MACHINE_IMAGE = ' nexgile/cloud-runner:2027.1.0 '
+  try {
+    expect(read({ server }).image).toBe('nexgile/cloud-runner:2027.1.0')
+    expect(read({ server, image: 'acme/runner:3' }).image).toBe('acme/runner:3')
+    process.env.NEXGILE_MACHINE_IMAGE = '--privileged'
+    expect(problemOf({ server })).toBe('NEXGILE_MACHINE_IMAGE is not the name of an image: --privileged')
+  } finally {
+    delete process.env.NEXGILE_MACHINE_IMAGE
+  }
+  expect(read({ server }).image).toBeUndefined()
+})
+
+test('a folder that keeps nothing is named before the key is used, and one that does has nothing more in it', () => {
+  const folder = join(dir, 'kept')
+  mayKeep(folder)
+  expect(readdirSync(folder)).toEqual([])
+  writeFileSync(join(dir, 'no-folder'), '')
+  expect(() => mayKeep(join(dir, 'no-folder/below'))).toThrow(/no-folder\/below keeps nothing \((?:ENOTDIR|EEXIST)\)\. It has to belong to the user \d+ that runs this program: install -d -m 700 -o \d+ -g \d+ /)
 })
 
 test('what is wrong is named with its place, and never with its value', () => {

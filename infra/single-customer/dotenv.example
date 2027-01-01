@@ -1,0 +1,25 @@
+# The installation itself (docs/cloud/single-customer.md#on-one-machine). Copy this file to `.env` and fill it in.
+
+# Three names that lead to this machine. The certificate in secrets/site.pem is for all three.
+COWORK_HOST=cowork.example.com
+# What agents and documents draw in a frame. Another domain than the app's, never a name below it.
+FRAMES_HOST=cowork.example-frames.com
+# Uploads and downloads of files.
+FILES_HOST=files.example.com
+
+# The address of this machine on which the front door listens: 0.0.0.0 is every one.
+COWORK_LISTEN=0.0.0.0
+
+# Where the copies of the database go: a folder on another disk, best on another machine, which belongs to the user 999. Without it they stand in a volume beside the database, and go with it.
+#COWORK_COPIES_IN=/mnt/copies
+# How many daily copies are kept.
+COWORK_KEEP_COPIES=7
+
+# Your proxy, where it is the only way out, and what is reached without it (names, or .example.com for all below it). If this machine cannot look up names outside,
+# platform.env says PLATFORM_PROXY_RESOLVES=1 too.
+#COWORK_PROXY=http://proxy.example.com:3128
+#COWORK_PROXY_NOT_FOR=.example.com
+
+# This machine runs workspaces too: both lines, once it is paired (Settings, Machines). The group is the one of Docker's socket, `stat -c %g /var/run/docker.sock`.
+#COMPOSE_PROFILES=machine
+DOCKER_GROUP=0

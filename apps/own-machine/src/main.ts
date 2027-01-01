@@ -29,7 +29,7 @@ import { machineDocker } from './docker.ts'
 import { OUTSIDE } from './egress.ts'
 import { diskOf, dockerInfo, type DockerInfo } from './facts.ts'
 import { Cards, cardsAtFirst, factOf } from './graphics.ts'
-import { newKey, readIdentity, writeIdentity } from './identity.ts'
+import { mayKeep, newKey, readIdentity, writeIdentity } from './identity.ts'
 import { Images } from './images.ts'
 import { defaultName } from './line.ts'
 import { consoleLog, errorWords } from './log.ts'
@@ -190,6 +190,7 @@ async function pair(command: Command, file: string, folder: string): Promise<num
   const cards = facts.graphicsCards
   good(`${facts.processors} processors, ${gib(facts.memoryMiB)}, ${disk(facts.diskGiB)}${cards.length > 0 ? `, ${cards.length} graphics card${cards.length > 1 ? 's' : ''}` : ''}${facts.tools?.length ? `, ${facts.tools.join(', ')}` : ''}`)
   const way = wayOf(settings, proxy)
+  mayKeep(folder)
   const { publicKey, privateKey } = newKey()
   const there = await askOrWaits(folder, 'status')
   const paired = await pairWith(way, { key, publicKey, name: settings.name ?? defaultName(), machine: self })

@@ -8,12 +8,14 @@ from the same images, for one organisation alone.
 |---|---|
 | deciding whether you want one | [What an installation is](#what-an-installation-is), [What it costs in a month](#what-it-costs-in-a-month), [Who does what](#who-does-what) |
 | building one | [Before you begin](#before-you-begin), then [Building one](#building-one), step by step |
-| running one | [Nothing goes home](#nothing-goes-home), [Versions](#versions-update-check-go-back), [Watching](#watching), [Backup and restore](#backup-and-restore) |
+| trying one without a cloud account | [On one machine](#on-one-machine) |
+| running one | [Nothing goes home](#nothing-goes-home), [The network of the company](#the-network-of-the-company), [Versions](#versions), [Watching](#watching), [Backup and restore](#backup-and-restore) |
 
 > **Tried with made-up services.** Every part runs in tests: the plan for both clouds against made-up providers, the
 > platform with the settings that OpenTofu gives it, the secrets against a made-up `aws` and `az`, the first set-up of
-> the database against a real PostgreSQL, the link of the first Owner in a browser. Nobody has built one in a real cloud
-> account yet: that costs money, and its steps wait in the owner issue
+> the database against a real PostgreSQL, the link of the first Owner in a browser. The whole product, from its real images,
+> runs [on one machine](#the-walk) in a network without a way out, from the first start to a merged pull request, an update,
+> the way back and a restore. Nobody has built one in a real cloud account yet: that costs money, and its steps wait in the owner issue
 > [#2294](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2294). Whoever does it first may have to
 > repair a step of this page.
 
@@ -37,7 +39,8 @@ its backups with us. Whom it talks to outside is [one list](#nothing-goes-home),
 firewall, Git server or model service can let in. A Git server, a model or a database that only your own network reaches is
 connected through a network link that you make between the two networks (the installation has the range
 `10.60.0.0/16`, or the one that you give it with `cidr`), or through the [relay for inner systems](inner-systems.md), which
-needs no open door. If everything has to leave through a proxy of yours, name it with `proxy`.
+needs no open door. A proxy, an authority for certificates, a name service or a clock of yours:
+[The network of the company](#the-network-of-the-company).
 
 ## The platform in single-organisation mode
 
@@ -276,8 +279,16 @@ kubectl rollout status  deployment/platform-api --namespace nexgile-platform-api
 It makes the roles and their passwords, runs every migration and says what it did. When the last
 command says `successfully rolled out`, the platform runs.
 
-Copy the files of the web app into the two places that `tofu output sites` names. They are built once for each version, with the names
-of the installation in them ([deploy.md](deploy.md#web-build-values)).
+Then the web app. Its files are [the same for every installation](#the-web-app); this writes them with your names, and the two
+folders go into the two places that `tofu output sites` names:
+
+```sh
+bun infra/single-customer/names.ts --from <files of the version> --to /tmp/site \
+  --app app.nexgile.shop.example --frames frames.nexgile-shown.example --storage <host of the storage>
+```
+
+The host of the storage is `s3.<region>.amazonaws.com` on AWS and `<storage account>.blob.core.windows.net` on Azure: uploads go there from the
+browser.
 
 ### 8. The first Owner
 
@@ -310,6 +321,80 @@ From here on everything happens in the product: the Owner invites the others, an
    look from outside is measured in another region. Until somebody presses the link in both, nobody is told anything.
 4. Take your own address out of `administrator_addresses`, run `tofu apply` once more, and put the file and the one beside it where you keep
    such things. The next person needs both.
+
+## On one machine
+
+The whole product also runs on one Linux machine with Docker, from the same images as in a cloud: to try an installation before there is a cloud account, for a place without any cloud, and for the
+drills below. Everything that one machine cannot give it does not give: when the machine stops, the installation stops. For a company that works with it every day, take the two copies in a
+cloud account [above](#building-one).
+
+It needs 4 cores, 16 GB of memory and 100 GB of disk, Docker 28 with Compose 2.33 or later, three names that lead to it (the app, the frames, the files; the frames on a domain of their own), one
+certificate for the three, a key in your key service, your sign-in, and a GitHub App or another Git host.
+
+**1. Unpack a version.** We give you its folder, or you make it from a checkout of its commit:
+
+```sh
+bun scripts/deploy/web-env.ts installation --release "$(git rev-parse HEAD)" > /tmp/web.env
+set -a; . /tmp/web.env; set +a; bun run web:build
+bun infra/single-customer/pack.ts --to /srv/cowork --version 2027.1.0 --platform <image> --machine <image> --runner <image>
+```
+
+| In `/srv/cowork` | Whose it is |
+|---|---|
+| `versions/2027.1.0/` | the version's own: its `compose.yaml` with each image by its digest, its program and its web app |
+| `compose.yaml` | the one of the version that runs |
+| `update.sh`, `database/`, `*.example` | the same for every version |
+| `.env`, `platform.env`, `secrets/`, `machine/` | yours. No version ever writes them |
+
+**2. Say what is yours.** Copy `.env.example` to `.env` (the three names) and `platform.env.example` to `platform.env` (key, sign-in, mail, Git host). Put the certificate with everything between it and
+its authority into `secrets/site.pem` and its key into `secrets/site.key`.
+
+**3. Start it.**
+
+```sh
+docker compose run --rm prepare      # makes the passwords and keys inside the machine, and says in words what is not right yet
+docker compose run --rm check        # asks your sign-in, key service, GitHub and mail server from here, and compares the clocks
+docker compose up -d --wait          # ends when everything answers, after about a minute
+```
+
+Each can be said again at any time: what is there stays. A start that stopped half way goes on where it was. Only the front door listens to others, on 443 and 80.
+
+**4. The first owner.** The command prints one link, which works once. Everybody else comes by invitation.
+
+```sh
+docker compose exec platform-1 bun src/admin/cli.ts installation first-owner --name "Acme" --slug acme --email olivia@acme.test --operator <your address>
+```
+
+**5. What is switched on.** New parts of the product are off at first, here as everywhere. `… cli.ts flags list` names them, and `… cli.ts flags set cloud.own_machines --enabled true --percent 100
+--reason "…" --operator <your address>` switches the workspaces of the next step on.
+
+**6. Workspaces.** They run on this machine or on others of yours ([your own machines](own-machines.md)). Press **Settings, Machines, Add a machine** and take the key that the page shows:
+
+```sh
+stat -c %g /var/run/docker.sock                          # this number goes into .env as DOCKER_GROUP
+install -d -o 10001 -g 10001 -m 700 /var/lib/nexgile-machine
+echo '{ "server": "https://cowork.acme.test", "name": "machine-1" }' > machine/settings.json
+docker compose run --rm machine nexgile-machine pair <key> --no-service
+echo COMPOSE_PROFILES=machine >> .env && docker compose up -d --wait
+```
+
+### The web app
+
+It is built once for all installations, with three names that lead nowhere (`infra/deploy/web-env/installation.json`). Nobody builds it for a customer: on one machine the front door puts your names in
+their place when it starts, and for a cloud `bun infra/single-customer/names.ts --from apps/web --to <folder> --app … --frames … --storage …` writes the files for the bucket.
+
+### The walk
+
+`apps/web/e2e/walks/installation` does everything on this page by itself, in a network without a way out: the machine is a container with a Docker of its own, and its only neighbour is the edge of a
+made-up company (`infra/single-customer/walk`), where its sign-in, its GitHub, its model, its mail server and its key service answer. Every other name does not exist there. Each name that somebody
+asks for, each address that a packet goes to and each request is written down, and the last step compares them with [the list](#nothing-goes-home).
+
+```sh
+bun infra/single-customer/walk/images.ts
+cd apps/web && bunx playwright test --config e2e/walks/installation/playwright.config.ts      # WALK_PROXY=1: through a proxy alone
+```
+
+It needs Docker with 12 GB of memory and 30 GB of disk, and takes about a quarter of an hour.
 
 ## Nothing goes home
 
@@ -373,15 +458,73 @@ the same. No email waits for a server that never comes, and nothing says that on
 What goes only by email to people outside, or has no place in the app, is not said at all: that an organisation will be deleted, and the message of the day about findings (it can be switched on in
 the app).
 
-## Versions: update, check, go back
+## The network of the company
 
-An installation gets a new version the way the hosted product deploys ([deploy.md](deploy.md)): the same images,
-pinned by digest, and the database migrations (`packages/db`). The order is: push the images, run the migrations
-(forward-only; each is written so an older platform keeps running while it applies), then move the platform to the new
-images. To **go back**, move the images back; a migration is written so the previous version still reads the schema.
-Migrations are tested from the **last three versions** forward to today, and one version back, in CI against a database
-of the machine (`bun run test:platform`); the real upgrade and rollback against a live installation are in #2294.
-How long an old version is supported and the exact windows are the customer's contract.
+What goes out of an installation can go through your network's own rules. In a cloud account the values stand in [the file of the installation](#2-the-file-of-the-installation) (`proxy`,
+`settings`), on one machine in `.env` and `platform.env`.
+
+| Your network has | What to say | What follows it |
+|---|---|---|
+| **A proxy that is the only way out** | `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` of platform-api (the value `proxy`; on one machine `COWORK_PROXY`, `COWORK_PROXY_NOT_FOR`): `http://<host>:<port>`, without a name and a password | Every call of the platform, also to your key service and to chat programs. In a cloud account the cloud's own key service and file storage stay inside the cloud's network. The [egress gateway](runner-hosting.md) of each workspace in the cluster holds its own list first and then hands the connection to the proxy. Mail goes straight to the mail server, and a database of your own network straight to its address |
+| **A name service that knows no name outside** | `PLATFORM_PROXY_RESOLVES=1` beside the proxy | The platform looks up each address that a person enters, and refuses one inside your network. A name that it cannot look up then goes to the proxy, so the proxy has to refuse by itself what nobody may reach through it |
+| **An authority for certificates** | `NODE_EXTRA_CA_CERTS`: a file with its certificates (PEM; on one machine `secrets/company.pem`) | The platform, and every program in a workspace in the cluster: the certificates stand in the list that Git, curl, Python and the package managers read, beside the public ones |
+| **A time server** | Nothing to the product. Give it to the machines (`server time.example.com iburst` in `/etc/chrony/chrony.conf`); in AWS and Azure the nodes take the time of the cloud, inside its network | Sign-ins, links that end and the order of the records. Everything takes the time of its machine and asks nobody. `docker compose run --rm check` says when the clock is more than a minute away from the one of your sign-in |
+| **A Git host or documents at an address inside** | `PLATFORM_ALLOW_PRIVATE_GIT_HOSTS`, `PLATFORM_ALLOW_PRIVATE_DATA_HOSTS`: that part of the network (`10.20.0.0/16`) | The platform. Workspaces reach addresses inside from a [machine of yours](own-machines.md) (`network.reach` in its settings) or through a [relay](inner-systems.md) |
+| **A model of your own** | Its address under **Settings, AI** | Workspaces: each asks it from its next start. The platform itself asks only the providers that it knows, so what it writes without a workspace (the answer to a question before one runs, a summary) needs a connection to one of those |
+
+**An authority of your own in a cloud account.** Its file goes in as a secret, and a setting names the place where the platform finds it. On AWS the database has an authority that
+nobody knows by itself, so there the file holds both (`curl -O https://truststore.pki.rds.amazonaws.com/eu-central-1/eu-central-1-bundle.pem`, for your region; workspaces are
+never given that one):
+
+```hcl
+secrets  = ["COMPANY_AUTHORITIES"]                                                  # in customers/shop1.tfvars, beside the others
+settings = { NODE_EXTRA_CA_CERTS = "/run/secrets/nexgile/COMPANY_AUTHORITIES" }
+```
+
+Fill it as in [step 6](#6-the-secrets), from a file `COMPANY_AUTHORITIES` in that folder. Leave out what the secret cannot hold: 64 KB on AWS, 25 KB on Azure.
+
+A machine of yours has the same in its own settings (`proxy`, `noProxy`, `certificates`; [your own machines](own-machines.md#through-a-proxy-with-certificates-of-your-own)). Platform-api stops at
+its start, and says why, when the proxy has a name and a password or the file holds no certificate.
+
+## Versions
+
+A version is a state of `main` with a name: the year, the month and the repairs since, such as 2027.1.0. The card **An installation of your own** shows which one runs, until when it is supported and
+which ones there are, once an Owner or Admin lets it ask our update service. The list is `apps/platform-api/src/modules/installation/versions.json`.
+
+| | |
+|---|---|
+| **How long one is supported** | Six months from its day: it gets repairs of security holes and of mistakes that lose data |
+| **What a version can follow** | Each of the three before it, in one step. From an older one, take the one in between first; the card says which |
+| **Back** | By one version, at any time, without restoring anything. What was written meanwhile stays |
+| **What we check before a version gets its name** | `bun scripts/deploy/installation-versions.ts check`, below |
+
+**How an update goes**, in a cloud as on one machine: the images, then the tables, then the copies of the platform one after the other, then the web app. The version that runs works with the tables of
+the next one, which is also why the way back needs no restore. A step that fails stops the update, and the version that runs goes on.
+
+In a cloud account, copy the two images of the version into your registry as in [step 4](#4-the-images), and then:
+
+```sh
+platform_image='<registry of platform-api>@sha256:<digest>'
+bun infra/single-customer/first-start.ts database --cloud aws --migrate-only --image "$platform_image"      # the tables; or --cloud azure
+tofu apply -var-file=customers/shop1.tfvars       # with both new digests in that file: the copies of the platform, one after the other
+```
+
+and the files of its web app as in [step 7](#7-the-database-and-the-first-start). Back is the same without the first line: the two digests and the web app of the version before.
+
+On one machine, unpack the version into the same folder, which changes nothing yet, and say:
+
+```sh
+sh update.sh 2027.1.1        # forwards, and in the same way back: sh update.sh 2027.1.0
+```
+
+The platform answers all the time. The front door is shut once for about half a second, which a page that is open bridges by itself, and the workspaces run on.
+
+**Three versions back to today.** The check takes each of the three versions before with its own code, fills a database with it as people would, records the answers of its API, brings the database to
+this version and asks the same questions again: nothing may be missing or different. Then the version before starts on the new tables and has to answer and write as well.
+
+```sh
+TEST_DATABASE_URL=<admin url> bun scripts/deploy/installation-versions.ts check          # or: name 2027.1.1, which also writes the list
+```
 
 ## Watching
 
@@ -409,11 +552,32 @@ certificate between the platform and the workspaces, which ends ten years after 
 
 ## Backup and restore
 
-On AWS the database can be put back to any minute of the last 14 days, and to one minute of each of the last 35; on Azure to any minute of the last
-35. With `backup_region` a second copy of
-the database and the files is kept there. The steps are the ones of the hosted product ([backups.md](backups.md), [the runbooks](../runbooks));
-for one installation the drill restores into a throwaway copy and checks it. Do it once before people rely on the installation, and
-then twice a year. The drill against a real cloud stands in #2294.
+**In a cloud account** the cloud keeps the copies. On AWS the database can be put back to any minute of the last 14 days, and to one minute of each of the last 35; on Azure to any minute of the
+last 35. The files have versions. With `backup_region` a second copy of both is kept there. The steps are the ones of the hosted product ([backups.md](backups.md), [the runbooks](../runbooks)); for
+one installation the drill restores into a throwaway copy and checks it. Do it once before people rely on the installation, and then twice a year. The drill against a real cloud stands in #2294.
+
+**On one machine** the installation keeps, by itself:
+
+- **the database:** a whole copy each day, seven of them, and everything in between from its log, at the latest five minutes after it was written. They stand in a volume beside the database. Name a
+  folder of another machine in `.env` (`COWORK_COPIES_IN`): a copy on the same disk goes with the disk. `docker compose ps` shows the service `copies` as unhealthy when the newest copy is older
+  than 26 hours;
+- **the files:** each version of a file for 35 days after it was replaced or deleted.
+
+Keep yourself, in the place where your company keeps its secrets: `.env`, `platform.env`, `machine/` and `secrets/`. The key in your key service opens what is sealed in the database: without it no
+copy is of use. What stands on the disk of a workspace and was not pushed is in no copy ([your own machines](own-machines.md)).
+
+| What happened | What to say |
+|---|---|
+| Something was deleted or changed by mistake | `docker compose stop`, `docker compose run --rm restore '2027-01-01 09:30'`, `docker compose up -d --wait`, `docker compose run --rm files-back '2027-01-01 09:30'` |
+| The disk of the database is broken | `docker compose stop`, `docker compose run --rm restore latest`, `docker compose up -d --wait`. Until then the database does not start: an empty one would write over the copies |
+| The restore was the mistake | `docker compose stop`, `docker compose run --rm restore undo`, `docker compose up -d --wait` |
+| Nothing. You want to know whether the copies are good | `docker compose run --rm drill`, while everybody works |
+
+The time is UTC unless it names another zone. What was there before a restore stays beside it until the next one. After a restore everything is as it was at that time, also what somebody asked you to
+delete since then: do that again. A workspace that was made since then is not known any more, and its machine puts it away.
+
+**The drill** brings the newest copy and the log back in a place of its own, counts the rows of every table there and in the database that runs, and fails when a table is missing or one row in a hundred
+is. Do it each month, and before an update.
 
 ## What it costs in a month
 
@@ -464,7 +628,7 @@ command stops and names it. A plan does not notice it; an apply stops at that pa
 | The company's sign-in | | its client, its secret, who may use it |
 | Secrets | name them; never see one | fill them, change them |
 | The first Owner, and everybody after | | invites them |
-| A new version | publish it, say what changes, [support it for its time](#versions-update-check-go-back) | choose when, and do it |
+| A new version | publish it, say what changes, [support it for its time](#versions) | choose when, and do it |
 | Watching, and getting up at night | answer questions in the time of the contract | read the warnings and act |
 | Backup and the drill | say how | do it |
 | Whom it talks to outside | keep the list true | switch what you do not want |
@@ -477,5 +641,6 @@ If you need help with something that has happened, send us the reference that th
 
 - **Google Cloud and Oracle Cloud.** The modules exist ([cloud-providers.md](../cloud-providers.md)), but nobody put them together for one
   customer yet.
-- **Servers of your own without a cloud.** The product runs on one machine for a trial, not for a company.
+- **Several servers of your own without a cloud.** [One machine](#on-one-machine) holds everything, and when it stops, the installation stops. Workspaces may run on
+  [machines of your own](own-machines.md) in any installation.
 - **More than one organisation.** That is the hosted product.
