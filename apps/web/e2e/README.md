@@ -59,7 +59,7 @@ there. So it goes only into `dist-tests`, which no deployment takes, and it cann
 
 - `isDevelopmentVersion(page)` is true on Vite's server and on this build. A budget of time does not count there.
 - `moduleForPage(page, file)` is the address of a module that a test puts into the page itself. This build has only those that
-  `vite.config.ts` names in `input`.
+  `build/test-modules.ts` names.
 - Do not look for `/@vite/client` or for a path below `/src/` in a test: this build has neither.
 
 While you change the app, use the normal `cloud:dev`: this build does not follow your changes.
