@@ -1,5 +1,7 @@
 /** Taking entries of the company map into a project of Studio, and their newer texts (CMP-5). Run by `bun run test:platform studio/company-map/__tests__/take`. */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { EVERYTHING } from '../../../company-map/access.ts'
+import { textsFrom } from '../../../company-map/store.ts'
 import { from } from '../../../company-map/__tests__/company-world.ts'
 import { closePackageReading } from '../../reading/index.ts'
 import { copiesWorld, fill, key, SMALL, type CopiesWorld } from './copies-world.ts'
@@ -109,6 +111,15 @@ describe('taking from the company map', () => {
     await m.openFor('erp', [m.editor, m.owner])
   })
 
+  test('a package that is full takes no more, and the one that is not takes the last one', async () => {
+    const id = await t.project()
+    await m.w.t.admin`insert into studio_files (org_id, project_id, path, from_version, content, sha256, size_bytes) select ${m.c.orgA.id}, ${id}, 'ontology/numbers/n-' || i || '.yaml', 1, 'title: N', encode(sha256('title: N'), 'hex'), 8 from generate_series(1, 1000) i`
+    await t.refused(t.takeCall(id, ['number/turnover']), 422, { limit: 'studio_package_entries', max: 1000 })
+    expect(await t.version(id)).toBe(1)
+    await m.w.t.admin`delete from studio_files where project_id = ${id} and path = 'ontology/numbers/n-1000.yaml'`
+    expect(await t.take(id, ['number/turnover'])).toMatchObject({ saved: true })
+  })
+
   test('with the switch off no route answers, and the project works on', async () => {
     const id = await t.project()
     await t.take(id, ['number/turnover'])
@@ -162,5 +173,24 @@ describe('a newer version', () => {
       expect((await t.file(id, 'number/turnover')).description).toBe(says)
       if (take === 'here') await m.w.call(m.editor, 'POST', `/api/v1/orgs/${m.c.orgA.id}/studio/projects/${id}/versions/3/restore`, { base: 4 }).then(({ status }) => expect(status).toBe(200))
     }
+  })
+
+  // PostgreSQL takes the texts of a map that is new for very few, and then compares each with each: that was 1 s for 1,000 copies. Here it has no other way to join
+  test('the texts of 5,000 copies are found in one pass, each at its own moment', async () => {
+    const org = m.c.orgA.id
+    const [{ at }] = await m.w.t.admin`select v.made_at as at from company_map_versions v join company_map_texts t on t.org_id = v.org_id and t.from_version = v.version where t.org_id = ${org} and t.entry_id = 'invoice'` as unknown as [{ at: Date }]
+    await m.w.t.admin`
+      insert into company_map_texts (org_id, kind, entry_id, from_version, state, revision, content, digest, about, title, owner, area, risk, rank, alone, sources, words, names, own, needs, changed, updated_at)
+      select org_id, kind, entry_id || '-' || n, from_version, state, revision, content, digest, about, title, owner, area, risk, rank, alone, sources, words, names, own, needs, changed, updated_at
+      from company_map_texts, generate_series(1, 5000) n where org_id = ${org} and entry_id = 'invoice'`
+    const asked = Array.from({ length: 5_000 }, (_, n) => ({ kind: 'object' as const, id: `invoice-${n + 1}`, at: at.toISOString() }))
+    const { found, ms } = await m.inA(async (tx) => {
+      await tx.named('test.joins')`select set_config('enable_hashjoin', 'off', true), set_config('enable_mergejoin', 'off', true)`
+      const started = performance.now()
+      return { found: await textsFrom(tx, EVERYTHING, [...asked, { kind: 'object', id: 'invoice', at: '2020-01-01T00:00:00.000Z' }, { kind: 'number', id: 'invoice-1', at: at.toISOString() }]), ms: performance.now() - started }
+    })
+    expect(ms).toBeLessThan(1_000)
+    // what began at no such moment, and another kind with the same name, is not among them
+    expect(found.map(({ key: { kind, id } }) => `${kind}/${id}`).sort()).toEqual(asked.map(({ kind, id }) => `${kind}/${id}`).sort())
   })
 })

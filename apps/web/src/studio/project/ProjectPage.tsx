@@ -26,6 +26,7 @@ import { useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
 import { mayInProject } from '../access/access-words'
+import { useEarly } from '../company-map/early'
 import { useGap } from '../gaps'
 import type { UndoHistory } from '../edit/edit-store'
 import type { StudioClient } from '../home-store'
@@ -220,7 +221,8 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
   const hasFiles = useGap('flw', org.orgId)
   /** The library, with the branches and the ready skills. */
   const hasLibrary = useGap('lib', org.orgId)
-  const hasCompanyMap = useSetFlag('cloud.company_map', org.orgId)
+  const hasCompanyMap = useSetFlag('cloud.company_map', org.orgId) && (view === 'picture' || view === 'map')
+  const early = useEarly(client, org.orgId, projectId, hasCompanyMap)
   const { value: far, again: lookHowFar } = useProgress(client, org.orgId, { project: projectId, version: open?.version, place: view })
   const progress = far?.projects[0] ?? null
   const { isLive, load } = VIEWS[view]
@@ -290,7 +292,7 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
               <TextsNote client={client} project={open.project} version={open.version} files={open.files} onTaken={() => store.readAfter()} />
               {hasLibrary && <ReadyNote client={client} projectId={open.project.id} version={open.version} />}
             </Suspense>
-          )}{hasCompanyMap && (view === 'picture' || view === 'map') && <Suspense><CompanyMapLine client={client} project={open.project} version={open.version} isMap={view === 'map'} onReload={() => store.readAfter()} /></Suspense>}</>}
+          )}{hasCompanyMap && <Suspense><CompanyMapLine client={client} project={open.project} version={open.version} isMap={view === 'map'} early={early} onReload={() => store.readAfter()} /></Suspense>}</>}
         />
       )}
     </div>

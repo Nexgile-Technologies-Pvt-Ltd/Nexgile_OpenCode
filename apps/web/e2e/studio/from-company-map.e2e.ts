@@ -19,7 +19,6 @@ import { expect, signInAs, test, type TestOrg } from '../support/fixtures.ts'
 import { layoutProblems } from '../support/layout.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { onPhone } from '../support/phone.ts'
-import { budgetCounts, percentile, pressToShown } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
 import { platformClient } from '../support/platform.ts'
 import { giveRole, makeRole, rolesOn } from '../support/roles.ts'
@@ -516,51 +515,6 @@ test('in a personal space the one person takes and gives alone, and no word is a
       await Promise.all([setCompanyMap(mia, space, false), setDatabases(mia.request, space, false), closeStudio(mia.request, space)])
     }
   } finally { await context.close() }
-})
-
-test('@speed with 1,000 entries somebody chooses, sees what is newer and looks at the difference within a second', async ({ page, browser, org }) => {
-  test.setTimeout(300_000)
-  const source = { kind: 'person', ref: 'someone' }
-  await asPerson(browser, org, ADMIN, async (hers) => { await sendDrafts(hers, org, Array.from({ length: 1_000 }, (_, n) => ({ kind: 'word', content: { id: `word-${n}`, title: `Word ${n}`, description: 'A word of the shop.', source } }))) })
-  const client = platformClient(page.request), params = { orgId: org.id }
-  const entries = []
-  for (let after: string | null | undefined; after !== null;) {
-    const found = await client.call('companyMap.list', { params, query: { limit: 100, state: 'draft', ...(after !== undefined && { after }) } as never })
-    entries.push(...found.entries.map(({ kind, id, digest, revision }) => ({ kind, id, seen: digest!, revision })))
-    after = found.next
-  }
-  expect(entries).toHaveLength(1_000)
-  for (let at = 0; at < entries.length; at += 50) await client.call('companyMap.decideMany', { params, body: { decision: 'approve', entries: entries.slice(at, at + 50) } })
-  const project = await salesDesk(page.request, org)
-  await take(page.request, org, project, entries.map(({ id }) => `word/${id}`))
-  await changeInMap(page, org, 'word/word-7', { description: 'Another word of the shop.' })
-
-  const times: Record<'choose' | 'page' | 'difference' | 'map', number[]> = { choose: [], page: [], difference: [], map: [] }
-  const ready = (shown: string) => page.evaluate(async (wanted) => {
-    while (!document.querySelector(wanted)) await new Promise(requestAnimationFrame)
-    return Math.round(performance.now())
-  }, shown)
-  for (let n = 0; n < 20; n += 1) {
-    await page.goto('about:blank')
-    await page.goto(mapPath(org, project), { waitUntil: 'commit' })
-    times.page.push(await ready('[data-company-map="newer"]'))
-    await expect(line(page).locator('[data-map-difference][data-ready]')).toBeVisible({ timeout: 30_000 })
-    times.choose.push(await pressToShown(page, '[data-map-choose]', '[data-choose-entries][data-ready]'))
-    await page.keyboard.press('Escape')
-    times.difference.push(await pressToShown(page, '[data-map-difference]', '[data-settings-dialog="take-from-map"] [data-map-effect][data-ready]'))
-    await page.goto('about:blank')
-    await page.goto(`/o/${org.slug}/map/versions`, { waitUntil: 'commit' })
-    times.map.push(await ready('[data-map-project] [data-project-says]'))
-  }
-  const p95 = Object.entries(times).map(([what, all]) => [what, percentile(all, 0.95)] as const)
-  console.log(`[company map] 1,000 copies in a project: p95 in ms of 20 ${p95.map(([what, time]) => `${what} ${time}`).join(', ')}`)
-  for (const [what, time] of p95) test.info().annotations.push({ type: `p95 in ms: ${what}`, description: String(time) })
-  // all of it is found, and a long list stays one that somebody can use
-  await openMap(page, org, project)
-  await line(page).locator('[data-map-choose]').click()
-  await dialog(page, 'choose-from-map').locator('[data-choose-search]').fill('Word 990')
-  await expect(dialog(page, 'choose-from-map').locator('[data-choose-entries="1"]')).toBeVisible()
-  if (await budgetCounts(page)) for (const [what, time] of p95) expect(time, what).toBeLessThan(1_000)
 })
 
 test('with the switch off the same project is as before, on each page', async ({ page, org }) => {

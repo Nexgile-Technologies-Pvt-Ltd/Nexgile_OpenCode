@@ -8,6 +8,7 @@ import { useKeptAnswer, useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { useOnce } from '../once'
 import { useStep } from '../release/parts'
+import type { EarlyAnswer } from './early'
 import { companyMapProblem, isOld, messageWords, nameOfKey } from './words'
 
 /** What somebody else approves in the map shows without a reload. */
@@ -22,10 +23,10 @@ export interface ProjectMap {
   again(): void
 }
 
-/** Null: the switch is off. `version`: another one of the project has other copies. */
-export function useProjectMap(client: StudioClient, { orgId, projectId }: { orgId: string; projectId: string }, version: number): ProjectMap | null {
+/** Null: the switch is off. `version`: another one of the project has other copies. `early`: what the page asked when it opened. */
+export function useProjectMap(client: StudioClient, { orgId, projectId }: { orgId: string; projectId: string }, version: number, early?: EarlyAnswer): ProjectMap | null {
   const isOn = useSetFlag('cloud.company_map', orgId)
-  const read = useCallback((signal: AbortSignal) => client.call('studio.companyMap.ofProject', { params: { orgId, projectId } }, { signal }), [client, orgId, projectId, version]) // eslint-disable-line react-hooks/exhaustive-deps -- a new version has other copies
+  const read = useCallback(async (signal: AbortSignal) => (await early?.take(version)) ?? client.call('studio.companyMap.ofProject', { params: { orgId, projectId } }, { signal }), [client, orgId, projectId, version, early])
   const { value, error, reading, again } = useRead(isOn ? read : null)
   const kept = useKeptAnswer({ value, error, reading })
   usePeriodicRefresh(again, REFRESH_MS)

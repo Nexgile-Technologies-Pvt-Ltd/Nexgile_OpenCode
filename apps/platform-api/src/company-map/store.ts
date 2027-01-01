@@ -591,11 +591,15 @@ export interface TextFrom {
 /** The texts that began to count at these moments, as the copies of a project name them (CMP-5). One of another map, or of a moment at which nothing began, is not among them. */
 export async function textsFrom(tx: OrgTx, open: OpenSources, asked: ReadonlyArray<CompanyMapKey & { at: string }>): Promise<TextFrom[]> {
   if (asked.length === 0) return []
+  // `is true`: the texts are looked up in what was asked, in one pass. Joined with it, PostgreSQL compares each text with each place asked when it knows little of a map that is new: 1 s for 1,000 entries
   const rows = await tx.named('company_map.texts_from')<TextDbRow & { id: string; until: number | null; isSeen: boolean }>`
+    with asked as materialized (
+      select a.kind, a.id, (select v.version from company_map_versions v where v.org_id = ${tx.orgId} and v.made_at = a.at::timestamptz) as version
+      from jsonb_to_recordset((${{ asked }}::jsonb)->'asked') as a(kind text, id text, at text))
     select t.entry_id as id, t.to_version as until, ${isVisible(tx, open, 'texts', tx.fragment`t.needs`)} as "isSeen", ${textsWith(tx)}
-      join company_map_versions v on v.org_id = t.org_id and v.version = t.from_version
-      join jsonb_array_elements((${{ asked }}::jsonb)->'asked') a on a->>'kind' = t.kind and a->>'id' = t.entry_id and (a->>'at')::timestamptz = v.made_at
-    where t.org_id = ${tx.orgId} order by t.kind, t.entry_id`
+    where t.org_id = ${tx.orgId} and t.from_version = any(array(select distinct version from asked))
+      and ((t.kind, t.entry_id, t.from_version) in (select kind, id, version from asked where version is not null)) is true
+    order by t.kind, t.entry_id`
   return rows.map(({ id, until, isSeen, ...row }) => ({ key: { kind: row.kind, id }, until, text: isSeen ? fromText(row) : null }))
 }
 
