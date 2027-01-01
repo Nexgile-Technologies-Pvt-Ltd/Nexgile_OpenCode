@@ -13,12 +13,12 @@ import { devices, type Page } from '@playwright/test'
 import { allMessagesText, lastMessageRole, lastUserText, offeredToolName, toolResultTexts, type FakeTurn } from '../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from './support/admin.ts'
 import { onlyOf } from './support/all-work.ts'
-import { expectNoSeriousViolations } from './support/axe.ts'
 import { bash, ownersDoor, plays, report, turnDoors } from './support/door.ts'
 import { expect, test, type FakeGithubHelpers, type StartScriptedModel, type TestOrg } from './support/fixtures.ts'
 import { keyboardOf, thumb, type Hand } from './support/hands.ts'
-import { englishLeft, said, setLanguages } from './support/languages.ts'
+import { said, setLanguages } from './support/languages.ts'
 import { hasLoaded } from './support/layout.ts'
+import { looksRight, shot } from './support/looks-right.ts'
 import { madeUpMicrophone } from './support/microphone.ts'
 import { freshOwner, waitForMail } from './support/notifications.ts'
 import type { PlatformClient } from '@nexgile/platform-client'
@@ -36,24 +36,10 @@ import { asOwner, createReadyWorkspace, deleteWorkspaces } from './support/works
 const LONG = 120_000
 const MORE_SWITCHES = ['cloud.push', 'cloud.prompt_hints']
 const de = (key: string, values: Record<string, string | number> = {}) => said('de', key, values)
-const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) })
 
 const PAY = 'Die Zahlung im Warenkorb', OLD = 'Der Export in der Zone des Ladens', ROUND = 'Die Rundung der Summe'
 const PAY_ASKS = 'Welcher Anbieter soll es sein?', OLD_ASKS = 'Sollen die alten Exporte neu erstellt werden?'
 const TESTS = 'Schreib die Tests zum Export'
-/** What agents, people and the repository wrote, and the names that stay as they are. */
-const WRITTEN = '[data-testid="all-work-row"], [data-testid="all-work-asked"], [data-testid="all-work-said"], [data-testid="all-work-result"], [data-testid="chat-message"], [data-message-role], [data-talk-answer], [data-talk-said]'
-
-/** One screen of the morning: in German as a whole, for a phone, and readable for everybody. Every finding of a run is in one list. */
-async function looksRight(page: Page, what: string, { except = '', language = 'de' } = {}): Promise<void> {
-  await hasLoaded(page)
-  // "Done." is what the made-up agent of `plays` says
-  if (language === 'de') expect.soft((await englishLeft(page, 'de', except ? `${WRITTEN}, ${except}` : WRITTEN)).filter(text => text !== 'Done.'), `${what}: in English`).toEqual([])
-  if (page.viewportSize()!.width < 500) expect.soft(await onPhone(page), `${what}: for a phone`).toEqual({ wide: [], small: [] })
-  await shot(page, what)
-  await expectNoSeriousViolations(page).catch((error: Error) => expect.soft(error.message, `${what}: for everybody`).toBe(''))
-}
-
 interface Needs { page: Page; org: TestOrg; fakeGithub: FakeGithubHelpers; scriptedModel: StartScriptedModel }
 type Shop = Awaited<ReturnType<typeof shop>>
 

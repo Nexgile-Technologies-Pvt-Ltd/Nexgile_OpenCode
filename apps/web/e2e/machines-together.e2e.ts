@@ -99,7 +99,8 @@ test.describe('an environment, databases and five machines together', () => {
     for (const name of THREADS) await expect(cardState(page, `Change ${name}`)).toHaveAttribute('data-thread-state', 'finished', { timeout: 300_000 })
     await shot(page, 'five-threads')
 
-    const results = machines.map(({ id }) => inside(containerOf(id), `cat $(find ${folder} -name 'result-*.txt' -not -path '*/node_modules/*')`)).sort()
+    // A thread's own folder is beside the workspace's, where it is on the workspace's machine too
+    const results = machines.map(({ id }) => inside(containerOf(id), `cat $(find ${folder} /data/config/worktrees -name 'result-*.txt' -not -path '*/node_modules/*')`)).sort()
     expect(results).toEqual(THREADS.map(name => `lamps: ${['Moon', 'Sun', name].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase())).join(' ')}\nvisits: 42\nport 3000: ${name}\nbuilt ahead: yes`).sort())
     expect((await fakeGithub.pullRequests(repository!.fullName)).map(p => p.title).sort()).toEqual(THREADS.map(name => `Change ${name}`).sort())
 
