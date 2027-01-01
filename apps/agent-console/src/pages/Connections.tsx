@@ -36,7 +36,7 @@ const SYSTEM = { path: 'connections/system', load: async () => (await import('..
 const ASK = { path: 'connections/questions', load: async () => (await withLateTexts(import('../asking/pages/AskPage.tsx'), 'asking')).AskPage }
 const TOGETHER = { path: 'connections/together', load: async () => (await withLateTexts(import('../systems/pages/Together.tsx'), 'connect', 'connections', 'connections.actions', 'connections.together')).Together }
 const AGENTS = { path: 'connections/a2a', load: async () => (await withLateTexts(import('../other-agents/pages/OtherAgents.tsx'), 'a2a', 'changes', 'connect', 'connect.check', 'connect.field', 'connect.kind', 'connections', 'connections.account', 'connections.actions', 'content.kind', 'mcp', 'setting')).OtherAgents }
-const CHOICES = { path: 'connections/choices', load: async () => (await withLateTexts(import('../choices/pages/ChoicesPage.tsx'), 'alerts', 'changes', 'choices', 'connect.kind', 'inbox.problem', 'setting')).ChoicesPage }
+const CHOICES = { path: 'connections/choices', load: async () => (await withLateTexts(import('../choices/pages/ChoicesPage.tsx'), 'alerts', 'changes', 'choices', 'connect.kind', 'connections', 'inbox.problem', 'setting')).ChoicesPage }
 const SERVERS = { path: 'connections/mcp', load: async () => (await withLateTexts(import('../mcp/pages/Servers.tsx'), 'changes', 'connections', 'documents', 'mcp')).Servers }
 
 /** Each of them stands in the address before the name of a connection. `http` and `database` are from before all kinds had one page. */

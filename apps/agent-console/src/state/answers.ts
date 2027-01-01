@@ -48,6 +48,8 @@ export class Answers {
   private readonly saidForAll = new Map<unknown, number>()
   private readonly watchers = new Set<() => void>()
   private changedAt = -Infinity
+  /** How often somebody has pressed "Try again". */
+  private presses = 0
 
   constructor(
     private readonly client: Client,
@@ -115,8 +117,9 @@ export class Answers {
     return [...this.entries.values()].filter(({ listeners, error }) => listeners.size > 0 && (error?.status ?? 0) >= 500)
   }
 
-  /** So "Try again" beside one part brings back the others too. */
+  /** So "Try again" beside one part brings back the others too, also those whose mistake comes only after the press: they are asked once more then. */
   async askFailed(): Promise<void> {
+    this.presses++
     await Promise.all(this.failed().map((one) => one.open === 0 && one.again()))
   }
 
@@ -146,6 +149,7 @@ export class Answers {
 
   private async askOnce<Id extends RouteId>(entry: Entry, id: Id, input: CallInput<Id> | undefined, timeoutMs?: number): Promise<void> {
     const question = ++entry.question
+    const { presses } = this
     entry.open++
     entry.askedAt = this.now()
     entry.timeoutMs = timeoutMs
@@ -156,6 +160,8 @@ export class Answers {
       this.heard(entry, data, null)
     } catch (err) {
       if (question !== entry.question) return entry.last
+      // It was asked before the person pressed "Try again", and they pressed for the whole page
+      if (presses < this.presses && err instanceof ApiError && err.status >= 500 && entry.listeners.size > 0) return entry.again()
       // A session that ended says nothing about the data: the page stays behind the question to sign in again
       if (err instanceof ApiError && err.status !== 401) this.heard(entry, undefined, newsIn(entry.error, err))
       else this.show(entry, { isLoading: false, isLost: !(err instanceof ApiError), ...(err instanceof ApiError && this.saysItIsOver && { error: newsIn(entry.error, err) }) })

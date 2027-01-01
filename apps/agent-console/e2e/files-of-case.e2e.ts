@@ -247,7 +247,9 @@ test('the line is gone, the Runtime makes a mistake, and the sign-in ends: what 
   await expect(page.getByRole('dialog')).toBeHidden()
   // it is done with the first press after that, or by the page itself, and once
   await expect(async () => {
-    if (await form(page).getByRole('button', { name: 'Save' }).isEnabled({ timeout: 200 })) await form(page).getByRole('button', { name: 'Save' }).click({ timeout: 300 })
+    const save = form(page).getByRole('button', { name: 'Save' })
+    // the next word has no such button, as long as nobody has written anything else there
+    if ((await save.isVisible()) && (await save.isEnabled({ timeout: 200 }))) await save.click({ timeout: 300 })
     await expect(field).toHaveValue('3O', { timeout: 500 })
   }).toPass({ timeout: 15_000 })
   expect(await correctedIn(bench, page, 'mosaic', run)).toHaveLength(1)

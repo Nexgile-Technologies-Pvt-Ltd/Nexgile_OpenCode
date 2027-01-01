@@ -298,7 +298,7 @@ describe('what the Runtime answered last', () => {
     expect(answers.get(Answers.key('box.get', { params }))).toMatchObject({ data: 'well', error: null })
     expect(answers.unsaid()).toBeNull()
 
-    // nobody looks at it any more, or its question is on the way already
+    // nobody looks at it any more; and what is on its way already is asked again only when a mistake comes of it
     failing.set('box.get', new ApiError(500, 'internal', '', [], 'n-3')).set('grpc.look', new ApiError(500, 'internal', '', [], 'n-4'))
     await answers.ask('box.get', { params })
     await answers.ask('grpc.look', { params })
@@ -307,7 +307,38 @@ describe('what the Runtime answered last', () => {
     const coming = answers.ask('box.get', { params })
     await answers.askFailed()
     await coming
-    expect(asks).toEqual([`box.get ${input}`])
+    expect(asks).toEqual([`box.get ${input}`, `box.get ${input}`])
+    expect(answers.get(Answers.key('box.get', { params })).error?.status).toBe(500)
+  })
+  test('"Try again" holds for the whole page, also for the parts whose mistake comes only after the press', async () => {
+    const waiting: Array<{ id: string; answer(data: unknown): void; fail(status: number): void }> = []
+    const client = ((id: string) => new Promise((answer, fail) => waiting.push({ id, answer, fail: (status) => fail(new ApiError(status, 'internal', '', [], 'n-1')) }))) as unknown as Client
+    const answers = new Answers(client)
+    const params = { area: 'finance' }
+    const [box, grpc, me] = [Answers.key('box.get', { params }), Answers.key('grpc.look', { params }), Answers.key('me.get', undefined)]
+    for (const key of [box, grpc, me]) answers.subscribe(key, () => {})
+    const all = [answers.ask('box.get', { params }), answers.ask('grpc.look', { params }), answers.ask('me.get', undefined)]
+    waiting[0]!.fail(500)
+    await all[0]
+    expect(answers.get(box).error?.status).toBe(500)
+
+    const pressed = answers.askFailed()
+    expect(waiting.map(({ id }) => id)).toEqual(['box.get', 'grpc.look', 'me.get', 'box.get'])
+    // both were asked before the press. Of a no there is nothing to ask again
+    waiting[1]!.fail(503)
+    waiting[2]!.fail(403)
+    await all[2]
+    await Bun.sleep(1)
+    expect(waiting.map(({ id }) => id)).toEqual(['box.get', 'grpc.look', 'me.get', 'box.get', 'grpc.look'])
+    expect(answers.get(grpc)).toMatchObject({ error: null, isLoading: true })
+    expect(answers.get(me).error?.status).toBe(403)
+    waiting[3]!.answer('box')
+    // the second answer is the one that counts, and nobody asks a third time by themselves
+    waiting[4]!.fail(500)
+    await Promise.all([pressed, all[1]])
+    expect(waiting).toHaveLength(5)
+    expect(answers.get(box)).toMatchObject({ data: 'box', error: null })
+    expect(answers.get(grpc)).toMatchObject({ isLoading: false, error: { status: 500 } })
   })
   test('an answer is fresh for a moment, but not when something was changed since', async () => {
     let now = 1_000
