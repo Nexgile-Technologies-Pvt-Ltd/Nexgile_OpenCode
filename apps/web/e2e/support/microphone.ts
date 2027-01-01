@@ -86,6 +86,13 @@ export async function madeUpMicrophone(page: Page): Promise<void> {
       context = new AudioContext()
       out = context.createMediaStreamDestination()
       for (const stream of nearby) hear(stream)
+      // Firefox (155) does not bring an event that a script sends to a track to its listeners, as it does with one of its own: a target beside it does
+      for (const track of out.stream.getTracks()) {
+        const beside = new EventTarget()
+        track.addEventListener = beside.addEventListener.bind(beside)
+        track.removeEventListener = beside.removeEventListener.bind(beside)
+        track.dispatchEvent = beside.dispatchEvent.bind(beside)
+      }
       return out.stream
     }
   })

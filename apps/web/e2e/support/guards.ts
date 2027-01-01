@@ -143,6 +143,14 @@ export const DEFAULT_CONSOLE_ALLOW: ReadonlyArray<{ pattern: RegExp; where?: Reg
     reason: 'Playwright\'s Firefox instrumentation (Juggler) logs a cancelled load of its own script',
   },
   {
+    // The audio thread of a page (the capture of dictation and of a talk) that a navigation ends while it runs the
+    // app's worklet: Firefox stops the script and writes this, without a place, also for a page of four lines that
+    // does nothing else (tried in 155). An error of the page itself without a value (`throw undefined`, a promise
+    // rejected with nothing) comes as an uncaught error without this wrapper and stays caught.
+    pattern: /^\[JavaScript Error: "uncaught exception: undefined"\]$/,
+    reason: 'Firefox reports the audio thread of a page that a navigation ended as an error without a value',
+  },
+  {
     // A font of the app still loading when the page navigates: Firefox reports the cut load as "download failed" with
     // status 2152398850 (0x804B0002, NS_BINDING_ABORTED), and the next page loads the font again. A font that is
     // missing or refused has another status and stays caught. Only the app's own origin.

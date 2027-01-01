@@ -218,6 +218,18 @@ describe('ConsoleGuard', () => {
     expect(guard.problems()).toHaveLength(2)
   })
 
+  it('allows Firefox\'s report of an audio thread that a navigation ended, not an error of the page without a value', () => {
+    const p = page()
+    const guard = new ConsoleGuard().attach(p)
+    p.emit('console', message('error', '[JavaScript Error: "uncaught exception: undefined"]'))
+    expect(guard.problems()).toEqual([])
+    // what the page throws itself, and an exception with a value or a place, still fail
+    p.emit('pageerror', new Error('uncaught exception: undefined'))
+    p.emit('console', message('error', '[JavaScript Error: "uncaught exception: 7"]'))
+    p.emit('console', message('error', '[JavaScript Error: "uncaught exception: undefined" {file: "http://localhost:5180/assets/a.js" line: 6}]'))
+    expect(guard.problems()).toHaveLength(3)
+  })
+
   it('allows Firefox\'s report of a font of the app that a navigation cancelled, not of one that failed', () => {
     const p = page()
     const guard = new ConsoleGuard().attach(p)
