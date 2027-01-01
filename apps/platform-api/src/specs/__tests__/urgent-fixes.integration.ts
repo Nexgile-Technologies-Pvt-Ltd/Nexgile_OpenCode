@@ -24,6 +24,7 @@ import { addWorkingDays, plainDate, quarterOf } from '@nexgile/spec-model/urgent
 import { startFakeGitHub, type FakeGitHub } from '../../../../../infra/dev/fake-github/server.ts'
 import { createFakeGitLab, gitlabWebhook, newSigningToken, type FakeGitLab } from '../../../test/fakes/fake-gitlab.ts'
 import { shareAiConnection } from '../../../test/helpers/ai-connection.ts'
+import { oneAfterTheOther } from '../../../test/helpers/at-once.ts'
 import { azurePullRequestEvent } from '../../../test/fakes/azure-webhook.ts'
 import { API_HOST, WEB_HOST } from '../../../test/fakes/fake-bitbucket-cloud.ts'
 import { azureDevOpsWorld, type AzureDevOpsWorld } from '../../../test/helpers/azure-devops.ts'
@@ -480,6 +481,22 @@ describe('a person records an urgent fix', () => {
     expect(moved.body).toMatchObject({ pullRequest: { number: real, state: null }, draft: null })
     await settle()
     expect(await get(fix.id)).toMatchObject({ pullRequest: { number: real, state: 'open' }, draft: null })
+  })
+
+  test('the address is changed while somebody deletes the bug: one waits for the other, and not both', async () => {
+    const project = await aProject({ repositories: [repoId.alpha] })
+    const number = await open('The bug goes')
+    const fix = await recorded(project.id, { text: 'Deleted meanwhile' })
+    // a deletion has the item, and then takes it off the fix
+    const res = await oneAfterTheOther(
+      w,
+      (theirs) => theirs`select 1 from work_items where id = ${fix.workItem!.id} for no key update`,
+      () => change(fix.id, { version: 1, pullRequestUrl: url(number) }),
+      (theirs) => theirs`update urgent_fixes set work_item_id = null where id = ${fix.id}`,
+    )
+    expect([res.status, res.body?.error ?? null]).toEqual([200, null])
+    expect(res.body).toMatchObject({ workItem: null, pullRequest: { number } })
+    await settle()
   })
 
   test('an address that is no pull request, a repository of another project, a pull request recorded before, a long line', async () => {
