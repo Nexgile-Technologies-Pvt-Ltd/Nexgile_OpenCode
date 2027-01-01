@@ -94,6 +94,13 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
     expect(await found('<button>One</button><button class="faint">Two</button>', 3)).toEqual(['the line of the focus is too pale (1.2 on #ffffff): button "Two" (.faint)'])
   })
 
+  test('the name of a page that has just arrived, and the box of a menu that has just opened, need no line: nothing there can be pressed', async () => {
+    const bare = '<style>:focus-visible { outline: none }</style>', goes = '<script>document.querySelector("[tabindex]").focus(); document.onkeydown = (event) => event.preventDefault()</script>'
+    expect(await found(`${bare}<h1 tabindex="-1">Good afternoon</h1>${goes}`, 1)).toEqual([])
+    expect(await found(`${bare}<div role="dialog" tabindex="-1" aria-label="More"><div role="menuitem">Copy link</div></div>${goes}`, 1)).toEqual([])
+    expect(await found(`${bare}<button tabindex="0">Copy link</button>${goes}`, 1)).toEqual(['the line of the focus is too pale (1.0 on #ffffff): button "Copy link" (.)'])
+  })
+
   test('a field may have its line below, and a line that is always below a tab is none of the focus', async () => {
     const below = (color: string) => `<style>.below:focus-visible { outline: none; box-shadow: inset 0 -2px ${color} }</style><textarea class="below" aria-label="Idea"></textarea>`
     expect(await found(below('#1a73e8'), 1)).toEqual([])

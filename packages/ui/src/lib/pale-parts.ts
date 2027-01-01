@@ -104,8 +104,8 @@ function lookForPale({ of, least }: { of: 'page' | 'focus' | 'chosen'; least: nu
     }
     for (const one of named ? [active, named] : [active]) {
       // the caret, and the part of a date that is written, say it themselves. A menu that has just opened has no entry yet on which one stands.
-      // On a heading that stands in for what is gone (`focus-when-gone.ts`) nothing can be pressed
-      if (one.matches('[contenteditable="true"], [role="menu"], [role="listbox"], [data-stand-in], input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"], [type="week"])') || !isSeen(one)) continue
+      // On a heading that a page gives the focus as it arrives, or that stands in for what is gone (`focus-when-gone.ts`), nothing can be pressed
+      if (one.matches('[contenteditable="true"], [role="menu"], [role="dialog"]:has([role^="menuitem"]), [role="listbox"], [data-stand-in], :is(h1, h2, h3)[tabindex="-1"], input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"], [type="week"])') || !isSeen(one)) continue
       // the line can be drawn by the thing itself, by what stands before or after its words, by what is in it, by what lies over it, or by the box around a field
       const drawn: Array<[Element, string?]> = [[one], [one, '::before'], [one, '::after'], ...[...one.querySelectorAll('*'), one.parentElement, one.parentElement?.parentElement, one.nextElementSibling, ...(one === active ? [] : framesOn(one))].filter((at) => at != null).map((at): [Element] => [at])]
       const seen = drawn.map(([at, part]) => {
