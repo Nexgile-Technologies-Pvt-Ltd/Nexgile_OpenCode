@@ -248,6 +248,32 @@ test('whoever goes on to another page before the answer comes stays there, and h
     expect((await client.call('specs.projects.list', { params: { orgId: team.orgId } })).items).toHaveLength(2)
   })
 
+  await test.step('back before the answer and at the next one: its words stay, and the corner says what was refused', async () => {
+    await openShown(page, team, `${home}/feedback`, feedback)
+    await goToProjectTab(page, 'items')
+    const title = page.locator('[data-new-item-title]')
+    for (const isRefused of [false, true]) {
+      if (!(await title.isVisible())) await pressTool(page, '[data-new-item-open]')
+      await title.fill(`Refund a card ${isRefused ? 2 : 1}`)
+      await pressAndGoOn(
+        '**/work-items', 'POST',
+        () => page.locator('[data-new-item-create]').click(),
+        async () => {
+          await page.goBack()
+          await expect(feedback).toBeVisible()
+          await page.goForward()
+          await pressTool(page, '[data-new-item-open]')
+          await title.fill('Refund to an account')
+        },
+        `${home}/items`,
+        isRefused,
+      )
+      await expect(title).toHaveValue('Refund to an account')
+      await expect(page.locator('[data-sonner-toast][data-type="error"]').filter({ hasText: /^Not done/ })).toHaveCount(isRefused ? 1 : 0)
+    }
+    expect((await client.call('specs.workItems.list', { params: at })).items.map((item) => item.title)).toEqual(['Refund a card 1'])
+  })
+
   await test.step('the organisation gets another address', async () => {
     const address = page.locator('#settings-org-slug')
     await openShown(page, team, `/o/${team.orgSlug}/settings/general`, address)
