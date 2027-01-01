@@ -49,8 +49,8 @@ Never an address, a user or the name of a network. The address from which the pr
 
 ## What the machine needs
 
-- **Linux** on x86-64 or ARM64, 64 bit, with a kernel that allows user namespaces without root: every current Debian, Ubuntu, Fedora, RHEL 9 or SUSE does. Windows and macOS are
-  [#2336](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2336).
+- **Linux** on x86-64 or ARM64, 64 bit, with a kernel that allows user namespaces without root: every current Debian, Ubuntu, Fedora, RHEL 9 or SUSE does. For
+  .NET Framework and Apple apps there are [Windows and macOS machines](own-machines-windows-macos.md), without a container.
 - **Docker Engine 24 or later**, as the system's service. Docker without root (`rootless`) and Docker with other numbers for users (`userns-remap`) do not work: the disks of
   workspaces cannot be mounted there. The program says so.
 - **Nothing else.** The program brings its own runtime.
@@ -348,7 +348,7 @@ Another size in its settings starts it without one.
 
 Owners and Admins see the machines, pair them, pause them, empty them and remove them, and make the pools. Everybody else sees only that a workspace runs on a machine of
 the organisation, in which pool, and whether it can be reached. A machine can be for **trusted people only**: then only the people that an Admin names, and
-the Owners and Admins, have workspaces on it.
+the Owners and Admins, have workspaces on it. A machine [with Windows or macOS](own-machines-windows-macos.md) always is.
 
 ## New versions
 

@@ -83675,7 +83675,7 @@
   "web.settings.machines.load.unknown": "Not known while the machine is away",
   "web.settings.machines.onlyWhatFits": "New workspace shows only what fits: a workspace for Windows never starts on Linux.",
   "web.settings.machines.pair.accept": "Only people we trust get workspaces there.",
-  "web.settings.machines.pair.asAdministrator": "Run this in PowerShell as an administrator. A company proxy and certificates of your own go into C:\\ProgramData\\nexgile-machine\\settings.json first.",
+  "web.settings.machines.pair.asAdministrator": "Run this in PowerShell as an administrator. A company proxy and certificates of your own go into C:\\ProgramData\\Nexgile\\settings.json first.",
   "web.settings.machines.pair.asRoot": "Run this as root. A company proxy and certificates of your own go into /etc/nexgile-machine/settings.json.",
   "web.settings.machines.pair.close": "Close",
   "web.settings.machines.pair.connected": "Connected outwards",
