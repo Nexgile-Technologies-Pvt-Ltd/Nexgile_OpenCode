@@ -348,6 +348,9 @@ export type StudioMapConflict = z.infer<typeof StudioMapConflict>
 
 export const StudioMapSettings = z.strictObject({ peopleForFinal: z.number().int().min(1).max(3) })
 export type StudioMapSettings = z.infer<typeof StudioMapSettings>
+/** `was`: what the person saw. When somebody else has set something else since, the service says so and keeps that. */
+export const StudioMapSet = StudioMapSettings.extend({ was: StudioMapSettings.optional() })
+export type StudioMapSet = z.infer<typeof StudioMapSet>
 
 /** Several entries that the person has seen, approved with one click: all of them or none. */
 export const StudioMapApprove = z.strictObject({
@@ -520,7 +523,7 @@ const ofEntry = z.strictObject({ orgId: Id, projectId: Id, kind: z.enum(STUDIO_M
 
 export const STUDIO_MAP_ROUTES = {
   'studio.map.list': defineRoute({ ...studioRead, id: 'studio.map.list', ...STUDIO_PACKAGE_WORK, method: 'GET', path: MAP, params: ofProject, query: StudioMapQuery, response: StudioMapList }),
-  'studio.map.settings': defineRoute({ ...studioPeople('approve_rule'), id: 'studio.map.settings', ...STUDIO_PACKAGE_WORK, method: 'PATCH', repeatable: true, path: MAP, params: ofProject, body: StudioMapSettings, response: StudioMapSettings }),
+  'studio.map.settings': defineRoute({ ...studioPeople('approve_rule'), id: 'studio.map.settings', ...STUDIO_PACKAGE_WORK, method: 'PATCH', repeatable: true, path: MAP, params: ofProject, body: StudioMapSet, response: StudioMapSettings }),
   'studio.map.reviewers': defineRoute({ ...studioRead, id: 'studio.map.reviewers', method: 'GET', path: `${MAP}/reviewers`, params: ofProject, response: StudioMapReviewers }),
   'studio.map.get': defineRoute({ ...studioRead, id: 'studio.map.get', ...STUDIO_PACKAGE_WORK, method: 'GET', path: ENTRY, params: ofEntry, response: StudioMapEntry }),
   /** `before`: the last decision that the caller has. */

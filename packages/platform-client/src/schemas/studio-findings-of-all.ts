@@ -251,6 +251,9 @@ export const StudioToldSet = z.strictObject(own)
 export type StudioToldSet = z.infer<typeof StudioToldSet>
 export const StudioToldFixed = z.strictObject({ critical: Ways, back: Ways, given: Ways, digest: Ways })
 export type StudioToldFixed = z.infer<typeof StudioToldFixed>
+/** `was`: what the person saw. Only what they changed of it is set, so that what somebody else has set meanwhile stays. */
+export const StudioToldFix = StudioToldFixed.extend({ was: StudioToldFixed.optional() })
+export type StudioToldFix = z.infer<typeof StudioToldFix>
 
 export const STUDIO_FINDING_CHATS = ['teams', 'slack', 'webhook'] as const
 export type StudioFindingChatKind = (typeof STUDIO_FINDING_CHATS)[number]
@@ -311,7 +314,7 @@ export const STUDIO_ALL_FINDINGS_ROUTES = {
   'studio.findings.auditFile': defineRoute({ ...studioAudit, id: 'studio.findings.auditFile', method: 'GET', path: `${PATH}/audit/csv`, params: ofOrg, query: z.strictObject({ ...audited, ...SpreadsheetQuery.shape, timeZone: KnownTimeZone.optional() }), response: csv }),
   'studio.findings.told': defineRoute({ ...studioPeople('settings'), id: 'studio.findings.told', method: 'GET', path: `${PATH}/told`, params: ofOrg, response: StudioFindingsTold }),
   'studio.findings.setTold': defineRoute({ ...studioPeople('settings'), id: 'studio.findings.setTold', method: 'PUT', path: `${PATH}/told`, params: ofOrg, body: StudioToldSet, response: StudioFindingsTold, idempotency: 'supported' }),
-  'studio.findings.fixTold': defineRoute({ ...studioPeople('settings'), id: 'studio.findings.fixTold', method: 'PUT', path: `${PATH}/told/fixed`, params: ofOrg, body: StudioToldFixed, response: StudioFindingsTold, idempotency: 'supported' }),
+  'studio.findings.fixTold': defineRoute({ ...studioPeople('settings'), id: 'studio.findings.fixTold', method: 'PUT', path: `${PATH}/told/fixed`, params: ofOrg, body: StudioToldFix, response: StudioFindingsTold, idempotency: 'supported' }),
   'studio.findings.addChat': defineRoute({ ...studioPeople('settings'), id: 'studio.findings.addChat', method: 'POST', repeatable: true, path: `${PATH}/chats`, params: ofOrg, body: StudioChatAdd, response: StudioChatAdded, status: 201, idempotency: { refuse: 'the answer holds the secret of an address, which is shown once; the same chat again is the one that is there' } }),
   'studio.findings.changeChat': defineRoute({ ...studioPeople('settings'), id: 'studio.findings.changeChat', method: 'PATCH', path: `${PATH}/chats/:chatId`, idempotency: 'supported', params: ofChat, body: StudioChatChange, response: StudioFindingChat }),
   'studio.findings.deleteChat': defineRoute({ ...studioPeople('settings'), id: 'studio.findings.deleteChat', method: 'DELETE', repeatable: true, path: `${PATH}/chats/:chatId`, params: ofChat, response: z.undefined(), status: 204 }),

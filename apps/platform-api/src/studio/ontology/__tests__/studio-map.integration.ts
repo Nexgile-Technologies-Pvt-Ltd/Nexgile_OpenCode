@@ -530,6 +530,20 @@ describe('an action that cannot be taken back', () => {
     expect((await m.approve(id, ACTION)).entry.state).toBe('approved')
     expect(await auditOf(id)).toEqual({ 'studio.map.settings_changed': [expect.objectContaining({ details: { peopleForFinal: { from: 2, to: 1 } } })], 'studio.entry.approved': [expect.objectContaining({ details: expect.objectContaining({ needed: 1 }) })] })
   })
+
+  test('two admins say how many at the same time: the second one is told, and the first one holds', async () => {
+    const id = await m.project()
+    const set = (who: MapWorld['c']['members']['A']['owner'], peopleForFinal: number, was?: number) => m.w.call(who, 'PATCH', m.url(id), { peopleForFinal, ...(was && { was: { peopleForFinal: was } }) })
+    const { owner, admin } = m.c.members.A
+    expect((await set(owner, 3, 2)).body).toEqual({ peopleForFinal: 3 })
+    const answer = await set(admin, 1, 2)
+    expect([answer.status, answer.body.error.details]).toEqual([409, { reason: 'changed_meanwhile', now: { peopleForFinal: 3 } }])
+    // the same wish, or the same request twice, is no conflict
+    expect((await set(admin, 3, 2)).body).toEqual({ peopleForFinal: 3 })
+    // whoever knows it replaces it
+    expect((await set(admin, 1, 3)).body).toEqual({ peopleForFinal: 1 })
+    expect((await auditOf(id))['studio.map.settings_changed']!.map(({ details }) => details.peopleForFinal).sort((a, b) => b.from - a.from)).toEqual([{ from: 3, to: 1 }, { from: 2, to: 3 }])
+  })
 })
 
 describe('rejecting', () => {
