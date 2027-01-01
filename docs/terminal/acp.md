@@ -163,6 +163,8 @@ ours. When a source needs a key, the agent says which one, and where to type it:
 - `apps/terminal/test/e2e/acp.e2e.ts`: the program and the engine as they are, with a made-up model: a text that is not
   saved, questions, commands in terminals, a stop, an editor that is closed in the middle of a command, two chats, no
   model; the texts and the terminals also with the Claude engine.
+- `apps/electron/e2e/terminal-program.e2e.ts`: a chat that began in another editor, beside the real desktop app and in it
+  afterwards.
 - `packages/shared/src/agent/editor/__tests__/`: both engines around a call, and the commands for the terminals in real
   shells.
 - By hand, in real editors: #2294.
