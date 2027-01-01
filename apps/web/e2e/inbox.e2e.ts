@@ -531,6 +531,17 @@ test('stream event to visible count: under 3 s at p95 over 50 events @slow', asy
   const p95 = sorted[Math.ceil(sorted.length * 0.95) - 1]!
   console.log(`[web-e2e] stream to count over 50 events: median ${sorted[24]} ms, p95 ${p95} ms, max ${sorted.at(-1)} ms`)
   expect(p95).toBeLessThan(3_000)
+
+  // fifty notices of their own, one behind the other, would lie over the page for more than eight minutes
+  const all = toasts(page).filter({ hasText: en('web.notifications.bell.announce_other', { count: 50 }) })
+  await expect(all).toHaveCount(1)
+  await expect(toasts(page)).toHaveCount(3)
+  for (const subject of ['Timing 49', 'Timing 50']) await expect(toasts(page).filter({ hasText: subject })).toHaveCount(1)
+  await toasts(page).first().hover()
+  await shot(page, 'very-many-at-once')
+  await all.getByRole('button', { name: en('web.notifications.toast.view') }).click()
+  await expect(page).toHaveURL(/\/inbox$/)
+  await expect(inboxItems(page).first()).toContainText('Timing 50')
 })
 
 /**

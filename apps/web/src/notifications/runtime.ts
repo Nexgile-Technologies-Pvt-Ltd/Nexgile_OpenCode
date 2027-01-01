@@ -21,10 +21,11 @@ import { navigateShell } from '../shell/router'
 import { sessionStore } from '../shell/session'
 import { wordingOfSpace } from '../shell/space-wording'
 import { spaceName } from '../shell/spaces'
-import { alertOf, alertSubject, isSaidOn, showBrowserNotification, type Alert, type NotificationConstructor } from './alerts'
+import { alertOf, alertSubject, isSaidOn, showBrowserNotification, TOAST_ONLY_TYPES, type Alert, type NotificationConstructor } from './alerts'
 import { isEmailOnly, lineWords, linesOf, notificationTypeInfo, titleKeyOf } from './catalogue'
 import { InboxStores, type InboxFailure, type InboxItem, type InboxScope, type InboxStore } from './inbox-store'
 import { linkFor } from './links'
+import { NoticePile, ReadTogether } from './many-at-once'
 import { NewOrgs } from './new-org'
 import { pausedUntil } from './paused'
 import { isThreadInView } from '../specs/comments/read-event'
@@ -141,13 +142,17 @@ export function itemLink(item: InboxItem): string | null {
   return linkFor(item, orgOfItem(item))
 }
 
+async function readOnPlatform(ids: string[]): Promise<void> {
+  await platform.call('me.notifications.read', { body: { ids } })
+  notificationCenter.publish({ kind: 'read', ids, orgId: null, at: new Date(serverNow()).toISOString() })
+}
+
 /** Marks an item read through the store of its view and the other tabs (a click on an alert or a row). */
 export async function markItemRead(item: InboxItem, store?: InboxStore): Promise<void> {
   if (item.readAt !== null) return
   if (store) return store.markRead([item.id])
   try {
-    await platform.call('me.notifications.read', { body: { ids: [item.id] } })
-    notificationCenter.publish({ kind: 'read', ids: [item.id], orgId: null, at: new Date(serverNow()).toISOString() })
+    await readOnPlatform([item.id])
   } catch {
     withToast(toast => toast.error(i18n.t('web.notifications.error.update')))
   }
@@ -177,6 +182,15 @@ export function describeItem(item: InboxItem): Omit<Alert, 'item'> {
 /** About a comment thread that the person has open: they see the comment itself. */
 const isInOpenThread = (item: InboxItem): boolean => item.type.startsWith('specs.comment.') && typeof item.payload.threadId === 'string' && isThreadInView(item.payload.threadId)
 
+const readTogether = new ReadTogether(readOnPlatform)
+const pile = new NoticePile({
+  together: count => ({
+    title: i18n.t('web.notifications.bell.announce', { count }),
+    action: { label: i18n.t('web.notifications.toast.view'), onClick: () => navigateShell('/inbox', { byLink: true }) },
+  }),
+  setTimeout: (work, ms) => setTimeout(work, ms),
+})
+
 /** Alerts the person of what came in, if it calls for it. */
 function alertEvent(event: CenterEvent): void {
   alertOf(event, {
@@ -191,14 +205,19 @@ function alertEvent(event: CenterEvent): void {
     },
     describe: describeItem,
     isOnScreen: (item, link) => document.visibilityState === 'visible' && document.hasFocus() && (isSaidOn(item.type, link, window.location) || isInOpenThread(item)),
-    markRead: item => void markItemRead(item),
+    markRead: item => void readTogether.add(item.id),
     toast: alert =>
       withToast(toast =>
-        toast(alert.title, {
-          id: `nexgile-notification-${alert.item.id}`,
-          ...(alert.subject ? { description: alert.subject } : {}),
-          ...(alert.link ? { action: { label: i18n.t('web.notifications.toast.view'), onClick: () => openItem(alert.item) } } : {}),
-        }),
+        pile.show(
+          toast,
+          alert.title,
+          {
+            id: `nexgile-notification-${alert.item.id}`,
+            ...(alert.subject ? { description: alert.subject } : {}),
+            ...(alert.link ? { action: { label: i18n.t('web.notifications.toast.view'), onClick: () => openItem(alert.item) } } : {}),
+          },
+          !TOAST_ONLY_TYPES.has(alert.item.type),
+        ),
       ),
     browserNotification: alert =>
       showBrowserNotification(notificationsPage.notificationApi() as unknown as NotificationConstructor | undefined, alert, () => {
@@ -224,6 +243,7 @@ export function startNotifications(): void {
   alertsOff = notificationCenter.subscribe(event => {
     // `OrgRoute` then closes the pages of an organisation that they do not belong to any more
     if (event.kind === 'me') void sessionStore.refresh()
+    if (event.kind === 'unread') pile.count(event.count)
     newOrgs.whenKnown(event, () => {
       // signed out meanwhile
       if (alertsOff) alertEvent(event)

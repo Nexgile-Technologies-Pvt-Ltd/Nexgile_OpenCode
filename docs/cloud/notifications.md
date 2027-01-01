@@ -230,6 +230,11 @@ one document can be told apart. The inbox and the bell's list show it; an alert 
 A notice that comes while its page is on the screen stays unread. One about a comment thread that the person has open as far as its last
 comment is read at once and shows no toast (`isThreadInView` in `apps/web/src/specs/comments/read-event.ts`).
 
+**When very much comes at once**, as when a hundred agents finish within a minute, the web app shows three toasts at most. With
+more, those that only say that something is over go, and one says how many notifications are unread and leads to the inbox, which has
+them all; the newest two that wait for the person (an agent asks, a budget is used up) stay beside it. What the page in front of the
+person says already is marked read in calls of up to 100 (`apps/web/src/notifications/many-at-once.ts`).
+
 **The page is open already.** A link to the page that the person is on changes only the query of the address, so nothing is drawn anew. What goes
 to a place that an address names (a comment thread, a suggestion) hears of such a link with `onLinkWithin()` of the web app's router.
 
