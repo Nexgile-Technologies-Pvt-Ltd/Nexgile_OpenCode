@@ -7,6 +7,7 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { CardChoice } from '../components/CardChoice'
+import { SpecsNotRead } from '../components/lists-not-read'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/specs-styles'
 import { useSpecsByName, type SpecsClient } from '../hooks/useSpecsProject'
@@ -136,6 +137,7 @@ export function UploadDrawingDialog({ client, orgId, projectId, onClose, onMade 
           </select>
         </Field>
       )}
+      <SpecsNotRead client={client} orgId={orgId} projectId={projectId} />
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )

@@ -37834,6 +37834,7 @@
   "specs.project.notRead.overlaps": "Which open specs change the same could not be read.",
   "specs.project.notRead.people": "The people could not be read.",
   "specs.project.notRead.quality": "What the requirements say about the quality targets could not be read.",
+  "specs.project.notRead.readers": "Who gains and who loses access could not be read.",
   "specs.project.notRead.releases": "The releases could not be read.",
   "specs.project.notRead.repositories": "The repositories could not be read.",
   "specs.project.notRead.search": "The search did not work. Change a letter to search again.",

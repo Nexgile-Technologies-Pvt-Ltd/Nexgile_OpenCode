@@ -513,7 +513,7 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
         problem={problem}
         conflict={conflict}
         linkBusy={linkBusy}
-        addLink={canTriage ? <AddFeedbackLink key={item.id} client={client} orgId={org.orgId} from={{ kind: 'item', id: item.id }} specs={specs} onAdded={(link) => withLinks(withLink(item.links, link))} /> : null}
+        addLink={canTriage ? <AddFeedbackLink key={item.id} client={client} orgId={org.orgId} projectId={project.id} from={{ kind: 'item', id: item.id }} specs={specs} onAdded={(link) => withLinks(withLink(item.links, link))} /> : null}
         files={<FeedbackFiles client={client} orgId={org.orgId} itemId={item.id} files={item.attachments} missing={item.application?.missingFiles ?? []} canAdd={!project.switchedOff && mayAddFiles(item, me, canTriage, now)} onFiles={withFiles} />}
         lookedInto={item.alarm && <AlarmIncidents client={client} orgId={org.orgId} orgSlug={org.slug} itemId={item.id} seen={item.lastAt + item.alarm.state} now={now} />}
         mentionedIn={<MentionedIn orgId={org.orgId} projectId={project.id} orgSlug={org.slug} projectKey={project.key} kind="feedback" itemRef={item.key} client={client} />}

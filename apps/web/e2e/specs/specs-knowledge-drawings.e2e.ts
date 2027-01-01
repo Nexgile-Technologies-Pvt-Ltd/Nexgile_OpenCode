@@ -11,7 +11,7 @@
  *   words. The words around a picture reach the model only as data.
  */
 import { join } from 'node:path'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { lastUserText, offeredToolName, toolResultTexts } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
@@ -37,6 +37,29 @@ const words = (page: Page, number: number) => picture(page, number).locator('tex
 async function openPictures(page: Page): Promise<void> {
   await pressAction(page, FILE, 'pictures')
   await expect(picture(page, 1)).toBeVisible()
+}
+
+/** Opens it while the list and then the pictures take their time: where the window stands at first, with the list, and with the pictures. */
+async function placesOf(page: Page): Promise<Array<Awaited<ReturnType<Locator['boundingBox']>>>> {
+  const places = [/\/pictures(\?|$)/, /\/pictures\/[^/?]+(\?|$)/]
+  const gates = places.map(() => Promise.withResolvers<void>())
+  for (const [i, address] of places.entries()) {
+    await page.route(address, async (route) => {
+      await gates[i]!.promise
+      await route.continue()
+    })
+  }
+  const at = () => dialog(page).boundingBox()
+  await pressAction(page, FILE, 'pictures')
+  await expect(dialog(page)).toBeVisible()
+  const first = await at()
+  gates[0]!.resolve()
+  await expect(picture(page, 1)).toBeVisible()
+  const withList = await at()
+  gates[1]!.resolve()
+  for (const number of [1, 2]) await expect.poll(() => picture(page, number).locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(100)
+  for (const address of places) await page.unroute(address)
+  return [first, withList, await at()]
 }
 
 async function closePictures(page: Page): Promise<void> {
@@ -65,7 +88,9 @@ test('a person says what a picture shows, and search finds it; the agent looks o
   await row(page, FILE).locator('[data-knowledge-reading-toggle]').click()
   await expect(unread(page)).toContainText('(2)')
 
-  await openPictures(page)
+  // nothing moves away from under a press while the pictures come
+  const [first, withList, withPictures] = await placesOf(page)
+  expect([withList, withPictures]).toEqual([first, first])
   await expect(dialog(page).locator('[data-knowledge-picture]')).toHaveCount(2)
   await expect(picture(page, 2)).toContainText('Picture 2, on page 2')
   await expect.poll(() => picture(page, 1).locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(100)

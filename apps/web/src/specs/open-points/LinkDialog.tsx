@@ -14,6 +14,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { DOCUMENT_KIND_KEYS } from '../items/context-model'
 import { placeName, shortened } from '../sources/model'
 import { isNotTheirs, notRead } from '../components/choices'
+import { SpecsNotRead } from '../components/lists-not-read'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsProblem } from '../specs-errors'
 import { pointProblem, type PointProblem } from './model'
@@ -137,6 +138,7 @@ export function LinkDialog({ client, at, projectId, point, specs, onClose, onLin
             {documents.length > 0 && <optgroup label={t('specs.openPoints.link.documents')}>{Array.from(documentsApart(documents), ([key, title]) => <option key={key} value={`document:${key}`}>{title}</option>)}</optgroup>}
           </select>
           {fault && <p id={`${id}-fault`} role="alert" className="text-label-sm text-destructive">{fault}</p>}
+          <SpecsNotRead client={client} orgId={at.orgId} projectId={projectId} />
           <SpecsProblemNotice problem={unread} onRetry={() => setRound((n) => n + 1)} />
         </div>
         {spec && (

@@ -12,9 +12,12 @@ import { inDocumentMenu, pressStep } from './support/document-actions.ts'
 import { openNewSpec } from './support/new-spec.ts'
 import { tool } from './support/own-bar.ts'
 import { openPanel } from './support/side-panel.ts'
-import { clientOf, createProject, createSpec, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const KEY = 'PICK'
+const EDITOR = 'editor@acme.test'
+const MEMBERS = /\/spec-projects\/[^/]+\/members(\?|$)/
+const SPECS = /\/spec-projects\/[^/]+\/specs(\?|$)/
 const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
 const dialog = (page: Page) => page.locator('dialog[open]')
 const isUnread = (key: string) => `[data-specs-problem="specs.project.notRead.${key}"]`
@@ -450,4 +453,97 @@ test('the window in which one approves says which of its warnings could not be r
     await retry(page, key)
     await expect(approve.locator(isUnread(key)), key).toHaveCount(0)
   }
+})
+
+test('the people and the specs of a project: a window that offers them says that they could not be read, also when the page under it had asked for them', async ({ browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const { page } = team.owner
+  const client = clientOf(team)
+  const project = await createProject(team, { name: 'Shop', key: KEY })
+  const at = { orgId: team.orgId, projectId: project.id }
+  const base = specsPaths.project(team.orgSlug, KEY)
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  await createSpec(team, project.id, { name: 'Checkout', type: 'feature' })
+  const eddie = (select: string) => page.locator(`${select} option`, { hasText: 'Eddie' })
+
+  await test.step('an open point: its owner and its spec, which the page asked for', async () => {
+    await openShown(page, team, `${base}/open-points`, page.locator('[data-point-add]'))
+    const ends = [await refuse(team, page, MEMBERS), await refuse(team, page, SPECS)]
+    await page.reload()
+    await page.locator('[data-point-add]').click()
+    await bring(page, 'people', ends[0]!)
+    await expect(eddie('dialog [data-point-owner-select]')).toBeAttached()
+    await bring(page, 'specs', ends[1]!)
+    await expect(dialog(page).locator('[data-point-spec-select] option', { hasText: 'Checkout' })).toBeAttached()
+    // the page offers them as well now
+    await expect(eddie('[data-point-filter-owner]')).toBeAttached()
+    await page.keyboard.press('Escape')
+  })
+  await test.step('an open point about a topic, whose window asks for them', async () => {
+    const add = page.locator('[data-topic-action="point"]').first()
+    await openShown(page, team, `${base}/topics`, add)
+    await page.reload()
+    const end = await refuse(team, page, MEMBERS)
+    await add.click()
+    await bring(page, 'people', end)
+    await expect(eddie('dialog [data-point-owner-select]')).toBeAttached()
+    await page.keyboard.press('Escape')
+  })
+  await test.step('the link of a message to a spec: never "there are none"', async () => {
+    const { item } = await client.call('specs.feedback.submit', { params: at, body: { title: 'The voucher is refused', body: 'It happened on my telephone.' } })
+    const end = await refuse(team, page, SPECS)
+    await openShown(page, team, `${base}/feedback/${item.key}`, page.locator('[data-feedback-link-add]'))
+    await page.reload()
+    const form = page.locator('[data-feedback-link-add]')
+    await form.getByLabel(en('specs.feedback.links.kind')).selectOption('spec')
+    await expect(anywhere(page, 'specs')).toBeVisible()
+    await expect(form).not.toContainText(en('specs.feedback.links.noSpecs'))
+    await bring(page, 'specs', end)
+    await expect(form.locator('option', { hasText: 'Checkout' })).toBeAttached()
+  })
+  await test.step('a parity plan: the projects, which are no longer on their way', async () => {
+    const start = page.locator('[data-parity-start]').first()
+    await openShown(page, team, `${base}/parity`, start)
+    const end = await refuse(team, page, /\/spec-projects(\?|$)/)
+    await start.click()
+    const form = dialog(page)
+    await expect(form.getByRole('button', { name: en('specs.project.retry'), exact: true })).toBeVisible()
+    await expect(form).not.toContainText(en('specs.parity.form.reading'))
+    await end()
+    await form.getByRole('button', { name: en('specs.project.retry'), exact: true }).click()
+    await expect(form.locator('option', { hasText: en('specs.parity.form.thisProject', { name: 'Shop' }) })).toBeAttached()
+    await page.keyboard.press('Escape')
+  })
+  await test.step('a feature that is deleted: who loses access', async () => {
+    await client.call('specs.projectDocs.create', { params: at, body: { kind: 'feature', name: 'payments', title: 'Payments' } })
+    const row = page.locator('[data-feature-row="payments"]')
+    await openShown(page, team, `${base}/features`, row)
+    const end = await refuse(team, page, /\/area-readers\?/)
+    await row.getByRole('button', { name: en('specs.features.depth.detailsOf', { title: 'Payments' }) }).click()
+    await page.locator('[data-feature-about] [data-feature-delete]').click()
+    await bring(page, 'readers', end)
+    await page.keyboard.press('Escape')
+  })
+})
+
+test('the people of a project that no server answered for are there once one does, without a press', async ({ browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const { page } = team.owner
+  const project = await createProject(team, { name: 'Shop', key: KEY })
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  const base = specsPaths.project(team.orgSlug, KEY)
+  team.owner.consoleGuard.allow('net::ERR_FAILED')
+  let refused = 0
+  await page.route(MEMBERS, (route) => {
+    refused += 1
+    return route.abort('failed')
+  })
+  const owners = page.locator('[data-point-filter-owner]')
+  await openShown(page, team, `${base}/open-points`, page.locator('[data-point-add]'))
+  await expect.poll(() => refused).toBeGreaterThan(0)
+  await expect(owners.locator('option', { hasText: 'Eddie' })).toHaveCount(0)
+  await page.unroute(MEMBERS)
+  await expect(owners.locator('option', { hasText: 'Eddie' })).toBeAttached({ timeout: 30_000 })
 })

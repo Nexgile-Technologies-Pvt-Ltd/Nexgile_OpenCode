@@ -4,38 +4,11 @@
  * The same holds for a warning before a step that cannot be taken back: one that could not be read is no "nothing to warn of".
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { isNotTheirs, notRead, type ChoiceOf } from '../not-read'
+import type { SpecsProblem } from '../specs-errors'
 import { SpecsProblemNotice } from './parts'
 
-const NOT_READ = {
-  alarmAddress: 'specs.project.notRead.alarmAddress',
-  apis: 'specs.project.notRead.apis',
-  approvalTemplates: 'specs.project.notRead.approvalTemplates',
-  automations: 'specs.project.notRead.automations',
-  begunWork: 'specs.project.notRead.begunWork',
-  changeRequests: 'specs.project.notRead.changeRequests',
-  choices: 'specs.project.notRead.choices',
-  codePlaces: 'specs.project.notRead.codePlaces',
-  connections: 'specs.project.notRead.connections',
-  designCategories: 'specs.project.notRead.designCategories',
-  documents: 'specs.project.notRead.documents',
-  features: 'specs.project.notRead.features',
-  files: 'specs.project.notRead.files',
-  impact: 'specs.project.notRead.impact',
-  openCases: 'specs.project.notRead.openCases',
-  overlaps: 'specs.project.notRead.overlaps',
-  people: 'specs.project.notRead.people',
-  quality: 'specs.project.notRead.quality',
-  releases: 'specs.project.notRead.releases',
-  repositories: 'specs.project.notRead.repositories',
-  specs: 'specs.project.notRead.specs',
-  standards: 'specs.project.notRead.standards',
-  themes: 'specs.project.notRead.themes',
-  topics: 'specs.project.notRead.topics',
-} as const
-
-/** What a list that could not be read is called. */
-export type ChoiceOf = keyof typeof NOT_READ
+export { isNotTheirs, notRead, type ChoiceOf } from '../not-read'
 
 export interface Choices<T> {
   /** null: not read yet, or not read at all. */
@@ -44,18 +17,6 @@ export interface Choices<T> {
   again(): void
   set(items: readonly T[]): void
 }
-
-/** A part of the product that is switched off. */
-const OFF: ReadonlySet<string> = new Set(['web.flags.disabled', 'specs.project.errors.disabled'])
-
-/** The sentence that says which list is missing; why the reading failed stays with it, so that it is made again once the server answers. */
-export const notRead = (of: ChoiceOf, error: unknown): SpecsProblem => {
-  const problem = specsProblem(error)
-  return { ...problem, key: NOT_READ[of], values: undefined, ...(OFF.has(problem.key) ? { gone: true } : {}) }
-}
-
-/** Whoever may not see a list (a guest, somebody with a part of the project) has nothing to miss in it: for them it is empty, as it was made. So it is for everybody while the part it belongs to is switched off. */
-export const isNotTheirs = (problem: SpecsProblem): boolean => problem.notAllowed === true || problem.gone === true
 
 /** One thing that a page reads beside what it is about. */
 export interface Reading<T> {
