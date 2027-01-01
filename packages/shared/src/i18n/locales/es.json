@@ -31338,6 +31338,7 @@
   "web.settings.audit.filters.targetId": "Id del objetivo",
   "web.settings.audit.filters.targetTooLong": "El tipo de destino tiene como máximo 100 caracteres y su id, como máximo 200.",
   "web.settings.audit.filters.targetType": "Tipo de objetivo",
+  "web.settings.audit.filters.thingsFailed": "No se pudieron cargar los nombres. Vuelve a escribir en un momento.",
   "web.settings.audit.filters.title": "Filtros",
   "web.settings.audit.filters.to": "Hasta",
   "web.settings.audit.follow.address": "Introduce esta dirección, con el token como token de portador",

@@ -1,8 +1,7 @@
 /** A field that proposes what fits while somebody types (CMP-4): entries of the map, or tables of a source. Whoever has the list searches it, so that it works for any size. */
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { useTranslation } from 'react-i18next'
 import { useListRoom } from '@nexgile/ui/use-list-room'
-import { INPUT } from '../../studio/ontology/questions/form-parts'
+import { INPUT } from '../studio/ontology/questions/form-parts'
 
 const SETTLES_MS = 200
 
@@ -32,6 +31,8 @@ export interface ComboProps<T> {
   placeholder: string
   /** That nothing fits. */
   none: string
+  /** That the list could not be read. */
+  failed: string
   /** The ids of what is said about the field. */
   describedBy?: string | undefined
   /** What is chosen, as people read it. */
@@ -48,8 +49,7 @@ export interface ComboProps<T> {
   onChoose(item: T | null): void
 }
 
-export function Combo<T>({ id, label, placeholder, none, describedBy, value, picked, disabled, isWrong, find, keyOf, optionOf, onChoose }: ComboProps<T>) {
-  const { t } = useTranslation()
+export function Combo<T>({ id, label, placeholder, none, failed, describedBy, value, picked, disabled, isWrong, find, keyOf, optionOf, onChoose }: ComboProps<T>) {
   /** What somebody is typing. Null: the field shows what is chosen. */
   const [typed, setTyped] = useState<string | null>(null)
   const [isOpen, setIsOpen] = useState(false)
@@ -96,7 +96,7 @@ export function Combo<T>({ id, label, placeholder, none, describedBy, value, pic
           ))}
         </ul>
       </div>
-      <p role="status" className="text-label-sm text-secondary empty:sr-only">{!isOpen ? '' : found === 'failed' ? t('companyMap.write.pickFailed') : found === null ? '' : items.length === 0 ? none : ''}</p>
+      <p role="status" className="text-label-sm text-secondary empty:sr-only">{!isOpen ? '' : found === 'failed' ? failed : found === null ? '' : items.length === 0 ? none : ''}</p>
     </>
   )
 }

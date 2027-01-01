@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Member } from '@nexgile/platform-client'
-import { Combo } from '../../../company-map/write/Combo'
+import { Combo } from '../../Combo'
 import { PersonInput } from '../../../specs/components/PersonPicker'
 import { FilterMenu } from '../../../studio/agents/register/FilterMenu'
 
@@ -16,7 +16,7 @@ function Page() {
   return (
     <main style={{ width: 400, paddingTop: 260, paddingBottom: 900 }}>
       <FilterMenu name="part" label="Part" options={MANY.map((label) => ({ key: label, label }))} now={now} onChoose={setNow} most={MANY.length} />
-      <Combo id="which" label="Which" placeholder="Which" none="Nothing" value="" picked="" disabled={false} find={find} keyOf={(one) => one} optionOf={(one) => one} onChoose={() => undefined} />
+      <Combo id="which" label="Which" placeholder="Which" none="Nothing" failed="Failed" value="" picked="" disabled={false} find={find} keyOf={(one) => one} optionOf={(one) => one} onChoose={() => undefined} />
       <PersonInput<Member> people={{ status: 'ready', value: { people, truncated: false } } as never} exclude={new Set()} busy={false} label="Who" value={person} onChange={setPerson} />
     </main>
   )

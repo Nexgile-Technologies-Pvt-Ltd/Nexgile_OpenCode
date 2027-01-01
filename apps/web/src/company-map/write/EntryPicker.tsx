@@ -6,7 +6,7 @@ import type { MapItem, MapKey, MapKind } from '../../studio/ontology/map-entry'
 import { useMapText } from '../../studio/ontology/map-text'
 import { LABEL } from '../../studio/ontology/parts'
 import { ALL, type CompanyFilters } from '../place'
-import { Combo } from './Combo'
+import { Combo } from '../../shell/Combo'
 import { folded } from '../../shell/find-words'
 
 const SHOWN = 20
@@ -46,7 +46,7 @@ export function EntryCombo({ id, label, describedBy, kinds, value, title, calls,
   }, [calls, names])
   return (
     <Combo
-      id={id} label={label} describedBy={describedBy} placeholder={t('companyMap.write.pick')} none={t('companyMap.write.pickNone')} value={value === null ? '' : (title ?? value.id)} picked={value?.id ?? ''} disabled={disabled} isWrong={isWrong} find={find} keyOf={(item) => item.id}
+      id={id} label={label} describedBy={describedBy} placeholder={t('companyMap.write.pick')} none={t('companyMap.write.pickNone')} failed={t('companyMap.write.pickFailed')} value={value === null ? '' : (title ?? value.id)} picked={value?.id ?? ''} disabled={disabled} isWrong={isWrong} find={find} keyOf={(item) => item.id}
       optionOf={(item) => <><span className="font-medium">{entryName(item)}</span> <span className="text-secondary">{kinds.length > 1 ? kindWord(t, item.kind) : item.id}</span></>}
       onChoose={(item) => (item === null ? onChange(null, '') : onChange({ kind: item.kind, id: item.id }, entryName(item), item))}
     />

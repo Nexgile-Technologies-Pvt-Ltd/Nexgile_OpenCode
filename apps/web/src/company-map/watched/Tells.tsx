@@ -7,7 +7,7 @@ import { FOCUS } from '../../cloud/looks'
 import { useAnswer } from '../../cloud/use-answer'
 import { formatNumber } from '../../format'
 import { useMapText } from '../../studio/ontology/map-text'
-import { Combo } from '../write/Combo'
+import { Combo } from '../../shell/Combo'
 import { taskKey, type Draft, type Person, type Task } from './draft'
 import { SELECT, Tick } from './parts'
 import { ownTasks } from './tasks'
@@ -116,6 +116,7 @@ function Chosen<T>({ name, label, hint, items, keyOf, nameOf, saysOf, disabled, 
 }
 
 function Finder<T>({ name, label, placeholder, none, disabled, find, keyOf, nameOf, hintOf, onAdd }: { name: string; label: string; placeholder: string; none: string; disabled: boolean; find(words: string, signal: AbortSignal): Promise<readonly T[]>; keyOf(item: T): string; nameOf(item: T): string; hintOf(item: T): string | null; onAdd(item: T): void }) {
+  const t = useMapText()
   const id = useId()
   // each choice begins a new field, which is empty again
   const [turn, setTurn] = useState(0)
@@ -124,7 +125,7 @@ function Finder<T>({ name, label, placeholder, none, disabled, find, keyOf, name
     <div ref={box} className="flex min-w-0 flex-col gap-1" data-watch-add={name}>
       <label htmlFor={`${id}-${turn}`} className="sr-only">{label}</label>
       <Combo<T>
-        key={turn} id={`${id}-${turn}`} label={label} placeholder={placeholder} none={none} value="" picked="" disabled={disabled} find={find} keyOf={keyOf}
+        key={turn} id={`${id}-${turn}`} label={label} placeholder={placeholder} none={none} failed={t('companyMap.write.pickFailed')} value="" picked="" disabled={disabled} find={find} keyOf={keyOf}
         optionOf={(item) => <><span dir="auto">{nameOf(item)}</span>{hintOf(item) && <span className="block text-secondary">{hintOf(item)}</span>}</>}
         onChoose={(item) => { if (item === null) return; onAdd(item); setTurn((last) => last + 1); requestAnimationFrame(() => box.current?.querySelector('input')?.focus()) }}
       />

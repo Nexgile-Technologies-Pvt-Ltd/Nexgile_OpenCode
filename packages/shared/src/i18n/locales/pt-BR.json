@@ -31338,6 +31338,7 @@
   "web.settings.audit.filters.targetId": "ID do alvo",
   "web.settings.audit.filters.targetTooLong": "O tipo de destino tem no máximo 100 caracteres e o id, no máximo 200.",
   "web.settings.audit.filters.targetType": "Tipo de alvo",
+  "web.settings.audit.filters.thingsFailed": "Não foi possível carregar os nomes. Digite de novo em instantes.",
   "web.settings.audit.filters.title": "Filtros",
   "web.settings.audit.filters.to": "Até",
   "web.settings.audit.follow.address": "Informe este endereço, com o token como bearer token",

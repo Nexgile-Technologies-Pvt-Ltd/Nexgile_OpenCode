@@ -563,6 +563,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.settings.members.description': 'team',
   'web.settings.audit.whoReads': 'team',
   // SEE-6: rights that only somebody else can get, and what only another person has seen
+  'web.settings.audit.target.studio_given_project': 'organisations',
   'web.settings.audit.look.dialog.notYours': 'team',
   'web.settings.audit.look.right.admin': 'team',
   'web.settings.audit.look.right.invited_admin': 'team',

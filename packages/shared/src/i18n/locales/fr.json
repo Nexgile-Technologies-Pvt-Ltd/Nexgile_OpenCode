@@ -35320,6 +35320,7 @@
   "web.settings.audit.filters.targetId": "Id de la cible",
   "web.settings.audit.filters.targetTooLong": "Le type de cible compte au maximum 100 caractères et son id au maximum 200.",
   "web.settings.audit.filters.targetType": "Type de cible",
+  "web.settings.audit.filters.thingsFailed": "Les noms n’ont pas pu être chargés. Saisissez-les de nouveau dans un moment.",
   "web.settings.audit.filters.title": "Filtres",
   "web.settings.audit.filters.to": "Au",
   "web.settings.audit.follow.address": "Saisissez cette adresse, avec le jeton comme jeton Bearer",

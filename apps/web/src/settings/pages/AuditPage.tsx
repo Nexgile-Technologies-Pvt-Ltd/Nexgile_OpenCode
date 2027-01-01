@@ -22,7 +22,7 @@ import { SettingsCard } from '../components/SettingsCard'
 import { ListCount, ListEmpty } from '../components/SettingsList'
 import { useTranslation } from 'react-i18next'
 import { AUDIT_KINDS, AUDIT_OUTCOMES, type AuditEventSummary, type AuditThing, type Member } from '@nexgile/platform-client'
-import { Combo } from '../../company-map/write/Combo'
+import { Combo } from '../../shell/Combo'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -341,7 +341,7 @@ export default function AuditPage() {
               <Field label={t('web.settings.audit.filters.thing')}>
                 {({ id: field }) => (
                   <Combo<AuditThing>
-                    id={field} label={t('web.settings.audit.filters.thing')} placeholder={t('web.settings.audit.filters.thingHint')} none={t('web.settings.audit.filters.noThing')} disabled={false}
+                    id={field} label={t('web.settings.audit.filters.thing')} placeholder={t('web.settings.audit.filters.thingHint')} none={t('web.settings.audit.filters.noThing')} failed={t('web.settings.audit.filters.thingsFailed')} disabled={false}
                     value={nameOfThing(draft.targetId.trim())} picked={draft.targetId} find={findThings} keyOf={one => one.id} optionOf={one => <AuditThingOption thing={one} />}
                     onChoose={one => {
                       if (one) setPickedThing(one)

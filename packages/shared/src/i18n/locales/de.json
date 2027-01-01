@@ -33848,6 +33848,7 @@
   "web.settings.audit.filters.targetId": "Ziel-ID",
   "web.settings.audit.filters.targetTooLong": "Der Zieltyp hat höchstens 100 Zeichen und seine ID höchstens 200.",
   "web.settings.audit.filters.targetType": "Zieltyp",
+  "web.settings.audit.filters.thingsFailed": "Die Namen konnten nicht geladen werden. Tippe gleich noch einmal.",
   "web.settings.audit.filters.title": "Filter",
   "web.settings.audit.filters.to": "Bis",
   "web.settings.audit.follow.address": "Gib diese Adresse ein, mit dem Token als Bearer-Token",

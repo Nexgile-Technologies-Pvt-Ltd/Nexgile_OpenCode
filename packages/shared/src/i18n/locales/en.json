@@ -85582,6 +85582,7 @@
   "web.settings.audit.filters.thing": "What it happened to",
   "web.settings.audit.filters.thingHint": "Type a name",
   "web.settings.audit.filters.thingLast": "last on {{date}}",
+  "web.settings.audit.filters.thingsFailed": "The names could not be loaded. Type again in a moment.",
   "web.settings.audit.filters.title": "Filters",
   "web.settings.audit.filters.to": "To",
   "web.settings.audit.follow.address": "Enter this address, with the token as the bearer token",

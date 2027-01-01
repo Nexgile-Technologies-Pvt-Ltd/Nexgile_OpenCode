@@ -28467,6 +28467,7 @@
   "web.settings.audit.filters.targetId": "대상 id",
   "web.settings.audit.filters.targetTooLong": "대상 유형은 최대 100자, id는 최대 200자입니다.",
   "web.settings.audit.filters.targetType": "대상 유형",
+  "web.settings.audit.filters.thingsFailed": "이름을 불러올 수 없습니다. 잠시 후 다시 입력하세요.",
   "web.settings.audit.filters.title": "필터",
   "web.settings.audit.filters.to": "종료",
   "web.settings.audit.follow.address": "이 주소를 입력하고 토큰을 bearer 토큰으로 사용하세요",

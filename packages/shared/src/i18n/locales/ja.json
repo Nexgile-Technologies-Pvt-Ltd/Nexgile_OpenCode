@@ -28466,6 +28466,7 @@
   "web.settings.audit.filters.targetId": "対象 ID",
   "web.settings.audit.filters.targetTooLong": "対象タイプは 100 文字以内、その id は 200 文字以内です。",
   "web.settings.audit.filters.targetType": "対象の種類",
+  "web.settings.audit.filters.thingsFailed": "名前を読み込めませんでした。しばらくしてからもう一度入力してください。",
   "web.settings.audit.filters.title": "フィルター",
   "web.settings.audit.filters.to": "終了",
   "web.settings.audit.follow.address": "このアドレスを入力し、トークンを bearer トークンとして指定します",

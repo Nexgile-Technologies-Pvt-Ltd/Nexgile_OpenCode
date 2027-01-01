@@ -31338,6 +31338,7 @@
   "web.settings.audit.filters.targetId": "ID destinatario",
   "web.settings.audit.filters.targetTooLong": "Il tipo di destinazione ha al massimo 100 caratteri e il suo id al massimo 200.",
   "web.settings.audit.filters.targetType": "Tipo di destinatario",
+  "web.settings.audit.filters.thingsFailed": "Non è stato possibile caricare i nomi. Digita di nuovo tra un momento.",
   "web.settings.audit.filters.title": "Filtri",
   "web.settings.audit.filters.to": "A",
   "web.settings.audit.follow.address": "Inserisci questo indirizzo, con il token come bearer token",

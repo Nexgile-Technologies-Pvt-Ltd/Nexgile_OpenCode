@@ -28468,6 +28468,7 @@
   "web.settings.audit.filters.targetId": "目标 id",
   "web.settings.audit.filters.targetTooLong": "目标类型最多 100 个字符，其 ID 最多 200 个字符。",
   "web.settings.audit.filters.targetType": "目标类型",
+  "web.settings.audit.filters.thingsFailed": "无法加载名称。请稍后重新输入。",
   "web.settings.audit.filters.title": "筛选",
   "web.settings.audit.filters.to": "结束",
   "web.settings.audit.follow.address": "输入此地址，并将令牌作为 bearer token",
