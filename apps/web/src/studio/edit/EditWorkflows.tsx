@@ -36,6 +36,7 @@ import type { DraftKeeper } from '../code/kept-drafts'
 import { isKey } from '../code/keys'
 import { LINE } from '../code/notes'
 import type { StudioClient } from '../home-store'
+import { useKeysNowhere } from '../keys-nowhere'
 import { workflowOfNote } from '../notes/model'
 import { useNotes } from '../notes/use-notes'
 import { studioProjectPath } from '../paths'
@@ -344,7 +345,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
 
   // --- Keys and the clipboard ------------------------------------------------------------------------------------------------------------
 
-  const undoKeys = (event: KeyboardEvent) => {
+  const undoKeys = (event: KeyboardEvent | globalThis.KeyboardEvent) => {
     // A text field with words that are not taken over yet has an undo of its own
     if (event.target instanceof HTMLElement && event.target.dataset.written !== undefined) return
     const isRedo = isKey(event, 'z', true) || isKey(event, 'y')
@@ -354,6 +355,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
     if (isRedo) redo()
     else undo()
   }
+  useKeysNowhere(undoKeys)
   const isCard = (target: EventTarget) => target instanceof Element && target.closest('[data-step-key]') !== null
   const onKeyDown = (event: KeyboardEvent, one: PictureStep | null) => {
     if (event.defaultPrevented) return

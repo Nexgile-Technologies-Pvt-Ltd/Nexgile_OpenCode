@@ -12,9 +12,11 @@ import type { Browser, Page } from '@playwright/test'
 import type { OrganizationRules, TriedText } from '@nexgile/agent-spec/content-rules'
 import { lockText, newTextKeys, openText, type StudioLinkOrder, TextToTry } from '@nexgile/agent-spec/studio-link'
 import { MadeUpRuntime, REAL_AREA, TEST_AREA } from '../../../platform-api/src/studio/runtimes/__tests__/made-up-runtime.ts'
+import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
+import { pressToShown } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
@@ -234,20 +236,23 @@ test('any text: nothing, 5,000 and 500,000 characters, Arabic, a file and a phot
 
   // 5,000 characters, as the page shows it: ten times, and the slowest of them counts
   const page5000 = `${'The parcel of Jonas Weber came late, and he asks for DE89 3704 0044 0532 0130 00 to be paid. '.repeat(60)}`.slice(0, 5_000)
-  const times: number[] = []
-  for (let i = 0; i < 10; i++) {
-    await field(page).fill(`${i}${page5000.slice(1)}`)
-    times.push(await page.evaluate(async () => {
-      const began = performance.now()
-      const old = document.querySelector('[data-rules-reads]')
-      document.querySelector<HTMLButtonElement>('[data-rules-check]')!.click()
-      await new Promise<void>((resolve) => {
-        const look = () => (document.querySelector('[data-rules-reads]') !== old && !document.querySelector<HTMLButtonElement>('[data-rules-check]')!.matches(':disabled, [aria-disabled="true"]') ? resolve() : requestAnimationFrame(look))
-        requestAnimationFrame(look)
-      })
-      return performance.now() - began
-    }))
-  }
+  const { value: times } = await alone(async () => {
+    const taken: number[] = []
+    for (let i = 0; i < 10; i++) {
+      await field(page).fill(`${i}${page5000.slice(1)}`)
+      taken.push(await page.evaluate(async () => {
+        const began = performance.now()
+        const old = document.querySelector('[data-rules-reads]')
+        document.querySelector<HTMLButtonElement>('[data-rules-check]')!.click()
+        await new Promise<void>((resolve) => {
+          const look = () => (document.querySelector('[data-rules-reads]') !== old && !document.querySelector<HTMLButtonElement>('[data-rules-check]')!.matches(':disabled, [aria-disabled="true"]') ? resolve() : requestAnimationFrame(look))
+          requestAnimationFrame(look)
+        })
+        return performance.now() - began
+      }))
+    }
+    return taken
+  })
   // the first one starts the program of the small models
   // the middle one of nine: what else this machine does in the same moment is no matter of the page
   const middle = times.slice(1).toSorted((a, b) => a - b)[4]
@@ -468,13 +473,16 @@ test('1,000 examples, long names, phones and 200 %', async ({ page, org, addMemb
   await expect(page.locator('[data-rules-broken]')).toHaveCount(3)
   test.info().annotations.push({ type: 'ms', description: `the page with 1,000 examples, and all of them run: ${Date.now() - began} ms` })
   expect(Date.now() - began).toBeLessThan(6_000)
-  const opened = Date.now()
-  await page.locator('[data-rules-all-examples]').click()
-  await expect(page.locator('[data-rules-example]')).toHaveCount(50)
-  await dialog(page).locator('[data-rules-example-search]').fill('number 997 ')
-  await expect(page.locator('[data-rules-example]')).toHaveCount(1)
-  test.info().annotations.push({ type: 'ms', description: `the list of 1,000 is open and searched after ${Date.now() - opened} ms` })
-  expect(Date.now() - opened).toBeLessThan(1_000)
+  const { value: found } = await alone(async () => {
+    const opens = await pressToShown(page, '[data-rules-all-examples]', '[data-rules-example]', 50)
+    await expect(page.locator('[data-rules-example]')).toHaveCount(50)
+    const typed = Date.now()
+    await dialog(page).locator('[data-rules-example-search]').fill('number 997 ')
+    await expect(page.locator('[data-rules-example]')).toHaveCount(1)
+    return opens + Date.now() - typed
+  })
+  test.info().annotations.push({ type: 'ms', description: `the list of 1,000 is open and searched after ${found} ms` })
+  expect(found).toBeLessThan(1_000)
   await dialog(page).locator('[data-rules-example-search]').fill('')
   await page.locator('[data-rules-more-examples]').click()
   await expect(page.locator('[data-rules-example]')).toHaveCount(100)

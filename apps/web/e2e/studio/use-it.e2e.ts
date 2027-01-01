@@ -75,7 +75,8 @@ const shown = (page: Page, what: string) => page.locator(`[data-use-it-example="
 const way = (page: Page, name: string) => page.locator(`[data-use-it-way="${name}"]`)
 const tab = (page: Page, name: string) => page.getByRole('tab', { name, exact: true })
 const link = (page: Page, what: string) => page.locator(`[data-use-it="${what}"]`)
-const copy = (page: Page) => page.getByRole('button', { name: /^Copy the example in / })
+// the button says "Copied." first where the browser lets a page write to the clipboard without a question, as Safari does
+const copy = (page: Page) => page.getByRole('button', { name: /^(Copied\. )?Copy the example in / })
 async function open(page: Page, org: StudioOrg, project: { id: string }, what: string, query = ''): Promise<void> {
   await page.goto(pathOf(org, project, what, query))
   await expect(ready(page)).toBeVisible()

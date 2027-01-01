@@ -32,10 +32,14 @@ export interface TakeInProps {
   onClose(): void
 }
 
-export function TakeInDialog({ client, project, version, files, onChanged, onClose }: TakeInProps) {
+export function TakeInDialog({ client, project, version: newest, files: newestFiles, onChanged, onClose }: TakeInProps) {
   const { t } = useTranslation()
   const { orgId, slug } = useCurrentOrg()
   const userId = useKnownSession().session?.user.id ?? ''
+  // The page behind it takes a version of somebody else every few seconds. The comparison stays the one that the person reads, and the service says when it is not right any more: else
+  // one press would write over what came a moment ago, and nobody would be told
+  const [{ version, files, isOver }, setShown] = useState({ version: newest, files: newestFiles, isOver: false })
+  if (isOver && newest !== version) setShown({ version: newest, files: newestFiles, isOver: false })
   const taking = useTakeIn(files)
   const { found, after, judged } = taking
   const once = useOnce()
@@ -70,7 +74,10 @@ export function TakeInDialog({ client, project, version, files, onChanged, onClo
         setDone({ from: version, version: next.version, joined: joined !== null })
       } catch (caught) {
         // Shows what the file would do to the project as it is now, beside why nothing was saved
-        if (reasonOf(caught) === 'same_place_changed') await onChanged()
+        if (reasonOf(caught) === 'same_place_changed') {
+          await onChanged()
+          setShown((shown) => ({ ...shown, isOver: true }))
+        }
         throw caught
       }
       await onChanged()
