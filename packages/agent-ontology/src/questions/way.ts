@@ -185,7 +185,7 @@ function inText(part: Part, depth: number): string {
   return `${open.trim()}\n${inside.map((one) => `${space}${one}`).join(',\n')}\n${'  '.repeat(depth)}${close.trim()}`
 }
 function besideInText({ kind, text, at }: Beside): string {
-  if (at !== null) return kind === 'pattern' ? `pattern(:${at + 1})` : `:${at + 1}`
+  if (at !== null) return kind === 'pattern' || kind === 'begins' ? `${kind}(:${at + 1})` : `:${at + 1}`
   switch (kind) {
     case 'moment': return `ISODate(${JSON.stringify(text)})`
     case 'id': return `ObjectId(${JSON.stringify(text)})`
