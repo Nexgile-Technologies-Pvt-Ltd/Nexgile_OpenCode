@@ -7,7 +7,7 @@ import { columnOf, placeOf, type TableDescription } from '../from-sql/describe.t
 import { LEAST_SURE, WITH_A_WARNING, type Against } from './judge.ts'
 import type { Meeting } from './meet.ts'
 import { findKeyRule } from './meet.ts'
-import { inTurns, looksLikeKey, placeIn, type Profile, type ProfileLimits } from './profile.ts'
+import { holdsShortWords, inTurns, looksLikeKey, placeIn, type Profile, type ProfileLimits } from './profile.ts'
 import type { SideRule } from './rule.ts'
 import type { ModelSays } from './with-model.ts'
 import { pointsTo } from './words.ts'
@@ -45,12 +45,12 @@ export async function linksAcross(profiles: readonly Profile[], targets: readonl
   const tries = profiles.flatMap((from) => {
     const inside = new Set(from.table.foreignKeys.flatMap(({ columns }) => columns))
     const own = new Set((from.source.links ?? []).filter((link) => placeOf(link.from) === placeOf(from.table)).flatMap((link) => link.from.columns))
-    return from.table.columns.filter((column) => looksLikeKey(column) && !inside.has(column.name) && !own.has(column.name) && from.table.primaryKey?.join() !== column.name).flatMap((column) => {
+    return from.table.columns.filter((column) => (looksLikeKey(column) || holdsShortWords(column)) && !inside.has(column.name) && !own.has(column.name) && from.table.primaryKey?.join() !== column.name).flatMap((column) => {
       const groups = pointsTo(column.name)
       // a table about the same thing has its own key there
-      return groups.some((group) => from.about.things[0] === group) ? [] : groups.flatMap((group) => [...(main.get(group) ?? []), ...(others.get(group) ?? [])].filter(({ sources }) => !sources.has(from.source.name)).slice(0, 1)).map((target) => ({ from, column: column.name, target }))
+      return groups.some((group) => from.about.things[0] === group) ? [] : groups.flatMap((group) => [...(main.get(group) ?? []), ...(others.get(group) ?? [])].filter(({ sources }) => !sources.has(from.source.name)).slice(0, 1)).map((target) => ({ from, column, target }))
     })
-  }).sort((a, b) => b.from.namedBy - a.from.namedBy || (b.from.table.rows.count ?? 0) - (a.from.table.rows.count ?? 0)).slice(0, MOST_LINKS)
+  }).sort((a, b) => Number(looksLikeKey(b.column)) - Number(looksLikeKey(a.column)) || b.from.namedBy - a.from.namedBy || (b.from.table.rows.count ?? 0) - (a.from.table.rows.count ?? 0)).slice(0, MOST_LINKS)
 
   const tried = async (from: Profile, column: string, { profile: to, key, rule }: Target): Promise<LinkProposal | null> => {
     const meeting = await findKeyRule({ ...placeIn(to.source, to.table, key), source: to.source.name, ask: to.source.ask, ...(rule ? { rule } : {}) }, { ...placeIn(from.source, from.table, [column]), source: from.source.name, ask: from.source.ask })
@@ -68,8 +68,8 @@ export async function linksAcross(profiles: readonly Profile[], targets: readonl
   }
   const found = new Map<LinkProposal, { from: Profile; target: Target }>()
   await inTurns(tries, atOnce, async ({ from, column, target }) => {
-    if (until() || columnOf(from.table, column) === undefined) return
-    const link = await tried(from, column, target)
+    if (until() || columnOf(from.table, column.name) === undefined) return
+    const link = await tried(from, column.name, target)
     if (link) found.set(link, { from, target })
   })
   const nameOf = ({ from }: LinkProposal) => `${from.source}\0${placeOf(from.table)}\0${from.columns.join()}`

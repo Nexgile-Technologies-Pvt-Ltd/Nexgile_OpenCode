@@ -64,6 +64,8 @@ const NUMBER_IN_FRONT = /^(?:no|nr|num|id|code|codigo|codice|cod|cd|numero|clave
 const isOfAList = (name: string): boolean => { const field = fieldOf(name); return field !== null && field !== 'email' && field !== 'barcode' }
 /** Columns with such a name could be the key of a table, or hold the key of another one, whether the database says so or not. */
 export const looksLikeKey = (column: ColumnDescription): boolean => { const words = wordsOf(column.name); return isKind(column) && (isNumberOfSap(column.name) || !isOfAList(column.name) && (NUMBER.test(words.at(-1) ?? '') || NUMBER_IN_FRONT.test(words[0] ?? ''))) }
+/** `item` of a claim can hold the number of a product too, though its name does not say so. */
+export const holdsShortWords = (column: ColumnDescription): boolean => isKind(column) && column.kind !== 'decimal' && !isOfAList(column.name)
 /** A short text or a whole number whose name says nothing. */
 const couldBeKey = (column: ColumnDescription): boolean => isKind(column) && fieldOf(column.name) === null && column.aboutPerson !== true
 const isKind = ({ kind, maxLength, type }: ColumnDescription): boolean => (['integer', 'uuid'].includes(kind) || (kind === 'text' && (maxLength === undefined || maxLength <= LONGEST_KEY)) || (kind === 'decimal' && !/,\s*[1-9]/.test(type)))

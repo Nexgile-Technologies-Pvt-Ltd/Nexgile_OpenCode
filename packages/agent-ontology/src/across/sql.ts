@@ -10,6 +10,9 @@ import { type AppEngine, APP_ENGINES, type AskedEngine, isAppEngine } from '../f
 import { isDayOfOracle } from '../questions/key-sql.ts'
 import { QUESTION_SQL } from '../questions/sql.ts'
 
+/** Nobody writes a longer key, and a column with texts of a megabyte is not to go through the memory of anybody. */
+export const LONGEST_KEY = 200
+
 export interface KeySql {
   key(name: string, sort: ColumnSort): string
   /** Whether something stands in a key that came out of `key()`. */
@@ -63,7 +66,8 @@ const ofEachApp = <T>(make: (engine: AppEngine) => T): Record<AppEngine, T> => O
 export const KEY_SQL: Readonly<Record<AskedEngine, KeySql>> = {
   postgresql: usual((name, sort) => `btrim((${text('postgresql')(name, sort)})::text) collate "C"`, 'length', QUESTION_SQL.postgresql.position, // a server with rules for its cryptography has no md5, and a text with a \ in it is no list of bytes
     (key) => `sha256(replace(${key}, chr(92), '/')::bytea)`),
-  sqlserver: { ...usual((name, sort) => `ltrim(rtrim(cast(${text('sqlserver')(name, sort)} as nvarchar(4000)))) collate Latin1_General_100_BIN2`, 'len', (key, place) => `charindex(${place}, ${key})`, (key) => `hashbytes('SHA2_256', ${key})`), plain: (key) => `patindex(N'%[^!-~]%', ${key}) = 0` },
+  // it keeps room for the longest text that a type allows: with 4,000 letters for each of 200,000 keys the order of them took 32 seconds, and with one more than a key may have it takes 3
+  sqlserver: { ...usual((name, sort) => `cast(ltrim(rtrim(cast(${text('sqlserver')(name, sort)} as nvarchar(4000)))) as nvarchar(${LONGEST_KEY + 1})) collate Latin1_General_100_BIN2`, 'len', (key, place) => `charindex(${place}, ${key})`, (key) => `hashbytes('SHA2_256', ${key})`), plain: (key) => `patindex(N'%[^!-~]%', ${key}) = 0` },
   mysql, mariadb: mysql,
   oracle: {
     // its days have an hour too, and only one without an hour is the key of a row

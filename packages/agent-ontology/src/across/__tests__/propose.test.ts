@@ -131,6 +131,51 @@ describe('things in several sources', () => {
     expect(links.map(({ meeting: { proof: { other } } }) => other.looked - other.one).sort()).toEqual([0, 0, 20])
   })
 
+  const orders = Array.from({ length: 500 }, (_, at) => ({ order_no: String(50_000 + at * 7), total: String((at * 37) % 900), sent_on: `2026-${String((at % 12) + 1).padStart(2, '0')}-15` }))
+  test('a parcel names its order and is none: a link, and no thing', async () => {
+    const parcels = table('shipments', orders.slice(0, 450).map(({ order_no: order, sent_on: sent }, at) => ({ shipment_id: `S${at * 3}`, order_no: order, sent_on: sent })))
+    const found = await propose([memorySource('ERP', [table('orders', orders)]), memorySource('STOCK', [parcels])])
+    expect(pairsIn(found)).toEqual([])
+    expect(found.links.map(({ from, to }) => [from.table.name, from.columns, to.table.name])).toEqual([['shipments', ['order_no'], 'orders']])
+    expect(found.not.map(sayNot)).toContain('public.orders of ERP and public.shipments of STOCK were compared and are not proposed. order_no in public.shipments of STOCK is the number of another thing, so the two may only belong together and not be the same.')
+  })
+
+  test('returns and refunds meet by their own number, and not by the number of the order that both have', async () => {
+    const back = orders.slice(0, 400).map(({ order_no: order }, at) => ({ no: `R${2_000 + at * 7}`, order, day: `2026-0${(at % 9) + 1}-10` }))
+    const refunds = table('ZRUECK', back.map(({ no, order, day }) => ({ RUECKNR: no, AUBEL: order, BUDAT: day, BETRAG: String(Number(order) % 90) })))
+    const found = await propose([memorySource('ERP', [refunds]), memorySource('STOCK', [table('returns', back.map(({ no, order, day }) => ({ return_no: no, order_no: order, arrived_on: day })))])])
+    expect(pairsIn(found)).toEqual(['ERP.ZRUECK = STOCK.returns'])
+    expect(found.things[0]!.parts.map(({ key }) => key).sort()).toEqual([['RUECKNR'], ['return_no']])
+    expect(sayThing(found.things[0]!).parts[1]!.reasons).toContain('Both are counted by a number of the same thing.')
+  })
+
+  test('an export in which nothing has changed since is no part of a thing, and is said', async () => {
+    const day = (month: number, at: number) => `2026-${String(month).padStart(2, '0')}-${String((at % 28) + 1).padStart(2, '0')}`
+    const dated = (from: number, until: number) => orders.map((order, at) => ({ ...order, created_on: day(from + (at % (until - from + 1)), at) }))
+    const found = await propose([memorySource('ERP', [table('orders', dated(1, 12), { types: { created_on: { kind: 'date' } } })]), memorySource('CRM', [table('orders_export', dated(1, 3), { types: { created_on: { kind: 'date' } } })])])
+    expect(pairsIn(found)).toEqual([])
+    expect(found.not.map(sayNot)).toEqual([expect.stringContaining('Nothing has changed in public.orders_export of CRM since 2026-03-28')])
+  })
+
+  test('a column with the plain name of a thing leads to it, when its keys are there', async () => {
+    const products = table('products', Array.from({ length: 300 }, (_, at) => ({ product_no: String(70_000 + at * 13).padStart(18, '0'), price: String(at) })))
+    const claims = table('claims', Array.from({ length: 400 }, (_, at) => ({ id: `C${at}`, item: `L-${70_000 + ((at * 7) % 300) * 13}`, product: ['lamp', 'bulb', 'shade'][at % 3]! })))
+    const { links } = await propose([memorySource('ERP', [products]), memorySource('HELP', [claims])])
+    expect(links.map(({ from }) => [from.table.name, from.columns])).toEqual([['claims', ['item']]])
+  })
+
+  test('no question is asked twice, however many columns lead to one table', async () => {
+    const asked: string[] = []
+    const heard = (source: Source): Source => ({ ...source, ask: Object.fromEntries(Object.entries(source.ask).map(([name, ask]) => [name, typeof ask !== 'function' ? ask : (...given: unknown[]) => {
+      if (name !== 'rows') asked.push(JSON.stringify([source.name, name, given]))
+      return (ask as (...all: unknown[]) => unknown)(...given)
+    }])) as unknown as Source['ask'] })
+    const named = (name: string) => table(name, orders.slice(0, 300).map(({ order_no: order }, at) => ({ id: `${name}${at}`, order_no: order })))
+    const { links } = await propose([heard(memorySource('ERP', [table('orders', orders)])), heard(memorySource('HELP', ['tickets', 'letters', 'calls'].map(named)))])
+    expect(links).toHaveLength(3)
+    expect(asked.length).toBe(new Set(asked).size)
+  })
+
   test('the same answer each time', async () => {
     const shape = (found: Proposals) => JSON.stringify([found.things.map(({ sure, parts, fields }) => [sure, parts.map((part) => [part.source, part.table.name, part.key, part.rule]), fields]), found.links.map(({ from, to, sure }) => [from.table.name, to.table.name, sure])])
     const [first, ...others] = await Promise.all(Array.from({ length: 3 }, async () => shape(await propose(world(3).sources))))
