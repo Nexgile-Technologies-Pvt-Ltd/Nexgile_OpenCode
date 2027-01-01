@@ -4,11 +4,12 @@
  */
 import { useState } from 'react'
 import { X } from 'lucide-react'
+import { withoutParts, withPart } from '@nexgile/agent-ontology/edit'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { SecondaryButton } from '../../pages/page-parts'
 import { entryName } from '../../studio/ontology/entry-words'
 import type { MapCalls } from '../../studio/ontology/map-calls'
-import type { MapItem, MapKey } from '../../studio/ontology/map-entry'
+import type { MapKey } from '../../studio/ontology/map-entry'
 import { useMapText } from '../../studio/ontology/map-text'
 import { LABEL } from '../../studio/ontology/parts'
 import { fieldsOf, INPUT, itemsOf, Labelled, textOf, withField, type Fields } from '../../studio/ontology/questions/form-parts'
@@ -22,30 +23,6 @@ import { KeyRuleFields } from './KeyRuleFields'
 const KEY_NAMES = (key: unknown): string[] => (Array.isArray(key) ? key.map(String) : textOf(key) === '' ? [] : [textOf(key)])
 /** What a part says beside the rule for its key. */
 const ABOUT_PART = ['source', 'object', 'key', 'fields'] as const
-
-/** The name of a source as a part can have it. An object whose source nobody knows is its own part. */
-function sourceOf({ sources, id }: Pick<MapItem, 'sources' | 'id'>): string {
-  const [source = id] = [...sources.filter((one) => one.startsWith('database ')), ...sources]
-  const name = source.replace(/^\S+ /, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60)
-  return /^[a-z]/.test(name) ? name : id
-}
-
-/** With this object as one more part. Two objects of one source are two parts, and the second one says where it lies. */
-export function withPart(thing: Fields, item: Pick<MapItem, 'sources' | 'id'>): Record<string, unknown> {
-  const parts = fieldsOf(thing.in)
-  const source = sourceOf(item)
-  let name = source
-  for (let next = 2; Object.hasOwn(parts, name); next++) name = `${source}-${next}`
-  return { ...thing, in: { ...parts, [name]: { ...(name !== source && { source }), object: item.id, key: '' } } }
-}
-
-/** Without this part, and without what was said about it. */
-export function withoutPart(thing: Fields, name: string): Record<string, unknown> {
-  const parts = withField(fieldsOf(thing.in), name, undefined)
-  const leads = Object.fromEntries(Object.entries(fieldsOf(thing.leads)).filter(([, part]) => part !== name))
-  const rest = withField(withField(thing, 'leads', Object.keys(leads).length > 0 ? leads : undefined), 'in', parts)
-  return thing.leading === name ? withField(rest, 'leading', undefined) : rest
-}
 
 /** The fields that two parts have or more, by the name that the thing has for them, and which parts have each. */
 export function sharedFields(thing: Fields, read: ReadEntries): { name: string; title: string; parts: string[] }[] {
@@ -96,7 +73,7 @@ export function ThingFields({ content, disabled, calls, named, read, onPick, onC
                 <li key={name} className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-3" data-thing-part={name}>
                   <div className="flex min-w-0 items-start justify-between gap-2">
                     <p dir="auto" className="min-w-0 text-label font-medium wrap-anywhere">{titleOf(one)}</p>
-                    <button type="button" aria-label={t('companyMap.write.thing.removePart', { name: titleOf(one) })} disabled={disabled} onClick={() => onChange(withoutPart(content, name))} className="-m-1 grid size-8 shrink-0 place-items-center rounded-md text-secondary hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-part-remove=""><X aria-hidden="true" className="size-4" /></button>
+                    <button type="button" aria-label={t('companyMap.write.thing.removePart', { name: titleOf(one) })} disabled={disabled} onClick={() => onChange(withoutParts(content, [name]))} className="-m-1 grid size-8 shrink-0 place-items-center rounded-md text-secondary hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-part-remove=""><X aria-hidden="true" className="size-4" /></button>
                   </div>
                   <KeyFields
                     label={t('companyMap.write.thing.key')} object={object} value={KEY_NAMES(part.key)} disabled={disabled}

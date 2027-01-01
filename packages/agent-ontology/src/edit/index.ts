@@ -1,0 +1,11 @@
+/** Changing the company map by hand, as steps that can be taken back (GRF-2, docs/cloud/company-map-graph.md). */
+export * from './formula.ts'
+export * from './join.ts'
+export * from './parts.ts'
+export * from './plan.ts'
+export * from './split.ts'
+export * from './steps.ts'
+export * from './take-out.ts'
+export * from './types.ts'
+export * from './uses.ts'
+export * from './work.ts'
