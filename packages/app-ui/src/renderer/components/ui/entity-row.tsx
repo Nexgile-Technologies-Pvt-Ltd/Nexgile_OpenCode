@@ -425,7 +425,8 @@ export function EntityRow({
                   {subtitleLeading}
                 </div>
               ) : iconSpacer}
-              {subtitle && <div className="min-w-0 flex-1 truncate">{subtitle}</div>}
+              {/* One line of it stands here, and all of it in the tooltip */}
+              {subtitle && <div className="min-w-0 flex-1 truncate" title={typeof subtitle === 'string' ? subtitle : undefined}>{subtitle}</div>}
               {subtitleTrailing && (
                 // A stable, row-owned budget prevents chip fitting from measuring its own output.
                 // With no subtitle, labels can use the whole remaining line.

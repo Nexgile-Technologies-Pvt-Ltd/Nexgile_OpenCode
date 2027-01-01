@@ -14,6 +14,7 @@ import { ERROR_DEFINITIONS } from '../../packages/shared/src/agent/errors'
 import { DESIGN_STYLES } from '../../packages/shared/src/artifacts/design-styles'
 import { getBuiltinRegistry } from '../../packages/shared/src/catalog/builtin'
 import { TRANSLATED_LANGUAGES } from '../../packages/shared/src/i18n/app-languages'
+import { CURATED_MARKETPLACES } from '../../packages/shared/src/marketplaces'
 import { BUILT_IN, builtInKey } from '../../packages/shared/src/i18n/built-in'
 import { PERSONAL_SPACE_CONTEXT } from '../../packages/shared/src/i18n/contexts'
 import { readLocale, writeLocale } from './files'
@@ -30,6 +31,7 @@ export function builtInWords(): Record<string, string> {
     ...Object.values(ERROR_SENTENCES),
     getBuiltinRegistry().name,
     ...getBuiltinRegistry().entries.flatMap((entry) => [entry.description, 'setup' in entry ? entry.setup : undefined]),
+    ...CURATED_MARKETPLACES.map(({ description }) => description),
     ...recipes.flatMap(({ title, goal, params = [], nodes = [] }) => [title, goal, ...params.map(({ description }) => description), ...nodes.map((node) => node.title)]),
     ...DESIGN_STYLES.map(({ mood }) => mood),
     ...files('skills/*/SKILL.md').map((text) => matter(text).data.description as string | undefined),

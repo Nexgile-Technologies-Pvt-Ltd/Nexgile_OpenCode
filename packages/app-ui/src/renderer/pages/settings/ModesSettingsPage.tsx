@@ -483,7 +483,7 @@ export default function ModesSettingsPage() {
                 {/* A combobox is not named by its text: "Mode: Code (Built-in)" */}
                 <PopoverTrigger asChild>
                   <Button variant="secondary" role="combobox" aria-expanded={selectorOpen} aria-label={`${t('prompts.modes.modeLabel')}: ${current.name} (${sourceBadge})`} className="min-w-0 shrink grow justify-between" data-testid="mode-select-trigger">
-                    <span className="truncate">{current.name}</span>
+                    <span className="truncate" translate="no">{current.name}</span>
                     <span className="flex items-center gap-2">
                       <span className="text-caption text-tertiary">{sourceBadge}</span>
                       <ChevronDown className="opacity-50" aria-hidden />
@@ -503,7 +503,7 @@ export default function ModesSettingsPage() {
                       <button key={mode.slug} type="button" role="option" aria-selected={mode.slug === current.slug} data-testid={`mode-option-${mode.slug}`}
                         className={cn('flex w-full items-center justify-between gap-2 rounded-[6px] px-2 py-1.5 text-left text-label hover:bg-foreground/5', mode.slug === current.slug && 'bg-foreground/5')}
                         onClick={() => { setSelected(mode.slug); setSelectorOpen(false); setSearch('') }}>
-                        <span className="min-w-0 flex-[2] truncate">{mode.name}</span>
+                        <span className="min-w-0 flex-[2] truncate" translate="no">{mode.name}</span>
                         <span className="min-w-0 flex-1 truncate text-right text-caption text-tertiary">{mode.slug}</span>
                       </button>
                     ))}

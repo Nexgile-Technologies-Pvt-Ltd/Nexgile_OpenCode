@@ -44,7 +44,7 @@ export async function hasLoaded(page: Page, within = 15_000): Promise<void> {
 export interface LayoutProblem { kind: 'sideways' | 'cut' | 'cut hint' | 'broken word' | 'outside' | 'on top'; text: string; where: string }
 
 /** Waits until what can be pressed stands still: a panel that slides in makes room step by step, and no picture between two steps is the page. */
-async function standsStill(page: Page): Promise<void> {
+export async function standsStill(page: Page): Promise<void> {
   await page.waitForFunction(() => {
     const seen = window as unknown as { placesBefore?: string }
     const places = [...document.querySelectorAll('button, a[href], input, select, textarea')].map((one) => { const { x, y, width } = one.getBoundingClientRect(); return `${x},${y},${width}` }).join(' ')
@@ -97,6 +97,8 @@ export async function layoutProblems(page: Page, except = ''): Promise<LayoutPro
         if (!canBeRead) say(style.textOverflow === 'ellipsis' || getComputedStyle(holder).textOverflow === 'ellipsis' ? 'cut' : 'outside', text, parent)
       }
       if (style.wordBreak !== 'break-all') for (const match of text.matchAll(/[\p{L}]{3,}/gu)) {
+        // Japanese and Chinese have no spaces, and a line may end behind nearly each of their signs
+        if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(match[0])) continue
         range.setStart(node, match.index); range.setEnd(node, match.index + match[0].length)
         const lines = new Set([...range.getClientRects()].filter((rect) => rect.width > 0).map((rect) => Math.round(rect.top)))
         if (lines.size > 1 && style.hyphens !== 'auto') { say('broken word', `${match[0]} in ${text}`, parent); break }

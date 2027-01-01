@@ -92,6 +92,7 @@ function EntryIcon({ item }: { item: CatalogListingEntry }) {
 
 function EntryRow({ item, workspaceId, onChanged }: { item: CatalogListingEntry; workspaceId: string; onChanged: () => void }) {
   const { t } = useTranslation()
+  const nameId = React.useId()
   const [busy, setBusy] = React.useState(false)
   // Plugin installs are security scanned: findings are reviewed before the install completes (#66)
   const reviewed = useReviewedInstall<CatalogInstallResult>()
@@ -152,11 +153,11 @@ function EntryRow({ item, workspaceId, onChanged }: { item: CatalogListingEntry;
   }
 
   return (
-    <div className={cn(settingsUI.cardPadding, 'flex items-start gap-3')} role="group" aria-label={entry.name}>
+    <div className={cn(settingsUI.cardPadding, 'flex items-start gap-3')} role="group" aria-labelledby={nameId}>
       <EntryIcon item={item} />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-          <span className={settingsUI.label}>{entry.name}</span>
+          <span id={nameId} className={settingsUI.label} translate="no">{entry.name}</span>
           <span className="rounded-sm bg-fill-hover px-1.5 py-px text-caption text-secondary">{kindLabel}</span>
           {item.updateAvailable && (
             <span className="rounded-sm bg-accent/10 px-1.5 py-px text-caption text-accent">{t('settings.plugins.updateAvailable')}</span>
@@ -357,7 +358,7 @@ function MarketplaceRow({ marketplace, onChanged }: { marketplace: MarketplaceSt
               marketplace.commit ? t('settings.directory.marketplaceCommit', { commit: shortCommit(marketplace.commit) }) : null,
             ].filter(Boolean).join(' · ')
           : t('settings.directory.marketplaceNotDownloaded')
-  const description = [marketplace.label, marketplace.description].filter(Boolean).join(' — ')
+  const description = [marketplace.label, builtIn(marketplace.description)].filter(Boolean).join(' — ')
 
   return (
     <div role="group" aria-label={t('settings.directory.marketplaceNamed', { name: marketplace.name })}>

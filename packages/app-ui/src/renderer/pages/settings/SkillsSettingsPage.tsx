@@ -843,7 +843,7 @@ function SkillModesDialog({ row, modes, onOpenChange, onSave }: {
             {listed.map(mode => (
               <label key={mode.slug} className="flex items-center gap-3 rounded-md p-1 text-label hover:bg-fill-selected">
                 <input type="checkbox" checked={selected.includes(mode.slug)} onChange={event => toggleMode(mode.slug, event.target.checked)} data-skill-mode-option={mode.slug} />
-                {mode.name}
+                <span translate="no">{mode.name}</span>
               </label>
             ))}
           </div>

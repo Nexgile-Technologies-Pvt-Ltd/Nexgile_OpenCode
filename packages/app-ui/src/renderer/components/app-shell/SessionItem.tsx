@@ -302,7 +302,7 @@ export function SessionItem({
                 data-session-mode={sessionModeSlug}
                 title={t("modes.picker.label")}
               >
-                {modeNameForSlug(sessionModeSlug)}
+                <span translate="no">{modeNameForSlug(sessionModeSlug)}</span>
               </span>
             )}
             {projectName && (
