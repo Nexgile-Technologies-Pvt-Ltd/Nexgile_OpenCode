@@ -44,6 +44,7 @@ export interface SettingsDialogProps {
 
 export function SettingsDialog({ title, besideTitle, description, children, actions, onClose, busy = false, onSubmit, name, wide = false, scrollBody, steady = false }: SettingsDialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
+  const faultSaid = useRef<HTMLParagraphElement>(null)
   const id = useId()
   const scrollByDefault = useContext(ScrollDialogBodyContext)
   const scroll = scrollBody ?? scrollByDefault
@@ -106,13 +107,14 @@ export function SettingsDialog({ title, besideTitle, description, children, acti
             event.stopPropagation()
             const before = document.activeElement
             onSubmit?.(event)
-            leadToFault(event.currentTarget, before)
+            leadToFault(event.currentTarget, before, faultSaid.current)
           }}
           className={layout}
         >
           {inside}
         </form>
       )}
+      <p ref={faultSaid} aria-live="polite" className="sr-only" data-fault-said="" />
     </dialog>,
     document.body,
   )
