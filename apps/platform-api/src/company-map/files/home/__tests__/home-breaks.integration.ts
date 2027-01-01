@@ -1,7 +1,8 @@
 /** What can go wrong with the home of the company map (USE-9): files with mistakes, folders that go, hosts that refuse, and programs that stop at any moment. */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import type { CompanyMapHomeProblem } from '@nexgile/platform-client'
+import { COMPANY_MAP_HOME_LIMITS as L, COMPANY_MAP_LIMITS as M, type CompanyMapHomeProblem } from '@nexgile/platform-client'
 import { GitHubAuthError, GitHubError, GitHubRateLimitError } from '../../../../modules/git/github/client.ts'
+import { BitbucketHostRequestError } from '../../../../specs/repo-sync/bitbucket-host-client.ts'
 import type { GitHostClient } from '../../../../specs/repo-sync/git-host.ts'
 import { hostWith } from '../../../../studio/git/__tests__/git-world.ts'
 import { smallMap } from '../../__tests__/files-world.ts'
@@ -94,6 +95,80 @@ test('a folder that goes in one commit takes nothing with it, and is there again
   expect(await h.shown()).toMatchObject({ problem: null, waits: 0 })
 })
 
+describe('more in the folder than the map', () => {
+  /** What the host says about its files, changed on the way. */
+  const listed = (change: (list: Awaited<ReturnType<GitHostClient['readTreeListing']>>) => object): void => {
+    h.env.host = (orgId, repo) => {
+      const real = host(orgId, repo)
+      return new Proxy(real, { get: (target, name) => (name === 'readTreeListing' ? async (...args: Parameters<GitHostClient['readTreeListing']>) => { const list = await target.readTreeListing(...args); return { ...list, ...change(list) } } : Reflect.get(target, name, target)) })
+    }
+  }
+  const words = (count: number, text: (n: number) => string | null) => Object.fromEntries(Array.from({ length: count }, (_, n) => [`ontology/words/many-${n}.yaml`, text(n)]))
+  const word = (n: number) => `id: many-${n}\ntitle: Many ${n}\ndescription: One of many.\nsource: { kind: person, ref: Olivia }\nowner: role:sales-head\nvalid: { from: 2027-01-01, until: null }\n`
+
+  test('what is no file of the map is not read, however large it is, and nobody is told that it is a mistake', async () => {
+    const others = { 'README.md': '# Ours\n', 'ontology/README.md': '# The map\n', 'picture.png': 'x'.repeat(2 * 1024 * 1024), 'scripts/check.sh': 'exit 0\n' }
+    let read = 0
+    h.env.host = (orgId, repo) => hostWith(host(orgId, repo), async (when, name) => { if (when === 'before' && name === 'readBlob') read++ })
+    await h.push(others)
+    await h.work()
+    expect([await problem(), read]).toEqual([null, 0])
+    await h.push(Object.fromEntries(Object.keys(others).map((path) => [path, null])))
+    await h.work()
+  })
+
+  test('a repository that its host does not list whole: nothing comes in, and it goes on once it does', async () => {
+    const writes = await h.writes()
+    await h.say(CLIENT, 'Not before the list is whole.')
+    listed(() => ({ truncated: true }))
+    await h.work()
+    expect([await problem(), await h.writes()]).toEqual([expect.objectContaining({ code: 'repository_too_large', mistakes: [] }), writes])
+    h.env.host = host
+    await h.later(16)
+    expect([await problem(), (await proposals('word/client')).length]).toEqual([null, 1])
+    await settle('word/client')
+  })
+
+  test('more new files than one look takes, or larger ones: none of them comes in, and it is said how many there are', async () => {
+    const writes = await h.writes()
+    await h.push(words(L.files + 1, word))
+    await h.work()
+    expect([await problem(), await h.writes()]).toEqual([expect.objectContaining({ code: 'too_many', total: L.files + 1 }), writes])
+    await h.push(words(L.files + 1, (n) => (n < 65 ? word(n) : null)))
+    listed(({ entries }) => ({ entries: entries.map((one) => (one.path.includes('/many-') ? { ...one, size: 1024 * 1024 } : one)) }))
+    await h.work()
+    expect([await problem(), await h.writes()]).toEqual([expect.objectContaining({ code: 'too_many', total: 65 }), writes])
+    h.env.host = host
+    await h.push(words(65, () => null))
+    await h.work()
+    expect([await problem(), await h.writes()]).toEqual([null, writes])
+  })
+
+  test('a new entry for a map that is full: it does not come in, one that is there can still change, and it comes in once there is room', async () => {
+    await h.w.t.admin`
+      insert into company_map_entries select (jsonb_populate_record(e, jsonb_build_object('entry_id', 'filler-' || n, 'state', 'draft', 'about', e.about::jsonb - 'inCode', 'content', e.content::jsonb || jsonb_build_object('id', 'filler-' || n)))).* from company_map_entries e,
+        generate_series(1, ${M.entries}::int - (select count(*)::int from company_map_entries where org_id = ${h.A} and state <> 'removed')) n where e.org_id = ${h.A} and e.kind = 'word' and e.entry_id = 'client'`
+    try {
+      const writes = await h.writes()
+      await h.push(words(1, word))
+      await h.work()
+      expect([await problem(), await h.writes()]).toEqual([expect.objectContaining({ code: 'map_full' }), writes])
+      await h.push(words(1, () => null))
+      await h.say(CLIENT, 'A change needs no room.')
+      await h.work()
+      expect([await problem(), (await proposals('word/client')).length]).toEqual([null, 1])
+      await h.push(words(1, word))
+      await h.work()
+      expect((await problem())?.code).toBe('map_full')
+    } finally { await h.w.t.admin`delete from company_map_entries where org_id = ${h.A} and entry_id like 'filler-%'` }
+    await h.later(16)
+    expect([await problem(), (await h.entry('word/many-0', h.owner)).state]).toEqual([null, 'draft'])
+    await settle('word/client')
+    await h.decide('word/many-0', { decision: 'take_out', revision: (await h.entry('word/many-0', h.owner)).revision }, h.owner)
+    await h.later()
+  })
+})
+
 /** Nobody wants what waits there. */
 async function settle(key: string): Promise<void> {
   for (const { digest } of await proposals(key)) await h.decide(key, { decision: 'turn_down', proposal: digest, revision: (await h.entry(key, h.owner)).revision, note: '' }, h.owner)
@@ -122,6 +197,49 @@ describe('the host', () => {
     })
   }
 
+  test('does not answer for a while: the page says since when, and not when it was asked last', async () => {
+    await h.approved('word/client', { description: 'After a while.' })
+    failing('getBranchHead', () => new GitHubError('GET /branch', 502, 'Bad gateway'), 2)
+    await h.later()
+    const { since } = (await problem())!
+    const { lookedAt } = await h.shown()
+    await h.later(5)
+    expect([(await problem())!.since, (await h.shown()).lookedAt === lookedAt]).toEqual([since, false])
+    await h.later(5)
+    expect(await problem()).toBeNull()
+  })
+
+  test('has no such branch any more, or not even the repository: these are two sentences', async () => {
+    const without = (gone: boolean): void => {
+      h.env.host = (orgId, repo) => {
+        const more: Partial<GitHostClient> = { getBranchHead: async () => null, assertReadable: async () => { if (gone) throw new BitbucketHostRequestError('repositories.get', 404, 'The repository is not there, or the connection may not see it.', false) } }
+        return new Proxy(host(orgId, repo), { get: (target, name) => Reflect.get(more, name) ?? Reflect.get(target, name, target) })
+      }
+    }
+    without(false)
+    await h.later(16)
+    expect((await problem())?.code).toBe('no_branch')
+    without(true)
+    await h.later(16)
+    expect((await problem())?.code).toBe('repository_gone')
+    h.env.host = host
+    await h.later(16)
+    expect(await problem()).toBeNull()
+  })
+
+  test('is switched off for the organisation: it is not asked, and the page says so', async () => {
+    const { isHostOn } = h.env
+    let asked = 0
+    h.env.host = (orgId, repo) => hostWith(host(orgId, repo), async () => { asked++ })
+    h.env.isHostOn = () => false
+    try {
+      await h.later(16)
+      expect([(await problem())?.code, asked]).toEqual(['turned_off', 0])
+    } finally { h.env.isHostOn = isHostOn }
+    await h.later(16)
+    expect([await problem(), asked > 0]).toEqual([null, true])
+  })
+
   test('wants a pause: nobody asks it before', async () => {
     await h.approved('word/client', { description: 'After the pause.' })
     let asked = 0
@@ -135,5 +253,33 @@ describe('the host', () => {
     await h.later(25)
     expect(await problem()).toBeNull()
     expect(h.said(CLIENT, branch)).toBe('After the pause.')
+  })
+})
+
+describe('at last', () => {
+  const WORDS = Array.from({ length: 110 }, (_, n) => `own-${n}`)
+
+  test('files that the map itself wrote come back by their pull request, and none of them is read again', async () => {
+    for (const id of WORDS) await h.addApproved(`word/${id}`, { title: id, description: 'One of many.', source: { kind: 'person', ref: 'the head of Sales' } })
+    await h.later()
+    expect(Object.keys(h.folder(branch)).filter((path) => path.includes('/own-'))).toHaveLength(WORDS.length)
+    let read = 0
+    h.env.host = (orgId, repo) => hostWith(host(orgId, repo), async (when, name) => { if (when === 'before' && name === 'readBlob') read++ })
+    await h.merge(h.open()[0]!.number)
+    await h.work()
+    // the head, which says to which areas they belong
+    expect([read, await problem()]).toEqual([1, null])
+  })
+
+  test('a map from which everything was taken out takes its files with it, and an empty folder is no mistake then', async () => {
+    const first = async () => (await h.list('?limit=100', h.owner)).entries.map(({ kind, id }) => `${kind}/${id}`)
+    for (let keys = await first(); keys.length > 0; keys = await first()) for (const key of keys) await h.decide(key, { decision: 'take_out', revision: (await h.entry(key, h.owner)).revision, note: 'All of it goes.' }, h.owner)
+    await h.later()
+    expect(Object.keys(h.folder(branch)).filter((path) => path.startsWith('ontology/'))).toEqual([])
+    await h.merge(h.open()[0]!.number)
+    await h.work()
+    await h.push(Object.fromEntries(Object.keys(h.folder()).map((path) => [path, null])))
+    await h.work()
+    expect([h.folder(), await problem()]).toEqual([{}, null])
   })
 })

@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { COMPANY_MAP_FLAG } from '../../../flag.ts'
 import { putDrafts } from '../../../drafts.ts'
 import { smallMap } from '../../__tests__/files-world.ts'
+import { orderLooks } from '../jobs.ts'
 import { FOLDER, homeWorld, REPO, type HomeWorld } from './home-world.ts'
 
 setDefaultTimeout(60_000)
@@ -28,6 +29,8 @@ describe('choosing a home', () => {
     expect(await h.ask(h.editor)).toEqual({ home: null, isHidden: false, mayChoose: false })
     const refused = await h.choose({}, h.editor)
     expect([refused.status, refused.body.error.message]).toEqual([403, 'Whoever reads the repository reads the whole map. Only somebody who may ask all of its sources decides on that.'])
+    // and hears it before anybody looks for the repository, so they do not find out either which ones there are
+    expect(await status(h.choose({ repositoryId: Bun.randomUUIDv7() }, h.editor))).toEqual([403, 'forbidden', null])
     expect(await h.audits('company_map.home_chosen')).toEqual([])
     await h.takeRights(h.editor)
     await h.give(h.editor, ['company_map.approve', 'data.manage'])
@@ -42,6 +45,19 @@ describe('choosing a home', () => {
     for (const [method, rest] of [['PUT', ''], ['POST', '/look'], ['DELETE', '']] as const) expect((await h.w.call(grace, method, h.home(rest), method === 'PUT' ? { repositoryId: h.repositoryId } : undefined)).status).toBe(404)
     expect(await status(h.choose({}, grace, h.c.orgB.id))).toEqual([404, 'not_found', null])
     expect(await status(h.choose({ repositoryId: Bun.randomUUIDv7() }))).toEqual([404, 'not_found', null])
+  })
+
+  test('where each person sees what they may read at the host: one that they may not read there is as one that nobody has', async () => {
+    const goBy = async (by: 'list' | 'person') => {
+      await h.w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values ('cloud.repository_rights', ${{ enabled: by === 'person', percent: 100 }}::jsonb, now(), 'test') on conflict (key) do update set rules = excluded.rules, updated_at = excluded.updated_at`
+      await h.w.t.admin`insert into org_git_settings (org_id, repositories_by) values (${h.A}, ${by}) on conflict (org_id) do update set repositories_by = excluded.repositories_by`
+      await h.w.deps.flags.refresh()
+    }
+    await goBy('person')
+    try {
+      expect(await status(h.choose())).toEqual([404, 'not_found', null])
+      expect(await h.audits('company_map.home_chosen')).toEqual([])
+    } finally { await goBy('list') }
   })
 
   test('no token does it, whatever it may', async () => {
@@ -158,10 +174,14 @@ describe('the other ways in', () => {
   test('without a home it works again, and everything that was there stays', async () => {
     const entries = (await h.list()).entries.length
     const pulls = h.pulls().length
+    const saidByCode = async () => ((await h.request(token, 'GET', h.path('/entries'))).body.items as Array<{ id: string; saidAt: string | null }>).filter(({ saidAt }) => saidAt !== null)
+    const kept = await saidByCode()
     expect((await h.w.call(h.admin, 'DELETE', h.home())).body).toEqual({ home: null, isHidden: false, mayChoose: true })
     expect((await h.w.call(h.admin, 'DELETE', h.home())).status).toBe(200)
     expect(await h.audits('company_map.home_left')).toEqual([{ repositoryId: h.repositoryId }])
     expect((await h.w.call(h.admin, 'POST', h.home('/look'))).status).toBe(404)
+    // nobody says any more that a program keeps them: else the next one would take out what it does not know
+    expect([kept.length > 0, await saidByCode()]).toEqual([true, []])
     await h.say('ontology/words/client.yaml', 'Nobody reads this.').catch(() => undefined)
     await h.approved('thing/customer', { description: 'Nobody writes this.' })
     await h.later(16)
@@ -185,11 +205,19 @@ describe('a repository', () => {
 
   test('of an organisation without the map is left alone', async () => {
     const on = h.env.isOn
+    // also the look that somebody asked for a moment before
+    expect((await h.w.call(h.admin, 'POST', h.home('/look'))).status).toBe(200)
     h.env.isOn = () => false
     const before = (await h.shown()).lookedAt
+    const asked = async () => (await h.w.t.admin`select asked_at::text as at from company_map_homes where org_id = ${h.A}`)[0]!.at as string | null
+    const wanted = await asked()
+    await h.push({ 'README.md': '# Nobody looks\n' })
     await h.later(20)
+    // neither a push nor the clock orders a look
+    expect([await asked(), await orderLooks(h.env)]).toEqual([wanted, 0])
     h.env.isOn = on
     expect((await h.shown()).lookedAt).toBe(before)
+    expect(await orderLooks(h.env)).toBe(1)
     await h.w.t.admin`update feature_flags set rules = ${{ enabled: false, percent: 0 }} where key = ${COMPANY_MAP_FLAG}`
     await h.w.deps.flags.refresh()
     for (const [method, rest] of [['GET', ''], ['PUT', ''], ['POST', '/look'], ['DELETE', '']] as const) expect([method, (await h.w.call(h.owner, method, h.home(rest), method === 'PUT' ? { repositoryId: h.repositoryId } : undefined)).status]).toEqual([method, 403])

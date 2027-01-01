@@ -76,7 +76,8 @@ export async function comeIn(at: Look, head: Head): Promise<void> {
 
   const own = changed.size > WORTH_KNOWING ? await ownOnes(at, changed) : new Map<string, { key: CompanyMapKey; digest: string }>()
   const toRead = [...changed.keys()].filter((path) => !own.has(path) && !isHead(path))
-  const size = toRead.reduce((sum, path) => sum + (there.get(path)!.size ?? 0), 0)
+  // one that is too large by itself is a mistake with its name, and is not read to its end
+  const size = toRead.reduce((sum, path) => sum + Math.min(there.get(path)!.size ?? 0, PACKAGE_FILE_BYTES), 0)
   if (toRead.length > L.files || size > F.unpackedBytes) throw new Stopped({ code: 'too_many', commit: head.commitSha, total: toRead.length })
   // the head says to which area the others belong, so it is read with them
   const heads = changed.size + gone.length > 0 ? [...there.keys()].filter(isHead) : []

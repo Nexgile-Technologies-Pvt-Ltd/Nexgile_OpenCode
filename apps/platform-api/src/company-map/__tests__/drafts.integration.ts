@@ -64,6 +64,11 @@ test('what a person wrote or approved stays, and the find waits beside it', asyn
   for (const who of [m.owner]) expect((await m.entry('object/order', who)).blocks).toEqual(['you_wrote'])
   expect((await m.entry('object/order', m.admin)).blocks).toEqual([])
   expect((await m.entry('object/order', m.viewer)).title).toBe('Orders')
+  // what waits beside a draft is not counted besides the draft
+  expect((await put([find('order', { title: 'Something else' })])).proposed).toBe(1)
+  const draft = await m.entry('object/order')
+  expect([draft.state, draft.proposals.length, draft.proposed, await open()]).toEqual(['draft', 1, false, shows()])
+  await m.decide('object/order', { decision: 'turn_down', revision: draft.revision, proposal: draft.proposals[0]!.digest, note: '' }, m.editor)
   await m.approve('object/order')
 
   expect((await put([find('order', { title: 'Wrong' })])).proposed).toBe(1)
@@ -81,9 +86,9 @@ test('a find about a source that somebody may not ask waits for the others alone
   expect(await put([find('depot', { title: 'Depot of the wages', source: [from('crm', 'sales.depot'), from('payroll', 'pay.depot')] })], {}, m.owner)).toEqual({ ...nothing, proposed: 1 })
   expect((await m.entry('object/depot', m.owner)).proposals).toHaveLength(1)
   const answer = await m.w.call(m.editor, 'GET', m.url('/entries/object/depot'))
-  const { proposals, more, title } = CompanyMapEntry.parse(answer.body)
+  const { proposals, proposed, more, title } = CompanyMapEntry.parse(answer.body)
   // that something is there which is not for them is said, because they cannot decide about all of it
-  expect([proposals, more, title, /wages|pay/i.exec(answer.text)]).toEqual([[], true, 'Object depot', null])
+  expect([proposals, proposed, more, title, /wages|pay/i.exec(answer.text)]).toEqual([[], false, true, 'Object depot', null])
   // the list tells it to those who can decide it: also to somebody who may ask these two sources and no other
   expect([await open(m.owner), await open()]).toEqual([shows('object/depot'), shows()])
   await m.openFor('payroll', [m.editor])

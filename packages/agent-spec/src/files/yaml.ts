@@ -71,6 +71,8 @@ function sayError(error: YAMLError, text: string): { message: string; offset: nu
     case 'BLOCK_AS_IMPLICIT_KEY':
     case 'BAD_INDENT':
     case 'BLOCK_IN_FLOW': {
+      const end = /must be sufficiently indented and end with an? ([\]}])/.exec(error.message)?.[1]
+      if (end) return { offset: from, message: `A "${end === ']' ? '[' : '{'}" above this line is not closed. Write "${end}" behind its last value. When it goes on here, begin this line further to the right than the field.` }
       const before = text.slice(text.lastIndexOf('\n', from - 1) + 1, from)
       if (line < 0 && /:[ \t]+$/.test(before)) return { offset: from, message: 'There is a second ": " in this line. Put the text in quotes, or write the inner field into a line of its own.' }
       const start = line < 0 ? from : from + line + 1

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { PACKAGE_LIMITS as L } from '../../schema/index.ts'
 import { placeIn, readPackage } from '../index.ts'
+import { readYaml } from '../yaml.ts'
 import { bytes, example, examples, onlyMessage, smallest, spots, spotsOf, textOf } from './helpers.ts'
 
 const reader = textOf(smallest(), 'agents/reader.yaml')
@@ -58,6 +59,11 @@ describe('a problem has its file, its line and its column', () => {
     expect(spotsOf(agent('mode: read', 'mode: read\ncolour: "red" # why'))).toEqual([`agents/reader.yaml:${line('mode:') + 1}:1 colour unknown_field`])
   })
 
+  test('a bracket that nobody closed, with the line where the next field begins', () => {
+    const said = (text: string) => readYaml(text).problems.map(({ offset, message }) => [text.slice(offset).split('\n')[0], message])
+    expect(said('title: [Revenue\nowner: role:finance-head\n')[0]).toEqual(['owner: role:finance-head', 'A "[" above this line is not closed. Write "]" behind its last value. When it goes on here, begin this line further to the right than the field.'])
+    expect(said('from: { object: invoice\nto: 1\n')[0]).toEqual(['to: 1', 'A "{" above this line is not closed. Write "}" behind its last value. When it goes on here, begin this line further to the right than the field.'])
+  })
   test('a wrong indentation', () => {
     const wrong = smallest({ 'agents/reader.yaml': 'id: reader\ntitle: Reader\n  role: You read.\n' })
     expect(spotsOf(wrong)).toEqual(['agents/reader.yaml:3:3 wrong_value'])

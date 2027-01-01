@@ -14,7 +14,7 @@ afterAll(() => m?.close(), 60_000)
 
 const ASK = 'company_map:ask'
 const pathsOf = ({ status, body }: Answer): [number, string[]] => [status, (body?.error?.details as Array<{ path: string }> | undefined)?.map(({ path }) => path) ?? []]
-const make = async (body: object, kind: 'personal' | 'service') => m.x.api.call(kind === 'personal' ? m.editor : m.admin, 'POST', `/api/v1/orgs/${m.x.A}/${kind === 'personal' ? 'me/' : ''}api-tokens`, { name: 'program', ...(kind === 'service' && { role: 'viewer' }), ...body })
+const make = async (body: object, kind: 'personal' | 'service') => m.x.api.call(kind === 'personal' ? m.editor : m.admin, 'POST', `/api/v1/orgs/${m.x.A}/${kind === 'personal' ? 'me/' : ''}api-tokens`, { name: 'program', ...(kind === 'service' && { role: 'editor' }), ...body })
 const tokens = async (): Promise<number> => (await m.sql<[{ n: number }]>`select count(*)::int as n from api_tokens where org_id = ${m.x.A}`)[0].n
 
 test('numbers and the right to ask them come together, and each mistake has its place in the body', async () => {
@@ -29,13 +29,17 @@ test('numbers and the right to ask them come together, and each mistake has its 
   for (const kind of ['personal', 'service'] as const) {
     for (const [body, path] of wrong) expect([kind, JSON.stringify(body).slice(0, 120), pathsOf(await make(body, kind))]).toEqual([kind, JSON.stringify(body).slice(0, 120), [400, [path]]])
   }
+  // a role that may not ask a database would get no value: it is said at once, and only about this right
+  expect(pathsOf(await make({ scopes: [ASK], numbers: [{ id: 'turnover' }], role: 'viewer' }, 'service'))).toEqual([400, ['body.role']])
+  const reader = await make({ name: 'reader', scopes: ['company_map:read'], role: 'viewer' }, 'service')
+  expect(reader.status).toBe(201)
   // and the same where they are chosen anew
   const token = await m.token(m.editor, { numbers: [{ id: 'turnover' }] })
   for (const body of [{}, { numbers: [] }, { numbers: 'turnover' }, { numbers: [{ id: 'no-such' }] }]) {
     expect([body, (await m.x.api.call(m.editor, 'PUT', `/api/v1/orgs/${m.x.A}/api-tokens/${token.id}/numbers`, body)).status]).toEqual([body, 400])
   }
   expect((await token.call('GET', m.value('turnover'))).status).toBe(200)
-  expect(await tokens()).toBe(before + 1)
+  expect(await tokens()).toBe(before + 2)
 })
 
 test('while the map is switched off nobody makes a token for its numbers, the one that is there gets nothing, and every other token is made as before', async () => {
@@ -61,7 +65,7 @@ test('while the map is switched off nobody makes a token for its numbers, the on
 })
 
 test('two people choose for the same token in the same moment: one choice after the other, never a mixture, and both stand in the audit log', async () => {
-  const token = await m.token(m.admin, { numbers: [{ id: 'turnover' }], role: 'viewer' })
+  const token = await m.token(m.admin, { numbers: [{ id: 'turnover' }], role: 'editor' })
   const choices = [[{ id: 'turnover', by: ['customer.region'] }, { id: 'complaints', by: [] }], [{ id: 'complaints', by: [] }]]
   for (let round = 0; round < 5; round++) {
     const answers = await Promise.all([m.admin, m.owner, m.admin, m.owner].map((who, n) => m.x.api.call(who, 'PUT', `/api/v1/orgs/${m.x.A}/api-tokens/${token.id}/numbers`, { numbers: choices[n % 2] })))

@@ -16,7 +16,7 @@ import { keyOfRow, readEntries, readHead, readTexts } from '../../store.ts'
 import { EVERYTHING } from '../../access.ts'
 import { ITSELF } from '../../watch/look.ts'
 import { fileOf, HEAD, isHead, PACKAGE_FILE_BYTES, type InPlace } from '../format.ts'
-import { isOfCode, isOpenWithCode } from '../kept.ts'
+import { isOpenWithCode } from '../kept.ts'
 import { approvedFor, type ApprovedFile } from '../out.ts'
 import { allOf, treeOf, type Tree } from './come-in.ts'
 import { WHOLE } from './env.ts'
@@ -48,9 +48,8 @@ async function wantedNow(at: Look, tree: Tree): Promise<Wanted> {
     // what waits for somebody is left as it is
     const open = new Set((await readEntries(tx, keys)).filter((row) => { const text = counted.get(nameOf(keyOfRow(row))); return text && isOpenWithCode(row, text) }).map((row) => nameOf(keyOfRow(row))))
     const closed = texts.filter(({ key }) => !open.has(nameOf(key)))
-    const removed = new Map((await readEntries(tx, files.map(({ key }) => key!))).map((row) => [nameOf(keyOfRow(row)), row]))
     return {
-      changes, texts: closed, out: files.filter(({ key }) => !isOfCode(removed.get(nameOf(key!))!)), written: await approvedFor(tx, WHOLE, closed.map(({ key }) => key)), areas: await areasOfFiles(tx), rows: await readFiles(tx),
+      changes, texts: closed, out: files, written: await approvedFor(tx, WHOLE, closed.map(({ key }) => key)), areas: await areasOfFiles(tx), rows: await readFiles(tx),
     }
   })
   const blob = async (path: string): Promise<Uint8Array | undefined> => (tree.has(path) ? host.readBlob(ref, tree.get(path)!.sha) : undefined)

@@ -1,6 +1,7 @@
 /** The home of the company map, where both sides change (USE-9): nothing that somebody said goes away in silence. */
 import { beforeAll, afterAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { smallMap } from '../../__tests__/files-world.ts'
+import { orderLooks } from '../jobs.ts'
 import { FOLDER, homeWorld, REPO, withoutRemarks, type HomeWorld } from './home-world.ts'
 
 setDefaultTimeout(60_000)
@@ -49,6 +50,32 @@ describe('a change in the repository', () => {
     await h.approve('word/client', h.owner)
     await h.later()
     expect(h.said(CLIENT, branch)).toBe('From both.')
+  })
+
+  test('that says what somebody approved on the page meanwhile is none: nothing waits, and nothing is written', async () => {
+    await h.approved('word/client', { description: 'The same on both sides.' })
+    const writes = await h.writes()
+    await h.say(CLIENT, 'The same on both sides.')
+    await h.work()
+    expect([(await h.entry('word/client')).proposals ?? [], await h.writes()]).toEqual([[], writes])
+    await h.later()
+    expect([h.open(), await h.shown()]).toEqual([[], expect.objectContaining({ waits: 0, problem: null })])
+  })
+
+  test('and the same one approved on the page between the comparison and the moment in which it comes in: it is compared again', async () => {
+    const { db } = h.env
+    let comes = 0
+    h.env.db = { ...db, async withOrg(orgId, work, options) {
+      if (options?.name === 'company_map_home.come_in' && comes++ === 0) await h.approved('word/client', { description: 'At the same moment.' })
+      return db.withOrg(orgId, work, options)
+    } }
+    try {
+      await h.say(CLIENT, 'At the same moment.')
+      await h.work()
+    } finally { h.env.db = db }
+    expect([(await h.entry('word/client')).proposals ?? [], comes]).toEqual([[], 2])
+    await h.later()
+    expect([h.open(), (await h.shown()).problem]).toEqual([[], null])
   })
 
   test('and one on the page, of the same entry: the one of the repository waits beside, and its file stays until somebody decided', async () => {
@@ -301,9 +328,148 @@ test('an area in the head of the files counts for new entries, and else the page
 })
 
 test('files outside of the folder are nobody\'s, and a commit beside it changes nothing', async () => {
+  await h.decide('word/client', { decision: 'area', area: 'Support', revision: (await h.entry('word/client')).revision }, h.owner)
+  await h.later()
+  await h.inStep()
+  const told = (await h.audits('company_map.home_read')).length
   const writes = await h.writes()
   await h.person.push({ 'README.md': 'Hello.', [`${FOLDER}-old/ontology/words/client.yaml`]: 'id: client\n' })
   await h.work()
   expect(await h.writes()).toBe(writes)
   expect(await h.shown()).toMatchObject({ commit: { id: h.gh.state.sha(REPO, 'main')! }, problem: null })
+  // the areas are known as before, so nothing is to be written, and no line says that files were read
+  await h.later()
+  expect([(await h.audits('company_map.home_read')).length, h.open()]).toEqual([told, []])
+})
+
+test('a file that is known by another fingerprint and has the same bytes, as after a release that counts it in another way: nobody gets a pull request in which nothing changes', async () => {
+  await h.inStep()
+  const pulls = h.pulls().length
+  const [{ n }] = (await h.w.t.admin`with u as (update company_map_home_files set digest = ${`sha256:${'0'.repeat(64)}`} where org_id = ${h.A} and entry_id = 'client' returning 1) select count(*)::int as n from u`) as [{ n: number }]
+  expect(n).toBe(1)
+  await h.later(16)
+  expect([h.pulls().length, (await h.shown()).problem]).toEqual([pulls, null])
+})
+
+test('a pull request that somebody closed, and on whose branch somebody went on afterwards: that branch stays as they left it, and the next one has another name', async () => {
+  await h.inStep()
+  await h.approved('word/client', { description: 'That somebody closes.' })
+  await h.later()
+  const [closed] = h.open()
+  await h.close(closed!.number)
+  await h.say(CLIENT, 'Their own work.', { branch: closed!.head })
+  await h.work()
+  await h.approved('word/client', { description: 'And then this.' })
+  await h.later()
+  const [next] = h.open()
+  expect([next!.head === closed!.head, h.said(CLIENT, closed!.head), h.said(CLIENT, next!.head)]).toEqual([false, 'Their own work.', 'And then this.'])
+  await h.inStep()
+})
+
+test('a pull request without its branch, which a host still calls open: the branch is made again with what is missing, and nobody has taken it over', async () => {
+  await h.inStep()
+  const { host } = h.env
+  await h.approved('word/client', { description: 'On a branch that goes.' })
+  await h.later()
+  const { number, head } = h.open()[0]!
+  h.person.git(['update-ref', '-d', `refs/heads/${head}`])
+  h.env.host = (orgId, repo) => {
+    const real = host(orgId, repo)
+    const readPullRequest: typeof real.readPullRequest = async (ref, which) => { const pull = await real.readPullRequest!(ref, which); return pull && which === number ? { ...pull, state: 'open' } : pull }
+    return new Proxy(real, { get: (target, name) => (name === 'readPullRequest' ? readPullRequest : Reflect.get(target, name, target)) })
+  }
+  try {
+    await h.approved('word/client', { description: 'On a new one.' })
+    await h.later()
+    const { problem, request } = await h.shown()
+    expect([problem, request, h.said(CLIENT, h.open().at(-1)!.head)]).toEqual([null, expect.objectContaining({ state: 'open', isTakenOver: false }), 'On a new one.'])
+  } finally { h.env.host = host }
+})
+
+test('a pull request that is merged, and on whose branch somebody went on afterwards: their branch stays', async () => {
+  await h.inStep()
+  await h.approved('word/client', { description: 'That is merged.' })
+  await h.later()
+  const { number, head } = h.open()[0]!
+  await h.merge(number)
+  await h.say(CLIENT, 'Their own work after the merge.', { branch: head })
+  await h.work()
+  expect([(await h.shown()).request?.state, h.said(CLIENT, head)]).toEqual(['merged', 'Their own work after the merge.'])
+  h.person.git(['update-ref', '-d', `refs/heads/${head}`])
+})
+
+test('a pull request of which somebody writes a part into the home by hand: the page says how much it still brings', async () => {
+  await h.inStep()
+  await h.approved('word/client', { description: 'One of two.' })
+  await h.approved('thing/customer', { description: 'The other one.' })
+  await h.later()
+  const { head } = h.open()[0]!
+  expect((await h.shown()).request).toMatchObject({ entries: 2 })
+  await h.push({ [THING]: h.folder(head)[THING]! })
+  await h.work()
+  await h.later()
+  expect((await h.shown()).request).toMatchObject({ state: 'open', entries: 1 })
+})
+
+test('approvals one after the other are one commit: the look waits two minutes for them, and a look without news reads no commit again', async () => {
+  await h.inStep()
+  const cameAt = async () => (await h.w.t.admin`select came_at::text as at from company_map_homes where org_id = ${h.A}`)[0]!.at as string
+  const before = await cameAt()
+  await h.later(16)
+  expect(await cameAt()).toBe(before)
+  await h.approved('word/client', { description: 'The first of a row.' })
+  expect(await orderLooks(h.env)).toBe(0)
+  await h.approved('thing/customer', { description: 'The second of a row.' })
+  h.w.clock.now += 2 * 60_000 + 1
+  expect(await orderLooks(h.env)).toBe(1)
+  await h.work()
+  expect(h.person.log(`main..${h.open()[0]!.head}`)).toEqual(['Company map: 2 entries'])
+})
+
+test('a push to another branch of the repository orders no look, and one to the branch of the home does', async () => {
+  await h.inStep()
+  const askedAt = async () => (await h.w.t.admin`select asked_at::text as at from company_map_homes where org_id = ${h.A}`)[0]!.at as string | null
+  const before = await askedAt()
+  h.person.git(['update-ref', 'refs/heads/their-work', h.gh.state.sha(REPO, 'main')!])
+  await h.say(CLIENT, 'Not finished.', { branch: 'their-work' })
+  await h.work()
+  expect(await askedAt()).toBe(before)
+  await h.say(CLIENT, 'Finished.')
+  await h.work()
+  expect(await askedAt()).not.toBe(before)
+  const { proposals, revision } = await h.entry('word/client')
+  await h.decide('word/client', { decision: 'turn_down', proposal: proposals[0]!.digest, revision, note: '' }, h.admin)
+  await h.later()
+})
+
+test('a text to which somebody said no, and which is written again after the home had another one: nobody is asked twice, and it goes back again', async () => {
+  await h.inStep()
+  const { description } = (await h.entry('word/client')).content as { description: string }
+  await h.say(CLIENT, 'To this somebody says no.')
+  await h.work()
+  const { proposals, revision } = await h.entry('word/client')
+  await h.decide('word/client', { decision: 'turn_down', proposal: proposals[0]!.digest, revision, note: 'No.' }, h.admin)
+  await h.later()
+  await h.merge(h.open()[0]!.number)
+  await h.work()
+  expect(h.said(CLIENT)).toBe(description)
+  await h.say(CLIENT, 'To this somebody says no.')
+  await h.work()
+  expect((await h.entry('word/client')).proposals ?? []).toEqual([])
+  await h.later()
+  expect(h.said(CLIENT, h.open()[0]!.head)).toBe(description)
+})
+
+test('an area that only the head of the files says, of an entry on which nobody has decided, is still known after a commit that changes no file of the map', async () => {
+  await h.decide('word/client', { decision: 'area', area: 'Care', revision: (await h.entry('word/client')).revision }, h.owner)
+  await h.later()
+  await h.inStep()
+  await h.push({ 'company-map.yaml': h.folder()['company-map.yaml']!.replace('word/client: Care', 'word/client: Care\n  number/boxes: Finance'), 'ontology/numbers/boxes.yaml': parcels('Boxes.').replaceAll('parcels', 'boxes') })
+  await h.work()
+  expect(await h.entry('number/boxes')).toMatchObject({ state: 'draft', area: 'Finance' })
+  await h.push({ 'README.md': '# Something else\n' })
+  await h.work()
+  await h.later()
+  expect(h.open()).toEqual([])
+  await h.approve('number/boxes', h.owner)
 })

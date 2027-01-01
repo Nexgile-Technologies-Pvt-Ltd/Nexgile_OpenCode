@@ -167,7 +167,7 @@ function before(row: MapRow, digest: string): Change | null {
 
 const fieldsOf = (mistakes: readonly FileMistake[]) => mistakes.slice(0, L.mistakes).map(({ field, message }) => ({ path: field === '' ? 'body.content' : `body.content.${field}`, message }))
 /** The code took it out, and nobody else did. */
-export const isOfCode = ({ removed }: MapRow): boolean => removed?.by.kind === 'program' && removed.by.name === FROM
+const isOfCode = ({ removed }: MapRow): boolean => removed?.by.kind === 'program' && removed.by.name === FROM
 
 /** What the code said and goes on with: not what somebody refused, and not what it had from before. */
 const isSaid = ({ becomes, again }: Filed): boolean => again === true || (becomes !== 'refused' && becomes !== 'older' && becomes !== 'out')
