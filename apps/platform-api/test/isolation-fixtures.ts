@@ -11570,6 +11570,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'companyMapFiles.take': companyMapFixture({ namesNothing: true, query: { seen: `sha256:${'0'.repeat(64)}` } }),
   'companyMapGraph.get': companyMapFixture({ namesNothing: true }),
   'companyMapGraph.place': companyMapFixture({ namesNothing: true, body: ({ id }) => ({ view: 'none', places: [{ key: `object/${id}`, x: 40, y: 40 }] }) }),
+  'companyMapGraph.here': companyMapFixture({ namesNothing: true, body: ({ id }) => ({ window: crypto.randomUUID(), entry: `object/${id}` }) }),
   'companyMapGraph.find': companyMapFixture({ namesNothing: true, query: { words: 'order' } }),
   'companyMapGraph.parts': companyMapFixture({ namesNothing: true, query: { of: 'object/order', near: 'true' } }),
   'companyMapGraph.texts': companyMapFixture({ namesNothing: true, query: { of: 'object/order' } }),

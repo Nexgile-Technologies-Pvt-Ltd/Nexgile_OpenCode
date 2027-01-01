@@ -37,6 +37,26 @@ of a group is shortened or left out.
 
 The address of the page keeps the open entry, the filters and the groups. Whoever gets the link sees the same, as far as they may. Back goes back to the entry before.
 
+### A large map
+
+A map of thousands of entries is used like a small one. It begins in groups by area (by source, when no entry has an area), and what is drawn depends on how near somebody is:
+
+| From | What stands there |
+| --- | --- |
+| Far | Each group with how many entries are in it. The thicker a line between two, the more links it stands for. |
+| Nearer | Neighbourhoods: what belongs together stands together, and each has the name of the entry with the most links in it, with how many more there are. |
+| Near | The entries, and nearer still their fields. |
+
+A press on a group or a neighbourhood comes closer, until something of what is in it is seen. Never more than 2,000 marks are drawn at once. The six largest areas have a colour: in the chip of the
+filter and at the left side of their boxes, always together with their name. What is in the boxes is read when somebody comes near; **Find an entry** looks through the fields of all of them, also of those
+that nobody has looked at. A picture that is taken along has the part that was on the screen, and says so.
+
+### Who else looks at it
+
+Below the filters stands who else has the graph open, and at the corner of a box who has it open: *Mia and Eddie look at this too*. A press on a face goes to what that person has open. Whoever sees
+others is seen by them, and nobody else is: the other tabs of the map show nobody. Of an entry that somebody may not see they only learn that the other person looks at the map, which is the same as
+when that person has nothing open. It is over when somebody leaves the page, is signed out, or may not read the map any more, and a minute after their computer fell asleep. None of it is kept.
+
 ### With the keyboard
 
 | Key | What it does |
@@ -55,7 +75,8 @@ Each box gets a place from what it goes with, and keeps it. What somebody moves 
 group has places of its own, and in each group a box has its own: an entry that goes to another area finds a new place there, and its old one when it comes back. Whoever may write entries may move boxes. Somebody who only reads, moves the whole picture. While something is left out no box can be moved, because
 what is left stands closer together than it does in the whole map. From a phone the places that were worked out are not kept: its picture is high and narrow.
 
-What others change comes by itself: the page hears of each change in the map and reads it again, at most every three seconds, and every minute in any case.
+What others change comes by itself, within two seconds and without moving the picture: the page hears which entry changed and reads that one. When much changes at once, or nobody knows what, it reads
+all of the map, at most every three seconds; in any case every minute, and every five minutes of a large map.
 
 ## Changing the map
 
@@ -100,28 +121,35 @@ When made-up keys of the same form would find a partner nearly as often, the pag
 | Route | What it does |
 | --- | --- |
 | `GET /orgs/{orgId}/company-map/graph` | Everything that the caller may see, short: the kind, name, state, sources, fields by name and ends of each entry, the names of its sources and of who is responsible, and the places. `mayWrite` says whether they may move boxes. Needs `company_map.read`. |
+| `GET /orgs/{orgId}/company-map/graph/parts?of=` | The same of up to 40 entries, with everything that is in them. With `near=true` also what names them, up to 1,000 entries; `more` says that it was not all. One that is not among them is not there for the caller. Needs `company_map.read`. |
+| `GET /orgs/{orgId}/company-map/graph/find?words=` | The keys of the entries that have these letters anywhere in them, up to 2,000. Needs `company_map.read`. |
+| `PUT /orgs/{orgId}/company-map/graph/here` | Says that the caller looks at the graph, and which entry they have open. `window` is the name that the page gave its stream (`GET …/company-map/events?window=`), on which it hears of the others. An entry that is not there for the caller is taken as none, without a word. Needs `company_map.read`. |
 | `GET /orgs/{orgId}/company-map/graph/texts?of=` | What up to 40 entries say, what hangs on them, and what one of all these names: everything that a step has to know. Needs `company_map.write`. |
 | `POST /orgs/{orgId}/company-map/graph/try-link` | Tries a link between two lists, which the page describes by their tables and keys. Answers within a minute. Needs `company_map.write`, and the right to ask both sources. |
 | `POST /orgs/{orgId}/company-map/graph/changes` | Saves up to 300 changed entries, all or nothing. Needs `company_map.write`. With an `Idempotency-Key` a second attempt is harmless. 409 `conflict` names each entry that is in the way, and why. |
 | `PUT /orgs/{orgId}/company-map/graph/places` | Keeps places of boxes, up to 2,000 at once, for everybody. A box that the caller does not see is left out without a word. Needs `company_map.write`. |
 
-The first one takes a browser session or a token with the scope `company_map:read`; all others take a signed-in person. The map and its texts may be read 240 times a minute, boxes
-moved 120 times, links tried and changes saved 30 times each, and all of them answer 403 `feature_disabled` while the switch is off. A place says nothing about an entry, so the audit log has no record of it.
+With more than 2,000 entries `…/graph` comes `short`: each entry without its fields and with how many it has (`fieldCount`), and `…/graph/parts` has the rest. 20,000 entries are 0.3 MB that way.
+
+`…/graph`, `…/graph/parts` and `…/graph/find` take a browser session or a token with the scope `company_map:read`; all others take a signed-in person. The map and its texts may be read 240 times a
+minute, parts of it 600 times, looked through 120 times, boxes moved 120 times, links tried and changes saved 30 times each, and all of them answer 403 `feature_disabled` while the switch is off. A place says nothing about an entry, so the audit log has no record of it.
 
 ## For developers
 
 | Where | What |
 | --- | --- |
-| `packages/agent-ontology/src/graph` | From entries to boxes, lines and groups, and what the filters leave. No browser. |
+| `packages/agent-ontology/src/graph` | From entries to boxes, lines and groups, and what the filters leave. `short.ts`: an entry without what is in it, and a map with some entries read anew. No browser. |
 | `packages/agent-ontology/src/edit` | The steps: join, split, take out, a new link, undo and redo, and what each does to everything else. No browser and no server. `across/link-between.ts` finds the fields and the rule of a link. |
-| `packages/agent-picture/src/map` | Where each box stands, what is drawn at which distance, and the canvas and SVG made of it. |
+| `packages/agent-picture/src/map` | Where each box stands, what is drawn at which distance, and the canvas and SVG made of it. `far.ts`: what a large map shows from which distance. |
 | `packages/agent-picture/src/stage` | Moving and zooming, shared with the whole graph of a knowledge base in the Console. |
 | `apps/web/src/company-map/graph/edit` | Changing the map: `desk.ts` keeps the steps of one person in their browser, saves them with one key and compares them with what others did; `use-editing.tsx` brings them into the picture; `link.ts` what the dialog of a link asks and makes; one file for each dialog. |
-| `apps/web/src/company-map/graph` | The page: `address.ts` what the address keeps, `picture.ts` what is shown, `MapPicture.tsx` the canvas with a transparent button over each box, `MapList.tsx` the list, `source.ts` how it is read and how places are kept. |
-| `apps/platform-api/src/company-map/graph` | The routes: `answer.ts` what of an entry is told, `texts.ts` what somebody has in front of them before they change something, `try-link.ts` a link against the data, `places.ts` who gets which place, `store.ts` the table `company_map_places`. What somebody may see comes from `seenEntries` of the store and from nowhere else. |
-| `/dev/map` of a development build | The page with made-up entries. `?sample=500` is a company with 500 entries; `none`, `one`, `star`, `circle`, `twins` and `names` are the corner cases. `wait`, `fail` and `may=no` make an answer slow, broken, or for somebody who only reads. |
+| `apps/web/src/company-map/graph` | The page: `address.ts` what the address keeps, `picture.ts` what is shown, `MapPicture.tsx` the canvas with a transparent button over each box, `MapList.tsx` the list, `source.ts` and `reader.ts` how it is read, kept up to date and how places are kept, `lookers.ts` and `WhoLooks.tsx` who else looks, `areas.ts` the colours of the areas. |
+| `apps/platform-api/src/company-map/graph` | The routes: `answer.ts` what of an entry is told, `parts.ts` some entries alone, `looking.ts` who looks right now (in memory, told between the instances by `company_map_looking`), `texts.ts` what somebody has in front of them before they change something, `try-link.ts` a link against the data, `places.ts` who gets which place, `store.ts` the table `company_map_places`. What somebody may see comes from `seenEntries` of the store and from nowhere else. |
+| `/dev/map` of a development build | The page with made-up entries. `?sample=500` is a company with 500 entries, `?sample=20000` a large one; `none`, `one`, `star`, `circle`, `twins` and `names` are the corner cases. `wait`, `fail` and `may=no` make an answer slow, broken, or for somebody who only reads. |
 
-Tests: the unit tests beside each part, `apps/platform-api/src/company-map/graph/__tests__/graph.integration.ts` for who sees what, and `apps/web/e2e/company-map-graph.e2e.ts`. Changing the map has
+Tests: the unit tests beside each part, `apps/platform-api/src/company-map/graph/__tests__/graph.integration.ts` for who sees what, and `apps/web/e2e/company-map-graph.e2e.ts`. A large map has
+`packages/agent-picture/src/map/__tests__/far.test.ts`, `packages/agent-ontology/src/graph/__tests__/short.test.ts` (an entry read alone gives the same map as reading all of it, in 300 maps made by
+chance), `parts.integration.ts` and `apps/web/e2e/company-map-large.e2e.ts`; several people have `looking.integration.ts` and `apps/web/e2e/company-map-together.e2e.ts`. Changing the map has
 `packages/agent-ontology/src/edit/__tests__/chains.test.ts` (1,000 chains of steps made by chance; `CHAINS=10000` for more), `save-killed.integration.ts` (the service is killed while it saves; `KILLS=30`),
 `save.integration.ts`, `try-link.integration.ts` and `apps/web/e2e/company-map-graph-change.e2e.ts`, which works against the real service. The numbers of the tests about speed count with one worker:
 `bun run test:e2e:web company-map-graph --workers=1 --project=chromium`.

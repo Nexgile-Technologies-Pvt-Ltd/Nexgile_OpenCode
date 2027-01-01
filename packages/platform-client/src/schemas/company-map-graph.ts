@@ -8,6 +8,7 @@
  * GET  /graph/parts     companyMapGraph.parts    company_map.read   some of the entries, with everything that the graph has of them
  * GET  /graph/find      companyMapGraph.find     company_map.read   which entries have these letters anywhere in them
  * GET  /graph/texts     companyMapGraph.texts    company_map.write  what these entries say, with everything that hangs on them
+ * PUT  /graph/here      companyMapGraph.here     company_map.read   I look at it, and have this entry open: the others who look hear it, and nothing is kept
  * POST /graph/try-link  companyMapGraph.tryLink  company_map.write  asks two sources how many of their keys a link finds; it keeps nothing
  * POST /graph/changes   companyMapGraph.save     company_map.write  saves everything that somebody has changed, or nothing of it
  *
@@ -20,7 +21,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, isFlatEnough, isOneLine, noBidiControls, TOO_DEEP_MESSAGE } from './common.ts'
-import { COMPANY_MAP_KINDS, COMPANY_MAP_LIMITS, COMPANY_MAP_REFUSALS, COMPANY_MAP_STATES, CompanyMapKey, CompanyMapVersionMark } from './company-map.ts'
+import { COMPANY_MAP_KINDS, COMPANY_MAP_LIMITS, COMPANY_MAP_LOOKERS, COMPANY_MAP_REFUSALS, COMPANY_MAP_STATES, CompanyMapKey, CompanyMapVersionMark } from './company-map.ts'
 
 export const COMPANY_MAP_GRAPH_LIMITS = {
   /** Places in one request. A larger map sends several. */
@@ -38,6 +39,9 @@ export const COMPANY_MAP_GRAPH_LIMITS = {
   near: 1_000,
   /** Entries that are found with one question. */
   found: 2_000,
+  /** People who look at the map at the same time and are named, and entries that one of them has open in several windows. */
+  lookers: COMPANY_MAP_LOOKERS.people,
+  opened: COMPANY_MAP_LOOKERS.open,
   /** Of a table of a side of a link, and tables of a thing. */
   columns: 2_000,
   parts: 20,
@@ -261,6 +265,13 @@ export const CompanyMapGraphSaved = z.strictObject({
 }).meta({ id: 'CompanyMapGraphSaved' })
 export type CompanyMapGraphSaved = z.infer<typeof CompanyMapGraphSaved>
 
+/**
+ * A page says it when its graph opens, when another entry is opened in it, and each half minute. `window`: the line on which it hears what changes (`companyMap.events`); when that ends it is
+ * over. An entry that is not there for this person is taken as none, without a word.
+ */
+export const CompanyMapGraphHere = z.strictObject({ window: Id, entry: Key.nullable(), gone: z.literal(true).optional() }).meta({ id: 'CompanyMapGraphHere' })
+export type CompanyMapGraphHere = z.infer<typeof CompanyMapGraphHere>
+
 const MAP = '/api/v1/orgs/:orgId/company-map'
 const ofOrg = z.strictObject({ orgId: Id })
 export const COMPANY_MAP_GRAPH_ROUTES = {
@@ -268,6 +279,7 @@ export const COMPANY_MAP_GRAPH_ROUTES = {
   'companyMapGraph.parts': defineRoute({ id: 'companyMapGraph.parts', method: 'GET', path: `${MAP}/graph/parts`, auth: 'session_or_token', scopes: ['company_map:read'], scope: 'org', params: ofOrg, query: CompanyMapGraphPartsQuery, response: CompanyMapGraphParts, packed: true }),
   'companyMapGraph.find': defineRoute({ id: 'companyMapGraph.find', method: 'GET', path: `${MAP}/graph/find`, auth: 'session_or_token', scopes: ['company_map:read'], scope: 'org', params: ofOrg, query: CompanyMapGraphFindQuery, response: CompanyMapGraphFound }),
   'companyMapGraph.place': defineRoute({ id: 'companyMapGraph.place', method: 'PUT', path: `${MAP}/graph/places`, auth: 'session', scope: 'org', params: ofOrg, body: CompanyMapGraphPlaces, response: z.undefined(), status: 204 }),
+  'companyMapGraph.here': defineRoute({ id: 'companyMapGraph.here', method: 'PUT', path: `${MAP}/graph/here`, auth: 'session', scope: 'org', params: ofOrg, body: CompanyMapGraphHere, response: z.undefined(), status: 204 }),
   'companyMapGraph.texts': defineRoute({ id: 'companyMapGraph.texts', method: 'GET', path: `${MAP}/graph/texts`, auth: 'session', scope: 'org', params: ofOrg, query: CompanyMapGraphTextsQuery, response: CompanyMapGraphTexts, packed: true }),
   'companyMapGraph.tryLink': defineRoute({ id: 'companyMapGraph.tryLink', answerSeconds: 60, method: 'POST', path: `${MAP}/graph/try-link`, auth: 'session', scope: 'org', params: ofOrg, body: CompanyMapLinkTry, response: CompanyMapLinkTried }),
   'companyMapGraph.save': defineRoute({ id: 'companyMapGraph.save', answerSeconds: 50, method: 'POST', path: `${MAP}/graph/changes`, auth: 'session', scope: 'org', params: ofOrg, body: CompanyMapGraphSave, response: CompanyMapGraphSaved, idempotency: 'supported', maxBodyBytes: COMPANY_MAP_LIMITS.draftBytes }),

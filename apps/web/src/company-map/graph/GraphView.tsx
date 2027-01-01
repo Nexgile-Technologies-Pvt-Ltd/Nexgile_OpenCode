@@ -15,6 +15,7 @@ import { EmptyMap } from '../EmptyMap'
 import { isFiltered, searchOf, type Wanted, wantedOf } from './address'
 import { Beside } from './Beside'
 import { FindField } from './FindField'
+import { useLookers, type Looker } from './lookers'
 import { MapList } from './MapList'
 import { MapPicture, type PictureHandle, STEP } from './MapPicture'
 import './map-print.css'
@@ -25,6 +26,7 @@ import type { GraphEditing } from './edit/editing'
 import { type Editing, useEditing } from './edit/use-editing'
 import { printSvg, savePng, saveSvg } from './take'
 import { useMoreFound } from './use-more-found'
+import { WhoLooks } from './WhoLooks'
 import { kindWord, nameOf, sourceWord, stateWord } from './words'
 
 export interface GraphViewProps {
@@ -57,7 +59,7 @@ const BUTTON = 'inline-flex h-9 min-w-9 items-center justify-center gap-1.5 roun
 
 export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waitingHref = '', empty }: GraphViewProps) {
   const { t } = useTranslation()
-  const { answer, error, isReading, details, again, keep, look, find: findWords } = read
+  const { answer, error, isReading, details, again, keep, look, find: findWords, lookers: line } = read
   const { mayWrite, isShort = false } = answer
   const usual = useMemo(() => usualGroups(answer.entries), [answer.entries])
   const wanted = useMemo(() => wantedOf(search, usual), [search, usual])
@@ -99,6 +101,18 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waiti
   const group = at?.key == null ? undefined : folded.groups.find(({ isFolded, boxes }) => isFolded && boxes.some(({ key }) => key === at.key))
   const marked = at?.key == null ? null : (group?.key ?? at.key)
   const isOpen = wanted.entry !== null
+  const lookers = useLookers(line, wanted.entry)
+  /** At which box each of the others is: that of the entry they opened last, or the folded group that it is in. */
+  const faces = useMemo((): ReadonlyMap<string, readonly Looker[]> => {
+    const at = new Map<string, Looker[]>()
+    for (const person of lookers.people) {
+      const box = person.open.length === 0 ? undefined : whereIs(entries, graph, person.open[0]!)?.box?.key
+      if (box === undefined) continue
+      const key = folded.groups.find(({ isFolded, boxes: inIt }) => isFolded && inIt.some((one) => one.key === box))?.key ?? box
+      at.set(key, [...(at.get(key) ?? []), person])
+    }
+    return at
+  }, [lookers, entries, graph, folded])
 
   // --- Places ---------------------------------------------------------------------------------------------------------------------------------
   const keepPlaces = async (moved: ReadonlyMap<string, Place>): Promise<void> => {
@@ -192,18 +206,23 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waiti
 
   const boxes = new Map(graph.boxes.map((box) => [box.key, box]))
   const groups = new Map(scene.boxes.filter(({ holds }) => holds !== undefined).map((box) => [box.key, box]))
+  /** Who has it open, for whoever does not see the faces. */
+  const openedBy = (key: string): string[] => {
+    const at = faces.get(key)
+    return !at ? [] : [at.length === 1 ? t('companyMap.graph.lookers.opened', { name: at[0]!.name ?? t('companyMap.graph.lookers.nameless') }) : t('companyMap.graph.lookers.openedByMany', { count: at.length })]
+  }
   const labelOf = (key: string): string => {
     const box = boxes.get(key)
     const closed = groups.get(key)
     if (closed) return t('companyMap.graph.group.unfold', { name: `${closed.title}, ${closed.under}` })
     if (!box) return t('companyMap.graph.group.fold', { name: scene.groups.find((one) => one.key === key)?.title ?? '' })
     const lines = scene.box.get(key)?.lines ?? 0
-    return [t('companyMap.graph.boxLabel', { title: nameOf(box.entry), kind: kindWord(t, box.kind), state: stateWord(t, box.state, box.entry) }), ...box.sources.map((source) => sourceWord(source, names)), t('companyMap.graph.boxLines', { count: lines })].join(', ')
+    return [t('companyMap.graph.boxLabel', { title: nameOf(box.entry), kind: kindWord(t, box.kind), state: stateWord(t, box.state, box.entry) }), ...box.sources.map((source) => sourceWord(source, names)), t('companyMap.graph.boxLines', { count: lines }), ...openedBy(key)].join(', ')
   }
   const tipOf = (mark: MapMark): string[] => {
     if (mark.is === 'group' || groups.has(mark.key)) return [labelOf(mark.key)]
     const box = boxes.get(mark.key)
-    if (box) return [nameOf(box.entry), underOf(t, box, names), stateWord(t, box.state, box.entry)]
+    if (box) return [nameOf(box.entry), underOf(t, box, names), stateWord(t, box.state, box.entry), ...openedBy(mark.key)]
     const line = graph.lines.find(({ key }) => key === mark.key)
     const [from, to] = [boxes.get(line?.from ?? ''), boxes.get(line?.to ?? '')]
     return line?.entry && from && to ? [`${nameOf(from.entry)} ${nameOf(line.entry)} ${nameOf(to.entry)}`, stateWord(t, line.state, line.entry)] : []
@@ -232,7 +251,8 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waiti
       {at && aboutOf?.(at.entry, editing.mine)}
     </Beside>
   )
-  const show = (end?: ReactNode): ReactNode => <ShowCard entries={entries} names={names} wanted={wanted} groups={folded.groups} onChange={(to) => change(to)} end={end} />
+  const titleOf = (key: string): string | null => { const one = entries.find((other) => graphKey(other) === key); return one ? nameOf(one) : null }
+  const show = (end?: ReactNode): ReactNode => <ShowCard entries={entries} names={names} wanted={wanted} groups={folded.groups} onChange={(to) => change(to)} end={end}><WhoLooks lookers={lookers} titleOf={titleOf} onGo={findOne} /></ShowCard>
   const shut = <button type="button" aria-label={t('companyMap.graph.filter.close')} onClick={() => setLying(null)} className="grid size-8 shrink-0 place-items-center rounded-lg text-secondary outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:size-11" data-close-show=""><X aria-hidden="true" className="size-4" /></button>
   const changes = editing.hasCard && editing.card
   const sheet = isWide ? null : lying === 'changes' && changes ? <div className="relative">{changes}<div className="absolute end-2.5 top-2.5">{shut}</div></div> : isOpen ? entry : isChoosing ? show(shut) : null
@@ -296,7 +316,7 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waiti
             <MapPicture
               handle={picture} scene={scene} chosen={marked} inset={inset} lid={lid} isInScrollingPage={isLow} canMove={mayWrite && !isFiltered(wanted)}
               labelOf={labelOf} tipOf={tipOf} onChoose={choose} onGroup={toGroup} onMoved={(key, to) => void keepPlaces(new Map([[key, to]]))}
-              {...(rows && { rows, onNear: look })}
+              {...(rows && { rows, onNear: look })} faces={faces}
               {...(editing.mayChange && { canDraw: editing.canDraw, onDrawn: editing.onDrawn, onMenu: editing.onMenu })}
             >
               {scene.boxes.length === 0 && <div className="absolute inset-0 grid place-items-center">{nothing}</div>}

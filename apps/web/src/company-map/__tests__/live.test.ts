@@ -5,13 +5,13 @@ import { MapLive } from '../live'
 
 /** A server whose streams a test writes into and ends. */
 function server(answers: (() => never)[] = []) {
-  const opened: { lastEventId: string | null; signal: AbortSignal; send(text: string): void; end(): void }[] = []
-  const open = async (lastEventId: string | null, signal: AbortSignal) => {
+  const opened: { lastEventId: string | null; window: string; signal: AbortSignal; send(text: string): void; end(): void }[] = []
+  const open = async ({ lastEventId, window }: { lastEventId: string | null; window: string }, signal: AbortSignal) => {
     const no = answers.shift()
     if (no) no()
     let out!: ReadableStreamDefaultController<Uint8Array>
     const body = new ReadableStream<Uint8Array>({ start: (controller) => { out = controller } })
-    opened.push({ lastEventId, signal, send: (text) => out.enqueue(new TextEncoder().encode(text)), end: () => out.close() })
+    opened.push({ lastEventId, window, signal, send: (text) => out.enqueue(new TextEncoder().encode(text)), end: () => out.close() })
     return new Response(body)
   }
   return { opened, live: new MapLive(open) }
@@ -108,5 +108,28 @@ describe('the stream of the map', () => {
     page.dispatchEvent(new Event('visibilitychange'))
     await settle()
     expect(opened).toHaveLength(2)
+  })
+
+  test('has a name for each stream, and tells who looks only to whoever asks for it', async () => {
+    const { opened, live } = server()
+    const heard: string[] = []
+    const people = { type: 'people', people: [{ id: '00000000-0000-4000-8000-0000000000a1', name: 'Mia', open: ['object/order'] }], more: 0 } as const
+    const stop = live.subscribe((event) => heard.push(event.type))
+    await settle()
+    // somebody who comes later hears the name at once
+    const lines: unknown[] = []
+    const deaf = live.hearLine({ onLine: (window) => lines.push(window), onPeople: (event) => lines.push(event.people[0]?.name) })
+    opened[0]!.send(line(people, 1))
+    await settle()
+    expect([heard, lines]).toEqual([[], [opened[0]!.window, 'Mia']])
+    opened[0]!.end()
+    await settle()
+    jest.advanceTimersByTime(3_000)
+    await settle()
+    expect(opened[1]!.window).not.toBe(opened[0]!.window)
+    expect(lines.slice(2)).toEqual([null, opened[1]!.window])
+    stop()
+    expect(lines.at(-1)).toBe(null)
+    deaf()
   })
 })

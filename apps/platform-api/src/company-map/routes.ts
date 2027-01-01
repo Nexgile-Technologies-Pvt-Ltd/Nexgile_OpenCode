@@ -71,7 +71,7 @@ export function companyMapHandlers(deps: AppDeps): Handlers<typeof COMPANY_MAP_R
       async handle(ctx, { params, query }) {
         const { userId } = SignedIn.of(ctx)
         const isBack = LAST_EVENT.test(ctx.headers.get('last-event-id')?.trim() ?? '') || query.lastEventId !== undefined
-        return { body: await deps.db.withOrg(params.orgId, (tx) => streams.open(tx, { userId, isBack }), { userId, name: 'company_map.events.open' }) }
+        return { body: await deps.db.withOrg(params.orgId, (tx) => streams.open(tx, { userId, isBack, window: query.window ?? null, sessionId: ctx.principal.kind === 'user' ? ctx.principal.sessionId : null }), { userId, name: 'company_map.events.open' }) }
       },
     },
     'companyMap.settings': { authz: APPROVE, rateLimit: DECISIONS, audit: OWN_ROWS, handle: (ctx, { body }) => setMap(env, orgScope(ctx).tx, deciderOf(ctx), body) },

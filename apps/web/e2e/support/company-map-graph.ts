@@ -2,10 +2,11 @@
  * Changing the company map in its graph (GRF-2, docs/cloud/company-map-graph.md) on the local stack: a small map of the made-up company, which has its customers in two sources, and what
  * somebody does in the picture.
  */
-import { expect, type Locator, type Page } from '@playwright/test'
+import { type Browser, expect, type Locator, type Page } from '@playwright/test'
+import { noMapTours } from './company-map-ask.ts'
 import { approveAll, readEntry, sendDrafts } from './company-map.ts'
 import { bodyOf, change, connect, inShop, type Shop } from './databases.ts'
-import type { TestOrg } from './fixtures.ts'
+import { signInAs, type TestOrg } from './fixtures.ts'
 import { platformClient } from './platform.ts'
 import { en } from './session-checks.ts'
 import { steady } from './waits.ts'
@@ -95,4 +96,19 @@ export async function rename(page: Page, key: string, name: string): Promise<voi
   await page.locator('[data-name-title]').fill(name)
   await page.locator('[data-name-save]').click()
   await expect(page.locator('[data-name-form]')).toHaveCount(0)
+}
+/** Another person on the graph, in a browser of their own. */
+export async function asOther(browser: Browser, org: TestOrg, email: string, use: (page: Page) => Promise<void>): Promise<void> {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  try {
+    const page = await context.newPage()
+    await signInAs(page, email, '/account')
+    await noMapTours(page, org)
+    await page.goto(graphPath(org))
+    await expect(page.locator('[data-stop]').first()).toBeVisible({ timeout: 30_000 })
+    await rests(page)
+    await use(page)
+  } finally {
+    await context.close()
+  }
 }

@@ -1,6 +1,6 @@
 /** The graph of the company map as the platform keeps it (GRF-1): what this person may see of it, and the places of the boxes, which are for everybody. */
 import { COMPANY_MAP_GRAPH_KINDS as KINDS, COMPANY_MAP_GRAPH_LIMITS as L, type CompanyMapGraph, type CompanyMapGraphPlace, type COMPANY_MAP_GRAPH_ROUTES, type PlatformClient } from '@nexgile/platform-client'
-import { hearMap, type EventsClient } from '../live'
+import { hearLine, hearMap, type EventsClient } from '../live'
 import type { GraphSource, MapAnswer, Places } from './source'
 
 export type GraphClient = Pick<PlatformClient<typeof COMPANY_MAP_GRAPH_ROUTES>, 'call'> & EventsClient
@@ -32,6 +32,10 @@ export function platformSource(client: GraphClient, orgId: string): GraphSource 
     async keep(view, places) {
       const all = toKeep(places)
       for (let from = 0; from < all.length; from += L.places) await client.call('companyMapGraph.place', { params, body: { view, places: all.slice(from, from + L.places) } })
+    },
+    lookers: {
+      say: ({ entry, ...here }) => client.call('companyMapGraph.here', { params, body: { ...here, entry: entry !== null && entry.length <= L.keyChars ? entry : null } }),
+      hear: (listener) => hearLine(client, orgId, listener),
     },
     // an entry of another kind, such as the rule that matches two lists, does not stand in the graph
     hear: (onChange) => hearMap(client, orgId, (event) => { if (event.type === 'map') onChange(null); else if ((KINDS as readonly string[]).includes(event.kind)) onChange(`${event.kind}/${event.id}`) }),

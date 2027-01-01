@@ -16,6 +16,8 @@ export interface ShowCardProps {
   onChange(change: Partial<Wanted>): void
   /** Beside its heading, such as a button that closes it. */
   end?: ReactNode
+  /** Below everything else, such as who else looks at the map. */
+  children?: ReactNode
 }
 const CHIP = 'inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-0.5 text-label-sm outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent aria-pressed:border-transparent aria-pressed:bg-accent-tint aria-pressed:font-medium aria-pressed:text-accent pointer-coarse:min-h-11 pointer-coarse:px-3.5 forced-colors:aria-pressed:outline-2'
 const FIELD = 'h-8 w-full min-w-0 rounded-lg border border-border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:h-11 pointer-coarse:text-[1rem]'
@@ -35,7 +37,7 @@ function counted(entries: readonly GraphEntry[], of: (entry: GraphEntry) => read
   return [...counts].map(([value, count]) => ({ value, count })).sort((a, b) => Number(a.value === '') - Number(b.value === '') || b.count - a.count || (a.value < b.value ? -1 : 1))
 }
 
-export function ShowCard({ entries, names, wanted, groups, onChange, end }: ShowCardProps) {
+export function ShowCard({ entries, names, wanted, groups, onChange, end, children }: ShowCardProps) {
   const { t } = useTranslation()
   const heading = useId()
   const { areas, sources, owners, kinds, states } = useMemo(() => ({
@@ -98,6 +100,7 @@ export function ShowCard({ entries, names, wanted, groups, onChange, end }: Show
         </label>
       )}
       {(isFiltered(wanted) || wanted.words !== '') && <SecondaryButton className="self-start" onClick={() => onChange(EVERYTHING)} data-show-all="">{t('companyMap.graph.filter.reset')}</SecondaryButton>}
+      {children}
     </section>
   )
 }

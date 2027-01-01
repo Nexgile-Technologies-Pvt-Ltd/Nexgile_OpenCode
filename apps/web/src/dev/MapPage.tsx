@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { graphKey, hasWords, shortOf } from '@nexgile/agent-ontology/graph'
 import { GraphScreen } from '../company-map/graph/GraphScreen'
+import type { Looker } from '../company-map/graph/lookers'
 import type { GraphSource, MapAnswer, MapView, Places } from '../company-map/graph/source'
 import { navigateShell, useShellSearch } from '../shell/router'
 import { company, CORNERS, EXAMPLE } from './map-sample'
@@ -17,6 +18,9 @@ interface Sample {
   kept: number[]
   /** Says that somebody else has changed the entry with this key, as the service does. Before that only the look of every minute finds it. */
   tell?(key: string | null): void
+  /** These people look at it too. `said`: what this page says of itself. */
+  look?(people: readonly Looker[], more?: number): void
+  said: (string | null)[]
 }
 declare global {
   interface Window { mapSample?: Sample }
@@ -33,7 +37,7 @@ export default function DevMapPage() {
   const [source, setSource] = useState<GraphSource | null>(null)
   useEffect(() => {
     const { sample = 'example', wait = '0', fail, may } = JSON.parse(key) as typeof own
-    const store: Sample = (window.mapSample = { entries: sample === 'example' ? EXAMPLE : (CORNERS[sample] ?? company(Number(sample) || 0)), places: { none: new Map(), source: new Map(), area: new Map(), owner: new Map() }, kept: [] })
+    const store: Sample = (window.mapSample = { entries: sample === 'example' ? EXAMPLE : (CORNERS[sample] ?? company(Number(sample) || 0)), places: { none: new Map(), source: new Map(), area: new Map(), owner: new Map() }, kept: [], said: [] })
     const soon = (): Promise<void> => new Promise((done) => setTimeout(done, Number(wait)))
     let reads = 0
     setSource({
@@ -64,6 +68,14 @@ export default function DevMapPage() {
       hear(onChange) {
         store.tell = onChange
         return () => { delete store.tell }
+      },
+      lookers: {
+        async say({ entry }) { store.said.push(entry) },
+        hear({ onLine, onPeople }) {
+          onLine('made-up')
+          store.look = (people, more = 0) => onPeople({ people, more })
+          return () => { delete store.look }
+        },
       },
     })
   }, [key])

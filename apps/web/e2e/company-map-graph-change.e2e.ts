@@ -10,9 +10,9 @@
  * `apps/platform-api/src/company-map/graph/__tests__`.
  */
 import type { Browser, Page } from '@playwright/test'
-import { box, changes, connectHelpDesk, dialog, draw, graphPath, menuOf, middle, openGraph, readEntry, rename, rests, save, SMALL_MAP, smallMap, versionOf, word } from './support/company-map-graph.ts'
+import { asOther, box, changes, connectHelpDesk, dialog, draw, graphPath, menuOf, middle, openGraph, readEntry, rename, rests, save, SMALL_MAP, smallMap, versionOf, word } from './support/company-map-graph.ts'
 import { approveAll, sendDrafts } from './support/company-map.ts'
-import { askable, noMapTours, setCompanyMap } from './support/company-map-ask.ts'
+import { askable, setCompanyMap } from './support/company-map-ask.ts'
 import { bodyOf, closeShop, connect, setDatabases, type Shop } from './support/databases.ts'
 import { inBothThemes, shot } from './support/databases-page.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
@@ -57,22 +57,6 @@ const pickBox = async (page: Page, key: string): Promise<void> => {
   const { x, y } = await middle(page, key)
   await page.mouse.click(x, y)
 }
-/** Another person on the graph, in a browser of their own. */
-async function asOther(browser: Browser, org: TestOrg, email: string, use: (page: Page) => Promise<void>): Promise<void> {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
-  try {
-    const page = await context.newPage()
-    await signInAs(page, email, '/account')
-    await noMapTours(page, org)
-    await page.goto(graphPath(org))
-    await expect(page.locator('[data-stop]').first()).toBeVisible({ timeout: 30_000 })
-    await rests(page)
-    await use(page)
-  } finally {
-    await context.close()
-  }
-}
-
 test('somebody draws a link, joins two boxes, changes a name, goes back and forward, and saves all of it as one version', async ({ page, org }) => {
   const before = await versionOf(page, org)
   const since = new Date().toISOString()

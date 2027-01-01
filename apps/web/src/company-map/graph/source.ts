@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import type { GraphEntry, GroupBy } from '@nexgile/agent-ontology/graph'
 import type { Place } from '@nexgile/agent-picture/map'
+import type { LookersLine } from './lookers'
 import { MapReader, type ReaderState } from './reader'
 import type { Names } from './words'
 
@@ -38,6 +39,8 @@ export interface GraphSource {
   keep(view: MapView, places: Places): Promise<void>
   /** Calls back with the key of an entry that somebody changed, or with null when nobody knows what changed, as long as somebody looks. */
   hear?(onChange: (key: string | null) => void): () => void
+  /** Who else looks at it. */
+  lookers?: LookersLine
 }
 export interface MapRead extends ReaderState {
   /** Done when the newest answer is there, and not before: whoever has changed something takes their own picture of it away then. `keys`: only these have changed. */
@@ -47,11 +50,12 @@ export interface MapRead extends ReaderState {
   /** Somebody looks at these boxes from near: what is in them comes into `details`. */
   look(keys: readonly string[]): void
   find?: GraphSource['find']
+  lookers?: LookersLine
 }
 
 export function useMapEntries(source: GraphSource): MapRead {
   const reader = useMemo(() => new MapReader(source), [source])
   useEffect(() => reader.start(), [reader])
   const state = useSyncExternalStore(reader.subscribe, reader.now)
-  return { ...state, again: reader.again, keep: reader.keep, look: reader.look, ...(source.find && { find: source.find }) }
+  return { ...state, again: reader.again, keep: reader.keep, look: reader.look, ...(source.find && { find: source.find }), ...(source.lookers && { lookers: source.lookers }) }
 }

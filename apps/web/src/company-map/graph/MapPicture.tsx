@@ -6,6 +6,8 @@ import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, us
 import { useTranslation } from 'react-i18next'
 import { heightAt, type MapMark, MapStage, OPENS, type Place, type Scene } from '@nexgile/agent-picture/map'
 import { type Direction, nextIn, type Point } from '@nexgile/agent-picture/stage'
+import type { Looker } from './lookers'
+import { Face } from './WhoLooks'
 
 export interface PictureHandle {
   closer(factor: number): void
@@ -48,9 +50,13 @@ export interface MapPictureProps {
   rows?: ReadonlyMap<string, readonly string[]>
   /** Somebody is so near to these boxes that they soon see what is in them. */
   onNear?: (keys: readonly string[]) => void
+  /** Who else has one of these boxes open. */
+  faces?: ReadonlyMap<string, readonly Looker[]>
   /** Over the picture. Its presses are not presses on the picture. */
   children?: ReactNode
 }
+/** Faces at one box. More are counted. */
+const MOST_FACES = 3
 /** So many buttons at once. Beyond it the picture shows too much to be read anyway, and the arrow keys bring the others. */
 const MOST_BUTTONS = 150
 export const STEP = 1.35
@@ -75,7 +81,7 @@ interface Stop {
   far?: string
 }
 
-export function MapPicture({ handle, scene, chosen, inset, lid, isInScrollingPage, canMove, labelOf, tipOf, onChoose, onGroup, onMoved, canDraw, onDrawn, onMenu, rows, onNear, children }: MapPictureProps) {
+export function MapPicture({ handle, scene, chosen, inset, lid, isInScrollingPage, canMove, labelOf, tipOf, onChoose, onGroup, onMoved, canDraw, onDrawn, onMenu, rows, onNear, faces, children }: MapPictureProps) {
   const { t } = useTranslation()
   const help = useId()
   const stage = useRef<MapStage | null>(null)
@@ -235,6 +241,12 @@ export function MapPicture({ handle, scene, chosen, inset, lid, isInScrollingPag
     if (under && under.mark?.is !== 'far') onMenu(under.mark, at, under.place)
   }
 
+  /** From far away they stand at the mark that stands for the box. */
+  const seen = new Map<string, Looker[]>()
+  for (const [key, people] of faces ?? []) {
+    const mark = stage.current?.markFor(key) ?? key
+    if (stops.has(mark)) seen.set(mark, [...(seen.get(mark) ?? []), ...people])
+  }
   const far = pointed?.mark.is === 'far' ? drawn.box.get(pointed.mark.key) : undefined
   const tip = far ? [far.title, far.under, t('companyMap.graph.far.tip')] : pointed && tipOf(pointed.mark)
   return (
@@ -253,6 +265,15 @@ export function MapPicture({ handle, scene, chosen, inset, lid, isInScrollingPag
               className="absolute bg-transparent outline-none focus-visible:[outline:calc(3px/var(--near,1))_solid_var(--accent-text)] focus-visible:[outline-offset:calc(2px/var(--near,1))]"
             />
           ))}
+          {[...seen].map(([key, people]) => {
+            const { spot, width, height } = stops.get(key)!
+            return (
+              <div key={key} aria-hidden="true" className="absolute flex w-max gap-0.5 [transform:translate(-100%,-50%)_scale(calc(1/var(--near,1)))] origin-right" style={{ left: spot.x + width / 2, top: spot.y - height / 2 }} data-faces-at={key}>
+                {people.slice(0, people.length > MOST_FACES ? MOST_FACES - 1 : MOST_FACES).map((person) => <span key={person.id} className="rounded-full bg-raised shadow-lift-1"><Face person={person} className="size-6" /></span>)}
+                {people.length > MOST_FACES && <span className="rounded-full bg-raised shadow-lift-1"><span className="grid size-6 place-items-center rounded-full bg-fill-hover text-[0.625rem] font-semibold">+{people.length - MOST_FACES + 1}</span></span>}
+              </div>
+            )
+          })}
         </div>
       </div>
       <p id={help} className="sr-only">{t('companyMap.graph.help')}{canMove && ` ${t('companyMap.graph.helpMove')}`}</p>

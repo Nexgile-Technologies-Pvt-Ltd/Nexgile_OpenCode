@@ -14,11 +14,14 @@ import type { Handlers } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { mayApprove, mayWrite, type Viewer } from '../access.ts'
-import { seenEntries } from '../counting.ts'
+import { seenEntries, seenEntry } from '../counting.ts'
+import { keyOfName } from '../needs.ts'
+import { SignedIn } from '../people.ts'
 import { deciderOf } from '../routes.ts'
 import { saveTogether } from '../service.ts'
 import { viewerOf } from '../viewer.ts'
 import { withFaces } from './faces.ts'
+import { tellLook } from './looking.ts'
 import { partsFor } from './parts.ts'
 import { placesFor, toKeep } from './places.ts'
 import { keepPlaces, namesOfOwners, readPlaces } from './store.ts'
@@ -33,6 +36,8 @@ const PARTS: RateLimitRule = { key: 'user', limit: 600, windowSeconds: 60 }
 const FINDS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
 /** Each box that somebody lets go of is one. */
 const MOVES: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
+/** Each entry that somebody opens, and one in half a minute for each of their windows. */
+const LOOKS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
 /** Each asks two sources several times, and a page asks again when somebody chooses another field. */
 const TRIES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
 const SAVES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
@@ -75,6 +80,18 @@ export const companyMapGraphHandlers = (deps: AppDeps, data: DataEnv = dataEnv(d
     audit: { none: 'where a box stands in the picture changes nothing in the map, and whoever moves the next one moves it again' },
     async handle(ctx, { body }) {
       await moveBoxes(orgScope(ctx).tx, viewerOf(ctx), body)
+      return undefined
+    },
+  },
+  'companyMapGraph.here': {
+    authz: { action: 'company_map.read', orgFrom: 'params.orgId' },
+    rateLimit: LOOKS,
+    audit: { none: 'who looks at the picture is kept nowhere, and is over when they close it' },
+    async handle(ctx, { params: { orgId }, body: { window, entry, gone } }) {
+      const { tx } = orgScope(ctx)
+      const { userId } = SignedIn.of(ctx)
+      const isThere = entry !== null && !gone && (await seenEntry(tx, viewerOf(ctx), keyOfName(entry))) !== null
+      await tellLook(tx, { orgId, userId, window, entry: isThere ? entry : null }, gone === true)
       return undefined
     },
   },
