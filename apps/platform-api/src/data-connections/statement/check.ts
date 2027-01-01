@@ -90,7 +90,7 @@ export async function checkStatement(text: string, shows: Shows): Promise<Checke
   // one that takes the reader's memory ends the questions of everybody
   if (isTangled(text)) refuse('too_long', TANGLED)
   // the texts are taken out first, so that nothing that follows has to know how one is written
-  const texts: string[] = []
+  const texts: Texts[] = []
   const first = onlyOne(text, writing)
   const withoutTexts = edited(text, textsIn(first).map(({ span, value }) => ({ span, by: `'${markOf(texts.push(value) - 1)}'` })))
   const plain = Parser.format(withoutTexts, writing.dialect)
@@ -136,14 +136,27 @@ function sentenceOf(error: unknown): string {
 /** What is the same in two statements that are only laid out in another way. */
 const bare = (part: Json): string => JSON.stringify(part, (key, value: Json) => (key === 'span' || key.endsWith('_token') || key === 'token' ? undefined : value))
 
-function textsIn(part: Json): Array<{ span: Span; value: string }> {
+/** A text, or the texts of a list: `in ('a', 'b')` stands as one of them while the rest is worked on, because a question for the keys of another source has thousands. */
+type Texts = string | readonly string[]
+interface TextAt { span: Span; value: Texts }
+
+function textAt(part: Json): { span: Span; value: string } | null {
+  if (!isPart(part) || !isPart(part.value) || !isPart(part.span)) return null
+  const [[kind, value]] = Object.entries(part.value) as [[string, Json]]
+  return TEXTS.has(kind) ? { span: part.span as unknown as Span, value: typeof value === 'string' ? value : String((value as Part).value) } : null
+}
+function textsIn(part: Json): TextAt[] {
   if (Array.isArray(part)) return part.flatMap(textsIn)
   if (!isPart(part)) return []
-  if (isPart(part.value) && isPart(part.span)) {
-    const [[kind, value]] = Object.entries(part.value) as [[string, Json]]
-    if (TEXTS.has(kind)) return [{ span: part.span as unknown as Span, value: typeof value === 'string' ? value : String((value as Part).value) }]
-  }
-  return Object.values(part).flatMap(textsIn)
+  const text = textAt(part)
+  if (text) return [text]
+  return Object.entries(part).flatMap(([kind, inside]) => (kind === 'List' && Array.isArray(inside) ? textsOfList(inside) : textsIn(inside)))
+}
+/** A list of texts and nothing else is one of them. */
+function textsOfList(list: readonly Json[]): TextAt[] {
+  const all = list.map((one) => (isPart(one) && Object.keys(one).length === 1 ? textAt(one.Value!) : null))
+  const [first, last] = [all[0], all.at(-1)]
+  return first && last && all.every((one) => one !== null) ? [{ span: { start: first.span.start, end: last.span.end }, value: all.map(({ value }) => value) }] : list.flatMap(textsIn)
 }
 
 interface Edit { span: Span; by: string }
@@ -168,14 +181,14 @@ function edited(text: string, edits: readonly Edit[]): string {
 }
 
 /** Around the texts and names in quotes there is nothing that could begin a comment, a text or another statement. */
-function withTexts(sql: string, texts: readonly string[], { text, nameQuotes, quoted }: Writing): string {
+function withTexts(sql: string, texts: readonly Texts[], { text, nameQuotes, quoted }: Writing): string {
   const marks = [...sql.matchAll(MARK)]
   const around = sql.replace(MARK, ' ').replace(/'[^'\\\n]*'/g, ' ')
   const names = nameQuotes.reduce((rest, quote) => rest.replace(quote === '[' ? /\[(?:[^\][\\\n'"`]|\]\])+\]/g : new RegExp(`${quote}(?:[^${quote}\\\\\\n]|${quote}${quote})+${quote}`, 'g'), ' '), around)
   if (/--|\/\*|\*\/|\/\/|[;'"`\\]|\$\$/.test(names) || (quoted('a') === '`a`' && names.includes('#'))) refuse('unknown_part', 'Nexgile cannot be sure how the warehouse reads a sign in this statement. Write it in a simpler way.')
   if (new Set(marks.map(([, at]) => at)).size !== texts.length) refuse('unknown_part', 'A text in this statement stands at a place that Nexgile does not know. Write it in a simpler way.')
   // the N of a condition of ours stands before its mark, and the text brings one of its own when it needs it
-  return sql.replace(WIDE_MARK, (_, isWide: string | undefined, at: string) => (isWide ? wide : String)(text(texts[Number(at)]!)))
+  return sql.replace(WIDE_MARK, (_, isWide: string | undefined, at: string) => [texts[Number(at)]!].flat().map((one) => (isWide ? wide : String)(text(one))).join(', '))
 }
 
 // --- what may stand in it ---
@@ -209,7 +222,7 @@ class Rewriting {
   private readonly marks = new Map<string, string>()
   private count = 0
 
-  constructor(private readonly shows: Shows, private readonly writing: Writing, private readonly texts: string[]) {}
+  constructor(private readonly shows: Shows, private readonly writing: Writing, private readonly texts: Texts[]) {}
 
   notes(): string[] {
     const some = [...this.used].filter(({ rows }) => rows).map(({ path }) => path.at(-1)!)

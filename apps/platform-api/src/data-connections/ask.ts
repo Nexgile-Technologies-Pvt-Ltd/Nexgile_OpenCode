@@ -502,7 +502,7 @@ export async function lookAhead(env: DataEnv, asking: ToEstimate, signal: AbortS
   }
   try {
     const found = read = await readStatement(row, tables, asking, who)
-    const others = await env.db.withOrg(orgId, (tx) => othersSeeLess(tx, found, asking, new Date(env.now())), { name: 'data.estimate_readers' })
+    const others = found.theirs.length === 0 ? null : await env.db.withOrg(orgId, (tx) => othersSeeLess(tx, found, asking, new Date(env.now())), { name: 'data.estimate_readers' })
     if (others) return said(others, null)
     const noCalls = overCalls(row, null, store.callsOn(row, at))
     if (noCalls || (taken && together)) return said(noCalls, null)

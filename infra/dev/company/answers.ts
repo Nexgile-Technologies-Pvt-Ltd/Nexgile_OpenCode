@@ -172,12 +172,18 @@ class Sums {
   rows(made: (value: number, name: string) => number = (value) => value): Row[] { return [...this.#all].map(([name, value]) => [name, made(value, name)]) }
   largest(many: number): Row[] { return this.rows().sort(([a, x], [b, y]) => y - x || (a! < b! ? -1 : 1)).slice(0, many) }
 }
+const parcelsOfDecember = (look: Look, nameOf: (customer: Customer) => string): Row[] => { const sums = new Sums(); look.parcels((_, customer, sent) => { if (isIn(sent, '2026-12-01', LAST)) sums.add(nameOf(customer)) }); return sums.rows() }
 const isIn = (day: number | null, from: string, until: string): boolean => day !== null && day >= dayOf(from) && day <= dayOf(until)
 const isOpen = ({ stage }: Opportunity): boolean => !stage.startsWith('Closed')
 const isWon = (from: string, until: string) => ({ stage, closes }: Opportunity): boolean => stage === 'Closed Won' && isIn(closes, from, until)
 const total = (all: ReadonlyArray<{ euros: number }>): number => all.reduce((sum, { euros }) => sum + euros, 0)
 const totalBy = (all: ReadonlyArray<{ euros: number; customer: Customer }>, nameOf: (customer: Customer) => string): Sums => { const sums = new Sums(); for (const { euros, customer } of all) sums.add(nameOf(customer), euros); return sums }
 const branchOf = ({ known, branch }: Customer): string => (known === 'erp' ? 'unknown' : branch)
+/** The region as the CRM has it, which leads for it: of the 12 customers that stand in the ERP alone it has none. */
+const regionInCrm = ({ known, town }: Customer): string => (known === 'erp' ? '' : town.region)
+/** What the ERP calls them. It has the only list of the regions, so it is what the map knows as their name; the CRM writes them in English. */
+const IN_ERP: Readonly<Record<string, string>> = { North: 'Nord', South: 'Süd', East: 'Ost', West: 'West' }
+const withoutName = (rows: readonly Row[]): Row[] => rows.map(([name, value]) => [name === '' ? null : name, value])
 const average = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length
 
 const one = (value: number): Row[] => [[null, value]]
@@ -281,7 +287,7 @@ export const ANSWERS: Readonly<Record<string, (look: Look) => Row[]>> = {
   'open-opportunities-of-late-payers': (look) => { const owing = look.owing(); return one(total(look.opportunities((each, { no }) => isOpen(each) && owing.has(no)))) },
 
   'shipping-cost-by-branch-fourth-quarter': (look) => { const sums = new Sums(); look.parcels(({ cents }, customer, sent) => { if (isIn(sent, '2026-10-01', LAST)) sums.add(branchOf(customer), cents) }); return sums.rows((cents) => cents / 100) },
-  'parcels-december-by-region': (look) => { const sums = new Sums(); look.parcels((_, { town }, sent) => { if (isIn(sent, '2026-12-01', LAST)) sums.add(town.region) }); return sums.rows() },
+  'parcels-december-by-region': (look) => parcelsOfDecember(look, ({ town }) => town.region),
   'days-on-the-way-key-accounts': (look) => { const days: number[] = []; look.parcels((_, { isKeyAccount }, sent, arrived) => { if (isKeyAccount && arrived !== null && isIn(sent, '2026-10-01', LAST)) days.push(arrived - sent) }); return one(average(days)) },
   'lost-parcels-by-region': (look) => { const sums = new Sums(); look.parcels((_, { town }, sent, arrived) => { if (arrived === null && sent < dayOf('2026-12-01')) sums.add(town.region) }); return sums.rows() },
   'customers-served-from-two-sites': (look) => { const sites = new Map<number, Set<string>>(); look.parcels(({ site }, { no, isTest }, sent) => { if (!isTest && isIn(sent, '2026-07-01', LAST)) sites.set(no, (sites.get(no) ?? new Set()).add(site)) }); return one([...sites.values()].filter(({ size }) => size > 1).length) },
@@ -349,8 +355,9 @@ export const ANSWERS: Readonly<Record<string, (look: Look) => Row[]>> = {
 const andNobody = (rows: Row[], name: string | null, value: number): Row[] =>
   value === 0 ? rows : rows.some(([one]) => one === name) ? rows.map(([one, its]) => [one, one === name ? its + value : its]) : [...rows, [name, value]]
 /**
- * Right too, where the words of a question leave something open. What belongs to nobody can have a line: whoever says it and whoever leaves it out are both right, as long as the number is. And
- * by the handbook "a customer is a company that has bought from us at least once and has not left us", so an open claim of somebody who has left counts or does not.
+ * Right too, where the words of a question leave something open. What belongs to nobody can have a line: whoever says it and whoever leaves it out are both right, as long as the number is. The same
+ * holds for the region of a customer that stands in the ERP alone: whoever knows both systems finds it by the sales office, and the map lets the CRM lead, which has none. A
+ * region may have its name of the CRM or of the ERP. And by the handbook "a customer is a company that has bought from us at least once and has not left us", so an open claim of somebody who has left counts or does not.
  */
 export const ALSO_RIGHT: Readonly<Record<string, (look: Look) => Row[]>> = {
   'customers-with-open-claims': (look) => one(look.claimants(({ closed }, { left }) => closed === null && left === null).size),
@@ -359,6 +366,9 @@ export const ALSO_RIGHT: Readonly<Record<string, (look: Look) => Row[]>> = {
     look.claims((claim, customer) => { if (claim.stars !== null) { const branch = customer ? branchOf(customer) : 'unknown'; stars.add(branch, claim.stars); many.add(branch) } }, '2026-01-01', LAST)
     return stars.rows((sum, branch) => sum / many.get(branch))
   },
+  'turnover-fourth-quarter-by-region': (look) => withoutName(look.by('2026-10-01', LAST, regionInCrm)),
+  'parcels-december-by-region': (look) => withoutName(parcelsOfDecember(look, regionInCrm)),
+  'turnover-against-target-by-region': (look) => ANSWERS['turnover-against-target-by-region']!(look).map(([region, reached]) => [IN_ERP[region!]!, reached]),
   'won-2026-by-branch': (look) => andNobody(ANSWERS['won-2026-by-branch']!(look), 'unknown', look.worthOfNobody(isWon('2026-01-01', LAST))),
   'won-2026-by-country': (look) => andNobody(ANSWERS['won-2026-by-country']!(look), null, look.worthOfNobody(isWon('2026-01-01', LAST))),
   'open-opportunities-by-region': (look) => andNobody(ANSWERS['open-opportunities-by-region']!(look), null, look.worthOfNobody(isOpen)),

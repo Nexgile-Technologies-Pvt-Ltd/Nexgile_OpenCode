@@ -131,7 +131,13 @@ class No extends Error {
 }
 const stopped = (): No => new No('stopped', 'stopped', 'The question was stopped.')
 
-const dayIn = (now: number, timeZone: string): string => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+/** To make one takes a millisecond, and a question asks for the day of each of its sources. */
+const clocks = new Map<string, Intl.DateTimeFormat>()
+function dayIn(now: number, timeZone: string): string {
+  const clock = clocks.get(timeZone) ?? new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' })
+  clocks.set(timeZone, clock)
+  return clock.format(now)
+}
 
 /** Who asks, with the rights of this moment. Null: they may not, or are not where they asked. */
 export async function askerNow(tx: OrgTx, { userId, isHere, readers }: Pick<AskingAcross, 'userId' | 'isHere' | 'readers'>): Promise<(Viewer & { userId: string; manages: boolean }) | null> {
@@ -225,9 +231,13 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
   const pairs = pairsOnce(env, { orgId, userId, readers: asking.readers, map, connectionOf: ready.connectionOf }, signal)
   /** One after the other: what is written last is how it is. */
   let writes: Promise<unknown> = Promise.resolve()
+  let isWaiting = false
   const goesOn = (): void => {
     asking.onParts?.(records)
-    writes = writes.then(() => env.db.withOrg(orgId, async (tx) => (await acrossGoesOn(tx, id, records, new Date(env.now()))) && (await askerNow(tx, asking)) !== null, { name: 'data_across.goes_on' }))
+    // one that has not begun yet writes this too
+    if (isWaiting) return
+    isWaiting = true
+    writes = writes.then(() => { isWaiting = false }).then(() => env.db.withOrg(orgId, async (tx) => (await acrossGoesOn(tx, id, records, new Date(env.now()))) && (await askerNow(tx, asking)) !== null, { name: 'data_across.goes_on' }))
       .then((isSo) => { if (!isSo) stop.abort() })
       // the database of the platform is away for a moment: the question goes on
       .catch(() => undefined)

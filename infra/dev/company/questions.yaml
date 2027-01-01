@@ -38,6 +38,7 @@
   sources: [crm, erp]
   unit: EUR
   sql: select region, sum(eur) from sales where ordered_on between '2026-10-01' and '2026-12-31' group by 1
+  also: select case when branch is not null then region end, sum(eur) from sales where ordered_on between '2026-10-01' and '2026-12-31' group by 1
   wrong:
     tests: select region, sum(eur) from every_order where state <> 'cancelled' and ordered_on between '2026-10-01' and '2026-12-31' group by 1
 - id: orders-december
@@ -530,6 +531,7 @@
   sources: [crm, warehouse]
   unit: parcels
   sql: select region, count(*) from shipments where sent_on between '2026-12-01' and '2026-12-31' group by 1
+  also: select case when branch is not null then region end, count(*) from shipments where sent_on between '2026-12-01' and '2026-12-31' group by 1
   wrong:
     which_day: select region, count(*) from shipments where arrived_on between '2026-12-01' and '2026-12-31' group by 1
 - id: days-on-the-way-key-accounts
@@ -592,6 +594,9 @@
   sql: |
     select t.region, 100.0 * (select sum(s.eur) from sales s where s.region = t.region and s.ordered_on between '2026-10-01' and '2026-12-31') / sum(t.eur)
       from targets t where t.month between '2026-10-01' and '2026-12-01' group by 1
+  also: |
+    select case t.region when 'North' then 'Nord' when 'South' then 'Süd' when 'East' then 'Ost' else t.region end, 100.0 * (select sum(s.eur) from sales s where s.region = t.region and s.ordered_on between '2026-10-01' and '2026-12-31') / sum(t.eur)
+      from targets t where t.month between '2026-10-01' and '2026-12-01' group by t.region
   wrong:
     ready_made: select initcap(t."REGION"), 100.0 * sum(m."SALES") / sum(t."TARGET_EUR") from "LOGISTICS"."TARGETS" t join "LOGISTICS"."SALES_MONTHLY" m using ("MONTH", "REGION") where t."MONTH" between '2026-10-01' and '2026-12-01' group by 1
 - id: turnover-over-target-november
