@@ -299,19 +299,20 @@ test('what a company forbids is refused at every door for the reason of its rule
 
   async function opensApp(who: Person): Promise<Knock> {
     const room = worksIn(who)
+    const said: string[] = []
     if (room.owner === who) {
       // whoever loses the right to share loses their addresses too, and makes a new one once they have it again
       const made = await who.ask('POST', `${at}/workspaces/${room.workspace.id}/previews`, { port: 5173, audience: who === nora ? 'org' : 'workspace' })
-      if (made.status >= 300) return { through: false, says: told(made) }
-      room.app = made.body.preview.name
+      if (made.status < 300) room.app = made.body.preview.name
+      else said.push(told(made))
     }
+    // the address that they had is asked as well, whatever the answer to a new one is
     const name = room.app!
     const host = `${name}.previews.localhost:${new URL(stack.api).port}`
     const visits = async (path: string, cookie?: string) => {
       const { status, headers, body } = await askFrom(who.from, path, { headers: { host, accept: 'text/html', ...(cookie ? { cookie } : {}) } })
       return { status, text: body.toString('utf8'), cookie: [headers['set-cookie'] ?? []].flat().map((one) => one.split(';')[0]).join('; ') }
     }
-    const said: string[] = []
     // the page that was open before
     const pass = passes.get(who)
     if (pass) {
@@ -430,8 +431,11 @@ test('what a company forbids is refused at every door for the reason of its rule
     }
     return room.watched
   }
+  const mayNotLook = new Map<Room, number>()
   /** What the history of a task says about a time that began nothing, or went wrong, after `since`. */
   async function leftOut(room: Room, task: string, since: number): Promise<string | null> {
+    // Leo may not look any more: asked once in each waiting, for every question of theirs stands in the record
+    if (mayNotLook.get(room) === since) return null
     try {
       const line = await lists(room)
       const [entry] = await line.call<Array<{ ts: string | number; ok?: boolean; skipped?: string; sessionId?: string }>>('automations:getHistory', room.engine, room.tasks[task], 5)
@@ -442,7 +446,7 @@ test('what a company forbids is refused at every door for the reason of its rule
       const wrong = chat?.messages?.findLast(({ role }) => role === 'error')
       return wrong ? JSON.stringify(wrong) : null
     } catch {
-      // its owner may not look any more
+      if (room.owner === leo) mayNotLook.set(room, since)
       return null
     }
   }
@@ -587,7 +591,7 @@ test('what a company forbids is refused at every door for the reason of its rule
     if (fields.length === 0) return
     phase++
     once.clear()
-    const since = Date.now()
+    const [since, before] = [Date.now(), wrong.length]
     const tight = fields.filter(({ rule }) => isTight(rule))
     const inLine = new Map<string, { free: number; waiting: Array<() => void> }>()
     /** In line behind the others of this person, where an agent works. */
@@ -630,7 +634,7 @@ test('what a company forbids is refused at every door for the reason of its rule
     }
     phases.push({ name, seconds: Math.round((Date.now() - since) / 1_000) })
     if (tight.some(({ rule }) => rule === 'message')) for (const { at: when, text } of model.heard) if (when > since && text.includes(FORBIDDEN_WORDS)) wrong.push(`${name}: a model got the forbidden words: ${text.slice(-200)}`)
-    console.log(`[walk] ${name}: ${tight.length} forbidden and ${fields.length - tight.length} allowed in ${Math.round((Date.now() - since) / 1000)} s, wrong so far ${wrong.length}`)
+    console.log(`[walk] ${name}: ${tight.length} forbidden and ${fields.length - tight.length} allowed in ${Math.round((Date.now() - since) / 1000)} s, wrong so far ${wrong.length}${wrong.slice(before).map((one) => `\n[walk]   ${one.slice(0, 400)}`).join('')}`)
   }
   const held = async (): Promise<void> => void (await expect.poll(async () => (await olivia.ask('GET', `${at}/rules-here?workspaceId=${rooms.nora.workspace.id}`)).body?.heldSince ?? null, { timeout: 90_000, message: 'the workspace holds the rules' }).not.toBeNull())
   const setAll = async (how: 'tighten' | 'loosen', way: Way, rules: readonly RuleId[] = RULES_TRIED) => {
