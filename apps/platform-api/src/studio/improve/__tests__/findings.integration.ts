@@ -8,6 +8,7 @@ import { callWith, mintToken } from '../../../../test/helpers/api-tokens.ts'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import type { ExportPartContext } from '../../../privacy/index.ts'
 import { FINDINGS_FILE, findingsPart, MY_FINDINGS_FILE, myFindingsPart } from '../privacy.ts'
+import { promotionsWorld } from '../../promotions/__tests__/promotions-world.ts'
 import { DAY_MS, findingsWorld, type FindingsWorld, type Groups, type Improve, twoAgents } from './findings-world.ts'
 
 setDefaultTimeout(60_000)
@@ -299,6 +300,10 @@ describe('what a text cannot repair', () => {
     const { finding } = await w.finding(NAME)
     await w.say(finding.id, { state: 'repaired' })
     expect((await w.get(finding.id)).finding.state).toBe('repaired')
+    // the owner is that of the project, also when the agent is tried out of one of its branches
+    const branch = await promotionsWorld({ call: (who, method, path, body) => w.j.call(who!, method, path, body as object) }, w.A.editor).branch(w.project, 'more-languages')
+    w.project = branch
+    expect((await needs({ kind: 'document', what: 'What holds for returns from abroad.' })).finding.needs!.goesTo).toEqual({ role: 'refund-lead', person: null })
   })
 })
 

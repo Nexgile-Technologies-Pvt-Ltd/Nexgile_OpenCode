@@ -1,6 +1,6 @@
 /** TST-3: the test run CSV (run-csv.ts): columns, words, csvCell's neutralising, durations and the file's name. */
 import { describe, expect, test } from 'bun:test'
-import { RUN_EXPORT_COLUMNS, runExportFileName, runExportValue, testRunCsv, type ExportedExecution } from '../run-csv.ts'
+import { partOfAll, RUN_EXPORT_COLUMNS, runExportFileName, runExportValue, testRunCsv, type ExportedExecution } from '../run-csv.ts'
 import { resultSourceOf } from '../runs.ts'
 
 const base: ExportedExecution = {
@@ -106,6 +106,7 @@ describe('runExportFileName', () => {
     expect(runExportFileName('evil\u202Egnp.exe')).toBe('evilgnp.exe.csv')
     expect(runExportFileName('../Отчёт "Q4" <draft>.csv')).toBe('Отчёт-Q4-draft.csv')
     expect(runExportFileName('report.CSV')).toBe('report.csv')
+    expect([partOfAll(0, 0), partOfAll(3, 3), runExportFileName(`findings audit 2027-01-01${partOfAll(50_000, 50_001)}`)]).toEqual(['', '', 'findings-audit-2027-01-01-first-50000-of-50001.csv'])
   })
 
   test('nothing left gives test-run; at most 100 characters before .csv', () => {

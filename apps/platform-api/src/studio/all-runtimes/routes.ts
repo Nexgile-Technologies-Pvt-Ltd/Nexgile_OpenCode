@@ -7,7 +7,7 @@ import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { XLSX_CONTENT_TYPE } from '../../specs/old-system-files/excel.ts'
-import { runExportFileName } from '../../testing/run-csv.ts'
+import { partOfAll, runExportFileName } from '../../testing/run-csv.ts'
 import { actorOf } from '../projects/routes.ts'
 import { hiddenFor } from '../runtimes/routes.ts'
 import { allRuntimesCsv } from './csv.ts'
@@ -52,7 +52,7 @@ export function studioAllRuntimesHandlers(deps: AppDeps): Handlers<typeof STUDIO
         }, { userId: by.userId, name: 'studio.all_runtimes.csv' })
         ctx.responseHeaders.set('Cache-Control', 'private, no-store')
         ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
-        return { body: allRuntimesCsv(page, query), contentType: 'text/csv; charset=utf-8', fileName: runExportFileName(`runtimes ${page.from} ${page.to}`) }
+        return { body: allRuntimesCsv(page, query), contentType: 'text/csv; charset=utf-8', fileName: runExportFileName(`runtimes ${page.from} ${page.to}${partOfAll(page.lines.length, page.lines.length + page.moreLines)}`) }
       },
     },
   }
