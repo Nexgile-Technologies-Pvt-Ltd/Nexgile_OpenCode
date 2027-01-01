@@ -140,8 +140,9 @@ const dataRoutes = async () => {
   return { ...connections.DATA_CONNECTION_ROUTES, ...notes.DATA_NOTE_ROUTES, ...pages.DATA_PAGE_ROUTES, ...rows.DATA_ROWS_ROUTES, ...across.DATA_ACROSS_ROUTES }
 }
 const notificationRoutes = async () => (await import('@nexgile/platform-client/schemas/notifications')).NOTIFICATION_ROUTES
+const skillRoutes = async () => (await import('@nexgile/platform-client/skills-library')).SKILLS_LIBRARY_ROUTES
 const guestRoutes = async () => (await import('@nexgile/platform-client/schemas/guests')).GUEST_ROUTES
-const ROUTES_OF: Record<string, () => Promise<Partial<Routes>>> = { 'guest.': guestRoutes, 'studio.': studioRoutes, 'studioLink.': studioRoutes, companyMap: mapRoutes, 'companySources.': sourceRoutes, 'data.': dataRoutes, 'me.notification': notificationRoutes }
+const ROUTES_OF: Record<string, () => Promise<Partial<Routes>>> = { 'guest.': guestRoutes, 'studio.': studioRoutes, 'studioLink.': studioRoutes, companyMap: mapRoutes, 'companySources.': sourceRoutes, 'data.': dataRoutes, 'me.notification': notificationRoutes, 'skills.library.': skillRoutes }
 
 /**
  * An area says where its routes are as its code comes (`specs/route-parts.ts`, `studio/route-parts.ts`); until then a call of one loads the

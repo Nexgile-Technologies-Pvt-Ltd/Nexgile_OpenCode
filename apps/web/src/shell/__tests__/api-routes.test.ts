@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
-import { COMPANY_SOURCE_ROUTES, GUEST_ROUTES, NOTIFICATION_ROUTES, ROUTES, SPECS_MENU_ROUTES } from '@nexgile/platform-client'
+import { COMPANY_SOURCE_ROUTES, GUEST_ROUTES, NOTIFICATION_ROUTES, ROUTES, SKILLS_LIBRARY_ROUTES, SPECS_MENU_ROUTES } from '@nexgile/platform-client'
 import { COMPANY_MAP_AREA_ROUTES } from '@nexgile/platform-client/company-map-routes'
 import { STUDIO_PROGRESS_ROUTES } from '@nexgile/platform-client/schemas/studio-progress'
 import { STUDIO_AREA_ROUTES } from '@nexgile/platform-client/studio-routes'
@@ -180,6 +180,14 @@ describe('the routes the shell starts with', () => {
     await client.call('me.notificationPreferences.get', {} as never).catch(() => undefined)
     expect(Object.keys(client.routes).toSorted()).toEqual([...new Set([...Object.keys(SHELL_API_ROUTES), ...Object.keys(NOTIFICATION_ROUTES)])].toSorted())
     expect(Object.keys(ROUTES).filter((id) => id.startsWith('me.notification') && !Object.hasOwn(NOTIFICATION_ROUTES, id))).toEqual([])
+  })
+
+  test('the pages of the skill library load their routes alone: their file is not among the schemas, where the parts of Specs are looked up', async () => {
+    const { fetch } = fakeFetch(() => ({ status: 200, body: {} }))
+    const client = createWebPlatformClient({ fetch, onUnauthorized: () => undefined })
+    await client.call('skills.library.list', { params: { orgId: '0' }, query: {} } as never).catch(() => undefined)
+    expect(Object.keys(client.routes).toSorted()).toEqual([...new Set([...Object.keys(SHELL_API_ROUTES), ...Object.keys(SKILLS_LIBRARY_ROUTES)])].toSorted())
+    expect(Object.keys(ROUTES).filter((id) => id.startsWith('skills.library.') && !Object.hasOwn(SKILLS_LIBRARY_ROUTES, id))).toEqual([])
   })
 
   test('the sources of the company map load their routes alone: each of its pages names them', async () => {

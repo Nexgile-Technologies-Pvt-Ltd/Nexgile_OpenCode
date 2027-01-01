@@ -1,10 +1,16 @@
 /** The build's lists of where the routes of the Specs area and of Studio are (PRF, #2286), against the route table itself. */
 import { describe, expect, test } from 'bun:test'
-import { resolve } from 'node:path'
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { dirname, relative, resolve } from 'node:path'
 import { ROUTES } from '@nexgile/platform-client'
+import { SHELL_API_ROUTES } from '../../src/shell/api-routes'
 import { ROUTE_PARTS_AREAS, routePartsCode, routePlaces, routeStarts, SCHEMAS_DIR, schemaFiles } from '../route-parts'
 
 const files = schemaFiles()
+/** The parts that every page has (`ROUTES_OF` of `src/shell/platform.ts`), and the names that no page of an area asks the server with. */
+const SHELL_PARTS = ['me.notification', 'guest.', 'skills.library.', 'data.']
+/** Only the first page after a sign-in joins a company. */
+const NOT_ASKED = ['me.company.']
 /** What the client finds for a route: the first beginning that fits (`routesOf` of `packages/platform-client/src/client.ts`). */
 const finder = (starts: readonly string[]) => {
   const all = routeStarts(routePlaces(files, starts))
@@ -25,6 +31,34 @@ describe('where the routes of an area are', () => {
       if (table?.[id] !== ROUTES[id as keyof typeof ROUTES]) wrong.push(`${id}: ${place ? `${place.table} of ${place.file}.ts` : 'nowhere'}`)
     }
     expect(wrong).toEqual([])
+  })
+
+  for (const { module, name, starts } of ROUTE_PARTS_AREAS) test(`every route that a page of ${name} calls is among them: one that is not loads all 2,900 and their 370 files, and the page waits half a second for its answer`, () => {
+    const src = resolve(import.meta.dir, '../../src')
+    const area = `${dirname(resolve(import.meta.dir, '../../../..', module.slice(1)))}/`.replace(/\\/g, '/')
+    const seen = new Set<string>()
+    const stack = [`${area}routes.tsx`]
+    const known = [...starts, ...SHELL_PARTS, ...NOT_ASKED]
+    const missing = new Map<string, string>()
+    while (stack.length > 0) {
+      const file = stack.pop()!
+      if (seen.has(file)) continue
+      seen.add(file)
+      const code = readFileSync(file, 'utf8')
+      for (const [, id] of code.matchAll(/'([a-zA-Z]+(?:\.\w+)+)'/g))
+        if (Object.hasOwn(ROUTES, id!) && !Object.hasOwn(SHELL_API_ROUTES, id!) && !known.some((start) => id!.startsWith(start))) missing.set(id!, relative(src, file))
+      const now = [...code.matchAll(/^(?:import|export)\s+(?!type\b)(?:[^'";]*?\sfrom\s+)?'(\.[^']+)'/gm)]
+      // what the area opens later is a page or a window of it; what others open later is theirs
+      const later = file.startsWith(area) ? [...code.matchAll(/\bimport\('(\.[^']+)'\)/g)] : []
+      for (const [, source] of [...now, ...later]) {
+        const base = resolve(dirname(file), source!)
+        const found = [base, `${base}.ts`, `${base}.tsx`, resolve(base, 'index.ts'), resolve(base, 'index.tsx')].find((path) => /\.tsx?$/.test(path) && existsSync(path) && statSync(path).isFile())?.replace(/\\/g, '/')
+        // the table of all pages
+        if (found && found.startsWith(src.replace(/\\/g, '/')) && !found.endsWith('/shell/routes.tsx')) stack.push(found)
+      }
+    }
+    expect(seen.size).toBeGreaterThan(500)
+    expect([...missing].map(([id, file]) => `${id} in ${file}`)).toEqual([])
   })
 
   test('a route in two tables is taken from the smaller one, which brings less with it', () => {

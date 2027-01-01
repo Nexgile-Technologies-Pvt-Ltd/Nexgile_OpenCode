@@ -399,7 +399,10 @@ Making the schemas of all 2,700 routes takes the browser a third of a second. So
 an area can say where its routes are (`ROUTES_OF` and `addRouteParts` of
 `apps/web/src/shell/platform.ts`), and the client loads the file of schemas that
 has the route it calls. For Specs and for Studio the build writes that list from
-the schema files (`apps/web/build/route-parts.ts`): a new route needs nothing.
+the schema files (`apps/web/build/route-parts.ts`): a new route needs nothing. A
+route of another area that one of their pages calls stands there too, by the
+beginning of its name; `build/__tests__/route-parts.test.ts` names each that is
+missing, since one such call loads the whole table.
 What a file of schemas imports comes with it, so take a limit or a list of names
 from a small file and not from that of another area: `specs-menu.ts` holds what
 the menu of a project asks for, apart from the hundred files behind the home, and

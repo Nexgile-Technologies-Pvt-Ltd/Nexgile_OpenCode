@@ -1419,6 +1419,8 @@ describe('browser build', () => {
       './studio-routes': './src/studio-routes.ts',
       // and the company map's
       './company-map-routes': './src/company-map-routes.ts',
+      // and the skill library's, whose file is not among the schemas
+      './skills-library': './src/skills-library.ts',
       // CLI-4: the line between the terminal program and a workspace, which platform-api and the runner read
       './tunnel-line': './src/tunnel-line.ts',
     })

@@ -21,9 +21,22 @@ export interface RoutePartsArea {
   /** The area's own routes, and those of others that its pages call too. */
   starts: readonly string[]
 }
+/** What the pages of both areas ask beside their own: may I, is there a model, what is left of my budget, who works here. */
+const BOTH = ['ai.connections.', 'ai.policy.', 'budgets.', 'me.apiTokens.', 'orgs.members.', 'orgs.personalData.', 'orgs.roleRequest.', 'repositories.', 'repositoryRights.', 'threadMachines.', 'workspaces.'] as const
 export const ROUTE_PARTS_AREAS: readonly RoutePartsArea[] = [
-  { module: '/apps/web/src/specs/route-parts.ts', name: 'SPECS_ROUTE_PARTS', starts: ['specs.', 'handover.', 'orgs.members.', 'ai.policy.', 'repositories.', 'ticketStarts.', 'objects.'] },
-  { module: '/apps/web/src/studio/route-parts.ts', name: 'STUDIO_ROUTE_PARTS', starts: ['studio.', 'studioLink.', 'me.given.', 'me.hosted.', 'me.trials.', 'me.tryPlace.', 'orgs.members.', 'orgs.timeZone.', 'repositories.'] },
+  {
+    module: '/apps/web/src/specs/route-parts.ts', name: 'SPECS_ROUTE_PARTS',
+    starts: [...BOTH, 'specs.', 'studio.assistant.stop', 'handover.', 'ticketStarts.', 'objects.', 'git.installations.', 'incidents.', 'me.oauthGrants.', 'me.push.', 'oauth.resourceMetadataMcp', 'orgs.home.', 'orgs.invitations.', 'orgs.keepRecordings.'],
+  },
+  {
+    module: '/apps/web/src/studio/route-parts.ts', name: 'STUDIO_ROUTE_PARTS',
+    starts: [
+      ...BOTH, 'studio.', 'studioLink.', 'me.given.', 'me.hosted.', 'me.trials.', 'me.tryPlace.', 'orgs.timeZone.',
+      // what Studio shares with Specs: the pictures of a file, the people to name, and how work is stopped
+      'specs.agentChats.cancel', 'specs.agentJobs.', 'specs.cloudRuns.stop', 'specs.commentChecks.ask', 'specs.comments.listThreads', 'specs.knowledge.pictures.', 'specs.lostPrograms.stopSession', 'specs.members.list', 'specs.projects.workspaceLine',
+      'specs.recovery.pause', 'specs.testRuns.agentRunStop',
+    ],
+  },
 ]
 
 /** Where a route is: its file without the ending, and the name of the table in it. */

@@ -20,6 +20,7 @@
     "./newer-answers": "./src/newer-answers.ts",
     "./routes": "./src/routes.ts",
     "./schemas/*": "./src/schemas/*.ts",
+    "./skills-library": "./src/skills-library.ts",
     "./studio-routes": "./src/studio-routes.ts",
     "./tunnel-line": "./src/tunnel-line.ts"
   },
