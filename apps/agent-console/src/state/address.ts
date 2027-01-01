@@ -80,10 +80,13 @@ export class Address {
   private readonly window: NonNullable<AddressOptions['window']>
   private readonly listeners = new Set<() => void>()
   private place: Place
+  private page: string
   /** The person went from one page to another here. Before that, the focus is where the browser has it, as on every page that opens. */
   hasMoved = false
   /** Grows each time that the person goes somewhere. With the same number they are still where they were, whatever the page itself wrote into its address. */
   visits = 0
+  /** Grows with each other page that shows, whoever has led there. Another search or filter of the same page is the same page. */
+  pages = 0
   /** Where the person went from each address the last time. */
   private readonly wentTo = new Map<string, string>()
   /** After the button "back": the address to which they had gone from this page. The link to it is where they were. */
@@ -98,7 +101,10 @@ export class Address {
     this.moved()
   }
   private readonly show = (): void => {
+    const before = this.page
     this.place = this.read()
+    this.page = withoutQuestion(this.here())
+    if (this.page !== before) this.pages++
     for (const listener of this.listeners) listener()
   }
 
@@ -106,6 +112,7 @@ export class Address {
     this.base = base
     this.window = window
     this.place = this.read()
+    this.page = withoutQuestion(this.here())
     window.addEventListener('popstate', this.popped)
   }
 

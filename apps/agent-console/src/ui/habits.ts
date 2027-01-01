@@ -1,15 +1,22 @@
 /**
- * What every field of the Console does for whoever writes in it. It comes a moment after the page, because a start has little room
- * (`scripts/size-budget.ts`), and nobody writes that early.
+ * What the whole Console does for the ways in which people use it: how they write, click and read. It comes a moment after the page, because a start has little room
+ * (`scripts/size-budget.ts`), and nobody does any of it that early.
  */
 import { installCutPasteNotice } from '@nexgile/ui/cut-paste'
+import { installFrameFocus } from '@nexgile/ui/frame-focus'
 import { installInputMethodKeys } from '@nexgile/ui/input-method'
 import { installNumberWheel } from '@nexgile/ui/number-wheel'
 import { installOneLinePaste } from '@nexgile/ui/one-line-paste'
+import { watchSecondClick } from '@nexgile/ui/second-click'
 import { installStrayFiles } from '@nexgile/ui/stray-files'
+import { installTranslatedPage } from '@nexgile/ui/translated-page'
 import { installUsualDigits } from '@nexgile/ui/usual-digits'
 
-export function lookAfterWriting(cut: (characters: number, max: number) => string): void {
+export function lookAfterHabits(cut: (characters: number, max: number) => string): void {
+  // The browser translates the page for whoever reads neither English nor German
+  installTranslatedPage()
+  installFrameFocus()
+  watchSecondClick()
   // Who writes Japanese or Chinese picks a word with Enter and gives it up with Escape: neither sends a message nor closes a window
   installInputMethodKeys()
   // and writes 12 as １２, or in Arabic as ١٢

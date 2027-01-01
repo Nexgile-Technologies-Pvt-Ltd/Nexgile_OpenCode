@@ -5,6 +5,7 @@ import { Button } from '../ui/Button.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { clockIn } from '../ui/time.ts'
 import { Said, useHeard } from '../ui/Voice.tsx'
+import { LeftBehind } from './LeftBehind.tsx'
 
 /** `children`: what went wrong in the frame itself. */
 export function Notices({ children }: { children?: ReactNode }) {
@@ -34,6 +35,7 @@ export function Notices({ children }: { children?: ReactNode }) {
       <div role="alert" className="empty:hidden">
         {children}
       </div>
+      <LeftBehind />
     </div>
   )
 }

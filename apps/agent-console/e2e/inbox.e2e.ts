@@ -59,16 +59,18 @@ test('whoever says yes and goes on before the answer comes stays where they are,
   const role = newRole()
   const [first, second, third] = [await bench.tell('ask', { role, caseKey: 'INV-1', hours: 30 }), await bench.tell('ask', { role, caseKey: 'INV-2', hours: 60 }), await bench.tell('ask', { role, caseKey: 'INV-3', hours: 90 })]
   const { page } = await open(bench, context, role, first.id, 'Mia', ['approver', 'operator'])
-  let answer = (): void => {}
+  /** Answers that are on their way: each one comes when the test says so. */
+  const answers: Array<() => void> = []
   await page.route(/\/decide$/, async (route) => {
     const response = await route.fetch()
-    await new Promise<void>((done) => (answer = done))
+    await new Promise<void>((done) => answers.push(done))
     await route.fulfill({ response })
   })
   /** The answer comes, and what the page would do with it: it asks which one waits next. */
   const arrives = async () => {
+    await expect.poll(() => answers.length).toBe(1)
     const next = page.waitForResponse((response) => /\/inbox(?:\?|$)/.test(response.url()))
-    answer()
+    answers.pop()!()
     await (await next).finished()
     await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
   }
@@ -97,6 +99,42 @@ test('whoever says yes and goes on before the answer comes stays where they are,
   await expect(main(page)).toContainText(/You said yes to “Book the refund/)
   await expect(page).toHaveURL(new RegExp(third.id))
   await expect(yes(page)).toBeVisible()
+})
+
+for (const [what, isLost] of [['a colleague was faster', false], ['the answer got lost', true]] as const) test(`whoever says yes and goes on hears on the next page that ${what}, and finds the way back`, async ({ context, bench }) => {
+  const role = newRole()
+  const ask = await bench.tell('ask', { role, caseKey: 'INV-1', hours: 30 })
+  const { page } = await open(bench, context, role, ask.id, 'Mia', ['approver', 'operator'])
+  const answers: Array<() => void> = []
+  await page.route(/\/decide$/, async (route) => {
+    await new Promise<void>((done) => answers.push(done))
+    if (isLost) await route.abort()
+    else await route.fulfill({ status: 409, json: { error: { code: 'conflict', message: 'It is decided already', request_id: 'made-up-1' } } })
+  })
+  await expect(yes(page)).toBeVisible()
+  await settled(page)
+  await yes(page).click()
+  await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Runs', exact: true }).click()
+  await expect(h1(page)).toHaveText('Runs')
+  const told = page.locator('[data-left-behind]')
+  await expect.poll(() => answers.length).toBe(1)
+  await expect(told).toHaveCount(0)
+  answers.pop()!()
+  await expect(told).toContainText(isLost ? /No answer came to what you sent on “Book the refund.*”, so nobody knows/ : /What you sent on “Book the refund.*” was not done\..*Somebody else was faster/)
+  // over each page, until somebody has read it
+  await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Agents', exact: true }).click()
+  await expect(h1(page)).toHaveText('Agents')
+  await expect(told).toBeVisible()
+  await expectAccessible(page)
+  if (isLost) {
+    await told.getByRole('link', { name: 'Go back there' }).click()
+    await expect(page).toHaveURL(new RegExp(ask.id))
+    await expect(yes(page)).toBeVisible()
+  } else {
+    await told.getByRole('button', { name: 'Close' }).click()
+    await expect(page.getByRole('main')).toBeFocused()
+  }
+  await expect(told).toHaveCount(0)
 })
 
 test('the list: filters in the address, new entries wait behind a button, and one that is decided keeps its place', async ({ context, bench }) => {

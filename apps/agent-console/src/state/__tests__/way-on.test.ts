@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import { lateMoves } from '@nexgile/ui/late-moves'
 import { Glob } from 'bun'
-import { Address } from '../address.ts'
+import { addressAt } from './address-at.ts'
 
 const SRC = join(import.meta.dir, '../..')
 /** No page asks for itself whether the person is still there. */
@@ -33,21 +33,8 @@ describe('what leads on after an answer', () => {
 })
 
 describe('the way on from a press', () => {
-  const at = (path: string) => {
-    const window = {
-      location: new URL(`https://tools.example.com/agents/${path}`) as unknown as Location,
-      history: {
-        pushState: (_: unknown, __: string, url: string) => void (window.location = new URL(url, 'https://tools.example.com') as unknown as Location),
-        replaceState: (_: unknown, __: string, url: string) => void (window.location = new URL(url, 'https://tools.example.com') as unknown as Location),
-      } as unknown as History,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    }
-    return new Address({ base: '/agents/', window: window as never })
-  }
-
   test('goes as long as the person is still there, also when the page itself has written something into its address', () => {
-    const address = at('areas/finance/inbox/1')
+    const address = addressAt('areas/finance/inbox/1')
     const leadOn = address.wayOn()
     address.go('areas/finance/inbox/1?within=7', { replace: true })
     expect([leadOn('areas/finance/inbox/2'), address.here()]).toEqual([true, '/areas/finance/inbox/2'])
@@ -57,7 +44,7 @@ describe('the way on from a press', () => {
 
   test('leaves whoever has opened something else where they are, on another page and on the same one', () => {
     for (const other of ['areas/finance/runs', 'areas/finance/starts/clock?open=b']) {
-      const address = at('areas/finance/starts/clock?new=yes')
+      const address = addressAt('areas/finance/starts/clock?new=yes')
       const leadOn = address.wayOn()
       address.go(other)
       expect([leadOn('areas/finance/starts/clock?open=a'), address.here()]).toEqual([false, `/${other}`])
@@ -65,7 +52,7 @@ describe('the way on from a press', () => {
   })
 
   test('from what is gone it leads to its list, also when the person went away and came back to it', () => {
-    const address = at('areas/finance/knowledge/rules/sources?shows=all')
+    const address = addressAt('areas/finance/knowledge/rules/sources?shows=all')
     const leadOn = address.wayOn()
     address.go('areas/finance/runs')
     address.go('areas/finance/knowledge/rules/sources')

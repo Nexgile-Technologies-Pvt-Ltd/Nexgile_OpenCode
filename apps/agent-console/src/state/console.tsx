@@ -7,6 +7,7 @@ import { languageOf, LANGUAGES, loadTexts, textsOf, type Language, type Texts } 
 import { Address, type AddressOptions, type Place } from './address.ts'
 import { Answers, type Known } from './answers.ts'
 import { Connection, type ConnectionOptions, type ConnectionState } from './connection.ts'
+import { LeftBehind } from './left-behind.ts'
 import { createMemory, languageCookie, type Memory } from './storage.ts'
 import { Voice } from './voice.ts'
 import { watchUse } from './last-use.ts'
@@ -21,6 +22,7 @@ export interface Console {
   leaving: Leaving
   answers: Answers
   address: Address
+  left: LeftBehind
   memory: Memory
   voice: Voice
 }
@@ -48,13 +50,25 @@ export function createConsole({ base, build, memory = createMemory(), ...options
     if (id === 'me.get') person ??= (answer as Answer<'me.get'>).id
     return answer
   }
-  // also when no answer came: it may have been done
-  const client: Client = (id, ...rest) => (API_ROUTES[id].method === 'GET' ? ask(id, ...rest) : ask(id, ...rest).finally(() => answers.changed()))
+  const left = new LeftBehind(address)
+  const change: Client = async (id, ...rest) => {
+    const failed = left.sends(id)
+    try {
+      return await ask(id, ...rest)
+    } catch (error) {
+      failed(error)
+      throw error
+    } finally {
+      // also when no answer came: it may have been done
+      answers.changed()
+    }
+  }
+  const client: Client = (id, ...rest) => (API_ROUTES[id].method === 'GET' ? ask : change)(id, ...rest)
   const leaving = new Leaving(options.window ?? (globalThis.window as LeavingWindow | undefined))
   const connection = new Connection({ build, probe: () => client('me.get'), isLeaving: () => leaving.isNow, ...options.connection })
   const voice = new Voice()
   const answers = new Answers(client, options.connection?.now, isStranger, () => voice.hold())
-  return { client, openStream: createOpenStream(asks), fetchFile: createFetchFile(asks), connection, leaving, answers, address, memory, voice }
+  return { client, openStream: createOpenStream(asks), fetchFile: createFetchFile(asks), connection, leaving, answers, address, left, memory, voice }
 }
 
 /** The one that somebody has chosen in this browser, else that of the browser. */
