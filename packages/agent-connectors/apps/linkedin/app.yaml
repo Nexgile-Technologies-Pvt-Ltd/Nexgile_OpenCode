@@ -458,6 +458,7 @@ starts:
         page: *page
         toldAt: { type: string, format: date-time, title: "When LinkedIn told it" }
       required: [comment, post, page, toldAt]
+    circle: { of: [{ comment: comment }] }
     ask: { every: 15m, id: "{comment}", time: toldAt, code: new-comments, answer: { list: found } }
 
 older:

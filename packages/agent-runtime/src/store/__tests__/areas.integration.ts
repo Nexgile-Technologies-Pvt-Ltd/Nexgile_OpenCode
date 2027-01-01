@@ -196,6 +196,7 @@ const OVER_ALL_AREAS: Record<string, string> = {
 }
 
 const at = new Date('2026-12-04T10:00:00Z')
+const ROUNDS = { rounds: 1, levels: 1, letGo: false }
 const THE_DAY = { from: new Date('2026-12-04T00:00:00Z'), to: new Date('2026-12-05T00:00:00Z') }
 const HAS_VECTOR = await serverHasVector()
 
@@ -2083,6 +2084,11 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   // rule-finds.ts
   addRuleFinds: { call: (tx, ids) => store.addRuleFinds(tx, { run: ids.runId }, [FOUND_BY_RULE], at).then(() => store.addRuleFinds(tx, { agent: 'clerk', package: 'refunds' }, [FOUND_BY_RULE], at)), answer: undefined },
   listFoundByRules: { call: (tx) => store.listFoundByRules(tx, { from: new Date(0), to: new Date('2100-01-01') }), answer: [] },
+  addStartRounds: { call: (tx, ids) => store.addStartRounds(tx, { ...ROUNDS, runId: ids.runId, about: 'about of sales', at }), answer: 'refused' },
+  addDoneThings: { call: (tx, ids) => store.addDoneThings(tx, { runId: ids.runId, things: [{ thing: 'thing of sales', isMade: true }], sentAt: at, doneAt: at }), answer: 'refused' },
+  findDoneThings: { call: (tx) => store.findDoneThings(tx, ['thing of sales'], { from: new Date(0), until: new Date('2100-01-01') }), answer: [] },
+  findDoneAbout: { call: (tx) => store.findDoneAbout(tx, 'about of sales', { from: new Date(0), until: new Date('2100-01-01') }), answer: [] },
+  deleteOldRounds: { call: (tx) => store.deleteOldRounds(tx, new Date('2100-01-01')), answer: 0 },
   deleteOldRuleFinds: { call: (tx) => store.deleteOldRuleFinds(tx, new Date('2100-01-01')), answer: 0 },
   // rule-measures.ts
   addRuleMeasures: { call: (tx) => store.addRuleMeasures(tx, MEASURED, [MEASURED_TEXT], at), answer: undefined },
@@ -3388,6 +3394,10 @@ beforeAll(async () => {
   await owner`insert into run_sums_left (area_id, before_at, before_id) values ('sales', 'infinity', '')`
   await owner`insert into run_payers_left (area_id, before_at, before_id) values ('sales', 'infinity', '')`
   await owner`insert into action_numbers (area_id, number, run_id, attempt_id) select area_id, 'receipt-of-sales', run_id, id from action_attempts where id = 'attempt'`
+  await t.store.inArea('sales', async (tx) => {
+    await store.addStartRounds(tx, { ...ROUNDS, runId, about: 'about of sales', at })
+    await store.addDoneThings(tx, { runId, things: [{ thing: 'thing of sales', isMade: true }], sentAt: at, doneAt: at })
+  })
   await owner`update outside_mails set id = ${OUTSIDE_MAIL}`
   await owner`update channel_cards set id = ${CARD.id}, round = 1, version = 1, sent_at = ${at}`
   await owner`update channel_messages set outside_id = 'there' where id = 'message-of-card'`

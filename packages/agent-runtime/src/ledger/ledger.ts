@@ -14,9 +14,10 @@
  * each other.
  */
 import { startOf } from '@nexgile/agent-spec/cut'
-import { type Actor, type Claim, type ClaimResult, type Json, type JsonObject, type Ledger, LedgerRefused, type LimitUse, type Problem, type Settlement, type Turn } from '../contracts/index.ts'
+import { type Actor, type Claim, type ClaimResult, type DoneThere, type Json, type JsonObject, type Ledger, LedgerRefused, type LimitUse, type Problem, type Settlement, type Turn } from '../contracts/index.ts'
 import {
   addAttempt,
+  addDoneThings,
   addNumbersOf,
   contradictAttempt,
   countReservations,
@@ -60,6 +61,7 @@ import { counterIdOf, usedOf } from './left.ts'
 import { type SameInput, sameInput } from './same-input.ts'
 import { lookAgainIn, nextLookIn, SETTLED_LOOKS_MS, UNSEEN_MS } from './schedule.ts'
 import { LATE_ANSWER_MS, MOST_SENDS, nextLookAt } from './states.ts'
+import { thingNames } from './things.ts'
 import type { ClaimOptions, Contradiction, ContradictionKind, CouldNotTell, Evidence, EvidenceFrom, EvidenceResult, LedgerAttempt, PersonsAnswer } from './types.ts'
 import { turnOf, type Waiting } from './turns.ts'
 import { windowOf, type Window } from './window.ts'
@@ -120,6 +122,7 @@ export class PostgresLedger implements Ledger {
   private readonly now: () => Date
   private readonly onChange: (tx: AreaTx, change: LedgerChange) => Promise<void>
   private readonly forgotten: (digest: string) => string[]
+  private readonly nameOfThing: (name: string) => string
   readonly inputs: InputDigests
 
   constructor(options: LedgerOptions) {
@@ -128,6 +131,7 @@ export class PostgresLedger implements Ledger {
     this.onChange = options.onChange ?? (async () => {})
     this.forgotten = options.keys ? forgottenKeys(options.keys) : () => []
     this.inputs = inputDigests(sameInput(options.keys))
+    this.nameOfThing = thingNames(options.keys)
   }
 
   async claim(claim: Claim, options: ClaimOptions = {}): Promise<ClaimResult> {
@@ -276,6 +280,7 @@ export class PostgresLedger implements Ledger {
         // the row of one that is over, or that has an answer already, does not change, and somebody may stand before just this number over there
         const head = did && (a.answeredAt !== null || (a.state !== 'sent' && a.state !== 'unknown')) ? headOf(did.output) : outside
         if (head !== undefined) await addNumbersOf(tx, attemptId, head)
+        if (output !== null && a.answeredAt === null && (a.state === 'sent' || a.state === 'unknown')) await this.noteThings(tx, a, now, 'things' in evidence ? evidence.things : undefined)
         if (evidence.saw === 'said_done' && a.state === 'sent') return { kind: 'same', attempt: (await markAttemptAnswered(tx, a, { at: now, ...output! }))! }
         if (evidence.saw === 'happened' || evidence.saw === 'said_done') return this.happened(tx, a, now, from, evidence.saw === 'happened' ? (evidence.times ?? 1) : 1, output!)
         if (evidence.saw === 'at_work') return { kind: 'same', attempt: a.state === 'sent' ? await this.waits(tx, a, now, evidence) : a }
@@ -301,6 +306,12 @@ export class PostgresLedger implements Ledger {
         return { kind: 'settled', attempt: await this.end(tx, a, now, { state: 'unknown', settledBy: null, problem: problemOf(problem), output: a.output, notes: a.notes }) }
       }),
     )
+  }
+
+  /** With this, a start sees that what begins a run is the answer to the work of another one (`../triggers/rounds.ts`). */
+  private async noteThings(tx: AreaTx, a: AttemptRow, now: Date, things: readonly DoneThere[] = []): Promise<void> {
+    if (things.length === 0) return
+    await addDoneThings(tx, { runId: a.runId, things: things.map(({ name, isMade }) => ({ thing: this.nameOfThing(name), isMade })), sentAt: a.sentAt ?? now, doneAt: now })
   }
 
   /** The task cannot go on before this is written, so the one that wakes what waits for it does not miss it. When it has gone on already, a look is due now. */

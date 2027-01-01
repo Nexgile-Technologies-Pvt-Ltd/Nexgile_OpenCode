@@ -297,6 +297,41 @@ With `limit`, a start lets in at most `at_once` runs that are open at the same t
 
 A [budget](budgets.md) of the area makes runs wait in the same line. A run begins when its start has a place and its budgets have room.
 
+## Runs in a row
+
+Two programs can answer each other for a whole night: a workflow answers each mail, and at the other end another program answers each answer. A workflow can begin itself: it starts when a ticket was changed, and changes the ticket. Two workflows that keep two systems alike can send the same change back and forth. Nobody is in between, so nothing ends it, and each round costs money and writes to a customer.
+
+The Runtime counts these rounds. Each action of a [ready connection](ready-connections.md) that changes something says what it has worked on there, such as the conversation, the ticket or the row. When something new comes about **the same thing within 10 minutes**, the run that it begins is one more in a row. It does not matter which workflow of the area did the work.
+
+- **After 20 runs in a row, the next one waits for a person.** It is there, so nothing is lost. The Runtime sets a [pause](stops.md) for this one run before its first step, by `server:rounds` and with the reason, and the operators have the entry `start.in_circles` in their [list](runtime.md#what-an-operator-has-to-repair). Take the stop away when all is right, and the run goes on. Or cancel the run.
+- **After 5** when the system says of each of these mails that a program has written it (`isAutomatic` of `mail-came`), or when each run has just made the thing that began the next one, such as a task that a workflow makes whenever there is a new task.
+- **People are not held** as long as one of them takes more than 10 minutes now and then, or no run does anything there. After such a break the count begins anew. It also begins anew after a person has let a run go on.
+- A [repeat](repeat.md), a new try, and a run that another one has started count for the run that they belong to. Runs that somebody starts by hand, by the clock or [to try something](try-a-draft.md) are not counted.
+
+**Another number** stands in `limit`. It holds in place of the 20 and of the 5 for mails:
+
+```yaml
+triggers:
+  - id: mail
+    kind: app
+    connection: office
+    start: mail-came
+    version: "2"
+    limit: { in_a_row: 50 }
+```
+
+**For an event and a start over the API**, the Runtime cannot know what they are about. `about` says it, with an [expression](expressions.md) as `case_key` has:
+
+```yaml
+  - { id: changed, kind: event, proof: signature, about: "${input.order}", limit: { in_a_row: 10 } }
+```
+
+Now a run counts for this order as soon as one of its actions, over any connection, has changed something. The workflows of one package mean the same with the same value. In the database stand only digests of these names, and they are deleted after a day.
+
+**What it does not see:** a mail that goes out over the mail server of the Runtime and not over a ready connection, an action of an own connection (HTTP, MCP, a database) when the start has no `about`, rounds that take longer than 10 minutes each, and an agent that the clock starts and that answers whatever it finds. For these, a [budget](budgets.md) is the limit.
+
+**Better is a workflow that does not begin again.** Let it end when there is nothing to do. Let it start only for a state or a folder that its own work changes. And do not answer a mail with `isAutomatic`: nobody reads the answer.
+
 ## Many at once
 
 Whoever starts a run gets the answer before the work begins. While more than four callers wait for theirs, new runs begin later, by a second at most. What does not fit into the memory of the program waits in the database.

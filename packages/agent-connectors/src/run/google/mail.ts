@@ -10,6 +10,7 @@ import type { Json, JsonObject } from '../../json.ts'
 import type { AppFunction, AppFile, FunctionParts } from '../index.ts'
 import { wholeOf } from '../files.ts'
 import { addressesIn, type Asks, each, got, instant, jsonIn, refusalIn, sent, textsIn, timeIn } from '../asking.ts'
+import { isByProgram } from '../automatic.ts'
 import { inAnswer, isText, withId } from '../common.ts'
 import { listed } from './common.ts'
 import { textFrom } from '../texts/mime.ts'
@@ -283,7 +284,7 @@ const mailsSince: AppFunction = async (parts) => {
   if (all.length > parts.limit) return { mails: all.map(({ id }) => ({ mail: id })) }
   const mails = there(await each(all, ({ id }) => mailWith(parts, id, 'full'))).filter(({ labelIds = [] }) => !labelIds.includes('DRAFT'))
   const names = await namesFor(parts, mails)
-  return { mails: await each(mails, async (mail) => ({ ...shown(mail, names), text: await textIn({ ...parts, note: () => undefined }, mail, 20_000), files: filesIn(mail).map(nameOf) }), 1) }
+  return { mails: await each(mails, async (mail) => ({ ...shown(mail, names), isAutomatic: isByProgram((name) => headOf(mail, name)), text: await textIn({ ...parts, note: () => undefined }, mail, 20_000), files: filesIn(mail).map(nameOf) }), 1) }
 }
 
 export const RUN: Readonly<Record<string, AppFunction>> = {

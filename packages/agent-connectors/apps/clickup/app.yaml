@@ -538,6 +538,7 @@ starts:
         page: https://developer.clickup.com/reference/createwebhook
         tells_only: true
       is: { at: event, one_of: [taskCreated] }
+    circle: { of: [{ task: task }] }
     ask: { every: 5m, id: "{task}", time: madeAt, code: new-tasks, answer: { list: tasks } }
 
   task-changed:
@@ -556,6 +557,7 @@ starts:
     output: { type: object, properties: { <<: *fields, change: { type: string, title: Number of the change } }, required: [task, title, state, isDone, list, people, tags, isArchived, madeAt, changedAt, link, change] }
     fields: *from
     event: { <<: *event, is: { at: event, one_of: [taskUpdated] } }
+    circle: { of: [{ task: task }] }
     ask: { every: 5m, id: "{change}", time: changedAt, code: changed-tasks, answer: { list: changes } }
 
   task-moved:
@@ -585,6 +587,7 @@ starts:
       required: [task, title, state, isDone, list, move, at, link]
     fields: { at: { time: at } }
     event: { <<: *event, is: { at: event, one_of: [taskStatusUpdated] } }
+    circle: { of: [{ task: task }] }
     ask: { every: 5m, id: "{move}", time: at, code: moved-tasks, answer: { list: moves } }
 
   comment-written:
@@ -601,4 +604,5 @@ starts:
     output: { type: object, properties: { task: *number, title: { type: string, title: Title of the task }, <<: *comment, link: *link }, required: [task, title, comment, text, at, link] }
     fields: *comment_from
     event: { <<: *event, is: { at: event, one_of: [taskCommentPosted] } }
+    circle: { of: [{ task: task }] }
     ask: { every: 5m, id: "{comment}", time: at, code: new-comments, answer: { list: comments } }

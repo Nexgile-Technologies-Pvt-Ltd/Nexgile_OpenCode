@@ -1069,6 +1069,7 @@ starts:
     output: &told_conversation { type: object, properties: *conversation_fields, required: [conversation, state, tags, madeAt, changedAt] }
     fields: *from_conversation
     only: { team: team, assignee: assignee, state: state }
+    circle: { of: [{ conversation: conversation }] }
     ask:
       every: 5m
       id: "{conversation}"
@@ -1090,6 +1091,7 @@ starts:
     output: *told_conversation
     fields: *from_conversation
     only: { team: team, assignee: assignee, state: state }
+    circle: { of: [{ conversation: conversation }] }
     ask:
       every: 5m
       id: "{conversation}/{changedAt}"
@@ -1111,6 +1113,7 @@ starts:
     output: &told_ticket { type: object, properties: *ticket_fields, required: *ticket_needs }
     fields: *from_ticket
     only: { type: type, team: team, assignee: assignee, state: state }
+    circle: { of: [{ ticket: ticket }] }
     ask:
       every: 5m
       id: "{ticket}"
@@ -1132,6 +1135,7 @@ starts:
     output: *told_ticket
     fields: *from_ticket
     only: { type: type, team: team, assignee: assignee, state: state }
+    circle: { of: [{ ticket: ticket }] }
     ask:
       every: 5m
       id: "{ticket}/{changedAt}"

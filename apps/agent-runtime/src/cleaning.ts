@@ -7,7 +7,7 @@ import { pause } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { deleteOldObservations } from '@nexgile/agent-runtime/observations'
 import { MOST_KEEP_DAYS } from '@nexgile/agent-runtime/event-addresses'
-import { deleteEndedEventSecrets, deleteOldAgentDays, deleteOldEventArrivals, deleteOldEventMessages, deleteOldHeardEvents, deleteOldKept, deleteOldMemory, deleteOldMemoryCalls, deleteOldMemoryDeletions, deleteOldModelCalls, deleteOldPersonRequests, deleteOldProofDays, deleteOldRefusals, deleteOldRuleFinds, deleteOldRuleMeasures, deleteOldRunFiles, deleteOldScheduleCalls, deleteOldScheduleStarts, deleteOldSeries, deleteOldSignIns, deleteOldStudioDays, deleteOldTriggerEvents, deleteOldTroubles, endKeysOfClosed, listAreas, MODEL_CALLS_DAYS, type Store } from '@nexgile/agent-runtime/store'
+import { deleteEndedEventSecrets, deleteOldAgentDays, deleteOldEventArrivals, deleteOldEventMessages, deleteOldHeardEvents, deleteOldKept, deleteOldMemory, deleteOldMemoryCalls, deleteOldMemoryDeletions, deleteOldModelCalls, deleteOldPersonRequests, deleteOldProofDays, deleteOldRefusals, deleteOldRuleFinds, deleteOldRuleMeasures, deleteOldRounds, deleteOldRunFiles, deleteOldScheduleCalls, deleteOldScheduleStarts, deleteOldSeries, deleteOldSignIns, deleteOldStudioDays, deleteOldTriggerEvents, deleteOldTroubles, endKeysOfClosed, listAreas, MODEL_CALLS_DAYS, type Store } from '@nexgile/agent-runtime/store'
 import type { StoredWorkbenches } from '@nexgile/agent-runtime/workbenches'
 import { hasFeature } from './features.ts'
 import { errorWords, type Log } from './log.ts'
@@ -86,6 +86,8 @@ export function cleaning({ settings, store, workbenches, cleans, clock, log }: {
       while ((await store.inArea(id, (tx) => deleteOldEventMessages(tx, { now: clock.now(), most: MOST_KEEP_DAYS }), 'cleaning')) > 0) if (stopped.signal.aborted) break
       await store.inArea(id, (tx) => deleteEndedEventSecrets(tx, clock.now()), 'cleaning')
       await store.inArea(id, (tx) => deleteOldEventArrivals(tx, before(KEEP_EVENT_ARRIVALS_MS)), 'cleaning')
+      // a row of runs ends after some minutes without one
+      await store.inArea(id, (tx) => deleteOldRounds(tx, before(DAY)), 'cleaning')
       await store.inArea(id, async (tx) => [await deleteOldRuleFinds(tx, before(KEEP_RULE_FINDS_MS)), await deleteOldRuleMeasures(tx, before(KEEP_RULE_FINDS_MS))], 'cleaning')
       requests += await store.inArea(id, (tx) => deleteOldPersonRequests(tx, before(KEEP_REQUESTS_MS)), 'cleaning')
       eventNames += await store.inArea(id, async (tx) => (await deleteOldTriggerEvents(tx, before(KEEP_EVENT_NAMES_MS))) + (await deleteOldHeardEvents(tx, before(KEEP_EVENT_NAMES_MS))), 'cleaning')

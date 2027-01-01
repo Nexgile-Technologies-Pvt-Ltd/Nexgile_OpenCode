@@ -1849,6 +1849,7 @@ starts:
         alsoOwn: &alsoOwn { type: boolean, title: Also what the account of the connection has done itself }
     output: { type: object, properties: { <<: *fields }, required: *there }
     fields: *from
+    circle: { of: [{ task: task }] }
     ask: { every: 5m, id: "{task}", time: madeAt, code: new-tasks, answer: { list: tasks } }
 
   task-changed:
@@ -1884,6 +1885,7 @@ starts:
       required: [task, title, isDone, change, field, at, link]
     fields: &change_from { at: { time: at } }
     only: { field: field }
+    circle: { of: [{ task: task }] }
     ask: { every: 5m, id: "{change}", time: at, code: changed-tasks, answer: { list: changes } }
 
   task-moved:
@@ -1919,6 +1921,7 @@ starts:
         link: *link
       required: [task, title, isNew, change, at, link]
     fields: *change_from
+    circle: { of: [{ task: task }] }
     ask: { every: 5m, id: "{change}", time: at, code: moved-tasks, answer: { list: moves } }
 
   comment-written:
@@ -1933,6 +1936,7 @@ starts:
     input: *which
     output: { type: object, properties: { task: *number, title: { type: string, title: Title of the task }, <<: *comment, link: *link }, required: [task, title, comment, isAnswer, text, at, link] }
     fields: *comment_from
+    circle: { of: [{ task: task }] }
     ask: { every: 5m, id: "{comment}", time: at, code: new-comments, answer: { list: comments } }
 
   project-state-changed:
@@ -1953,6 +1957,7 @@ starts:
         alsoOwn: *alsoOwn
     output: { type: object, properties: { project: *project_number, projectName: { type: string, title: Name of the project }, <<: *state_fields, link: *link }, required: [project, projectName, update, state, title, at, link] }
     fields: *state_from
+    circle: { of: [{ project: project }] }
     ask: { every: 15m, id: "{update}", time: at, code: new-states, answer: { list: states } }
 
   project-made:
@@ -1970,4 +1975,5 @@ starts:
       properties: { project: *project_number, name: { type: string, title: Name }, about: *about_out, owner: *owner, ownerName: *owner_name, team: *team_number, teamName: *team_name, at: { type: string, title: Made at, format: date-time }, link: *link }
       required: [project, name, at, link]
     fields: *state_from
+    circle: { of: [{ project: project }] }
     ask: { every: 15m, id: "{project}", time: at, code: new-projects, answer: { list: projects } }

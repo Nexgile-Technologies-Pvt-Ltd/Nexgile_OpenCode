@@ -719,9 +719,16 @@ Every start has `kind` and these fields:
 | `id` | yes | text | The name of this start. |
 | `title` |  | text | A short name for people, in any language. |
 | `case_key` |  | text | The key of the case for this start, when it is another one than in "case". |
-| `limit` |  | fields | Above it, starts wait in line. |
 | `limit.at_once` |  | whole number | The most runs at the same time. |
 | `limit.per_hour` |  | whole number | The most starts in an hour. |
+
+For `api`, `event`, `app`:
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `limit` |  | fields | Above it, starts wait in line, or for a person. |
+| `limit.in_a_row` |  | whole number | The most runs in a row about the same thing, when each begins soon after the work of the one before. The next one waits until a person has looked. 20 when nothing is written. |
+| `about` |  | text | What a start is about, when something begins it again and again: the number of the order, "${input.order}". With it the Runtime sees when a run begins because of the work of the run before. A ready connection says it by itself. |
 
 For `event`, `app`, `schedule`:
 
@@ -739,6 +746,7 @@ For `event`, `app`, `schedule`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
+| `limit` |  | fields | Above it, starts wait in line. |
 | `open_to` |  | list: text | Who may use this start beside the operators and builders of the area: [role:employee]. These people see their own runs and no others. |
 
 **`kind: api`** has no other fields.
@@ -763,6 +771,7 @@ For `event`, `app`, `schedule`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
+| `limit` |  | fields | Above it, starts wait in line. |
 | `cron` | yes | text | Minute, hour, day of the month, month, day of the week: "0 6 * * 1-5". |
 | `time_zone` |  | text | The time zone of the schedule, when it is another one than that of the workflow. |
 | `when_missed` |  | `once`, `never` | When the program was off at that time: do it once, or never late. "once" when nothing is written. |

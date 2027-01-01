@@ -853,6 +853,14 @@ starts:
 
 **What the format cannot say yet**: an event that comes as a form, and a signature with SHA-1 only, which is too weak to start anything. The first system that needs one adds it to `event` in `packages/agent-connectors/src/schema/app.ts` and to `packages/agent-runtime/src/connectors/app/events.ts`, with a test in `start-tests.ts`. Until then such a system starts workflows with `ask` alone. Intercom does, because it signs its events with SHA-1 only, and Dynamics 365, because nothing on its events says who sent them.
 
+**`circle`** says which thing an entry is about, in the words of the actions of the same system. With it the Runtime sees when a workflow begins because of its own work, or because of a program that answers it, and [holds it after some rounds](starts.md#runs-in-a-row):
+
+```yaml
+    circle: { of: [{ conversation: conversation }], by: [send-mail, answer-mail] }
+```
+
+In `of`, the first name is that of a field in the input or the output of an action, and the second one that of the field in the output of the start. So for a comment of an issue it is `{ issue: issue }`, and for a row `{ file: file, table: table }`. Up to four things can stand there, such as the message itself and the one that it answers. `by` names the actions whose work brings an entry, when others name the same field too: to put a label on a mail brings no mail. Every start has a `circle`. Where no action of the system names what the start is about, the test `packages/agent-connectors/src/__tests__/circle.test.ts` says why there is none. A start whose system knows that a program has written an entry says so in `isAutomatic`.
+
 **`about`** says what somebody has to know before they choose the start, in English and German, such as that only the account of an administrator gets the list (Zendesk). It stands in the Console and in Studio, and in the message when the system says no.
 
 **Its tests** are the common ones, from the example in `examples.yaml`: the list has an entry, an event brings the same one with the same name, and a wrong signature or token, an old time, another account and something else start nothing. For a function, `ask.before` has the requests that come first, `ask.then` its further ones, and `ask.nothing` the first answer while nothing is new. With `remembers`, `remembered` and `remember` say what was kept before it and after it, and `ask.nothing` has to leave that as it is. `renew` has the request for the events, or those of the function, where `${run.address}` and `${run.secret}` stand for what it was given. Where the event brings the secret, the tests try it without one, with another one, and with one good event beside a bad one.

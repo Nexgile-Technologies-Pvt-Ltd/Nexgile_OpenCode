@@ -63,6 +63,7 @@ Only this command stops the whole Runtime, and only it takes such a stop away. I
 - A stop of a connection holds by the name that packages use, and by the name of the area when an agent has [an account of its own](identities.md#an-account-of-its-own) there.
 - A stop of an area also ends [what is tried to improve an agent](improve.md) with its work, or in it.
 - The Runtime itself sets a pause, by `server:identities`, when nobody [answers for an agent](identities.md) any more. It takes it away when that is repaired.
+- It also pauses one run, by `server:rounds`, when that run would be one too many [in a row about the same thing](starts.md#runs-in-a-row): two programs answer each other, or a workflow begins itself. An operator takes this stop away or cancels the run.
 - Ids of workflows, agents and tools are those of the packages. When two packages of an area use the same id, the stop covers both.
 - **Several stops** hold side by side, and each has to be taken away. `end` counts before `pause`. The reserve model answers only when every stop that covers the model allows it.
 - **New runs** are taken during a stop, and wait before their first step. So no event from outside is lost.

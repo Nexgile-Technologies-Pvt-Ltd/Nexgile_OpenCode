@@ -1,6 +1,6 @@
 /** What has happened in a system of the catalogue and begins work here: which entries a start wants, and what the workflow gets of each. */
-import { isChosen, nameOfEntry, startIn, timeOfEntry } from '@nexgile/agent-connectors/calls'
-import type { StartDescription } from '@nexgile/agent-connectors/schema'
+import { isChosen, nameOfEntry, startIn, thingsOfEntry, timeOfEntry } from '@nexgile/agent-connectors/calls'
+import type { AppDescription, StartDescription } from '@nexgile/agent-connectors/schema'
 import type { AppEntry, AppStartWanted, Json, JsonObject } from '../../contracts/index.ts'
 import { CallFailure } from '../failure.ts'
 import { outputFrom, personalWordsIn } from './answer.ts'
@@ -31,12 +31,13 @@ export const isWanted = (settings: Pick<OpenApp, 'only'>, { start, name, chosen 
   isChosen(start, chosen, output) && isChosen(start, boundsOf(settings, name) as JsonObject, output)
 
 /** An entry in our words, with its name and its time. Null: it is not what the description says, and holds up no other one. */
-export function entryFor(start: StartDescription, entry: Json, system: string): AppEntry | null {
+export function entryFor(app: Pick<AppDescription, 'id' | 'starts'>, id: string, start: StartDescription, entry: Json, system: string): AppEntry | null {
   try {
     const { output } = outputFrom({ there: start.output, wanted: null }, entry, system)
     const [name, at] = [nameOfEntry(start, output as JsonObject), timeOfEntry(start, output as JsonObject)]
     const personal = personalWordsIn(start, output)
-    return name === null || at === null ? null : { name, at, output: output as JsonObject, ...(personal.length > 0 && { personal }) }
+    const things = thingsOfEntry(app, id, output as JsonObject)
+    return name === null || at === null ? null : { name, at, output: output as JsonObject, ...(personal.length > 0 && { personal }), ...(things.length > 0 && { things }) }
   } catch (error) {
     if (error instanceof CallFailure) return null
     throw error
