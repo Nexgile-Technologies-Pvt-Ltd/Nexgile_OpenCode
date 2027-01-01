@@ -12,7 +12,8 @@
  */
 
 import { createHash } from 'crypto';
-import { existsSync, } from 'fs';
+import { existsSync, lstatSync, readFileSync } from 'fs';
+import { dirname, resolve } from 'path';
 import {
   PROJECT_MEMORY_TYPES,
   type MemoryEntryType,
@@ -20,6 +21,7 @@ import {
   type ProjectMemoryType,
   type SessionMemoryPolicy,
 } from '@nexgile/session-tools-core';
+import { resolveConfigDir } from '../config/paths.ts';
 import { loadPreferences, savePreferences, getPreferencesPath, type UserPreferences } from '../config/preferences.ts';
 import {
   getProjectMemoryPath,
@@ -163,6 +165,15 @@ export function parseProjectMemory(content: string): MemoryEntry[] {
       writtenBy: !parsed?.[2] ? 'unknown' as const : parsed[2] === USER_MEMORY_WRITER ? 'user' as const : 'session' as const,
     };
   });
+}
+
+/**
+ * What the app keeps of its own in a JSON file, as text; '' where there is none yet. Throws where one is there and does not open: whoever begins anew then writes
+ * over what was kept. Beside the app's own settings no project comes in between, and no agent of a cloud workspace reads there, so `readProjectText` says no.
+ */
+export function readKeptFile(path: string): string {
+  if (!lstatSync(path, { throwIfNoEntry: false })) return '';
+  return resolve(dirname(path)) === resolve(resolveConfigDir()) ? readFileSync(path, 'utf-8') : readProjectText(path);
 }
 
 export function readFileOrEmpty(path: string): string {
