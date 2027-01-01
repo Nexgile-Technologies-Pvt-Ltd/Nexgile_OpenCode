@@ -23,6 +23,7 @@ import { studioRuntimesPath } from '../../studio/paths'
 import { sourcesPath } from '../paths'
 import { Entries } from './Entries'
 import { ChangeDialog } from './ChangeDialog'
+import { Changes, ChangesPill, useChanges } from './ChangesCard'
 import { JoinDialog } from './JoinDialog'
 import { SeparateDialog } from './SeparateDialog'
 import { REREAD_MS } from './SourceList'
@@ -71,6 +72,7 @@ export function OneSource({ sourceKey, onOff }: { sourceKey: string; onOff(): vo
     }
   })
   const { value: source } = read
+  const changes = useChanges(sourceKey)
   usePeriodicRefresh(() => { if (!read.reading) read.again() }, REREAD_MS)
   if (!source) {
     if (read.error !== null && sourceProblem(read.error).gone) return <NotThere />
@@ -104,7 +106,7 @@ export function OneSource({ sourceKey, onOff }: { sourceKey: string; onOff(): vo
         <div className="flex min-w-0 flex-col items-start gap-1.5">
           <h2 tabIndex={-1} className="text-title font-semibold outline-none wrap-anywhere" data-sources-heading="" {...nameProps(name, 200)} />
           {about && <p className="text-label text-secondary wrap-anywhere" dir="auto">{about}</p>}
-          <Pill said={stateOf(source)} name="source" />
+          <span className="flex min-w-0 flex-wrap gap-1.5"><Pill said={stateOf(source)} name="source" /><ChangesPill count={changes.value?.items[0]?.total ?? 0} /></span>
         </div>
         {manage && (
           <div className="flex min-w-0 flex-wrap gap-2">
@@ -117,6 +119,7 @@ export function OneSource({ sourceKey, onOff }: { sourceKey: string; onOff(): vo
       <p role="status" className="empty:sr-only rounded-md bg-success-tint px-3 py-2 text-label-sm wrap-anywhere" data-sources-done="">
         {done && <>{done.words}{done.key !== null && <>{' '}<ShellLink href={sourcesPath(slug, done.key)} className={LINK}>{t('companyMap.sources.done.look')}</ShellLink></>}</>}
       </p>
+      <Changes read={changes} onChanged={read.again} />
       <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]">
         <section aria-labelledby="source-ways" className={`${CARD} flex min-w-0 flex-col gap-2 p-4`}>
           <h3 id="source-ways" className="flex items-center gap-2 text-label-lg font-semibold"><Route aria-hidden="true" className="size-4 text-accent" />{t('companyMap.sources.ways.title')}</h3>

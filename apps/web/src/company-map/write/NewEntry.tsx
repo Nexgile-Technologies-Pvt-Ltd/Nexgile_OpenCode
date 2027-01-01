@@ -16,6 +16,7 @@ import { KIND_ICON, LINK, Problem } from '../../studio/ontology/parts'
 import { INPUT, Labelled, type Fields } from '../../studio/ontology/questions/form-parts'
 import { isGroup, isText, keepUnsent, unsentOf } from '../../studio/unsent'
 import type { CompanyMapCalls } from '../map'
+import type { BeginTable } from '../place'
 import { EntryForm, type EntryFormProps, type Writing } from './EntryForm'
 import { bodyOf, newPlace, startOf } from './new'
 
@@ -59,6 +60,8 @@ export function ChooseKind({ hrefOf, without }: { hrefOf(kind: CompanyMapKind): 
 
 export interface NewEntryProps extends Pick<EntryFormProps, 'words'> {
   kind: CompanyMapKind
+  /** Of an object: the table that it begins with. What was written before for another one stays there. */
+  begin?: BeginTable | undefined
   calls: Pick<CompanyMapCalls, 'name' | 'get' | 'list' | 'tryIt' | 'create'>
   client: StudioClient
   orgId: string
@@ -90,13 +93,13 @@ export function NewEntry(props: NewEntryProps) {
 }
 
 /** The same without its frame, for a dialog. */
-export function NewEntryForm({ kind, calls, client, orgId, roles, areas, sources, mayApprove, begins = null, words, hrefOf, onMade, onCancel }: NewEntryProps) {
+export function NewEntryForm({ kind, calls, client, orgId, roles, areas, sources, mayApprove, begin, begins = null, words, hrefOf, onMade, onCancel }: NewEntryProps) {
   const t = useMapText()
   const id = useId()
-  const place = newPlace(calls.name, kind)
+  const place = `${newPlace(calls.name, kind)}${begin ? `.${begin.source}.${begin.table}` : ''}`
   const me = sessionStore.snapshot().session?.user
-  const none: Kept = { writing: null, owner: { to: 'person', role: '', person: me?.id ?? '' }, area: '', source: '' }
-  const [start] = useState<Fields>(() => ({ ...startOf(kind), ...begins }))
+  const none: Kept = { writing: null, owner: { to: 'person', role: '', person: me?.id ?? '' }, area: '', source: begin?.source ?? '' }
+  const [start] = useState<Fields>(() => ({ ...startOf(kind), ...(begin && { table: begin.table }), ...begins }))
   const [kept, setKept] = useState<Kept>(() => unsentOf(place, isKept) ?? none)
   const [ownerProblem, setOwnerProblem] = useState<string | null>(null)
   const [error, setError] = useState<unknown>(null)

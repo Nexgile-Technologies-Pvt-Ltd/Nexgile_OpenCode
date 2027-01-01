@@ -76,7 +76,7 @@ function Entries({ org, client, matches, versions, pathOf, isExample = false }: 
   const t = useMapText()
   const search = useShellSearch()
   const place = useMemo(() => placeOf(search), [search])
-  const { filters, entry: openKey, page, make } = place
+  const { filters, entry: openKey, page, make, begin } = place
 
   const calls = useMemo(() => companyMap(client, org.orgId), [client, org.orgId])
   const list = useMemo(() => new MapStore<CompanyFilters>(calls, keptCount('company-map'), ALL), [calls])
@@ -236,7 +236,7 @@ function Entries({ org, client, matches, versions, pathOf, isExample = false }: 
         {page === 'new' && may.write && make === null && <ChooseKind without={matches ? null : 'match'} hrefOf={(kind) => path({ page: 'new', make: kind })} />}
         {page === 'new' && may.write && make !== null && (
           <NewEntry
-            key={make} kind={make} calls={calls} client={client} orgId={org.orgId} roles={roles} areas={areas} sources={sources} mayApprove={isAlone && may.approve} hrefOf={hrefOf}
+            key={begin ? `${make} ${begin.source} ${begin.table}` : make} kind={make} begin={begin} calls={calls} client={client} orgId={org.orgId} roles={roles} areas={areas} sources={sources} mayApprove={isAlone && may.approve} hrefOf={hrefOf}
             onCancel={() => navigateShell(path({}), { replace: true })}
             onMade={(entry, approve) => {
               setDone({ words: t('companyMap.write.saved', { name: entryName(entry) }), key: null })

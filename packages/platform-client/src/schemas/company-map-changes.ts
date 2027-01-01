@@ -10,8 +10,9 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
-import { CompanyMapKey, CompanyMapVersionMark } from './company-map.ts'
+import { COMPANY_MAP_KINDS, CompanyMapKey, CompanyMapVersionMark } from './company-map.ts'
 import { COMPANY_SOURCE_LIMITS } from './company-map-sources.ts'
+import { COMPANY_MAP_USE_PARTS } from './company-map-versions.ts'
 
 export const COMPANY_MAP_CHANGE_LIMITS = {
   /** Changes of one source in one answer. `total` counts all. */
@@ -67,8 +68,15 @@ export const CompanyMapSourceChange = z.strictObject({
   isForbidden: z.boolean(),
   state: z.enum(COMPANY_MAP_CHANGE_STATES),
   until: Timestamp.nullable(),
-  /** The entries that need it. `others`: how many name one of these, and give no answer while it is stopped. */
-  hits: z.strictObject({ total: Count, entries: z.array(CompanyMapKey.extend({ title: z.string().max(400) })).max(L.hits), others: Count }),
+  /**
+   * The entries that need it, the tables first. `others`: how many more name one of these, and give no answer while it is stopped. `kinds`: how many there are of each kind, both together.
+   * `uses`: the places that the caller sees and that work with one of them, such as two agents and a kept answer.
+   */
+  hits: z.strictObject({
+    total: Count, entries: z.array(CompanyMapKey.extend({ title: z.string().max(400) })).max(L.hits), others: Count,
+    kinds: z.array(z.strictObject({ kind: z.enum(COMPANY_MAP_KINDS), count: Count })).max(COMPANY_MAP_KINDS.length),
+    uses: z.array(z.strictObject({ part: z.enum(COMPANY_MAP_USE_PARTS), count: Count })).max(COMPANY_MAP_USE_PARTS.length),
+  }),
   /** What the caller can answer now. */
   answers: z.array(z.enum(COMPANY_MAP_CHANGE_ANSWERS)).max(COMPANY_MAP_CHANGE_ANSWERS.length),
 })

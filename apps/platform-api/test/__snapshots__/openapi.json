@@ -23656,12 +23656,83 @@
                                       "type": "integer",
                                       "minimum": 0,
                                       "maximum": 9007199254740991
+                                    },
+                                    "kinds": {
+                                      "maxItems": 10,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "action",
+                                              "rule",
+                                              "number",
+                                              "example",
+                                              "link",
+                                              "read",
+                                              "object",
+                                              "thing",
+                                              "word",
+                                              "match"
+                                            ]
+                                          },
+                                          "count": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "count"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "uses": {
+                                      "maxItems": 11,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "part": {
+                                            "type": "string",
+                                            "enum": [
+                                              "map",
+                                              "studio",
+                                              "answer",
+                                              "schedule",
+                                              "goal",
+                                              "watch",
+                                              "automation",
+                                              "term",
+                                              "requirement",
+                                              "document",
+                                              "program"
+                                            ]
+                                          },
+                                          "count": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          }
+                                        },
+                                        "required": [
+                                          "part",
+                                          "count"
+                                        ],
+                                        "additionalProperties": false
+                                      }
                                     }
                                   },
                                   "required": [
                                     "total",
                                     "entries",
-                                    "others"
+                                    "others",
+                                    "kinds",
+                                    "uses"
                                   ],
                                   "additionalProperties": false
                                 },

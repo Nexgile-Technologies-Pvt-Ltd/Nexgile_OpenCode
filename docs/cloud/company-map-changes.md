@@ -29,17 +29,21 @@ All entries that one look stops make one version of the map, however many there 
 
 ## What a person does
 
-The list of changes says for each source what changed and which entries need it. Everybody sees the changes of the sources that they may ask, with the entries that they may see. Who may approve in the map can answer:
+On the page **Sources** of the company map, a source that changed says so beside its state, and a box below the list says what: the column or the table, the entries that need it with everything that uses them, and what it means until somebody answers. The same box is on the page of that one source. It comes by itself while the page is open.
+
+Everybody sees the changes of the sources that they may ask, with the entries that they may see. Who may approve in the map can answer:
 
 - **It is the same.** The column or the table has another name now. Where exactly one new column stands at the same place with the same sort of value, it is proposed. Where several fit, a person says which. The new name goes into the entries that name the old one. They are approved by whoever pressed; a number that only uses the field keeps the approval that it had. An entry that needs several people to approve it gets the name as a draft and waits for them.
 - **It is right as it is.** The type is another one, and the entries mean the same as before. They keep their approval.
 - **Use it again.** The source is as it was. Nothing counts again by itself, and one press brings each entry back with the approval that it had.
 
+**They are all the same** answers in one press every change that has exactly one name that fits, and **Use all of them again** every one whose source is as it was. **Look** opens the entries where no answer is possible from the list, such as a column that is gone without a new one.
+
 When an entry needs two things that changed, it counts again after both were answered. The first answer is kept. What somebody has written beside the approved text stays a draft, with the new name too.
 
 **Look again** has the source read before its turn. Who may write in the map can press it.
 
-A table that was not there before is told for 30 days, until an entry of the map names it.
+A table that was not there before is told for 30 days, until an entry of the map names it. **Draft it** opens the form of a new object with that table and its columns.
 
 Who does not look after the databases does not hear the name of a table that Cowork keeps to itself, also not as the one that could be the new name.
 
@@ -63,6 +67,7 @@ Everything is in `apps/platform-api/src/company-map/watch/`.
 - **A question that failed.** `whyGone` in `data-connections/ask.ts`, the one way to a database, with the sentences of `data-connections/gone.ts`. The answer has `why: "changed"`.
 - **Who is told.** `tell.ts`, with the messages `company_map.source_changed` and `company_map.source_repaired` ([all messages](notifications.md)).
 - **Which way.** A source with several ways is always looked at over the same one, as long as it is there: two accounts of one database can see different tables, and that is no change.
+- **The page.** `apps/web/src/company-map/sources/ChangesCard.tsx`, and its words in `changes.ts`. It asks again each 20 seconds, and each 3 seconds while a source is read.
 - **A list that was cut** because a source has more tables than are kept says nothing about a table that is missing in it.
 
 What is tried: 30 changes of ten kinds and 12 harmless ones on PostgreSQL, SQL Server, MySQL, MariaDB, Oracle and the made-up warehouses (`source-changes-tests.ts` of the Runtime), the rules by the clock (`watch/__tests__/judge.test.ts`), the looks (`watch.integration.ts`), the answers of people with the rights of each of them (`answers.integration.ts`), who is told and who is not (`tell.integration.ts`), and a database that answers, whose columns get other names while people ask (`real-source.integration.ts`).

@@ -20,9 +20,13 @@ export interface EntriesPlace {
   page: EntryPage | null
   /** Of a new entry. Null: the person chooses it first. */
   make: CompanyMapKind | null
+  /** Of a new object: the table that it begins with, and its source (CMP-8). */
+  begin?: BeginTable | undefined
 }
+export interface BeginTable { source: string; table: string }
 const among = <T extends string>(value: string | null, all: readonly T[]): value is T => (all as readonly (string | null)[]).includes(value)
 const AREA = 60
+const NAME = 300
 
 /** An address that somebody typed or that is old: what it cannot say is left out. */
 export function placeOf(search: string): EntriesPlace {
@@ -32,18 +36,22 @@ export function placeOf(search: string): EntriesPlace {
   const [, kindOfEntry = null, id = ''] = /^([a-z]+)\/(.{1,64})$/u.exec(query.get('entry') ?? '') ?? []
   const entry = among(kindOfEntry, COMPANY_MAP_KINDS) ? { kind: kindOfEntry, id } : null
   const shown = entry === null && among(page, ENTRY_PAGES) ? page : null
+  const [source, table] = [query.get('from') ?? '', query.get('table') ?? '']
+  const isBegun = shown === 'new' && make === 'object' && source !== '' && table !== '' && source.length <= NAME && table.length <= 2 * NAME
   return {
     filters: { ...filters, state: filters.state === state ? filters.state : 'all', kind: among(kind, COMPANY_MAP_KINDS) ? kind : null, area: query.get('area')?.slice(0, AREA) || null },
     entry,
     page: shown,
     make: shown === 'new' && among(make, COMPANY_MAP_KINDS) ? make : null,
+    ...(isBegun && { begin: { source, table } }),
   }
 }
 
 /** The query of the address. Null takes a name out of it. */
-export function queryOf({ filters: { state, search, ...filters }, entry, page, make }: EntriesPlace): Record<string, string | null> {
+export function queryOf({ filters: { state, search, ...filters }, entry, page, make, begin }: EntriesPlace): Record<string, string | null> {
   const shown = entry ? null : page
-  return { ...filters, state: state === 'all' ? null : state, search: search.trim() || null, entry: entry && keyText(entry), page: shown, make: shown === 'new' ? make : null }
+  const begun = shown === 'new' && make === 'object' ? begin : undefined
+  return { ...filters, state: state === 'all' ? null : state, search: search.trim() || null, entry: entry && keyText(entry), page: shown, make: shown === 'new' ? make : null, from: begun?.source ?? null, table: begun?.table ?? null }
 }
 
 export const filtersChosen = (filters: CompanyFilters): number => filterCount(filters) + (filters.area === null ? 0 : 1)

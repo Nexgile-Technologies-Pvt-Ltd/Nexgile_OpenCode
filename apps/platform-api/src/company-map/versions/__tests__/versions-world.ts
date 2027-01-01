@@ -34,8 +34,8 @@ export interface VersionsWorld extends CompanyWorld {
 let count = 0
 const LOOK = { question: 'How many?', unit: null, period: null, dataUntil: null, why: null, valueColumn: 'n', labelColumn: null, seriesColumn: null, row: 'last', checkColumn: null, checkedHow: null, because: null }
 
-export async function versionsWorld(tag: string): Promise<VersionsWorld> {
-  const m = await companyWorld(tag)
+/** Makes the places that can use an entry. */
+export function placesIn(m: CompanyWorld): VersionsWorld['place'] {
   const [org, sql] = [m.c.orgA.id, m.w.t.admin]
   const project = async (by: Person, visibility: string) => {
     const id = Bun.randomUUIDv7()
@@ -89,6 +89,11 @@ export async function versionsWorld(tag: string): Promise<VersionsWorld> {
       return row.id
     },
   }
+  return (part, title, { by = m.owner, connection = 'crm', private: isPrivate = false } = {}) => places[part]!(title, by, { connection, visibility: isPrivate ? 'private' : 'organisation' })
+}
+
+export async function versionsWorld(tag: string): Promise<VersionsWorld> {
+  const m = await companyWorld(tag)
   const read = async (path: string, who: Person): Promise<unknown> => {
     const answer = await m.w.call(who, 'GET', m.url(path))
     expect([path, answer.status, answer.text.slice(0, 400)]).toEqual([path, 200, expect.any(String)])
@@ -111,7 +116,7 @@ export async function versionsWorld(tag: string): Promise<VersionsWorld> {
       expect([answer.status, answer.body.error?.code, answer.text.slice(0, 400)]).toEqual([409, 'conflict', expect.any(String)])
       return CompanyMapBackConflict.parse(answer.body.error.details)
     },
-    place: (part, title, { by = m.owner, connection = 'crm', private: isPrivate = false } = {}) => places[part]!(title, by, { connection, visibility: isPrivate ? 'private' : 'organisation' }),
+    place: placesIn(m),
     now: async () => (await world.versions('?limit=1')).versions[0]!.version.at,
     async alter(entry, content, { by = m.editor, approver = m.admin, note = '' } = {}) {
       const now = await m.entry(entry)

@@ -7,4 +7,8 @@ export const mapPath = (orgSlug: string, tab?: string, search = ''): string => `
 /** The tab Sources, or one source there by its key. */
 export const sourcesPath = (orgSlug: string, source: string | null = null): string => mapPath(orgSlug, source === null ? 'sources' : `sources/${encodeURIComponent(source)}`)
 /** The entries of the map that stand on a source. */
-export const entriesOfSource = (orgSlug: string, source: string): string => mapPath(orgSlug, 'entries', String(new URLSearchParams({ source: `database ${source}` })))
+export const entriesOfSource = (orgSlug: string, source: string, state: 'outdated' | null = null): string => mapPath(orgSlug, 'entries', String(new URLSearchParams({ source: `database ${source}`, ...(state && { state }) })))
+/** One entry. */
+export const entryPath = (orgSlug: string, { kind, id }: { kind: string; id: string }): string => mapPath(orgSlug, 'entries', String(new URLSearchParams({ entry: `${kind}/${id}` })))
+/** The form of a new entry over this table. */
+export const draftOfTable = (orgSlug: string, source: string, table: string): string => mapPath(orgSlug, 'entries', String(new URLSearchParams({ page: 'new', make: 'object', from: source, table })))

@@ -19,6 +19,8 @@ import { platform } from '../../shell/platform'
 import { ShellLink } from '../../shell/ShellLink'
 import { InHead } from '../in-head'
 import { sourcesPath } from '../paths'
+import { badgeOf } from './changes'
+import { Changes, ChangesPill, useChanges } from './ChangesCard'
 import { ConnectChoice } from './ConnectChoice'
 import { Entries } from './Entries'
 import { FoundCard } from './FoundCard'
@@ -57,6 +59,7 @@ export function SourceList({ isShown, onOff }: { isShown: boolean; onOff(): void
     }
   }, ({ key }) => key)
   usePeriodicRefresh(() => { if (isShown) rows.again() }, REREAD_MS)
+  const changes = useChanges(null, isShown)
   const { items } = rows
   const manages = about?.manages ?? false
   const isNothing = items?.length === 0 && query === '' && !rows.isOther
@@ -70,31 +73,34 @@ export function SourceList({ isShown, onOff }: { isShown: boolean; onOff(): void
       {!items && rows.error === null && <LoadingRows label={t('companyMap.sources.loading')} />}
       {items && (
         <div className="flex min-w-0 flex-col gap-4 xl:flex-row xl:items-start">
-          <section aria-labelledby={`${id}-list`} className="@container flex min-w-0 flex-1 flex-col gap-3 rounded-xl border border-border bg-raised p-3 sm:p-4">
-            <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-              <h3 id={`${id}-list`} className="text-label-lg font-semibold">{t('companyMap.sources.title')}</h3>
-              {isSearched && <ListSearch label={t('companyMap.sources.search')} value={text} onChange={setText} />}
-            </div>
-            <p role="status" className="sr-only">{query === '' || rows.isOther || !about ? '' : t('companyMap.sources.foundCount', { count: about.total, number: formatNumber(about.total) })}</p>
-            {items.length === 0
-              ? <ListEmpty icon={Waypoints} title={t(isNothing ? 'companyMap.sources.none.title' : 'companyMap.sources.noneFound')}>
-                  {isNothing && (
-                    <span className="flex flex-col items-center gap-3">
-                      {t(manages ? 'companyMap.sources.none.manage' : 'companyMap.sources.none.ask')}
-                      {manages && <SecondaryButton aria-haspopup="dialog" onClick={() => setConnecting(true)} data-connect-first="">{t('companyMap.sources.connect')}</SecondaryButton>}
-                    </span>
-                  )}
-                </ListEmpty>
-              : <Table items={items} labelledBy={`${id}-list`} isOther={rows.isOther} manages={manages} />}
-            {rows.moreError !== null && <NotRead error={rows.moreError} reading={rows.reading} onRetry={rows.more} describe={sourceProblem} />}
-            {rows.isMore && (
-              <div className="flex flex-wrap items-center gap-3">
-                <SecondaryButton disabled={rows.reading} onClick={rows.more} data-more-sources="">{t('web.data.more')}</SecondaryButton>
-                {about && <span className="text-label-sm text-secondary">{t('companyMap.sources.shown', { shown: formatNumber(items.length), count: about.total, number: formatNumber(about.total) })}</span>}
+          <div className="flex min-w-0 flex-1 flex-col gap-4">
+            <section aria-labelledby={`${id}-list`} className="@container flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-raised p-3 sm:p-4">
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                <h3 id={`${id}-list`} className="text-label-lg font-semibold">{t('companyMap.sources.title')}</h3>
+                {isSearched && <ListSearch label={t('companyMap.sources.search')} value={text} onChange={setText} />}
               </div>
-            )}
-            <p className="text-label-sm text-secondary">{t('companyMap.sources.rowsStay')}</p>
-          </section>
+              <p role="status" className="sr-only">{query === '' || rows.isOther || !about ? '' : t('companyMap.sources.foundCount', { count: about.total, number: formatNumber(about.total) })}</p>
+              {items.length === 0
+                ? <ListEmpty icon={Waypoints} title={t(isNothing ? 'companyMap.sources.none.title' : 'companyMap.sources.noneFound')}>
+                    {isNothing && (
+                      <span className="flex flex-col items-center gap-3">
+                        {t(manages ? 'companyMap.sources.none.manage' : 'companyMap.sources.none.ask')}
+                        {manages && <SecondaryButton aria-haspopup="dialog" onClick={() => setConnecting(true)} data-connect-first="">{t('companyMap.sources.connect')}</SecondaryButton>}
+                      </span>
+                    )}
+                  </ListEmpty>
+                : <Table items={items} labelledBy={`${id}-list`} isOther={rows.isOther} manages={manages} changed={badgeOf(changes.value?.items ?? [])} />}
+              {rows.moreError !== null && <NotRead error={rows.moreError} reading={rows.reading} onRetry={rows.more} describe={sourceProblem} />}
+              {rows.isMore && (
+                <div className="flex flex-wrap items-center gap-3">
+                  <SecondaryButton disabled={rows.reading} onClick={rows.more} data-more-sources="">{t('web.data.more')}</SecondaryButton>
+                  {about && <span className="text-label-sm text-secondary">{t('companyMap.sources.shown', { shown: formatNumber(items.length), count: about.total, number: formatNumber(about.total) })}</span>}
+                </div>
+              )}
+              <p className="text-label-sm text-secondary">{t('companyMap.sources.rowsStay')}</p>
+            </section>
+            <Changes read={changes} onChanged={rows.again} />
+          </div>
           {manages && <FoundCard waiting={about!.waiting} isShown={isShown} onChanged={rows.again} />}
         </div>
       )}
@@ -103,7 +109,7 @@ export function SourceList({ isShown, onOff }: { isShown: boolean; onOff(): void
   )
 }
 
-function Table({ items, labelledBy, isOther, manages }: { items: readonly CompanySource[]; labelledBy: string; isOther: boolean; manages: boolean }) {
+function Table({ items, labelledBy, isOther, manages, changed }: { items: readonly CompanySource[]; labelledBy: string; isOther: boolean; manages: boolean; changed: ReadonlyMap<string, number> }) {
   const { t } = useTranslation()
   const { orgId } = useCurrentOrg()
   const hasRuntimes = useSetFlag('studio.enabled', orgId)
@@ -113,13 +119,13 @@ function Table({ items, labelledBy, isOther, manages }: { items: readonly Compan
         <tr>{(['source', 'system', 'who', 'read', 'entries', 'state'] as const).map((name) => <th key={name} scope="col" className={HEAD}>{t(`companyMap.sources.column.${name}`)}</th>)}</tr>
       </thead>
       <tbody className="divide-y divide-border border-t border-border @max-[44rem]:block">
-        {items.map((source) => <Row key={source.key} source={source} isRuntimeSaid={manages && hasRuntimes} manages={manages} />)}
+        {items.map((source) => <Row key={source.key} source={source} isRuntimeSaid={manages && hasRuntimes} manages={manages} changes={changed.get(source.key) ?? 0} />)}
       </tbody>
     </table>
   )
 }
 
-function Row({ source, isRuntimeSaid, manages }: { source: CompanySource; isRuntimeSaid: boolean; manages: boolean }) {
+function Row({ source, isRuntimeSaid, manages, changes }: { source: CompanySource; isRuntimeSaid: boolean; manages: boolean; changes: number }) {
   const { t } = useTranslation()
   const { slug } = useCurrentOrg()
   const { key, name, about, readAt, entries, state, ways } = source
@@ -144,6 +150,7 @@ function Row({ source, isRuntimeSaid, manages }: { source: CompanySource; isRunt
       <td className={`${CELL} @max-[44rem]:mt-1.5 @max-[44rem]:block`}>
         <span className="flex min-w-0 flex-wrap gap-1.5">
           <Pill said={stateOf(source)} name="source" />
+          <ChangesPill count={changes} />
           {manages && !isInCowork(source) && <Pill said={{ key: 'companyMap.sources.notInCowork', tone: 'quiet' }} />}
           {isRuntimeSaid && !isInRuntime(source) && <Pill said={{ key: 'companyMap.sources.notInRuntime', tone: 'quiet' }} />}
         </span>

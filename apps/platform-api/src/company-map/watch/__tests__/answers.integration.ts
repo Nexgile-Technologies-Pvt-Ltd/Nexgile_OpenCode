@@ -2,6 +2,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { CompanyMapAnswerChanges, CompanyMapChangesAnswered, CompanyMapSourceChange, CompanyMapSourceChanges, CompanyMapSourceChangesList } from '@nexgile/platform-client'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
+import { keyOf } from '../../__tests__/company-world.ts'
+import { placesIn } from '../../versions/__tests__/versions-world.ts'
+import { reportUse, type UsingPart } from '../../versions/uses.ts'
 import { CUSTOMER, CUSTOMERS, INVOICE, INVOICES, type MadeUpTable, renamed, type WatchWorld, watchWorld, without } from './watch-world.ts'
 
 let w: WatchWorld
@@ -55,7 +58,10 @@ describe('it is the same', () => {
     expect(list.changes).toEqual([{
       id: expect.any(String), code: 'gone', table: { schema: 'public', name: 'invoices' }, column: 'amount', was: 'numeric(12,2)', is: null, isLikely: true, isForbidden: false, state: 'stopped', until: null, answers: ['same'],
       fits: [{ table: { schema: 'public', name: 'invoices' }, column: 'total', isAtSamePlace: true, isSameType: true }],
-      hits: { total: 2, others: 1, entries: [{ kind: 'number', id: `turnover-${count}`, title: expect.any(String) }, { kind: 'object', id: `invoice-${count}`, title: 'Invoice' }] },
+      hits: {
+        total: 2, others: 1, entries: [{ kind: 'object', id: `invoice-${count}`, title: 'Invoice' }, { kind: 'number', id: `turnover-${count}`, title: expect.any(String) }],
+        kinds: expect.arrayContaining([{ kind: 'object', count: 1 }, { kind: 'link', count: 1 }, { kind: 'number', count: 1 }]), uses: [],
+      },
     }])
     const answer = await answered([same(list.changes[0]!)], w.owner)
     expect(answer).toMatchObject({ source: null, right: 2, waiting: 0, open: 0 })
@@ -71,6 +77,21 @@ describe('it is the same', () => {
     expect((await changes()).items).toEqual([])
     const rows = await w.sql`select action, actor_id, details from audit_events where org_id = ${w.A} and action in ('company_map.changes_answered', 'company_map.entry_again') and (details->>'source' = ${erp} or details->>'entry' in (${invoice}, ${turnover})) order by action`
     expect(rows.map((row: Record<string, unknown>) => [row.action, row.actor_id])).toEqual([['company_map.changes_answered', w.owner.userId], ['company_map.entry_again', w.owner.userId], ['company_map.entry_again', w.owner.userId]])
+  })
+  test('what uses the entries is counted as far as somebody sees it: of a place that is not for them they hear nothing', async () => {
+    const place = placesIn(w.m)
+    const use = (part: UsingPart, id: string, ...entries: string[]) => w.m.inA((tx) => reportUse(tx, { part, id, entries: entries.map(keyOf), version: null, at: w.m.w.clock.now }))
+    await use('program', await place('program', `Nightly report ${count}`), turnover)
+    await use('term', await place('term', `Turnover ${count}`), turnover, invoice)
+    await use('term', await place('term', `Secret ${count}`, { private: true, by: w.editor }), turnover)
+    // one that the change does not hit
+    await use('term', await place('term', `Customer ${count}`), customer)
+    await w.tells(erp, tables({ invoices: renamed(INVOICES, { amount: 'total' }) }))
+    await w.look()
+    const usesFor = async (who: Person) => (await now(who)).changes[0]!.hits.uses
+    expect(await usesFor(w.editor)).toEqual([{ part: 'term', count: 2 }])
+    expect(await usesFor(w.viewer)).toEqual([{ part: 'term', count: 1 }])
+    expect((await usesFor(w.owner)).find(({ part }) => part === 'program')).toEqual({ part: 'program', count: 1 })
   })
   test('a whole table with another name, said before the second look: nothing ever stops', async () => {
     await w.tells(erp, tables({ invoices: {}, bills: INVOICES }))

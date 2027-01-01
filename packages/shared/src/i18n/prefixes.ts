@@ -593,6 +593,13 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'companyMap.ask.step.*': 'apps/web/src/company-map/ask/ask-words.ts',
   'companyMap.ask.why.*': 'apps/web/src/company-map/ask/ask-words.ts',
   'companyMap.ask.waits.*': 'apps/web/src/company-map/ask/AskPage.tsx',
+  // CMP-8: what changed in a source, what it hits, what it means until somebody answers, and what came of an answer.
+  'companyMap.changes.column.*': 'apps/web/src/company-map/sources/changes.ts',
+  'companyMap.changes.done.*': 'apps/web/src/company-map/sources/changes.ts',
+  'companyMap.changes.kinds.*': 'apps/web/src/company-map/sources/changes.ts',
+  'companyMap.changes.means.*': 'apps/web/src/company-map/sources/changes.ts',
+  'companyMap.changes.table.*': 'apps/web/src/company-map/sources/changes.ts',
+  'companyMap.changes.uses.*': 'apps/web/src/company-map/sources/changes.ts',
   // PRV-2: how right the company map is: a verdict, its reason, what came out, and how a measurement ended.
   'companyMap.quality.came.*': 'apps/web/src/company-map/quality/known.ts',
   'companyMap.quality.why.*': 'apps/web/src/company-map/quality/known.ts',

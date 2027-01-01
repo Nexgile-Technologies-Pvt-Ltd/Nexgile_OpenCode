@@ -1,0 +1,88 @@
+/** What the box about a source that changed says (CMP-8, #2440; docs/cloud/company-map-changes.md), worked out of what the platform found. The words are those of docs/cloud/company-map-words.md. */
+import type { CompanyMapAnswerChanges, CompanyMapChangesAnswered, CompanyMapSourceChange, CompanyMapSourceChanges } from '@nexgile/platform-client'
+import type { TFunction } from 'i18next'
+import { written } from '@nexgile/agent-spec/signs'
+import { activeLanguage, dateTimeFormat, formatNumber } from '../../format'
+import type { DataProblem } from '../../cloud/data/words'
+import { reasonOf } from '../../shell/errors'
+import { sourceProblem } from './words'
+
+type Table = CompanyMapSourceChange['table']
+type Fit = CompanyMapSourceChange['fits'][number]
+export type Answer = CompanyMapAnswerChanges['answers'][number]
+
+export const tableText = ({ schema, name }: Table): string => written(schema === '' ? name : `${schema}.${name}`)
+/** `KNA1.LAND1`, and with its schema where that is not clear. */
+export const placeText = (table: Table, column: string | null): string => (column === null ? tableText(table) : `${tableText(table)}.${written(column)}`)
+/** The new name alone while it stands in the same table: "KNA1.LAND1 is called COUNTRY now". */
+export const fitText = ({ table, column }: Pick<CompanyMapSourceChange, 'table' | 'column'>, fit: Fit): string =>
+  column !== null && fit.column !== null && fit.table.schema === table.schema && fit.table.name === table.name ? written(fit.column) : placeText(fit.table, fit.column)
+
+export interface Sentence {
+  key: string
+  /** The names and types in it, which are set in another type. */
+  names: Readonly<Record<string, string>>
+}
+/** "30 December", and with its year when that is another one. */
+export function dayOf(at: string, now = new Date()): string {
+  const day = new Date(at)
+  return dateTimeFormat(activeLanguage(), { day: 'numeric', month: 'long', ...(day.getFullYear() !== now.getFullYear() && { year: 'numeric' }) }).format(day)
+}
+
+/** What happened, in one sentence. A name that only fits is never said as if somebody had confirmed it. */
+export function whatHappened(change: CompanyMapSourceChange): Sentence {
+  const { code, table, column, was, is, fits, isLikely, isForbidden, state } = change
+  const what = column === null ? 'table' : 'column'
+  const name = placeText(table, column)
+  if (state === 'back') return { key: `companyMap.changes.${what}.back`, names: { name } }
+  if (code !== 'gone') {
+    const types = was !== null && is !== null ? { was: written(was), is: written(is) } : null
+    return { key: `companyMap.changes.column.${types ? 'type' : 'typeUnknown'}`, names: { name, ...types } }
+  }
+  if (isForbidden) return { key: `companyMap.changes.${what}.forbidden`, names: { name } }
+  if (isLikely && fits[0]) return { key: `companyMap.changes.${what}.renamed`, names: { name, now: fitText(change, fits[0]) } }
+  return { key: `companyMap.changes.${what}.gone`, names: { name } }
+}
+
+/** What speaks for the new name. Of a table "the same place" means that it has the same columns. */
+export function whyFits({ isLikely, fits: [fit], column }: Pick<CompanyMapSourceChange, 'isLikely' | 'fits' | 'column'>): string | null {
+  if (!isLikely || !fit) return null
+  if (column === null) return fit.isAtSamePlace ? 'companyMap.changes.fits.table' : null
+  return fit.isAtSamePlace && fit.isSameType ? 'companyMap.changes.fits.both' : fit.isAtSamePlace ? 'companyMap.changes.fits.place' : 'companyMap.changes.fits.type'
+}
+
+/** "2 numbers, 1 agent": what it hits beside the entries that stand there by name. */
+export function countsOf({ hits: { entries, kinds, uses } }: Pick<CompanyMapSourceChange, 'hits'>, named: number, t: TFunction): string[] {
+  const shown = new Map<string, number>()
+  for (const { kind } of entries.slice(0, named)) shown.set(kind, (shown.get(kind) ?? 0) + 1)
+  const counted = (key: string, count: number): string => t(key, { count, number: formatNumber(count) })
+  return [
+    ...kinds.flatMap(({ kind, count }) => { const left = count - (shown.get(kind) ?? 0); return left > 0 ? [counted(`companyMap.changes.kinds.${kind}`, left)] : [] }),
+    ...uses.map(({ part, count }) => counted(`companyMap.changes.uses.${part}`, count)),
+  ]
+}
+
+/** What it means for the entries until somebody answers. */
+export const meansNow = ({ state, until }: Pick<CompanyMapSourceChange, 'state' | 'until'>): { key: string; until: string | null } => ({ key: `companyMap.changes.means.${state}`, until: state === 'asked' || state === 'waiting' ? until : null })
+
+/** Those that one press can answer with the same words: each has exactly one name that fits. */
+export const allTheSame = ({ changes }: Pick<CompanyMapSourceChanges, 'changes'>): Answer[] =>
+  changes.flatMap(({ id, isLikely, answers }): Answer[] => (isLikely && answers.includes('same') ? [{ id, is: 'same', fit: 0 }] : []))
+/** And those of a source that is as it was. */
+export const allAgain = ({ changes }: Pick<CompanyMapSourceChanges, 'changes'>): Answer[] => changes.flatMap(({ id, answers }): Answer[] => (answers.includes('again') ? [{ id, is: 'again' }] : []))
+
+/** What came of a press. */
+export function doneWords({ right, waiting, open }: Pick<CompanyMapChangesAnswered, 'right' | 'waiting' | 'open'>, name: string, t: TFunction): string {
+  const say = (key: string, count: number): string[] => (count > 0 ? [t(`companyMap.changes.done.${key}`, { count, number: formatNumber(count) })] : [])
+  const said = [...say('right', right), ...say('waiting', waiting), ...say('open', open)]
+  return said.length === 0 ? t('companyMap.changes.done.kept', { source: name }) : t('companyMap.changes.done.of', { source: name, what: said.join(' ') })
+}
+
+/** How many of them are in the badge beside the source: new tables change nothing that is in the map. */
+export const badgeOf = (changes: readonly CompanyMapSourceChanges[]): ReadonlyMap<string, number> => new Map(changes.flatMap(({ source, total }) => (total > 0 ? [[source, total] as const] : [])))
+
+export function changesProblem(error: unknown): DataProblem {
+  const reason = reasonOf(error)
+  if (reason === 'changed') return { key: 'companyMap.changes.refused.changed', isOld: true }
+  return sourceProblem(error)
+}
