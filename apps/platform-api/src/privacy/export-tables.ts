@@ -29,6 +29,7 @@ import { REVIEW_TABLE_FILES } from './export-review-tables.ts'
 import { SPEC_TABLE_FILES } from './export-spec-tables.ts'
 import { STUDIO_TABLE_FILES } from './export-studio-tables.ts'
 import { TEST_TABLE_FILES } from './export-test-tables.ts'
+import { MAP_WORDS_PERSONAL_COLUMNS } from '../company-map/across/words-export-columns.ts'
 import { MAP_ASK_ORG_COLUMNS, MAP_ASK_PERSONAL_COLUMNS } from '../company-map/ask/export-columns.ts'
 import { MODELS_ORG_COLUMNS, MODELS_PERSONAL_COLUMNS } from '../company-map/models/export-columns.ts'
 import { NOTES_ORG_COLUMNS, NOTES_PERSONAL_COLUMNS } from '../company-map/notes/export-columns.ts'
@@ -1011,6 +1012,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     ...DATA_PERSONAL_COLUMNS,
     // map-questions.json (USE-10): what the person asked the company map
     ...MAP_ASK_PERSONAL_COLUMNS,
+    // map-words.json (USE-1): what words with several meanings mean for the person
+    ...MAP_WORDS_PERSONAL_COLUMNS,
     // company-sources.json (CMP-3, company-map/sources/privacy.ts): those that the person is responsible for, or brought into the list
     ...SOURCES_PERSONAL_COLUMNS,
     // map-drafts.json (DRF-1): which drafts of the company map the person let an agent make, and which of its questions they answered

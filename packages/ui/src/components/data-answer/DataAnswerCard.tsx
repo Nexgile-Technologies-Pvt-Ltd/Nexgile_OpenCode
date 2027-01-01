@@ -130,7 +130,7 @@ function Counted({ counted, at }: { counted: readonly CountedOnCard[]; at: strin
           {counted.map((one) => {
             const name = nameOf(one)
             return (
-              <li key={name} className="flex min-w-0" data-counted={name}>
+              <li key={name} className="flex min-w-0 !ps-0" data-counted={name}>
                 {Entry
                   ? <button type="button" dir="auto" aria-expanded={open === name} aria-controls={open === name ? `${id}-entry` : undefined} onClick={() => setOpen(open === name ? null : name)} className={cn(PILL, 'hover:bg-accent-tint-strong focus-visible:outline-2 focus-visible:outline-focus-ring', open === name && 'ring-1 ring-accent')}>{labelOf(one)}</button>
                   : <span dir="auto" className={PILL}>{labelOf(one)}</span>}

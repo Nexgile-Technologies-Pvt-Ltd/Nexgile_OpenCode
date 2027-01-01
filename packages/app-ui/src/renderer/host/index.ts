@@ -259,6 +259,14 @@ export function useDatabasesOffered(): boolean {
   return useIsOffered()
 }
 
+const noMapSearch = (): null => null
+/** USE-1: finds what the company map has for typed words; null where there is no map, or nothing in it that this person may ask. */
+export function useMapSearch(): ReturnType<HostDatabases['useMapSearch']> {
+  const useSearch = databasesOfHost()?.useMapSearch ?? noMapSearch
+  const find = useSearch()
+  return useDatabasesOffered() ? find : null
+}
+
 /** SHW-4: what draws the sharing of one chat; undefined on desktop. The host is set once, before the app mounts. */
 export function chatSharesOfHost(): HostChatShares | undefined {
   return peekAppHost()?.chatShares

@@ -42,10 +42,10 @@ test('the one function that makes a text count is called from one place, which n
   expect(bodyOf('company-map/service.ts', 'settle')).toMatch(/^export async function settle\(person: SignedIn,/)
   expect(having(/\bsettle\(act\.person\b/, /^company-map\//)).toEqual(['company-map/service.ts', 'company-map/versions/back.ts'])
   expect(having(/new SignedIn\(/)).toEqual(['company-map/people.ts'])
-  // the tours keep which step of them a person has seen, and the picture tells who looks at it: they decide nothing in the map
-  expect(having(/SignedIn\.of\(/)).toEqual(['company-map/graph/handlers.ts', 'company-map/quality/handlers.ts', 'company-map/routes.ts', 'company-map/tours.ts'])
+  // the tours keep which step of them a person has seen, the picture says who looks at it, and a chat keeps what a word means for one person: they decide nothing in the map
+  expect(having(/SignedIn\.of\(/)).toEqual(['company-map/across/words-routes.ts', 'company-map/graph/handlers.ts', 'company-map/quality/handlers.ts', 'company-map/routes.ts', 'company-map/tours.ts'])
   expect(code.get('company-map/tours.ts')!).not.toMatch(/\bsettle\(|\bput\(|from '\.\/(?:service|store)/)
-  expect(code.get('company-map/graph/handlers.ts')!).not.toMatch(/\bsettle\(|\bcountFrom\(/)
+  for (const path of ['company-map/across/words-routes.ts', 'company-map/graph/handlers.ts']) expect([path, /\bsettle\(|\bcountFrom\(/.test(code.get(path)!)]).toEqual([path, false])
   // the second one says yes to a version that was approved already, and that came out worse (PRV-2)
   expect(bodyOf('company-map/quality/gate.ts', 'letCount')).toMatch(/^export async function letCount\(person: SignedIn,[\s\S]*?!mayApprove\(looking\.viewer\)\) throw/)
 })

@@ -31,6 +31,7 @@ import { ownTexts } from '../../modules/message-rules/own-texts.ts'
 import { ABOUT_SIGNS, lookAtChat } from '../../modules/message-rules/quick-chat.ts'
 import { usageOf } from '../../cowork/code-questions/answer.ts'
 import { ApiError } from '../../http/errors.ts'
+import { chosenWords } from '../across/chosen.ts'
 import type { ToldMap } from '../across/told.ts'
 import { Desk, type EarlierQuestion, ENDS } from './desk.ts'
 import { exampleOf, notesMark, type Offer, offersFor, type Source, sourcesFor, stoppedIn } from './sources.ts'
@@ -204,7 +205,10 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     const words = [...earlier.map(({ question }) => question), row.question].join(' ')
     const { sources } = await inOrg('sources', (tx) => sourcesFor(tx, asker, words, now(), q.mapAt))
     if (sources.length === 0) return fail({ error: 'source' })
-    const { map, mark } = await inOrg('map', async (tx) => ({ map: await toldOfMap(env, tx, askingMap, { words }), mark: await markOfMap(tx, sources, q.mapAt) }))
+    const { map, mark } = await inOrg('map', async (tx) => {
+      const chosen = q.isMeasured ? undefined : await chosenWords(tx, userId)
+      return { map: await toldOfMap(env, tx, askingMap, { words }, chosen), mark: await markOfMap(tx, sources, q.mapAt, chosen) }
+    })
     const offers = await inOrg('offers', (tx) => offersFor(tx, asker, sources, row.question))
 
     // CMP-8: what gives no answer now says why, and no model looks for another way to it

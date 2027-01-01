@@ -59,6 +59,8 @@ ERP and Support, and gets one number out of both.
 - **A value that people call otherwise** stands on the card in their words ("web", not "10"), when the map has a word for each value of that column in the answer.
 - **The card names the sources** and has the question with the names of the map in place of the statement. **How it was worked out**, at the card, opens below it what each source was asked, how long it took and what it read ([the plan](questions-over-several-sources.md#how-it-was-worked-out)).
 - **What the map does not know** is asked of one source with its own statement, as before. The card then says that it is not out of the company map.
+- **A word that means several things** goes by what this person [chose in a chat](data-questions.md#with-the-company-map), and that stands on the page with **Forget**. Otherwise the model asks back. A
+  question that was counted before is worked out anew after another choice. What the page Quality measures goes without the choices of anybody.
 - **An entry that changed in between** asks anew: what was counted with the map is counted again the same way only while the map says what it said.
 
 A card over several sources cannot be kept as a page yet (USE-3), and **This is wrong** is not on it yet (DRF-5). An organisation without a map notices nothing of all this.

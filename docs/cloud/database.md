@@ -2831,6 +2831,8 @@ The base tables:
 - `0825_company_map_field_counts.sql` and `0826_company_map_field_counts_index.sql` (ONE-5, [which system leads](../agents/who-counts.md)) add to `company_map_key_counts` the columns `fields`,
   `fields_at`, `fields_why`, `fields_tries`, `fields_next_at` and `fields_asked_at`: in how many records of a thing its systems do not say the same of a field. Only rows of a thing have them. The index
   is for the clock. Both only add, and the numbers are made again by the next counting.
+- `0827_company_map_word_choices.sql` (USE-1, [with the company map](data-questions.md#with-the-company-map)) adds `company_map_word_choices` on the tenant convention with `guest_limit`: what a word with
+  several meanings means for one person, as the key of an entry of the map. Gone with the membership. Expand only: a new table.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

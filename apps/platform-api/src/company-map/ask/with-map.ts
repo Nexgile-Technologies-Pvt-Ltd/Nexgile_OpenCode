@@ -4,7 +4,7 @@
  * why there is none.
  */
 import { createHash } from 'node:crypto'
-import { queryName } from '@nexgile/agent-spec/asked'
+import { type ChosenWords, queryName } from '@nexgile/agent-spec/asked'
 import type { OrgTx } from '@nexgile/db'
 import { DATA_LIMITS, DATA_REASONS, type DataAnswerCard, type DataAnswerLook, type DataNoAnswer, type DataReason } from '@nexgile/platform-client'
 import { bytesOf, sourcesOf, usdOf } from '@nexgile/shared/databases'
@@ -27,15 +27,17 @@ export interface AskingMap extends Asker {
   /** What counted at this moment, for a measurement of a version that does not count yet. */
   mapAt?: string | undefined
 }
+/** What words mean for whoever asks (across/chosen.ts). A measurement is for everybody, and goes without it. */
+type Chosen = ChosenWords | undefined
 /** What this person may hear of the map. Null: there is nothing in it for them, and a question goes to one source in its own SQL. */
-export async function toldOfMap(env: DataEnv, tx: OrgTx, { mapAt, ...asker }: AskingMap, looksFor: LooksFor): Promise<ToldMap | null> {
+export async function toldOfMap(env: DataEnv, tx: OrgTx, { mapAt, ...asker }: AskingMap, looksFor: LooksFor, chosen?: Chosen): Promise<ToldMap | null> {
   const who = env.mapIsOn(tx.orgId) ? await askerNow(tx, asker) : null
-  return who && tellMap(env, tx, who, looksFor, mapAt)
+  return who && tellMap(env, tx, who, looksFor, { mapAt, chosen })
 }
-/** What a question was counted by: the map as it stands, and what people wrote beside it. With another one it is worked out anew. */
-export async function markOfMap(tx: OrgTx, sources: readonly Source[], mapAt: string | undefined): Promise<string> {
+/** What a question was counted by: the map as it stands, what people wrote beside it, and what words mean for whoever asks. With another one it is worked out anew. */
+export async function markOfMap(tx: OrgTx, sources: readonly Source[], mapAt: string | undefined, chosen?: Chosen): Promise<string> {
   const counts = mapAt ?? (await headThatCounts(tx)).version
-  return createHash('sha256').update(JSON.stringify([counts, ...sources.map(({ row, notes }) => [row.id, notesMark(notes)]).sort(([a], [b]) => (a! < b! ? -1 : 1))])).digest('hex')
+  return createHash('sha256').update(JSON.stringify([counts, ...(chosen && chosen.size > 0 ? [[...chosen].sort(([a], [b]) => (a < b ? -1 : 1))] : []), ...sources.map(({ row, notes }) => [row.id, notesMark(notes)]).sort(([a], [b]) => (a! < b! ? -1 : 1))])).digest('hex')
 }
 
 export interface MapQuestion {

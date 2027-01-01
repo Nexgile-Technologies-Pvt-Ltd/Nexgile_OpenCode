@@ -728,6 +728,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'data_schedules.person_id',
     // USE-10: their own questions to the company map
     'company_map_asked.person_id',
+    // USE-1: what a word with several meanings means for them
+    'company_map_word_choices.person_id',
     'studio_finding_choices.user_id',
     'notifications.user_id',
     'push_devices.user_id',

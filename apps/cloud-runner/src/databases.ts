@@ -8,12 +8,13 @@
  *   a minute, or the line breaks, the question is over for both sides: the platform stops it, and the chat hears that there are no rows.
  * - **The platform is not there** when a question begins: it is tried again for a minute, with the same id, so that it is asked once whatever arrived.
  * - **The company map** (ACR-3, docs/cloud/questions-over-several-sources.md): `company_map_search`, `company_map_read` and `data_ask` are offered while the same answer says that there is a map
- *   to ask with. A question over several sources is one line to the platform, as a question to one database is, and ends in the same way.
+ *   to ask with. A question over several sources is one line to the platform, as a question to one database is, and ends in the same way. Which words of a person mean several things in the map,
+ *   and what they chose, goes the same way (#2465).
  * - **Off:** the operator's switch `cloud.data_agent` (the heartbeat names it), and `cloud.company_map` for the map alone. A platform that does not know the routes has no databases and no map.
  *
  * No name, statement or row goes into a log line.
  */
-import { DATA_ASK_ACROSS_ROUTE, DATA_ASK_ROUTE, DATA_MAP_ROUTE, DATA_NOTE_ROUTE, DATA_ROUTE, DATA_SILENCE_MS, RunnerData, RunnerDataAcrossLine, RunnerDataLine, RunnerDataMap, RunnerDataProposed } from '@nexgile/platform-client/internal'
+import { DATA_ASK_ACROSS_ROUTE, DATA_ASK_ROUTE, DATA_MAP_ROUTE, DATA_MAP_WORDS_ROUTE, DATA_NOTE_ROUTE, DATA_ROUTE, DATA_SILENCE_MS, RunnerData, RunnerDataAcrossLine, RunnerDataLine, RunnerDataMap, RunnerDataMapWords, RunnerDataProposed } from '@nexgile/platform-client/internal'
 import type { AcrossAsked, AcrossQuestion, DatabaseAsked, DatabaseQuestion, DatabasesHost, DatabasesLook, DatabasesSeen } from '@nexgile/server-core/sessions'
 import { setDatabasesHost } from '@nexgile/shared/databases/offered'
 import { isFeatureDisabled, onDisabledFeaturesChanged } from './disabled-features.ts'
@@ -194,6 +195,15 @@ export function createDatabases({ api, token, now = Date.now, fetch: doFetch = (
       } catch (error) {
         // a platform from before ACR-3 has no map
         return error instanceof PlatformApiError && (error.status === 404 || error.status === 400) ? NO_MAP : 'unreachable'
+      }
+    },
+    async words(ask) {
+      if (isMapOff()) return 'off'
+      try {
+        return await api.call({ method: 'POST', route: DATA_MAP_WORDS_ROUTE, token: token(), body: ask, schema: RunnerDataMapWords })
+      } catch (error) {
+        // a platform from before #2465 knows of no word, and the agent reads beside the tables what is unclear
+        return error instanceof PlatformApiError && (error.status === 404 || error.status === 400) ? { several: [], kept: false } : 'unreachable'
       }
     },
     async askAcross(question, signal) {

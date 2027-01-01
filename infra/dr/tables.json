@@ -2843,6 +2843,9 @@
   "company_map_asked": {
     "optional": true
   },
+  "company_map_word_choices": {
+    "optional": true
+  },
   "company_map_models": {
     "optional": true
   },

@@ -17,6 +17,7 @@ import { COMPANY_MAP_VALUE_ROUTES, COMPANY_MAP_VERSION_ROUTES } from './schemas/
 import { COMPANY_MAP_PAPER_CHANGE_ROUTES } from './schemas/company-map-paper-changes.ts'
 import { COMPANY_MODEL_ROUTES } from './schemas/company-map-models.ts'
 import { COMPANY_NOTE_ROUTES } from './schemas/company-map-notes.ts'
+import { COMPANY_MAP_WORD_ROUTES } from './schemas/company-map-words.ts'
 
 export const COMPANY_MAP_AREA_ROUTES = {
   ...COMPANY_MAP_ROUTES,
@@ -35,4 +36,5 @@ export const COMPANY_MAP_AREA_ROUTES = {
   ...COMPANY_MAP_PAPER_CHANGE_ROUTES,
   ...COMPANY_NOTE_ROUTES,
   ...COMPANY_MAP_TOUR_ROUTES,
+  ...COMPANY_MAP_WORD_ROUTES,
 } as const

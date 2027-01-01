@@ -24,7 +24,10 @@ import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch, useWayFromHere } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
+import { MapWords } from '../../studio/ontology/map-text'
+import { ChosenWords } from '../chat/ChosenWords'
 import type { MapTabProps } from '../tabs'
+import { COMPANY_WORDS } from '../words'
 import { AskedAnswer } from './AskedAnswer'
 import { AskedBefore } from './AskedBefore'
 import { AskLine } from './AskLine'
@@ -129,6 +132,7 @@ export default function AskPage({ rest }: MapTabProps) {
               }}
             />
           )}
+          <MapWords.Provider value={COMPANY_WORDS}><ChosenWords client={platform} orgId={orgId} stamp="" className={`${CARD} flex min-w-0 flex-col gap-2 p-4`} /></MapWords.Provider>
           <MaySee sources={value.sources} />
         </aside>
       )}

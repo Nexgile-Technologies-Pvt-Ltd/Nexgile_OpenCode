@@ -62,6 +62,7 @@ import { registerCompanyModelExportParts } from '../../company-map/models/privac
 import { registerCompanyNoteExportParts } from '../../company-map/notes/privacy.ts'
 import { registerCompanyMapExportParts } from '../../company-map/privacy.ts'
 import { registerDataExportParts } from '../../data-connections/privacy.ts'
+import { registerMapWordsExportPart } from '../../company-map/across/words-privacy.ts'
 import { registerMapAskExportParts } from '../../company-map/ask/privacy.ts'
 import { registerQualityExportParts } from '../../company-map/quality/privacy.ts'
 import { registerSourcesExportParts } from '../../company-map/sources/privacy.ts'
@@ -121,6 +122,7 @@ beforeAll(async () => {
   registerWikiExportParts(null)
   registerDataExportParts()
   registerMapAskExportParts()
+  registerMapWordsExportPart()
   registerCompanyModelExportParts()
   registerCompanyNoteExportParts()
   registerSourcesExportParts()

@@ -597,7 +597,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 
 ### Databases of a customer
 
-- **Addresses:** `/api/v1/orgs/:orgId/data-connections/*`, `/api/v1/orgs/:orgId/data-answers/*`, `/api/v1/orgs/:orgId/data-questions-across/*`, `/api/v1/orgs/:orgId/data-pages/*`, `/api/v1/orgs/:orgId/data-places/*`, `/api/v1/orgs/:orgId/data-people/*`, `/api/v1/orgs/:orgId/company-map/*`, `POST /internal/v1/runner/data`, `POST /internal/v1/runner/data/ask`, `POST /internal/v1/runner/data/note`, `POST /internal/v1/runner/data/map`, `POST /internal/v1/runner/data/ask-across`, `apps/platform-api/src/data-connections/line.ts`, `apps/platform-api/src/data-connections/own-sign-in.ts`
+- **Addresses:** `/api/v1/orgs/:orgId/data-connections/*`, `/api/v1/orgs/:orgId/data-answers/*`, `/api/v1/orgs/:orgId/data-questions-across/*`, `/api/v1/orgs/:orgId/data-pages/*`, `/api/v1/orgs/:orgId/data-places/*`, `/api/v1/orgs/:orgId/data-people/*`, `/api/v1/orgs/:orgId/company-map/*`, `POST /internal/v1/runner/data`, `POST /internal/v1/runner/data/ask`, `POST /internal/v1/runner/data/note`, `POST /internal/v1/runner/data/map`, `POST /internal/v1/runner/data/map-words`, `POST /internal/v1/runner/data/ask-across`, `apps/platform-api/src/data-connections/line.ts`, `apps/platform-api/src/data-connections/own-sign-in.ts`
 - **Switch:** `cloud.data_agent`, and `cloud.company_map` for the company map
 - **Who may come:** whoever has the right to ask, on a page, in a chat, or by the clock with the rights that they have at that moment; the databases of the organisation answer.
 - **What is behind it:** the rows of the business, with the sign-in that an administrator entered, or with the one of whoever asks.

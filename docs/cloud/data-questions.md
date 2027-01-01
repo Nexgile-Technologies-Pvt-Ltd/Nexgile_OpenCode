@@ -39,7 +39,30 @@ With a [company map](company-map.md) the agent looks there first and asks with i
   this answer does not use it, and gives the reason of the agent.
 - **When the map was changed while the chat is open**, the next answer goes by the new words, and the card says which entries were approved anew since the last answer of this chat.
 
+- **Beside the chat, under "How it was worked out"**, stands the same with more room: a small picture of the number and its things, and below it each entry with its formula, its sentence and who
+  approved it. Press on a box of the picture, and its entry opens. When the chat asked a source after that without the map, the panel says so.
+
 All of this comes from what was asked, and never from what the agent says about it. A draft counts for nobody, and the agent does not get to see one.
+
+**Type `@`, and the chat offers the numbers and the things of the map**, by the words that people say for them, and only those that you may ask about. In the mode Data they stand first. What you
+take stands in your question as you would have written it. Where two things have the same name, the one that you took is named with it ("Turnover (turnover_south)"), and nobody asks back.
+
+**In the other modes the agent reads the map too.** Let it build a page, a report or a script with "turnover" in it, and it looks up what people approved for this word, goes by that, and says which
+entry it was. When the map does not know the word, it says so and does not make a meaning up.
+
+**A word with two meanings is asked back, once.** When a word of your question is the name of several things in the map, such as "turnover" for two companies of one group, the chat asks "What do
+you mean by “turnover”?" before anything is counted, with what sets each of them apart. You see only what you may ask.
+
+- **What you choose is kept for you**, and holds in your next chat and in [Ask](company-map-ask.md). Nobody else sees it, and for them the word is asked back by itself. A word of the question that
+  says which one you mean ("turnover of the south") goes before it.
+- **Beside the chat, under "What your words mean"**, and on the page Ask, stands what you chose, with **Forget**. After that you are asked again. You are also asked again when the thing is not in
+  the map any more, or its source was closed for you.
+- **Your own words as an answer** ("the one without the returns") hold for this question. They are not kept, and the same chat does not ask about the word again.
+- **In a chat of several people** anybody may answer. It is kept only when the person answered whose question it was.
+- **Where nobody watches**, such as an automation, nobody is asked. The agent reads that the word is unclear, and has to say so.
+- A question that the agent wrote before you answered, and that goes by another meaning, is stopped before a source is asked.
+
+It is `company_map_word_choices`, at most 500 words of one person. It goes with the membership, and stands in the person's own export in `map-words.json`.
 
 ## Kept pages
 
@@ -76,7 +99,7 @@ Each person orders this for themselves, and only they see and change it. The ans
 | Where | What |
 |---|---|
 | The card in a chat | **Keep as a page**, **Each Monday at 8** and **Ask again**. After an answer is kept, **Open the page** stands there. |
-| Beside the chat, "Databases" | The database that the chat asks, what was asked before, and the notes on its tables with **Add**. |
+| Beside the chat, "Databases" | The database that the chat asks, what was asked before, the notes on its tables with **Add**, and with the company map what your words mean. |
 | Cowork, **Kept answers** (`/o/<organisation>/agents/data`) | All pages of the databases that you may ask, the newest answer first, with a search over titles. |
 | The page of an answer (`/o/<organisation>/agents/data/<page>`) | The answer of now, the statement, your schedules, and for whoever kept it **Change** and **Delete**. |
 | The page of a connected database | Its notes, with a search, for whoever may ask it. |

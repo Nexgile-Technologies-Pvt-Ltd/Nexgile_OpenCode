@@ -409,6 +409,7 @@ import { sourcesEnv as companySourcesEnv } from './company-map/sources/env.ts'
 import { registerCompanySourceJobs } from './company-map/sources/jobs.ts'
 import { registerSourcesExportParts } from './company-map/sources/privacy.ts'
 import { registerDataExportParts } from './data-connections/privacy.ts'
+import { registerMapWordsExportPart } from './company-map/across/words-privacy.ts'
 import { registerMapAskExportParts } from './company-map/ask/privacy.ts'
 import { qualityEnv } from './company-map/quality/env.ts'
 import { registerQualityJobs } from './company-map/quality/jobs.ts'
@@ -1741,6 +1742,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // WIS-4: the databases that a chat can ask, and what a person asked them
     registerDataExportParts()
     registerMapAskExportParts()
+    registerMapWordsExportPart()
     // CMP-3: the sources of the company map
     registerSourcesExportParts()
     registerMatchExportParts()
