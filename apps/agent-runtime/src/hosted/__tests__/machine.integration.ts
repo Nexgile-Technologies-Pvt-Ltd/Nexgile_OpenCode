@@ -286,6 +286,8 @@ test('everything that the customer takes along is in one file: the database, the
     signIn: { issuer: service.issuer, clientId: CLIENT.id, groupsClaim: 'groups', scopes: ['openid', 'profile', 'email', 'groups', 'offline_access'], clientSecret: { env: 'SIGN_IN_SECRET' } },
   })
   expect(await readFile(join(out, 'README.txt'), 'utf8')).toContain('SIGN_IN_SECRET')
+  // one of another version stops at the first line of the file, or cannot read it
+  expect(await readFile(join(out, 'README.txt'), 'utf8')).toContain('pg_restore in the\nversion of your PostgreSQL server')
   await writeFile(join(out, 'join.sh'), 'cat database/agents.dump.* > agents.dump')
   run('sh', 'join.sh')
   expect(run(join(REAL!, 'pg_restore'), '--list', 'agents.dump')).toContain('TABLE DATA public sign_ins')

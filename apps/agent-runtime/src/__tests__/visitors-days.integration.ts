@@ -9,6 +9,7 @@ import type { PublicTerms } from '@nexgile/agent-runtime/public-agents'
 import type { Program } from '../program.ts'
 import { addPerson } from './callers.ts'
 import { MovedClock } from './quality-world.ts'
+import { serverOfPrograms } from './server-of-programs.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { codeTo, LampWorld, lampsIn, openLamps, soon, Visitor } from './visitors-world.ts'
 
@@ -98,17 +99,23 @@ test('a backup is brought back into another database: whoever has talked finds t
   await program.stop()
 
   const copy = `nexgile_test_copy_${crypto.randomUUID().slice(0, 8)}`
-  const admin = new SQL(process.env.TEST_DATABASE_URL!, { max: 1 })
+  const server = await serverOfPrograms()
+  ends.push(() => server.stop())
+  const admin = new SQL(server.adminUrl, { max: 1 })
+  const old = { ...t.env }
+  // logins belong to a server, and are not in the copy of a database
+  const { username, password } = new URL(old.DB_URL!)
+  if (server.isOwn) await admin.unsafe(`create role nexgile_agents nologin; create role ${username} login password '${password}' in role nexgile_agents`)
   await admin.unsafe(`create database ${copy} template template0`)
   ends.push(async () => {
     await admin.unsafe(`drop database if exists ${copy} with (force)`)
     await admin.close()
   })
-  const inCopy = (url: string): string => Object.assign(new URL(url), { pathname: `/${copy}` }).href
-  const made = spawnSync('sh', ['-c', 'pg_dump -Fc -d "$OLD" | pg_restore --exit-on-error -d "$NEW"'], { encoding: 'utf8', env: { PATH: process.env.PATH!, OLD: t.env.DB_OWNER_URL!, NEW: inCopy(t.env.DB_OWNER_URL!) } })
+  const at = { pathname: `/${copy}`, host: new URL(server.adminUrl).host }
+  const copied = { DB_URL: Object.assign(new URL(old.DB_URL!), at).href, DB_OWNER_URL: Object.assign(new URL(server.adminUrl), at).href }
+  const made = spawnSync('sh', ['-c', 'pg_dump -Fc -d "$OLD" | pg_restore --exit-on-error -d "$NEW"'], { encoding: 'utf8', env: { PATH: server.PATH, OLD: old.DB_OWNER_URL!, NEW: copied.DB_OWNER_URL } })
   expect({ status: made.status, stderr: made.stderr }).toEqual({ status: 0, stderr: '' })
-  const old = { ...t.env }
-  Object.assign(t.env, { DB_URL: inCopy(old.DB_URL!), DB_OWNER_URL: inCopy(old.DB_OWNER_URL!) })
+  Object.assign(t.env, copied)
   const second = await start()
   ends.push(() => second.stop())
 

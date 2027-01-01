@@ -266,7 +266,7 @@ describe('the Runtime has another address now', () => {
     expect([await main(['recovery', 'moved', '--settings', file], { out: () => {}, err: (line) => said.push(line) }, t.env), said]).toEqual([0, []])
     program = await t.start({ parts: PARTS }, own)
     // they sign in once more, because a browser keeps a sign-in for one address
-    ;[ada, max, bea] = [ada, max, bea].map(({ id, headers }) => ({ id, headers: { cookie: headers.cookie!.replace(/^[^=]+/, cookieName(own.address)), origin: own.address.origin } })) as [TestCaller, TestCaller, TestCaller]
+    ;[ada, max, bea] = [ada, max, bea].map(({ id, headers }): TestCaller => ({ id, headers: { cookie: headers.cookie!.replace(/^[^=]+/, cookieName(own.address)), origin: own.address.origin } })) as [TestCaller, TestCaller, TestCaller]
 
     expect(namesOf((await api('POST', '/tickets/look')).offer)).toEqual(TOOLS)
     // the service sends nobody to an address that it does not know
