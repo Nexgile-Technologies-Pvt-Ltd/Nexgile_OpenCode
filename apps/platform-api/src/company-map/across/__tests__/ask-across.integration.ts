@@ -1,6 +1,6 @@
 /** ACR-3 (#2458): one question over two real databases: the answer, its record, and everything that holds for a question to one of them. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import type { DataConnection } from '@nexgile/platform-client'
+import { DATA_ACROSS_LIMITS, type DataConnection } from '@nexgile/platform-client'
 import { addMember, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { WAYS, WHOLE_ROWS } from '../../../data-connections/statement/__tests__/ways.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
@@ -322,6 +322,15 @@ describe('a source that gives no answer', () => {
     expect(await a.sent(no.question.id)).toEqual([])
     expect(forIt(no).map(({ name, state, reason }) => [name, state, reason])).toEqual([['CRM', 'waiting', null], ['CRM', 'waiting', null], ['ERP', 'over_limit', 'day']])
   })
+  test('because it needs more parts than one question may have: none is asked, and it says how many', async () => {
+    const of = (many: number) => `select count(*) as n from customer c where ${Array.from({ length: many }, (_, at) => `exists (select 1 from invoice i${at} where i${at}.customer_no = c.customer_no and i${at}.amount > ${at})`).join(' and ')}`
+    const most = DATA_ACROSS_LIMITS.parts
+    expect((await a.ask(of(most - 8))).question.state).toBe('ok')
+    const no = await a.ask(of(most))
+    expect(ended(no)).toEqual({ state: 'over_limit', reason: 'too_much', answer: null })
+    expect(no.question.message).toBe(`This question needs ${most + 1} parts, and one question may have ${most}. Ask for less at once.`)
+    expect(await a.sent(no.question.id)).toEqual([])
+  }, 30_000)
   test('because two parts together are more than the rest of its day: none of them is asked', async () => {
     await a.ask('select count(*) as n from account')
     const rest = async (bytes: number) => a.sql`update data_questions set read_bytes = ${a.crm.limits.personDayBytes - bytes} where connection_id = ${a.crm.id}`
@@ -384,6 +393,10 @@ describe('whose rows they are', () => {
     const no = await a.ask(BY_REGION, { who: mia, isForOthers: true })
     expect(ended(no)).toMatchObject({ state: 'refused', reason: 'part', answer: null })
     expect((await a.sent(no.question.id)).filter(({ state }) => state === 'ok')).toEqual([])
+    // of that source alone, which nobody looks at before it is asked
+    const alone = 'select count(*) as n from account'
+    expect((await a.ask(alone, { who: mia })).question.state).toBe('ok')
+    expect(ended(await a.ask(alone, { who: mia, isForOthers: true }))).toMatchObject({ state: 'refused', reason: 'part', answer: null })
   })
 })
 
