@@ -12,7 +12,7 @@ import { generateMessageId, type SendMessageOptions } from '@nexgile/shared/prot
 import { getSourcesBySlugs, type LoadedSource } from '@nexgile/shared/sources'
 import { OwnSignInRefusal, ownSignInRuleOf, ownSignInsNote, ownSignInWords, type OwnSignIn, type OwnSignInAsk, type OwnSignInRule, type OwnSignInWait, type SourceFor, type SourceTurn } from '@nexgile/shared/sources/own-sign-ins'
 import type { SessionManager } from '../SessionManager'
-import { whenThereIsRoom } from './idle-agents'
+import { type Places, whenThereIsRoom } from './idle-agents'
 import type { ManagedSession } from './managed-session'
 import { headersForPlatform } from './outside-caller'
 import { isSourceOnForSession } from './project-tools'
@@ -29,6 +29,8 @@ export interface SignInNotice {
 }
 /** Takes up the work of a chat in place of the chat itself, as a project does for its threads. False: it is not one of theirs. */
 export type NoticeTaker = (workspaceId: string, sessionId: string, text: string, options: SignInNotice['options']) => boolean
+/** The places that the work of a chat shares with others; null: it is not one of theirs. */
+export type NoticePlaces = (workspaceId: string, sessionId: string) => Places | null
 
 /** For whom the session asks a source now. */
 export function sourcePersonOf(manager: Pick<SessionManager, 'sessions'>, managed: ManagedSession): SourceFor {
@@ -264,7 +266,9 @@ export function endTurnSignIns(this: SessionManager, managed: ManagedSession): v
 
 /** All chats that waited for the same sign-in hear of it in one moment, so each begins when there is room for it. */
 function goOn(manager: SessionManager, managed: ManagedSession): void {
-  whenThereIsRoom.call(manager, managed, () => goOnNow(manager, managed))
+  let places: Places | null = null
+  for (const placesOf of manager.noticePlaces) places ??= placesOf(managed.workspace.id, managed.id)
+  whenThereIsRoom.call(manager, managed, () => goOnNow(manager, managed), places ? { places } : {})
 }
 
 function goOnNow(manager: SessionManager, managed: ManagedSession): void {

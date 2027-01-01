@@ -2335,7 +2335,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     if (personSources) {
       await personSources.begin()
       sessionManager.setOwnSignInsHost(personSources)
-      sessionManager.onNotice(threadsBackground.takeNotice)
+      sessionManager.onNotice(threadsBackground.takeNotice, threadsBackground.noticePlaces)
     }
     await sessionManager.initialize()
     // RUN-12: a turn that ended in the moment of a crash is counted if its session was saved with it

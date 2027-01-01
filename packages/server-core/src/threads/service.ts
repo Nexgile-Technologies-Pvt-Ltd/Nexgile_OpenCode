@@ -1326,6 +1326,12 @@ export class ThreadsService {
     return true
   }
 
+  /** The places that a thread which goes on by itself shares with the others of its project; null: the chat is no thread's. */
+  placesOf(workspaceId: string, sessionId: string): { of: string; isFree(): boolean } | null {
+    const chat = this.threadOfSession(workspaceId, sessionId)
+    return chat ? { of: `${workspaceId}/${chat.slug}`, isFree: () => this.runner.hasPlaceFor(workspaceId, chat.slug, chat.thread.id) } : null
+  }
+
   /**
    * The folder of a chat is gone: when the chat is a thread's, its worktree comes back (`ThreadRunner.worktreeForChat`).
    * Any other chat's folder stays gone, and its agent says so.
