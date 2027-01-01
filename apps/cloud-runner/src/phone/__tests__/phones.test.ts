@@ -303,8 +303,12 @@ describe('a person', () => {
     expect(now().isDark).toBe(true)
     await w.phones.act('phone-1', { do: 'network', on: false }, mia)
     expect(now().hasNetwork).toBe(false)
+    const reaches = () => w.running.get(0)!.shell('ip route get 10.0.2.2').code === 0
+    expect(reaches()).toBe(false)
     await w.phones.act('phone-1', { do: 'network', on: true }, mia)
     expect(now().hasNetwork).toBe(true)
+    // it finds its network a moment after flight mode is off, and is "on" only then
+    expect(reaches()).toBe(true)
     await w.phones.act('phone-1', { do: 'language', language: 'de-DE' }, mia)
     expect(now().language).toBe('de-DE')
     // Android speaks it after its services started again, and only then is the phone free again

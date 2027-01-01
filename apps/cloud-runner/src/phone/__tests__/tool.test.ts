@@ -31,8 +31,9 @@ describe('the walk through an app', () => {
     expect((await say('snapshot')).text).toBe([
       'com.example.notes is in front, 720 x 1280 pixels.',
       '  @e1 [text] "Notes" #heading',
-      '  @e2 [textbox] "Email" #email',
-      '  @e3 [textbox] "Password" #password (password)',
+      // As on a real one: only a field that had the cursor says its hint
+      '  @e2 [textbox] "" value="Email" #email (perhaps only its hint)',
+      '  @e3 [textbox] "" #password (password)',
       '  @e4 [button] "Sign in" #sign_in',
     ].join('\n'))
     // The words that the person sees of it never hold the password
@@ -45,7 +46,7 @@ describe('the walk through an app', () => {
     await say(`click ${await refOf('new note')}`)
     await say(`fill ${await refOf('title')} "Größe & Maße"`)
     expect((await say(`click ${await refOf('save')}; wait text network`)).text).toContain('No network. The note is kept on this phone.')
-    await say('network-state online')
+    expect((await say('network-state online')).text).toBe('The phone has its network again.')
 
     expect((await say('turn')).text).toBe('The phone is held on its side: 1280 x 720 pixels.')
     expect((await say('emulate-media --color-scheme dark')).text).toBe('The phone shows dark colours.')

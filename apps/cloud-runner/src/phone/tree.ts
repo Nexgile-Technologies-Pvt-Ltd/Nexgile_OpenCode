@@ -17,6 +17,8 @@ export interface PhoneElement {
   name: string
   /** What is typed in a field. */
   value?: string
+  /** The phone does not say whether `value` was typed or is only the field's hint. */
+  isPerhapsHint?: true
   /** The part's own id in the app, without its package. */
   id?: string
   app: string
@@ -85,6 +87,7 @@ const ROLES: readonly [RegExp, string][] = [
 ]
 
 const is = (node: Node, name: string): boolean => node.attributes.get(name) === 'true'
+const roleOf = (node: Node): string | undefined => ROLES.find(([ending]) => ending.test(node.attributes.get('class') ?? ''))?.[1]
 const own = (node: Node): string => (node.attributes.get('content-desc') || node.attributes.get('text') || '').trim()
 
 function boxOf(node: Node): PhoneBox | null {
@@ -109,16 +112,37 @@ const cut = (text: string): string => {
   return line.length > NAME_LENGTH ? `${line.slice(0, NAME_LENGTH - 1)}…` : line
 }
 
-export function screenOf(xml: string): PhoneScreen {
+/** What the keyboard knows of the field that has the cursor (`dumpsys input_method`): its hint, empty when it has none. */
+function hintAtCursor(keyboard: string, app: string): string | undefined {
+  const said = [...keyboard.matchAll(/hintText=(.*?)(?: label=.*)?\r?\n\s*packageName=(\S+)/g)].findLast(([, , owner]) => owner === app)?.[1]
+  return said === 'null' ? '' : said?.trim()
+}
+
+/**
+ * @param keyboard Before Android 16 the dump shows the hint of an empty field as its text and does not say so. The keyboard says it for the field with the cursor.
+ * @param hints What it said so far, by the app and the field's id; more is added.
+ */
+export function screenOf(xml: string, keyboard = '', hints = new Map<string, string>()): PhoneScreen {
   if (!xml.includes('<hierarchy')) throw new Error('The phone did not say what is on its screen.')
   const root = parse(xml)
   const hierarchy = root.children[0]!
   const elements: PhoneElement[] = []
+  const below = (node: Node): Node[] => [node, ...node.children.flatMap(below)]
+  const fields = below(hierarchy).filter(node => roleOf(node) === 'textbox')
+  /** Null for the fields of rows that all have the same id. */
+  const keyOf = (field: Node): string | null => {
+    const id = field.attributes.get('resource-id')
+    return id && fields.filter(other => other.attributes.get('resource-id') === id).length === 1 ? `${field.attributes.get('package')}/${id}` : null
+  }
+  const cursor = fields.find(field => is(field, 'focused'))
+  const atCursor = cursor && hintAtCursor(keyboard, cursor.attributes.get('package') ?? '')
+  const keyAtCursor = cursor && keyOf(cursor)
+  if (keyAtCursor && atCursor !== undefined) hints.set(keyAtCursor, atCursor)
+  const hintOf = (field: Node): string | undefined => field.attributes.get('hint')?.trim() ?? (field === cursor ? atCursor : undefined) ?? hints.get(keyOf(field) ?? '')
   let app = ''
   const look = (node: Node, isInTouched: boolean) => {
     const box = boxOf(node)
-    const kind = node.attributes.get('class') ?? ''
-    const role = ROLES.find(([ending]) => ending.test(kind))?.[1]
+    const role = roleOf(node)
     const owner = node.attributes.get('package') ?? ''
     if (owner && !app) app = owner
     const takesTouch = is(node, 'clickable') || is(node, 'checkable') || is(node, 'long-clickable') || role === 'textbox'
@@ -126,7 +150,8 @@ export function screenOf(xml: string): PhoneScreen {
     const isField = role === 'textbox'
     const text = (node.attributes.get('text') ?? '').trim()
     // The hint of a field is its name; what is typed in it is its value
-    const hint = node.attributes.get('hint')?.trim() ?? ''
+    const known = isField ? hintOf(node) : undefined
+    const hint = known ?? ''
     const name = isField ? node.attributes.get('content-desc')?.trim() || hint : said || (takesTouch ? wordsIn(node).join(', ') : '')
     const id = (node.attributes.get('resource-id') ?? '').replace(/^.*:id\//, '')
     const scrolls = is(node, 'scrollable')
@@ -138,6 +163,7 @@ export function screenOf(xml: string): PhoneScreen {
         role: role ?? (takesTouch ? 'button' : scrolls ? 'scroll area' : 'text'),
         name: cut(name),
         ...(value !== undefined ? { value } : {}),
+        ...(value !== undefined && known === undefined ? { isPerhapsHint: true as const } : {}),
         ...(id ? { id } : {}),
         app: owner,
         box,
@@ -177,7 +203,7 @@ export function sameElement(before: PhoneScreen, ref: string, now: PhoneScreen):
 
 export function lineOf(element: PhoneElement): string {
   const states = [
-    element.isFocused && 'focused', element.isChecked && 'checked', element.isSelected && 'selected', element.isDisabled && 'disabled', element.scrolls && 'scrolls', element.isPassword && 'password',
+    element.isPerhapsHint && 'perhaps only its hint', element.isFocused && 'focused', element.isChecked && 'checked', element.isSelected && 'selected', element.isDisabled && 'disabled', element.scrolls && 'scrolls', element.isPassword && 'password',
   ].filter(Boolean)
   return `  ${element.ref} [${element.role}] ${JSON.stringify(element.name)}${element.value !== undefined ? ` value=${JSON.stringify(element.value)}` : ''}${element.id ? ` #${element.id}` : ''}${states.length > 0 ? ` (${states.join(', ')})` : ''}`
 }
