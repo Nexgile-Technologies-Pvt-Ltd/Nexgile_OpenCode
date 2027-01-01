@@ -3,7 +3,7 @@
  * what comes in, and each number tried in its source. The files are read on this page and never leave it.
  */
 import { ArrowLeft } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import { COMPANY_MODEL_CHOICES, memberAllows } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { Notice } from '../../pages/page-parts'
@@ -12,6 +12,7 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { sessionStore } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
+import { useTaken } from '../../shell/use-taken'
 import { FilesWorker, type WorkerLike } from '../../studio/code/files-worker'
 import { CARD } from '../../studio/layout'
 import { focusLater, usePress, type TakeFocus } from '../../studio/meanwhile'
@@ -72,7 +73,11 @@ export default function BringModel(props: BringModelProps) {
   const t = useMapText()
   const org = useCurrentOrg()
   // before anything of it is shown
-  useState(() => { if (takeWanted()) beginAnother(org.orgId) })
+  useTaken(`another model ${org.orgId}`, () => {
+    const isWanted = takeWanted()
+    if (isWanted) beginAnother(org.orgId)
+    return isWanted
+  })
   useNameInTitle(t('companyMap.model.title'))
   return (
     <div className="mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-3 p-4 text-label sm:p-6" data-bring-model="">
