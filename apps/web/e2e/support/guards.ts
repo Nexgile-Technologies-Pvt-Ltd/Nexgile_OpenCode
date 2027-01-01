@@ -220,8 +220,8 @@ export const OFFLINE_ERRORS = /net::ERR_INTERNET_DISCONNECTED|net::ERR_FAILED|ne
 
 /**
  * A project's event stream that the server refuses, because the project is archived, the person lost it or has too many
- * open, or that has no connection: Firefox says so in its own words, with the address in the sentence and without the
- * status (the others log the 403, the 404, the 429 or the network error). A test that allows one of these, or the
+ * open, or that has no connection or no server: Firefox says so in its own words, with the address in the sentence and without the
+ * status (the others log the 403, the 404, the 429, the 502 or the network error). A test that allows one of these, or the
  * address, allows this too.
  */
 const EVENTS_REFUSED = /^\[JavaScript Error: "Firefox can.t establish a connection to the server at (https?:\/\/[^"\s]+\/spec-projects\/[^/"\s]+\/events(?:\?[^"\s]*)?)\." /
@@ -254,7 +254,7 @@ export interface RequestSource {
   on(event: 'request', listener: (request: RequestLike) => void): unknown
 }
 
-const REFUSALS = [...['403 (Forbidden)', '404 (Not Found)', '429 (Too Many Requests)'].map(status => `Failed to load resource: the server responded with a status of ${status}`), 'Failed to load resource: net::ERR_INTERNET_DISCONNECTED', 'Failed to load resource: net::ERR_FAILED']
+const REFUSALS = [...['403 (Forbidden)', '404 (Not Found)', '429 (Too Many Requests)', '502 (Bad Gateway)'].map(status => `Failed to load resource: the server responded with a status of ${status}`), 'Failed to load resource: net::ERR_INTERNET_DISCONNECTED', 'Failed to load resource: net::ERR_FAILED']
 
 /** What the other browsers would have logged for Firefox's sentence about a refused event stream, and its address. */
 function inOtherWords(text: string): string[] {
