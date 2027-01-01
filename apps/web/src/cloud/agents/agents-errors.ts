@@ -20,7 +20,7 @@ import type { PlaceProblem } from '@nexgile/platform-client'
 import { formatList } from '../../format'
 import { ruleSetWords } from '../../rule-sets/refusal'
 import { apart } from '../../shell/display'
-import { codeOf, detailNumber, detailsOf, detailString, detailStrings, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../../shell/errors'
+import { codeOf, detailNumber, detailsOf, detailString, detailStrings, isHandledBySession, lastWords, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
 import { PLACE_PROBLEM_KEYS, POOL_PROBLEM_KEYS } from './state-labels'
 
 export interface AgentsProblem {
@@ -117,6 +117,5 @@ export function agentsProblem(error: unknown, opts: { onWorkspace?: boolean } = 
   }
   if (status === 403 || code === 'forbidden') return { key: 'cloud.common.notAllowed' }
   if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
-  const requestId = requestIdOf(error)
-  return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
+  return lastWords(error)
 }

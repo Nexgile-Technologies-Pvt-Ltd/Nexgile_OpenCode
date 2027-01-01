@@ -2,7 +2,7 @@
  * SWI-1: the tables of the offers (migration 0583): what became of each offer in a project, what a person has seen, and the chances of an
  * automation that is off. Every query runs in a transaction of the organisation; a person's views are readable for them alone.
  */
-import type { OrgTx } from '@nexgile/db'
+import { asUpkeep, type OrgTx } from '@nexgile/db'
 import { AUTOMATION_OFFERS, type AutomationOfferAnswer, type AutomationOfferId } from '@nexgile/platform-client'
 import { uuidArray } from '../store.ts'
 import type { OfferState, View } from './moments.ts'
@@ -68,8 +68,8 @@ export async function viewOf(tx: OrgTx, projectId: string, userId: string, now: 
     from automation_offer_views v where v.org_id = ${tx.orgId} and v.project_id = ${projectId} and v.user_id = ${userId}`
   const [known] = await read()
   if (known) return known
-  await tx.named('automations.offer_view_first')`
-    insert into automation_offer_views (org_id, project_id, user_id, since) values (${tx.orgId}, ${projectId}, ${userId}, ${now}) on conflict (org_id, project_id, user_id) do nothing`
+  await asUpkeep(tx, () => tx.named('automations.offer_view_first')`
+    insert into automation_offer_views (org_id, project_id, user_id, since) values (${tx.orgId}, ${projectId}, ${userId}, ${now}) on conflict (org_id, project_id, user_id) do nothing`)
   return (await read())[0] ?? { since: now, shown: {}, lastOfferedAt: null }
 }
 

@@ -2,6 +2,7 @@
  * The routes of Studio's projects (STU-2, `STUDIO_PROJECT_ROUTES`; docs/agents/projects.md). Every member may read; Owners, Admins and
  * Editors create, change, delete and bring back. A project of another organisation is 404.
  */
+import { asUpkeep } from '@nexgile/db'
 import type { STUDIO_PROJECT_ROUTES } from '@nexgile/platform-client'
 import { STUDIO_PROJECT_LIMITS as L } from '@nexgile/platform-client'
 import { auditActor } from '../../audit/route-hook.ts'
@@ -232,7 +233,7 @@ export function studioProjectHandlers(deps: AppDeps): Handlers<typeof STUDIO_PRO
         // Somebody may keep the link. What one version changed is no state that a person chose, so it splits no line of the list
         const ends = comparison.versions.filter(({ version }) => version === comparison.from || version === comparison.to)
         const isStep = comparison.from === null || comparison.from === comparison.to || ends.some(({ previous }) => previous === comparison.from || previous === comparison.to)
-        await keepVersions(tx, params.projectId, ends.map(({ version }) => version), isStep ? 'step' : 'comparison')
+        await asUpkeep(tx, () => keepVersions(tx, params.projectId, ends.map(({ version }) => version), isStep ? 'step' : 'comparison'))
         return comparison
       },
     },

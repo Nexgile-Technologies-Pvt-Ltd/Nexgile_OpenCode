@@ -3285,6 +3285,11 @@ Channels in use:
   The name of the database leads to the new server a little later, and a connection that was made in between would stay at the copy until it
   is 30 minutes old. So the first refused change, or the next question of the readiness check, replaces every pool: `db_pool_replaced` with
   `why` `no_changes`. While the name still leads to the copy, that happens every 5 s. The change itself ends as `DbUnavailableError`.
+  The request has 503 with the reason `no_changes`, the log `db_no_changes`, and each page says that everything can still be read.
+- So a page must open then. Whatever it puts right before it reads (a state whose time is over, a look that it orders, facts that fell behind) goes into
+  `asUpkeep(tx, work)` of `packages/db/src/upkeep.ts`, which leaves it out while the transaction can only read; `onlyReads(tx)` says so where that is not
+  enough. Neither costs a question. Not for what a person asked for, and not for what closes something for somebody: that is refused until it can be written.
+  `apps/platform-api/test/only-reads.integration.ts` opens every route that reads in that state, and is red for a new one that writes first.
 - An instance whose machine is gone closes nothing either, and PostgreSQL by itself keeps what its transactions have locked for two hours
   or more. So the first transaction of each connection tells the server to look for a sign of life (`packages/db/src/let-go.ts`): the locks
   of a lost machine are free after about 25 s. The server also ends a transaction that is silent for 60 s, because its process stands

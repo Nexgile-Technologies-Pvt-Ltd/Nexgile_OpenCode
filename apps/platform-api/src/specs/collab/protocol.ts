@@ -101,6 +101,14 @@ export function encodeAccess(access: 'write' | 'read-only', reason: AccessReason
   })
 }
 
+/** Whether what was written is stored, or held here until it can be (the client then no longer says that it is saved). */
+export function encodeStored(isStored: boolean): Uint8Array {
+  return frame((e) => {
+    encoding.writeVarUint(e, MESSAGE.stored)
+    encoding.writeVarUint(e, isStored ? 1 : 0)
+  })
+}
+
 /** True when an update holds no change at all (no structs, no deletions): an empty step 2 of a read client. */
 export function isEmptyUpdate(update: Uint8Array): boolean {
   try {

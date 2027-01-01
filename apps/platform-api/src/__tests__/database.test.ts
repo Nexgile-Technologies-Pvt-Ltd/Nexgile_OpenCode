@@ -147,6 +147,15 @@ describe('database errors in requests', () => {
     expect(files.logs().find((e) => e.event === 'storage_unavailable')).toMatchObject({ level: 'warn', op: 'put', code: 'ENOSPC' })
   })
 
+  test('a database that takes no changes answers 503 with a reason, so that a page can say that everything can still be read', async () => {
+    const cause = Object.assign(new Error('cannot execute INSERT in a read-only transaction'), { errno: '25006' })
+    const app = appThrowing(new DbUnavailableError('connection', 'The database takes no changes now', 'things.insert', { cause }))
+    const res = await post(app)
+    expect([res.status, res.headers.get('retry-after')]).toEqual([503, '5'])
+    expect(await res.json()).toMatchObject({ error: { code: 'unavailable', message: 'Nothing can be changed or saved at the moment. Everything can still be read. Try again shortly.', details: { reason: 'no_changes' } } })
+    expect(app.logs().find((e) => String(e.event).startsWith('db_'))).toMatchObject({ event: 'db_no_changes', level: 'warn', query: 'things.insert', route: 'things.create' })
+  })
+
   test('a text with U+0000 and a day in the year 0, which PostgreSQL cannot keep, are a 400 of the request and not a 500 (#1123, #2215)', async () => {
     for (const [errno, message] of [['22021', 'invalid byte sequence for encoding "UTF8": 0x00'], ['22P05', 'unsupported Unicode escape sequence'], ['22008', 'date/time field value out of range: "0000-01-01"'], ['22007', 'invalid input syntax for type date: "x"'], ['22009', 'time zone displacement out of range: "+275760-09-13T00:00:00.000Z"']] as const) {
       const refused = Object.assign(new Error(message), { errno })

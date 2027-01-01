@@ -40,9 +40,9 @@ async function asksOf({ db }: Pick<DataEnv, 'db'>, ctx: RequestContext, orgId: s
 }
 
 /** A token of this person, or one of the organisation for whoever looks after those. Any other one is not there. */
-async function tokenFor(tx: OrgTx, ctx: RequestContext, tokenId: string): Promise<void> {
+async function tokenFor(tx: OrgTx, ctx: RequestContext, tokenId: string, isToChange: boolean): Promise<void> {
   const [row] = await tx.named('company_map.token_of')<{ kind: 'personal' | 'service'; userId: string | null; scopes: string[] }>`
-    select kind, user_id as "userId", to_jsonb(scopes) as scopes from api_tokens where org_id = ${tx.orgId} and id = ${tokenId} and revoked_at is null for update`
+    select kind, user_id as "userId", to_jsonb(scopes) as scopes from api_tokens where org_id = ${tx.orgId} and id = ${tokenId} and revoked_at is null ${isToChange ? tx.fragment`for update` : tx.fragment``}`
   const isTheirs = row && (row.kind === 'personal' ? row.userId === actingPerson(ctx) : memberAllows(orgScope(ctx).standing, 'api_token.service.manage'))
   if (!isTheirs) throw new ApiError('not_found', 'There is no such API token.')
   if (!row.scopes.includes(ASK_NUMBERS_SCOPE)) throw new ApiError('conflict', `This token has no right to ask numbers (${ASK_NUMBERS_SCOPE}), and the rights of a token are chosen when it is made. Create another one.`, { details: { reason: 'no_scope' } })
@@ -73,7 +73,7 @@ export function companyMapNumberHandlers(deps: AppDeps, env: DataEnv = dataEnv(d
       authz: ANY_MEMBER, rateLimit: READS, audit: null,
       async handle(ctx, { params: { tokenId } }) {
         const { tx } = orgScope(ctx)
-        await tokenFor(tx, ctx, tokenId)
+        await tokenFor(tx, ctx, tokenId, false)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return numbersOfToken(env, tx, tokenId, await numberAsker(tx, actingPerson(ctx)))
       },
@@ -84,7 +84,7 @@ export function companyMapNumberHandlers(deps: AppDeps, env: DataEnv = dataEnv(d
         requireRecentAuth(ctx, RECENT_AUTH_SECONDS)
         const { tx } = orgScope(ctx)
         const userId = actingPerson(ctx)
-        await tokenFor(tx, ctx, tokenId)
+        await tokenFor(tx, ctx, tokenId, true)
         const before = (await chosenOf(tx, tokenId, 0)).numbers
         await chooseNumbers(env, tx, { tokenId, userId, choices: numbers })
         await record(ctx, tx, 'api_token.numbers_chosen', tokenId, 'success', chosenDetails(numbers, before.map(({ id }) => id)))

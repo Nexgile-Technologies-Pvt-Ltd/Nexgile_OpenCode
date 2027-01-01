@@ -5,7 +5,7 @@
 import { ANSWERED_ON_THE_WAY, type StudioLocked } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
 import { isLoadFailure } from '@nexgile/ui/lazy-part'
-import { codeOf, detailNumber, detailsOf, detailString, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../shell/errors'
+import { codeOf, detailNumber, detailsOf, detailString, isHandledBySession, lastWords, reasonOf, retryAfterOf, serviceWords, statusOf } from '../shell/errors'
 import { writtenMeanwhile } from './opened'
 
 export interface StudioProblem {
@@ -124,7 +124,8 @@ export function studioProblem(error: unknown): StudioProblem {
   if (reasonOf(error) === ANSWERED_ON_THE_WAY) return { key: 'studio.errors.onTheWay' }
   if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
   // the service said so itself, or what stands before it while it starts again
+  const ofService = serviceWords(error)
+  if (ofService) return ofService
   if (code === 'unavailable' || status === 502 || status === 503 || status === 504) return { key: 'cloud.errors.unavailable' }
-  const requestId = requestIdOf(error)
-  return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
+  return lastWords(error)
 }

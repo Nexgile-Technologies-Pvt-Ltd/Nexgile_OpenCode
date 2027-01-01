@@ -4,7 +4,7 @@
  * host may be asked. Behind `cloud.findings`; an agent repairs only where threads may start from outside (`cloud.start_outside`) too.
  */
 import type { CODE_FINDING_ROUTES } from '@nexgile/platform-client'
-import type { OrgTx } from '@nexgile/db'
+import { asUpkeep, type OrgTx } from '@nexgile/db'
 import { memberAllows } from '../../authz/policy.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
@@ -54,7 +54,7 @@ export function codeFindingHandlers(deps: AppDeps): Handlers<typeof CODE_FINDING
     return deps.db.withOrg(
       orgId,
       async (tx) => {
-        await endAccepted(tx, env)
+        await asUpkeep(tx, () => endAccepted(tx, env))
         return work(tx, open, userId)
       },
       { ...(userId ? { userId } : {}), name },

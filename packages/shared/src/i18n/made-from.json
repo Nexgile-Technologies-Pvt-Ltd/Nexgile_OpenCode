@@ -15474,7 +15474,6 @@
   "specs.refusals.meetingNotRead": "e587b7d2",
   "specs.refusals.noOtherPlace": "69199781",
   "specs.refusals.noOverview": "cdba152a",
-  "specs.refusals.noRoom": "c7eaea18",
   "specs.refusals.notCanceled": "a72c679b",
   "specs.refusals.notTheSecondPerson": "fdcb1806",
   "specs.refusals.nothingMeasured": "b743322d",
@@ -36883,5 +36882,11 @@
   "workspace.underDefaultFolder": "6b5f4dac",
   "workspaceCreation.aWorkspaceNamedAlreadyExists": "173b01ff",
   "workspaceSwitcher.selectWorkspace": "5d88810e",
-  "workspaceSwitcher.workspace": "a67b7990"
+  "workspaceSwitcher.workspace": "a67b7990",
+  "web.common.noChanges": "b56adb81",
+  "web.common.noRoom": "c7eaea18",
+  "specs.editor.status.noChanges": "83edd5d8",
+  "specs.editor.status.noChangesNotKept": "fefe3124",
+  "specs.editor.status.noChangesReading": "3e6e1623",
+  "specs.editor.status.storedText": "c1ac54fc"
 }

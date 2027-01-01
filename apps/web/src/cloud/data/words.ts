@@ -3,7 +3,7 @@ import { DATA_SYSTEM_TITLES, isDataApp, type DataConnection, type DataHidden, ty
 import type { TFunction } from 'i18next'
 import { activeLanguage, formatList, formatNumber, numberFormat } from '../../format'
 import type { SettingsProblem } from '../../settings/settings-errors'
-import { codeOf, detailNumber, invalidPaths, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../../shell/errors'
+import { busyWords, codeOf, detailNumber, invalidPaths, isHandledBySession, lastWords, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
 
 /** The part of the address that says which database is open. */
 export const DATABASE_PART = 'connection'
@@ -110,7 +110,8 @@ export function dataProblem(error: unknown): DataProblem {
   if (code === 'forbidden' || status === 403) return { key: 'web.data.refused.notAllowed', notAllowed: true }
   if (code === 'not_found' || status === 404) return { key: 'web.data.refused.gone', gone: true, isOld: true }
   if (code === 'rate_limited' || status === 429) return { key: 'web.common.rateLimited', values: { seconds: retryAfterOf(error) }, retryAfterSeconds: retryAfterOf(error) }
-  if (code === 'network' || code === 'timeout' || code === 'unavailable') return { key: 'cloud.common.offline' }
-  const requestId = requestIdOf(error)
-  return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
+  if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
+  const busy = busyWords(error)
+  if (busy) return busy
+  return lastWords(error)
 }

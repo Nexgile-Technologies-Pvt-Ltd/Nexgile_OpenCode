@@ -8,7 +8,7 @@
  * - A 429 shows its wait, a company that keeps its people in its own organisation is said; anything else `web.common.unexpected` with the `requestId`. A 401 is the session's.
  */
 import type { PlatformClient } from '@nexgile/platform-client'
-import { codeOf, isHandledBySession, reasonOf, requestIdOf, retryAfterOf } from '../shell/errors'
+import { codeOf, isHandledBySession, lastWords, reasonOf, retryAfterOf } from '../shell/errors'
 
 export interface PersonalSpaceProblem {
   key: string
@@ -32,8 +32,7 @@ export interface PersonalSpaceDeps {
 export function personalSpaceProblem(error: unknown): PersonalSpaceProblem {
   if (codeOf(error) === 'rate_limited') return { key: 'web.common.rateLimited', values: { seconds: retryAfterOf(error) } }
   if (reasonOf(error) === 'company_only') return { key: 'web.company.only.line' }
-  const requestId = requestIdOf(error)
-  return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
+  return lastWords(error)
 }
 
 export class PersonalSpaceStarter {

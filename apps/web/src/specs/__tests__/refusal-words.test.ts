@@ -121,7 +121,8 @@ describe('the words of a refusal', () => {
     expect(specsProblem(refusedWith(409, 'conflict', { reason: 'scope_changing' })).retryable).toBe(true)
     expect(specsProblem(refusedWith(409, 'conflict', { reason: 'feature_retired' })).retryable).toBeUndefined()
     // a full disk: there is room again when somebody made it
-    expect(agentProblem(refusedWith(503, 'unavailable', { reason: 'disk_full' }))).toEqual({ key: 'specs.refusals.noRoom', retryable: true })
+    expect(agentProblem(refusedWith(503, 'unavailable', { reason: 'disk_full' }))).toEqual({ key: 'web.common.noRoom', retryable: true })
+    expect(specsProblem(refusedWith(503, 'unavailable', { reason: 'no_changes' }))).toEqual({ key: 'web.common.noChanges', retryable: true })
   })
 
   test('a right that is missing still has the page read what the person may do', () => {
