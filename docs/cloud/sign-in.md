@@ -80,7 +80,8 @@ A session ends at the first of:
 Every request looks the session up in the database (nothing is cached), so a revocation works on the very next
 request. A use moves `last_seen_at` and the idle limit at most once every 5 minutes. A request with an unknown,
 malformed, revoked or expired session cookie answers 401 `unauthenticated` with a `Set-Cookie` that clears it; one
-without a cookie answers 401 without it.
+without a cookie answers 401 without it. So does one with a session that the same browser replaced by signing in again:
+that request was on its way at that moment, and clearing the cookie would end the new session too.
 
 **What a person sees.** The page goes to the sign-in page, which says that their sign-in has ended, and after the next sign-in
 they are back on the page where they were. Their other tabs go along, both ways: they sign in once. On the pages of a project,

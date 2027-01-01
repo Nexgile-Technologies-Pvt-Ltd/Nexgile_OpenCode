@@ -60,16 +60,18 @@ export function createSessionAuthenticator(options: SessionAuthenticatorOptions)
       if (route.auth === 'public' || route.auth === 'webhook') return ANONYMOUS
       const token = readCookie(request.headers.get('cookie'), names.session)
       if (token === null || token === '') return ANONYMOUS
-      const refuse = (reason: string): never => {
+      const refuse = (reason: string, keepsCookie = false): never => {
         log.info('Session refused', { event: 'session_refused', reason })
-        throw new ApiError('unauthenticated', undefined, { headers: { 'Set-Cookie': clearSessionCookie(names) } })
+        throw new ApiError('unauthenticated', undefined, keepsCookie ? undefined : { headers: { 'Set-Cookie': clearSessionCookie(names) } })
       }
       if (!isTokenShape(token)) return refuse('malformed')
       const session = await store.findSession(sha256(token))
       if (!session) return refuse('unknown')
       const nowMs = now()
       const state = sessionState(session, nowMs)
-      if (state !== 'active') return refuse(state)
+      // A request that was on its way while the same browser signed in again still brings the old session. The browser has the new cookie by now, and
+      // clearing it here would sign the person out at once.
+      if (state !== 'active') return refuse(state, state === 'revoked' && session.isReplaced)
       let idleExpiresAt = session.idleExpiresAt
       if (shouldTouch(session.lastSeenAt, nowMs)) {
         idleExpiresAt = nextIdleExpiry(limits, session.absoluteExpiresAt, nowMs)
