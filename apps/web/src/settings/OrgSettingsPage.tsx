@@ -24,6 +24,8 @@ import { SettingsTableSkeleton } from './components/SettingsLoading'
 import NotFoundPage from '../shell/NotFoundPage'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import PlaceholderPage from '../shell/PlaceholderPage'
+import { addRouteParts } from '../shell/platform'
+import { ROUTE_PARTS } from '../shell/route-parts'
 import { nameProps } from '../shell/display'
 import { FlagGate } from '../shell/FlagGate'
 import { useFlag, useSetFlag, useSetFlags } from '../shell/flags'
@@ -42,6 +44,9 @@ import { SettingsColumn, SettingsPageHeading, UnderHeading } from './components/
 import { KeptInCode } from './kept-in-code/KeptInCode'
 import { orgSettingsRegistry } from './pages'
 import { notAllowedKey, pageAllowed, PENDING_PAGES, settingsGroups, settingsPath, type OrgSettingsPageDef } from './registry'
+
+// before the first call of one: each page calls a few of them
+addRouteParts(ROUTE_PARTS)
 
 const loaded = new Map<string, LazyExoticComponent<ComponentType>>()
 

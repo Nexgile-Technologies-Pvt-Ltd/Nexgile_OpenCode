@@ -13,7 +13,6 @@ import { useTranslation } from 'react-i18next'
 import type { CommitIdentity, OrgGitSettings } from '@nexgile/platform-client'
 import { formatNumber } from '../format'
 import { Notice, SecondaryButton } from '../pages/page-parts'
-import { hasRoute } from '../account/AccountLayout'
 import { PullRequestGuide } from '../cloud/PullRequestGuide'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
@@ -133,7 +132,7 @@ export function CommitNamesPanel({ canEdit, connections, accountsStay = false, o
         onRemind={() => void run(async () => setSaid({ kind: 'reminded', people: (await platform.call('git.settings.remind', { params })).people }))}
       />
       {/* nobody signs in anywhere while everything is our bot's */}
-      {canEdit && hasNames && hasRoute('git.signIns.list') && <GitSignInsPanel connections={connections} onPeople={readAgain} />}
+      {canEdit && hasNames && <GitSignInsPanel connections={connections} onPeople={readAgain} />}
       {asks && (
         <ConfirmDialog
           name="commit-names"

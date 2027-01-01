@@ -465,7 +465,12 @@ has the route it calls. For Specs and for Studio the build writes that list from
 the schema files (`apps/web/build/route-parts.ts`): a new route needs nothing. A
 route of another area that one of their pages calls stands there too, by the
 beginning of its name; `build/__tests__/route-parts.test.ts` names each that is
-missing, since one such call loads the whole table.
+missing, since one such call loads the whole table. Every other page finds its
+routes in one list of all of them (`apps/web/src/shell/route-parts.ts`, 15 KB on
+the wire), which comes at the first call that no area has, and together with the
+pages of Settings. On 1 January 2027 that took half a second off the home, the
+account and each page of Settings (of 1.07 s for a list of 100 rows 0.40 s are
+left). No file of the app but `shell/all-routes.ts` may import the whole table.
 What a file of schemas imports comes with it, so take a limit or a list of names
 from a small file and not from that of another area: `specs-menu.ts` holds what
 the menu of a project asks for, apart from the hundred files behind the home, and

@@ -417,7 +417,7 @@ test.describe('on a phone', () => {
       times.push(Date.now() - from)
     }
     test.info().annotations.push({ type: 'page, ms', description: times.join(', ') })
-    expect(percentile(times, 95)).toBeLessThan(1_000)
+    expect(percentile(times, 0.95)).toBeLessThan(1_000)
 
     // the key is gone: the same page on a phone, by keyboard alone
     await page.setViewportSize({ width: 360, height: 740 })
