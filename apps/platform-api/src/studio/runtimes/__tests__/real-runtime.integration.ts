@@ -1087,10 +1087,10 @@ test.skipIf(!hasOpenssl)('a mistake since Monday is a finding on Tuesday morning
   for (let n = 1; n <= 10; n++) await desk.letter(`${FORM}, Beleg ${n}. Hans Kundenname, 0170 5551234`, n <= 6 ? `Das ist ein altes Formular, Hans Kundenname hat Seite 2 gemeint. (${n})` : null)
   // the numbers of the day arrive with the next hello
   await Bun.sleep(1_500)
-  /** Until seven in the morning of the next day, in the time zone of the look. */
+  /** Until seven in the morning of the next day, in the time zone of the look; also when it is before seven now, because there is one look a day. */
   const toMorning = async () => {
     const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', hourCycle: 'h23' }).format(w.clock.now))
-    await pass(((31 - hour) % 24 || 24) * 60 * MINUTE)
+    await pass((31 - hour) * 60 * MINUTE)
     desk = await letterDesk(there)
     // it asks for work again as on every morning. Who looks before gives no order to a Runtime that said nothing all night
     await untilShown('the Runtime is there', async () => Date.parse((await shown()).lastSeenAt!) > w.clock.now - MINUTE)
