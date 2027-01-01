@@ -12,7 +12,8 @@ import { apart } from '../shell/display'
 import { platform } from '../shell/platform'
 import { BUILT_IN_WORDS, createBody, holderName, isTaken, lackedOf, roleProblem, startOf, type NewRoleForm, type RoleProblem } from './model'
 
-export const SELECT = 'h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+/** WebKit lays a select's text out at its longest option's width, and a long name of a role then widens the page: `contain-paint` keeps it in. */
+export const SELECT = 'h-9 w-full min-w-0 contain-paint rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 /** The words of a refusal, with the rights that the person does not have. */
 export function RoleProblemNotice({ problem }: { problem: RoleProblem | null }) {
