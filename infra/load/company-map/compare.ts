@@ -35,11 +35,13 @@ export async function differencesNow({ sql, sources, api, worker, orgId }: MapWo
   }
   add('a time of the clock was said twice, or sent and never said', await sql`
     select r.id, count(n.id)::int as said from data_schedule_runs r left join notifications n on n.type = 'data.answer' and n.dedupe_key = 'data:' || r.id || ':answer' where r.state = 'sent' and r.reason is null group by r.id having count(n.id) <> 1`)
-  add('a question does not stand once in the audit log', await sql`
-    select q.id, q.state, (select count(*)::int from audit_events a where a.action = 'data.asked' and a.details->>'question' = q.id::text) as told from data_questions q
-    where q.org_id = ${orgId} and q.state <> 'running' and (select count(*) from audit_events a where a.action = 'data.asked' and a.details->>'question' = q.id::text) <> 1 limit 20`)
-  add('a question over several sources does not stand once in the audit log', await sql`
-    select q.id, q.state from data_questions_across q where q.org_id = ${orgId} and q.state <> 'running' and (select count(*) from audit_events a where a.action = 'data.asked_across' and a.target_id = q.id::text) <> 1 limit 20`)
+  // both tables are read once and nothing is joined: after half an hour each has 50,000 rows, and a look for each question by itself would not end
+  const notOnce = (questions: string, action: string, told: string) => sql.unsafe(`
+    select id, max(state) as state, sum(told)::int as told from (
+      select id::text as id, state, 0 as told from ${questions} where org_id = $1 and state <> 'running' union all select ${told}, null, 1 from audit_events where action = '${action}') one
+    group by id having max(state) is not null and sum(told) <> 1 limit 20`, [orgId])
+  add('a question does not stand once in the audit log', await notOnce('data_questions', 'data.asked', "details->>'question'"))
+  add('a question over several sources does not stand once in the audit log', await notOnce('data_questions_across', 'data.asked_across', 'target_id'))
   add('a statement still runs in a system', await sources.crm`
     select datname, pid, extract(epoch from now() - query_start)::int as seconds, left(query, 200) as query from pg_stat_activity
     where state = 'active' and usename like 'lumina_%' and query_start < now() - ${LONG_S} * interval '1 second'`)

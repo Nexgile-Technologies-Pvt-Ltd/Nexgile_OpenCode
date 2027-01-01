@@ -64,7 +64,7 @@ export const M1: Scenario = {
       },
       metrics: {
         'map.asked': quiet.asked, 'map.without_answer': quiet.without.length, 'map.wrong': quiet.wrong.length + wrongAfter,
-        'map.one_source.p95_ms': known(quiet.one.p95), 'map.two_sources.p95_ms': known(quiet.two.p95), 'map.three_sources.p95_ms': known(quiet.three.p95), 'map.two_sources_over.p95_ms': known(quiet.twoOver.p95),
+        'map.one_source.p95_ms': known(quiet.one.p95), 'map.two_sources.p95_ms': known(quiet.two.p95), 'map.three_sources.p95_ms': known(quiet.three.p95), 'map.two_sources_over.p95_ms': known(quiet.twoOver.p95), 'map.two_sources_between_hours.p95_ms': known(quiet.twoBetween.p95),
         'map.number.p95_ms': known(quiet.numbers.p95), 'map.kept_answer.p95_ms': known(quiet.clock.p95), 'map.kept_answers': quiet.clock.count, 'map.drafts_done': quiet.drafts.ended, 'map.drafts_failed': quiet.drafts.failed,
         'map.memory_growth': quiet.minutes >= 10 ? Math.max(...Object.values(quiet.grew).map((share) => share ?? 0)) : null,
         ...Object.fromEntries(Object.entries(quiet.memoryMb).map(([name, mb]) => [`map.memory_mb.${name}`, mb])), ...Object.fromEntries(Object.entries(quiet.processors).map(([name, one]) => [`map.processors.${name}`, one])),

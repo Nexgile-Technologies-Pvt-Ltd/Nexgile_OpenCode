@@ -363,8 +363,9 @@ result shows it as "not checked locally".
   processes without their program. At the end it searches the database, the logs, `/tmp` and core files for values that stand only in the systems, and restores a dump of the
   database into a new one (`company-map/restore.ts`).
   `bun infra/load/run.ts --scenario M1 --env local --scale 1 --duration 30m`. `COMPANY_MAP_TROUBLES='away;slow,database'` picks troubles (`none`: only the quiet time),
-  `COMPANY_MAP_BREAKS=300` says how many single questions are broken, `COMPANY_MAP_SEED=7` makes a company with other names and amounts, and `COMPANY_MAP_OTHER_VERSION` names the folder of another checkout: the trouble `update` then puts programs of that
-  version beside the ones of this one. A small walk is part of the platform's integration tests (`company-map/walk.integration.ts`).
+  `COMPANY_MAP_BREAKS=300` says how many single questions are broken, `COMPANY_MAP_SEED=7` makes a company with other names and amounts, and `COMPANY_MAP_OTHER_VERSION` names the folder of another checkout, mostly an older one: the trouble `update` then goes
+  back to programs of that version, one after the other, and from there to the ones of this version again. What the other version says by itself counts as right as long as one of its programs is there.
+  A small walk is part of the platform's integration tests (`company-map/walk.integration.ts`).
   What a machine carries: [sizing](../../docs/agents/sizing.md#the-company-map).
 - **The machine of a customer's own Runtime** for the same questions: `infra/load/company-map/runtime.ts` starts the real Runtime with the five systems of the made-up company, and people who ask its
   agent. It says how long they wait and what the program and its closed processes take; [sizing.md](../../docs/agents/sizing.md#the-company-map) has the numbers. It needs a PostgreSQL in `TEST_DATABASE_URL`:

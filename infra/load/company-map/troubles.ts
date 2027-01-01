@@ -134,16 +134,26 @@ export const TROUBLES = {
   },
   update: {
     id: 'update', what: 'The programs are replaced by new ones while people ask, one after the other', ms: 0,
-    begin: async (world) => {
-      for (const at of [0, 1] as const) {
-        const before = world.api[at]!
-        // the new one answers before the old one is asked to end, and the old one ends what it has begun
-        world.api[at] = await world.another(process.env.COMPANY_MAP_OTHER_VERSION)
-        await before.stop()
+    begin: async (world, load) => {
+      const replace = async (by: () => Promise<MapWorld['api'][number]>) => {
+        for (const at of [0, 1] as const) {
+          const before = world.api[at]!
+          // the new one answers before the old one is asked to end, and the old one ends what it has begun
+          world.api[at] = await by()
+          await before.stop()
+        }
+        await world.worker.stop()
+        await world.worker.start()
       }
-      await world.worker.stop()
-      await world.worker.start()
-      return async () => undefined
+      const other = process.env.COMPANY_MAP_OTHER_VERSION
+      if (!other) { await replace(() => world.another()); return async () => undefined }
+      // back to the other version, and then the update itself: at the end all programs are of this version again
+      const first = await world.another(other)
+      await load.learnOther(first)
+      let isFirst = true
+      await replace(async () => { const program = isFirst ? first : await world.another(other); isFirst = false; return program })
+      await Bun.sleep(20 * S)
+      return async () => { await replace(() => world.another()); load.otherIsGone() }
     },
   },
 } as const satisfies Record<string, Trouble>
