@@ -9,6 +9,7 @@ import { type JobContext, JobRegistry } from '../src/jobs/registry.ts'
 import { registerRepositoryRightsJobs, REPOSITORY_RIGHTS_JOB } from '../src/modules/repository-rights/jobs.ts'
 import { personalRights } from '../src/modules/repository-rights/privacy.ts'
 import type { ExportPartContext } from '../src/privacy/index.ts'
+import { callWith, mintToken } from './helpers/api-tokens.ts'
 import { HOST_NAMES, rightsWorld, type HostName, type RightsWorld } from './helpers/rights-world.ts'
 import type { Person } from './helpers/two-orgs.ts'
 
@@ -523,6 +524,84 @@ describe('beside the pages', () => {
     } finally {
       await x.g.w.t.admin`delete from repositories where org_id = ${x.org.id} and full_name like 'shop/web/p-%'`
     }
+  })
+
+  test('a program with somebody’s token is told what they may read, one of the organisation’s own every repository, and one without the scope nothing', async () => {
+    await byPerson()
+    await x.link(p.olivia, 'GitLab')
+    const { main, pay } = at('GitLab')
+    const org = `/api/v1/orgs/${x.org.id}`
+    const all = ['repos:read', 'workspaces:read', 'workspaces:write']
+    const personal = await mintToken(x.g.w, x.org.id, p.olivia, all)
+    const service = await mintToken(x.g.w, x.org.id, p.owner, all, { service: 'editor' })
+    const lacking = await mintToken(x.g.w, x.org.id, p.olivia, ['audit:read'])
+    const named = async (token: typeof personal) => {
+      const res = await callWith(x.app, token, 'GET', `${org}/repositories?limit=100`)
+      expect(res.status).toBe(200)
+      return (res.body.items as { id: string }[]).map((r) => r.id)
+    }
+    expect(await named(personal)).toContain(main)
+    expect(await named(personal)).not.toContain(pay)
+    expect(await named(service)).toEqual(expect.arrayContaining([main, pay]))
+    const make = (token: typeof personal) => callWith(x.app, token, 'POST', `${org}/workspaces`, { name: 'By a program', repositoryIds: [pay], timeZone: 'UTC', resourceClass: 'small' })
+    expect((await make(personal)).body.error).toMatchObject({ code: 'not_found' })
+    const refused = await callWith(x.app, lacking, 'GET', `${org}/repositories`)
+    expect([refused.status, refused.text.includes('repos:read')]).toEqual([403, true])
+    // what is closed for a person, and why, is a page for the person
+    expect((await callWith(x.app, personal, 'GET', `${org}/git/my-rights`)).status).toBe(401)
+  })
+
+  test('whoever leaves while their Git host is being asked leaves nothing behind', async () => {
+    const id = await x.workspace(p.rita, [at('GitLab').pay], [[p.olivia, 'editor']])
+    await byPerson()
+    await x.link(p.olivia, 'GitLab')
+    await x.rights.settled()
+    x.s.gitlab.set({ latencyMs: 300 })
+    const { admin } = x.g.w.t
+    const before = x.s.net.calls.length
+    try {
+      const asked = x.access(p.olivia, [at('GitLab').main], 'again')
+      await x.g.until(5000, async () => x.s.net.calls.slice(before).some((u) => u.endsWith('/api/graphql')), 'the question to GitLab')
+      await admin`delete from memberships where org_id = ${x.org.id} and user_id = ${p.olivia.userId}`
+      expect((await asked).readable).toEqual([])
+      await x.sweep()
+      const [{ n }] = await admin`select (select count(*) from repository_rights where user_id = ${p.olivia.userId} and org_id = ${x.org.id})::int + (select count(*) from repository_rights_looks where user_id = ${p.olivia.userId} and org_id = ${x.org.id})::int
+        + (select count(*) from workspace_access_held where user_id = ${p.olivia.userId} and org_id = ${x.org.id})::int as n` as [{ n: number }]
+      expect(n).toBe(0)
+      expect(await x.placesOf(id)).toEqual(['rita closed:not_linked'])
+    } finally {
+      x.s.gitlab.set({ latencyMs: 0 })
+      await admin`insert into memberships (org_id, user_id, role) values (${x.org.id}, ${p.olivia.userId}, 'editor') on conflict do nothing`
+    }
+  })
+
+  test('a repository that got another name or place at its host is the same one', async () => {
+    const { main, mainName } = at('GitLab')
+    const id = await x.workspace(p.olivia, [main])
+    await byPerson()
+    await x.link(p.olivia, 'GitLab')
+    await x.rights.settled()
+    await x.g.w.t.admin`update repositories set full_name = 'elsewhere/orders' where id = ${main}`
+    try {
+      later(61)
+      await x.sweep()
+      expect(await x.placesOf(id)).toEqual(['olivia owner'])
+      expect((await x.access(p.olivia, [main], 'again')).readable).toHaveLength(1)
+    } finally {
+      await x.g.w.t.admin`update repositories set full_name = ${mainName} where id = ${main}`
+    }
+  })
+
+  test('a workspace that is being deleted is neither counted nor named as closed', async () => {
+    const id = await x.workspace(p.rita, [at('GitLab').pay])
+    await byPerson()
+    await x.rights.settled()
+    await x.sweep()
+    expect((await closed(p.adam)).items.map((i) => i.workspace.id)).toEqual([id])
+    await x.g.w.t.admin`update workspaces set desired_state = 'deleted' where id = ${id}`
+    expect((await closed(p.adam)).items).toEqual([])
+    expect((await x.mine(p.rita)).workspaces).toEqual([])
+    expect((await x.call(p.adam, 'GET', `/api/v1/orgs/${x.org.id}/git/settings`)).body.repositories.closedWorkspaces).toBe(0)
   })
 
   test('the job looks after every organisation of the rule and leaves the others alone', async () => {
