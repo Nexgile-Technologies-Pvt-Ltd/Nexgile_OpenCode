@@ -199,15 +199,6 @@ export async function letPiecesBe(tx: AreaTx, fileId: string): Promise<void> {
     where area_id = ${tx.area} and file_id = ${fileId} and (wanted or state = 'waiting')`
 }
 
-/** Everything that was found on the files of these runs. */
-export async function forgetPagePieces(tx: AreaTx, runIds: readonly string[]): Promise<void> {
-  await sqlOf(tx)`delete from page_pieces where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))`
-}
-/** Of these files, whoever they belong to. */
-export async function forgetPiecesOfFiles(tx: AreaTx, fileIds: readonly string[]): Promise<void> {
-  await sqlOf(tx)`delete from page_pieces where area_id = ${tx.area} and file_id in (select jsonb_array_elements_text(${JSON.stringify(fileIds)}::text::jsonb))`
-}
-
 // --- Money ------------------------------------------------------------------------------------------------------------------
 
 /**

@@ -494,7 +494,6 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   emptyConversation: { call: (tx) => store.emptyConversation(tx, TALK.id), answer: undefined },
   holdWorkOfCase: { call: (tx, ids) => store.holdWorkOfCase(tx, ids.caseId), answer: true },
   holdConversationOfCase: { call: (tx, ids) => store.holdConversationOfCase(tx, ids.caseId), answer: undefined },
-  forgetTurns: { call: (tx, ids) => store.forgetTurns(tx, [ids.runId]), answer: undefined },
   getTurnOfRun: { call: (tx, ids) => store.getTurnOfRun(tx, ids.runId), answer: null },
   listConversationsToDelete: { call: (tx) => store.listConversationsToDelete(tx, new Date('2030-01-01')), answer: [] },
   addTurn: { call: (tx, ids) => store.addTurn(tx, { ...TURN, number: 2, runId: ids.runId, key: 'second' }), answer: 'refused' },
@@ -661,8 +660,6 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listRaisings: { call: (tx, ids) => store.listRaisings(tx, ids.caseId), answer: [] },
   listClassMarks: { call: (tx, ids) => store.listClassMarks(tx, ids.caseId), answer: [] },
   askLowerClass: { call: (tx, ids) => store.askLowerClass(tx, { id: 'change', of: { caseId: ids.caseId }, runId: ids.runId, from: 'protected', to: null, reason: 'x', askedBy: PERSON, at }).then((row) => row?.id), answer: 'change' },
-  forgetClassWords: { call: (tx, ids) => store.forgetClassWords(tx, [ids.runId]), answer: undefined },
-  deleteClassWords: { call: (tx, ids) => store.deleteClassWords(tx, [ids.runId]), answer: undefined },
   getClassChange: { call: (tx) => store.getClassChange(tx, 'change'), answer: null },
   listClassChanges: { call: (tx) => store.listClassChanges(tx, 'open'), answer: [] },
   endClassChange: { call: (tx) => store.endClassChange(tx, 'change', { decision: 'withdrawn', by: PERSON, at }), answer: false },
@@ -1070,8 +1067,6 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   copyKeptEntries: { call: (tx, { runId }) => store.copyKeptEntries(tx, { from: 'seen-of-sales', to: 'seen-of-sales', without: [], by: { runId, requestKey: 'copy' } }), answer: undefined },
   deleteKept: { call: (tx) => store.deleteKept(tx, 'last-of-sales'), answer: undefined },
   deleteOldKept: { call: (tx) => store.deleteOldKept(tx, new Date('2031-01-01')), answer: 0 },
-  forgetKeptChanges: { call: (tx, ids) => store.forgetKeptChanges(tx, [ids.runId]), answer: undefined },
-  forgetKeptOfTry: { call: (tx, ids) => store.forgetKeptOfTry(tx, ids.caseId), answer: undefined },
   restsOnPerson: { call: (tx, ids) => store.restsOnPerson(tx, ids, ['get-invoice'], ['seen']), answer: false },
   // events.ts
   holdRunRecord: { call: (tx, ids) => store.holdRunRecord(tx, ids.runId), answer: false },
@@ -1245,7 +1240,6 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   endConnectionWaits: { call: (tx) => store.endConnectionWaits(tx, ['connection-there']), answer: undefined },
   countConnectionWaits: { call: (tx) => store.countConnectionWaits(tx), answer: new Map() },
   listConnectionWaits: { call: (tx) => store.listConnectionWaits(tx, WANTED.connection, 10), answer: [] },
-  forgetConnectionWaits: { call: (tx, ids) => store.forgetConnectionWaits(tx, [ids.runId]), answer: undefined },
   listPersonAccess: { call: (tx) => store.listPersonAccess(tx, PERSON), answer: [] },
   deleteAccessOfGone: { call: (tx) => store.deleteAccessOfGone(tx), answer: [] },
   // asked-back.ts
@@ -1253,7 +1247,6 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listAskedRounds: { call: (tx, ids) => store.listAskedRounds(tx, { ...ASKS, runId: ids.runId }), answer: [] },
   noteAskedRead: { call: (tx, ids) => store.noteAskedRead(tx, { ...ASKS, runId: ids.runId }, 'another'), answer: undefined },
   getAskedWork: { call: (tx) => store.getAskedWork(tx, 'asked-read'), answer: null },
-  forgetAsked: { call: (tx, ids) => store.forgetAsked(tx, [ids.runId]), answer: undefined },
   // a2a-talks.ts
   getTalk: { call: (tx) => store.getTalk(tx, TASK.id), answer: null },
   getTalkOfWork: { call: (tx) => store.getTalkOfWork(tx, TASK.work), answer: null },
@@ -1271,7 +1264,6 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   talkIsTold: { call: (tx) => store.talkIsTold(tx, { id: 'talk-asks', turn: 1, state: 'asks' }, new Date('2029-01-01')), answer: undefined },
   // the three texts of the other area do not count here
   countText: { call: (tx) => store.countText(tx, TASK.connection, 1, at), answer: null },
-  forgetTalks: { call: (tx, ids) => store.forgetTalks(tx, [ids.runId]), answer: undefined },
   listOpenTalks: { call: (tx, ids) => store.listOpenTalks(tx, ids.runId), answer: [] },
   // a2a-offers.ts: the same address is another one in another area
   getServed: { call: (tx) => store.getServed(tx), answer: { isOn: false, version: 0, changedAt: null, changedBy: null } },
@@ -1313,7 +1305,6 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listCallBacksOfNews: { call: (tx, ids) => store.listCallBacksOfNews(tx, [ids.runId]), answer: [] },
   countAsked: { call: (tx) => store.countAsked(tx, new Date('2020-01-01')), answer: [] },
   listAskers: { call: (tx) => store.listAskers(tx, new Date('2020-01-01')), answer: [] },
-  forgetAskedTasks: { call: (tx, ids) => store.forgetAskedTasks(tx, [ids.runId]), answer: undefined },
   addAccessQuestion: { call: (tx) => store.addAccessQuestion(tx, { ...ACCESS, questionId: 'question' }), answer: 'refused' },
   connectionAskedFor: { call: (tx) => store.connectionAskedFor(tx, 'question'), answer: null },
   listAccessQuestions: { call: (tx) => store.listAccessQuestions(tx, ACCESS), answer: [] },
@@ -2110,7 +2101,6 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   // schedule-calls.ts
   addScheduleCall: { call: (tx, ids) => store.addScheduleCall(tx, { id: 'new', runId: ids.runId, at, tookMs: 1, status: 200, problem: null, begins: null, isCut: false }), answer: null },
   listScheduleCalls: { call: (tx, ids) => store.listScheduleCalls(tx, [ids.runId]), answer: new Map() },
-  forgetScheduleCalls: { call: (tx, ids) => store.forgetScheduleCalls(tx, [ids.runId]), answer: undefined },
   deleteOldScheduleCalls: { call: (tx) => store.deleteOldScheduleCalls(tx, new Date('2030-01-01')), answer: 0 },
   listCallsWrong: { call: (tx) => store.listCallsWrong(tx, { usual: 3, package: 'refunds' }), answer: [] },
   pauseSchedule: { call: (tx) => store.pauseSchedule(tx, 'daily', { by: 'other', at }), answer: false },
@@ -2151,7 +2141,6 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   addEventMessage: { call: (tx) => store.addEventMessage(tx, 'form', { id: 'new', at, size: 1, body: new Uint8Array(1), ciphertext: new Uint8Array(1), keyId: 'k' }), answer: 'refused' },
   getEventMessage: { call: (tx) => store.getEventMessage(tx, 'message-of-sales'), answer: null },
   deleteOldEventMessages: { call: (tx) => store.deleteOldEventMessages(tx, { now: new Date('2030-01-01'), most: 14 }), answer: 0 },
-  forgetEventMessages: { call: (tx, ids) => store.forgetEventMessages(tx, [ids.runId]), answer: undefined },
   takeEventMessageKeys: { call: (tx) => store.takeEventMessageKeys(tx, { keys: ['k'], limit: 10, after: '' }), answer: [] },
   putEventMessageKey: { call: (tx) => store.putEventMessageKey(tx, { id: 'message-of-sales', ciphertext: new Uint8Array(1), keyId: 'other' }), answer: undefined },
   addEventArrival: { call: (tx, ids) => store.addEventArrival(tx, 'form', arrivalWith('new', ids.runId)), answer: 'refused' },
@@ -2227,8 +2216,6 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   noteCaseTestLeaves: { call: (tx) => store.noteCaseTestLeaves(tx, AGREED_TEST, at), answer: false },
   noteCaseTestWaits: { call: (tx) => store.noteCaseTestWaits(tx, AGREED_TEST, { problem: 'full', nextAt: at, isAway: true }), answer: false },
   noteCaseTestSent: { call: (tx) => store.noteCaseTestSent(tx, AGREED_TEST, at), answer: false },
-  forgetCaseTests: { call: (tx, ids) => store.forgetCaseTests(tx, [ids.runId, ids.goneId]), answer: undefined },
-  deleteCaseTests: { call: (tx, ids) => store.deleteCaseTests(tx, [ids.runId, ids.goneId]), answer: undefined },
   findForSet: { call: (tx, ids) => store.findForSet(tx, { finder: {}, runs: [ids.runId], package: null }), answer: { found: 0, leftOut: {}, packages: [], package: null, candidates: [] } },
   addCaseSet: { call: (tx, ids) => store.addCaseSet(tx, { id: SETS.draft.set, name: 'Ours', package: 'refunds', madeBy: PERSON, madeAt: at, chosen: {}, plan: 'lot', found: 1, able: 1, leftOut: {}, runs: [ids.runId] }), answer: 'refused' },
   getCaseSet: { call: (tx) => store.getCaseSet(tx, SETS.draft.set), answer: null },
@@ -2254,8 +2241,6 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   noteCaseSetWaits: { call: (tx) => store.noteCaseSetWaits(tx, SETS.agreed.set, { problem: 'full', nextAt: at }), answer: false },
   notePartSent: { call: (tx) => store.notePartSent(tx, SETS.agreed.set, [SETS.agreed.test], at), answer: undefined },
   noteCaseSetSent: { call: (tx) => store.noteCaseSetSent(tx, SETS.agreed.set, at), answer: false },
-  forgetSetRuns: { call: (tx, ids) => store.forgetSetRuns(tx, [ids.runId, ids.goneId]), answer: undefined },
-  deleteSetRuns: { call: (tx, ids) => store.deleteSetRuns(tx, [ids.runId, ids.goneId]), answer: undefined },
   listSaidBeside: { call: (tx, ids) => store.listSaidBeside(tx, ids.runId), answer: [] },
   listJudgedAgents: { call: (tx, ids) => store.listJudgedAgents(tx, { package: JUDGED.package, runId: ids.runId, since: new Date(0) }), answer: [] },
   // quality-rounds.ts: `sales` has a round that a program works at, and one that is over
@@ -2285,7 +2270,6 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   sampleOfAgents: { call: (tx) => store.sampleOfAgents(tx, [JUDGED], { from: '2026-12-01', to: '2026-12-31' }), answer: { judged: 0, sum: 0, judges: [] } },
   inBothRounds: { call: (tx) => store.inBothRounds(tx, JUDGING_ROUND, ENDED_ROUND), answer: { works: 0, sum: 0, otherSum: 0 } },
   listKnownCosts: { call: (tx) => store.listKnownCosts(tx, [JUDGED], { from: new Date(0), most: 10 }), answer: [] },
-  forgetRoundWorks: { call: (tx, ids) => store.forgetRoundWorks(tx, [ids.runId, ids.goneId]), answer: undefined },
   // wrong.ts: `sales` has a group of the same name, and a failed test and a mark in it
   findWrong: { call: (tx) => store.findWrong(tx, WRONG), answer: undefined },
   setWrongTests: { call: (tx) => store.setWrongTests(tx, 'refunds', [], at), answer: undefined },
@@ -2315,7 +2299,6 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   tellNotRightIn: { call: (tx) => store.tellNotRightIn(tx, [{ owner: 'approver', messageId: null }], 'mine'), answer: undefined },
   setNotRightSeen: { call: (tx) => store.setNotRightSeen(tx, { package: 'refunds', entry: 'number/turnover', owners: ['approver'], upTo: at, personId: PERSON, at }), answer: 0 },
   compareMarks: { call: (tx) => store.compareMarks(tx, JUDGED, { from: '2026-12-01', to: '2026-12-31' }), answer: { both: 0, same: 0 } },
-  forgetScores: { call: (tx, ids) => store.forgetScores(tx, [ids.runId, ids.goneId]), answer: undefined },
   // usage.ts: `sales` is counted, for the same person, and somebody has left there
   beginUsage: { call: (tx) => store.beginUsage(tx, { timeZone: 'UTC', at }), answer: true },
   countOldUsage: { call: (tx) => store.countOldUsage(tx, { from: '2026-01-01', most: 10 }), answer: false },
@@ -2382,7 +2365,6 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   setPagesMessage: { call: (tx) => store.setPagesMessage(tx, [{ ...PAGE, need: 'over' }], 'mine'), answer: undefined },
   // source-answers.ts: the same two sources of the same agent
   listSourceAnswers: { call: (tx) => store.listSourceAnswers(tx), answer: [] },
-  forgetNotes: { call: (tx) => store.forgetNotes(tx, [ANSWER.runId]), answer: undefined },
   putSourceAnswer: { call: (tx) => store.putSourceAnswer(tx, { ...ANSWER, note: 'mine' }), answer: undefined },
 
   // people.ts
@@ -2548,8 +2530,6 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   letPiecesBe: { call: (tx) => store.letPiecesBe(tx, FILE.given), answer: undefined },
   setFileReading: { call: (tx) => store.setFileReading(tx, { fileId: FILE.given, was: null, level: 'everything' }), answer: false },
   readingOfFile: { call: (tx) => store.readingOfFile(tx, FILE.given), answer: undefined },
-  forgetPagePieces: { call: (tx, ids) => store.forgetPagePieces(tx, [ids.runId]), answer: undefined },
-  forgetPiecesOfFiles: { call: (tx) => store.forgetPiecesOfFiles(tx, [FILE.given]), answer: undefined },
   holdPageMoney: { call: (tx) => store.holdPageMoney(tx, { fileId: FILE.given, page: 1, was: at, day: '2026-12-05', usd: '0.1', mostADay: '1', mostAFile: '1' }), answer: 'gone' },
   settlePageMoney: { call: (tx) => store.settlePageMoney(tx, '2026-12-05', '0.5', '0'), answer: undefined },
   pageMoneyOf: { call: (tx) => store.pageMoneyOf(tx, '2026-12-05'), answer: { usd: '0', pages: 0 } },
@@ -2570,7 +2550,6 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listPageWaits: { call: (tx) => store.listPageWaits(tx, { tellAgain: new Date('2031-01-01'), limit: 10 }), answer: [] },
   takePageWaits: { call: (tx) => store.takePageWaits(tx, ['pages-there'], { at, tellAgain: new Date('2031-01-01') }), answer: [] },
   endPageWaits: { call: (tx) => store.endPageWaits(tx, ['pages-there']), answer: undefined },
-  forgetPageWaits: { call: (tx, ids) => store.forgetPageWaits(tx, [ids.runId]), answer: undefined },
   // read-pages.ts
   listReadPages: { call: (tx) => store.listReadPages(tx, FILE.given), answer: [] },
   listReadPagesOfRun: { call: (tx, ids) => store.listReadPagesOfRun(tx, ids.runId), answer: [] },
@@ -2581,7 +2560,6 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   letGoOfPage: { call: (tx) => store.letGoOfPage(tx, { fileId: FILE.given, page: 1, was: at }), answer: undefined },
   putPage: { call: (tx) => store.putPage(tx, { fileId: FILE.given, page: 1 }, { state: 'blank', at }), answer: undefined },
   correctPage: { call: (tx) => store.correctPage(tx, { fileId: FILE.given, page: 2, version: 1 }, { words: 1, unsure: 0, certainty: 100, content: new Uint8Array([9]) }), answer: false },
-  forgetReadPages: { call: (tx, ids) => store.forgetReadPages(tx, [ids.runId]), answer: undefined },
   listAsksForFiles: { call: (tx, ids) => store.listAsksForFiles(tx, { caseId: ids.caseId, files: ['a'] }), answer: [] },
   listNamingFile: { call: (tx, ids) => store.listNamingFile(tx, { id: 'letter', caseId: ids.caseId, questionId: 'none' }), answer: { approvals: [], questions: [] } },
   listAskedWithFile: { call: (tx, ids) => store.listAskedWithFile(tx, { id: FILE.given, runId: ids.runId }, at), answer: [] },
@@ -2773,7 +2751,6 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listComputers: { call: (tx, ids) => store.listComputers(tx, ids.runId), answer: [] },
   saveComputer: { call: (tx, ids) => store.saveComputer(tx, { ...COMPUTER, runId: ids.runId, times: 9, rules: null, place: null, acts: 9, done: null, takenBy: null, takenAt: null, handAt: null, approvalId: null, questionId: null, questionFor: null, activeMs: 0, workingSince: null, saved: null, seen: null, endedAt: at }), answer: undefined },
   filesOfComputer: { call: (tx, ids) => store.filesOfComputer(tx, { runId: ids.runId, field: 'letter', keys: ['reserve'] }), answer: [] },
-  forgetComputers: { call: (tx, ids) => store.forgetComputers(tx, [ids.runId]), answer: undefined },
   noteRefusedSite: { call: (tx, ids) => store.noteRefusedSite(tx, { runId: ids.runId, step: COMPUTER.step, site: 'shop.example.test', at }), answer: undefined },
   lastRefusedSite: { call: (tx) => store.lastRefusedSite(tx), answer: null },
   askedOnComputer: { call: (tx, ids) => store.askedOnComputer(tx, { runId: ids.runId, questionId: 'sign-in-please' }), answer: null },
@@ -2794,7 +2771,6 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   addPart: { call: (tx, ids) => store.addPart(tx, { runId: ids.runId, step: WORKBENCH.step }, PART), answer: 'refused' },
   listFoldersDue: { call: (tx) => store.listFoldersDue(tx, new Date('2030-01-01')), answer: [] },
   forgetFolder: { call: (tx, ids) => store.forgetFolder(tx, { runId: ids.runId, step: WORKBENCH.step }, new Date('2030-01-01')), answer: false },
-  forgetWorkbenches: { call: (tx, ids) => store.forgetWorkbenches(tx, [ids.runId]), answer: undefined },
   listActsOnWorkbench: { call: (tx, ids) => store.listActsOnWorkbench(tx, { runId: ids.runId, step: WORKBENCH.step }, { limit: 10 }), answer: [] },
   numbersOfPackages: { call: (tx, ids) => store.numbersOfPackages(tx, { runId: ids.runId, step: WORKBENCH.step }, [1]), answer: [] },
   // bench-repositories.ts
@@ -2805,7 +2781,6 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   // file-links.ts
   putFileLink: { call: (tx, ids) => store.putFileLink(tx, linkOf(ids.runId, 'another link')), answer: 'refused' },
   openFileLink: { call: (tx) => store.openFileLink(tx, linkOf('', 'link').digest, { at, most: 9, isLook: false }), answer: null },
-  forgetFileLinks: { call: (tx, ids) => store.forgetFileLinks(tx, [ids.runId]), answer: undefined },
   askWorkers: { call: (tx, ids) => store.askWorkers(tx, callOf(ids.runId, 'another-call'), TIMES), answer: 'refused' },
   endOfCall: { call: (tx) => store.endOfCall(tx, 'ended-call'), answer: null },
   awaitSignal: { call: (tx) => store.awaitSignal(tx, 'open-call'), answer: false },

@@ -283,7 +283,7 @@ test('a set of tests is sent back with a reason while the run of one of them is 
     await store.holdRunRecord(tx, runId)
     reached.resolve()
     await goOn.promise
-    await store.deleteCaseTests(tx, [runId])
+    await store.forgetCase(tx, (await store.getRun(tx, runId))!.caseId)
   })
   await reached.promise
   const isBack = await inFinance((tx) => store.returnCaseSet(tx, { id: set, revision: 1 }, { by: 'finn', at, whyIn: test, body: new Uint8Array([2]) }))

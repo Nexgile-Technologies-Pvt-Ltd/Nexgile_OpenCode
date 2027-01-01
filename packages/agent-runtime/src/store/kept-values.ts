@@ -248,16 +248,6 @@ export async function deleteOldKept(tx: AreaTx, before: Date): Promise<number> {
   return entries + values.length
 }
 
-/** The record of these runs goes, and with it what the history of a value says about them. What is kept now stays: the next run needs it. */
-export async function forgetKeptChanges(tx: AreaTx, runIds: readonly string[]): Promise<void> {
-  await sqlOf(tx)`delete from kept_changes where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${listOf(runIds)}::text::jsonb)))`
-}
-
-/** What a try has kept goes with its case. */
-export async function forgetKeptOfTry(tx: AreaTx, caseId: string): Promise<void> {
-  await sqlOf(tx)`delete from kept_values where area_id = ${tx.area} and try_case = ${caseId}`
-}
-
 /** What a try has kept, with who changed it, the newest first, and which steps have put something into a long list. */
 export interface KeptOfTry extends KeptRow {
   changes: Array<Pick<KeptChange, 'does' | 'before' | 'after' | 'wasThere'> & { runId: string; requestKey: string }>
