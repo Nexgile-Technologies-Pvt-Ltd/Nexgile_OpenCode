@@ -19,6 +19,9 @@ const rowName = ({ key, source }: Pick<Watched, 'key' | 'source'>): string => `$
 const isOver = ({ finding }: Pick<Judged, 'finding'>): boolean => finding === null || finding.state === 'back'
 
 interface Said { same: Renamed[]; right: StillRight[] }
+const MOST_NAMES = 50
+/** The names of before with those that are confirmed now, each old name once. */
+const namesOf = ({ names, same }: Pick<Watched, 'names' | 'same'>): Renamed[] => [...new Map([...names, ...same].toReversed().map((one) => [JSON.stringify(one.from), one])).values()].toReversed().slice(-MOST_NAMES)
 
 /** What was said, for each row that it is about. An answer that does not fit the change is refused: the page was of another moment. */
 function saidFor({ groups, view }: SeenSource, answers: CompanyMapAnswerChanges['answers'], isFor: (row: Watched) => boolean): Map<string, Said> {
@@ -79,9 +82,9 @@ export async function answerChanges(env: WatchEnv, tx: OrgTx, act: Decider, key:
   const earlier = new Map(seen.groups.flatMap(({ rows }) => rows.map((row) => [rowName(row), row])))
   await keepJudged(tx, situation, own.map((one): Judged => {
     const name = nameOf(one.key)
-    if (isRight.has(name)) return { ...one, digest: digests.get(name) ?? one.digest, rightAt: read.readAt, finding: null, same: [], right: [], told: null, isNews: false }
+    if (isRight.has(name)) return { ...one, digest: digests.get(name) ?? one.digest, rightAt: read.readAt, finding: null, names: namesOf(one), same: [], right: [], told: null, isNews: false }
     // the draft has the new names, and other people approve it as any other one
-    return waits.has(name) ? { ...one, finding: earlier.get(rowName(one))!.finding, same: [], right: [], isNews: false } : { ...one, isNews: false }
+    return waits.has(name) ? { ...one, finding: earlier.get(rowName(one))!.finding, names: namesOf(one), same: [], right: [], isNews: false } : { ...one, isNews: false }
   }))
   // another source of an entry that counts again: what is over there begins anew with the next look, and what is still asked there stays a question, although somebody has approved the entry
   const there = [...others].flatMap(([name, rows]) => (digests.has(name) ? rows : []))

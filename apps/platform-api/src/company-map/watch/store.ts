@@ -48,6 +48,8 @@ export interface Watched {
   /** What somebody has said already, while the entry waits for an answer about another change: that it is right all the same, and that something has another name now. */
   right: StillRight[]
   same: Renamed[]
+  /** What had another name once and was said to be the same, the last one at the end: somebody can bring an older text back. */
+  names: Renamed[]
   /** The changes of which somebody has a message. */
   told: string | null
   /** How many of its keys found a partner when it was right (partners.ts). Null: nobody has counted yet, or there is nothing to count. */
@@ -82,7 +84,7 @@ export const setNextLook = (tx: OrgTx, sourceId: string, at: Date | null) => tx.
 
 // ── what is watched ──────────────────────────────────────────────────────────
 
-interface WatchedRow extends Omit<Watched, 'key' | 'finding' | 'right' | 'same'> {
+interface WatchedRow extends Omit<Watched, 'key' | 'finding' | 'right' | 'same' | 'names'> {
   kind: CompanyMapKey['kind']
   id: string
   state: WatchState | null
@@ -90,10 +92,10 @@ interface WatchedRow extends Omit<Watched, 'key' | 'finding' | 'right' | 'same'>
   until: Date | null
   foundAt: Date | null
   changes: SourceChange[] | null
-  answers: Partial<Pick<Watched, 'right' | 'same'>> | null
+  answers: Partial<Pick<Watched, 'right' | 'same' | 'names'>> | null
 }
 const fromRow = ({ kind, id, source, digest, tables, rightAt, state, seen, until, foundAt, changes, answers, told, shares }: WatchedRow): Watched => ({
-  key: { kind, id }, source, digest, tables, rightAt, finding: state === null ? null : { state, seen: seen!, until, foundAt: foundAt!, changes: changes! }, right: answers?.right ?? [], same: answers?.same ?? [], told, shares,
+  key: { kind, id }, source, digest, tables, rightAt, finding: state === null ? null : { state, seen: seen!, until, foundAt: foundAt!, changes: changes! }, right: answers?.right ?? [], same: answers?.same ?? [], names: answers?.names ?? [], told, shares,
 })
 const watchedColumns = (tx: OrgTx) => tx.fragment`kind, entry_id as id, source, digest, to_jsonb(tables) as tables, right_at as "rightAt", state, seen, until, found_at as "foundAt", changes, answers, told, partners as shares`
 
@@ -106,9 +108,9 @@ export async function watchedOf(tx: OrgTx, sources: readonly string[] | null, { 
 
 export async function putWatched(tx: OrgTx, rows: readonly Watched[]): Promise<void> {
   for (let from = 0; from < rows.length; from += 500) {
-    const values = rows.slice(from, from + 500).map(({ key: { kind, id }, source, digest, tables, rightAt, finding, right, same, told, shares }) => ({
+    const values = rows.slice(from, from + 500).map(({ key: { kind, id }, source, digest, tables, rightAt, finding, right, same, names, told, shares }) => ({
       kind, entry_id: id, source, digest, tables, right_at: rightAt, state: finding?.state ?? null, seen: finding?.seen ?? null, until: finding?.until ?? null, found_at: finding?.foundAt ?? null, changes: finding?.changes ?? null,
-      answers: right.length + same.length > 0 ? { right, same } : null, told, partners: shares,
+      answers: right.length + same.length + names.length > 0 ? { right, same, names } : null, told, partners: shares,
     }))
     await tx.named('company_map.put_watched')`
       insert into company_map_watched (org_id, kind, entry_id, source, digest, tables, right_at, state, seen, until, found_at, changes, answers, told, partners)

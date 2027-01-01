@@ -8,6 +8,7 @@ import type { EntryContent } from '@nexgile/agent-ontology/entry'
 import { type Fit, type SourceChange, tablesFor } from '@nexgile/agent-ontology/evidence'
 import { COMPANY_MAP_CHANGE_LIMITS as L, COMPANY_MAP_KINDS, COMPANY_MAP_USE_PARTS, type CompanyMapChangeAnswer, type CompanyMapKey, type CompanyMapSourceChange, type CompanyMapSourceChanges, type CompanyMapUsePart } from '@nexgile/platform-client'
 import { memberAllows } from '../../authz/policy.ts'
+import { readyToRead } from '../../data-connections/statement/reads.ts'
 import { connectionById } from '../../data-connections/store.ts'
 import { askerOf, mayApprove, mayWrite, type OpenSources, openSources, type Viewer } from '../access.ts'
 import { entriesOfSources } from '../counting.ts'
@@ -23,6 +24,7 @@ import type { WatchEnv } from './env.ts'
 import { placeKey } from './judge.ts'
 import { engineOf, keysOfSource, wayToLookAt } from './look.ts'
 import { needsOfEntries } from './needs.ts'
+import { withQuery } from './query.ts'
 import { type KnownTable, readLooks, type Watched, watchedOf, type WatchState } from './store.ts'
 
 const DAY = 86_400_000
@@ -195,15 +197,18 @@ async function withoutClosedFits(env: Pick<WatchEnv, 'isDataOn' | 'now'>, tx: Or
   return groups.map((group) => (group.change.fits.every(isOpen) ? group : { ...group, change: { ...group.change, fits: group.change.fits.filter(isOpen), isLikely: false } }))
 }
 
+/** The others name a table through an object. */
+const NAMES_TABLES: ReadonlySet<CompanyMapKey['kind']> = new Set(['object', 'read', 'action', 'rule'])
 /** Tables that came since, that this person may ask, and that no entry names, also no draft. */
 async function newTablesOf(env: Pick<WatchEnv, 'isDataOn' | 'now'>, tx: OrgTx, viewer: Viewer, source: SourceRow, known: readonly KnownTable[]): Promise<Array<{ schema: string; name: string }>> {
   if (known.length === 0) return []
   const keys = keysOfSource(source)
   const names = known.map(([schema, name]) => ({ schema, name }))
   const open = askerOf(viewer).manages ? names : names.filter(((seen) => (one) => seen.has(placeKey(one)))(new Set((await tablesOf(env, tx, source.key, askerOf(viewer), names))?.tables.map(placeKey))))
-  const objects = (await readEntries(tx, (await entriesOfSources(tx, keys)).filter(({ kind }) => kind === 'object'))).map(({ entry: { kind, content } }) => ({ kind, content }))
+  const entries = (await readEntries(tx, (await entriesOfSources(tx, keys)).filter(({ kind }) => NAMES_TABLES.has(kind)))).map(({ entry: { kind, content } }) => ({ kind, content }))
+  await readyToRead()
   const list = { engine: engineOf(source.system), tables: open.map((one) => ({ ...one, kind: 'table' as const, columns: [] })) }
-  const used = new Set(needsOfEntries(objects, keys).needs.flatMap(({ need }) => tablesFor(need, list)).map(placeKey))
+  const used = new Set(needsOfEntries(entries, keys).needs.flatMap(({ need, statement }) => tablesFor(withQuery(need, statement, null, list), list)).map(placeKey))
   return open.filter((one) => !used.has(placeKey(one)))
 }
 

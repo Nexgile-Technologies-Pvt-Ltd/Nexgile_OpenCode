@@ -117,7 +117,7 @@ function judgeOne(text: WatchedText, { key, source, need: asWritten, statement }
   // somebody approved it after the change was seen: then it is right as it is, and only what is missing says otherwise
   const isKnown = row?.finding != null && !isStopped && text.approvedAt > row.finding.foundAt
   const tables = row?.tables.flatMap((print) => prints.get(print) ?? []) ?? []
-  const before: SourceBefore | null = row?.rightAt ? { engine: now.engine, tables, wasThere: (table) => (since(table) ?? Infinity) <= row.rightAt!.getTime(), ...(isKnown && { isPast: true }) } : null
+  const before: SourceBefore | null = row?.rightAt ? { engine: now.engine, tables, wasThere: (table) => (since(table) ?? Infinity) <= row.rightAt!.getTime(), ...(isKnown && { isPast: true }), names: row.names } : null
   const need = withQuery(asWritten, statement, before, now)
   const said = isKnown ? [] : row?.right ?? []
   const { changes: fell, shares } = partnersFell(pairsOf(text, look).filter((pair) => pair.source === source), row?.shares ?? null, {
@@ -131,7 +131,7 @@ function judgeOne(text: WatchedText, { key, source, need: asWritten, statement }
   const countedAt = fell.length > 0 && fell.length === changes.length ? look.counts.get(nameOf(key))?.countedAt : null
   const at = countedAt && countedAt > readAt ? countedAt : readAt
   const decision = decide(changes, earlier, { at, digest: text.digest, askForMs: ASK_FOR_MS })
-  const base = { key, source, text, digest: text.digest, needs: [...new Set(tablesFor(need, now).map(placeKey))], right, same: isKnown ? [] : row?.same ?? [], told: row?.told ?? null, shares }
+  const base = { key, source, text, digest: text.digest, needs: [...new Set(tablesFor(need, now).map(placeKey))], right, same: isKnown ? [] : row?.same ?? [], names: row?.names ?? [], told: row?.told ?? null, shares }
   if (decision) {
     const finding: Finding = { state: decision.state, seen: decision.seen, until: decision.until, foundAt: earlier?.foundAt ?? lookedAt, changes }
     return { ...base, tables: row?.tables ?? [], rightAt: row?.rightAt ?? null, finding, stops: decision.state === 'stopped' && !isStopped, isNews: decision.state !== 'waiting' && row?.told !== toldAs(finding) }
