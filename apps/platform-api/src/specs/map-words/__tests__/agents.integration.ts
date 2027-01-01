@@ -51,7 +51,7 @@ beforeAll(async () => {
   await readDocuments(mapReadsEnv(m.w.deps), (run) => m.w.t.db.withOrg(A, run, { name: 'test.read' }), new AbortController().signal)
   await guestRows(m.w.t.admin, { orgId: A, projectId: project, by: P.editor.userId, role: 'editor', now: m.w.clock.now, userId: P.guest.userId, email: P.guest.email })
 }, 120_000)
-afterAll(() => m?.w.close())
+afterAll(() => m?.w.close(), 60_000)
 
 describe('what a prompt carries of the map', () => {
   const inPrompt = async (who: Person | null, texts = [TEXT], isOn = true) =>

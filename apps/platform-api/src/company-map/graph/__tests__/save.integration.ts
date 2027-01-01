@@ -14,7 +14,7 @@ beforeAll(async () => {
   await m.source('CRM')
   await m.source('HR Vault', [])
 }, 120_000)
-afterAll(async () => { await m?.w.close() })
+afterAll(async () => { await m?.w.close() }, 60_000)
 afterEach(async () => {
   // the limits are per minute
   m.w.clock.now += 61_000

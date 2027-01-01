@@ -11,7 +11,7 @@ let w: WatchWorld
 let n = 0
 const DAY = 86_400_000
 beforeAll(async () => { w = await watchWorld('corners') }, 120_000)
-afterAll(async () => { await w?.w.close() })
+afterAll(async () => { await w?.w.close() }, 60_000)
 beforeEach(async () => { n += 1; await w.clear() })
 
 const table = (name: string, columns: Columns): MadeUpTable => ({ name, columns })

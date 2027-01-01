@@ -13,7 +13,7 @@ let count = 0
 const DAY = 86_400_000
 
 beforeAll(async () => { w = await watchWorld('around-it') }, 120_000)
-afterAll(async () => { await w?.w.close() })
+afterAll(async () => { await w?.w.close() }, 60_000)
 beforeEach(async () => {
   count += 1
   await w.clear()

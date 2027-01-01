@@ -16,7 +16,7 @@ beforeAll(async () => {
   await m.addApproved('object/salaries', { source: from('erp', 'salaries') }, m.owner)
   await m.add('object/draft', { source: from('crm', 'draft') })
 }, 120_000)
-afterAll(async () => { await m?.w.close() })
+afterAll(async () => { await m?.w.close() }, 60_000)
 
 const ask = <T>(who: Person, fn: (tx: Parameters<Parameters<CompanyWorld['inA']>[0]>[0], viewer: Viewer) => Promise<T>, isPerson = true): Promise<T> =>
   m.inA(async (tx) => fn(tx, { userId: who.userId, standing: (await memberNow(tx, who.userId))!, isPerson }))

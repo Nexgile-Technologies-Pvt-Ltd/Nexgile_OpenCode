@@ -28,7 +28,7 @@ beforeAll(async () => {
   await m.addApproved('number/turnover', { title: 'Turnover', source: from('crm') })
   await m.addApproved('number/orders', { title: 'Orders', formula: 'count()', unit: undefined, source: from('crm') })
 }, 60_000)
-afterAll(async () => { await m?.w.close() })
+afterAll(async () => { await m?.w.close() }, 60_000)
 
 describe('the places that use an entry', () => {
   test('thirty of them, in every part of the product, and none is missing', async () => {

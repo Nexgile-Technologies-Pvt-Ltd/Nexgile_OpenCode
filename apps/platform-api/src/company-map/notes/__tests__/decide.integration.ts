@@ -11,7 +11,7 @@ beforeAll(async () => {
   sales = (await n.connect('Sales')).id
 }, 60_000)
 beforeEach(() => n.clear())
-afterAll(() => n?.close())
+afterAll(() => n?.close(), 60_000)
 
 /** A note of the member that counts as the entry, and a term of the editor that says something else. */
 async function two(): Promise<{ note: { id: string }; term: CompanyNote }> {

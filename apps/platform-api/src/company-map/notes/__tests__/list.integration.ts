@@ -13,7 +13,7 @@ beforeAll(async () => {
   sales = (await n.connect('Sales')).id
 }, 60_000)
 beforeEach(() => n.clear())
-afterAll(() => n?.close())
+afterAll(() => n?.close(), 60_000)
 
 test('the list has what is to be decided first, goes on page by page, and finds words', async () => {
   for (let at = 1; at <= 7; at++) await n.term(`word ${at}`, `The meaning of ${at}, within ${at} days.`)

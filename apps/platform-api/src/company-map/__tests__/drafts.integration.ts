@@ -10,7 +10,7 @@ beforeAll(async () => {
   m = await companyWorld('draft')
   await m.source('CRM')
 }, 120_000)
-afterAll(async () => { await m?.w.close() })
+afterAll(async () => { await m?.w.close() }, 60_000)
 
 const find = (id: string, more: Record<string, unknown> = {}, kind: CompanyFind['kind'] = 'object') => ({ kind, content: { ...WORDS[kind](id), id, source: from('crm', `sales.${id}`), ...more } as CompanyFind['content'] })
 const put = async (entries: unknown[], more: Record<string, unknown> = {}, who: Person = m.editor) => {

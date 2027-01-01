@@ -10,7 +10,7 @@ beforeAll(async () => {
   await m.source('CRM')
   for (const key of ['object/invoice', 'object/customer']) await m.addApproved(key, { source: from('crm', 'sales.it') })
 }, 120_000)
-afterAll(async () => { await m?.w.close() })
+afterAll(async () => { await m?.w.close() }, 60_000)
 
 const seenOf = ({ digest, revision }: { digest: string; revision: number }) => ({ seen: digest, revision })
 

@@ -31,7 +31,7 @@ beforeAll(async () => {
   for (const key of ['object/invoice', 'object/customer', 'read/get-invoice']) await m.addApproved(key, { source: from('crm', `sales.${key}`), ...(key.startsWith('object/') && { fields }) }, m.owner)
   await m.addApproved('object/buyer', { source: from('erp', 'dbo.buyer') }, m.owner)
 }, 120_000)
-afterAll(async () => { await m?.w.close() })
+afterAll(async () => { await m?.w.close() }, 60_000)
 
 const graph = async (who: Person = m.admin) => CompanyMapGraph.parse((await m.w.call(who, 'GET', m.url('/graph'))).body)
 const inGraph = async (key: string, who?: Person) => (await graph(who)).entries.find(({ kind, id }) => `${kind}/${id}` === key)

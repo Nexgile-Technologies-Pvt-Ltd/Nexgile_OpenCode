@@ -610,6 +610,8 @@ export async function ask(env: DataEnv, given: Asking, signal: AbortSignal): Pro
     return no && { no, names: found.names }
   }
   const placeUntil = performance.now() + (asking.waitsForPlaceMs ?? 0)
+  /** As it is at each look: one of a program that is gone counts for half a minute, and who waits must not wait for it longer than that. */
+  const readNow = (tx: OrgTx) => store.readToday(tx, [row.id], userId, new Date(env.now()))
   const ofThisPerson = async (reserve: () => Promise<Asked | 'full' | null>): Promise<Asked | null> => {
     for (let other = await reserve(); ; other = await reserve()) {
       if (other !== 'full') return other
@@ -625,7 +627,7 @@ export async function ask(env: DataEnv, given: Asking, signal: AbortSignal): Pro
       // it stands in the record while it waits, so that whoever looks sees it there, and one of a program that was stopped is found
       const other = await ofThisPerson(() => env.db.withOrg(orgId, async (tx): Promise<Asked | 'full' | null> => {
         await store.lockDay(tx, row.id, userId)
-        const today = (await store.readToday(tx, [row.id], userId, at)).get(row.id) ?? { bytes: 0, running: 0 }
+        const today = (await readNow(tx)).get(row.id) ?? { bytes: 0, running: 0 }
         const isFull = today.running >= PERSON_AT_ONCE
         if (isFull && performance.now() < placeUntil && !signal.aborted) return 'full'
         const no = overDay(row, today.bytes, null, inWords) ?? (isFull ? tooMany(null) : null)
@@ -697,7 +699,7 @@ export async function ask(env: DataEnv, given: Asking, signal: AbortSignal): Pro
     const reserved = taken ? Math.max(taken.calls, taken.needs ?? row.calls!.question) : 0
     const other = await ofThisPerson(() => inRecord(() => env.db.withOrg(orgId, async (tx): Promise<Asked | 'full' | null> => {
       await store.lockDay(tx, row.id, userId)
-      const today = (await store.readToday(tx, [row.id], userId, at)).get(row.id) ?? { bytes: 0, running: 0 }
+      const today = (await readNow(tx)).get(row.id) ?? { bytes: 0, running: 0 }
       const isFull = !isInRecord && today.running >= PERSON_AT_ONCE
       if (isFull && performance.now() < placeUntil && !signal.aborted) return 'full'
       const no = overDay(row, today.bytes, bytes, inWords) ?? (isFull ? tooMany(bytes) : null)

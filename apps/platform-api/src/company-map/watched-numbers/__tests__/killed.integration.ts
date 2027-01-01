@@ -75,12 +75,15 @@ test(`${KILLS} kills while it looks: each fall is told once to each of them, non
   const looks = async () => (await m.sql`select id, state, tries from company_map_number_looks order by created_at`) as unknown as Array<{ id: string; state: string; tries: number }>
   const starts = async () => ((await m.sql`select count(*)::int as n from cowork_task_messages where workspace_id = ${ws}`) as unknown as Array<{ n: number }>)[0]!.n
   const isOver = (count: number) => async () => { const all = await looks(); return all.length === count && all.every(({ state }) => state !== 'waiting') && (await starts()) >= count }
-  // how long it takes when nobody is killed
+  // how long it takes when nobody is killed. The very first one is slower, and with its time most kills would come when all is over
   await spare
-  const begun = performance.now()
-  await comes()
-  await until(isOver(1))
-  const takes = performance.now() - begun
+  let takes = 0
+  for (const count of [1, 2]) {
+    const begun = performance.now()
+    await comes()
+    await until(isOver(count))
+    takes = performance.now() - begun
+  }
   let cut = 0
   for (let round = 0; round < KILLS; round++) {
     const now = await spare
@@ -88,19 +91,20 @@ test(`${KILLS} kills while it looks: each fall is told once to each of them, non
     await comes()
     await Bun.sleep(next() * takes * 1.1)
     now.kill('SIGKILL')
+    // at once: the next program takes up what it finds as soon as it runs
+    if (!(await isOver(round + 3)())) cut += 1
     await spare
-    if (!(await isOver(round + 2)())) cut += 1
     // minutes later: the worker that held it is gone, and so is whoever had its job
     await m.sql`update company_map_number_looks set held_until = now() - interval '1 second' where held_until is not null`
     await m.sql`update data_questions set seen_at = seen_at - interval '5 minutes' where state = 'running'`
     await m.sql`delete from jobs where kind in ('company_map.number_due', 'company_map.number_look') and status in ('queued', 'running', 'done')`
     await m.sql`update jobs set status = 'queued', locked_until = null, locked_by = null where kind = 'cowork.task_numbers' and status = 'running'`
     await tick()
-    await until(isOver(round + 2))
+    await until(isOver(round + 3))
   }
   const all = await looks()
   console.info(`[use-6] ${KILLS} kills within ${Math.round(takes * 1.1)} ms: ${cut} rounds had to be gone on with, ${all.filter(({ tries }) => tries > 1).length} numbers were asked again`)
-  expect(all.map(({ state }) => state)).toEqual(Array.from({ length: KILLS + 1 }, () => 'told'))
+  expect(all.map(({ state }) => state)).toEqual(Array.from({ length: KILLS + 2 }, () => 'told'))
   const ids = all.map(({ id }) => id).sort()
   const keys = async (query: Promise<unknown>) => ((await query) as Array<{ key: string }>).map(({ key }) => key).sort()
   for (const who of [m.owner, m.admin]) expect(await keys(m.sql`select split_part(dedupe_key, ':', 2) as key from notifications where type = 'company_map.number_told' and user_id = ${who.userId}`)).toEqual(ids)

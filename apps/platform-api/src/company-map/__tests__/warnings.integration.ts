@@ -16,7 +16,7 @@ beforeAll(async () => {
   await m.source('ERP', [m.owner, m.admin])
 }, 120_000)
 beforeEach(async () => { for (const table of ['company_map_entries', 'company_map_texts', 'company_map_versions', 'company_map_decisions', 'company_maps', 'data_tables']) await m.w.t.admin.unsafe(`delete from ${table} where org_id = '${m.c.orgA.id}'`) })
-afterAll(async () => { await m?.w.close() })
+afterAll(async () => { await m?.w.close() }, 60_000)
 
 /** These tables of a database were read. */
 async function read(name: 'CRM' | 'ERP', tables: Record<string, string[]>, { system = 'postgresql', isCut = false, state = 'seen' } = {}): Promise<void> {

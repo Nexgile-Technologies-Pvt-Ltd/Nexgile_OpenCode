@@ -44,11 +44,12 @@ interface Now { state: string; gone: boolean }
 const now = async (id: string): Promise<Now | null> => ((await w.sql`select w.state, false as gone from company_wrong_said s join company_wrong_answers w on w.org_id = s.org_id and w.id = s.wrong_id where s.id = ${id}`)[0] as Now | undefined) ?? null
 async function until(id: string, states: readonly string[]): Promise<Now> {
   let last: Now | null = null
-  let n = 0
+  // not more often: on a busy computer it would take the look away from a program that is there, and after five times nobody looks any more
+  let next = Date.now() + 6_500
   for (const end = Date.now() + 30_000; Date.now() < end; await Bun.sleep(25)) {
     last = await now(id)
     if (last && states.includes(last.state)) return last
-    if (++n % 20 === 0) await minutesLater()
+    if (Date.now() > next) { await minutesLater(); next = Date.now() + 6_500 }
   }
   throw new Error(`It did not come to ${states.join(' or ')}: ${JSON.stringify(last)}`)
 }

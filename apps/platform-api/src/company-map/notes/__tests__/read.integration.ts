@@ -10,7 +10,7 @@ beforeAll(async () => {
   sales = (await n.connect('Sales')).id
 }, 60_000)
 beforeEach(() => n.clear())
-afterAll(() => n?.close())
+afterAll(() => n?.close(), 60_000)
 
 test('a note becomes a draft with its sentence and who wrote it, and stays what it is', async () => {
   const active = await n.note(sales, 'active customer', ACTIVE)

@@ -9,7 +9,7 @@ beforeAll(async () => {
   await m.source('CRM')
   for (const key of ['object/invoice', 'object/customer', 'read/get-invoice']) await m.addApproved(key, { source: from('crm', 'sales.it') })
 }, 120_000)
-afterAll(async () => { await m?.w.close() })
+afterAll(async () => { await m?.w.close() }, 60_000)
 
 const seenOf = ({ digest, revision }: { digest: string; revision: number }) => ({ seen: digest, revision })
 const auditOf = async (action: string) => (await m.w.t.admin`select details, actor_id from audit_events where org_id = ${m.c.orgA.id} and action = ${action} order by occurred_at desc, id desc limit 1`)[0] as { details: Record<string, unknown>; actor_id: string } | undefined

@@ -11,7 +11,7 @@ beforeAll(async () => {
   w = await modelsWorld()
   erp = await w.connect('erp')
 }, 120_000)
-afterAll(() => w?.close())
+afterAll(() => w?.close(), 60_000)
 beforeEach(() => w.empty())
 
 const TURNOVER = { title: 'Turnover', description: 'What we bill, without the small ones.', object: 'order', formula: 'sum(total)', where: 'total > 10', unit: 'EUR' }

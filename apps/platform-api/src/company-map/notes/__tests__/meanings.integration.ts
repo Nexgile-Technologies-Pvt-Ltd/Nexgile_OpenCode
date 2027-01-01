@@ -22,7 +22,7 @@ beforeAll(async () => {
   for (const who of [n.P.editor, n.P.member]) workspaces.set(who.userId, await n.workspace(who))
 }, 60_000)
 beforeEach(() => n.clear())
-afterAll(() => n?.close())
+afterAll(() => n?.close(), 60_000)
 
 const keyOfSales = (): Promise<string> => n.w.t.db.withOrg(n.A, async (tx) => (await sourceKeyOf(tx, sales))!, { name: 'test.key' })
 /** As the agent of a workspace gets them. */

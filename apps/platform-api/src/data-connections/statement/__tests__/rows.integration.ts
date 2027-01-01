@@ -45,7 +45,7 @@ beforeAll(async () => {
   for (const table of ['orders', 'customers']) await mine.query(`delete from sales.${table} where region is null or region not in ('North', 'East')`)
   await Promise.all([all, mine].map((client) => client.query('analyze')))
 }, 60_000)
-afterAll(() => Promise.all(ends.map((end) => end())))
+afterAll(() => Promise.all(ends.map((end) => end())), 60_000)
 
 const given = async (client: pg.Client, sql: string): Promise<string> => {
   try {

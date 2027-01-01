@@ -12,7 +12,7 @@ beforeAll(async () => {
   await smallMap(m)
   out = await m.out(m.editor)
 }, 120_000)
-afterAll(async () => { await m?.w.close() })
+afterAll(async () => { await m?.w.close() }, 60_000)
 
 const REST = 'source: { kind: database, ref: crm }\nowner: role:sales-lead\nvalid: { from: 2026-05-01, until: null }\n'
 const number = (id: string, more: string) => `id: ${id}\ntitle: ${id}\ndescription: A number.\n${more}${REST}`
