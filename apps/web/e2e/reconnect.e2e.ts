@@ -59,7 +59,7 @@ const RPC = /\/api\/v1\/orgs\/[^/]+\/workspaces\/[^/]+\/rpc(\?|$)/
  * closes before it opens (what a refused upgrade looks like to a page). `attempts` counts them all.
  */
 async function routeRunnerSockets(page: Page) {
-  const state = { refuse: null as number | null, forwardServerCloses: true, swallow: null as string | null, swallowed: 0, attempts: 0, open: [] as WebSocketRoute[] }
+  const state = { refuse: null as number | null, forwardServerCloses: true, swallow: null as string | null, swallowed: 0, cutAt: null as string | null, attempts: 0, open: [] as WebSocketRoute[] }
   await page.routeWebSocket(RPC, (ws) => {
     state.attempts++
     if (state.refuse !== null) {
@@ -71,7 +71,12 @@ async function routeRunnerSockets(page: Page) {
       if (state.forwardServerCloses) void ws.close({ code, reason })
     })
     ws.onMessage((message) => {
-      if (state.swallow !== null && String(message).includes(state.swallow)) state.swallowed++
+      const text = String(message)
+      if (state.cutAt !== null && text.includes(`"channel":"${state.cutAt}"`)) {
+        state.cutAt = null
+        void ws.close({ code: 4108, reason: 'gateway_restarting' })
+        void server.close()
+      } else if (state.swallow !== null && text.includes(state.swallow)) state.swallowed++
       else server.send(message)
     })
     state.open.push(ws)
@@ -93,6 +98,14 @@ async function routeRunnerSockets(page: Page) {
     },
     get swallowed() {
       return state.swallowed
+    },
+    /** The connection breaks when the page asks this the next time, and the question is lost with it. */
+    cutAt(channel: string) {
+      state.cutAt = channel
+    },
+    /** Whether it still waits for that question. */
+    get waitsToCut() {
+      return state.cutAt !== null
     },
     /** Whether a close from the gateway reaches the page (false: the test closes the page side itself). */
     forwardServerCloses(forward: boolean) {
@@ -804,6 +817,39 @@ test.describe('coming back', () => {
     await expect(page.getByText(/^Read: /)).toHaveCount(3, { timeout: 60_000 })
     await page.reload()
     await expect(sent).toHaveCount(3, { timeout: 60_000 })
+  })
+
+  test('the connection breaks while the page opens, at each thing that it asks first: the chats, the model and what was typed are there once it is back', async ({ page, org, fakeGithub, fakeModel, consoleGuard }) => {
+    test.setTimeout(300_000)
+    // What a read says that is asked again. A call that nobody catches ("uncaught") is not in it
+    consoleGuard.allow(new RegExp(`^\\[[\\w-]+\\] .*${CONNECTION_LOST}`, 's'))
+    consoleGuard.allow('[App] Treating session load failure as transport fallback')
+    // Chromium, of what the page sends between the break and the moment when it hears of it
+    consoleGuard.allow('WebSocket is already in CLOSING or CLOSED state.')
+    const sockets = await routeRunnerSockets(page)
+    await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel })
+    await page.getByTestId('project-threads-button').click()
+    await page.getByTestId('threads-panel-new-chat').click()
+    await expect(page).toHaveURL(/session/, { timeout: 30_000 })
+    const composer = page.locator('[contenteditable="true"]').first()
+    const chats = page.locator('[data-workspace-app]').getByText('New chat')
+    await composer.click()
+    await page.keyboard.type('When do we open on Sunday?')
+    // kept by the workspace, so that the next page finds it there
+    await expect.poll(() => page.evaluate(async () => JSON.stringify(await (window as unknown as { electronAPI: { getAllDrafts(): Promise<unknown> } }).electronAPI.getAllDrafts()))).toContain('When do we open on Sunday?')
+    const address = page.url()
+    const model = page.locator('[data-composer-actions]').getByText(fakeModel.model)
+    await expect(model).toBeVisible()
+    await expect(chats.first()).toBeVisible()
+    for (const question of ['workspaces:get', 'window:switchWorkspace', 'sessions:get', 'LLM_Connection:listWithStatus', 'drafts:getAll', 'workspaceSettings:get']) {
+      await page.goto('about:blank')
+      sockets.cutAt(question)
+      await page.goto(address)
+      await expect.poll(() => sockets.waitsToCut, { timeout: 30_000, message: `the page asks ${question}` }).toBe(false)
+      await expect(composer, question).toContainText('When do we open on Sunday?', { timeout: 30_000 })
+      await expect(model, question).toBeVisible({ timeout: 15_000 })
+      await expect(chats.first(), question).toBeVisible({ timeout: 15_000 })
+    }
   })
 
   test('a reload while the coordinator answers: still working after it, the project claimed again, and the answer once', async ({ page, org, fakeGithub, scriptedModel }) => {
