@@ -6282,6 +6282,7 @@
   "companyMap.agent.step.found.later": "Findet Dinge, auch solche, die mehrere Quellen kennen",
   "companyMap.agent.step.found.several_one": "{{things}} gefunden, {{number}} davon in mehreren Quellen",
   "companyMap.agent.step.found.several_other": "{{things}} gefunden, {{number}} davon in mehreren Quellen",
+  "companyMap.agent.step.found.unheard": "Eine Quelle hat zu {{tables}} nicht rechtzeitig geantwortet. Was die Quellen dort gemeinsam haben, kann fehlen; lass den Agenten noch einmal entwerfen",
   "companyMap.agent.step.is.done": "erledigt",
   "companyMap.agent.step.is.later": "später",
   "companyMap.agent.step.is.now": "jetzt",

@@ -61,7 +61,8 @@ const Count = z.number().int().min(0)
 export const CompanyMapDraftStep = z.discriminatedUnion('do', [
   /** `partly`: tables of which the person who started it may see only some rows. Everything was tried with those. */
   z.strictObject({ do: z.literal('read'), isDone: z.boolean(), sources: Count, tables: Count, columns: Count, partly: Count.optional() }),
-  z.strictObject({ do: z.literal('found'), isDone: z.boolean(), things: Count, several: Count }),
+  /** `unheard`: tables about which a source gave no answer in time. What they have in common with the other sources can be missing. */
+  z.strictObject({ do: z.literal('found'), isDone: z.boolean(), things: Count, several: Count, unheard: Count.optional() }),
   z.strictObject({ do: z.literal('tried'), isDone: z.boolean(), links: Count, hold: Count, dropped: Count }),
   z.strictObject({ do: z.literal('named'), isDone: z.boolean(), tables: Count, of: Count }),
   z.strictObject({ do: z.literal('papers'), isDone: z.boolean(), papers: Count, of: Count, sentences: Count, dropped: Count }),

@@ -6058,6 +6058,7 @@
   "companyMap.agent.step.found.done": "{{things}}を検出",
   "companyMap.agent.step.found.later": "複数のソースが知っているものも含めて検出",
   "companyMap.agent.step.found.several_other": "{{things}}を検出、うち{{number}}件は複数のソースにあり",
+  "companyMap.agent.step.found.unheard": "ソースが {{tables}} について時間内に応答しませんでした。ソースに共通する部分が欠けている可能性があります。エージェントにもう一度ドラフトを作成させてください",
   "companyMap.agent.step.is.done": "完了",
   "companyMap.agent.step.is.later": "後で",
   "companyMap.agent.step.is.now": "現在",

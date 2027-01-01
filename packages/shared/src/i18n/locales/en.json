@@ -6340,6 +6340,7 @@
   "companyMap.agent.step.found.later": "Finds things, also those that several sources know",
   "companyMap.agent.step.found.several_one": "Found {{things}}, {{number}} of them in several sources",
   "companyMap.agent.step.found.several_other": "Found {{things}}, {{number}} of them in several sources",
+  "companyMap.agent.step.found.unheard": "A source did not answer in time about {{tables}}. What the sources have in common there can be missing; let the agent draft once more",
   "companyMap.agent.step.is.done": "done",
   "companyMap.agent.step.is.later": "later",
   "companyMap.agent.step.is.now": "now",

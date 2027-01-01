@@ -6058,6 +6058,7 @@
   "companyMap.agent.step.found.done": "{{things}} 발견",
   "companyMap.agent.step.found.later": "여러 소스가 아는 것까지 포함해 항목을 찾습니다",
   "companyMap.agent.step.found.several_other": "{{things}} 발견, 그중 {{number}}개는 여러 소스에 있음",
+  "companyMap.agent.step.found.unheard": "소스가 {{tables}}에 대해 제때 응답하지 않았습니다. 소스 간의 공통점이 빠져 있을 수 있습니다. 에이전트가 한 번 더 초안을 작성하도록 하세요.",
   "companyMap.agent.step.is.done": "완료",
   "companyMap.agent.step.is.later": "나중",
   "companyMap.agent.step.is.now": "지금",

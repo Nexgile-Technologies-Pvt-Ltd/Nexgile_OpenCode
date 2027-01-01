@@ -6506,6 +6506,7 @@
   "companyMap.agent.step.found.several_many": "{{things}} trouvés, dont {{number}} dans plusieurs sources",
   "companyMap.agent.step.found.several_one": "{{things}} trouvés, dont {{number}} dans plusieurs sources",
   "companyMap.agent.step.found.several_other": "{{things}} trouvés, dont {{number}} dans plusieurs sources",
+  "companyMap.agent.step.found.unheard": "Une source n’a pas répondu à temps au sujet de {{tables}}. Ce que les sources ont en commun peut manquer ; laissez l’agent rédiger à nouveau",
   "companyMap.agent.step.is.done": "terminé",
   "companyMap.agent.step.is.later": "plus tard",
   "companyMap.agent.step.is.now": "en cours",

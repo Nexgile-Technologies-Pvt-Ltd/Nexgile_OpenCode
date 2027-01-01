@@ -46,6 +46,10 @@ describe('one draft of the agent', () => {
     expect([progressOf(draft()), progressOf(draft({ state: 'asking', steps: all, model: null })), progressOf(draft({ state: 'done' }))]).toEqual([46, 67, 100])
     // tables of which each person sees their own rows
     expect(linesOf(draft({ steps: [{ do: 'read', isDone: true, sources: 2, tables: 74, columns: 1120, partly: 1 }] }))[0]).toBe('done: Read 2 sources: 74 tables, 1,120 columns, no row kept. Of 1 table it saw only the rows that Olivia Owner may see')
+    // and what it could not compare, which nobody may take for "nothing in common" (#2507)
+    const found = { do: 'found' as const, isDone: true, things: 21, several: 4 }
+    expect(linesOf(draft({ steps: [{ ...found, unheard: 2 }] })).find((line) => line.startsWith('done'))).toBe('done: Found 21 things, 4 of them in both sources. A source did not answer in time about 2 tables. What the sources have in common there can be missing; let the agent draft once more')
+    expect(linesOf(draft({ steps: [{ ...found, several: 0, unheard: 1 }] })).find((line) => line.startsWith('done'))).toContain('Found 21 things. A source did not answer in time about 1 table.')
     expect(RAW.exec(text)?.[0] ?? null).toBeNull()
   })
   test('asks which of two tables counts, with why, and lets nobody answer who may not', () => {

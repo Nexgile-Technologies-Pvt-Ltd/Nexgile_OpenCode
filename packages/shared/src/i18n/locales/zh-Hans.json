@@ -6058,6 +6058,7 @@
   "companyMap.agent.step.found.done": "找到 {{things}}",
   "companyMap.agent.step.found.later": "查找内容，也包括多个来源都知道的内容",
   "companyMap.agent.step.found.several_other": "找到 {{things}}，其中 {{number}} 个出现在多个来源中",
+  "companyMap.agent.step.found.unheard": "有来源未能及时回复关于 {{tables}} 的信息。各来源在该处的共同内容可能缺失；请让智能体再起草一次",
   "companyMap.agent.step.is.done": "已完成",
   "companyMap.agent.step.is.later": "稍后",
   "companyMap.agent.step.is.now": "现在",

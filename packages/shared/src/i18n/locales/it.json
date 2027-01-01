@@ -6506,6 +6506,7 @@
   "companyMap.agent.step.found.several_many": "Trovati {{things}}, {{number}} in più fonti",
   "companyMap.agent.step.found.several_one": "Trovato {{things}}, {{number}} in più fonti",
   "companyMap.agent.step.found.several_other": "Trovati {{things}}, {{number}} in più fonti",
+  "companyMap.agent.step.found.unheard": "Una fonte non ha risposto in tempo su {{tables}}. Lì può mancare ciò che le fonti hanno in comune; lascia che l’agente prepari un’altra bozza",
   "companyMap.agent.step.is.done": "fatto",
   "companyMap.agent.step.is.later": "dopo",
   "companyMap.agent.step.is.now": "ora",

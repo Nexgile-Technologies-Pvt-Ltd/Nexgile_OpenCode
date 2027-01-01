@@ -6506,6 +6506,7 @@
   "companyMap.agent.step.found.several_many": "Encontrou {{things}}, {{number}} deles em várias fontes",
   "companyMap.agent.step.found.several_one": "Encontrou {{things}}, {{number}} deles em várias fontes",
   "companyMap.agent.step.found.several_other": "Encontrou {{things}}, {{number}} deles em várias fontes",
+  "companyMap.agent.step.found.unheard": "Uma fonte não respondeu a tempo sobre {{tables}}. O que as fontes têm em comum ali pode estar faltando; deixe o agente gerar um rascunho mais uma vez",
   "companyMap.agent.step.is.done": "concluído",
   "companyMap.agent.step.is.later": "depois",
   "companyMap.agent.step.is.now": "agora",
