@@ -319,6 +319,15 @@ describe('what the Runtime answered last', () => {
     expect(asks).toEqual([`box.get ${input}`, `box.get ${input}`])
     expect(answers.get(Answers.key('box.get', { params })).error?.status).toBe(500)
   })
+  test('"Try again" asks once for the part beside it, also when the mistake stays', async () => {
+    let asks = 0
+    const answers = new Answers((() => (asks++, Promise.reject(new ApiError(500, 'internal', '', [], 'n-1')))) as unknown as Client)
+    answers.subscribe(Answers.key('me.get', undefined), () => {})
+    const ask = () => answers.ask('me.get', undefined)
+    await ask()
+    await answers.askFailed(ask)
+    expect(asks).toBe(2)
+  })
   test('"Try again" holds for the whole page, also for the parts whose mistake comes only after the press', async () => {
     const waiting: Array<{ id: string; answer(data: unknown): void; fail(status: number): void }> = []
     const client = ((id: string) => new Promise((answer, fail) => waiting.push({ id, answer, fail: (status) => fail(new ApiError(status, 'internal', '', [], 'n-1')) }))) as unknown as Client

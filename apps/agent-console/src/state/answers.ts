@@ -131,9 +131,10 @@ export class Answers {
   }
 
   /** So "Try again" beside one part brings back the others too, also those whose mistake comes only after the press: they are asked once more then. */
-  async askFailed(): Promise<void> {
+  async askFailed(own?: () => Promise<unknown>): Promise<void> {
+    // first, so that what the press itself asks counts as asked after it, and is not asked twice
     this.presses++
-    await Promise.all(this.failed().map((one) => one.open === 0 && one.again()))
+    await Promise.all([own?.(), ...this.failed().map((one) => one.open === 0 && one.again())])
   }
 
   /** A sentence about this mistake stands on the page. `isPage`: where the whole page would be. Gives what takes it back. */
