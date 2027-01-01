@@ -38,11 +38,12 @@ export const RESULT_NAMES = {
   new: 'changes.over.result.new', back: 'changes.over.result.back', file: 'changes.over.result.file', refused: 'changes.over.result.refused', outdated: 'changes.over.result.outdated',
 } as const satisfies Record<Result, TextKey>
 
-/** What stands under a bar: the day of the week in a week, else a date under every few bars. */
+/** What stands under a bar: the day of the week in a week, else a date under every few bars, and not under the first one, whose date would touch the next. */
 export function labelsOf({ language }: Say, { times, step }: Pick<Overview, 'times' | 'step'>): Array<string | null> {
   const every = Math.ceil(times.length / 7)
+  const first = Math.floor(every / 2)
   const format = new Intl.DateTimeFormat(tagOf(language), { timeZone: 'UTC', ...(step === 'month' ? { month: 'short' } : times.length <= 7 && step === 'day' ? { weekday: 'short' } : { day: 'numeric', month: 'short' }) } as const)
-  return times.map(({ from }, at) => (at % every === 0 ? format.format(Date.parse(from)) : null))
+  return times.map(({ from }, at) => (at % every === first ? format.format(Date.parse(from)) : null))
 }
 
 export type Actor = { kind: 'person' | 'access_key'; id: string; name: string | null }

@@ -108,6 +108,8 @@ test('somebody looks for a model with tools and pictures under a price, compares
   await picture(page, 'compared')
 
   await table.getByRole('button', { name: 'Choose medium' }).press('Enter')
+  // the window stands in the cell of its button, but its lines are its own: they begin at the left, and none goes on behind its right side
+  expect(await dialog(page).evaluate((window) => [getComputedStyle(window).textAlign, [...window.querySelectorAll('*')].filter((one) => one.scrollWidth > one.clientWidth && getComputedStyle(one).overflowX === 'auto').length])).toEqual(['start', 0])
   await dialog(page).getByRole('combobox', { name: 'Role' }).selectOption({ label: 'main, now “large”' })
   await expectAccessible(page)
   await dialog(page).getByRole('button', { name: 'Take it over' }).press('Enter')

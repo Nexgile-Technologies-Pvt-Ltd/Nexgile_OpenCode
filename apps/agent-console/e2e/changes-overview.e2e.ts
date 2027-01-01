@@ -135,6 +135,32 @@ test('an auditor sees the numbers of thirty days beside those before, and a pres
   await context.close()
 })
 
+test('a name of 200 characters leaves the button beside it in sight, and no two dates under the bars touch', async ({ browser, bench }) => {
+  const context = await browser.newContext({ ...WIDE, viewport: { width: 1280, height: 900 } })
+  const { page } = await open(bench, context, AREA)
+  const dates = await chart(page, 'times').locator('button > span:last-child').evaluateAll((spans) => spans.filter((span) => span.textContent !== '').map((span) => {
+    const words = document.createRange()
+    words.selectNodeContents(span)
+    return [words.getBoundingClientRect().left, words.getBoundingClientRect().right] as const
+  }))
+  expect(dates.length).toBeGreaterThan(4)
+  for (const [at, [left]] of dates.entries()) if (at > 0) expect(left - dates[at - 1]![1]).toBeGreaterThan(4)
+
+  const long = `Ada ${'Donaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenfabrik_ohne_eine_einzige_Lücke'.repeat(2)} Okoro`
+  await page.route(/\/changes\/looks/, async (route) => {
+    const response = await route.fetch()
+    return route.fulfill({ response, body: (await response.text()).replaceAll('Ada Okoro', long) })
+  })
+  await page.reload()
+  const line = looks(page).getByRole('row').filter({ hasText: 'Omar Pahl' })
+  await expect(line).toContainText(long)
+  const table = (await looks(page).getByRole('table').locator('..').boundingBox())!
+  const button = (await line.getByRole('button', { name: /^Seen …/ }).boundingBox())!
+  expect(button.x + button.width).toBeLessThanOrEqual(table.x + table.width)
+  await fits(page)
+  await context.close()
+})
+
 test('worth a look: each line says why, one person has seen it with a note, and whoever wrote it takes it back', async ({ browser, bench }) => {
   const [context, other] = [await browser.newContext(WIDE), await browser.newContext(WIDE)]
   const { page } = await open(bench, context, AREA)
