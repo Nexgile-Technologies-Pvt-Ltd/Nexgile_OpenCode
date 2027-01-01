@@ -282,7 +282,7 @@ async function walk(context: BrowserContext, base: string, pages: Pages, { sizes
         await page.waitForFunction((isDark) => document.documentElement.classList.contains('dark') === isDark, colorScheme === 'dark')
         const serious = failingViolations(await scanAccessibility(page))
         say(first, `axe, ${colorScheme}`, serious.map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => `${n.target.join(' ')} (${n.failureSummary?.split('\n').at(1)?.trim()})`).join(' | ')}`))
-        say(first, `too pale, ${colorScheme}`, await palePartsOf(page, { stops: look === 'phone' ? 0 : STOPS }))
+        say(first, `too pale, ${colorScheme}`, await palePartsOf(page, { stops: look === 'phone' ? 0 : STOPS, chosen: true }))
       }
     } catch (error) {
       say(first, 'does not open', [String(error).split('\n')[0]!, ...errors])

@@ -66,7 +66,7 @@ function focusLines(styles: string): string[] {
 
 describe('the line of the focus', () => {
   it('has a colour of its own, with 3 to 1 on every ground: the accent itself has 2.6 to 2.9 in light', async () => {
-    for (const name of ['ring', 'outline']) expect(css).toContain(`--${name}-color-accent: var(--focus-ring);`)
+    for (const name of ['ring', 'outline', 'border']) expect(css).toContain(`--${name}-color-accent: var(--focus-ring);`)
     const pale: string[] = []
     for (const folder of [...SOURCES, 'apps/agent-console/src']) {
       for await (const file of new Bun.Glob('**/*.css').scan({ cwd: join(root, folder) })) {

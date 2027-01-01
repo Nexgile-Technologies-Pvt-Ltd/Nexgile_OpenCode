@@ -179,7 +179,8 @@ export function SettingsRadioCard({
         disabled={disabled}
         onClick={() => !disabled && handleClick?.()}
         className={cn(
-          'w-full px-3.5 py-3 text-left flex items-start gap-3 -outline-offset-2',
+          // the circle says which one is on: no line under it as well (base.css)
+          'w-full px-3.5 py-3 text-left flex items-start gap-3 -outline-offset-2 inset-shadow-none',
           !disabled && 'cursor-pointer'
         )}
       >
@@ -259,7 +260,7 @@ export function SettingsRadioOption({
       disabled={disabled}
       onClick={() => !disabled && onValueChange(value)}
       className={cn(
-        'w-full min-h-11 px-3.5 py-2.5 text-left flex items-center gap-3 -outline-offset-2',
+        'w-full min-h-11 px-3.5 py-2.5 text-left flex items-center gap-3 -outline-offset-2 inset-shadow-none',
         'transition-colors duration-micro ease-out-subtle hover:bg-fill-hover hover:duration-instant',
         disabled && 'opacity-50 cursor-not-allowed',
         !disabled && 'cursor-pointer',

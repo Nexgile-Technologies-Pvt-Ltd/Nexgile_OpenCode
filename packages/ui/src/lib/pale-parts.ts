@@ -8,6 +8,8 @@
  * - how far a bar is filled, the thumb of a switch, and a dot or a drawing whose words can only be heard
  * - with `stops`: the line of the focus, at so many presses of Tab from where the page is now. In a menu the arrow keys go and not Tab, and in the
  *   list under a field the focus stays in the field: there it is the entry on which one stands
+ * - with `chosen`: what says that a tab, a filter or a row is the chosen one, against one beside it that is not. Bold words, a tick, a line or a strong
+ *   edge say it; a pale ground and words in another colour of the same strength do not
  *
  * What is switched off may be pale, and what the browser draws by itself is its own affair.
  */
@@ -21,8 +23,8 @@ interface Page {
 
 const LEAST = 3
 
-/** Runs in the page. `of`: everything on it, or what has the focus now. */
-function lookForPale({ of, least }: { of: 'page' | 'focus'; least: number }): string[] | null {
+/** Runs in the page. `of`: everything on it, what has the focus now, or what is chosen on it. */
+function lookForPale({ of, least }: { of: 'page' | 'focus' | 'chosen'; least: number }): string[] | null {
   const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
   const known = new Map<string, number[]>()
   /** Red, green, blue and how much covers, 0 to 1. */
@@ -127,6 +129,63 @@ function lookForPale({ of, least }: { of: 'page' | 'focus'; least: number }): st
     return [...found]
   }
 
+  if (of === 'chosen') {
+    /** What one sees of a part besides its words: how bold they are, its signs, and its lines that are strong enough to be seen. */
+    const looksOf = (one: Element) => {
+      const inside = [one, ...[...one.querySelectorAll('*')].filter((at) => !(at instanceof SVGElement) && isSeen(at)).slice(0, 40)]
+      let [bold, size, strong] = [0, 0, 0]
+      let ink: number[] | null = null
+      let words: number[] | null = null
+      let decorated = ''
+      for (const at of inside) {
+        const style = getComputedStyle(at)
+        if ([...at.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent!.trim() !== '')) {
+          bold = Math.max(bold, Number(style.fontWeight))
+          size = Math.max(size, Number.parseFloat(style.fontSize))
+          words ??= over(parts(style.color), area(at) ?? [255, 255, 255, 1])
+          decorated += style.textDecorationLine
+        }
+        for (const part of [undefined, '::before', '::after']) {
+          const drawn = part ? getComputedStyle(at, part) : style
+          if (part && (drawn.content === 'none' || drawn.display === 'none')) continue
+          const around = area(part ? at : at.parentElement)
+          if (!around) continue
+          const line = (color: string, width: number) => {
+            const seen = over(parts(color), around)
+            if (width < 1 || contrast(seen, around) < least) return
+            strong += Math.min(width, 4)
+            ink ??= seen
+          }
+          for (const side of ['Top', 'Right', 'Bottom', 'Left'] as const) if (!/none|hidden/.test(drawn[`border${side}Style`])) line(drawn[`border${side}Color`], Number.parseFloat(drawn[`border${side}Width`]))
+          if (drawn.outlineStyle !== 'none' && at !== document.activeElement) line(drawn.outlineColor, Number.parseFloat(drawn.outlineWidth))
+          for (const [, color, x, y, blur, spread] of drawn.boxShadow.matchAll(/(\w+\([^)]*\)|#\w+) (-?[\d.]+)px (-?[\d.]+)px ([\d.]+)px (-?[\d.]+)px/g)) if (Number(blur) === 0) line(color!, Math.max(Math.abs(Number(x)), Math.abs(Number(y)), Number(spread)))
+          if (part && Math.min(Number.parseFloat(drawn.width), Number.parseFloat(drawn.height)) >= 1) line(drawn.backgroundColor, Math.min(Number.parseFloat(drawn.width), Number.parseFloat(drawn.height)))
+        }
+      }
+      const signs = [...one.querySelectorAll('svg, img')].filter(isSeen)
+      const sign = signs[0]?.querySelector('path, line, rect, circle, polyline, polygon')
+      const filled = sign ? getComputedStyle(sign).fill : 'none'
+      return { bold, size, strong, ink, words, decorated, signs: signs.length, filled: filled !== 'none', ground: area(one), isNamed: ((one as HTMLElement).innerText ?? '').trim() !== '' }
+    }
+    const isOther = (one: Element, like: Element) =>
+      one !== like && one.tagName === like.tagName && one.getAttribute('role') === like.getAttribute('role') && !one.contains(like) && !like.contains(one) && !isOff(one) && isSeen(one)
+      && (like.hasAttribute('aria-pressed') ? one.getAttribute('aria-pressed') === 'false' : like.hasAttribute('aria-checked') ? one.getAttribute('aria-checked') === 'false' : like.hasAttribute('aria-selected') ? one.getAttribute('aria-selected') !== 'true' : !one.hasAttribute('aria-current'))
+    for (const one of document.querySelectorAll('[aria-pressed="true"], [aria-selected="true"], [role="radio"][aria-checked="true"], [aria-current]:not([aria-current="false"])')) {
+      // in a menu and in a list to choose from it is a matter of its own
+      if (isOff(one) || !isSeen(one) || one.closest('[role="listbox"], [role="menu"], .spec-editor-content')) continue
+      let other: Element | undefined
+      for (let [at, step]: [Element | null, number] = [one.parentElement, 0]; at && step < 4 && !other; at = at.parentElement, step++) other = [...at.querySelectorAll(one.tagName)].find((each) => isOther(each, one))
+      if (!other) continue
+      // the line may be drawn by the row in which it stands
+      const rowOf = (at: Element, next: Element) => (at.parentElement && !at.parentElement.contains(next) && at.parentElement.children.length <= 3 ? at.parentElement : at)
+      const [is, was] = [looksOf(rowOf(one, other)), looksOf(rowOf(other, one))]
+      const isDrawn = (is.bold >= 600) !== (was.bold >= 600) || Math.abs(is.size - was.size) >= 2 || Math.abs(is.strong - was.strong) >= 1 || is.decorated !== was.decorated || is.signs !== was.signs || is.filled !== was.filled || is.isNamed !== was.isNamed
+      const apart = ([[is.ink, was.ink], [is.words, was.words], [is.ground, was.ground]] as const).map(([now, before]) => (now && before ? contrast(now, before) : 1))
+      if (!isDrawn && Math.max(...apart) < least) say('what says that it is chosen', one, Math.max(...apart))
+    }
+    return [...found]
+  }
+
   // not the text of a document (`.spec-editor-content`): it stands on the page like any other text, and is found by its words
   for (const one of document.querySelectorAll('input:not([type="hidden"], [type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="submit"], [type="button"]), textarea, select, [role="textbox"], [role="combobox"]')) {
     if (isOff(one) || !isSeen(one) || one.closest('.cm-editor, .monaco-editor, .xterm, .spec-editor-content')) continue
@@ -189,17 +248,22 @@ function lookForPale({ of, least }: { of: 'page' | 'focus'; least: number }): st
   return [...found]
 }
 
-export async function palePartsOf(page: Page, { stops = 0 } = {}): Promise<string[]> {
+export async function palePartsOf(page: Page, { stops = 0, chosen = false } = {}): Promise<string[]> {
   // an app that puts on its other colours itself does so a moment after `emulateMedia`, and some colours go over slowly
   await page.evaluate(async () => {
     for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame)
     for (const one of document.getAnimations()) if (one instanceof CSSTransition) one.finish()
   })
-  const found = new Set(await page.evaluate(lookForPale, { of: 'page', least: LEAST }))
+  const look = async () => {
+    const all: string[] = []
+    for (const of of ['page', ...(chosen ? ['chosen'] as const : [])] as const) all.push(...(await page.evaluate(lookForPale, { of, least: LEAST })) ?? [])
+    return all
+  }
+  const found = new Set(await look())
   // a part that puts on its new colours a moment later than the page is as it should be
   if (found.size > 0) {
-    const later = await page.evaluate(() => new Promise((done) => setTimeout(done, 200))).then(() => page.evaluate(lookForPale, { of: 'page', least: LEAST }))
-    for (const one of found) if (!later?.includes(one)) found.delete(one)
+    const later = await page.evaluate(() => new Promise((done) => setTimeout(done, 200))).then(look)
+    for (const one of found) if (!later.includes(one)) found.delete(one)
   }
   // a menu, or the open list under a field where no entry is named yet
   const wantsArrows = () => document.activeElement?.matches('[role="menu"], [role="menu"] *, [aria-expanded="true"]:is([role="combobox"], [aria-haspopup="listbox"]):is(input, textarea, [contenteditable="true"]):not([aria-activedescendant])') ?? false

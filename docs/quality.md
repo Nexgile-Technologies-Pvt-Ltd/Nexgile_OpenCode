@@ -381,6 +381,13 @@ Conventions for web pages, on top of the desktop's above:
   stands in a menu or in a list to choose from has a line at its beginning
   (`packages/ui/src/styles/base.css`): a ring of its own hides that line, so it may
   only be there under the mouse.
+- **What is chosen can be told from what is not**, also without seeing colours
+  well: a tab, a filter, a view and the page one is on (`aria-selected`,
+  `aria-pressed`, `aria-checked`, `aria-current` on a button or a link) have a line
+  under them from the same file. A pale ground and words in another colour are not
+  enough. An element that shows it in a way of its own, such as a drawn circle, says
+  `inset-shadow-none`. `palePartsOf(page, { chosen: true })` compares each with one
+  beside it; `specs-every-page.e2e.ts` asks it on every page of Specs.
 
 Screen readers, real phones, the shortcut table, text spacing outside Studio and
 the Console, and contrast in custom themes are checked by hand before each

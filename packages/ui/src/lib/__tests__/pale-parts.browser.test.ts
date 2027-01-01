@@ -57,6 +57,23 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
     expect(await found(message('#ddd'))).toEqual(['the edge of a field is too pale (1.4 on #ffffff): textarea "Message" (.)'])
   })
 
+  test('what is chosen is told from what is not by more than a pale ground and words of the same strength', async () => {
+    const tabs = (chosen: string, sign = '') => `<div role="tablist"><button role="tab" aria-selected="true" class="on" style="${chosen}">Map${sign}</button><button role="tab" aria-selected="false" style="color: #444">List</button></div>`
+    const chosen = async (body: string) => {
+      await found(body)
+      return palePartsOf(page!, { chosen: true })
+    }
+    expect(await chosen(tabs('background: #e0f2f0; color: #00665e'))).toEqual(['what says that it is chosen is too pale (1.4 on #ffffff): button "Map" (.on)'])
+    expect(await chosen(tabs('background: #e0f2f0; color: #444; border: 1px solid #b6d8d5'))).toEqual(['what says that it is chosen is too pale (1.2 on #ffffff): button "Map" (.on)'])
+    for (const right of ['font-weight: 600; color: #444', 'color: #444; box-shadow: inset 0 -2px #00857a', 'color: #444; border: 1px solid #00857a', 'background: #00665e; color: #fff', 'color: #444; text-decoration: underline']) expect(await chosen(tabs(right))).toEqual([])
+    expect(await chosen(tabs('color: #444', sign('#444')))).toEqual([])
+    // one alone, and the one in a list to choose from
+    expect(await chosen('<button aria-pressed="true" style="background: #eee">Bold</button><ul role="listbox"><li role="option" aria-selected="true">A</li><li role="option" aria-selected="false">B</li></ul>')).toEqual([])
+    // the row draws the line, and a link says which page is open
+    expect(await chosen('<ul><li style="border-left: 3px solid #00857a"><a href="#a" aria-current="page">A</a></li><li style="border-left: 3px solid transparent"><a href="#b">B</a></li></ul>')).toEqual([])
+    expect(await chosen('<ul><li style="background: #eee"><a href="#a" aria-current="page">A</a></li><li><a href="#b">B</a></li></ul>')).toEqual(['what says that it is chosen is too pale (1.2 on #eeeeee): a "A" (.)'])
+  })
+
   test('the line of the focus is told when somebody comes to it with Tab', async () => {
     expect(await found('<button>One</button><button class="faint">Two</button>', 3)).toEqual(['the line of the focus is too pale (1.2 on #ffffff): button "Two" (.faint)'])
   })

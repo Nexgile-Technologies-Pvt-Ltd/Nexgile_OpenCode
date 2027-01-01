@@ -17,6 +17,21 @@
     border-color: var(--border-control);
   }
 
+  /* What is chosen among several (a tab, a filter, a view, the page one is on) has a line under it. Most of them say it with a
+     pale ground and words of another colour only, which is about 1.1 and 1.5 to 1: too little to tell which one is on without
+     seeing colours well (WCAG 1.4.11 asks 3 to 1 for a state as well). `--tw-inset-shadow` and not a shadow of its own: the line
+     of the focus and the shadow of the element (`ring-2`, `shadow-lift-1`) then stand beside it instead of in its place, and
+     nothing moves. Left out is what has a strong edge or ring for it already, and what lies over a picture. */
+  :is(a, button, [role="tab"], [role="radio"]):is(
+      [aria-current]:not([aria-current="false"]),
+      [role="tab"][aria-selected="true"],
+      [role="radio"][aria-checked="true"],
+      [aria-pressed="true"]
+    ):not([role^="menuitem"], [role="option"], [data-over-picture], .border-accent, .border-accent-solid, .border-foreground, .ring-2, .ring-4, .inset-ring-2) {
+    --tw-inset-shadow: inset 0 -2px 0 var(--accent-text);
+    box-shadow: var(--tw-inset-shadow);
+  }
+
   /* The window canvas is the navigator surface on every host (no mid-gray chrome, P0-1).
      Electron sets data-vibrancy only when the native window has a vibrancy/Mica material. */
   html {
