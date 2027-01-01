@@ -3894,6 +3894,18 @@ Off by default until the owner turns it on (`set cloud.data_agent --enabled true
 - **What keeps working**: everything else. A question that runs at that moment ends by itself, within a minute and a half. Connections, their secrets and their
   record stay, and nothing is checked until the switch is on again.
 
+### cloud.company_map
+
+Off by default until the owner turns it on (`set cloud.company_map --enabled true`, or `--allow-org <slug>` for some organisations).
+
+- **When**: the [company map](../cloud/company-map-words.md) shows somebody an entry of a source that they may not ask, a draft counts as an answer, or its lists make the
+  database slow.
+- **Command and back on**: `set cloud.company_map --enabled false`, or `set cloud.company_map --deny-org <slug>` for one organisation, then
+  `set cloud.company_map --enabled true`. It counts at the next flag read (10 seconds).
+- **What people see**: Map is not in the app, and its addresses answer as if they were not there. Programs get 403 `feature_disabled`.
+- **What keeps working**: everything else. Databases are asked as before, and chats, Studio and Specs take their meaning from where they took it before. What was
+  written and approved in the map stays, and is there again when the switch is on.
+
 ### cloud.pull_request_page
 
 Off by default until the owner turns it on (`set cloud.pull_request_page --enabled true`, or `--allow-org <slug>` for some organisations).

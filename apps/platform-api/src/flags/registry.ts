@@ -899,6 +899,18 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, data-connections/runner-routes.ts and the runner (databases.ts: a chat is told of none, can ask none and has no tool) and data-connections/jobs.ts (nothing is checked, read or asked by the clock)',
   },
   {
+    key: 'cloud.company_map',
+    description:
+      'The company map (#2424): one meaning of things, links, numbers and words for the whole organisation, and questions that go to several sources at once. Off: no page, route, tool or job of it answers, no model and no source is asked for it, and chats, Studio and Specs work as before; what was written stays.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    needsAi: true,
+    created: '2027-01-01',
+    expires: '2027-06-29',
+    enforcedIn: 'the page of the company map in the web app',
+  },
+  {
     key: 'cloud.repository_wiki',
     description:
       'A wiki for each repository, written by the agent, that keeps itself up to date (WIS-3): pages that say what the code is, how its parts work together, how to start and test it and where to begin, with the lines behind each sentence; after a push the pages whose lines changed are written again. Off: no page can be read or written, no thread or program is given one, and nothing is asked of a model; the pages stay.',

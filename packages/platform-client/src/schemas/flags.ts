@@ -107,6 +107,8 @@ export const FLAG_KEYS = [
   'cloud.repository_wiki',
   // WIS-4: databases and warehouses that a chat can ask
   'cloud.data_agent',
+  // #2424: one meaning of the data of the whole organisation, and questions that go to several sources
+  'cloud.company_map',
   'cloud.thread_machines',
   // AUT-7: a workstream with a goal that is a number, and regular work on it
   'cloud.workstream_goal',
