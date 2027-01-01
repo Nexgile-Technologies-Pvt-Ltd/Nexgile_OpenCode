@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="email">E-Mail</string>
+    <string name="password">Passwort</string>
+    <string name="sign_in">Anmelden</string>
+    <string name="wrong">E-Mail oder Passwort stimmt nicht.</string>
+    <string name="your_notes">Deine Notizen</string>
+    <string name="search">Suchen</string>
+    <string name="new_note">Neue Notiz</string>
+    <string name="title">Titel</string>
+    <string name="body">Text</string>
+    <string name="save">Speichern</string>
+    <string name="saved">Gespeichert</string>
+    <string name="offline">Kein Netz. Die Notiz bleibt auf diesem Telefon.</string>
+    <string name="back">Zurück</string>
+</resources>

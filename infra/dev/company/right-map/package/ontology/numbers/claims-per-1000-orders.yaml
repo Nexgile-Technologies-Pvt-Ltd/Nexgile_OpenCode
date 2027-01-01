@@ -1,0 +1,10 @@
+id: claims-per-1000-orders
+title: Claims for every 1,000 orders
+description: "How many claims come for every 1,000 orders of the same time."
+thing: customer
+formula: 1000 * claims / orders
+unit: claims
+state: approved
+source: { kind: person, ref: The lead of Support }
+owner: role:support-head
+valid: { from: 2027-01-01, until: null }

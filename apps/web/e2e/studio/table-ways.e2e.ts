@@ -29,7 +29,7 @@ test.beforeEach(async ({ page, org }) => {
   await setGaps(page.request, org, 'flw', true)
 })
 test.afterEach(async ({ page, org }) => {
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await setGaps(page.request, org, 'flw', false)
   await leaveStudio(page, org)
 })
@@ -201,6 +201,8 @@ test('what is more important is said and changed with the keyboard alone', async
   await page.locator('[data-order-add="now"]').click()
   expect(await values()).toEqual(['later', 'today', 'now'])
   await checked(page)
+  // nothing has the focus: Safari gives it to no button that a mouse pressed
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   await page.keyboard.press('Control+s')
   await saved(page, 2)
   expect(await ruleOf(page, org, project, 'delay-level')).toMatch(/order: \{ level: \[ ?later, today, now ?\] \}/)
@@ -278,7 +280,7 @@ test('without the switch the page is as before, and keeps the way of a table', a
 test('a viewer reads and tries it, and a phone has room for it', async ({ page, org, addMember }) => {
   const project = await makeProject(page.request, org, 'Deliveries', example('delays'))
   await addMember(org, 'viewer@acme.test', 'viewer')
-  await signInAs(page, 'viewer@acme.test', '/account')
+  await signInAs(page, 'viewer@acme.test', '/unsubscribe')
   await open(page, org, project, 'delay-level')
   await expect(ways(page)).toBeDisabled()
   await expect(page.locator('[data-table-order] [data-order-value]')).toHaveCount(3)

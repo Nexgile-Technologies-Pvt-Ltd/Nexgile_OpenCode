@@ -175,9 +175,11 @@ export interface RunRow {
   nextTryAt: Date | null
   toldAwayAt: Date | null
   endedAt: Date | null
+  /** CMP-7: the moment of the version of the company map with which it was worked out. */
+  mapVersionAt: Date | null
 }
 const runColumns = (tx: Tx): SqlFragment => tx.fragment`
-  r.id, r.schedule_id as "scheduleId", r.due_at as "dueAt", r.state, r.reason, r.message, r.tries, r.held_by as "heldBy", r.held_until as "heldUntil", r.next_try_at as "nextTryAt", r.told_away_at as "toldAwayAt", r.ended_at as "endedAt"`
+  r.id, r.schedule_id as "scheduleId", r.due_at as "dueAt", r.state, r.reason, r.message, r.tries, r.held_by as "heldBy", r.held_until as "heldUntil", r.next_try_at as "nextTryAt", r.told_away_at as "toldAwayAt", r.ended_at as "endedAt", r.map_version_at as "mapVersionAt"`
 
 export interface DueSchedule {
   orgId: string
@@ -213,9 +215,9 @@ export async function runById(tx: OrgTx, id: string, { lock = false } = {}): Pro
   const [row] = await tx.named('data.run')<RunRow>`select ${runColumns(tx)} from data_schedule_runs r where r.org_id = ${tx.orgId} and r.id = ${id} ${lock ? tx.fragment`for update` : tx.fragment``}`
   return row ? { ...row } : null
 }
-export async function holdRun(tx: OrgTx, id: string, by: string, until: Date, questions: { asked: string; checked: string }): Promise<void> {
+export async function holdRun(tx: OrgTx, id: string, by: string, until: Date, { asked, checked, mapVersion }: { asked: string; checked: string; mapVersion: string | null }): Promise<void> {
   await tx.named('data.run_hold')`
-    update data_schedule_runs set held_by = ${by}, held_until = ${until}, tries = tries + 1, question_id = ${questions.asked}, check_question_id = ${questions.checked} where org_id = ${tx.orgId} and id = ${id}`
+    update data_schedule_runs set held_by = ${by}, held_until = ${until}, tries = tries + 1, question_id = ${asked}, check_question_id = ${checked}, map_version_at = ${mapVersion}::timestamptz where org_id = ${tx.orgId} and id = ${id}`
 }
 /** Until its next try. `told`: the person knows by now that it comes later. */
 export async function runWaits(tx: OrgTx, id: string, to: { next: Date; reason: string; message: string | null; told: Date | null }): Promise<void> {

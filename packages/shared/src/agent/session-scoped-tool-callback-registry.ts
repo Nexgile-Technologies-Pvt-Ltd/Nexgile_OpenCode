@@ -120,10 +120,14 @@ export interface SessionScopedToolCallbacks {
   repositoryWikiFn?: (args: Record<string, unknown>) => Promise<string>;
   /** The organisation's databases (`database_*`, WIS-4) */
   databasesFn?: (tool: string, args: Record<string, unknown>) => Promise<string>;
+  /** The tools `computer_*` (CLI-7): folders of the person's own computer. Gives the text for the model. */
+  computersFn?: (tool: string, args: Record<string, unknown>) => Promise<string>;
   /** Fetch a file kept in Git LFS (`fetch_large_file`, RPO-11) */
   fetchLargeFileFn?: (path: string) => Promise<string>;
   /** Pictures of a 3D model (`look_at_3d_model`, SHW-8) */
   lookAt3dModelFn?: (args: import('@nexgile/session-tools-core').LookAt3dModelToolArgs) => Promise<import('@nexgile/session-tools-core').ToolPictures>;
+  /** The phones of a cloud workspace (`phone_tool`, MCH-8) */
+  phoneToolFn?: (args: import('./phone-tool.ts').PhoneToolCall) => Promise<import('@nexgile/session-tools-core').ToolPictures>;
   /** batch_start_workers (MSH-09): a /batch plan's workers, each in its own worktree */
   startBatchWorkersFn?: (input: { units: Array<{ title: string; brief: string; branch?: string }> }) => Promise<import('@nexgile/session-tools-core').BatchStartWorkersToolResult>;
   /** Rerun saved journeys per environment (BRW-09 `run_journeys`) */

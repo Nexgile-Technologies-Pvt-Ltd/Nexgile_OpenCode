@@ -13,6 +13,9 @@
  * - The listener is checked every second (a `ping:` NOTIFY of its own). When it is lost (a ping missing for 2 s) or
  *   comes back (PostgreSQL connection replaced), every stream gets `event: resync` and, until the listener works
  *   again, each stream polls for newer rows every second, so nothing created meanwhile is missed.
+ * - When all streams have to read, they do it `STREAM_READS_AT_ONCE` at a time, one round after the other. Two thousand reads in the moment in which
+ *   the database is back took every connection from the people who waited for a page (LST-4). While the database is away a round ends with the first
+ *   read that says so, one line of the log tells of it, and what a stream could not read then is read when the database answers again.
  * - Limits: 5 streams a person (a sixth is 429 `rate_limited`), `PLATFORM_SSE_MAX` an instance (then 503
  *   `unavailable`). Streams close on shutdown.
  * - Rows commit out of id order: a notification's UUIDv7 is taken inside its transaction, and a transaction that
@@ -21,7 +24,7 @@
  *   one"; and a catch-up of an open stream reads from `STREAM_CATCH_UP_SLACK_MS` before the newest id it sent, never
  *   below where the stream started (its `Last-Event-ID`, or the newest row when it opened).
  */
-import type { Db } from '@nexgile/db'
+import { DbUnavailableError, type Db } from '@nexgile/db'
 import { ApiError } from '../http/errors.ts'
 import type { Logger } from '../observability/logger.ts'
 import { itemJson, type Inbox, type NotificationItem } from './inbox.ts'
@@ -37,6 +40,8 @@ export const STREAM_CATCH_UP = 100
 export const STREAM_CATCH_UP_SLACK_MS = 60_000
 /** The ids a stream remembers having sent (the newest; a row is never sent twice whatever order rows arrive in). */
 export const STREAM_SENT_MEMORY = 1_000
+/** So many streams of an instance read at the same time when all of them have to. */
+export const STREAM_READS_AT_ONCE = 8
 /** Pages a catch-up reads at the most (each `STREAM_CATCH_UP` rows). */
 const CATCH_UP_PAGES = 10
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -92,6 +97,12 @@ export class NotificationStreams {
   private lastPing = 0
   private pingSeq = 0
   private mode: 'listen' | 'poll' = 'listen'
+  /** All streams read now, a few at a time. */
+  private round: Promise<void> | null = null
+  /** A stream could not read what it was told of, or all have to read once more when this round is over. */
+  private owed = false
+  /** The log knows that the database is away. */
+  private isAway = false
   private heartbeat: ReturnType<typeof setInterval> | null = null
   private poller: ReturnType<typeof setInterval> | null = null
   private readonly hubId = Bun.randomUUIDv7().slice(-12)
@@ -164,6 +175,11 @@ export class NotificationStreams {
     })
     this.add(sub)
     signal.addEventListener('abort', () => sub.close(), { once: true })
+    // who left while it began would keep their place for ever
+    if (signal.aborted) {
+      sub.close()
+      return body
+    }
     sub.send(`retry: ${STREAM_RETRY_MS}\n\n`)
     comment = setInterval(() => sub.send(': keep-alive\n\n'), this.commentMs)
     if (resumeFrom) this.enqueue(sub, () => this.catchUp(sub))
@@ -210,6 +226,7 @@ export class NotificationStreams {
     this.heartbeat = null
     this.poller = null
     this.mode = 'listen'
+    this.owed = false
   }
 
   private ensureListening(): Promise<void> {
@@ -262,6 +279,7 @@ export class NotificationStreams {
 
   /** The listener's own ping; two missing in a row: the listener is lost. */
   private async beat(): Promise<void> {
+    if (this.owed && this.mode === 'listen') this.everyone(true)
     if (this.mode === 'listen' && this.lastPing > 0 && Date.now() - this.lastPing > 2 * this.heartbeatMs) this.lose()
     this.pingSeq += 1
     await this.o.db.notify(NOTIFICATIONS_CHANNEL, `ping:${this.hubId}:${this.pingSeq}`).catch(() => {})
@@ -272,9 +290,7 @@ export class NotificationStreams {
     this.mode = 'poll'
     this.o.log.warn('Notification listener lost: streams poll every second', { event: 'notification_stream_resync', reason: 'listener_lost', streams: this.open })
     this.broadcastResync()
-    this.poller ??= setInterval(() => {
-      for (const set of this.byUser.values()) for (const sub of set) this.enqueue(sub, () => this.catchUp(sub, false))
-    }, this.pollMs)
+    this.poller ??= setInterval(() => this.everyone(false), this.pollMs)
   }
 
   /** The listener works again (or was replaced): resync, then one catch-up read per stream. */
@@ -286,17 +302,55 @@ export class NotificationStreams {
     if (this.open === 0) return
     this.o.log.info('Notification listener back: streams resync', { event: 'notification_stream_resync', reason, streams: this.open })
     if (!wasPolling) this.broadcastResync()
-    for (const set of this.byUser.values()) for (const sub of set) this.enqueue(sub, () => this.catchUp(sub))
+    this.everyone(true)
+  }
+
+  /** Every stream reads what it may have missed. `alwaysCount`: and tells how many are unread, which a poll does only after something new. */
+  private everyone(alwaysCount: boolean): void {
+    if (this.round) {
+      // the next poll comes by itself
+      this.owed ||= alwaysCount
+      return
+    }
+    this.owed = false
+    let isAway = false
+    const waiting = [...this.byUser.values()].flatMap((set) => [...set])
+    const reader = async () => {
+      for (let sub = waiting.pop(); sub && !isAway; sub = waiting.pop()) {
+        const one = sub
+        await this.inTurn(one, () => this.catchUp(one, alwaysCount)).catch((err) => {
+          isAway = this.failed(err) || isAway
+        })
+      }
+    }
+    this.round = Promise.all(Array.from({ length: STREAM_READS_AT_ONCE }, reader)).then(() => {
+      this.round = null
+      if (isAway) return
+      this.isAway = false
+      if (this.owed) this.everyone(true)
+    })
   }
 
   private broadcastResync(): void {
     for (const set of this.byUser.values()) for (const sub of set) sub.send('event: resync\ndata: {}\n\n')
   }
 
+  private inTurn(sub: Sub, fn: () => Promise<void>): Promise<void> {
+    const done = sub.chain.then(() => (sub.closed ? undefined : fn()))
+    sub.chain = done.catch(() => {})
+    return done
+  }
+
   private enqueue(sub: Sub, fn: () => Promise<void>): void {
-    sub.chain = sub.chain
-      .then(() => (sub.closed ? undefined : fn()))
-      .catch((err) => this.o.log.warn('Notification stream read failed', { event: 'notification_stream_failed', err }))
+    this.inTurn(sub, fn).catch((err) => this.failed(err))
+  }
+
+  /** True when the database is away: whoever reads next would hear the same, and every stream reads again when it is back. */
+  private failed(err: unknown): boolean {
+    const isAway = err instanceof DbUnavailableError
+    if (!isAway || !this.isAway) this.o.log.warn('Notification stream read failed', { event: 'notification_stream_failed', streams: isAway ? this.open : 1, err })
+    if (isAway) this.owed = this.isAway = true
+    return isAway
   }
 
   private async deliver(sub: Sub, ids: string[]): Promise<void> {

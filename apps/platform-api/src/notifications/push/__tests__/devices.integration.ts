@@ -264,7 +264,9 @@ describe('trying a device', () => {
     await call(anna, 'POST', `/me/push/devices/${device.id}/try`)
     const token = (browser.messages[0]!.payload as Shown).arrived
     const other = (await p.allow(await person('ben'))).device
-    for (const bad of [token.replace(device.id, other.id), `${token.slice(0, -1)}${token.endsWith('A') ? 'B' : 'A'}`, 'x', '....', token.replace('.try.', `.${Bun.randomUUIDv7()}/${Bun.randomUUIDv7()}.`)]) {
+    // the last letter but one: the last one says four bits of its six, so an "A" that becomes a "B" there is the same signature
+    const changed = `${token.slice(0, -2)}${token.at(-2) === 'A' ? 'B' : 'A'}${token.at(-1)}`
+    for (const bad of [token.replace(device.id, other.id), changed, 'x', '....', token.replace('.try.', `.${Bun.randomUUIDv7()}/${Bun.randomUUIDv7()}.`)]) {
       expect((await call(null, 'POST', '/push/arrived', { t: bad })).status).toBe(404)
     }
     expect((await call(null, 'POST', '/push/arrived', { t: 'x'.repeat(301) })).status).toBe(400)

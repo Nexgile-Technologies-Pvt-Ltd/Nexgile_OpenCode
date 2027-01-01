@@ -927,6 +927,8 @@ describe('a person from outside who decides', () => {
 describe('the whole list', () => {
   test('sums of each quarter, by currency; the export with the urgent fixes and no formula', async () => {
     const projectId = await aProject()
+    // a year that is to come: what is made now comes before it in the list, whenever this runs
+    const next = new Date().getUTCFullYear() + 1
     const spec = await aSpec(projectId)
     /** Sent and decided as if in another quarter: the kept day of a sent request is what the sums go by. */
     const sentOn = async (iso: string, over: Record<string, unknown>, decision: string, reason?: string) => {
@@ -934,16 +936,16 @@ describe('the whole list', () => {
       await w.t.admin`update change_requests set sent_at = ${new Date(iso)} where id = ${sent.id}`
       return ok(decide(P.owner, sent, decision, reason))
     }
-    await sentOn('2027-01-10T10:00:00Z', {}, 'accepted')
-    await sentOn('2027-01-11T10:00:00Z', { cost: { amount: 100.5, currency: 'CHF' }, effortDays: 0.5 }, 'accepted')
-    await sentOn('2027-03-31T23:59:00Z', { title: '=HYPERLINK("http://x.test")', effortDays: 10, cost: null }, 'postponed', 'Line one\nline "two"')
-    await sentOn('2027-04-01T00:30:00Z', {}, 'refused')
+    await sentOn(`${next}-01-10T10:00:00Z`, {}, 'accepted')
+    await sentOn(`${next}-01-11T10:00:00Z`, { cost: { amount: 100.5, currency: 'CHF' }, effortDays: 0.5 }, 'accepted')
+    await sentOn(`${next}-03-31T23:59:00Z`, { title: '=HYPERLINK("http://x.test")', effortDays: 10, cost: null }, 'postponed', 'Line one\nline "two"')
+    await sentOn(`${next}-04-01T00:30:00Z`, {}, 'refused')
     await create(projectId, full(spec))
-    await inA((tx) => anUrgentFix(tx, { projectId, ownerId: P.editor.userId, text: 'Payments work again', now: Date.parse('2027-04-02T10:00:00Z') }))
+    await inA((tx) => anUrgentFix(tx, { projectId, ownerId: P.editor.userId, text: 'Payments work again', now: Date.parse(`${next}-04-02T10:00:00Z`) }))
     const page = await list(projectId)
     expect(page.quarters).toEqual([
-      { quarter: '2027-Q2', requests: 1, effortDays: 4.5, accepted: 0, acceptedEffortDays: 0, refused: 1, postponed: 0, acceptedCost: [], urgentFixes: 1 },
-      { quarter: '2027-Q1', requests: 3, effortDays: 15, accepted: 2, acceptedEffortDays: 5, refused: 0, postponed: 1, acceptedCost: [{ amount: 100.5, currency: 'CHF' }, { amount: 3600, currency: 'EUR' }], urgentFixes: 0 },
+      { quarter: `${next}-Q2`, requests: 1, effortDays: 4.5, accepted: 0, acceptedEffortDays: 0, refused: 1, postponed: 0, acceptedCost: [], urgentFixes: 1 },
+      { quarter: `${next}-Q1`, requests: 3, effortDays: 15, accepted: 2, acceptedEffortDays: 5, refused: 0, postponed: 1, acceptedCost: [{ amount: 100.5, currency: 'CHF' }, { amount: 3600, currency: 'EUR' }], urgentFixes: 0 },
     ])
     expect(page.counts).toEqual({ draft: 1, in_review: 0, decided: 4, done: 0 })
     const res = await w.call(P.viewer, 'GET', `${base(projectId)}/change-requests.csv`)
@@ -953,10 +955,10 @@ describe('the whole list', () => {
     expect(lines).toHaveLength(8)
     // the oldest first: the draft was made before the days the others were sent on
     expect(lines[1]).toBe('CR-5,,Zarquon refunds in two days,Draft,Zarquon Ltd,Their law changed.,Pay back within two days.,,4.5,3600,EUR,No change,,,,,,,,,,,')
-    expect(lines[2]).toStartWith('CR-1,2027-Q1,Zarquon refunds in two days,Accepted,Zarquon Ltd,')
+    expect(lines[2]).toStartWith(`CR-1,${next}-Q1,Zarquon refunds in two days,Accepted,Zarquon Ltd,`)
     expect(lines[4]).toContain(`"'=HYPERLINK(""http://x.test"")",Postponed`)
     expect(lines[4]).toContain('"Line one\nline ""two"""')
-    expect(lines[6]).toStartWith('Urgent fix,2027-Q2,Payments work again,Open,')
+    expect(lines[6]).toStartWith(`Urgent fix,${next}-Q2,Payments work again,Open,`)
     // for a German Excel: semicolons, and 4,5 days, which it would take for the 4th of May as 4.5; for a Swiss one 4.5, a number as in the file with commas
     const saved = async (separator: string) => (await w.call(P.viewer, 'GET', `${base(projectId)}/change-requests.csv?separator=${separator}`)).text
     const [german, swiss] = [tableOf(await saved('semicolon'), ';'), tableOf(await saved('semicolon_point'), ';')]

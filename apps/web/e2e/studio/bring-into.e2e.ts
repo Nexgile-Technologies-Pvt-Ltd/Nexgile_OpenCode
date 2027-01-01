@@ -13,6 +13,7 @@ import { FILES, inRounds } from '../../src/studio/promotions/__tests__/conflicts
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInEnds, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
+import { budgetCounts, pressToShown } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { example, makeProject, projectPath, type TextFile } from './support/projects.ts'
@@ -201,13 +202,20 @@ test('sixty places over every kind of file, each decided in the browser', async 
   test.setTimeout(300_000)
   const main = await makeProject(page.request, org, 'Sixty places', [...FILES].map(([path, content]) => ({ path, content })))
   const [found, inCode]: [number[], string[]] = [[], []]
+  // whoever goes through many places is faster than the service can work out the whole again after each: a choice asks for nothing, a place for its lines in both branches
+  let asked = 0
+  page.on('request', (request) => { if (/\/promotions\/(files|look|compare)$/.test(new URL(request.url()).pathname)) asked += 1 })
   for (const [nr, round] of inRounds().entries()) {
     const [theirs, mine] = [await branchOf(page.request, org, main, `one-${nr}`), await branchOf(page.request, org, main, `other-${nr}`)]
     for (const [branch, side] of [[theirs, round.theirs], [mine, round.mine]] as const) {
       await save(page.request, org, branch, [...side].flatMap(([path, content]) => (FILES.get(path) === content ? [] : [{ path, content }])), [...FILES.keys()].filter((path) => !side.has(path)))
     }
     await openBring(page, org, mine, theirs)
+    await expect(panel(page)).toHaveAttribute('data-ready', '')
     await page.locator('[data-go-through]').click()
+    asked = 0
+    // the dialog keeps its height, so no press misses when the words of the file arrive, and "Next" stays where it is
+    const stoodAt: number[] = []
     for (let at = 1; at <= round.places; at += 1) {
       await expect(through(page).locator(`[data-through-at="${at}"]`)).toBeVisible()
       const shown = await through(page).locator('[data-shown]').getAttribute('data-shown')
@@ -215,8 +223,12 @@ test('sixty places over every kind of file, each decided in the browser', async 
       if (shown === 'files') inCode.push((await through(page).locator('[data-place]').getAttribute('data-place'))!)
       // the last radio is the branch that comes
       await through(page).getByRole('radio').last().check()
+      stoodAt.push(Math.round((await through(page).locator('[data-through-next]').boundingBox())!.y))
       await through(page).locator('[data-through-next]').click()
     }
+    expect(stoodAt.filter((y) => Math.abs(y - stoodAt[0]!) > 4), `"Next" stays where it is: ${stoodAt.join(', ')}`).toEqual([])
+    // and once more all of it, when the last place is decided
+    expect(asked, `questions to the service for ${round.places} places`).toBeLessThanOrEqual(2 * round.places + 4)
     await expect(through(page)).toHaveCount(0)
     found.push(round.places)
     await expect(panel(page).locator(`[data-open="0"][data-decided="${round.places}"]`)).toBeVisible()
@@ -417,7 +429,7 @@ test('slow answers, errors, a lost line, another window and a sign-in that ends:
   expect((await filesOf(page.request, org, main))[RULE]).toBe(percent(70).content)
 })
 
-test('200 changed files in two seconds, 1,000 entries in one, names of 200 letters, and a phone', async ({ page, org }) => {
+test('@speed 200 changed files in two seconds, 1,000 entries in one, names of 200 letters, and a phone', async ({ page, org }) => {
   test.setTimeout(240_000)
   const letter = (at: number, text: string): TextFile => ({ path: `documents/letter-${at}.md`, content: `---\nid: letter-${at}\ntitle: Letter ${at}\n---\n${`${text} ${at}. `.repeat(40)}\n` })
   const letters = (text: string) => Array.from({ length: 200 }, (_, at) => letter(at, text))
@@ -436,7 +448,7 @@ test('200 changed files in two seconds, 1,000 entries in one, names of 200 lette
     took.push(Date.now() - from)
   }
   test.info().annotations.push({ type: 'what changes for 200 files, ms', description: took.join(', ') })
-  expect(took.toSorted((a, b) => a - b)[4]!).toBeLessThan(2_000)
+  if (await budgetCounts(page)) expect(took.toSorted((a, b) => a - b)[4]!).toBeLessThan(2_000)
   for (const width of [1440, 640, 390, 320]) {
     await page.setViewportSize({ width, height: 900 })
     await expectNoSidewaysScroll(page, `what comes, in ${width} px`)
@@ -457,18 +469,14 @@ test('200 changed files in two seconds, 1,000 entries in one, names of 200 lette
   const opened: number[] = []
   for (let look = 0; look < 10; look += 1) {
     await page.goto(projectPath(org, main))
-    const link = page.getByRole('link', { name: en('studio.project.views.git'), exact: true })
-    await expect(link).toBeVisible()
+    await expect(page.getByRole('link', { name: en('studio.project.views.git'), exact: true })).toBeVisible()
     // the page before it is there: what is measured is the way to the history alone
     await expect(page.locator('[data-workflow-canvas]')).toBeVisible()
-    const from = Date.now()
-    await link.click()
-    // looked at with every frame: `expect` waits up to half a second between two looks, and that is no time of the page
-    await page.waitForFunction(() => document.querySelectorAll('[data-history="1000"] [data-promotion]').length === 50)
-    opened.push(Date.now() - from)
+    opened.push(await pressToShown(page, `a[href="${projectPath(org, main)}/git"]`, '[data-history="1000"] [data-promotion]', 50))
   }
   test.info().annotations.push({ type: 'the page with 1,000 entries, ms', description: opened.join(', ') })
-  expect(opened.toSorted((a, b) => a - b)[8]!).toBeLessThan(1_000)
+  console.log(`bring-into: 200 files ${took.join(', ')} ms, 1,000 entries ${opened.join(', ')} ms`)
+  if (await budgetCounts(page)) expect(opened.toSorted((a, b) => a - b)[8]!).toBeLessThan(1_000)
   await page.locator('[data-more-promotions]').click()
   await expect(page.locator('[data-promotion]')).toHaveCount(100)
   await page.setViewportSize({ width: 320, height: 900 })

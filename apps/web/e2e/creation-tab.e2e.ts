@@ -16,6 +16,7 @@
  */
 import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
+import { savedAt } from './support/downloads.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test } from './support/fixtures.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
@@ -84,7 +85,7 @@ test.describe('a creation in a tab of its own', () => {
     await tab.getByRole('menuitem', { name: /^Markdown \(\.md\)/ }).click()
     const file = await download
     expect(file.suggestedFilename()).toMatch(/\.md$/)
-    expect(readFileSync((await file.path())!, 'utf8')).toContain(PLAN_TEXT)
+    expect(readFileSync(await savedAt(file), 'utf8')).toContain(PLAN_TEXT)
 
     // The download's notice goes on its own; axe reads the tab without it
     await expect(tab.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 15_000 })

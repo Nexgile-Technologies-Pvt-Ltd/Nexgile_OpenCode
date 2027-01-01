@@ -18,6 +18,7 @@ import { smallerWords } from '../question-answer.ts'
 import { ifUsable, WhichFirst } from '../which-first.ts'
 import { answerOf, KnownTables, madeFor, type MadeQuestion, unseenIn } from './asked.ts'
 import { askOver } from './asking.ts'
+import { type Contents, contentsOf, describedContents, isAskedSystem } from './contents.ts'
 import { MAX_READ_MS, type AccountReport, type Around, type RawAnswer, type Session } from './driver.ts'
 import { noQueries, onlyFixedReads, SqlFailure } from './failure.ts'
 import { lookWith, type DatabaseLook, type DatabaseQuestions } from './look.ts'
@@ -72,6 +73,13 @@ export interface SqlConnector extends ToolConnector {
    * the connections of the reads. They throw `ConnectionLost` and `SqlFailed`. Rejects with a `SqlFailure` when the settings are not right.
    */
   catalogue(areaId: string, connection: string, signal?: AbortSignal): Promise<ConnectedCatalogue>
+  /**
+   * Whether the database answers and takes the account now, over a connection of the reads. Null: nobody can say it at this moment, because all of them are
+   * in use, or because a question would wake up a warehouse, which costs money.
+   */
+  answers(areaId: string, connection: string, signal: AbortSignal): Promise<{ ok: true } | { ok: false; code: string } | null>
+  /** The names of its tables and columns with their keys, for a list that is kept (CMP-3). No row is read. Rejects as `catalogue` does. */
+  contents(areaId: string, connection: string, signal: AbortSignal): Promise<Pick<Contents, 'tables' | 'isCut' | 'hasKeys'>>
   /** Ends all connections. Reads that run end first. */
   close(): void
 }
@@ -96,6 +104,8 @@ const TOO_MUCH = new Set(['timeout', 'too_expensive', 'too_much'])
 /** One question of a draft, and what a table is like for a question of a model. */
 const QUESTION_MS = 15_000
 const WAY_MS = 10_000
+/** Of one database, in a list that is kept. */
+const MOST_TOLD = { mostTables: 10_000, mostColumns: 1_000 }
 
 /** The settings and the secret of a connection, read and found right. `secrets`: what must stand in no message. */
 interface Usable {
@@ -358,6 +368,24 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
       const system = systemOf(settings)
       const connection = asksOver(found, signal)
       return { system: settings.system, title: system.title, zone: settings.time_zone ?? null, reader: system.reader(connection, name), rows: system.rows(connection) }
+    },
+    async answers(areaId, name, signal) {
+      try {
+        const found = await poolOf(areaId, name)
+        if (systemOf(found.settings).inCloud) return null
+        await found.pool.use(signal, (session) => session.inspect(signal), 0)
+        return { ok: true }
+      } catch (error) {
+        if (error instanceof SqlFailure) return error.code === 'too_many_calls' ? null : { ok: false, code: error.code }
+        if (signal.aborted) return { ok: false, code: 'timeout' }
+        throw error
+      }
+    },
+    async contents(areaId, name, signal) {
+      const found = await poolOf(areaId, name)
+      const { system } = found.settings
+      const connection = asksOver(found, signal)
+      return isAskedSystem(system) ? contentsOf(system, connection, MOST_TOLD) : describedContents(systemOf(found.settings).reader(connection, name), signal)
     },
     close() {
       for (const { pool } of pools.values()) pool.close()

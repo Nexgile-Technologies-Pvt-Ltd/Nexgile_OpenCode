@@ -26,7 +26,9 @@ import { addToChat, addToChatShown } from '../agent/chat/add-to-chat'
 import { useAppliedFeedback } from '../agent/chat/applied'
 import { refOfItem } from '../agent/chat/references'
 import { AtFoot, ChosenBar, CLEAR_OF_FOOT, LetGoButton, SaidAtFoot } from '../components/AtFoot'
-import { ShellLink, SkeletonRows } from '../components/parts'
+import { notRead } from '../components/choices'
+import type { SpecsProblem } from '../specs-errors'
+import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { MessageSquareText } from 'lucide-react'
 import { ProjectEmpty } from '../components/ProjectEmpty'
@@ -37,6 +39,7 @@ import { feedbackItemPath, themePath } from '../paths'
 import { comesWords } from './alarm-model'
 import { ALL_FEEDBACK, asksForList, FEEDBACK_DAYS, feedbackProblem, filtersOfSearch, hasFilters, listQueryOf, mayTriage, NO_FILTERS, searchOfFilters, SETTABLE_STATUSES, SOURCE_KEYS, STATUS_KEYS, type FeedbackProblem, type InboxFilters } from './model'
 import { KindBadge } from './FromApplication'
+import { changeItem } from './lookups'
 import { NewFeedbackForm } from './NewFeedbackForm'
 import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, StatusBadge } from './parts'
 import { createSuggestStore, type SuggestStore } from './suggest-store'
@@ -75,6 +78,8 @@ export interface FeedbackInboxViewProps {
   projectKey: string
   filters: InboxFilters
   themes: readonly Theme[]
+  /** Says that the themes could not be read, with Retry. */
+  themesUnread?: ReactNode
   list: InboxList
   /** Everybody who sees the project, unless its system was switched off (RPL-9). */
   canSend: boolean
@@ -201,6 +206,7 @@ export function FeedbackInboxView(props: FeedbackInboxViewProps) {
       {props.newFeedback}
       {props.proposals}
       <Filters filters={filters} themes={themes} onFilters={props.onFilters} />
+      {props.themesUnread}
       <AtFoot>
         <SaidAtFoot takesFocus onDismiss={props.onResultRead} data-feedback-bulk-result="">
           {props.bulkResult && [
@@ -317,6 +323,7 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
   )
   const [list, setList] = useState<InboxList>({ status: 'loading', items: [], next: null, problem: null, more: false })
   const [themes, setThemes] = useState<readonly Theme[]>([])
+  const [themesUnread, setThemesUnread] = useState<SpecsProblem | null>(null)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [bulkBusy, setBulkBusy] = useState(false)
   const [bulkResult, setBulkResult] = useState<BulkResult | null>(null)
@@ -330,8 +337,12 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
   const loadThemes = useCallback(() => {
     const mine = ++themesRound.current
     void client.call('specs.themes.list', { params: { orgId: org.orgId, projectId: project.id }, query: {} }).then(
-      (answer) => { if (mine === themesRound.current) setThemes(answer.items) },
-      () => {},
+      (answer) => {
+        if (mine !== themesRound.current) return
+        setThemes(answer.items)
+        setThemesUnread(null)
+      },
+      (error: unknown) => { if (mine === themesRound.current) setThemesUnread(notRead('themes', error)) },
     )
   }, [client, org.orgId, project.id])
 
@@ -410,19 +421,24 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
     setBulkBusy(true)
     setBulkResult(null)
     const result: BulkResult = { changed: 0, conflicts: 0, failed: 0 }
+    const left = new Set<string>()
     for (const item of list.items.filter((i) => selected.has(i.id))) {
       try {
-        await client.call('specs.feedback.update', { params: { orgId: org.orgId, itemId: item.id }, body: { ...change, updatedAt: item.updatedAt } })
+        await changeItem(client, org.orgId, item, change)
         result.changed++
       } catch (error) {
         const problem = feedbackProblem(error)
         if (problem.conflict) result.conflicts++
-        else result.failed++
+        else {
+          result.failed++
+          left.add(item.id)
+        }
       }
     }
     setBulkBusy(false)
     setBulkResult(result)
-    setSelected(new Set())
+    // what is to be tried again stays ticked, and the choice beside it
+    setSelected(left)
     reloadAll()
   }
 
@@ -433,6 +449,7 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
         projectKey={project.key}
         filters={filters}
         themes={themes}
+        themesUnread={<SpecsProblemNotice problem={themesUnread} onRetry={loadThemes} />}
         list={list}
         canSend={!project.switchedOff}
         canTriage={canTriage}

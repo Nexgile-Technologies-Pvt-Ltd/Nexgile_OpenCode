@@ -22,7 +22,7 @@ test.beforeEach(async ({ page, org }) => {
   await openStudio(page.request, org)
 })
 test.afterEach(async ({ page, org }) => {
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await closeStudio(page.request, org)
 })
 
@@ -182,7 +182,7 @@ test('the list is in nobody\'s way, with the keyboard and for a screen reader', 
 test('a viewer is offered nothing to write, and a word is explained at 320 px', async ({ page, org, addMember }) => {
   await addMember(org, 'viewer@acme.test', 'viewer')
   const project = await makeProject(page.request, org, 'Refunds', example('refund'))
-  await signInAs(page, 'viewer@acme.test', '/account')
+  await signInAs(page, 'viewer@acme.test', '/unsubscribe')
   await page.setViewportSize({ width: 320, height: 700 })
   await page.goto(codePath(org, project, REFUND))
   await expect(page.getByText(en('studio.code.hints.keysToRead'))).toBeVisible()
@@ -192,7 +192,7 @@ test('a viewer is offered nothing to write, and a word is explained at 320 px', 
   await expect(list(page)).toHaveCount(0)
   await expectNoSidewaysScroll(page, 'the meaning of a word at 320 px')
 
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await page.goto(codePath(org, project, REFUND))
   await cursorBehind(page, REFUND, 'time_zone: Europe/Berlin')
   await press(page, 'Enter', 'Control+Space')

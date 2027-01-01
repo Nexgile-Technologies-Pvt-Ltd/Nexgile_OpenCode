@@ -8,7 +8,7 @@
 import { useCallback } from 'react'
 import { useSetAtom } from 'jotai'
 import { projectOpenThreadAtom, projectPageOpenTabsAtom, projectSideBySideAtom } from '@/atoms/project-page'
-import { navigate, routes } from '@/lib/navigate'
+import { navigateFromHere, routes } from '@/lib/navigate'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import { listedInWorkstream } from '@nexgile/shared/threads/session-placement'
 
@@ -25,6 +25,7 @@ export function useOpenSessionInWorkstream({ workspaceId, projects, threadsEnabl
   const setTabs = useSetAtom(projectPageOpenTabsAtom)
   const setSideBySide = useSetAtom(projectSideBySideAtom)
   return useCallback(async (sessionId: string) => {
+    const goFromHere = navigateFromHere()
     const projectId = projectIdOf(sessionId)
     const project = projectId ? projects.find(p => p.config.id === projectId) : undefined
     const ids = new Set(projects.map(p => p.config.id))
@@ -37,7 +38,7 @@ export function useOpenSessionInWorkstream({ workspaceId, projects, threadsEnabl
           setTabs(previous => ({ ...previous, [slug]: 'chat' }))
           setSideBySide(previous => (previous[slug] ? { ...previous, [slug]: undefined } : previous))
           setPanes(previous => ({ ...previous, [slug]: { threadId: thread.id } }))
-          navigate(routes.view.projects(slug))
+          goFromHere(routes.view.projects(slug))
           void window.electronAPI.threads.markRead(workspaceId, slug, [thread.id]).catch(() => {})
           return
         }
@@ -45,6 +46,6 @@ export function useOpenSessionInWorkstream({ workspaceId, projects, threadsEnabl
         // The workstream's threads could not be read: the chat itself still opens
       }
     }
-    navigate(routes.view.allSessions(sessionId))
+    goFromHere(routes.view.allSessions(sessionId))
   }, [workspaceId, projects, threadsEnabled, projectIdOf, setPanes, setTabs, setSideBySide])
 }

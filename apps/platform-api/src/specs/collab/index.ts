@@ -28,6 +28,8 @@ export interface StartCollabOptions {
   addresses?: CollabSocketDeps['addresses']
   /** OPS-16's flags: `specs.coediting` off turns every document read-only (step 2). Always on without them. */
   flags?: Pick<FlagService, 'isEnabled'>
+  /** PLATFORM_SSO_ENFORCEMENT_OFF=1: nobody has to sign in through an organisation's provider. */
+  ssoEnforcementOff?: boolean
 }
 
 /** OPS-16's `specs.coediting` for a person of an organisation, answered from the flag service's memory. */
@@ -45,6 +47,7 @@ export async function startCollab(options: StartCollabOptions): Promise<CollabSe
     logger: options.logger,
     ...(options.now ? { now: options.now } : {}),
     ...(options.flags ? { coediting: coeditingOf(options.flags) } : {}),
+    ...(options.ssoEnforcementOff ? { hasToSignIn: async () => false } : {}),
     ...(m
       ? {
           metrics: {

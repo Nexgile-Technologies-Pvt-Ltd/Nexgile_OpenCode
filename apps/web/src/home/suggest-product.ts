@@ -8,7 +8,7 @@
  */
 import type { ProductArea } from '../shell/product-area'
 
-export type HomeProduct = Exclude<ProductArea, 'home'>
+export type HomeProduct = Exclude<ProductArea, 'home' | 'map'>
 
 /** Whole words or phrases, in small letters; more than one of them makes the choice surer. */
 const ROUTINE = [
@@ -57,6 +57,22 @@ const CODE = [
   'stack ?trace', 'compil(?:e|es|er)', 'end ?points?', 'api', 'typescript', 'javascript', 'python', 'java', 'kotlin', 'golang', 'rust', 'c#', '\\.net', 'sql', 'dockerfile',
 ]
 
+/** A question for a number, in the languages of the app. Japanese, Chinese and Korean put no space, or an ending, behind such a word. */
+const HOW_MANY = [
+  'how (?:many|much|often)', '(?:number|count|sum|share|percentage) of', 'wie ?(?:viele?n?|oft)', 'anzahl', 'cu[aá]nt[oa]s?', 'n[uú]mero de', 'porcentaje de', 'combien', 'nombre de', 'pourcentage de',
+  'quant[aeio]s?', 'numero d[ei]', 'percentuale di', 'porcentagem de',
+]
+const HOW_MANY_UNSPACED = /何(?:人|件|個|回)|いくつ|いくら|件数|多少|几[个位次]|数量|总数|몇|얼마|건수/u
+/** A few words that name a number: "turnover by country this year". In an order to write or to compare something they are only its subject. */
+const NUMBER_NAMES = ['revenue', 'turnover', 'sales (?:by|in|of|last|this|per)', 'average', 'median', 'umsatz', 'umsätze', 'durchschnittlich\\p{L}*', 'ingresos', 'ventas', "chiffre d'affaires", 'ventes', 'fatturato', 'vendite', 'faturamento', 'vendas']
+const NUMBER_NAMES_UNSPACED = /売上|平均|销售额|营业额|매출|평균/u
+const NAME_CHARS = 80
+const ORDER = ['^(?:please |can you |could you )?(?:write|draft|summari[sz]e|translate|prepare|create|make|send|explain|compare|find|check|review|plan|design|help|read|update|set up)', '^(?:bitte )?(?:schreib|fass|übersetz|erstell|mach|vergleich|erklär|prüf|such|finde?|plan|lies|hilf)\\p{L}*']
+/** What something costs or weighs stands in no source of the organisation. */
+const PRICE = ['how much (?:does|do|is|are|would|will|did) [^.?!]{0,60}(?:costs?|weigh|charge)', 'wie ?viel (?:kostet|kosten|wiegt)']
+/** Longer texts are a task with its background, and no question for a number. */
+const QUESTION_CHARS = 300
+
 const SYSTEM = '(?:systems?|software|applications?|programs?|solutions?)'
 const OLD_SYSTEM = [
   `(?:old|legacy|inherited|undocumented|outdated) (?:[\\p{L}\\p{N}/-]+ ){0,3}${SYSTEM}`, 'mainframes?',
@@ -72,6 +88,14 @@ const plain = (typed: string): string => typed.toLowerCase().replace(/\u2019/g, 
 
 /** Whether the words are about work on code. */
 export const isAboutCode = (typed: string): boolean => hits(plain(typed), CODE) > 0
+
+/** Whether the words ask for a number of the organisation, which Ask counts in its sources (docs/cloud/company-map-ask.md). Work on code is none. */
+export function isAboutNumbers(typed: string): boolean {
+  const text = plain(typed)
+  if (text === '' || typed.trim().length > QUESTION_CHARS || hits(text, CODE) > 0 || hits(text, PRICE) > 0) return false
+  if (hits(text, HOW_MANY) > 0 || HOW_MANY_UNSPACED.test(text)) return true
+  return text.length <= NAME_CHARS && hits(text, ORDER) === 0 && (hits(text, NUMBER_NAMES) > 0 || NUMBER_NAMES_UNSPACED.test(text))
+}
 
 /** Whether the words are about a system that is there and that nobody knows well enough: Specs reads its code and writes down what it does. */
 export function isAboutOldSystem(typed: string): boolean {

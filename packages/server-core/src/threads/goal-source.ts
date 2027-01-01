@@ -10,6 +10,7 @@ import { sourceAllowedByRules } from '@nexgile/shared/agent/rule-checks'
 import { McpClientPool } from '@nexgile/shared/mcp'
 import { isProjectToolOn, type LoadedProject } from '@nexgile/shared/projects'
 import { forWorkFrom, rulesOfWork, saidBy } from '@nexgile/shared/rule-sets/in-force'
+import { noteRefusedWork } from '@nexgile/shared/rule-sets/refused-work'
 import { loadWorkspaceSources, type LoadedSource } from '@nexgile/shared/sources'
 import type { Logger } from '../runtime'
 import { createPagesMcpExecutor, type PagesMcpExecutorDeps } from '../pages/mcp-executor'
@@ -39,12 +40,17 @@ function inputOf(text: string): Record<string, unknown> {
 
 export function goalSources({ log, pool: newPool = workspaceRootPath => new McpClientPool({ workspaceRootPath }), loadSources = loadWorkspaceSources, buildServers }: GoalSourcesDeps) {
   return ({ workspaceRootPath, config }: LoadedProject, personId: string | undefined): AskSource => async ({ source: name, tool, input }, signal) => {
-    if (stillMay(personId, 'sources') !== 'yes') throw new NotMeasured('Whoever set this goal may not use connected sources here.')
     const from = personId ? [`person:${personId}`] : []
+    const may = stillMay(personId, 'sources')
+    if (may === 'no') noteRefusedWork({ by: 'right', what: 'sources', from })
+    if (may !== 'yes') throw new NotMeasured('Whoever set this goal may not use connected sources here.')
     const source = loadSources(workspaceRootPath).find(one => one.config.slug === name)
     if (!source) throw new NotMeasured(`There is no source "${name}" in this workspace.`)
     if (!isProjectToolOn(config.tools, 'sources', name)) throw new NotMeasured(`The source ${source.config.name} is off for this workstream.`)
-    if (!forWorkFrom(from, () => sourceAllowedByRules(undefined, workspaceRootPath, source))) throw new NotMeasured(`The rules do not allow the source ${source.config.name}${saidBy(rulesOfWork(from), 'sources')}.`)
+    if (!forWorkFrom(from, () => sourceAllowedByRules(undefined, workspaceRootPath, source))) {
+      noteRefusedWork({ by: 'rules', what: 'sources', from })
+      throw new NotMeasured(`The rules do not allow the source ${source.config.name}${saidBy(rulesOfWork(from), 'sources')}.`)
+    }
     const isApi = source.config.type === 'api'
     const pool = newPool(workspaceRootPath)
     const ask = createPagesMcpExecutor({

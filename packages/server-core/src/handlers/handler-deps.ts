@@ -55,9 +55,9 @@ export interface HandlerDeps<
     release(session: string): void
   }
   /**
-   * SAG-03: where this host's Skills Library entries come from. Absent: the computer's cloud account (the desktop,
-   * `cloud/cloud-library-skills.ts`). `'host'`: the host sets them itself (the cloud runner), so the account's are not
-   * started.
+   * SAG-03: where this host's Skills Library entries come from, and the organisations' rules for plugins (CTL-14). Absent: the
+   * computer's cloud account (the desktop, `cloud/cloud-library-skills.ts`, `cloud/desktop-org-plugins.ts`). `'host'`: the host
+   * sets them itself (the cloud runner), so the account's are not started.
    */
   skillsLibrary?: 'host'
   /**
@@ -67,6 +67,11 @@ export interface HandlerDeps<
   coworkSpecs?: 'account'
   /** CLI-5: `'account'`: chats go on in the cloud with this computer's cloud account (the desktop, `chat-moves/to-cloud.ts`). */
   chatsToCloud?: 'account'
+  /**
+   * CLI-7: this server runs on a person's own computer, whose folders their chats in the cloud may use (the desktop, `local-folders/bridge.ts`). `made` gets
+   * what the program itself drives: Stop in the bar of the system, the lid, its end. `changed`: as the windows hear it.
+   */
+  localFolders?: { made(folders: import('../local-folders/bridge').LocalFolders): void; changed(state: import('@nexgile/shared/local-folders').LocalFoldersState): void }
   /**
    * CLI-1: the terminal program's engine makes room for the desktop app: it ends at once when no chat works or `isStopping`, else it says
    * which ones do. Absent on every other server, which nobody asks for its place.

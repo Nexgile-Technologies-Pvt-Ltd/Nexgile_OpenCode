@@ -15,6 +15,7 @@ import { listProjectMemoryEntries } from '@nexgile/shared/memory'
 import { getProjectPath, loadProjectById, readProjectUsageRecords, keepOneProjectUsageRecord, saveProjectConfig, type LoadedProject } from '@nexgile/shared/projects'
 import { readProjectChat, readThreadsIndex, updateThreadsIndex, type ThreadRecord, type ThreadReport } from '@nexgile/shared/threads'
 import { RPC_CHANNELS, type SendMessageOptions } from '@nexgile/shared/protocol'
+import { isClosedInCloud } from '@nexgile/shared/agent/cloud-path-guard'
 import { readFileAttachment, type FileAttachment } from '@nexgile/shared/utils'
 import { ThreadReviewGit } from '../review'
 import type { ThreadAppStatus } from '@nexgile/shared/threads/apps'
@@ -178,8 +179,8 @@ export interface GuestHost {
   browserFolder: string
   scratch: string
   timing?: Partial<GuestTiming>
-  /** Whether something runs here that the workspace does not see in the thread: a terminal, an app. */
-  isBusy?(): boolean
+  /** Whether something runs here that the workspace does not see in the thread: a terminal, an app; or somebody used it within this time. */
+  isBusy?(usedWithinMs?: number): boolean
   log?: Log
   /** SHW-2: what the runner says of the app on a port, for one of its chats (`previews:describe`). */
   describeApp?(input: { port: number; sessionId?: string }): Promise<unknown>
@@ -238,7 +239,8 @@ export class ThreadGuest {
     const answer = this.paths.toHere(given)
     const { workspaceId, projectId } = this.state.now
     this.home = answer.home
-    // What the last run wrote and could not tell any more is told from the disk
+    // What the last run wrote and could not tell any more is told from the disk. A chat that is not read yet is left out of what is told
+    await this.host.chats.waitForSessionsLoaded()
     for (const id of this.host.chats.sessionIdsOf(this.workspaceId)) await this.host.chats.getSession(id)
     if (answer.now) await this.takeNow(answer.now)
     await this.host.runner().schedule(workspaceId, projectId)
@@ -600,7 +602,7 @@ export class ThreadGuest {
         const isTold = await this.flush(true)
         const thread = this.thread()
         const works = !!thread?.running || this.doing || this.state.now.notes.length > 0
-        return { ok: isTold, works, busy: works || (this.host.isBusy?.() ?? false) }
+        return { ok: isTold, works, busy: works || (this.host.isBusy?.(message.usedWithinMs) ?? false) }
       }
       case 'left':
         this.host.left(message.clients)
@@ -829,7 +831,7 @@ const SEND_MESSAGE = RPC_CHANNELS.sessions.SEND_MESSAGE
 function namedSend(note: Extract<Note, { do: 'call' }>): unknown[] {
   const [chat, text, files, stored, options] = note.args as [string, string, FileAttachment[] | null, unknown[] | null, SendMessageOptions | null]
   const attachments = files?.map((file) => {
-    const here = file.storedPath && !file.base64 && !file.text ? readFileAttachment(file.storedPath) : null
+    const here = file.storedPath && !file.base64 && !file.text && !isClosedInCloud(file.storedPath) ? readFileAttachment(file.storedPath) : null
     return here ? { ...here, ...file, base64: here.base64, text: here.text } : file
   })
   return [chat, text, attachments ?? undefined, stored ?? undefined, { ...options, sentAs: note.id, optimisticMessageId: options?.optimisticMessageId ?? note.id } satisfies SendMessageOptions]

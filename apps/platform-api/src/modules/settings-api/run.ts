@@ -15,6 +15,7 @@ import { insufficientScope } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { switchedOff } from '../../flags/registry.ts'
 import { gatesOf, NotAsked, type Asking, type PageRoutes } from './call.ts'
 import type { Calls, Found, SettingsDriver } from './driver.ts'
 import { KIND_WORDS } from './kinds/words.ts'
@@ -66,8 +67,10 @@ export class Settings {
   }
 
   /** The switch of what the kind is about. */
-  isOn = (kind: SettingsKind, ctx: RequestContext): boolean => this.deps.flags.firstDisabled(this.gates(kind, ctx), { orgId: ctx.org!.orgId, userId: ctx.principal.kind === 'user' || ctx.principal.kind === 'api_token' ? ctx.principal.userId : null }) === null
-  private gates = (kind: SettingsKind, ctx: RequestContext) => this.drivers[kind].routes.read.flatMap((id) => gatesOf(id, ctx))
+  isOn = (kind: SettingsKind, ctx: RequestContext): boolean => {
+    const who = { orgId: ctx.org!.orgId, userId: ctx.principal.kind === 'user' || ctx.principal.kind === 'api_token' ? ctx.principal.userId : null }
+    return this.drivers[kind].routes.read.every((id) => switchedOff(this.deps.flags, id, gatesOf(id, ctx), who) === null)
+  }
 
   private named(kind: SettingsKind, ...whats: Array<Doing | 'read'>): RouteId[] {
     const { routes } = this.drivers[kind]
@@ -247,8 +250,9 @@ export class Settings {
       const { value, changed } = changedValue(kind, was, body.value)
       // what is asked for is there already: it may be this very request, whose answer did not arrive
       let found = was
+      // and who asks for no change says that it is as they read it
+      if (changed.size > 0 || Object.keys(body.value).length === 0) sameTag(ifMatch, was)
       if (changed.size > 0) {
-        sameTag(ifMatch, was)
         await this.drivers[kind].change!(c, was, value, changed)
         found = await this.again(kind, c, id)
       }

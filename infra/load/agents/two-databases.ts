@@ -20,6 +20,8 @@ export interface TwoDatabasesOptions {
   settings?: readonly string[]
   /** Each has a disk of this size of its own, which `fill` can fill. It lies in the memory of the machine. Without it, it is as large as the disk of the machine. */
   diskMb?: number
+  /** Only the first one, without a standby. */
+  isAlone?: boolean
   log?: (line: string) => void
 }
 
@@ -97,6 +99,13 @@ export class TwoDatabases {
     this.options.log?.(`the disk of the database: ${(await disk.inside('sh', '-c', `df -Ph ${DATA} | tail -1`)).split(/\s+/).slice(1, 5).join(' ')}`)
   }
 
+  /** Seconds of a processor that the one that answers used since it began. */
+  async processorSeconds(): Promise<number> {
+    // in billionths where the kernel counts per kind (cgroup 1), else in millionths
+    const said = await this.first.inside('sh', '-c', 'cat /sys/fs/cgroup/cpuacct/cpuacct.usage 2> /dev/null || sed -n "s/^usage_usec //p" /sys/fs/cgroup/cpu.stat | sed "s/$/000/"')
+    return Number(said) / 1e9
+  }
+
   private async asked<T>(port: number, work: (sql: SQL) => Promise<T>): Promise<T> {
     const sql = new SQL(this.urlAt(port), { max: 1, connectionTimeout: 5 })
     try {
@@ -123,7 +132,7 @@ export class TwoDatabases {
     this.first = await this.run(this.port, [IMAGES.postgres, ...this.settings()])
     await this.answers(this.first, this.port)
     await this.asked(this.port, (sql) => sql`create extension pg_stat_statements`)
-    await this.addStandby()
+    if (!this.options.isAlone) await this.addStandby()
   }
 
   /** A copy of the first one that follows it. From then on nothing is told as written that is not there too. */
@@ -179,6 +188,9 @@ export class TwoDatabases {
     this.asked(this.port, async (sql) => await sql<Statement[]>`
       select regexp_replace(query, '\\s+', ' ', 'g') as what, calls::int as calls, round(total_exec_time)::int as "allMs", round(mean_exec_time::numeric, 2)::float as "eachMs", round(max_exec_time)::int as "mostMs"
       from pg_stat_statements where query not like 'COPY %' order by total_exec_time desc limit ${count}`)
+
+  /** What the first one wrote into its log since then. */
+  log = async (since: Date): Promise<string> => (await docker('logs', '--since', since.toISOString(), this.first.name)).stderr
 
   /** The standby is there again, and asked. */
   ready = (): Promise<void> => this.preparing

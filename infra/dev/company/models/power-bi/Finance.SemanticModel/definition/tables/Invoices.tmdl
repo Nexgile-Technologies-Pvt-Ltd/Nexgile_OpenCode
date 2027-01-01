@@ -1,0 +1,64 @@
+table Invoices
+
+	measure 'Invoices that are open' = CALCULATE(COUNTROWS('Invoices'), ISBLANK('Invoices'[Paid on]), ISBLANK('Invoices'[Cancelled]))
+		formatString: #,##0
+
+	measure 'Invoices that are overdue' = CALCULATE(COUNTROWS('Invoices'), ISBLANK('Invoices'[Paid on]), ISBLANK('Invoices'[Cancelled]), 'Invoices'[Due on] < TODAY())
+		formatString: #,##0
+
+	/// It adds dollars and euros.
+	measure 'Open amount' = CALCULATE(SUM('Invoices'[Amount]), ISBLANK('Invoices'[Paid on]), ISBLANK('Invoices'[Cancelled]))
+		formatString: #,##0.00
+
+	column 'Invoice no'
+		dataType: string
+		isKey
+		summarizeBy: none
+		sourceColumn: VBELN
+
+	column 'Order no'
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: AUBEL
+
+	column 'Written on'
+		dataType: dateTime
+		summarizeBy: none
+		sourceColumn: FKDAT
+
+	column 'Due on'
+		dataType: dateTime
+		summarizeBy: none
+		sourceColumn: ZFBDT
+
+	column 'Paid on'
+		dataType: dateTime
+		summarizeBy: none
+		sourceColumn: AUGDT
+
+	/// In the currency of the order.
+	column Amount
+		dataType: decimal
+		summarizeBy: none
+		sourceColumn: NETWR
+
+	column Currency
+		dataType: string
+		summarizeBy: none
+		sourceColumn: WAERK
+
+	/// X: cancelled
+	column Cancelled
+		dataType: string
+		summarizeBy: none
+		sourceColumn: FKSTO
+
+	partition Invoices = m
+		mode: import
+		source =
+				let
+					Source = Sql.Database(Server, Database),
+					Rows = Source{[Schema="dbo",Item="VBRK"]}[Data]
+				in
+					Rows

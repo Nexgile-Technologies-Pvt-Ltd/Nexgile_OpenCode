@@ -42,6 +42,8 @@ export interface TalkOptions {
   env: Record<string, string>
   wishes: Wishes
   history: History
+  /** The call goes on with a chat (`resume`, `--continue`): the wishes are for that chat too */
+  isGoingOn?: boolean
   /** The person said with the call that the folder is trusted (`--trust`) */
   isTrusting?: boolean
   /** Opens a page in the person's browser, or throws when there is none */
@@ -106,6 +108,7 @@ export class Talk {
 
   constructor(readonly options: TalkOptions) {
     this.wishes = { ...options.wishes }
+    if (options.isGoingOn) this.along = { ...options.wishes }
     const { engine } = options
     engine.onLost(() => { this.state = 'lost'; this.onChange() })
     engine.onBack(() => { void this.back().catch((error: unknown) => this.say(words(error), 'bad')) })
@@ -134,12 +137,13 @@ export class Talk {
     // Once trusted, what is new in the folder is asked about, also with --trust
     if (this.options.isTrusting && !await this.api.isFolderTrusted(this.options.folder)) await trustAsItIs(engine, this.workspace, this.options.folder)
     const resume = await find?.()
+    this.isOpening = !!resume
     await Promise.all([this.readConnections(), this.readSettings(), this.api.getDefaultThinkingLevel().then((level) => { this.standardThinking = level }), resume ? this.open(resume) : this.readTrust()])
     this.isOpening = false
+    if (this.chat) await this.takeAlong()
     this.api.onLlmConnectionsChanged(() => { void this.readConnections() })
     this.api.onTrustChanged(() => { void this.readTrust() })
     for (const listen of [this.api.onProjectMcpChanged, this.api.onHooksChanged, this.api.onSkillMcpChanged]) listen(() => { void this.tellParts() })
-    this.useWishedModel()
     this.onChange()
     if (!this.isTrusted) await this.askTrust()
     if (this.isTrusted) await this.askNewParts()
@@ -159,10 +163,15 @@ export class Talk {
 
   async readConnections(): Promise<void> {
     this.connections = await this.api.listLlmConnectionsWithStatus()
+    this.useWishedModel()
+    if (this.chat && !this.isOpening) await this.takeAlong()
     this.onChange()
   }
 
-  /** `--model` holds what the person wrote; the connections say which model that is. */
+  /**
+   * `--model` holds what the person wrote; the connections say which model that is. Without a provider nobody can say it yet: it is
+   * looked up when the first one is there, or the chat would begin with the provider's usual model, which may cost much more.
+   */
   private useWishedModel(): void {
     const { model, connection } = this.wishes
     if (!model || connection || !usable(this.connections).length) return
@@ -171,6 +180,25 @@ export class Talk {
       delete this.wishes.model
       this.say(near.length ? `Several models fit "${model}": ${near.slice(0, 5).map((one) => one.model).join(', ')}. /model chooses one.` : `No model here is called "${model}". /model shows them all.`, 'warn')
     }
+  }
+
+  /** What the call says (`--model`, `--mode` …) and the chat that it goes on with was not told yet */
+  private along: Wishes = {}
+
+  /**
+   * `nexgile resume … --mode plan`: as with `-p`, what the call says is for the chat that it opens, and before anything is sent to it.
+   * Only for that one: a chat that is opened later from here stays as it is.
+   */
+  private async takeAlong(): Promise<void> {
+    const { mode, thinking, costLimitUsd, model, sources } = this.along
+    // Without a provider nobody can say yet which model is meant
+    this.along = model && !usable(this.connections).length ? { model } : {}
+    const named = sources?.length ? await sourcesNamed(this.api, this.workspace, sources) : []
+    if (mode) await this.setMode(mode)
+    if (thinking) await this.setThinking(thinking)
+    if (costLimitUsd !== undefined) await this.setCostLimit(costLimitUsd)
+    if (model && this.wishes.model && this.wishes.connection) await this.setModel(this.wishes.model, this.wishes.connection)
+    if (named.length) await this.chat!.command({ type: 'setSources', sourceSlugs: [...new Set([...this.chat!.session.enabledSourceSlugs ?? [], ...named])] })
   }
 
   async readSettings(): Promise<void> {
@@ -212,15 +240,20 @@ export class Talk {
     return { usd: this.chat?.session.tokenUsage?.costUsd ?? 0, limit: this.chat?.session.costLimitUsd ?? this.wishes.costLimitUsd ?? null }
   }
 
-  /** `~/shop-demo · main · standard, medium · Auto` */
-  get head(): string {
+  /** Where the chat is, with what, and what the agent may do */
+  get place(): { path: string; branch: string | null; model: string | null; effort: string; mode: string } {
     const home = homedir()
     const { folder } = this
     const path = home && home !== '/' && (folder === home || folder.startsWith(`${home}/`) || folder.startsWith(`${home}\\`)) ? `~${folder.slice(home.length)}` : folder
     const branch = this.options.branch(folder)
     const name = choicesOf(this.connections).find((one) => one.model === this.model)?.name ?? getModelShortName(this.model)
-    const model = this.model ? `${name}, ${t(`thinking.${this.thinking}`).toLowerCase()}` : null
-    return [path, branch, model, t(`mode.${this.mode}`)].filter(Boolean).join(' · ')
+    return { path, branch, model: this.model ? name : null, effort: t(`thinking.${this.thinking}`).toLowerCase(), mode: t(`mode.${this.mode}`) }
+  }
+
+  /** `~/shop-demo · main · standard, medium · Auto` */
+  get head(): string {
+    const { path, branch, model, effort, mode } = this.place
+    return [path, branch, model && `${model}, ${effort}`, mode].filter(Boolean).join(' · ')
   }
 
   // ---- what waits for the person ----
@@ -362,13 +395,13 @@ export class Talk {
     })
   }
 
-  /** No model can be used yet: a key from the environment, or one that is typed. */
   /** A new key could not be saved either while the saved ones are locked. */
   private async needKey(): Promise<void> {
     if (await areKeysLocked(this.api)) this.say(LOCKED, 'bad')
     else if (!this.opened) this.askForKey()
   }
 
+  /** No model can be used yet: a key from the environment, or one that is typed. */
   askForKey(then?: () => unknown): void {
     const found = keysInEnv(this.options.env)
     const use = ({ provider, key }: { provider: KeyInEnv['provider']; key: string }) => async () => {
@@ -428,6 +461,7 @@ export class Talk {
     void this.tellParts()
     const draft = await this.api.getDraft(id).catch(() => null)
     if (draft?.text) this.onGiveBack(draft.text)
+    if (!this.isOpening) await this.takeAlong()
     this.onChange()
     return true
   }
@@ -475,6 +509,7 @@ export class Talk {
       ...(this.settings?.codingMode === undefined ? { codingMode: true } : {}),
       ...(sources?.length ? { enabledSourceSlugs: [...new Set([...this.settings?.enabledSourceSlugs ?? [], ...await sourcesNamed(this.api, this.workspace, sources)])] } : {}),
     }
+    this.along = {}
     const session = await this.api.createSession(this.workspace, wanted)
     await this.open(session.id)
     return this.chat!
@@ -484,6 +519,7 @@ export class Talk {
   startAnew(): void {
     this.chat?.close()
     this.chat = null
+    this.along = {}
     this.cards = []
     this.reply = null
     this.opened = null

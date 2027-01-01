@@ -5,16 +5,17 @@
  * The platform cannot change it, and what it says only makes narrower what the organisation allows. What is wrong with it is said with the place in it, and never
  * with a value: the address of a proxy may hold a password.
  */
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { rootCertificates } from 'node:tls'
 import { GraphicsCardKind, MACHINE_LIMITS, MachineLabel, MachineName } from '@nexgile/platform-client/schemas/own-machines'
+import type { MachineSystem } from '@nexgile/platform-client/schemas/workspaces'
 import { z } from 'zod'
 import { parseAllowEntry, readMachineNetworks } from '../../cloud-runner/src/egress-allow-list.ts'
+import { PLACES, systemHere } from './native/system.ts'
 import { goesDirect } from './way.ts'
 
-export const SETTINGS_FILE = '/etc/nexgile-machine/settings.json'
-export const FOLDER = '/var/lib/nexgile-machine'
+export const { settings: SETTINGS_FILE, folder: FOLDER } = PLACES[systemHere()]
 /** Longer, and the path of a workspace's socket below it is more than Linux takes. */
 const FOLDER_CHARS = 45
 
@@ -48,6 +49,8 @@ const CardName = GraphicsCardKind.shape.name.pipe(z.string().min(1))
 const SettingsFile = z.strictObject({
   /** Nexgile, as people open it. */
   server: Server,
+  /** MCH-11: where the program keeps what it knows, and the workspaces, when that is not the usual place: on a second disk. On Linux the service has its folder. */
+  folder: z.string().optional(),
   /** For the first pairing. Afterwards its name is what the page says. */
   name: MachineName.optional(),
   labels: z.array(MachineLabel).max(MACHINE_LIMITS.labels).default([]),
@@ -91,13 +94,25 @@ const SettingsFile = z.strictObject({
       libraries: z.strictObject({ image: Image, folder: Path.refine((v) => !/[,:\s]/.test(v) && v !== '/', 'is not a folder of an image') }).optional(),
     })
     .prefault({}),
-})
+  /** MCH-8: workspaces from the size `large` on may use the virtualisation of the processor (`/dev/kvm`), without which no phone starts in them. */
+  phones: z.boolean().default(false),
+}).refine((s) => !s.phones || s.isolation === 'container', { path: ['phones'], error: 'is only for "isolation": "container": a small virtual machine does not pass the virtualisation of the processor on' })
 type SettingsFile = z.output<typeof SettingsFile>
 
 export interface Settings extends SettingsFile {
   /** Where the program keeps what it knows: its key, its versions, the workspaces' sockets, the snapshots. */
   folder: string
   file: string
+  system: MachineSystem
+}
+
+/** MCH-11: these speak of containers. */
+const ONLY_LINUX = ['isolation', 'runtime', 'graphics', 'phones'] as const
+
+function mustBeFolder(folder: string, system: MachineSystem): string {
+  const isPath = system === 'windows' ? /^[a-z]:\\[^\\]/i.test(folder) : isAbsolute(folder) && folder !== '/'
+  if (!isPath || folder.length > FOLDER_CHARS || /[,\s]/.test(folder)) throw new Problem(`The folder has to be a path from the root${system === 'windows' ? ' of a disk, such as D:\\Nexgile,' : ''} of at most ${FOLDER_CHARS} letters, without commas and spaces.`)
+  return folder
 }
 
 /** The problems of a file, one line each, with the place and without the value. */
@@ -110,8 +125,9 @@ function linesOf(error: z.ZodError): string[] {
   })
 }
 
-export function readSettings(file: string, folder: string): Settings {
-  if (!isAbsolute(folder) || folder.length > FOLDER_CHARS || /[,\s]/.test(folder)) throw new Problem(`The folder has to be a path from the root of at most ${FOLDER_CHARS} letters, without commas and spaces.`)
+/** `folder`: as the command says; null: that of the file, or the usual one. */
+export function readSettings(file: string, folder: string | null, system: MachineSystem = systemHere()): Settings {
+  if (folder !== null) mustBeFolder(folder, system)
   let text: string
   try {
     text = readFileSync(file, 'utf8')
@@ -126,7 +142,15 @@ export function readSettings(file: string, folder: string): Settings {
   }
   const read = SettingsFile.safeParse(value)
   if (!read.success) throw new Problem(`${file}: ${linesOf(read.error).join('; ')}.`)
-  return { ...read.data, folder, file }
+  const odd = system === 'linux' ? undefined : ONLY_LINUX.find((name) => name in (value as object))
+  if (odd) throw new Problem(`${file}: "${odd}" is only for machines with Linux.`)
+  if (system === 'linux' && read.data.folder) throw new Problem(`${file}: "folder" is only for machines with Windows and macOS.`)
+  return { ...read.data, folder: folder ?? (read.data.folder ? mustBeFolder(read.data.folder, system) : PLACES[system].folder), file, system }
+}
+
+/** The folder of the program of this machine, for a command that needs nothing else of the settings. */
+export function folderOf(file: string, system: MachineSystem = systemHere()): string {
+  return system !== 'linux' && existsSync(file) ? readSettings(file, null, system).folder : PLACES[system].folder
 }
 
 /** What to trust, PEM: the well-known certificates and the company's. Null: the well-known ones, as every program has them. */

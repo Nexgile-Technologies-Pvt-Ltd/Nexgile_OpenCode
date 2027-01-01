@@ -741,6 +741,7 @@ export interface AccessLookup {
   expiresAt: Date
   revokedAt: Date | null
   grantId: string
+  familyId: string
   userId: string
   clientId: string
   clientName: string
@@ -751,6 +752,17 @@ export interface AccessLookup {
   /** The identity provider's sign-in the app was allowed in, and that sign-in's end (PLT-18); both null for another. */
   identityProviderId: string | null
   identityProviderUntil: Date | null
+}
+
+/** Whether this sign-in of an app still holds: nobody signed out there, and it can still renew its tokens. */
+export async function isFamilyAlive(db: Db, grantId: string, familyId: string, at: Date): Promise<boolean> {
+  const rows = await db.system(
+    'oauth.verify',
+    (tx) => tx.named('oauth.family.alive')`
+      select 1 from oauth_tokens where family_id = ${familyId} and grant_id = ${grantId} and kind = 'refresh' and rotated_at is null and revoked_at is null and expires_at > ${at}`,
+    { name: 'oauth.family.alive' },
+  )
+  return rows.length > 0
 }
 
 /** `verifyAccessToken`'s one indexed lookup (by hash), with its grant, client and person. */
@@ -764,6 +776,7 @@ export async function lookupAccessToken(db: Db, hash: Buffer): Promise<AccessLoo
       expires_at: Date
       revoked_at: Date | null
       grant_id: string
+      family_id: string
       user_id: string
       client_id: string
       client_name: string
@@ -774,7 +787,7 @@ export async function lookupAccessToken(db: Db, hash: Buffer): Promise<AccessLoo
       identity_provider_id: string | null
       identity_provider_until: Date | null
     }>`
-      select t.kind, t.resource, t.scopes, t.expires_at, t.revoked_at, g.id as grant_id, g.user_id, g.client_id, cl.client_name,
+      select t.kind, t.resource, t.scopes, t.expires_at, t.revoked_at, t.family_id, g.id as grant_id, g.user_id, g.client_id, cl.client_name,
         g.revoked_at as grant_revoked_at, g.last_used_at as grant_last_used_at, cl.disabled_at as client_disabled_at,
         g.identity_provider_id, g.identity_provider_until,
         (u.disabled_at is not null or u.suspended_at is not null or u.deleted_at is not null) as user_inactive
@@ -794,6 +807,7 @@ export async function lookupAccessToken(db: Db, hash: Buffer): Promise<AccessLoo
     expiresAt: r.expires_at,
     revokedAt: r.revoked_at,
     grantId: r.grant_id,
+    familyId: r.family_id,
     userId: r.user_id,
     clientId: r.client_id,
     clientName: r.client_name,

@@ -13,11 +13,12 @@
 
 /* A finger meets 44 pixels each way, to the corners: the bar's own buttons are as high already, and the line around it counts */
 .walk-step {
-  @media (pointer: coarse) { min-width: 2.75rem; &::before { inset-inline: -.0625rem; } }
+  /* twice its name, here and below: it is a button of the bar too, and `page-bar.css` can be the file loaded last */
+  @media (pointer: coarse) { min-width: 2.75rem; &.walk-step::before { inset-inline: -.0625rem; } }
 }
 
 /* Where the line is narrow the arrows say it alone; their names stay */
 @container (max-width: 44rem) {
   .walk-words, .walk-keys { display: none; }
-  .walk-step { width: 1.75rem; padding: 0; }
+  .walk-step.walk-step { width: 1.75rem; padding: 0; }
 }

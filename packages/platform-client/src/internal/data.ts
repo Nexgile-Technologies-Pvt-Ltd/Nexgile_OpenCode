@@ -62,6 +62,8 @@ export const RunnerDataNote = z.object({
   at: z.string().max(40),
   /** It is about the question or the table that was named. The others are there because there are few. */
   fits: z.boolean(),
+  /** CMP-6: no note but what the company map says, as `word/active-customer`. `by` is who is responsible for it then, and `at` when it was approved. */
+  entry: z.string().max(200).optional(),
 })
 export type RunnerDataNote = z.infer<typeof RunnerDataNote>
 export const RunnerDatabase = z.object({
@@ -109,6 +111,10 @@ export const RunnerDataAsk = z.strictObject({
   /** Made by the runner, so that a question that is sent twice is asked once. */
   id: z.uuid(),
   sessionId: Text(200),
+  /** ACR-5: the chat for which this session works, when it is not the chat itself. */
+  chatId: Text(200).optional(),
+  /** ACR-5: where the work comes from when that is outside of the app (`door:slack`), because its answer can go back there. */
+  from: z.array(Text(60)).max(20).optional(),
   connection: Connection,
   /** What it asks, in a few words. */
   title: Text(DATA_LIMITS.titleChars).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE }).optional(),

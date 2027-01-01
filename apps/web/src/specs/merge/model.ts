@@ -213,7 +213,8 @@ export function mergeProblem(error: unknown): ParityProblem {
   if (reason === 'old_side_hidden') return { key: 'specs.productMerge.errors.sideHidden', stale: true }
   if (reason === 'parity_sides_overlap') return { key: 'specs.productMerge.errors.targetOverlap' }
   const code = codeOf(error)
-  if (code === 'version_conflict') return { key: 'specs.productMerge.errors.changed', stale: true }
+  // a row that is gone was joined, parted or taken out by somebody else
+  if (code === 'version_conflict' || code === 'not_found') return { key: 'specs.productMerge.errors.changed', stale: true }
   if (code === 'feature_disabled') return { key: 'specs.productMerge.off', stale: true }
   if (invalidFields(error).includes('ownerId')) return { key: 'specs.productMerge.errors.ownerWithoutRole' }
   if (code === 'limit_reached') {

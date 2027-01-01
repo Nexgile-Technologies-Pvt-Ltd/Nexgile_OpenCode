@@ -1,0 +1,115 @@
+/**
+ * The plan of a question over several sources (docs/agents/questions-across.md): what each source is asked, in which order, which keys go from one part to the next, and the step that puts
+ * the rows together. It is made before anything is asked, and it is plain data: it can be kept beside an answer, shown to people and compared. No model has a say in it, and the same
+ * question gives the same plan.
+ */
+import type { AskableTable, CheckedColumn, CheckedQuestion, RowsSeen } from '@nexgile/agent-spec/asked'
+import type { Columns } from '@nexgile/agent-spec/meanings'
+import type { KeyReading } from '@nexgile/agent-spec/schema'
+
+export interface PlanLimits {
+  /** The most keys that go from one part to the next one. */
+  keys: number
+  /** The most rows that all parts give together. */
+  rows: number
+}
+export const PLAN_LIMITS: PlanLimits = { keys: 50_000, rows: 5_000_000 }
+
+/** A table of a part as the map describes it, and the rows of it that whoever asks may see. */
+export interface PlanTable extends Pick<AskableTable, 'id' | 'title' | 'place' | 'key' | 'fields' | 'zone'> {
+  seen: RowsSeen
+}
+
+/** A key that is made of the fields of a row before the parts are put together: the common key of a thing. */
+export interface PlanKey {
+  /** Its name among the fields of the part. */
+  field: string
+  of: readonly string[]
+  rule: KeyReading
+}
+
+/** A part waits for the rows of another one, and asks only for what belongs to them. */
+export interface KeysFrom {
+  /** Whose rows hold the keys. */
+  part: string
+  /** What is the same on both sides. Of several, the one with the most different values chooses the rows, and the last step looks at all of them. */
+  pairs: ReadonlyArray<{
+    /** A field of the other part. */
+    field: string
+    /** The columns in which its values are looked for, as the question of this part names them: `t1.kunnr`. Several only with a rule. */
+    columns: readonly string[]
+    /** How these columns become the key. Null: the column is compared as it is. */
+    rule: KeyReading | null
+  }>
+  /** The most keys for which this part is asked. */
+  atMost: number
+  /** With more of them: this part is asked for all of its rows, or nobody gets an answer. */
+  tooMany: 'all' | 'refuse'
+}
+
+export interface PlanPart {
+  /** `p0`, `p1`, … in the order in which the question names them. */
+  id: string
+  /** The connection that is asked. */
+  connection: string
+  /** What it is asked about, for a sentence: `Invoice`, `Order line and Order`. */
+  title: string
+  /** A question to one source, which `writeQuestion` writes for each kind of database. */
+  asks: CheckedQuestion
+  /** The tables of `asks`, each once. */
+  tables: readonly PlanTable[]
+  /** Null: it can be asked at once. */
+  keys: KeysFrom | null
+  /** What its rows hold: the columns of `asks` in their order, and then the keys that are made of them. */
+  fields: Columns
+  made: readonly PlanKey[]
+  /** Of the rows with the same value here only one counts. It is one of `made`: a thing is there once, also when its source has two rows for it. Null: each row counts. */
+  once: string | null
+  /** Only its first rows are asked for, in the order of the answer. There may be more, and they would change nothing. */
+  isFirstLines: boolean
+  /** About how many rows it gives. Null: nobody knows how many there are. */
+  expected: number | null
+}
+
+export interface Plan {
+  parts: readonly PlanPart[]
+  /** The ids of the parts that are asked at the same time, one step after the other. */
+  steps: ReadonlyArray<readonly string[]>
+  /** A row of `part` counts only when `other` has one with the same value: a thing is there whole or not at all. They are looked at in this order, before the rows are put together. */
+  needs: ReadonlyArray<{ part: string; field: string; other: { part: string; field: string } }>
+  /** Puts the rows together. Its tables are the parts. Null: there is one part, and what its source says is the answer. */
+  last: CheckedQuestion | null
+  /** Of the answer, as the question has them. */
+  columns: readonly CheckedColumn[]
+  limits: PlanLimits
+  /** For whoever reads the answer, and for the model. */
+  notes: readonly string[]
+}
+
+export interface ToPlan {
+  /** As `checkQuestion` gives it. */
+  question: CheckedQuestion
+  /** What it was held against. Each table has `seen`: nobody asks for everybody. */
+  tables: readonly AskableTable[]
+  /** About how many rows an object has, as its source or the last look at it says. Null: nobody knows. */
+  rowsOf?: (object: string) => number | null
+  /** Whether it is known that no two rows of an object have the same key as the part of a thing. Then its source can add up and choose the first lines itself. Without it, only a key that is made by no rule is taken as one. */
+  isOnce?: (object: string) => boolean
+  /** Whether the database of a connection can choose the rows of one table by those of another one in the same question (`EXISTS`). One of documents cannot, and then the two are asked one after the other. Without it all of them can. */
+  canChoose?: (connection: string) => boolean
+  limits?: Partial<PlanLimits>
+}
+
+/** `no_rights`: nobody said which rows of a source the one who asks may see. */
+export type PlanWhy = 'too_many_rows' | 'not_possible' | 'no_rights'
+export type PlanResult =
+  | { ok: true; plan: Plan }
+  /** `message`: why, and what would work. It holds no value of a row. */
+  | { ok: false; why: PlanWhy; message: string }
+
+export class NoPlan extends Error {
+  override name = 'NoPlan'
+  constructor(readonly why: PlanWhy, message: string) {
+    super(message)
+  }
+}

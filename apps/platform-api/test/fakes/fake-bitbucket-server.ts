@@ -160,6 +160,8 @@ export interface FakeBitbucketServer extends SourceFake {
   /** Who signs in with OAuth 2.0: a user, and what they may in each project. */
   readonly oauth: FakePeopleOAuth
   signsIn(user: FakeServerUser, projects: Record<string, 'read' | 'write'>): void
+  /** CTL-5: names of accounts with a repository (`olivia LEDGER/books`) that they may not read although they may read others of its project. */
+  readonly without: Set<string>
   /** DOR-9: what somebody may in one repository, `<PROJECT>/<repository>`. */
   mayIn(user: FakeServerUser, fullName: string, permission: 'read' | 'write' | 'admin'): void
   repository(fullName: string, options?: { mainBranch?: string; public?: boolean; archived?: boolean }): FakeServerRepository
@@ -202,6 +204,7 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
   const users = new Map<string, FakeServerUser>()
   const repositories: FakeServerRepository[] = []
   const publicProjects = new Set<string>()
+  const without = new Set<string>()
   const tokens = new Map<string, Held>()
   const signedIn = new Map<string, { user: FakeServerUser; projects: Record<string, 'read' | 'write'> }>()
   const oauth = createFakePeopleOAuth({ now, lifetimeSeconds: 7200, renewingEnds: true, hasPkce: true, knows: (name) => signedIn.has(name) })
@@ -233,7 +236,7 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
   const isFor = (t: Held, r: FakeServerRepository): boolean => {
     if (t.kind === 'repository') return t.repositoryId === r.id
     if (t.kind === 'project') return t.target.toUpperCase() === r.project.toUpperCase()
-    return t.target === '*' || t.target.toUpperCase().split(',').includes(r.project.toUpperCase())
+    return (t.target === '*' || t.target.toUpperCase().split(',').includes(r.project.toUpperCase())) && !without.has(`${t.user.name} ${r.fullName}`)
   }
   /** Whoever has signed in sees a public repository, and each one of a public project. */
   const sees = (t: Held, r: FakeServerRepository) => r.public || publicProjects.has(r.project) || isFor(t, r)
@@ -515,6 +518,10 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
         const given = body()
         if (given.version !== pr.version) return outOfDate()
         if (pr.state !== 'OPEN') return error(409, 'This pull request has already been closed.', 'pull.IllegalPullRequestStateException')
+        // PRQ-10: it goes into another branch
+        const into = given.toRef === undefined ? pr.target : String(given.toRef.id ?? '').replace(/^refs\/heads\//, '')
+        if (!into || !r.git.head(into)) return none('The target branch does not exist.', 'commit.NoSuchBranchException')
+        pr.target = into
         Object.assign(pr, { title: given.title ?? pr.title, description: given.description ?? '', version: pr.version + 1, updatedAt: now(), draft: given.draft ?? pr.draft })
         // what is not sent is taken away
         pr.reviewers = pr.reviewers.filter((x) => (given.reviewers ?? []).some((y: { user: { name: string } }) => y.user.name === x.user.name))
@@ -608,6 +615,11 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
       if (refused) return refused
       pr.messages++
       return { status: 200, body: { user: userJson(token.user), role: roleOf(token.user), approved: status === 'APPROVED', status, lastReviewedCommit: headOf(r, pr) } }
+    }
+    if (at.sub === 'reopen' && !at.third && method === 'POST') {
+      if (pr.state !== 'DECLINED' || Number(query.get('version')) !== pr.version) return error(409, 'This pull request is not declined, or somebody changed it.', 'pull.PullRequestOutOfDateException')
+      Object.assign(pr, { state: 'OPEN', closedAt: null, version: pr.version + 1 })
+      return { status: 200, body: pullRequestJson(r, pr) }
     }
     if (at.sub === 'decline' && !at.third && method === 'POST') {
       if (pr.state !== 'OPEN' || Number(query.get('version')) !== pr.version) return error(409, 'This pull request has already been closed, or somebody changed it.', 'pull.PullRequestOutOfDateException')
@@ -771,6 +783,7 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
     version: '9.4.2',
     silent: new Set(),
     publicProjects,
+    without,
     pageMax: 1000,
     answersFor: (name) => name === host,
     async handle(request) {

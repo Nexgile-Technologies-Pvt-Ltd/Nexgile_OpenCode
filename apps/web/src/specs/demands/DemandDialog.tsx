@@ -22,6 +22,7 @@ import { ChoiceList, useChoices } from '../sources/SourceTarget'
 import type { Choices } from '../sources/choices'
 import { useVersionTimes } from '../versions/parts'
 import { CLAUSE_FIELDS, ClauseFacts, clauseFormOf, ClauseFields, clauseSays, DeliveryState, firstFault, type ClauseForm } from './clause'
+import { unlessGone } from '../specs-errors'
 import { CHANGE_KEYS, characters, demandsProblem, KIND_KEYS, needsReason, NOTE_KEYS, REASON_KEYS, stateKey, statesOf, whyEmpty, type DemandKind } from './model'
 import { describedBy, FIELD, KindBadge, Labelled, Quote, RequirementName, SELECT, StateBadge, type DemandsClient } from './parts'
 
@@ -306,7 +307,8 @@ export function DemandDialog({ client, orgId, orgSlug, projectId, projectKey, li
                           data-requirement-remove=""
                           onClick={() =>
                             void run(async () => {
-                              take(await client.call('specs.demandLinks.delete', { params: { ...params, demandId, linkId: r.id } }))
+                              const now = (await unlessGone(client.call('specs.demandLinks.delete', { params: { ...params, demandId, linkId: r.id } }))) ?? (await read())
+                              if (now) take(now)
                               setSaid(t('specs.demands.requirement.removed'))
                               document.getElementById(`${id}-requirements`)?.focus()
                             })

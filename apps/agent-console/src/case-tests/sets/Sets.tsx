@@ -2,6 +2,7 @@
 import { type ConsolePageProps, isHere, maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Link, LinkButton } from '../../ui/Link.tsx'
 import { ListField, ListForm, useIsLong } from '../../ui/ListForm.tsx'
@@ -79,6 +80,7 @@ export function Sets({ area }: ConsolePageProps) {
             </Table>
           ))}
           <ListPages label={t('caseSets.pages')} back={before !== '' ? { text: t('caseSets.newest'), go: () => address.go(pathOf(kept)) } : null} on={data?.next ? { text: t('caseSets.older'), go: () => address.go(pathOf({ ...kept, before: data.next! })) } : null} />
+          {sets.length > 0 && <AreaClock timeZone={data?.timeZone} />}
         </KnownPart>
       </section>
     </Page>

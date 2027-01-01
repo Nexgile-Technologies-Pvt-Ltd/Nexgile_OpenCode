@@ -74,7 +74,11 @@ export default function ReleasesView({ project, version, read, onStep, client = 
   // Words that come after the person opened another release are not about that one
   const onSay = useCallback((words: string, holds?: StudioReleaseState) => { if (isStillThere()) setDone({ words, holds }) }, [isStillThere])
   useEffect(() => { if (done) onStep?.() }, [done, onStep])
-  const onState = useCallback((state: StudioReleaseState) => setDone((said) => (said && isOver(said, state) ? null : said)), [])
+  const onState = useCallback((state: StudioReleaseState) => {
+    setDone((said) => (said && isOver(said, state) ? null : said))
+    // somebody else has asked for it or approved it meanwhile, and the steps above have not heard of it
+    onStep?.()
+  }, [onStep])
 
   // The focus follows what the person does, and stays where it is when a page opens by its address
   const heading = useRef<HTMLHeadingElement>(null)

@@ -20,6 +20,7 @@ import { Link } from '../../ui/Link.tsx'
 import { NoAnswer } from '../../ui/NoAnswer.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
+import { Failed as NotRead } from '../../ui/Page.tsx'
 import { Pill, type PillTone } from '../../ui/Pill.tsx'
 import { useHeard } from '../../ui/Voice.tsx'
 import { amountIn, clockOf, lengthIn } from '../lengths.ts'
@@ -64,7 +65,7 @@ export function WorkbenchView({ area, run, isGoing, stop, ...rest }: WorkbenchVi
   useEffect(() => {
     if (!isGoing) void known.refresh()
   }, [isGoing])
-  if (known.error && !known.data) return <ErrorNotice error={known.error} />
+  if (known.error && !known.data) return <NotRead error={known.error} />
   if (!known.data) return <p className="text-label text-secondary">{t('workbenches.loads')}</p>
   const { workbenches } = known.data
   // it stands beside what is at work now

@@ -325,6 +325,8 @@ export interface ReadUse {
   ms: number
   /** So many documents were looked at, from a database that keeps documents and says it. */
   documents?: number
+  /** So many calls were made for it, to a system that is no database and lets a company make only so many in a day. */
+  calls?: number
 }
 
 /** The terms of a system do not allow to keep what it answered. */
@@ -464,8 +466,10 @@ export type FoundWrite =
   /**
    * `waitsFor`, `waitsUntil`: as in the answer to the write. `cannotTell`: the connector could show it for sure, and not now, such as while a search
    * does not know what is new, or while the system does not answer. Then a check of the package that does not show it proves nothing either.
+   * `mayBeAPart`: the work has several steps, and only the connector can tell a part from the whole. Then a check of the package that shows something proves
+   * nothing either, and the look is made again later.
    */
-  | { kind: 'not_known'; code: string; message: string; waitsFor?: string; waitsUntil?: Time; exchange?: Exchange; cannotTell?: true }
+  | { kind: 'not_known'; code: string; message: string; waitsFor?: string; waitsUntil?: Time; exchange?: Exchange; cannotTell?: true; mayBeAPart?: true }
 
 /**
  * The way to one kind of business system: HTTP (GTW-5), MCP (GTW-6), SQL (KDL-1), SharePoint (KDL-2), ServiceNow (KDL-3), an agent of another

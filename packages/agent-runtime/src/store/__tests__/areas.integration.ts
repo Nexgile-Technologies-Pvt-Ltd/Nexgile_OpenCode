@@ -2688,6 +2688,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   countActionsAtStop: { call: (tx) => store.countActionsAtStop(tx, { covers: 'area', target: '', setAt: at }), answer: { running: 0, done: 0, failed: 0, unknown: 0 } },
   listRetiredPackages: { call: (tx) => store.listRetiredPackages(tx), answer: [] },
   listReleasesInUse: { call: (tx) => store.listReleasesInUse(tx), answer: [] },
+  listNewestReleases: { call: (tx) => store.listNewestReleases(tx), answer: [] },
   listReleases: { call: (tx) => store.listReleases(tx), answer: [] },
   signReleaseAgain: { call: (tx, ids) => store.signReleaseAgain(tx, ids.releaseId, { signer: 's', signedAt: at, statement: {}, archive: { digest: store.sha256('y'), size: 1 }, keyIds: [] }), answer: undefined },
   deactivateRelease: { call: (tx, ids) => store.deactivateRelease(tx, ids.releaseId), answer: false },
@@ -3019,7 +3020,7 @@ beforeAll(async () => {
     await store.putSecret(tx, { name: 'desk-key', source: 'stored', ciphertext: new Uint8Array([1, 2]), keyId: 'k1', by: 'p', at })
     await store.putSecret(tx, { name: 'free-key', source: 'file', reference: '/run/secrets/x', by: 'p', at })
     await store.putSecret(tx, { name: 'named:shop-key', source: 'stored', ciphertext: new Uint8Array([1, 2]), keyId: 'k1', by: 'p', at })
-    await store.putSecret(tx, { name: 'kept:shop-key:0123456789abcdef', source: 'stored', ciphertext: new Uint8Array([3]), keyId: 'k1', by: 'p', at })
+    await store.putSecret(tx, { name: 'kept:shop-key:0123456789abcdef', source: 'stored', ciphertext: new Uint8Array([3]), keyId: 'k1', by: 'p', at }) // gitleaks:allow: a test value, not a secret (OPS-05)
     await store.putSecret(tx, { name: 'next:shop-key', source: 'stored', ciphertext: new Uint8Array([3]), keyId: 'k1', by: 'p', at })
     await store.setNextOfSecret(tx, 'shop-key', { keepHours: 24, looks: { of: '1.1' } })
     await store.setHomeOfSecret(tx, 'shop-key', '["shop.example.com"]')
@@ -3620,7 +3621,7 @@ describe('no function reaches a row of another area', () => {
       expect([await store.hasBudgetExtra(tx, BUDGET_EXTRA.id), await store.listBudgetExtras(tx, [BUDGET_ASKED.window], at), await store.listBudgetMarks(tx, [BUDGET_ASKED.window])]).toMatchObject([true, [BUDGET_EXTRA], [BUDGET_MARK]])
       expect([(await store.getWorkbench(tx, ids.runId, WORKBENCH.step))?.title, await store.listOpenWorkbenches(tx), await store.allowedInRun(tx, ids.runId), await store.listParts(tx, { runId: ids.runId, step: WORKBENCH.step })])
         .toEqual(['Repair the files', [{ runId: ids.runId, step: 'repair' }], [{ from: 'npm', name: 'shop' }], [{ ...PART, number: 1 }]])
-      const lists = [store.listWorkbenches(tx, ids.runId), store.listConnections(tx), store.listObservations(tx, ids.runId), store.readForOthers(tx, [ids.runId], null).then((found) => found.get(ids.runId)!), store.listEntryStates(tx, 'refunds'), store.listSourceLooks(tx), store.listEntryFacts(tx, ERP, [INVOICE]), store.listFindings(tx), store.listApprovedPages(tx), store.listSourceAnswers(tx), store.listReleasesInUse(tx), store.listOpenStops(tx), store.listAreaPeople(tx), store.listAccessKeys(tx).then((keys) => keys.filter(({ role }) => role !== 'worker')), store.rolesOf(tx, PERSON), store.listIdentities(tx), store.listAccounts(tx, 'refunds'), store.namesOfAccount(tx, 'desk-of-agent'), store.listPersonAccess(tx, PERSON), store.listAccessQuestions(tx, ACCESS), store.listRecoveries(tx), store.listWaitingActions(tx), store.listNewestSettings(tx), store.listSettingChanges(tx, {}), store.listSettingProposals(tx), store.takeSealedSettings(tx, { ...OLD_KEY, after: 0 })]
+      const lists = [store.listWorkbenches(tx, ids.runId), store.listConnections(tx), store.listObservations(tx, ids.runId), store.readForOthers(tx, [ids.runId], null).then((found) => found.get(ids.runId)!), store.listEntryStates(tx, 'refunds'), store.listSourceLooks(tx), store.listEntryFacts(tx, ERP, [INVOICE]), store.listFindings(tx), store.listApprovedPages(tx), store.listSourceAnswers(tx), store.listReleasesInUse(tx), store.listNewestReleases(tx), store.listOpenStops(tx), store.listAreaPeople(tx), store.listAccessKeys(tx).then((keys) => keys.filter(({ role }) => role !== 'worker')), store.rolesOf(tx, PERSON), store.listIdentities(tx), store.listAccounts(tx, 'refunds'), store.namesOfAccount(tx, 'desk-of-agent'), store.listPersonAccess(tx, PERSON), store.listAccessQuestions(tx, ACCESS), store.listRecoveries(tx), store.listWaitingActions(tx), store.listNewestSettings(tx), store.listSettingChanges(tx, {}), store.listSettingProposals(tx), store.takeSealedSettings(tx, { ...OLD_KEY, after: 0 })]
       expect((await Promise.all(lists)).map((list) => list.length)).toEqual(lists.map(() => 1))
       expect([await store.listRunsOfList(tx, 1), await store.listLostRuns(tx), await store.listRunEvents(tx, ids.runId)].map((list) => list.length)).toEqual([2, 1, 5])
       expect((await store.readingsOf(tx, [{ id: FILE.given, caseId: ids.caseId }])).size).toBe(1)
@@ -3798,7 +3799,7 @@ describe('no function reaches a row of another area', () => {
       expect(await store.deleteAccessOfGone(tx)).toEqual([{ connection: 'service-desk', personId: GONE }])
       expect((await store.takeNotices(tx, at, at, new Date('2030-01-01')))?.notices).toHaveLength(1)
       expect(await store.hurryNotices(tx, at, at)).toBe(1)
-      expect((await store.listSecrets(tx)).map((x) => x.name)).toEqual(['desk-key', 'free-key', 'kept:shop-key:0123456789abcdef', 'named:shop-key', 'next:shop-key'])
+      expect((await store.listSecrets(tx)).map((x) => x.name)).toEqual(['desk-key', 'free-key', 'kept:shop-key:0123456789abcdef', 'named:shop-key', 'next:shop-key']) // gitleaks:allow: a test value, not a secret (OPS-05)
       expect(await store.listNamedSecrets(tx)).toEqual(new Map([['shop-key', { name: 'shop-key', usedAt: at, keepHours: 24, looks: { of: '1.1' }, home: '["shop.example.com"]' }]]))
       expect(await store.listKeptKeys(tx, 'shop-key')).toEqual([{ id: '0123456789abcdef', ciphertext: new Uint8Array([3]), keyId: 'k1', by: 'p', at }])
       expect((await store.getSecret(tx, 'named:shop-key'))?.old).toBeNull()

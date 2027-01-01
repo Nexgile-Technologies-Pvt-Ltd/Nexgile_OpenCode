@@ -29,6 +29,7 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { savedAt } from '../support/downloads.ts'
 import { lastUserText, startFakeLlmServer, type FakeLlmServer } from '../../../electron/e2e/support/fake-llm-server'
 import { sendPrompt, transcriptMessage } from '../../../electron/e2e/support/setup'
 import {
@@ -353,7 +354,7 @@ test('"Export as Markdown…" is a browser download with the same name and bytes
   const [saved] = await page.evaluate(() => (window as unknown as { __saved: Array<{ defaultFileName: string; content: string }> }).__saved)
   expect(saved, 'the page called saveTextFile').toBeTruthy()
   expect(file.suggestedFilename()).toBe(saved!.defaultFileName)
-  expect(readFileSync((await file.path())!, 'utf8')).toBe(saved!.content)
+  expect(readFileSync(await savedAt(file), 'utf8')).toBe(saved!.content)
   // A download is not on the runner: no "Show in File Manager"
   const exported = toasts(page).filter({ hasText: 'Chat exported' })
   await expect(exported).toBeVisible()

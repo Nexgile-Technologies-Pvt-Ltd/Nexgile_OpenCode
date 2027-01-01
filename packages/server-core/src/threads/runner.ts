@@ -57,7 +57,7 @@ import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { builtinSkillsDir, invalidateSkillsCache, offerIncidentSkill, offerMeasuringSkills } from '@nexgile/shared/skills'
 import { getSessionPath as sessionFolderOf, loadSession as readStoredSession, type StoredSession } from '@nexgile/shared/sessions'
 import { PREVIEW_COMMENTS_KEPT, withPreviewLink } from '@nexgile/shared/threads/previews'
-import { isHeldFrom, isOutsideHeld, OUTSIDE_MESSAGES_KEPT, outsideAddedToTask, outsideHeldWords, outsideMessageText, outsidePlanOf } from '@nexgile/shared/threads/outside'
+import { isHeldFrom, isOutsideHeld, OUTSIDE_MESSAGES_KEPT, outsideAddedToTask, outsideHeldWords, outsideMessageText, outsidePlanOf, withOutsideFiles } from '@nexgile/shared/threads/outside'
 import { CodedError, type SendMessageOptions } from '@nexgile/shared/protocol'
 import { ONLY_OWNERS_RAISE } from '../handlers/task-limit-rights'
 import { replyPreviewText } from '@nexgile/shared/sessions/reply-to'
@@ -87,6 +87,7 @@ import {
   readProjectChat,
   readThreadMessageLog,
   readThreadsIndex,
+  threadsToRead,
   recordThreadMessage,
   updateThreads,
   updateThreadsIndex,
@@ -189,10 +190,10 @@ import { modeGroupNames } from '@nexgile/shared/modes/tool-groups'
 import type { DoneWhenProgressToolInput, MessageProjectToolInput, ReportToProjectToolInput, RequestFolderToolInput } from '@nexgile/session-tools-core'
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
-import { nobodySince, throughService, type SessionWork } from '../sessions/session-manager/turn-persons'
+import { nobodySince, peopleNamed, throughService, type SessionWork } from '../sessions/session-manager/turn-persons'
 import { setSubtaskModels, type SubtaskModels } from '../sessions/subtask-models'
 import type { ThreadAppToShare, ThreadPreviewHost } from './preview-host'
-import { git, gitText, ThreadWorktrees, type UpdateFromBaseResult } from './worktrees'
+import { git, gitEnvOfApp, gitText, ThreadWorktrees, type UpdateFromBaseResult } from './worktrees'
 import type { ShownJobLog } from '@nexgile/shared/threads/failed-jobs'
 import type { ShownPrText } from '@nexgile/shared/threads/pr-template'
 import { CARD_IS_OLD, cardJobLog, failedChecksAnswer, failedLogs, type CardJob, type CardPr, type OwnRequest } from './failed-checks'
@@ -201,9 +202,16 @@ import { cardPrText, descriptionFor, putUnderTemplate } from './pr-template'
 import { defaultThreadGitHost, requestsByOf, type ThreadGitHost } from './git-host'
 import type { PrToCreate } from './github'
 import { ThreadReviewGit } from './review'
+import { StackGit } from './stack-git'
+import { ThreadStacks, type StacksHost } from './stacks'
+import { StackPlans } from './stack-plans'
+import { treeOfSent } from './sent-changes'
 import { workstreamChat } from '@nexgile/shared/message-rules'
 import { lookAtWords } from '../message-rules/words'
 import { addToGivenWords, takeGivenWords } from './given-words'
+import { rulesOfWork } from '@nexgile/shared/rule-sets/in-force'
+import { personRefusal } from '@nexgile/shared/agent/person-rights'
+import { stackHold, stackHoldText, stackNewsText, stackRules, waitsForStack, type StackNews } from '@nexgile/shared/threads/stacks'
 import { heldBackBy, heldBackRefusal, heldBackText, mayUseModel, threadFrom } from './rules'
 import { ThreadApps } from './apps'
 import { TryOuts, type TryOutBrowser } from './try-out'
@@ -229,7 +237,7 @@ import {
 export type ThreadRunnerSessions = Pick<
   ISessionManager,
   'createSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity' | 'cancelProcessing' | 'isWaitingForPerson'
-> & Partial<Pick<ISessionManager, 'personsOf' | 'comesFrom' | 'alsoFrom' | 'pullRequestName' | 'deleteSession' | 'lockSessionMode' | 'setSessionAdditionalDirectories' | 'releaseSessionAgent' | 'warmAgent' | 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo' | 'setSessionGoal' | 'subtasksOf' | 'costWithSubtasks' | 'modelsUsedBy' | 'updateSessionModel' | 'tryOutInChild' | 'tryOutScreen' | 'goOnWith' | 'modelNotAllowedNow'>>
+> & Partial<Pick<ISessionManager, 'personsOf' | 'comesFrom' | 'alsoFrom' | 'pullRequestName' | 'deleteSession' | 'lockSessionMode' | 'setSessionAdditionalDirectories' | 'releaseSessionAgent' | 'warmAgent' | 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo' | 'setSessionGoal' | 'subtasksOf' | 'costWithSubtasks' | 'modelsUsedBy' | 'updateSessionModel' | 'tryOutInChild' | 'tryOutScreen' | 'bookTurn' | 'goOnWith' | 'modelNotAllowedNow'>>
 
 /** THR-06: the project's checks of a finishing thread (Project settings > General). */
 /** ART-49: what an Ask to change adds to the person's message to a thread. */
@@ -342,6 +350,8 @@ export interface ThreadRunnerHost {
   retries?: boolean
   /** THR-14: runs threads' apps (default: none, so Run and `run_app` refuse). */
   apps?: ThreadApps
+  /** PRQ-10: whether there are stacks of pull requests here. Absent: there are, as in the desktop app. */
+  stacks?: { isOn(): boolean }
   /** CWK-4: the browser in which the changes of cloud runs are tried out (absent or null: none are). */
   browser?(): TryOutBrowser | null
 }
@@ -399,6 +409,8 @@ interface ThreadSession {
   lastStep?: string | true
   /** The calls of its chat that work now, by their ids. */
   openCalls?: Set<string>
+  /** While it has a limit: its last request to a model left, and what that cost was not heard yet. */
+  costUnheard?: { heard: Promise<void>; hear: () => void }
   /** What it had spent when the pages were last told (`SPEND_SAID_USD`). */
   spendSaid?: number
   offActivity?: () => void
@@ -446,6 +458,13 @@ const STOP_SETTLE_MS = 7000
 const ACTIVITY_CHECK_MS = 150
 /** How often a thread that waits for its sub-tasks is looked at: they spend from its budget too. */
 const SUBTASK_CHECK_MS = 5000
+/**
+ * A request to a model of a thread with a limit (`mayAskModel`) waits until what the request before it cost was heard, at most so long: one that
+ * failed costs nothing and says nothing. Then a moment more, because some agents say it in two parts.
+ */
+const COST_HEARD_WITHIN_MS = 2_000
+const COST_IN_PARTS_MS = 25
+const wait = (ms: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, ms).unref?.() })
 /** Whether a tool's call starts sub-tasks and waits for them. */
 const startsSubtasks = (tool: string | undefined): boolean => /(?:^|__)(?:new_task|new_parallel_tasks|message_task|try_it_out)$/.test(tool ?? '')
 /** A working thread's cost is told to who follows it when it moved by a cent, the smallest step the pages show. */
@@ -487,7 +506,11 @@ const fromTheApp = (notes: readonly string[], thread?: Pick<ThreadRecord, 'outsi
 
 /** DOR-1: words from outside are the thread's now: the same ones do not come again. */
 export function takeOutside(thread: ThreadRecord, id: string, waiting?: string): void {
-  if (!thread.outside) return
+  if (!thread.outside) {
+    // AUT-8: one of a workstream that lives in a channel
+    thread.channelTaken = [...(thread.channelTaken ?? []).filter(known => known !== id), id].slice(-OUTSIDE_MESSAGES_KEPT)
+    return
+  }
   thread.outside.taken = [...(thread.outside.taken ?? []).filter(known => known !== id), id].slice(-OUTSIDE_MESSAGES_KEPT)
   if (waiting !== undefined) thread.outside.waiting = [...(thread.outside.waiting ?? []), { id, text: waiting }]
 }
@@ -712,6 +735,9 @@ export class ThreadRunner {
   /** Where a thread with steps is, by its id (`runSteps` knows threads only). */
   private readonly withSteps = new Map<string, { workspaceId: string; projectId: string }>()
   private readonly github: ThreadGitHost
+  /** PRQ-10: keeps stacks of pull requests in order. */
+  readonly stacks: ThreadStacks
+  readonly stackPlans: StackPlans
   /** THR-15: a thread's PR lookups, one after another (`<projectId>/<threadId>`). */
   private readonly prRefresh = new Map<string, Promise<unknown>>()
   /** THR-13: the sets of linked PRs whose bodies already link each other (this run of the app). */
@@ -735,6 +761,9 @@ export class ThreadRunner {
   /** The threads whose model is allowed again, until they go on. Only a change of the rules (or the start) puts one here, so none is tried again and again. */
   private readonly modelsBack = new Set<string>()
   private readonly lookedForModels = new Set<string>()
+  /** The projects whose chat was looked at since the start for a report that a stop cut off (`passOnCutOff`). */
+  private readonly lookedForReports = new Set<string>()
+  private readonly since = new Date().toISOString()
   /** CTL-6: places that threads were given and whose records do not say so yet (`<projectId>/<threadId>`), and until when that is believed. */
   private readonly placesGiven = new Map<string, number>()
   /** CTL-6: the workstreams in which a thread waits because of a set of rules, and since when its oldest one is there. */
@@ -757,6 +786,9 @@ export class ThreadRunner {
     this.worktrees = host.worktrees ?? new ThreadWorktrees({ log: line => host.log?.info(line) })
     this.github = host.github ?? defaultThreadGitHost()
     this.review = new ThreadReviewGit({ scratch: this.worktrees.base, hooksBase: this.worktrees.hooksBase })
+    const stackGit = new StackGit({ scratch: this.worktrees.base, noHooks: () => this.worktrees.noHooks() })
+    this.stacks = new ThreadStacks(this.stacksHost(), stackGit, this.github)
+    this.stackPlans = new StackPlans({ isOn: () => this.stacks.isOn(), isFolderTrusted: folder => host.isFolderTrusted(folder) }, this.worktrees, stackGit)
     this.apps = host.apps ?? new ThreadApps({ host: () => null })
     this.runSteps = new RunStepsKeeper({
       thread: id => this.threadWithSteps(id)?.thread,
@@ -770,6 +802,49 @@ export class ThreadRunner {
       log: host.log,
     })
     this.tryOuts = new TryOuts(this.tryOutsHost())
+  }
+
+  /** PRQ-10: a stack does for a thread what the thread could do itself, with the same Git, the same rights and the same approvals. */
+  private stacksHost(): StacksHost {
+    const { host } = this
+    const personsOf = (thread: ThreadRecord) => peopleNamed(thread.sessionId ? host.sessions.personsOf?.(thread.sessionId) ?? [] : [])
+    return {
+      // what a thread on a machine of its own stands on is its workspace's to look after
+      isOn: () => !host.only && (host.stacks?.isOn() ?? true),
+      threads: project => threadsToRead(project.workspaceRootPath, project.config.slug),
+      patch: (project, threadId, change) => this.patch(project, threadId, change),
+      place: (project, thread) => this.prPlace(project, thread),
+      isBusy: (project, thread) => {
+        const key = `${project.config.id}/${thread.id}`
+        return !!thread.running || this.startingByThread.has(thread.id) || this.handing.has(thread.id) || this.settingUp.has(key) || this.resolving.has(key)
+      },
+      isFar: thread => !!thread.machine,
+      commits: async () => ({ env: await gitEnvOfApp(), trailers: [] }),
+      how: project => projectThreadSettings(project.config).stackUpdate,
+      pushesFreely: (project, thread) => {
+        const { approvals } = projectThreadSettings(project.config)
+        return (threadsRunInAutoMode(approvals) || approvals.pushOwnBranch === true) && !rulesOfWork(this.comesFrom(thread))?.rules.approvals?.includes('push') && (thread.outside?.permissionMode ?? 'guarded') === 'guarded'
+      },
+      mayWrite: async (thread, dir) => {
+        const refusal = thread.sessionId && personRefusal(thread.sessionId, 'threads')
+        if (refusal) throw new Error(refusal)
+        await this.github.mayWrite?.(dir, personsOf(thread))
+      },
+      tell: (workspaceId, project, threadId, text) => this.tellFromApp(workspaceId, project.config.id, threadId, text),
+      say: (workspaceId, project, threadId, news) => this.sayOfStack(workspaceId, project, threadId, news),
+      alone: (project, threadId, work) => this.afterLookups(project, threadId, work),
+      look: (workspaceId, project, threadId) => { host.prFound?.(workspaceId, project, threadId) },
+      changed: (workspaceId, project) => { host.changed(workspaceId, project.config.id) },
+      log: host.log,
+    }
+  }
+
+  /** A line of the chat about a stack; the same news once. */
+  sayOfStack(workspaceId: string, project: LoadedProject, threadId: string, news: StackNews): void {
+    const { workspaceRootPath: root, config } = project
+    if (news.key && readProjectChat(root, config.slug).some(entry => entry.kind === 'event' && entry.event === 'stack' && entry.stack?.key === news.key)) return
+    appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'event', event: 'stack', threadId, stack: news, detail: stackNewsText(news) })
+    this.host.changed(workspaceId, config.id)
   }
 
   private tryOutsHost(): ConstructorParameters<typeof TryOuts>[0] {
@@ -803,6 +878,7 @@ export class ThreadRunner {
       browser: () => host.browser?.(),
       screen: () => host.sessions.tryOutScreen?.(),
       ...(tester ? { tester: (parentId, input) => tester.call(host.sessions, parentId, input) } : {}),
+      hasRoom: () => host.sessions.bookTurn?.({ isJob: true }) ?? true,
       listen: (sessionId, listener) => host.sessions.onSessionActivity(sessionId, listener),
       overBudget: id => {
         const { thread } = at(id)
@@ -1219,6 +1295,9 @@ export class ThreadRunner {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const { workspaceRootPath: root, config } = project
     const thread = this.threadOf(project, threadId)
+    // PRQ-10: what a part of a stack stands on is the part below, which has its own rules for how it is taken in; the chat says it in those words
+    const taken = await this.stacks.update(workspaceId, project, threadId)
+    if (taken) return taken
     if (!thread.worktree || thread.worktreeRemovedAt) throw new Error('This thread has no worktree: Reopen it first')
     const result = await this.worktrees.updateFromBase(thread, this.threadCommandEnv(config, thread.id))
     appendProjectChatEntry(root, config.slug, {
@@ -2306,7 +2385,7 @@ export class ThreadRunner {
       if (this.here(threads).filter(takesPlace).length + this.settingUpIn(config.id) >= max) return
       const next = this.here(threads)
         // THR-08: a thread of a plan starts once each thread it waits for has finished.
-        .filter(th => threadState(th) === 'queued' && !th.machine && !this.settingUp.has(`${config.id}/${th.id}`) && waitsMet(th, threads))
+        .filter(th => threadState(th) === 'queued' && !th.machine && !this.settingUp.has(`${config.id}/${th.id}`) && waitsMet(th, threads) && !waitsForStack(th, threads))
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
         // CTL-6: one for which a set of rules has no place lets the others go first
         .find(th => !this.holdBack(workspaceId, project, th))
@@ -2474,6 +2553,7 @@ export class ThreadRunner {
   /** A thread marked running that no session of this process runs was cut off (the app closed). */
   private async closeCutOff(workspaceId: string, project: LoadedProject): Promise<void> {
     const { workspaceRootPath: root, config } = project
+    this.passOnCutOff(workspaceId, project)
     const stale = this.here(readThreadsIndex(root, config.slug).threads).filter(th => th.running && !th.machine && (!th.sessionId || !this.bySession.has(th.sessionId)))
     for (const th of stale) {
       if (await this.cutOffAtStart(project, th)) continue
@@ -2488,6 +2568,31 @@ export class ThreadRunner {
         ...fallbackReport(th, { reason: 'interrupted' }, true),
         summary: 'Stopped when Nexgile Code stopped, before it reported.',
       }, 'app_closed')
+    }
+  }
+
+  /**
+   * A stop between a thread's record, which has its report, and the project chat, which does not have it yet (`finish`): once after each
+   * start the chat gets it, and what follows from a report follows.
+   */
+  private passOnCutOff(workspaceId: string, project: LoadedProject): void {
+    const { workspaceRootPath: root, config } = project
+    if (this.lookedForReports.has(config.id)) return
+    this.lookedForReports.add(config.id)
+    const reported = this.here(readThreadsIndex(root, config.slug).threads).filter(th => !!th.lastReport && !th.running && !th.machine)
+    if (reported.length === 0) return
+    const chat = readProjectChat(root, config.slug)
+    for (const { id, lastReport } of reported) {
+      const { at, report } = lastReport!
+      const hasIt = chat.some(entry => 'threadId' in entry && entry.threadId === id && entry.at >= at)
+      // Nothing came after it before the stop. Of a chat that went on without it, or that has no card of the thread, somebody took it out
+      const wentOn = chat.some(entry => entry.at > at && entry.at < this.since)
+      const hasCard = chat.some(entry => entry.kind === 'thread_card' && entry.threadId === id)
+      if (hasIt || wentOn || !hasCard) continue
+      this.host.log?.info(`[threads] ${config.slug}: the chat gets the report of thread ${id}, which a stop cut off`)
+      appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'thread_report', threadId: id, report })
+      this.host.changed(workspaceId, config.id)
+      this.afterReport(workspaceId, project, id, report)
     }
   }
 
@@ -2612,6 +2717,8 @@ export class ThreadRunner {
     const { workspaceRootPath: root, config } = project
     if (folder === 'none') return { kind: 'folder', dir: folder, git: false, plain: false }
     const repoRoot = await this.worktrees.repoRootOf(folder)
+    const sent = thread.outside?.changes
+    if (sent && !(repoRoot && (await this.worktrees.hasCommits(repoRoot)))) return { kind: 'failed', detail: 'Changes came along, and the repository has no commit that they could belong to' }
     if (!wantsWorktree(thread) || !repoRoot) {
       return this.contractsPlaced(project, thread, folder) ?? { kind: 'folder', dir: folder, git: !!repoRoot, plain: !repoRoot && wantsWorktree(thread) }
     }
@@ -2638,6 +2745,7 @@ export class ThreadRunner {
         return { kind: 'wait' }
       }
       let made
+      let stack: ThreadRecord['stack']
       try {
         if (current.worktree && current.branch && current.worktreeRemovedAt) {
           // Its worktree went to make room before it started: it comes back as it was.
@@ -2657,7 +2765,16 @@ export class ThreadRunner {
             const other = all.find(t => t.id === id)
             return other?.branch ? [other.branch] : []
           })
-          made = await this.worktrees.prepare({ projectId: config.id, threadId: thread.id, title: thread.title, folder, baseBranch: thread.baseBranch ?? projectThreadSettings(config).baseBranch, baseOfRun: !!thread.baseBranch, ...(after.length ? { after } : {}) })
+          const startAt = sent && { commit: sent.base, tree: await treeOfSent(repoRoot, sent, this.worktrees.base) }
+          // PRQ-10: on the branch of the part below, whatever else it waited for
+          const on = thread.stack?.on || thread.stack?.start ? await this.stacks.startOf(project, thread, repoRoot) : undefined
+          if (!on && thread.stack?.on) return { kind: 'wait' }
+          const from = on ? { on, ...(on.base ? { base: on.base } : {}) } : { ...(after.length ? { after } : {}), ...(startAt ? { startAt } : {}) }
+          made = await this.worktrees.prepare({ projectId: config.id, threadId: thread.id, title: thread.title, folder, baseBranch: thread.baseBranch ?? projectThreadSettings(config).baseBranch, baseOfRun: !!thread.baseBranch, ...from })
+          if (on && made.kind === 'worktree') {
+            if (on.from) made.startedFrom = [on.from]
+            stack = on.stack
+          }
         }
       } catch (error) {
         return { kind: 'failed', detail: error instanceof Error ? error.message : String(error) }
@@ -2673,6 +2790,7 @@ export class ThreadRunner {
           th.base = made.base
           th.startedFrom = made.startedFrom
           th.landsOn = landsOn
+          if (stack) th.stack = stack
           th.setup = undefined
         })
         this.worktrees.isKnown(made.worktree)
@@ -2902,6 +3020,7 @@ export class ThreadRunner {
     // the branch its work lands from: its worktree's, or the first one of a repository without a commit
     const own = place.kind === 'worktree' ? place : place.first
     const requests = own ? await requestsByOf(this.github, place.dir) : 'agent'
+    const stacked = own ? [stackRules(started, all, requests === 'none' ? 'agent' : requests)].filter((section): section is string => !!section) : []
     const given = goal ? { task: buildGoalDirective(goal), shown: thread.outside?.text } : takeGivenWords(thread)
     const firstMessage = (taskFile?: string, task = given.task): string => [buildThreadFirstMessage({
       projectName: config.name,
@@ -2924,7 +3043,7 @@ export class ThreadRunner {
       ...(started.startedFrom?.length ? { startedFrom: started.startedFrom } : {}),
       ...(thread.budget ? { budgetUsd: thread.budget.usd } : {}),
       ...(taskFile ? { taskFile } : {}),
-    }), ...(started.runSteps ? [runStepsSection({ opensPullRequest: !!own && !thread.noPullRequest, checks: started.runSteps.steps.some(row => row.step === 'check'), triesOut: this.triesOut(started), files: thread.worktree ?? started.worktree ? placedRunFiles((started.worktree ?? thread.worktree)!) : [] })] : []), ...(place.kind === 'worktree' && started.repos?.length ? [threadReposText(started.repos.map(r => ({ ...r, worktree: r.workDir ?? r.worktree })))] : []), ...(appSection ? [appSection] : []), ...inboxText(thread.inbox, titles)].join('\n\n')
+    }), ...stacked, ...(started.runSteps ? [runStepsSection({ opensPullRequest: !!own && !thread.noPullRequest, checks: started.runSteps.steps.some(row => row.step === 'check'), triesOut: this.triesOut(started), files: thread.worktree ?? started.worktree ? placedRunFiles((started.worktree ?? thread.worktree)!) : [] })] : []), ...(place.kind === 'worktree' && started.repos?.length ? [threadReposText(started.repos.map(r => ({ ...r, worktree: r.workDir ?? r.worktree })))] : []), ...(appSection ? [appSection] : []), ...inboxText(thread.inbox, titles)].join('\n\n')
     const message = thread.task.length < THREAD_TASK_FILE_MIN ? firstMessage() : this.keptAsFile(sessionFolderOf(root, sessionId), firstMessage, goal ? given.task : thread.task)
     await this.markTurnStart(workspaceId, project, thread.id)
     await warm
@@ -2932,7 +3051,7 @@ export class ThreadRunner {
     // The first thread started for a message in the project chat shows that message in its place.
     // One from outside shows what came from there (DOR-1).
     const { outside } = thread
-    const shownAs = outside ? given.shown ?? outside.text : personMessage?.kind === 'user_message' && firstThreadFor(all, thread) ? personMessage.text.trim() : (passedOn ?? '')
+    const shownAs = outside ? given.shown ?? withOutsideFiles(outside.text, []) : personMessage?.kind === 'user_message' && firstThreadFor(all, thread) ? personMessage.text.trim() : (passedOn ?? '')
     const shownAuthor = outside ? outside.person : personMessage?.kind === 'user_message' ? personMessage.author : undefined
     // Stop was pressed while its folder and its first message were made ready: nothing is sent.
     if (this.bySession.get(sessionId)?.stopping) {
@@ -3558,7 +3677,19 @@ export class ThreadRunner {
     } catch {
       return Promise.resolve(undefined)
     }
-    return this.afterLookups(project, threadId, () => this.lookUpPr(workspaceId, project, threadId))
+    const looked = this.afterLookups(project, threadId, () => this.lookUpPr(workspaceId, project, threadId))
+    // PRQ-10: what the thread did may be new for the parts above it, and its own pull request may be new
+    this.keepStacks(workspaceId, project, looked)
+    return looked
+  }
+
+  /** PRQ-10: looks at the stacks of a workstream, now or after something else. */
+  keepStacks(workspaceId: string, project: LoadedProject, after?: Promise<unknown>): Promise<void> {
+    const kept: Promise<void> = Promise.resolve(after).catch(() => undefined).then(() => this.stacks.settle(workspaceId, project))
+      .catch((error: unknown) => { this.host.log?.warn(`[threads] ${project.config.slug}: stacks: ${error instanceof Error ? error.message : String(error)}`) })
+      .finally(() => { this.telling.delete(kept) })
+    this.telling.add(kept)
+    return kept
   }
 
   /** One after another for one thread. */
@@ -3817,14 +3948,15 @@ export class ThreadRunner {
     if (thread.attempt || thread.noPullRequest || !thread.branch) return false
     const { landing, opensPullRequest } = landingOfThread(project.config, thread)
     if (landing !== 'pr' && !opensPullRequest) return false
-    const by = await requestsByOf(this.github, cwd)
+    // not `requestsByOf`: a host that could not be asked now is no host that leaves it to the agent, the lookup comes again
+    const by = (await this.github.requestsBy?.(cwd)) ?? 'agent'
     return by !== 'agent' && by !== 'none'
   }
 
   /** RUN-19: settles once the merge request that the app opens for this thread is on it (`looked`), or did not come in time; at once where a thread opens its own. */
   private async requestOpened(project: LoadedProject, thread: ThreadRecord, looked: Promise<unknown>): Promise<void> {
     const cwd = this.prPlace(project, thread)
-    if (!cwd || !(await this.hostOpensRequest(project, thread, cwd))) return
+    if (!cwd || !(await this.hostOpensRequest(project, thread, cwd).catch(() => false))) return
     let timer: ReturnType<typeof setTimeout> | undefined
     await Promise.race([looked, new Promise(resolve => { timer = setTimeout(resolve, REQUEST_OPENED_WITHIN_MS) })]).catch(() => undefined)
     clearTimeout(timer)
@@ -3964,6 +4096,12 @@ export class ThreadRunner {
     return readProjectChat(root, slug).some(e => e.kind === 'pr_card' && e.threadId === threadId && !e.repo && e.number === number && e.by === 'person')
   }
 
+  /** PRQ-10: a part of a stack is merged after those below it, and once it was moved to where they went. */
+  private refuseFromBelow(project: LoadedProject, thread: ThreadRecord): void {
+    const hold = this.stacks.isOn() ? stackHold(thread, readThreadsIndex(project.workspaceRootPath, project.config.slug).threads) : undefined
+    if (hold) throw new Error(stackHoldText(hold))
+  }
+
   /**
    * The person's click on one of a thread's PR buttons. A button the thread does not show now (a
    * stale card) is refused. **Review PR** gives the address to open; **Create PR** opens the PR
@@ -4002,6 +4140,7 @@ export class ThreadRunner {
     // RUN-19: a request the host opens is merged by it, at the head it reads now; the thread never merges
     const cwd = this.prPlace(project, thread)
     const requests = cwd ? await requestsByOf(this.github, cwd) : 'agent'
+    if (action === 'merge_it') this.refuseFromBelow(project, thread)
     if (requests !== 'agent' && action === 'merge_it') {
       if (!cwd) throw new Error('This thread has no folder to merge its request from.')
       const view = await this.github.prView(cwd, pr)
@@ -4009,7 +4148,7 @@ export class ThreadRunner {
       const name = requestName(pr.url, pr.number)
       if (!head) throw new Error(`${name.charAt(0).toUpperCase()}${name.slice(1)} could not be read, so it was not merged.`)
       const method = await this.github.mergeMethod(cwd, pr)
-      await this.github.prMerge(cwd, pr, { method, head })
+      await this.github.prMerge(cwd, pr, { method, head, ...(personId ? { for: [personId] } : {}) })
       this.host.log?.info(`[threads] ${project.config.slug}: merged ${name} of thread ${threadId} (${method})`)
       // The card shows it merged now; the watcher reads it too, so the thread is resolved as for any merged request
       await this.refreshPr(workspaceId, project.config.id, threadId).catch(() => undefined)
@@ -4173,7 +4312,10 @@ export class ThreadRunner {
       if (event.toolName === 'TodoWrite') this.planWritten(live, event.input)
     }
     // What the request cost is counted while this event is handled, right after its announcement
-    if (event?.type === 'usage_update') queueMicrotask(() => this.stopAtBudget(sessionId, event))
+    if (event?.type === 'usage_update') queueMicrotask(() => {
+      this.stopAtBudget(sessionId, event)
+      live.costUnheard?.hear()
+    })
     if (event?.toolUseId && !event.parentToolUseId) {
       const open = (live.openCalls ??= new Set())
       if (event.type === 'tool_start') open.add(event.toolUseId)
@@ -4267,6 +4409,9 @@ export class ThreadRunner {
    *
    * It stops with the step that reached the budget (#2352): the request of that step is paid, so its calls end first, and its report
    * among them holds. The next request is not waited for, nor are sub-agents, which ask on and on. `counted`: a request was just counted.
+   *
+   * The agent sends that next request in the same moment in which its calls end, so in the cloud it is asked for here before it leaves
+   * (`mayAskModel`); elsewhere it is broken off on its way.
    */
   private stopAtBudget(sessionId: string, counted?: SessionActivityEvent): boolean {
     const live = this.bySession.get(sessionId)
@@ -4303,6 +4448,41 @@ export class ThreadRunner {
       live.spendSaid = spent
       this.host.changed(live.workspaceId, config.id)
     }
+    return false
+  }
+
+  /**
+   * Before a request of a chat to a model leaves: whether its thread has money for it. One that has none stops when the calls of its last step
+   * have ended, as always, and a call that would ask a model itself gets nothing any more.
+   */
+  async mayAskModel(sessionId: string): Promise<boolean> {
+    if (!this.hasLimit(sessionId)) return true
+    // What the agent says of its last request comes on another way than its next one, and on a busy machine later
+    const before = this.bySession.get(sessionId)?.costUnheard
+    if (before) await Promise.race([before.heard, wait(COST_HEARD_WITHIN_MS)])
+    await wait(COST_IN_PARTS_MS)
+    if (this.stopAtBudget(sessionId)) return false
+    const live = this.bySession.get(sessionId)
+    if (!live || live.budgetStop || live.lastStep !== undefined) return !live
+    let hear = () => {}
+    const heard = new Promise<void>((resolve) => { hear = resolve })
+    live.costUnheard = { heard, hear }
+    return true
+  }
+
+  /** Whether the thread of a chat may cost only so much. */
+  private hasLimit(sessionId: string): boolean {
+    const live = this.bySession.get(sessionId)
+    if (!live) return false
+    try {
+      const { workspaceRootPath, config } = this.resolve(live.workspaceId, live.projectId)
+      const thread = readThreadsIndex(workspaceRootPath, config.slug).threads.find(th => th.id === live.threadId)
+      if (thread?.budget || thread?.goal) return true
+    } catch {
+      return false
+    }
+    // its limit was taken away in its last step
+    live.lastStep = undefined
     return false
   }
 
@@ -4712,6 +4892,7 @@ export class ThreadRunner {
     live.budgetStop = undefined
     live.lastStep = undefined
     live.openCalls = undefined
+    live.costUnheard = undefined
     // AUT-7: the goal's money is used: it asks nobody
     if (isAtGoal && !live.stopping && !live.report) {
       this.waitForGoal(live.workspaceId, project, thread.id)
@@ -5489,7 +5670,7 @@ export class ThreadRunner {
       const git = folder ? await folderGitState(folder, threadWorkBase(thread)?.base) : undefined
       const now = readThreadsIndex(root, config.slug).threads.find(t => t.id === thread.id) ?? thread
       const pr = now.pr
-      const appOpensRequest = !pr && !!git?.pushed && !!folder && await this.hostOpensRequest(project, thread, folder)
+      const appOpensRequest = !pr && !!git?.pushed && !!folder && await this.hostOpensRequest(project, thread, folder).catch(() => false)
       const found = ask && folder
         ? await runVerifyCheck(ask, {
           asked: thread.task,

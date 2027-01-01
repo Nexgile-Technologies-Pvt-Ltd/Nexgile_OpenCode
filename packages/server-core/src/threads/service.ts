@@ -140,6 +140,7 @@ import { defaultThreadGitHost, requestsByOf, type ThreadGitHost } from './git-ho
 import { ThreadPrWatcher, type PrWatcherTimers } from './pr-watcher'
 import { ThreadNotifier, type NotifierTimers, type ThreadNotification, type ThreadWaitOver } from './notifier'
 import { GoalMeasurer, type AskSource } from './goal-measure'
+import { ChannelWorkstreams, type WorkstreamTold } from './channel-workstreams'
 import { GoalRounds, type GoalActed, type GoalRoundsHost } from './goal-rounds'
 import { StatusBoardKeeper } from './status-board'
 import { contractsProblem, dropRunContracts, keepRunContracts } from './contract-files'
@@ -152,7 +153,9 @@ import { TaskRunEvents, type TaskRunChanged } from './task-run-events'
 import { OutsideThreads, type StartRefusal } from './outside'
 import { hasMessageRules, workstreamChat } from '@nexgile/shared/message-rules'
 import { isRuledOut, type KeptWords, lookAtWords } from '../message-rules/words'
-import { fromField, heldBackRefusal, threadFrom, threadsADay } from './rules'
+import { mergeableParts, partsUpTo, type StackAction } from '@nexgile/shared/threads/stacks'
+import { fromField, heldBackRefusal, mayNotMergeItself, threadFrom, threadsADay } from './rules'
+import { noteRefusedWork } from '@nexgile/shared/rule-sets/refused-work'
 import { OutsideThreadEvents, type OutsideThreadChanged } from './outside-events'
 import { projectOfFolder, realFolder } from './checkout-project'
 import { RESUMABLE_STOPS, stoppedNoteText, RUNNING_ELSEWHERE_REFUSAL } from '@nexgile/shared/threads/lifecycle'
@@ -187,6 +190,8 @@ export interface ThreadsServiceHost {
     // THR-12: Restore and Edit on a message of a thread's chat
     | 'editCheckpointMessage' | 'previewCheckpointRestore'
   >>
+  /** PRQ-10: whether there are stacks of pull requests here. Absent: there are. */
+  stacks?: { isOn(): boolean }
   /** CWK-7: whether this workspace has a model connection. Absent: as its settings say. */
   hasConnection?: (slug: string) => boolean
   /** THR-24: every workspace's folder, for the Daily cap (new threads of all projects together). */
@@ -273,6 +278,8 @@ export interface ThreadsServiceHost {
   outsideChanged?: (changed: OutsideThreadChanged) => void
   /** DOR-1: work from outside the app is switched off here (absent: it is not). */
   outsideOff?: () => boolean
+  /** AUT-8: news of a workstream that lives in a channel. The cloud runner sends it as `workstream.news`; without it no workstream lives anywhere. */
+  workstreamTold?: (told: WorkstreamTold) => void
   /** HND-02: the 2 s spacing's clock and timers (tests). */
   workItemEventTimers?: WorkItemEventTimers
   /** AUT-7: workstreams may have a goal that is a number. Absent: there are none here, as on the desktop. */
@@ -381,6 +388,7 @@ export class ThreadsService {
   private taskRunEventsInstance: TaskRunEvents | null = null
   private outsideInstance: OutsideThreads | null = null
   private outsideEventsInstance: OutsideThreadEvents | null = null
+  private inChannelsInstance: ChannelWorkstreams | null = null
   /** HND-03: the desktop's own listeners of work item threads (its `desktop-` runs). */
   /** CWK-2: changes of runs that are being given to their threads (`<threadId>:<round>`). */
   private readonly runChanges = new Map<string, Promise<StartWorkItemThreadResult>>()
@@ -425,6 +433,7 @@ export class ThreadsService {
           // THR-24: Daily cap, over every project of every workspace.
           dailyCapRefusal: from => this.dailyCapRefusal(from),
           machinesOffer: () => this.farThreadsOf()?.knownOffer() ?? null,
+          stacks: () => this.runner.stackPlans,
           dailyCapRoom: (from = []) => {
             const cap = Math.min((this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).dailyCap, threadsADay(from)?.most ?? Infinity)
             return { left: cap - this.threadsMadeToday(), cap }
@@ -432,6 +441,8 @@ export class ThreadsService {
           // THR-17: what attempts run on, and the past usage their expected costs come from.
           attemptModel: (_workspaceId, root, profile, named) => (this.host.attemptModel ?? attemptModelOf)(root, profile, named),
           usageSamples: (root, sessionIds) => (this.host.usageSamples ?? usageSamplesOf)(root, sessionIds),
+          // AUT-8: whoever wrote in a channel hears that there is no answer to come
+          nothingToSay: (workspaceId, projectId, entry) => this.inChannels?.hasNothingToSay(workspaceId, projectId, entry),
           ...(this.goals ? { goals: this.goals } : {}),
           spentUsd: sessionId => sessions.costWithSubtasks?.(sessionId) ?? sessions.getSessionSnapshot?.(sessionId)?.tokenUsage?.costUsd ?? 0,
           log: this.host.log,
@@ -480,6 +491,7 @@ export class ThreadsService {
           // THR-05: a worktree's setup command runs with the project's variables, secrets and PORT,
           // as Run setup does on the project page.
           setupEnv: setupEnvOf,
+          ...(this.host.stacks ? { stacks: this.host.stacks } : {}),
           ...(this.goals ? { goalMoney: (project, thread) => this.goals!.moneyFor(project, thread), goalStep: (project, thread, usd) => { this.goals!.stepSeen(project, thread, usd) } } : {}),
           // MCH-2: a machine that one thread has does not see which names the threads elsewhere took
           worktrees: this.host.worktrees ?? (guest ? new ThreadWorktrees({ branchEnd: threadIdKey(guest.threadId), log: line => this.host.log?.info(line) }) : undefined),
@@ -532,6 +544,7 @@ export class ThreadsService {
           resolveThread: (workspaceId, projectId, threadId) => this.runner.resolveThread(workspaceId, projectId, threadId, 'coordinator'),
           endMergeGrant: (thread) => this.runner.endMergeGrant(thread.sessionId),
           lookUpPr: (workspaceId, projectId, threadId) => this.runner.lookUpMissedPr(workspaceId, projectId, threadId),
+          keepStacks: { isOn: () => this.runner.stacks.isOn(), now: (workspaceId, project) => this.runner.keepStacks(workspaceId, project) },
           followTemplate: (workspaceId, projectId, threadId, target, base) => this.runner.followTemplate(workspaceId, projectId, threadId, target, base),
           followCode: (workspaceId, projectId, threadId, target, at) => this.runner.followCode(workspaceId, projectId, threadId, target, at),
           notifyFromApp: (workspaceId, projectId, threadId, text) => this.runner.tellFromApp(workspaceId, projectId, threadId, text),
@@ -858,6 +871,7 @@ export class ThreadsService {
       ...(threadAppCommand(config) && this.host.sessions && this.host.devServers?.() ? { appsAvailable: true } : {}),
       folder,
       folderTrusted: folder ? isFolderTrusted(folder) : null,
+      ...(this.runner.stacks.isOn() ? { stacks: true } : {}),
       coordinatorWorking: this.coordinatorInstance?.isWorking(config.id) ?? false,
       ...(since === undefined ? {} : { coordinatorWorkingMs: Math.max(0, Date.now() - since) }),
       ...(index.coordinatorSessionId ? { coordinatorSessionId: index.coordinatorSessionId } : {}),
@@ -865,6 +879,7 @@ export class ThreadsService {
       ...(this.coordinatorInstance?.retryingLine(config.id) ? { coordinatorRetrying: this.coordinatorInstance.retryingLine(config.id) } : {}),
       ...(heard === undefined ? {} : { coordinatorHeard: heard }),
       ...(index.paused ? { pausedAt: index.paused.at } : {}),
+      ...(index.channelHomes?.length ? { channels: index.channelHomes } : {}),
     }
   }
 
@@ -979,7 +994,11 @@ export class ThreadsService {
   dailyCapRefusal(from: readonly string[] = []): string | null {
     const made = this.threadsMadeToday()
     const rule = threadsADay(from)
-    return rule && made >= rule.most ? rule.refusal : dailyCapRefusal((this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).dailyCap, made)
+    if (rule && made >= rule.most) {
+      noteRefusedWork({ by: 'rules', what: 'threadsADay', from })
+      return rule.refusal
+    }
+    return dailyCapRefusal((this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).dailyCap, made)
   }
 
   /**
@@ -1063,6 +1082,37 @@ export class ThreadsService {
     return updateThreads(root, slug, all => {
       for (const th of all) if (woken.includes(th.id)) th.snoozed = undefined
     })
+  }
+
+  /**
+   * PRQ-10: **Merge stack from below** (and no longer) turns Merge when ready on for each open part up to `threadId`, all or none; the watcher then merges each
+   * once it is ready and nothing below it is left. The other two say how a part goes on whose part below was closed.
+   */
+  async stackAction(workspaceId: string, projectIdOrSlug: string, threadId: string, action: StackAction, personId?: string): Promise<void> {
+    if (!this.runner.stacks.isOn()) throw new Error('Stacks of pull requests are switched off here.')
+    const project = this.project(workspaceId, projectIdOrSlug)
+    const { workspaceRootPath: root, config } = project
+    const { threads } = readThreadsIndex(root, config.slug)
+    const parts = partsUpTo(threadId, threads)
+    if (parts.length === 0) throw new Error(`Thread not found: ${threadId}`)
+    if (action === 'take_along' || action === 'go_without') {
+      await this.runner.stacks.letGo(workspaceId, project, threadId, action === 'take_along' ? 'along' : 'without')
+      void this.runner.schedule(workspaceId, config.id)
+      return
+    }
+    const isOn = action === 'merge'
+    const open = isOn ? mergeableParts(parts) : parts.filter(part => part.pr?.mergeWhenReady)
+    if (isOn && open.length === 0) throw new Error('No pull request of this stack can be merged now.')
+    const changes = open.filter(part => !!part.pr!.mergeWhenReady !== isOn)
+    for (const part of isOn ? changes : []) {
+      const refused = mayNotMergeItself([...threadFrom(part), ...(personId ? [`person:${personId}`] : [])])
+      if (refused) throw new Error(refused)
+    }
+    // pressed twice, or by two people: the first one's holds
+    if (changes.length === 0) return
+    // all of them before the first is looked at, so that a person can stop it at once
+    await Promise.all(changes.map(part => this.prWatcher.setMergeWhenReady(workspaceId, config.id, part.id, isOn, personId)))
+    this.runner.sayOfStack(workspaceId, project, parts.at(-1)!.id, { what: isOn ? 'merging' : 'merge_stopped', count: open.length })
   }
 
   /**
@@ -2121,9 +2171,34 @@ export class ThreadsService {
     return this.outsideEventsInstance
   }
 
-  /** Has every thread from outside in the project say how it stands, unless it did since the start. */
+  /** Has every thread from outside in the project say how it stands, unless it did since the start; and the workstream itself, when it lives in a channel. */
   tellOutsideThreads(workspaceId: string, projectId: string): void {
     this.outsideEvents?.changed(workspaceId, projectId)
+    this.inChannels?.changed(workspaceId, projectId)
+  }
+
+  /** AUT-8: the workstreams that live in a channel of a chat program (`threads:outsideWorkstream`); null where nobody takes their news. */
+  get inChannels(): ChannelWorkstreams | null {
+    if (!this.host.workstreamTold || this.host.guest) return null
+    this.inChannelsInstance ??= new ChannelWorkstreams({
+      root: (workspaceId) => {
+        const root = this.host.resolveWorkspaceRoot(workspaceId)
+        if (!root) throw new Error(`Workspace not found: ${workspaceId}`)
+        return root
+      },
+      threadsOn: () => (this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).enabled,
+      switchedOff: () => this.host.outsideOff?.() ?? false,
+      coordinator: () => this.coordinator,
+      runner: () => this.runner,
+      pause: (workspaceId, projectId) => this.pauseProject(workspaceId, projectId),
+      resume: (workspaceId, projectId) => this.resumeProject(workspaceId, projectId),
+      spentUsd: async (workspaceId, project) => (await this.host.sessions?.getProjectUsage?.(workspaceId, project.config.id))?.spentUsd ?? null,
+      tell: (told) => this.host.workstreamTold?.(told),
+      changed: (workspaceId, projectId) => this.changed(workspaceId, projectId),
+      timers: this.host.workItemEventTimers ?? { now: () => Date.now(), setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>) },
+      ...(this.host.log ? { log: this.host.log } : {}),
+    })
+    return this.inChannelsInstance
   }
 
   /**
@@ -2550,6 +2625,7 @@ export class ThreadsService {
     this.workItemEvents?.changed(workspaceId, projectId)
     this.taskRunEvents?.changed(workspaceId, projectId)
     this.outsideEvents?.changed(workspaceId, projectId)
+    this.inChannels?.changed(workspaceId, projectId)
     this.host.tasksChanged?.(workspaceId, projectId)
   }
 

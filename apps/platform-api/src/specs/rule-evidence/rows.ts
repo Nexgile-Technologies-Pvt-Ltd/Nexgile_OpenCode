@@ -165,6 +165,13 @@ function nowOf(r: CodeRow): RequirementSourceCode['now'] {
   return { ...place, text: r.nowText, url: codeLinesUrl(r, { ...place, routine: r.routine }), ...(authors ? { authorsUrl: authors } : {}) }
 }
 
+/** Takes these sources, in one order, before their lines are written: everybody who writes both takes the source first. */
+export async function lockSourcesOfCode(tx: OrgTx, sourceIds: readonly string[]): Promise<void> {
+  if (sourceIds.length === 0) return
+  await tx.named('specs.rule_evidence.lock_sources')`
+    select 1 from requirement_sources where org_id = ${tx.orgId} and id = any(array(select v::uuid from jsonb_array_elements_text((${{ v: sourceIds }}::jsonb) -> 'v') as v)) order by id for no key update`
+}
+
 /**
  * RUL-1.2, "still right": what stands in the place of the lines takes it. `changedAt`: the change the person looked at.
  * `again`: a push changed them once more since; `as_it_was`: nothing is changed (any more).

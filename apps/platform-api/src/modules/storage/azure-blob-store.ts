@@ -32,6 +32,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import {
   assertKey,
+  awayOf,
   assertPart,
   assertPartSize,
   assertPrefix,
@@ -704,7 +705,7 @@ export function createAzureBlobStore(config: AzureBlobStoreConfig): ObjectStore 
     },
 
     async check(bucket) {
-      const problem = (detail: string) => ({ ok: false as const, problem: `the ${bucket} bucket "${name(bucket)}" ${detail}` })
+      const problem = (detail: string, status = 0) => ({ ok: false as const, problem: `the ${bucket} bucket "${name(bucket)}" ${detail}`, ...awayOf(status) })
       try {
         const marker = await request('check', bucket, blobUrl(bucket, MARKER_KEY), { method: 'HEAD' }, async (res) => ({ status: res.status, code: res.headers.get('x-ms-error-code') ?? `status_${res.status}` }))
         if (marker.status === 200) return { ok: true }
@@ -714,7 +715,7 @@ export function createAzureBlobStore(config: AzureBlobStoreConfig): ObjectStore 
         const props = await request('check', bucket, containerUrl(bucket, 'restype=container'), { method: 'HEAD' }, async (res) => ({ status: res.status, code: res.headers.get('x-ms-error-code') ?? `status_${res.status}` }))
         if (props.status === 200 && marker.status === 404) return { ok: true }
         if (props.status === 404) return problem('does not exist')
-        return problem(`is not reachable (${marker.status === 404 ? props.code : marker.code})`)
+        return problem(`is not reachable (${marker.status === 404 ? props.code : marker.code})`, marker.status === 404 ? props.status : marker.status)
       } catch (err) {
         return problem(`is not reachable (${err instanceof ObjectStoreUnavailableError ? err.reason : 'error'})`)
       }

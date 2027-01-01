@@ -95,6 +95,20 @@ describe('the tree', () => {
     expect(tree.questions).toEqual([{ ask: 'Shall invoices on paper be scanned?', why: 'It adds a feature.', answers: [{ say: 'No, email only', pro: 'Less to build', con: 'Paper is typed by hand' }, { say: 'Yes', pro: '', con: '' }], recommended: 0 }])
     expect(tree.needs).toEqual(['Who approves when a manager is away?'])
   })
+  test('#2421: an answer names the features that it asks for, by the codes that they have in the tree', () => {
+    const wants = (...answers: unknown[]) => parse({ ...TREE, questions: [{ ask: 'What comes first?', answers: answers.map((w, i) => ({ say: `Answer ${i}`, wants: w })) }] })!.questions![0]!.answers.map((a) => a.wants ?? null)
+    expect(wants(['LOG', 'log', 'EXP'], ['NO', 7, null], 'INV-APP', {}, undefined)).toEqual([['LOG', 'EXP'], null, ['INV-APP'], null])
+    // a code that the tree does not keep is found by the one that the answer gave
+    const child = parse({ ...TREE, features: [...TREE.features, { code: 'UNDO', name: 'Taking it back', does: 'x', under: 'LOG', from: [] }], questions: [{ ask: 'Undo?', answers: [{ say: 'Yes', wants: ['UNDO'] }, { say: 'No' }] }] })!
+    expect(child.questions![0]!.answers[0]!.wants).toEqual([child.features.find((f) => f.name === 'Taking it back')!.code])
+    expect(child.features.map((f) => f.code)).not.toContain('UNDO')
+    // an idea beyond those that a tree may have is not there, so nothing asks for it
+    const many = parse({ features: [{ code: 'A', name: 'Approving', does: 'x', from: ['a2'] }, ...Array.from({ length: 7 }, (_, i) => ({ code: `X${'ABCDEFG'[i]}`, name: `Idea ${i}`, does: 'x', idea: 'why' }))], questions: [{ ask: 'Which?', answers: [{ say: 'The first', wants: ['XA'] }, { say: 'The last', wants: ['XG'] }] }] })!
+    expect(many.questions![0]!.answers.map((a) => a.wants)).toEqual([['XA'], undefined])
+    const prompt = buildNewTreePrompt({ findings: [], pages: [], language: 'English' })
+    expect(prompt).toContain('names it by its code in `wants`')
+    expect(prompt).toContain('"wants":["LOG"]')
+  })
   test('an answer that names every feature is read to its end, and a longer one ends with a whole word', () => {
     const say = 'Only member, fee, team and calendar work first; halls, events, messages, shop, training, children, club money and office later.'
     const long = `Now ${'the club and its people '.repeat(12)}`

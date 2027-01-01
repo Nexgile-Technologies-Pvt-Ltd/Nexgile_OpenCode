@@ -83,7 +83,12 @@ export function buildTreeAskPrompt({ text, features, language, isNew = false }: 
     '- `{"do": "divide", "feature": "<code>", "where": "under" or "beside", "parts": [{"name": "<name>", "sentence": "<sentence>", "places": ["<path>"]}]}`: the parts come under it, or stand beside it and it keeps the rest. "places" are those of its paths below that go with a part, spelled as they are there; leave them out when none fits.',
     '- `{"do": "leave_out", "feature": "<code>", "reason": "<why, in the words of the person>"}`: nothing is written of it. "reason" only when they gave one.',
     '- `{"do": "take_back", "feature": "<code>"}`: one that is left out is in the tree again.',
-    ...(isNew ? ['- `{"do": "release", "feature": "<code>", "later": true or false}`: true puts it after the first release, with everything under it; false puts it into the first release, with the ones above it.'] : []),
+    ...(isNew
+      ? [
+          '- `{"do": "release", "feature": "<code>", "later": true or false}`: true puts it after the first release, with everything under it; false puts it into the first release, with the ones above it.',
+          '- `{"do": "want", "feature": "<code>"}`: the person wants a feature that stands here as an idea of the agent, so it is no idea any more. Only when they say that they want it, as it is or with a change; not when they only move it or give it another name.',
+        ]
+      : []),
     '- `{"do": "add", "as": "NEW1", "name": "<name>", "sentence": "<sentence>", "under": "<code>" or null}`: a feature that is not there. "as" is how your later changes name it.',
     '',
     '## Data',
@@ -121,6 +126,7 @@ export type AskedTreeChange =
   | ({ do: 'leave_out'; reason?: string } & Named)
   | ({ do: 'take_back' } & Named)
   | ({ do: 'release'; later: boolean } & Named)
+  | ({ do: 'want' } & Named)
   | { do: 'add'; as: string | null; name: string; sentence: string; under: string | null };
 
 export interface TreeAskAnswer {
@@ -172,6 +178,8 @@ function readChange(v: unknown, sentenceChars: number): AskedTreeChange | null {
     }
     case 'take_back':
       return { do: 'take_back', feature };
+    case 'want':
+      return { do: 'want', feature };
     case 'release':
       return typeof v.later === 'boolean' ? { do: 'release', feature, later: v.later } : null;
     default:
@@ -272,6 +280,8 @@ export function makeAskedChanges<F extends ProductFeature>(now: readonly F[], th
         return { do: 'leave_out', ...own, ...(c.reason === undefined ? {} : { reason: c.reason }) };
       case 'take_back':
         return { do: 'take_back', ...own };
+      case 'want':
+        return { do: 'want', ...own };
       case 'release':
         return { do: 'release', ...own, later: c.later };
     }

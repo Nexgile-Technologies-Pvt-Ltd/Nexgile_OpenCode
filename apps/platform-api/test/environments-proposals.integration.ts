@@ -2,7 +2,7 @@
  * "Write it for me" (MCH-4) against PostgreSQL: a model that a test speaks for, a Git host in memory, and machines that answer as the runner does. Run by
  * `bun run test:platform` with TEST_DATABASE_URL.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { ENVIRONMENT_PROPOSAL_LIMITS as LIMITS, type EnvironmentProposalView } from '@nexgile/platform-client'
 import { cleanEnvironments } from '../src/environments/clean.ts'
 import { proposalsEnvOf, type ProposalsEnv } from '../src/environments/propose/env.ts'
@@ -14,6 +14,9 @@ import { ModelRefused, type ModelAnswer, type WikiModel } from '../src/wiki/mode
 import type { Question } from '../src/environments/propose/question.ts'
 import { environmentsWorld, GOOD, lineOf, stepsOf, type EnvironmentsWorld, type Script } from './helpers/environments-world.ts'
 import type { Answer } from './helpers/two-orgs.ts'
+
+// a proposal goes through a build and a model: five seconds do not last on a busy machine
+setDefaultTimeout(60_000)
 
 let e: EnvironmentsWorld
 let env: ProposalsEnv
@@ -370,7 +373,7 @@ test('an answer with nothing in it, and one that stops in the middle, are asked 
 test('files whose names begin with a dot say which language and which registry: they are shown, without what signs in there', async () => {
   const r = await repository({
     'package.json': '{}', '.nvmrc': '24\n', '.python-version': '3.11\n', '.tool-versions': 'terraform 1.9.0\n', '.env.example': 'API_KEY=hunter2hunter2\nPORT=3000\n', '.env': 'PORT=4444\n', 'server.key': 'KEYKEYKEY',
-    '.npmrc': '//registry.example.test/:_authToken=abcdefghijklmnop1234567890\n//registry.example.test/:_auth=Zm9vOmJhcg==\n_auth = "Zm9vOmJhcg=="\nengine-strict=true\n', '.yarnrc.yml': 'npmAuthIdent: "user:geheim"\nnodeLinker: node-modules\n',
+    '.npmrc': '//registry.example.test/:_authToken=abcdefghijklmnop1234567890\n//registry.example.test/:_auth=Zm9vOmJhcg==\n_auth = "Zm9vOmJhcg=="\nengine-strict=true\n', '.yarnrc.yml': 'npmAuthIdent: "user:geheim"\nnodeLinker: node-modules\n', // gitleaks:allow: a test value, not a secret (OPS-05)
   })
   await finish(await begin(r.id))
   const { message } = model.asked[0]!

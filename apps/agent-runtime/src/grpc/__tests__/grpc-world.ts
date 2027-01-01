@@ -5,6 +5,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as grpc from '@grpc/grpc-js'
+import { endedCertificate } from '@nexgile/agent-runtime/testing'
 import { freePort } from '../../__tests__/free-port.ts'
 import type { TestCaller } from '../../__tests__/callers.ts'
 import { CALLS, methodPath } from '../calls.ts'
@@ -33,10 +34,11 @@ export async function company(): Promise<Company> {
   const folder = await mkdtemp(join(tmpdir(), 'nexgile-grpc-'))
   const at = (name: string) => join(folder, name)
   for (const ca of ['ca', 'other-ca']) await $`openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 30 -subj /CN=${ca} -keyout ${at(`${ca}.key`)} -out ${at(`${ca}.pem`)}`.quiet()
-  const made = async (name: string, others: string, { ca = 'ca', days = 30 }: { ca?: string; days?: number } = {}): Promise<Certificate> => {
+  const made = async (name: string, others: string, { ca = 'ca', days = 30, hasEnded = false }: { ca?: string; days?: number; hasEnded?: boolean } = {}): Promise<Certificate> => {
     await writeFile(at(`${name}.ext`), `subjectAltName=${others}\n`)
     await $`openssl req -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -subj /CN=${name} -keyout ${at(`${name}.key`)} -out ${at(`${name}.csr`)}`.quiet()
-    await $`openssl x509 -req -days ${days} -in ${at(`${name}.csr`)} -CA ${at(`${ca}.pem`)} -CAkey ${at(`${ca}.key`)} -CAcreateserial -extfile ${at(`${name}.ext`)} -out ${at(`${name}.pem`)}`.quiet()
+    if (hasEnded) endedCertificate({ asked: at(`${name}.csr`), key: at(`${name}.key`), out: at(`${name}.pem`), ca: { certificate: at(`${ca}.pem`), key: at(`${ca}.key`) }, more: `subjectAltName = ${others}` })
+    else await $`openssl x509 -req -days ${days} -in ${at(`${name}.csr`)} -CA ${at(`${ca}.pem`)} -CAkey ${at(`${ca}.key`)} -CAcreateserial -extfile ${at(`${name}.ext`)} -out ${at(`${name}.pem`)}`.quiet()
     return { cert: await readFile(at(`${name}.pem`)), key: await readFile(at(`${name}.key`)) }
   }
   return {
@@ -44,7 +46,7 @@ export async function company(): Promise<Company> {
     server: await made('server', 'DNS:localhost', { days: 90 }), newServer: await made('new-server', 'DNS:localhost'),
     erp: await made('erp', 'URI:spiffe://acme.test/erp'), letters: await made('letters.acme.test', 'DNS:letters.acme.test'),
     till: await made('till', 'URI:spiffe://acme.test/till'), unknown: await made('unknown', 'URI:spiffe://acme.test/unknown'),
-    strange: await made('strange', 'URI:spiffe://acme.test/erp', { ca: 'other-ca' }), ended: await made('ended', 'URI:spiffe://acme.test/erp', { days: -1 }),
+    strange: await made('strange', 'URI:spiffe://acme.test/erp', { ca: 'other-ca' }), ended: await made('ended', 'URI:spiffe://acme.test/erp', { hasEnded: true }),
     remove: () => rm(folder, { recursive: true, force: true }),
   }
 }
@@ -166,10 +168,11 @@ export class TestClient {
     return answer!
   }
 
-  /** Whether this program is ready, as often as this changes, until its port is shut. */
-  async healthFollowed(): Promise<string[]> {
+  /** Whether this program is ready, as often as this changes, until its port is shut or the signal ends. */
+  async healthFollowed(signal?: AbortSignal): Promise<string[]> {
     const said: string[] = []
     const open = this.line.makeServerStreamRequest('/grpc.health.v1.Health/Watch', same, same, encode('grpc.health.v1.HealthCheckRequest', {}), new grpc.Metadata())
+    signal?.addEventListener('abort', () => open.cancel(), { once: true })
     open.on('data', (value: Buffer) => void said.push(String(decode('grpc.health.v1.HealthCheckResponse', value, { isRequest: false }).status)))
     return await new Promise((done) => open.on('error', () => done(said)).on('end', () => done(said)))
   }

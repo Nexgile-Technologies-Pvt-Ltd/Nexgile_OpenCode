@@ -261,6 +261,18 @@ run "production_takes_the_paid_tier_and_keeps_two_system_nodes" {
   }
 }
 
+run "a_customer_s_takes_the_paid_tier_too" {
+  command = plan
+  variables {
+    env = "custshop1"
+  }
+
+  assert {
+    condition     = azurerm_kubernetes_cluster.this.sku_tier == "Standard" && one(azurerm_kubernetes_cluster.this.default_node_pool).min_count == 2
+    error_message = "A customer's cluster has AKS's uptime SLA and at least two system nodes."
+  }
+}
+
 run "an_identity_that_is_not_an_object_id_is_refused" {
   command = plan
   variables {

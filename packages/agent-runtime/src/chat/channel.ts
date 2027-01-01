@@ -103,6 +103,8 @@ export interface ChannelEvent {
   language: Language
   /** What the message belongs to and stands not in its thread, the oldest first: the one that it answers, or the one that somebody chose. */
   above?: SaidBefore[]
+  /** A command that somebody typed in this channel, and whose answer goes to them alone. `isBare`: nothing stood behind it. */
+  typedIn?: { room: string; isBare: boolean }
   /** The bot says this first, such as why it answers in another place. */
   says?: string
   /** What the chat program said and the event does not hold yet. `Channel.complete` reads it, and asks for the rest. */
@@ -306,6 +308,8 @@ export interface Channel {
   linkTo?(place: string, key: string): Promise<string | null>
   /** The channels in which the bot is now. `known`: the numbers of those in which it was, for a chat program that has no list of them. */
   rooms?(known?: readonly string[]): Promise<Room[]>
+  /** A channel as it stands at this moment. Null: the bot is not in it. Absent where a channel stays as open or closed as it was made. */
+  lookAtRoom?(room: string): Promise<Room | null>
   /** Whether this person, by their number, reads what is written in a channel. Also false where the bot is not. */
   readsRoom?(room: string, personId: string): Promise<boolean>
   /** Somebody of a channel, by their number. Null: nobody knows them there. */

@@ -29,7 +29,7 @@ import { deniedEnvNames } from '../../sandbox/command-env.ts'
 import { isSandboxForced } from '../../sandbox/settings.ts'
 import { cliEnvOverrides } from './cli-env.ts'
 import { extractWorkspaceSlug } from '../../utils/workspace.ts'
-import { forceHookPermissionPrompt, runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
+import { beforeToolChecks, forceHookPermissionPrompt, refusedMeanwhile, runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
 import { permissionArguments } from '../core/permission-arguments.ts'
 import { claudeDisallowedToolsForMode, isMcpServerAllowedInMode, isToolOfferedInMode } from '../../modes/tool-groups.ts'
 import { CLAUDE_TOOLS_NOT_FOR_HELPERS } from '../core/helper-tools.ts'
@@ -411,12 +411,13 @@ export async function* chatTurn(
       };
 
     this.secretsGiven = forChat(sessionId, () => Object.keys(getSecretCommandEnv()))
+    const defaults = forChat(sessionId, () => getDefaultOptions(cliEnvOverrides(sessionId, resolvedCwd, this.config.envOverrides), this.connectionEnv ?? undefined, this.workspaceRootPath, resolvedCwd))
     const options: Options = {
-      ...forChat(sessionId, () => getDefaultOptions(cliEnvOverrides(sessionId, resolvedCwd, this.config.envOverrides), this.connectionEnv ?? undefined)),
+      ...defaults,
       model: effectiveModel,
       // Compact earlier than the SDK default (the model's full window, 1M on first-party Opus even
       // without the [1m] suffix): every call re-reads the whole context. Subagents inherit it.
-      settings: claudeFlagSettings(this.config.autoCompactWindow),
+      settings: { ...claudeFlagSettings(this.config.autoCompactWindow), ...(typeof defaults.settings === 'object' && defaults.settings) },
       // Capture stderr from SDK subprocess for error diagnostics
       // This helps identify why sessions fail with "process exited with code 1"
       stderr: (data: string) => {
@@ -674,6 +675,8 @@ export async function* chatTurn(
               canAsk: () => isAttended(this.guardedModeCheck),
               onDebug: (msg) => this.onDebug?.(msg),
             };
+            const rights = beforeToolChecks(preToolUseInput.toolName, preToolUseInput.input);
+            if (rights) await rights;
             let baseResult = runPreToolUseChecks(preToolUseInput);
             // A hooks.json PreToolUse hook answered `ask` (MSH-14): the call shows the approval card
             const hookAsk = this.hooksJsonAsks.get(input.tool_use_id);
@@ -839,6 +842,9 @@ export async function* chatTurn(
                   };
                 }
 
+                const meanwhile = await refusedMeanwhile(preToolUseInput);
+                if (meanwhile) return blockWithReason(meanwhile);
+
                 // User approved — return with modified input if transforms were applied
                 await captureCheckpoint(checkResult.modifiedInput ?? toolInput);
                 if (checkResult.modifiedInput) {
@@ -1002,7 +1008,7 @@ export async function* chatTurn(
       // Sub-agents bundled in installed Nexgile plugins (#62), as `{plugin}:{agent}`
       ...(() => {
         try {
-          const agents = loadPluginAgentDefinitions(this.workspaceRootPath);
+          const agents = forChat(sessionId, () => loadPluginAgentDefinitions(this.workspaceRootPath));
           return Object.keys(agents).length > 0 ? { agents } : {};
         } catch (e) {
           debug('[chat] Failed to load plugin agents:', e);

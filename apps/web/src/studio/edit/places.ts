@@ -44,6 +44,14 @@ export function placesIn(picture: Picture): StepPlace[] {
   return places
 }
 
+/** Where a new step stands when nobody has said it: last, but before the step in which the run always ends. Behind that one nothing is done. */
+export function lastPlace(picture: Picture): StepPlace | undefined {
+  const { steps } = picture.main
+  const end = steps.findIndex(({ known, when }) => known === 'end' && when === null)
+  const before = (end < 0 ? steps.at(-1) : steps[end - 1]) ?? null
+  return placesIn(picture).find(({ depth, after }) => depth === 0 && after === before)
+}
+
 const titleOf = (t: TFunction, step: PictureStep) => step.title || t('studio.canvas.noTitle')
 
 /** The place in words, such as "After “Read the letter”". */

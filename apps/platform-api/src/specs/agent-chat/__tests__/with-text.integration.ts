@@ -48,7 +48,7 @@ const flags = { fullDepth: true, off: new Set<string>() }
 /** What the environment writes through: a test puts a database in between that fails. */
 let through: ((db: Db) => Db) | null = null
 const stops: Array<() => void> = []
-const secret = 'Zitronenfalter-4711'
+const secret = 'Zitronenfalter-4711' // gitleaks:allow: a test value, not a secret (OPS-05)
 
 beforeAll(async () => {
   w = await orgsWorld()

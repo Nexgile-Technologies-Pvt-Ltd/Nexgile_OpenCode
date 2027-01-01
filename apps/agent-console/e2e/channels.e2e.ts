@@ -199,7 +199,7 @@ test('names of 200 letters, with signs of another direction and of HTML, stand t
   await expect(rows(page, WHO)).toHaveCount(4)
   for (const name of names.slice(0, 3)) await expect(region(page, WHO).getByText(name, { exact: true }).first()).toBeVisible()
   await expect(region(page, WHO)).toContainText('[U+202E]gnp.exe')
-  for (const width of [1280, 640, 320]) {
+  for (const width of [1280, 1024, 700, 640, 320]) {
     await page.setViewportSize({ width, height: 900 })
     await fits(page)
     expect(await rows(page, WHO).evaluateAll((all) => all.filter((one) => one.scrollWidth > one.clientWidth).length)).toBe(0)

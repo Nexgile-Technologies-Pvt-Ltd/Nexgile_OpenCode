@@ -248,6 +248,7 @@ describe('one after the other', () => {
     await threads.say(thread!, threads.report('blocked', 'It needs an answer.', { text: 'May I raise the other one too?', suggestions: [] }))
     expect(await s.jobs()).toEqual([])
     expect([states(await batch(id)), (await batch(id)).endedAt]).toEqual([['asks'], null])
+    expect((await batch(id)).pieces[0]!.said).toContain('May I raise the other one too?')
   })
 
   test('a workspace that did not start again is said, and the group goes on when somebody starts it', async () => {

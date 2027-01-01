@@ -317,7 +317,7 @@ test('trouble: a refused, missing and removed microphone; a service that goes aw
 })
 
 test('while the switch is off: the microphone of before in the message box, none anywhere else, and no setting', async ({ page, org }) => {
-  await setFlag('cloud.dictation_languages', '--enabled', 'false')
+  await setFlag('cloud.dictation_languages', '--deny-org', org.slug)
   await shareSpeech(org)
   await openQuickChat(page, org.slug)
   await page.keyboard.press('ControlOrMeta+Shift+Space')

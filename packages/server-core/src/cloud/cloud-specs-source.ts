@@ -53,6 +53,8 @@ import type {
   CloudSpecsSignInResult,
   CloudSpecsSourceState,
   CloudSpecsStatus,
+  CloudTunnel,
+  CloudTunnelTarget,
   CloudWorkspaceChoice,
   CloudWorkspaceList,
 } from '@nexgile/shared/cloud/types'
@@ -318,6 +320,15 @@ export class CloudSpecsService {
     const account = this.account.status()
     if (!account.signedIn || account.address !== address) return { state: 'needs_sign_in', address }
     return this.account.listWorkspaces(address)
+  }
+
+  /** A ticket for SSH into a workspace of the address in force, or for one of its ports (CLI-4, `cloudAccount:openTunnel`). */
+  async openTunnel(at: { orgId: string; workspaceId: string }, to: CloudTunnelTarget): Promise<CloudTunnel> {
+    const { address, problem } = this.resolvedAddress()
+    if (!address) return { state: 'no_address', address: null, ...(problem ? { message: problem.message } : {}) }
+    const account = this.account.status()
+    if (!account.signedIn || account.address !== address) return { state: 'needs_sign_in', address }
+    return this.account.openTunnel(address, at, to)
   }
 
   /**

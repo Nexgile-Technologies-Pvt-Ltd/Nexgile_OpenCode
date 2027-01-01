@@ -12,6 +12,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { HandoverGroup, HandoverKind, HandoverThing, HandoverThings, PassOnResult, SpecProjectDetail } from '@nexgile/platform-client'
+import { unlessGone } from '../specs-errors'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ProblemNotice } from '../../settings/components/ProblemNotice'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -94,8 +95,8 @@ export function PassOnDialog({ client, orgId, project, from, name, mode: asked, 
 
   async function change(): Promise<PassOnResult> {
     if (mode === 'remove' && state.status === 'error') {
-      if (project) await client.call('specs.members.remove', { params: { orgId, projectId: project.id, userId: from } })
-      else await client.call('orgs.members.remove', { params: { orgId, userId: from } })
+      if (project) await unlessGone(client.call('specs.members.remove', { params: { orgId, projectId: project.id, userId: from } }))
+      else await unlessGone(client.call('orgs.members.remove', { params: { orgId, userId: from } }))
       return { passed: 0, asked: 0, nobody: 0, stayed: [], more: false, removed: true }
     }
     const body = { groups: send.groups, left, remove: mode === 'remove' }

@@ -12,7 +12,7 @@ export const trusting = (fetch: Around['fetch'], { host, ca }: Pick<Placed, 'hos
   ca === undefined ? fetch : (input, init) => fetch(input, new URL(input instanceof Request ? input.url : input).hostname === host ? ({ ...init, tls: { ...(init as { tls?: object } | undefined)?.tls, ca } } as RequestInit) : init)
 
 /** Signs in with the client of a service. `refused`: the token of before was not taken, so a new one is asked for. */
-export function byOAuth(system: string, settings: { token_url: string; client_id: string; scope?: string }, secret: string, { fetch, now, kept }: Around): (refused: boolean) => Promise<string> {
+export function byOAuth(system: string, settings: { token_url: string; client_id: string; scope?: string; client_in?: 'header' | 'body' }, secret: string, { fetch, now, kept }: Around): (refused: boolean) => Promise<string> {
   const tokens = (kept.get('tokens') as Tokens | undefined) ?? new Tokens(fetch, now)
   kept.set('tokens', tokens)
   let last: string | null = null

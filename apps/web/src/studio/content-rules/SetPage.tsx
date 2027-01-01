@@ -111,6 +111,7 @@ interface RuleProps extends Pick<SetPageProps, 'id' | 'rules' | 'edit' | 'slug' 
 function OneRule({ id, line, number, rules, edit, slug, page, sets }: RuleProps) {
   const { t } = useTranslation()
   const { rule, state, why, where } = line
+  const title = useId()
   const answer = answerOf(rules, id, rule.id)
   const fact = factOf(rule)
   const wanted = wantedOf(rule, rules.sets?.[id]?.answers)
@@ -128,14 +129,14 @@ function OneRule({ id, line, number, rules, edit, slug, page, sets }: RuleProps)
   return (
     <li className="flex min-w-0 flex-col gap-2 border-t border-border py-4 first:border-t-0 first:pt-0 last:pb-0" data-set-rule={rule.id} data-state={state}>
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-1">
-        <h3 className="min-w-0 font-medium wrap-anywhere">{number}. {t(wordsOfRule(id, rule, 'title'))}</h3>
+        <h3 id={title} className="min-w-0 font-medium wrap-anywhere">{number}. {t(wordsOfRule(id, rule, 'title'))}</h3>
         <State state={state} />
       </div>
       {rule.points ? (
         <div className="min-w-0 text-label-sm text-secondary" data-set-points={rule.points.length}>
           <p className="wrap-anywhere">{place}</p>
           <details>
-            <summary className={`${LINK} inline-flex min-h-9 cursor-pointer items-center max-md:min-h-11`}>{t('studio.contentRules.sets.laws.asked', { count: rule.points.length, number: formatNumber(rule.points.length) })}</summary>
+            <summary aria-describedby={title} className={`${LINK} inline-flex min-h-9 cursor-pointer items-center max-md:min-h-11`}>{t('studio.contentRules.sets.laws.asked', { count: rule.points.length, number: formatNumber(rule.points.length) })}</summary>
             <ul role="list" className="flex min-w-0 flex-col gap-0.5">{asked.map((key, at) => <li key={key} className="wrap-anywhere">{t('studio.contentRules.sets.laws.pointLine', { point: rule.points![at], words: t(key) })}</li>)}</ul>
           </details>
         </div>
@@ -159,7 +160,7 @@ function OneRule({ id, line, number, rules, edit, slug, page, sets }: RuleProps)
           {steps}
         </div>
       ) : fact === null && steps}
-      <Proof rule={rule} areas={sets.seen?.areas ?? null} />
+      <Proof rule={rule} of={title} areas={sets.seen?.areas ?? null} />
     </li>
   )
 }
@@ -186,17 +187,18 @@ function Stricter({ id, rules, adds }: { id: LawSetId; rules: Rules; adds: Param
 
 // ── what the records hold ────────────────────────────────────────────────────
 
-function Proof({ rule, areas }: { rule: LawRule; areas: readonly StudioRuleSetArea[] | null }) {
+/** `of`: the id of the heading of its rule. */
+function Proof({ rule, of, areas }: { rule: LawRule; of: string; areas: readonly StudioRuleSetArea[] | null }) {
   const { t } = useTranslation()
   const [showsAll, setShowsAll] = useState(false)
   const shown = showsAll ? areas : areas?.slice(0, AREAS_SHOWN)
   const test = <p className="text-secondary wrap-anywhere">{t('studio.contentRules.sets.test', { name: rule.test.name })} <code className="font-mono break-all">{rule.test.file}</code></p>
   return (
     <details className="group min-w-0 text-label-sm" data-set-proof="">
-      <summary className={`${LINK} inline-flex min-h-9 cursor-pointer items-center max-md:min-h-11`}>{t(rule.proof.length > 0 ? 'studio.contentRules.sets.proofOpen' : 'studio.contentRules.sets.testOpen')}</summary>
+      <summary aria-describedby={of} className={`${LINK} inline-flex min-h-9 cursor-pointer items-center max-md:min-h-11`}>{t(rule.proof.length > 0 ? 'studio.contentRules.sets.proofOpen' : 'studio.contentRules.sets.testOpen')}</summary>
       <div className="flex min-w-0 flex-col gap-2 pt-1">
         {rule.proof.length > 0 && areas !== null && (areas.length === 0 ? <p data-set-no-areas="">{t('studio.contentRules.sets.noAreas')}</p> : (
-          <div className="min-w-0 overflow-x-auto rounded-lg border border-border outline-none focus-visible:ring-2 focus-visible:ring-accent" role="region" aria-label={t('studio.contentRules.sets.proofOpen')} tabIndex={0}>
+          <div className="min-w-0 overflow-x-auto rounded-lg border border-border outline-none focus-visible:ring-2 focus-visible:ring-accent" role="region" aria-label={t('studio.contentRules.sets.proofOpen')} aria-describedby={of} tabIndex={0}>
             <table className="w-full border-collapse text-start">
               <thead>
                 <tr className="text-secondary">

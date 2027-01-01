@@ -76,7 +76,7 @@ const RUN_JOINS = (tx: OrgTx) => tx.fragment`
 /** A live run of the organisation, locked for the transaction with `forUpdate`. */
 export async function readRun(tx: OrgTx, id: string, opts: { forUpdate?: boolean } = {}): Promise<RunRow | null> {
   if (!UUID.test(id)) return null
-  const lock = opts.forUpdate ? tx.fragment`for update of r` : tx.fragment``
+  const lock = opts.forUpdate ? tx.fragment`for no key update of r` : tx.fragment``
   const rows = await tx.named('tests.run_read')<RunRow>`
     select ${RUN_COLUMNS(tx)} from test_runs r ${RUN_JOINS(tx)}
     where r.org_id = ${tx.orgId} and r.id = ${id} and r.deleted_at is null
@@ -215,10 +215,13 @@ const EXECUTION_JOINS = (tx: OrgTx) => tx.fragment`
   left join users t on t.id = e.tester_id
   left join users rb on rb.id = e.recorded_by`
 
-/** An execution of a live run of the organisation, locked (with its run) for the transaction with `forUpdate`. */
+/**
+ * An execution of a live run of the organisation, locked (with its run) for the transaction with `forUpdate`. The run first, as
+ * whoever gives executions to testers or ends the run does: the other way round, two such changes at once end as a deadlock.
+ */
 export async function readExecution(tx: OrgTx, id: string, opts: { forUpdate?: boolean } = {}): Promise<ExecutionRow | null> {
   if (!UUID.test(id)) return null
-  const lock = opts.forUpdate ? tx.fragment`for update of e, r` : tx.fragment``
+  const lock = opts.forUpdate ? tx.fragment`for no key update of r, e` : tx.fragment``
   const rows = await tx.named('tests.execution_read')<ExecutionRow>`
     select ${EXECUTION_COLUMNS(tx)} from test_executions e ${EXECUTION_JOINS(tx)}
     where e.org_id = ${tx.orgId} and e.id = ${id} and r.deleted_at is null

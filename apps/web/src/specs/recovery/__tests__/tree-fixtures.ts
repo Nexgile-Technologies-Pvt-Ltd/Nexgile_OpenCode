@@ -3,7 +3,7 @@
  * service that keeps a tree in memory by the rules of the real one (`apps/platform-api/src/specs/recovery/tree-service.ts`).
  */
 import { RECOVERY_TREE_LIMITS as L, type ProjectModelWords, type RecoveryFeature, type RecoveryRun, type RecoveryTree, type RecoveryTreeChange, type RecoveryTreeDifference, type SetRecoveryModelBody } from '@nexgile/platform-client'
-import { ASSUMED_TREE_RATES, changeTree, chosenBranches, TREE_MODEL_FACTORS, treeCount, treeOfDraft, type DraftFeature } from '@nexgile/spec-model/product-tree'
+import { ASSUMED_TREE_RATES, changeTree, chosenBranches, decideTree, TREE_MODEL_FACTORS, treeCount, treeDecision, treeOfDraft, type DraftFeature } from '@nexgile/spec-model/product-tree'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { AT, run, SHOP } from './fixtures'
 
@@ -173,7 +173,7 @@ export class TreeService {
   readonly calls: Array<{ name: string; body?: unknown }> = []
   before: (name: string) => Promise<'lost' | void> | 'lost' | void = () => {}
   private readonly answered = new Map<string, unknown>()
-  private readonly undoable: RecoveryFeature[][] = []
+  private readonly undoable: Array<Pick<RecoveryTree, 'features' | 'questions'>> = []
 
   constructor(first: RecoveryTree = tree(), firstRun: RecoveryRun = treeRun()) {
     this.now = first
@@ -190,7 +190,7 @@ export class TreeService {
     }
     const made = changeTree(this.now.features, change, { by, newId: () => treeId(0x9000 + ++next), limits: LIMITS })
     if (!made.ok) throw made.reason === 'version' ? refusedWith('version_conflict') : refusedWith('conflict', `tree_${made.reason === 'gone' ? 'feature_gone' : made.reason}`)
-    this.undoable.push(this.now.features)
+    this.undoable.push(this.now)
     this.put({ features: made.features, allowed: [...new Set([...this.now.allowed, 'undo' as const])] })
     return made.touched
   }
@@ -244,7 +244,7 @@ export class TreeService {
         if ((body as { version: number }).version !== this.now.version) throw refusedWith('version_conflict')
         const before = this.undoable.pop()
         if (!before) throw refusedWith('conflict', 'tree_no_change')
-        this.put({ features: before.map((f) => ({ ...f, version: f.version + 2 })), allowed: this.now.allowed.filter((a) => a !== 'undo' || this.undoable.length > 0) })
+        this.put({ features: before.features.map((f) => ({ ...f, version: f.version + 2 })), questions: before.questions, allowed: this.now.allowed.filter((a) => a !== 'undo' || this.undoable.length > 0) })
         return this.now
       }
       case 'specs.recovery.tree.ask':
@@ -257,6 +257,11 @@ export class TreeService {
         if (this.now.ask?.state === 'working') throw refusedWith('conflict', 'tree_asked')
         const said = text ?? question.options[option!]!.label
         const isAsMade = option === question.recommended && question.answer === null
+        const wants = isAsMade ? (question.options[option!]!.wants ?? []) : []
+        if (wants.length > 0) {
+          this.undoable.push(this.now)
+          this.put({ features: decideTree(this.now.features, treeDecision(question.text, said, wants), { by: 'person', newId: () => treeId(0x9000 + ++next), limits: LIMITS }), allowed: [...new Set([...this.now.allowed, 'undo' as const])] })
+        }
         this.now = {
           ...this.now,
           questions: this.now.questions!.map((q) => (q === question ? { ...q, answer: { option: option ?? null, text: said, person: { id: treeId(0xe1), name: 'Eddie Editor' }, at: AT } } : q)),

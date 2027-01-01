@@ -439,7 +439,7 @@ export async function sweepTestData(env: TestDataEnv, log: JobContext['log']): P
 const namedRows = (items: readonly CaseDataItem[]): string => items.flatMap((i) => i.rows.map((row) => `${i.setId} ${i.table} ${row}`)).sort().join('\n')
 
 export async function setDataOfCase(tx: OrgTx, env: TestDataEnv, actor: TestsActor, target: { caseId: string; projectId: string }, body: z.output<typeof TestCaseDataBody>): Promise<void> {
-  await tx.named('test_data.lock_case')`select id from test_cases where org_id = ${tx.orgId} and id = ${target.caseId} for update`
+  await tx.named('test_data.lock_case')`select id from test_cases where org_id = ${tx.orgId} and id = ${target.caseId} for no key update`
   if (body.was && namedRows(body.was) !== namedRows(await dataOfCase(tx, target.caseId))) throw new ApiError('conflict', 'Somebody changed the test data of this case a moment ago. Look at it again.', { details: { reason: 'version' } })
   const ids = [...new Set(body.items.map((i) => i.setId))]
   for (const [i, item] of body.items.entries()) {

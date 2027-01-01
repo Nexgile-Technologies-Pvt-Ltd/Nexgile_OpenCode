@@ -18,6 +18,8 @@ import { branchWorld, writesAll, type BranchScript, type BranchTurn, type Branch
 import { allTitles, families, type MadeFeature } from '../../../../test/helpers/tree-run.ts'
 import { addKnowledgeFile } from '../../../../test/helpers/knowledge-file.ts'
 import { assignPlan } from '../../../modules/usage/plans.ts'
+import { DEPTH_START_JOB } from '../../depth/check-queue.ts'
+import { checksOfRun } from '../../depth/check-store.ts'
 import { createProjectDoc } from '../../project-docs.ts'
 import { putMember } from '../../store.ts'
 
@@ -317,6 +319,43 @@ describe('the money of six branches (WHL-3)', () => {
     expect(second!.startedAt.getTime() - first!.finishedAt!.getTime()).toBeLessThan(60_000)
     expect(first!.max).toBeCloseTo(2.91, 6)
     expect(second!.max).toBeCloseTo(2.91 - first!.cost - 0.3, 6)
+  })
+
+  test('#2287: a check of what was written that waits for room in the budget: the run holds money for it, and does not end before it began', async () => {
+    const waits = async () => {
+      await b.w.t.admin`update jobs set status = 'failed', last_error = 'What works in the run holds its money', run_at = ${new Date(b.w.clock.now + 86_400_000)} where org_id = ${b.A} and kind = ${DEPTH_START_JOB} and status = 'queued'`
+      return false
+    }
+    b.agent.script = writesAll({ minutes: 1, costUsd: 0.1 })
+    const ids = await started(families(2, 2), 6)
+    // of every answer the check is put off as soon as it is asked for
+    await b.go(ids, { minutes: 90, until: waits })
+    await isWhole(ids, families(2, 2))
+    expect(await b.run(ids)).toMatchObject({ state: 'running' })
+    const held = await b.w.t.db.withOrg(b.A, (tx) => checksOfRun(tx, ids.runId, new Date(b.w.clock.now)))
+    expect(held.putOff).toBeGreaterThan(1)
+    expect(held).toEqual({ running: 0, coming: held.putOff, putOff: held.putOff, reservedUsd: expect.closeTo(0.3 * held.putOff, 6) })
+    // each began or found out that nothing is left
+    await b.w.t.admin`update jobs set status = 'done' where org_id = ${b.A} and kind = ${DEPTH_START_JOB} and status = 'failed'`
+    await b.go(ids)
+    expect(await b.run(ids)).toMatchObject({ state: 'done' })
+  })
+
+  test('#2287: while others hold the money a branch does not begin with less than its pages need: none stops in the middle of them, and reads everything again', async () => {
+    const atOnce = (n: number) => b.w.t.admin`insert into org_agent_limits (org_id, jobs_at_once) values (${b.A}, ${n}) on conflict (org_id) do update set jobs_at_once = excluded.jobs_at_once`
+    await atOnce(2)
+    // one of the first two is over long before the other, and what it leaves is not enough for three pages
+    let answers = 0
+    b.agent.script = (t) => writesAll({ minutes: answers++ === 1 ? 4 : 1, costUsd: 0.12, steps: 6 })(t)
+    const ids = await started(families(4, 2), 2)
+    await b.go(ids).finally(() => atOnce(6))
+    const branches = (await b.jobs(ids)).filter((j) => j.page === null)
+    expect(branches.map((j) => [j.error, j.cost, j.max >= 0.36])).toEqual(Array.from({ length: 4 }, () => [null, 0.36, true]))
+    // the third one did not begin as soon as a place was free
+    const firstIsOver = Math.min(...branches.map((j) => j.finishedAt!.getTime()))
+    expect(branches[2]!.startedAt.getTime()).toBeGreaterThan(firstIsOver + MINUTE)
+    expect(b.accepted.filter((p) => p.kind === 'feature')).toHaveLength(12)
+    expect((await b.run(ids)).spentUsd).toBeLessThan(2 * 1.03)
   })
 
   test('the money of a day ends in the middle: the run goes on by itself on the next day', async () => {

@@ -31,8 +31,9 @@ export interface DatabaseSystem<Name extends SystemName = SystemName> {
   whyOnlyReading: string | null
   /** Why an account can write whose rights say that it only reads, and what to do. Of a server that can run without checking any right. */
   whenNothingIsChecked?: string
-  /** What an administrator runs in the database to make an account that can only read. The password is a word to replace. */
+  /** What an administrator runs in the database to make an account that can only read. The password is a word to replace. With `hasNoStatement`: what such an account is, in words. */
   accountForReading(settings: SettingsOf<Name>): string
+  hasNoStatement?: boolean
 }
 
 export const NEW_ACCOUNT = 'nexgile_reader'

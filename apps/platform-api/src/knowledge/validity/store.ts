@@ -98,7 +98,7 @@ export async function storeSourceDays(tx: OrgTx, fileId: string, days: SourceDay
   if (days === undefined) return false
   const { from, to } = days
   const [row] = await tx.named('knowledge.validity.source_days')<{ changed: boolean }>`
-    with before as (select id, valid_from, valid_to from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} for update)
+    with before as (select id, valid_from, valid_to from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} for no key update)
     update knowledge_files f set valid_source_from = ${from}::date, valid_source_to = ${to}::date,
       valid_from = case when f.valid_set_at is null then ${from}::date else f.valid_from end, valid_to = case when f.valid_set_at is null then ${to}::date else f.valid_to end
     from before b where f.id = b.id and f.org_id = ${tx.orgId} and (f.valid_source_from is distinct from ${from}::date or f.valid_source_to is distinct from ${to}::date)

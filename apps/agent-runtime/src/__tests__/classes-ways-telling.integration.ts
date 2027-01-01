@@ -7,7 +7,7 @@ import { startReceiver, testCertificates, type TestReceiver } from '@nexgile/age
 import { addPerson } from './callers.ts'
 import { type Area, AREAS, letterOf, openWaysWorld, SECRET, WAYS_FILES, type WaysWorld } from './classes-ways-world.ts'
 import { ROUTES } from '../routes/index.ts'
-import { MovedClock, morningAfter } from './quality-world.ts'
+import { MovedClock } from './quality-world.ts'
 import { madeUpChannels, seenThere } from './made-up-channels.ts'
 import { until } from './test-runs.ts'
 
@@ -63,6 +63,15 @@ afterAll(async () => {
   await w?.stop()
   await Promise.all([mails?.stop(), monitoring?.stop(), programs?.stop()])
 })
+
+/** The day of this moment in the area, and when its sample is taken: a little after the end of that day. */
+function morningOf(at: Date, timeZone: string): { day: string; morning: Date } {
+  const dayAt = (time: number) => new Intl.DateTimeFormat('en-CA', { timeZone }).format(time)
+  const [day, quarter] = [dayAt(at.getTime()), 15 * 60_000]
+  let time = Math.ceil(at.getTime() / quarter) * quarter
+  while (dayAt(time) === day) time += quarter
+  return { day, morning: new Date(time + quarter) }
+}
 
 const has = (text: string, area: Area) => text.includes(runs[area])
 
@@ -136,7 +145,13 @@ test('a question about runs is answered without the case: the model that reads t
 
 test('a judge of quality reads the answers of the other area only', async () => {
   w.forget()
-  clock.goTo(morningAfter(clock.now(), 2))
+  const ended = await w.t.owner<Array<{ area: Area; at: Date; timeZone: string }>>`select r.area_id as area, r.ended_at as at, a.time_zone as "timeZone" from runs r join areas a on a.id = r.area_id where r.id = any(array[${runs.finance}, ${runs.sales}]::text[])`
+  // one area is in Berlin and the other in New York: each has its sample of the day of its run, in the order in which their mornings come
+  const mornings = ended.map(({ area, at, timeZone }) => ({ area, ...morningOf(at, timeZone) })).toSorted((a, b) => a.morning.getTime() - b.morning.getTime())
+  for (const { area, day, morning } of mornings) {
+    if (morning > clock.now()) clock.goTo(morning)
+    await until(`the sample of ${area} is taken`, async () => (await w.t.owner`select 1 from quality_agents where area_id = ${area} and chosen_until >= ${day}::text::date`).length > 0, 9_000)
+  }
   await until('the judge has read', () => w.hasHeard('sales', 'judge', SECRET), 9_000)
   await Bun.sleep(500)
   expect([w.hasHeard('finance', 'judge'), w.hasHeard('finance', 'own')]).toEqual([false, false])

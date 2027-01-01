@@ -70,7 +70,7 @@ describe('secrets', () => {
     expect(mask('a.ts', 'const dbPassword = "Sommer2026!"')('The password Sommer2026! stands in line 4')).toBe('The password [REDACTED] stands in line 4')
     expect(mask('.env', 'DB_PASSWORD=hunter2x\nPORT=8080')('hunter2x and 8080')).toBe('[REDACTED] and 8080')
     expect(mask('values.yaml', 'adminPassword: geheim99')('it is geheim99')).toBe('it is [REDACTED]')
-    expect(mask('a.py', `client(api_key='A1b2C3d4E5f6G7h8I9j0K1l2')`)('A1b2C3d4E5f6G7h8I9j0K1l2')).toBe('A1b2[REDACTED]')
+    expect(mask('a.py', `client(api_key='A1b2C3d4E5f6G7h8I9j0K1l2')`)('A1b2C3d4E5f6G7h8I9j0K1l2')).toBe('A1b2[REDACTED]') // gitleaks:allow: a test value, not a secret (OPS-05)
   })
 
   test('types, names and placeholders are none', () => {

@@ -5,8 +5,8 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { EnvironmentBuildCause } from '@nexgile/platform-client'
+import { orgSuspended } from '../authz/halted.ts'
 import type { AuditActorType } from '../audit/sink.ts'
-import { orgSuspended } from '../modules/runners/store.ts'
 import { ENVIRONMENTS_ACTOR, type EnvironmentsEnv } from './env.ts'
 import { insertBuild, readEnvironmentRow, repositoriesOfEnvironments, type BuildRow, type NewBuild } from './store.ts'
 import { nextNight } from './times.ts'
@@ -21,7 +21,7 @@ export async function beginDueBuilds(env: EnvironmentsEnv, limit = 100): Promise
     (tx) => tx.named('environments.due')<{ orgId: string; id: string }>`
       select e.org_id as "orgId", e.id from environments e join organizations o on o.id = e.org_id
       where e.deleted_at is null and (e.next_night_at is not null or e.wanted_at is not null) and least(e.next_night_at, e.wanted_at) <= ${at}
-        and o.suspended_at is null and o.deleted_at is null and not exists (select 1 from environment_builds b where b.org_id = e.org_id and b.environment_id = e.id and b.is_active)
+        and o.suspended_at is null and o.key_locked_at is null and o.deleted_at is null and not exists (select 1 from environment_builds b where b.org_id = e.org_id and b.environment_id = e.id and b.is_active)
       order by least(e.next_night_at, e.wanted_at) limit ${limit}`,
     { name: 'environments.due' },
   )

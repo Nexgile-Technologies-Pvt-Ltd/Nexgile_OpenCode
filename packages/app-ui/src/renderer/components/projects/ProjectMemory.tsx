@@ -23,6 +23,7 @@ import { Button, IconButton } from '@/components/ui/button'
 import { confirmDialog } from '@/components/ui/confirm-dialog'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
+import { WorkstreamLookBack } from '@/components/look-back/WorkstreamLookBack'
 import { MemoryTidy } from '@/components/memory/MemoryTidy'
 import { rowKeys, useNoteList } from '@/components/memory/note-list'
 import { useUsed } from '@/components/memory/note-words'
@@ -34,6 +35,8 @@ interface ProjectMemorySectionProps {
   projectId: string
   projectSlug: string
   projectName: string
+  /** A chat is opened: what lies over it closes. */
+  onLeave?: () => void
 }
 
 function formatDate(ms: number | undefined): string | undefined {
@@ -48,7 +51,7 @@ function formatDate(ms: number | undefined): string | undefined {
 const NO_ENTRIES: MemoryEntry[] = []
 const textOf = (entry: MemoryEntry): string => `${entry.title}\n${entry.content}\n${entry.source ?? ''}`
 
-export function ProjectMemorySection({ workspaceId, projectId, projectSlug, projectName }: ProjectMemorySectionProps) {
+export function ProjectMemorySection({ workspaceId, projectId, projectSlug, projectName, onLeave }: ProjectMemorySectionProps) {
   const { t } = useTranslation()
   const [view, setView] = React.useState<ProjectMemoryView | null>(null)
   const [loading, setLoading] = React.useState(true)
@@ -193,6 +196,8 @@ export function ProjectMemorySection({ workspaceId, projectId, projectSlug, proj
           />
         </label>
       </Info_Section>
+
+      <WorkstreamLookBack workspaceId={workspaceId} projectId={projectId} onLeave={onLeave} />
 
       <MemoryTidy workspaceId={workspaceId} memory={projectId} state={tidy} onChanged={load} />
 

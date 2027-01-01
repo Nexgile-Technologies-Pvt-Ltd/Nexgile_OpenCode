@@ -28,7 +28,8 @@ import { ruleOfApproval, ruleOfMode, ruleOfText, ruleOfToolName, rulesOfAddresse
 import { convertSource, serversIn } from './convert-sources.ts';
 import { Files, fingerprint } from './files.ts';
 import { isMemoryOfRepository, isRepositoryFolder, type RepositoryThere, type SentNotes } from './home-files.ts';
-import { readFrontMatter, textField } from './front-matter.ts';
+import { readFrontMatter } from './front-matter.ts';
+import { textField } from './fields.ts';
 import { readSetupRecord, type SetupRecord } from './record.ts';
 import {
   MEMORY_OF_FOLDERS, MEMORY_SOURCES, OTHER_PLACES, PROJECT_SETTINGS, PROJECT_SOURCES, READ_IN_PLACE, READ_IN_PLACE_AT_HOME, TOOL_DATA, TOOL_FOLDERS, USER_SETTINGS, USER_SOURCES, type SettingsSource, type SourceTable,
@@ -182,7 +183,7 @@ class Look {
     const { record } = this;
     const notes = [...(found.notes ?? [])];
     if (!record.items[key] && !record.pending[key] && this.isNeverCalled(scope, found.kind, wish)) {
-      notes.push({ key: 'nameTaken', params: { name: wish } });
+      notes.push({ key: 'nameTaken', params: { name: `/${wish}` } });
       wish = `${wish}-${found.tool}`;
     }
     const probe = make(wish);
@@ -225,6 +226,7 @@ class Look {
         if (state === 'exists') notes.unshift({ key: 'keepOurs', params: { name: wish } });
         plan = this.beside(make, wish, found.tool, wanted, probe);
         if (this.current(plan) === wanted) state = 'same';
+        if (state === 'new' && ['command', 'agent', 'skill', 'source'].includes(found.kind)) notes.push({ key: 'nameTaken', params: { name: found.kind === 'source' ? wish : `/${wish}` } });
       }
     }
     if (found.kind === 'command' && state === 'new') {

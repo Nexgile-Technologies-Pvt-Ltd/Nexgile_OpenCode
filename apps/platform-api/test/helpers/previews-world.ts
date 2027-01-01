@@ -314,7 +314,7 @@ export async function previewsWorld(options: { config?: Partial<PlatformConfig>;
     const code = await runAdmin(['flags', 'set', key, ...args, '--reason', 'previews test', '--operator', 'ops@nexgile.test'], {}, { io: { out: () => {}, err: (line) => void err.push(line) }, db: w.t.db, config: w.config })
     if (code !== 0) throw new Error(err.join(' | '))
     w.clock.now += 11_000
-    for (const one of served) await one.app.deps.flags.refresh()
+    for (const one of served) await one.app.deps.flags.reread()
   }
   const flags = (...args: string[]): Promise<void> => flag('cloud.previews', ...args)
   await flags('--enabled', 'true', '--percent', '100')

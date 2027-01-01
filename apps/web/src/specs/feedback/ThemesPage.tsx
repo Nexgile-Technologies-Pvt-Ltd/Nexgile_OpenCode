@@ -64,7 +64,7 @@ import {
 import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, SELECT, TEXTAREA, ThemeStatusBadge } from './parts'
 import { ALARMS_REFRESH_MS } from './alarm-model'
 import { CaseStateBadge } from './theme-case'
-import { featureOptions, ThemeFieldsLine, useThemeChoices, type ThemeChoices } from './theme-fields'
+import { featureOptions, ThemeChoicesNotRead, ThemeFieldsLine, useThemeChoices, type ThemeChoices } from './theme-fields'
 
 type T = (key: string, values?: Record<string, unknown>) => string
 
@@ -133,7 +133,7 @@ export function ThemesView({ orgSlug, projectKey, themes, status, sort = 'number
         <option value="">{t('specs.feedback.filters.any')}</option>
         <option value="me">{t('specs.feedback.themes.filter.me')}</option>
         {(choices?.people ?? []).map((p) => <option key={p.userId} value={p.userId}>{p.displayName || t('specs.feedback.themes.field.unnamedMember')}</option>)}
-        {!assigneeKnown && f.assignee && <option value={f.assignee}>{t('specs.feedback.themes.field.formerMember')}</option>}
+        {!assigneeKnown && f.assignee && <option value={f.assignee}>{t(choices?.unread?.people ? 'specs.views.filters.unread' : 'specs.feedback.themes.field.formerMember')}</option>}
         <option value="none">{t('specs.feedback.themes.field.unassigned')}</option>
       </LabelledSelect>
       <LabelledSelect id={`${id}-label`} label={t('specs.feedback.themes.field.label')} value={f.label ?? ''} onChange={(event) => set({ label: event.target.value || null })} data-filter="theme-label">
@@ -161,6 +161,7 @@ export function ThemesView({ orgSlug, projectKey, themes, status, sort = 'number
       >
         <FeedbackNav orgSlug={orgSlug} projectKey={projectKey} current="themes" />
       </FilterFold>
+      <ThemeChoicesNotRead choices={choices} />
       {themes === null ? (
         problem ? <FeedbackProblemNotice problem={problem} onRetry={onRetry} /> : <SkeletonRows rows={3} label={t('specs.feedback.themes.loading')} />
       ) : themes.length === 0 ? (
@@ -209,11 +210,16 @@ export function ThemeForm({ initial, submitLabel, busy, problem, onSubmit, onCan
       noValidate
       className="flex flex-col gap-3 rounded-lg border border-border p-4"
       aria-busy={busy}
-      onSubmit={(event: FormEvent) => {
+      onSubmit={(event: FormEvent<HTMLFormElement>) => {
         event.preventDefault()
         const values = { title, description: description.trim() ? description : null }
         const found = checkThemeFields(values)
-        if (found.length > 0) return setLocal(fieldProblem(found[0]!))
+        if (found.length > 0) {
+          const first = fieldProblem(found[0]!)
+          setLocal(first)
+          event.currentTarget.querySelector<HTMLElement>(`[name="${first.field}"]`)?.focus()
+          return
+        }
         setLocal(null)
         onSubmit(values, {
           ...(values.title !== opened?.title ? { title: values.title } : {}),
@@ -222,7 +228,7 @@ export function ThemeForm({ initial, submitLabel, busy, problem, onSubmit, onCan
       }}
       data-theme-form=""
     >
-      <TextField id={`${id}-title`} name="title" label={t('specs.feedback.themes.titleField')} hint={t('specs.feedback.themes.titleHint')} autoComplete="off" maxLength={FEEDBACK_LIMITS.themeTitleChars + 50} value={title} error={fieldError('title')} onChange={(event) => setTitle(event.target.value)} />
+      <TextField autoFocus id={`${id}-title`} name="title" label={t('specs.feedback.themes.titleField')} hint={t('specs.feedback.themes.titleHint')} autoComplete="off" maxLength={FEEDBACK_LIMITS.themeTitleChars + 50} value={title} error={fieldError('title')} onChange={(event) => setTitle(event.target.value)} />
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-description`} className="text-label-sm font-medium">{t('specs.feedback.themes.descriptionField')}</label>
         <textarea

@@ -21,6 +21,8 @@ export PATH
 # for a virtual environment first, since uv marks its Python as its own; the image's folders cannot be written anyway.
 unset PYTHONNOUSERSITE
 export PIP_BREAK_SYSTEM_PACKAGES=1
+# The secrets of the person whose command this is (docs/cloud/personal-secrets.md); before what follows, so that a setting of theirs counts there
+if [ -n "${NEXGILE_OWN_SECRETS:-}" ] && [ -r "$NEXGILE_OWN_SECRETS/env.sh" ]; then . "$NEXGILE_OWN_SECRETS/env.sh"; fi
 # Playwright installs a project's browsers in the home folder; the image's own folder is read-only, and its browsers are
 # linked in there (linkImageBrowsers in tool-folders.ts)
 if [ "${PLAYWRIGHT_BROWSERS_PATH:-}" = /opt/ms-playwright ]; then export PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright"; fi
@@ -45,6 +47,12 @@ export AWS_CONFIG_FILE="${AWS_CONFIG_FILE:-$HOME/.local/config/aws/config}" AWS_
 if [ -d /tmp/.nexgile-docker/shared ]; then
   export DOCKER_CONFIG="${DOCKER_CONFIG:-$HOME/.local/config/docker}"
   export TESTCONTAINERS_HOST_OVERRIDE=localhost TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock TESTCONTAINERS_RYUK_CONTAINER_PRIVILEGED=false TESTCONTAINERS_RYUK_PRIVILEGED=false
+fi
+# Phones for the apps that the workspace builds (docs/cloud/phone-apps.md), once the licence of the Android tools is accepted: a
+# build adds here what it needs. The same as phoneCommandEnv in sandbox/settings.ts, which commands without a bash get.
+if [ -d "$HOME/.android/sdk" ]; then
+  export ANDROID_HOME="${ANDROID_HOME:-$HOME/.android/sdk}"
+  case ":$PATH:" in *":$ANDROID_HOME/platform-tools:"*) ;; *) export PATH="$PATH:$ANDROID_HOME/platform-tools" ;; esac
 fi
 # The graphics card of a workspace that has one (docs/cloud/own-machines.md): the programs and libraries of its driver, which
 # the runner links there (graphics.ts), and what else the machine has for it. The same as cardCommandEnv in

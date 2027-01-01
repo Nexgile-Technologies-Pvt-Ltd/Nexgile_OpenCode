@@ -59,12 +59,12 @@ export interface PlatformRefusal { status: number; code: string; reason?: string
 export function partAfter(refusal: PlatformRefusal | null): 'off' | 'locked' | 'failed' {
   if (!refusal) return 'failed'
   const { status, code } = refusal
-  if (code === 'sso_required' || code === 'address_refused') return 'locked'
+  if (code === 'sso_required' || code === 'address_refused' || code === 'own_key_refused') return 'locked'
   return status === 403 || status === 404 ? 'off' : 'failed'
 }
 
 /** Why an answer did not arrive. The words are `allWork.refused.*`. */
-export type AnswerRefusal = 'failed' | 'offline' | 'gone' | 'right' | 'starting' | 'outdated' | 'unavailable' | 'signIn'
+export type AnswerRefusal = 'failed' | 'offline' | 'gone' | 'right' | 'starting' | 'outdated' | 'unavailable' | 'budget' | 'signIn'
 
 export function answerRefusal(refusal: PlatformRefusal | null): AnswerRefusal {
   if (!refusal) return 'offline'
@@ -74,6 +74,7 @@ export function answerRefusal(refusal: PlatformRefusal | null): AnswerRefusal {
   if (status === 403) return 'right'
   if (reason === 'workspace_starting') return 'starting'
   if (reason === 'workspace_outdated') return 'outdated'
+  if (reason === 'budget_ended') return 'budget'
   return reason === 'workspace_unavailable' ? 'unavailable' : 'failed'
 }
 

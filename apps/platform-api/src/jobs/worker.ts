@@ -8,9 +8,11 @@
  * jobs it is running (the shutdown hook has the rest of PLATFORM_SHUTDOWN_GRACE_MS). Kinds with `places` of their own
  * (registry.ts) are claimed after the others, or before them with `isFirst`, and never hold more than those places.
  * A job queued with `isSoon` is claimed at once: the database tells every worker of it.
+ * How a job ended that ended while the database was away is told as soon as it answers again (LST-4): else the job stood still until its lock passes,
+ * and with it whatever waits for it.
  *
  * Log events: `worker_started`, `worker_stopped`, `job_failed` (kind, id, attempt), `job_dead` (the last attempt),
- * `worker_poll_failed`, `worker_listen_failed`. Metrics: `jobs_claimed_total{kind}`, `jobs_failed_total{kind}`, `jobs_dead_total{kind}`,
+ * `worker_poll_failed`, `worker_listen_failed`. Metrics: `jobs_claimed_total{kind}`, `jobs_failed_total{kind}`, `jobs_dead_total{kind}`, `jobs_run_seconds_total{kind}`,
  * `jobs_queue_depth{kind}` (sampled every 30 s).
  */
 import { createJobQueue, isDbUnavailable, JOBS_SOON_CHANNEL, scheduleKey, type ClaimedJob, type Db, type JobQueue, type JobsRan } from '@nexgile/db'
@@ -20,6 +22,7 @@ import type { JobsConfig } from '../config.ts'
 import type { Lifecycle } from '../lifecycle.ts'
 import type { Logger } from '../observability/logger.ts'
 import { MetricsRegistry, type Counter, type Gauge } from '../observability/metrics.ts'
+import { isOwnKeyAway } from '../modules/keys/provider.ts'
 import { defaultJobRegistry, RetryJobAt, type JobPlaces, type JobRegistry } from './registry.ts'
 
 export const QUEUE_DEPTH_INTERVAL_MS = 30_000
@@ -27,6 +30,10 @@ export const QUEUE_DEPTH_INTERVAL_MS = 30_000
 export const MAX_POLL_BACKOFF_MS = 30_000
 /** How soon the worker looks again after a job has finished: its place is free, and more may be waiting. */
 export const SOON_MS = 50
+/** How soon when the last look got as many jobs as it had places for, so that others wait for a place. */
+export const NEXT_MS = 10
+/** How often a worker asks for the time of the database; in between it counts itself. */
+export const CLOCK_ASKED_MS = 60_000
 
 /** So long at least, and at most twice as long, a job that has ended counts for the turn of its organisation (jobs.ts of @nexgile/db). */
 export const RAN_MS = 10_000
@@ -57,9 +64,13 @@ export function createRanJobs(now: () => number = Date.now) {
 /** So long a job waits that found no room on the disk of the database. */
 export const DISK_FULL_AGAIN_MS = 60_000
 
+/** CTL-9: so long a job waits that needed an organisation's own key, and found it refused or away. Once the organisation is locked for it, its jobs are not taken at all. */
+export const OWN_KEY_AGAIN_MS = 5 * 60_000
+
 /** How a job goes on that has thrown. A full disk is not its fault, so the attempt does not count: mails and documents of that hour come when somebody has made room. */
 function retryOf(err: unknown): { retryAt: Date; isNotCounted?: boolean } | undefined {
-  if (err instanceof RetryJobAt) return { retryAt: err.retryAt }
+  if (err instanceof RetryJobAt) return { retryAt: err.retryAt, ...(err.isNotCounted ? { isNotCounted: true } : {}) }
+  if (isOwnKeyAway(err)) return { retryAt: new Date(Date.now() + OWN_KEY_AGAIN_MS), isNotCounted: true }
   return isDbUnavailable(err) && err.reason === 'disk_full' ? { retryAt: new Date(Date.now() + DISK_FULL_AGAIN_MS), isNotCounted: true } : undefined
 }
 
@@ -88,6 +99,7 @@ export interface JobMetrics {
   claimed: Counter
   failed: Counter
   dead: Counter
+  seconds: Counter
   depth: Gauge
 }
 
@@ -96,14 +108,21 @@ export function createJobMetrics(registry: MetricsRegistry): JobMetrics {
     claimed: registry.counter('jobs_claimed_total', 'Jobs claimed by this worker, by kind.', ['kind']),
     failed: registry.counter('jobs_failed_total', 'Job attempts that threw, by kind.', ['kind']),
     dead: registry.counter('jobs_dead_total', 'Jobs that failed their last attempt, by kind.', ['kind']),
+    seconds: registry.counter('jobs_run_seconds_total', 'How long the jobs held a place of this worker, by kind. All of them together in a second, by its places: how full it is.', ['kind']),
     depth: registry.gauge('jobs_queue_depth', 'Jobs waiting to run (queued or waiting for a retry), by kind.', ['kind']),
   }
 }
+
+/** How a job ended: null when it went well. */
+type End = { err: unknown } | null
+interface Untold { job: ClaimedJob; log: Logger; end: End; at: number }
 
 export function startWorker(options: WorkerOptions): WorkerHandle {
   const { logger, lifecycle, db } = options
   const registry = options.registry ?? defaultJobRegistry
   const now = options.now ?? (() => new Date())
+  /** The database's time and when it was asked for, by the clock that only counts how long this program runs: that one never jumps. */
+  const asked = { time: 0, at: -Infinity }
   const { pollMs, concurrency, lockSeconds } = options.jobs
   const workerId = options.workerId ?? `${hostname().slice(0, 60)}:${process.pid}:${randomBytes(3).toString('hex')}`
   const metrics = createJobMetrics(options.metrics ?? new MetricsRegistry())
@@ -117,30 +136,51 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
     else unshared.push(kind)
   }
 
+  const beatMs = Math.max(500, (lockSeconds * 1000) / 3)
   const running = new Map<string, Promise<void>>()
   const ran = createRanJobs()
   /** Jobs running now in each kind of shared places. */
   const taken = new Map<JobPlaces, number>()
+  /** The claim in which the kinds of these places got something last. */
+  const gotLast = new Map<JobPlaces | null, number>()
+  let claims = 0
   let stopping = false
   let pollTimer: ReturnType<typeof setTimeout> | null = null
+  let pollAt = 0
   let ticking = false
   /** A job finished while a poll was going on, which may have asked for less than is free now. */
   let freed = false
+  /** The last look got as many jobs as it had places for: others wait. */
+  let others = false
+  const soon = () => Math.min(pollMs, others ? NEXT_MS : SOON_MS)
   let failures = 0
   let lastFailureLog = 0
-  /** Jobs that ended here while the database could not be told: they wait for their lock, because they ran. */
-  const untold = new Set<string>()
+  /** Jobs that ended here while the database could not be told. They are not given back, because they ran. */
+  const untold = new Map<string, Untold>()
 
   const schedulePoll = (delayMs: number) => {
     if (stopping) return
-    if (pollTimer) clearTimeout(pollTimer)
+    const at = performance.now() + delayMs
+    if (pollTimer) {
+      // a job that ends never puts off the look that the one before it asked for: eight quick ones would leave their places empty until the last
+      if (at >= pollAt) return
+      clearTimeout(pollTimer)
+    }
+    pollAt = at
     pollTimer = setTimeout(() => void poll(), delayMs)
   }
 
+  /** A recurring job is due once in a period of the database's clock: with a clock of its own that jumped ahead, a worker would take the periods to come (LST-4). */
+  async function timeOfAll(): Promise<number> {
+    if (options.now) return options.now().getTime()
+    if (performance.now() - asked.at >= CLOCK_ASKED_MS) Object.assign(asked, { time: (await queue.now()).getTime(), at: performance.now() })
+    return asked.time + performance.now() - asked.at
+  }
+
   async function enqueueDue(): Promise<void> {
-    const at = now()
+    const at = await timeOfAll()
     for (const s of queue.schedules) {
-      const key = scheduleKey(s.kind, s.everySeconds, at.getTime())
+      const key = scheduleKey(s.kind, s.everySeconds, at)
       if (lastScheduled.get(s.kind) === key) continue
       const def = registry.get(s.kind)
       await queue.enqueue({ kind: s.kind, payload: s.payload ?? {}, dedupeKey: key, maxAttempts: def?.maxAttempts })
@@ -153,40 +193,47 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
     if (stopping || ticking) return
     ticking = true
     freed = false
+    others = false
     let next = pollMs
     try {
       if (failures > 0) {
         // the claim that failed may have taken jobs all the same: the database did it, and only its answer was lost
-        const back = await queue.giveBack(workerId, [...running.keys(), ...untold])
+        const back = await queue.giveBack(workerId, [...running.keys(), ...untold.keys()])
         if (back > 0) logger.info('Jobs of a claim without an answer wait again', { event: 'worker_jobs_given_back', jobs: back })
       }
       await enqueueDue()
       // One claim takes at most half of the worker's places: the next one sees what those hold, so whoever queued a thousand
       // jobs first does not get every place of a worker that had nothing to do (jobs.ts of @nexgile/db: organisations take turns).
       const half = Math.ceil(concurrency / 2)
-      const claim = async (kinds: string[], places: number) => {
-        let free = Math.min(places, concurrency - running.size)
+      /** A line has more than the worker had room for. A place that gets free meanwhile is its, at the next look, and not one for work that may wait. */
+      let isFull = false
+      const claim = async (kinds: string[], of: JobPlaces | null, places: number) => {
+        const room = concurrency - running.size
+        let free = Math.min(places, room)
         while (kinds.length > 0 && free > 0 && !stopping) {
           const ask = Math.min(free, half)
-          const jobs = await queue.claim(workerId, kinds, ask, lockSeconds, ran.all())
+          const jobs = await queue.claim(workerId, kinds, ask, lockSeconds, ran.all(), kinds.filter((kind) => registry.get(kind)?.evenLocked))
           for (const job of jobs) startJob(job)
+          if (jobs.length > 0) gotLast.set(of, ++claims)
           if (jobs.length < ask) return
           free -= ask
         }
+        others ||= free === 0
+        isFull ||= free === 0 && room <= places
       }
-      const claimShared = async (isFirst: boolean) => {
-        for (const [places, kinds] of shared) {
-          const most = places.most(concurrency)
-          if ((places.isFirst === true && most < concurrency) === isFirst) await claim(kinds, most - (taken.get(places) ?? 0))
-        }
+      // null: the kinds without places of their own
+      const rank = (places: JobPlaces | null) => (places === null || places.isInTurn ? 1 : places.isFirst && places.most(concurrency) < concurrency ? 0 : 2)
+      const inOrder = [null, ...shared.keys()].sort((a, b) => rank(a) - rank(b) || (rank(a) === 1 ? (gotLast.get(a) ?? 0) - (gotLast.get(b) ?? 0) : 0))
+      for (const places of inOrder) {
+        if (isFull && rank(places) === 2) break
+        if (places) await claim(shared.get(places)!, places, places.most(concurrency) - (taken.get(places) ?? 0))
+        else await claim(unshared, null, concurrency)
       }
-      await claimShared(true)
-      await claim(unshared, concurrency)
-      await claimShared(false)
       if (failures > 0) logger.info('Worker polls the database again', { event: 'worker_poll_recovered', failures })
       failures = 0
+      await tellUntold()
       // Quick jobs are done before the claims are: whoever waited its full time then let them wait for nothing
-      if (freed) next = Math.min(pollMs, SOON_MS)
+      if (freed) next = soon()
     } catch (err) {
       failures += 1
       next = Math.min(MAX_POLL_BACKOFF_MS, pollMs * 2 ** Math.min(failures, 10))
@@ -200,6 +247,36 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
     }
   }
 
+  /** Throws while the database is away. */
+  async function tell(job: ClaimedJob, log: Logger, end: End): Promise<void> {
+    if (!end) {
+      if (!(await queue.complete(job.id, workerId))) log.warn('Job finished after its lock passed to another worker', { event: 'job_lock_lost', attempt: job.attempt })
+      return
+    }
+    const { err } = end
+    const result = await queue.fail(job.id, workerId, err, retryOf(err))
+    if (result?.status === 'dead') {
+      metrics.dead.inc({ kind: job.kind })
+      log.error('Job failed its last attempt', { event: 'job_dead', attempt: job.attempt, max_attempts: job.maxAttempts, err })
+    } else if (result) {
+      log.warn('Job failed; it will be retried', { event: 'job_failed', attempt: job.attempt, retry_at: result.runAt.toISOString(), err })
+    }
+  }
+
+  /** What could not be told before. One that still cannot be told waits for the next look; after its lock another worker has the job. */
+  async function tellUntold(): Promise<void> {
+    for (const [id, { job, log, end, at }] of [...untold]) {
+      if (performance.now() - at < lockSeconds * 1000) {
+        try {
+          await tell(job, log, end)
+        } catch {
+          return
+        }
+      }
+      untold.delete(id)
+    }
+  }
+
   function startJob(job: ClaimedJob): void {
     untold.delete(job.id)
     const def = registry.get(job.kind)
@@ -208,18 +285,21 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
     const places = def?.places
     if (places) taken.set(places, (taken.get(places) ?? 0) + 1)
     const lost = new AbortController()
-    const heartbeat = setInterval(
-      () => {
-        queue.extendLock(job.id, workerId, lockSeconds).then(
-          (held) => {
-            if (!held) lost.abort(new Error('the job lock passed to another worker'))
-          },
-          () => {},
-        )
-      },
-      Math.max(500, (lockSeconds * 1000) / 3),
-    )
+    let isOver = false
+    let heartbeat: ReturnType<typeof setTimeout> | undefined
+    const beatIn = (ms: number) => {
+      heartbeat = setTimeout(async () => {
+        const held = await queue.extendLock(job.id, workerId, lockSeconds).catch(() => null)
+        if (isOver) return
+        if (held === false) lost.abort(new Error('the job lock passed to another worker'))
+        // while the database is away it asks often: the lock is short, and another worker takes the job as soon as it has passed
+        else beatIn(held ? beatMs : Math.min(beatMs, 1_000))
+      }, ms)
+    }
+    beatIn(beatMs)
     const run = (async () => {
+      const since = performance.now()
+      let end: End = null
       try {
         if (!def) throw new Error(`no handler for job kind ${job.kind}`)
         await def.handler(job.payload, {
@@ -234,30 +314,25 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
           queue,
           now,
         })
-        clearInterval(heartbeat)
-        if (!(await queue.complete(job.id, workerId))) log.warn('Job finished after its lock passed to another worker', { event: 'job_lock_lost', attempt: job.attempt })
       } catch (err) {
-        clearInterval(heartbeat)
         metrics.failed.inc({ kind: job.kind })
-        const result = await queue.fail(job.id, workerId, err, retryOf(err)).catch((e: unknown) => {
-          untold.add(job.id)
-          log.warn('Could not record the job failure; the job runs again when its lock passes', { event: 'job_finish_failed', err: e })
-          return null
-        })
-        if (result?.status === 'dead') {
-          metrics.dead.inc({ kind: job.kind })
-          log.error('Job failed its last attempt', { event: 'job_dead', attempt: job.attempt, max_attempts: job.maxAttempts, err })
-        } else if (result) {
-          log.warn('Job failed; it will be retried', { event: 'job_failed', attempt: job.attempt, retry_at: result.runAt.toISOString(), err })
-        }
+        end = { err }
+      }
+      isOver = true
+      clearTimeout(heartbeat)
+      try {
+        await tell(job, log, end)
+      } catch (err) {
+        untold.set(job.id, { job, log, end, at: performance.now() })
+        log.warn('Could not record how the job ended; the database hears it when it answers again', { event: 'job_finish_failed', err })
       } finally {
-        clearInterval(heartbeat)
         running.delete(job.id)
+        metrics.seconds.inc({ kind: job.kind }, (performance.now() - since) / 1000)
         ran.add(job)
         if (places) taken.set(places, (taken.get(places) ?? 1) - 1)
         // A free slot: look for more work soon instead of waiting for the next poll.
         if (ticking) freed = true
-        else if (!stopping) schedulePoll(Math.min(pollMs, SOON_MS))
+        else if (!stopping) schedulePoll(soon())
       }
     })()
     running.set(job.id, run)

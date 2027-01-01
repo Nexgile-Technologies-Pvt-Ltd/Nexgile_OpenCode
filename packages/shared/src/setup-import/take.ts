@@ -53,7 +53,7 @@ export async function takeSetup(context: SetupContext, choices: readonly SetupCh
       const entry = planned.get(choice.id);
       if (!entry) problems.push({ id: choice.id, reason: 'gone' });
       // It was taken over a moment ago, in another window or with a second press
-      else if (entry.item.state === 'same' || entry.item.state === 'here') taken.push(takenOf(entry));
+      else if (entry.item.state === 'same' || entry.item.state === 'here') taken.push({ ...takenOf(entry), wasHere: true });
       else if (!entry.plan) problems.push({ id: choice.id, reason: 'gone' });
       else if (options.mayTake && !options.mayTake(entry.item)) problems.push({ id: choice.id, reason: 'noRight' });
       else if (entry.item.print !== choice.print) problems.push({ id: choice.id, reason: 'changed' });

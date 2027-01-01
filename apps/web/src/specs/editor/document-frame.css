@@ -406,8 +406,9 @@
 .frame-agent > [data-frame-slot]:has(> .meeting-panel) { max-height: max(50%, min(68%, 100% - 18.5rem)); }
 
 /* A small phone and a phone that was turned have no room for both: while something of the meeting waits to be taken over, the panel is its own, with the
-   button in sight (#2231). The chat comes back under it when that is done. It has to go, not to scroll: it lies over its seat (AgentDrawer.tsx) */
-@media (height < 600px) {
+   button in sight (#2231). The chat comes back under it when that is done. It has to go, not to scroll: it lies over its seat (AgentDrawer.tsx).
+   A phone needs more: its buttons stand in two lines, and at 320 x 640 px three lines of the points were left above them */
+@media (height < 600px), (width < 640px) and (height < 720px) {
   .frame-agent > [data-frame-slot]:has(> .meeting-panel .meeting-buttons) {
     max-height: none;
     flex: 1;
@@ -714,10 +715,11 @@
 
   &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
 
-  /* Project lists, specs and the documents beside them use the pane, all with the same edges. Leave the reading column for notes and inline comments. */
+  /* Project lists, specs and the documents beside them use the pane, all with the same edges: also while they are read, else the text slides to its
+     place when it comes. Leave the reading column for notes and inline comments. */
   &:not([data-has-margin]) > .frame-column:is(
-    [data-wide]:not(:has(> .map-room)),
-    :has(div[data-spec-page], div[data-project-doc], section[data-component-page], div[data-knowledge-home], div[data-knowledge-folder-page], div[data-knowledge-search-page])
+    :is([data-wide], [data-at-edge]):not(:has(> .map-room)),
+    :has(div[data-knowledge-home], div[data-knowledge-folder-page], div[data-knowledge-search-page])
   ) {
     box-sizing: border-box;
     max-width: 100%;
@@ -736,7 +738,10 @@
   padding: 1.25rem 1.5rem 4rem;
 
   &[data-wide] { max-width: none; margin-inline: 0; }
-  @media (prefers-reduced-motion: no-preference) { transition: margin-inline-start .15s; }
+  /* The text gives way to the card of a comment, and comes back. A page that comes stands in its place at once */
+  @media (prefers-reduced-motion: no-preference) {
+    &:is([data-at-edge], :has(.spec-editor)) { transition: margin-inline-start .15s; }
+  }
 }
 
 /* `MARGIN_FROM_REM` says from which width on it is there */
@@ -1132,11 +1137,13 @@
 
 .tree-name {
   display: flex;
-  min-width: 0;
   flex: 1;
   gap: .375rem;
   padding-block: .25rem;
   outline: none;
+
+  /* twice its name: thumb.css has the weight of one class, and either file can be the one loaded last */
+  &.tree-name { min-width: 0; }
 
   & > span:last-child { min-width: 0; overflow: hidden; }
   & > span:last-child:not(.tree-name-parts) {

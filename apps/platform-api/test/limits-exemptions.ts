@@ -444,7 +444,7 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'answers 429 with Retry-After: a dropped answer would lose a file or cut a clone, and the program tries again. A webhook ' +
       'of a Git server that it passes on (relay.event) also counts for its connection, as one that comes here itself does.',
   })),
-  ...(['studioLink.ask', 'studioLink.now', 'studioLink.numbers', 'studioLink.use', 'studioLink.agents', 'studioLink.proofs', 'studioLink.cases', 'studioLink.caseSets', 'studioLink.tests', 'studioLink.release', 'studioLink.contentRules', 'studioLink.mailDesign', 'studioLink.package', 'studioLink.file', 'studioLink.progress', 'studioLink.answer'] as const).map((route): LimitExemption => ({
+  ...(['studioLink.ask', 'studioLink.now', 'studioLink.numbers', 'studioLink.use', 'studioLink.sources', 'studioLink.sourceTables', 'studioLink.agents', 'studioLink.proofs', 'studioLink.cases', 'studioLink.caseSets', 'studioLink.tests', 'studioLink.release', 'studioLink.contentRules', 'studioLink.mailDesign', 'studioLink.package', 'studioLink.file', 'studioLink.progress', 'studioLink.answer'] as const).map((route): LimitExemption => ({
     route,
     bound: 'webhook',
     reason:

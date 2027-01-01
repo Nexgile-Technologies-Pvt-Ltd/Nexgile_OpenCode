@@ -1,6 +1,6 @@
 /**
  * What starts the scheduled tasks of Cowork from outside, in the organisation's export (AUT-1): the tasks as their workspace told them last, their addresses
- * without the secrets, their triggers (AUT-2), and what came in for them. The keys in a message were hidden before it was written.
+ * without the secrets, their triggers (AUT-2), what looks at a message first (AUT-4), and what came in for them. The keys in a message were hidden before it was written.
  */
 import type { TableFile } from './export-tables.ts'
 
@@ -25,13 +25,21 @@ export const COWORK_TABLE_FILES: Record<string, TableFile> = {
   },
   cowork_task_messages: {
     columns: ['id', 'org_id', 'workspace_id', 'task_id', 'kind', 'number', 'received_at', 'times', 'last_came_at', 'title', 'content', 'bytes', 'state', 'reason', 'detail', 'in_name_of', 'again_of', 'project_id', 'thread_id', 'session_id',
-      'nothing_new', 'spent_usd', 'taken_at', 'ended_at', 'start_id', 'event', 'why'],
+      'nothing_new', 'spent_usd', 'taken_at', 'ended_at', 'start_id', 'event', 'why', 'check_answer', 'check_reason', 'check_problem', 'check_result', 'check_usd', 'checked_at', 'decided_by', 'decided_at'],
     // a message has up to 256 KB
     pageRows: 100,
     page: (tx, after, limit) => tx.named('privacy.export_t_cowork_task_messages')<Row>`
       select id, org_id, workspace_id, task_id, kind, number, received_at, times, last_came_at, title, content, bytes, state, reason, detail, in_name_of, again_of, project_id, thread_id, session_id,
-        nothing_new, spent_usd, taken_at, ended_at, start_id, event, why
+        nothing_new, spent_usd, taken_at, ended_at, start_id, event, why, check_answer, check_reason, check_problem, check_result, check_usd, checked_at, decided_by, decided_at
       from cowork_task_messages where org_id = ${tx.orgId} and (${at(after, 'id')}::uuid is null or id > ${at(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  cowork_task_checks: {
+    columns: ['org_id', 'workspace_id', 'task_id', 'kind', 'sentence', 'model', 'script', 'network', 'not_sure', 'failed', 'month_usd', 'version', 'made_by', 'made_at', 'since', 'decided', 'turned', 'spent_month', 'spent_usd',
+      'created_at', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_cowork_task_checks')<Row>`
+      select org_id, workspace_id, task_id, kind, sentence, model, script, network, not_sure, failed, month_usd, version, made_by, made_at, since, decided, turned, spent_month, spent_usd, created_at, updated_at
+      from cowork_task_checks where org_id = ${tx.orgId} and (${at(after, 'workspace_id')}::uuid is null or (workspace_id, task_id) > (${at(after, 'workspace_id')}::uuid, ${at(after, 'task_id')}::text))
+      order by workspace_id, task_id limit ${limit}`,
   },
   // DOR-4: the chat programs with their channels, the accounts that wrote to the bot, and which thread belongs to which conversation. A login, what is left of
   // a link, and what people wrote there are in none of them.
@@ -58,10 +66,17 @@ export const COWORK_TABLE_FILES: Record<string, TableFile> = {
       select id, org_id, program_id, outside_id, name, stranger, user_id, linked_at, asked_at, last_message_at, refused, created_at, updated_at
       from cowork_chat_accounts where org_id = ${tx.orgId} and (${at(after, 'id')}::uuid is null or id > ${at(after, 'id')}::uuid) order by id limit ${limit}`,
   },
+  // AUT-8: which workstream lives in which channel, and what was reported there last
+  cowork_chat_homes: {
+    columns: ['id', 'org_id', 'program_id', 'room_id', 'workspace_id', 'project_id', 'name', 'owner_id', 'every', 'day', 'at', 'time_zone', 'was_private', 'started_at', 'last', 'version', 'created_at', 'updated_by', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_cowork_chat_homes')<Row>`
+      select id, org_id, program_id, room_id, workspace_id, project_id, name, owner_id, every, day, at, time_zone, was_private, started_at, last, version, created_at, updated_by, updated_at
+      from cowork_chat_homes where org_id = ${tx.orgId} and (${at(after, 'id')}::uuid is null or id > ${at(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
   cowork_chat_conversations: {
-    columns: ['id', 'org_id', 'program_id', 'room_id', 'account_id', 'thread_id', 'round', 'repository_id', 'stopped_at', 'created_at', 'updated_at'],
+    columns: ['id', 'org_id', 'program_id', 'room_id', 'home_id', 'runner_thread', 'account_id', 'thread_id', 'round', 'repository_id', 'stopped_at', 'created_at', 'updated_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_cowork_chat_conversations')<Row>`
-      select id, org_id, program_id, room_id, account_id, thread_id, round, repository_id, stopped_at, created_at, updated_at
+      select id, org_id, program_id, room_id, home_id, runner_thread, account_id, thread_id, round, repository_id, stopped_at, created_at, updated_at
       from cowork_chat_conversations where org_id = ${tx.orgId} and (${at(after, 'id')}::uuid is null or id > ${at(after, 'id')}::uuid) order by id limit ${limit}`,
   },
 }

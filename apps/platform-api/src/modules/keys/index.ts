@@ -16,7 +16,7 @@ import type { Logger } from '../../observability/logger.ts'
 import type { HttpMetrics } from '../../observability/metrics.ts'
 import { OrgKeyring, type EncryptedValue, type ValueContext } from './crypto.ts'
 import { probeKeyProvider } from './kms-providers.ts'
-import { createKeyProvider, type KeyProvider } from './provider.ts'
+import { createKeyProvider, type CustomersKeys, type KeyProvider } from './provider.ts'
 import { UnknownMasterKeyError, unknownMasterKeyIds } from './rotation.ts'
 import type { AuditSink } from '../../audit/sink.ts'
 import { SecretsService } from './secrets-service.ts'
@@ -48,6 +48,8 @@ export interface KeyServicesOptions {
   config: PlatformConfig
   /** A provider built elsewhere (tests: one on a stand-in); default `createKeyProvider(config.keys)`. */
   provider?: KeyProvider
+  /** The customers' own keys (CTL-9), which sign in with the key for the clouds. */
+  customers?: (identity: CloudKeys) => CustomersKeys
   db: Db
   logger: Logger
   metrics?: Pick<HttpMetrics, 'secretsDecrypt'>
@@ -61,12 +63,12 @@ export function createKeyServices(options: KeyServicesOptions): KeyServices {
   const { config, db, logger } = options
   const now = options.now ?? Date.now
   const provider = options.provider ?? createKeyProvider(config.keys)
-  const keyring = new OrgKeyring({ provider, cacheSeconds: config.keys.dekCacheSeconds, now, logger, ...(options.metrics ? { decryptCounter: options.metrics.secretsDecrypt } : {}) })
+  const identity = new CloudKeys({ db, provider, now, logger, ...(options.audit ? { audit: options.audit } : {}) })
+  const keyring = new OrgKeyring({ provider, ...(options.customers && { customers: options.customers(identity) }), cacheSeconds: config.keys.dekCacheSeconds, now, logger, ...(options.metrics ? { decryptCounter: options.metrics.secretsDecrypt } : {}) })
   const audit = options.audit
   const secrets = new SecretsService({ db, keyring, now, logger, config, ...(audit ? { audit } : {}) })
   const workspaceKeys = new WorkspaceKeys(db, keyring, now)
   const signing = new SigningKeys({ db, provider, now, logger, ...(audit ? { audit } : {}) })
-  const identity = new CloudKeys({ db, provider, now, logger, ...(audit ? { audit } : {}) })
   return {
     provider,
     keyring,

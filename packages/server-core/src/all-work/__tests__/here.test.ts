@@ -52,6 +52,8 @@ function work(more: Partial<WorkHereDeps> = {}): WorkHere {
     answer: (...args) => (calls.push(['answer', ...args]), say.answer),
     allowThread: (...args) => (calls.push(['allowThread', ...args]), say.allowThread),
     tellThread: (...args) => (calls.push(['tellThread', ...args]), say.tell()),
+    hasMessage: async (...args) => (calls.push(['hasMessage', ...args]), false),
+    say: async (...args) => { calls.push(['say', ...args]); await say.tell() },
     ...more,
   })
 }
@@ -245,5 +247,47 @@ describe('an answer', () => {
     await expect(here.answer(at(), 'thread', 't2', id, { text: 'CSV' })).rejects.toThrow('The disk is full')
     say.tell = async () => {}
     expect(await here.answer(at(), 'thread', 't2', id, { text: 'CSV' })).toBe('taken')
+  })
+})
+
+describe('a message to one of them (EVR-4)', () => {
+  const KEY = '0b7f0d1e-6c4e-4c63-9d1a-2f5d1c8b9a10' // gitleaks:allow: a test value, not a secret (OPS-05)
+  const author = { id: 'u1', name: 'Olivia Owner' }
+
+  test('goes to the chat, or to the chat of the thread, under a name of its own and in the name of the person', async () => {
+    project('Shop', [thread('t1', { sessionId: 's1' }), thread('t2')])
+    chats = [chat('plain'), chat('s1')]
+    const here = work()
+    expect(await here.tell(at(), 'chat', 'plain', KEY, '  only new ones ', author)).toBe('taken')
+    expect(await here.tell(at(), 'thread', 't1', KEY, 'only new ones')).toBe('taken')
+    expect(calls.filter(([what]) => what === 'say')).toEqual([
+      ['say', 'ws', 'plain', 'only new ones', { author, sentAs: `talk:${KEY}` }],
+      ['say', 'ws', 's1', 'only new ones', { sentAs: `talk:${KEY}` }],
+    ])
+  })
+
+  test('to nobody: a thread that has not begun says so, and what is not in the list is gone', async () => {
+    project('Shop', [thread('t1', { sessionId: 's1' }), thread('t2'), thread('t3', { sessionId: 'unknown' })], 'coordinator')
+    chats = [chat('plain'), chat('s1'), chat('coordinator'), chat('hidden', { isHidden: true })]
+    const here = work()
+    expect(await here.tell(at(), 'thread', 't2', KEY, 'x')).toBe('not_begun')
+    for (const [kind, id] of [['chat', 'hidden'], ['chat', 'coordinator'], ['chat', 's1'], ['chat', 'nothing'], ['thread', 'plain'], ['thread', 't3']] as const) expect([id, await here.tell(at(), kind, id, KEY, 'x')]).toEqual([id, 'gone'])
+    expect(await here.tell(at(), 'chat', 'plain', KEY, '  ')).toBe('gone')
+    expect(calls.filter(([what]) => what === 'say')).toEqual([])
+  })
+
+  test('the same twice, at once and later, is one message; one that failed can be sent again', async () => {
+    chats = [chat('plain')]
+    const kept = new Set<string>()
+    const here = work({ hasMessage: async (_chat, sentAs) => kept.has(sentAs), say: async (_workspace, _chat, text, { sentAs }) => { calls.push([text]); await Bun.sleep(5); await say.tell(); kept.add(sentAs) } })
+    expect(await Promise.all([1, 2, 3].map(() => here.tell(at(), 'chat', 'plain', KEY, 'once')))).toEqual(['taken', 'taken', 'taken'])
+    expect(await here.tell(at(), 'chat', 'plain', KEY, 'once')).toBe('taken')
+    expect(calls).toEqual([['once']])
+    say.tell = async () => { throw new Error('no room') }
+    const other = KEY.replace('0b', '1b')
+    await expect(here.tell(at(), 'chat', 'plain', other, 'again')).rejects.toThrow('no room')
+    say.tell = async () => {}
+    expect(await here.tell(at(), 'chat', 'plain', other, 'again')).toBe('taken')
+    expect(calls).toEqual([['once'], ['again'], ['again']])
   })
 })

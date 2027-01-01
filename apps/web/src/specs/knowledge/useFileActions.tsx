@@ -9,8 +9,9 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { KNOWLEDGE_COPY_FILES_MAX, type KnowledgeCopies, type KnowledgeCopiesBody, type KnowledgeCopy, type KnowledgeFile, type KnowledgeFileRef, type KnowledgeLabelList, type PlatformClient } from '@nexgile/platform-client'
+import { unlessGone } from '../specs-errors'
 import { formatLanguageName } from '../../format'
-import { codeOf } from '../../shell/errors'
+import { codeOf, reasonOf } from '../../shell/errors'
 import { useFlag } from '../../shell/flags'
 import { navigateShell } from '../../shell/router'
 import { knowledgeNotePath } from '../paths'
@@ -214,6 +215,8 @@ export function useFileActions(o: FileActionsOptions): FileActions {
         shelf.put((await client.call('specs.knowledge.retry', { params: paramsOf(file) })).file)
         onSay(t('specs.knowledge.announce.retried', { name: file.name }))
       } catch (error) {
+        // somebody else pressed it a moment before, and it is being read, or was read by now
+        if (reasonOf(error) === 'not_failed') return void (await shelf.reread([file]))
         onProblem(knowledgeProblem(error))
       }
     })
@@ -278,7 +281,7 @@ export function useFileActions(o: FileActionsOptions): FileActions {
   async function deleteRecording(file: KnowledgeFile) {
     const isDone = await hold(file.id, async () => {
       try {
-        await client.call('specs.knowledge.recording.delete', { params: paramsOf(file) })
+        await unlessGone(client.call('specs.knowledge.recording.delete', { params: paramsOf(file) }))
         onSay(t('specs.knowledge.recordings.announce.deleted', { name: file.name }))
       } catch (error) {
         onProblem(speakersProblem(error))
@@ -290,7 +293,7 @@ export function useFileActions(o: FileActionsOptions): FileActions {
   const remove = (file: KnowledgeFile) =>
     hold(file.id, async () => {
       try {
-        await client.call('specs.knowledge.delete', { params: paramsOf(file) })
+        await unlessGone(client.call('specs.knowledge.delete', { params: paramsOf(file) }))
         shelf.drop([file.id])
         onSay(t('specs.knowledge.announce.deleted', { name: file.name }))
         o.onGone(file, false)

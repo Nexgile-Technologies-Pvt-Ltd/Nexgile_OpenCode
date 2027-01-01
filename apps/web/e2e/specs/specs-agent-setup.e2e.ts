@@ -509,6 +509,24 @@ test('Draft with agent on an empty document answers while the card stands there 
     await expect(dialog).toHaveCount(0)
   })
 
+  await test.step('pressed before the page knows the connections: the one that is there is offered, and no form for another one opens', async () => {
+    let answer = () => {}
+    const isAnswered = new Promise<void>((resolve) => (answer = resolve))
+    // The card's own question waits; the one of the press is answered
+    let asked = 0
+    await owner.route(/\/ai-connections(\?|$)/, async (route) => {
+      if (route.request().method() === 'GET' && asked++ === 0) await isAnswered
+      await route.continue()
+    })
+    await reloadShown(owner, team, draft(owner))
+    await expect(setup(owner).locator('[data-agent-setup-start]')).toBeVisible()
+    await draft(owner).click()
+    await expect(setup(owner).locator('[data-agent-setup-use]')).toBeFocused()
+    await expect(setup(owner)).toHaveClass(/ring-accent/)
+    await expect(dialog).toHaveCount(0)
+    answer()
+  })
+
   await test.step('on a phone, where both stand in the panel over the page, the press brings the card into view', async () => {
     await owner.setViewportSize({ width: 390, height: 560 })
     await reloadShown(owner, team, owner.locator('[data-editor-ready="true"]'))

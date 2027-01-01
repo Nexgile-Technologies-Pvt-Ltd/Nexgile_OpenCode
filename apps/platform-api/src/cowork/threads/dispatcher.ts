@@ -61,6 +61,7 @@ import {
   mayWork,
   RESYNC_JOB,
   RESYNC_WORKING_MS,
+  rightsEnded,
   START_OUTSIDE_FLAG,
   startDeadlineMs,
   STOP_JOB,
@@ -73,6 +74,7 @@ import {
   type EndInput,
 } from './service.ts'
 import { forgetTask, hasEnded, heldThreads, isUuid, readFiles, readTask, readThreadRow, ROOM_JOB, settleMessage, threadsWaitingForTrust, waitingMessages, waitsForTrust, wasTrusted, type MessageRow, type ThreadFile, type ThreadRow } from './store.ts'
+import { PERSON_OFF_JOB } from './person-off.ts'
 import { applyChange, type OutsideChange } from './sync.ts'
 
 export const RUNNER_CALL_TIMEOUT_MS = 30_000
@@ -167,6 +169,7 @@ async function nextStep(env: CoworkThreadsEnv, tx: OrgTx, threadId: string, jobI
       task: asked.task,
       ...(asked.context.length > 0 ? { context: asked.context } : {}),
       ...filesOf(files),
+      ...(asked.changes ? { changes: { baseCommit: asked.changes.baseCommit, patch: Buffer.from(asked.changes.patch).toString('base64') } } : {}),
       folder: `${REPOSITORY_MOUNT_ROOT}/${row.repository}`,
       repository: row.repository!,
       ...(row.baseBranch ? { baseBranch: row.baseBranch, ...(row.ontoBase ? { ontoBase: true } : {}) } : {}),
@@ -296,8 +299,8 @@ async function started(env: CoworkThreadsEnv, ctx: JobContext, step: Extract<AtR
       return
     }
     await forgetTask(tx, row.id)
-    if (row.alarmRules && !answer.keepsLimits) {
-      // a runner of before AUT-6 gave it every secret of the workspace
+    // a runner of before AUT-6 gave it every secret of the workspace; one of before CLI-2 lets it work without the changes that came along
+    if ((row.alarmRules && !answer.keepsLimits) || (step.request.changes && !answer.hasChanges)) {
       const ended = await endThread(env, tx, current, { state: 'failed', code: 'workspace_too_old', message: 'Its workspace runs an older version. Restart the workspace, and start it again.' }, { runnerThreadId: now.threadId, runnerProjectId: now.projectId, runnerProjectSlug: now.projectSlug, stopAskedAt: new Date(env.now()) })
       return enqueueStop(env, tx, ended.id)
     }
@@ -326,6 +329,13 @@ async function waitForTrust(env: CoworkThreadsEnv, ctx: JobContext, { id, orgId,
   await inOrg(env, orgId, 'cowork.threads.trusted_meanwhile', async (tx) => {
     if (await wasTrusted(tx, workspaceId, repository!, tookMs + 1_000)) await enqueueTrusted(tx, workspaceId, repository!, `${id}:${ctx.jobId}`)
   })
+}
+
+/** Somebody's account was switched off: what works for them here ends, unless they are back by now. */
+async function personOff(payload: Record<string, unknown>, ctx: JobContext): Promise<void> {
+  const { userId } = payload as { userId?: string }
+  if (!ctx.orgId || typeof userId !== 'string' || !isUuid(userId)) return
+  await inOrg(threadsEnv(), ctx.orgId, 'cowork.threads.person_off', (tx) => rightsEnded(tx, [userId]))
 }
 
 async function trusted(payload: Record<string, unknown>, ctx: JobContext): Promise<void> {
@@ -569,7 +579,7 @@ async function room(payload: Record<string, unknown>, ctx: JobContext): Promise<
 }
 
 /** Reaching a runner may take minutes: these jobs leave half of the worker to the others. */
-const AT_RUNNERS: JobPlaces = { most: (concurrency) => Math.max(1, Math.ceil(concurrency / 2)) }
+const AT_RUNNERS: JobPlaces = { most: (concurrency) => Math.max(1, Math.ceil(concurrency / 2)), isInTurn: true }
 
 export function registerCoworkThreadJobs(registry: JobRegistry): void {
   const sample = '01a2273d-97a2-7000-9e62-918f72541c99'
@@ -580,6 +590,7 @@ export function registerCoworkThreadJobs(registry: JobRegistry): void {
   add(STOP_JOB, { threadId: sample }, 5, stop)
   add(WATCHDOG_JOB, { threadId: sample, deadline: 1_764_000_000_000 }, 3, watchdog)
   add(TRUSTED_JOB, { workspaceId: sample, repository: 'acme/shop' }, 5, trusted)
+  add(PERSON_OFF_JOB, { userId: sample }, 5, personOff)
   add(RESYNC_JOB, { threadId: sample, every: 600_000, n: 2_940_000 }, 3, resync)
   add(ROOM_JOB, { orgId: sample, threadId: sample, n: 1 }, 3, room)
 }

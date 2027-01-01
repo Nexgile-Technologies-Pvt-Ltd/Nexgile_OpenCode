@@ -80,6 +80,9 @@ export const PACKAGE_LIMITS = {
   factSteps: 4,
   /** Tables about which one read lets an agent ask. */
   askedTables: 60,
+  /** Things of several sources about which it does, and the sources that it may ask beside its own connection. */
+  askedThings: 20,
+  askedSources: 9,
   tests: 1_000,
 
   /** Characters of an id. */
@@ -200,6 +203,11 @@ export const PACKAGE_LIMITS = {
   /** Knowledge bases that one connection names, to search in them as in one. */
   basesAsOne: 50,
   keyParts: 10,
+  /** Parts of one thing: the objects in which it lies. What a key rule takes off a key or compares, in characters, how long it fills a key up, and the lines of its table. */
+  partsOfThing: 20,
+  keyPiece: 50,
+  keyZeros: 40,
+  keyValues: 200,
   /** Limits of one action. */
   limitsOfAction: 5,
   /** Sources of one entry. */

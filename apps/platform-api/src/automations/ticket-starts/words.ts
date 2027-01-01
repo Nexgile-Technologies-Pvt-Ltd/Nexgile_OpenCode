@@ -8,7 +8,7 @@
  */
 import type { CoworkThreadPlanStep, CoworkThreadPullRequest } from '@nexgile/platform-client'
 import type { ThreadRow } from '../../cowork/threads/store.ts'
-import { whyFailed } from '../../cowork/threads/words.ts'
+import { whyFailed, whyStopped as whyItStopped } from '../../cowork/threads/words.ts'
 import { BUDGET_IS_USED } from '../../modules/usage/budget-gate.ts'
 import type { OwnComment, OwnStep, TalkAccount } from '../../trackers/talk.ts'
 import type { AgentComment, AgentRun, TicketWriting } from './store.ts'
@@ -96,8 +96,11 @@ const STOPPED: Readonly<Record<NonNullable<AgentRun['endedAs']>, string>> = {
   gone: 'I stopped, because the ticket is not in this project any more.',
   told_to: 'I stopped, because somebody stopped me here.',
 }
-const whyStopped = (s: Shown): string =>
-  s.run.endedAs === null ? 'Somebody stopped me in the app.' : STOPPED[s.run.endedAs]
+const whyStopped = (s: Shown): string => {
+  if (s.run.endedAs !== null) return STOPPED[s.run.endedAs]
+  const why = whyItStopped(s.thread.errorCode)
+  return why ? `I stopped: ${why}.` : 'Somebody stopped me in the app.'
+}
 const leftBehind = (t: ShownThread): string => (t.pullRequest ? pullRequest(t.pullRequest) : t.branch ? `What I did until then is in the branch \`${t.branch.replaceAll('`', '')}\`.` : '')
 
 function badgeOf(s: Shown): NonNullable<OwnComment['badge']> {

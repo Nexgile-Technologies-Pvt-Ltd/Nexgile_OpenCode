@@ -202,8 +202,8 @@ const PART_EXAMPLE = (key: string): string =>
   });
 
 /** The prompt of one part: some files of the code, or some documents. */
-export function buildReadPartPrompt(input: { kind: PartKind; items: readonly PartItem[]; part: number; of: number; language: string; repositories?: number }): string {
-  const { kind, items, part, of, language } = input;
+export function buildReadPartPrompt(input: { kind: PartKind; items: readonly PartItem[]; part: number; of: number; language: string; repositories?: number; /** Tests are among the files, because somebody asked for them. */ withTests?: boolean }): string {
+  const { kind, items, part, of, language, withTests = false } = input;
   const code = kind === 'code';
   const key = code ? 'F' : 'D';
   const one = code ? 'file' : 'piece';
@@ -223,6 +223,7 @@ export function buildReadPartPrompt(input: { kind: PartKind; items: readonly Par
           '- **shared**: code that several features use and that nobody asks for by itself (the way in which letters are sent, not the letters; how an amount is written; checks between services; the frame of all pages; the beginning of a program that serves several features).',
           `- **leftOut**: code that is no part of the product, with \`why\`: \`tools\` (building, releasing, filling a test database, work of developers), \`tests\`, \`generated\` (a program wrote it), \`unused\` (you see that nothing can reach it any more, and say how you see it), \`no_code\` (settings and texts). When you are not sure that something is unused, it is a feature.`,
           '',
+          ...(withTests ? ['**Tests are among the files, because somebody asked for them.** A test says what the product does: it has its place at the feature that it checks, and a value that it expects belongs to `says` when the code that you see does the same. Only what helps tests (made-up data, their settings, their helpers) is `leftOut` with `tests`.', ''] : []),
           `**Every file has exactly one place** in \`from\`, in one of the three lists. A feature that also needs a file with its place elsewhere names it in \`alsoReads\`. A file whose purpose you cannot tell goes where the files around it go.`,
         ]
       : [
@@ -405,7 +406,8 @@ export interface TreeAnswer {
 export interface TreeQuestion {
   ask: string;
   why: string;
-  answers: Array<{ say: string; pro: string; con: string }>;
+  /** `wants`: the codes of the features of the tree that the answer asks for. */
+  answers: Array<{ say: string; pro: string; con: string; wants?: string[] }>;
   /** The place of the answer that the agent would take. */
   recommended: number;
 }
@@ -605,7 +607,8 @@ const mayLeaveOut = (f: PlacedFinding, why: AgentLeftOut): boolean => f.document
 /** What is read more of the answer about a new product (product-reading-new.ts), whose plans are what the tree is for. */
 export interface MoreOfTree {
   feature(entry: Record<string, unknown>): Pick<TreeFeature, 'later' | 'idea' | 'requirements'>;
-  tree(answer: Record<string, unknown>, tree: TreeAnswer): TreeAnswer;
+  /** `codeOf`: the code that a feature has in the tree, by the one that the answer gave it. */
+  tree(answer: Record<string, unknown>, tree: TreeAnswer, codeOf: (named: unknown) => string | undefined): TreeAnswer;
 }
 
 /**
@@ -675,7 +678,7 @@ export function parseTreeReply(reply: string, known: { findings: ReadonlyArray<P
     return from.length === 0 ? [] : [{ why, text: said(o.text, L.sentenceChars), from }];
   });
   if (features.length + shared.length + leftOut.length === 0) return null;
-  if (known.more) return known.more.tree(answer, { features: inOrder(narrowest(features, documents)), shared, leftOut });
+  if (known.more) return known.more.tree(answer, { features: inOrder(narrowest(features, documents)), shared, leftOut }, (named) => codes[byCode.get(codeOf(named)) ?? -1]);
   const { there, planned } = withoutPlans(narrowest(features, documents), new Set(known.findings.flatMap((f) => (f.isPlan ? [f.id] : []))));
   const { own, otherProduct } = withoutOthers(there, objects(answer.otherProduct), documents, (value) => keysNamed(value, order, ids));
   return { features: inOrder(own), shared, leftOut: [...leftOut, ...planned].slice(0, L.leftOut), ...(otherProduct.length > 0 ? { otherProduct } : {}) };

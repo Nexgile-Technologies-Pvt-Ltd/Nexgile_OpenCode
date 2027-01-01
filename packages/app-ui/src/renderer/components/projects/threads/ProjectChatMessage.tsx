@@ -17,7 +17,7 @@
 import * as React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { FileText, Terminal, Trash2, X } from 'lucide-react'
+import { FileText, Hash, Terminal, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { ChatReplyContext, ReplyQuote, UserMessageAction, UserMessageBubble, type UserMessageEdit } from '@nexgile/ui'
 import { personGave } from '@nexgile/shared/reactions'
@@ -136,9 +136,15 @@ export function ProjectChatMessage({ entry, workspaceId, projectSlug, threadsSta
     ),
   }
 
-  // The command it ran and the files it carried, inside the bubble under the words
-  const bubbleFooter = (entry.command || entry.files.length > 0) ? (
+  // AUT-8: the channel in which it was written, the command it ran and the files it carried, inside the bubble under the words
+  const bubbleFooter = (entry.command || entry.channel || entry.files.length > 0) ? (
     <>
+      {entry.channel && (
+        <div className="mt-1 flex items-start gap-1 text-label-sm text-secondary" data-testid="chat-message-channel">
+          <Hash className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+          <span className="min-w-0 wrap-anywhere">{t(entry.remembered ? 'threads.chat.fromChannelKept' : 'threads.chat.fromChannel', { room: entry.channel.room })}</span>
+        </div>
+      )}
       {entry.command && (
         <div className="mt-1 flex items-center gap-1 text-label-sm text-secondary" data-testid="chat-message-command">
           <Terminal className="size-3.5 shrink-0" aria-hidden="true" />
@@ -166,7 +172,8 @@ export function ProjectChatMessage({ entry, workspaceId, projectSlug, threadsSta
         timestamp={entry.at}
         author={other}
         edited={!!entry.editedAt}
-        edit={other ? undefined : edit}
+        // What stands in a chat program is changed there, where the others read it
+        edit={other || entry.channel ? undefined : edit}
         bubbleFooter={bubbleFooter}
         underRules={entry.underRules}
         leadingActions={mayReact ? <ReactButton onPick={addReaction} align="end" /> : undefined}

@@ -2,7 +2,7 @@
  * WIS-1 against PostgreSQL: how the platform gets the code index of a repository, keeps it sealed, and lets it go (`code-index/hosted`), when all is well and when a
  * machine, the storage, a worker or the switch goes away in the middle. The machines hold real files of made-up repositories (helpers/hosted-code-world.ts).
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { OrgTx } from '@nexgile/db'
 import { INDEX_FORMAT_VERSION } from '@nexgile/shared/codebase-index'
 import { PortableIndex } from '@nexgile/shared/codebase-index/portable'
@@ -15,6 +15,9 @@ import { RunnerCallError } from '../src/modules/runners/call-runner.ts'
 import { lockOrgLimits, lockWorkspace } from '../src/modules/runners/store.ts'
 import { objectKey } from '../src/modules/storage/keys.ts'
 import { away, hostedCodeWorld, type HostedCodeWorld } from './helpers/hosted-code-world.ts'
+
+// node starts and builds an index in most of these tests: five seconds do not last on a busy machine
+setDefaultTimeout(60_000)
 
 let h: HostedCodeWorld
 const A = () => h.ctx.orgA.id

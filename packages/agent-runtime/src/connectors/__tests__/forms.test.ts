@@ -186,17 +186,22 @@ describe('a form that is filled in is right', () => {
   })
   test('without a browser nobody is asked about one, without computers not about the sign-ins of their agents, and nothing else is missing', () => {
     const goneFrom = (hasBrowser: boolean, hasWorkbench = true) => {
-      const [whole, less] = [connectionForms(), formsOfArea({ hasFiles: true, hasBrowser, hasKnowledge: true, hasComputers: false, hasWorkbench })]
+      const [whole, less] = [connectionForms(), formsOfArea({ hasFiles: true, hasBrowser, hasKnowledge: true, hasApps: true, hasComputers: false, hasWorkbench })]
       return whole.forms.flatMap(({ kind, fields }, at) => fields.filter(({ name }) => !less.forms[at]!.fields.some((one) => one.name === name)).map(({ name }) => `${kind}.${name}`))
     }
     expect(goneFrom(true, false)).toEqual(['web.sign_ins', 'web.programs', 'web.packages'])
     expect([goneFrom(false), goneFrom(true)]).toEqual([['web.browser', 'web.forms', 'web.sign_ins'], ['web.sign_ins']])
   })
+  test('without its part nobody is asked about a system that is no database, and each database is still there', () => {
+    const systemsOf = (hasApps: boolean) => formsOfArea({ hasFiles: false, hasBrowser: false, hasKnowledge: false, hasApps, hasComputers: false, hasWorkbench: false }).forms.flatMap(({ kind, system }) => (kind === 'sql' ? [system!.id] : []))
+    expect(systemsOf(true).filter((one) => !systemsOf(false).includes(one))).toEqual(['salesforce', 'sap', 'servicenow', 'dynamics'])
+    expect(systemsOf(false)).toEqual(['postgresql', 'sqlserver', 'oracle', 'mysql', 'mariadb', 'snowflake', 'databricks', 'bigquery', 'redshift', 'mongodb', 'dynamodb'])
+  })
   /** Of the secret of a way, where it is not called like the way. */
   const FIRST_PART: Record<string, string> = { oauth: 'client_secret', key_pair: 'private_key', access_key: 'access_key_id', kerberos: 'machine' }
   test('databases: the certificate is a way of its own, and the usual way is not written', () => {
     const values = { host: 'db.acme.test', port: 5000, database: 'orders', user: 'reads', tls: 'verify', time_zone: 'Europe/Berlin', person_setting: 'app.person' }
-    const own: Record<string, object> = { dynamodb: { role: 'arn:aws:iam::123456789012:role/asks', region: 'eu-central-1', sts_url: 'https://sts.acme.test' }, mongodb: { srv: false }, sqlserver: { sign_in_url: 'https://login.acme.test', service_name: 'MSSQLSvc/db.acme.test:1433' }, redshift: { role: 'arn:aws:iam::123456789012:role/asks', region: 'eu-central-1', credentials_url: 'https://redshift.acme.test', sts_url: 'https://sts.acme.test' } }
+    const own: Record<string, object> = { sap: { services: '/sap/opu/odata/sap/API_SALES_ORDER_SRV', client: '100', language: 'de' }, dynamics: { sign_in_url: 'https://login.acme.test' }, dynamodb: { role: 'arn:aws:iam::123456789012:role/asks', region: 'eu-central-1', sts_url: 'https://sts.acme.test' }, mongodb: { srv: false }, sqlserver: { sign_in_url: 'https://login.acme.test', service_name: 'MSSQLSvc/db.acme.test:1433' }, redshift: { role: 'arn:aws:iam::123456789012:role/asks', region: 'eu-central-1', credentials_url: 'https://redshift.acme.test', sts_url: 'https://sts.acme.test' } }
     for (const form of formsOf('sql')) {
       for (const way of form.signIn) {
         const { workgroup: _, ...settings }: Record<string, unknown> = { system: form.system!.id, ...some(form, { ...values, ...own[form.system!.id] }, way, true) }

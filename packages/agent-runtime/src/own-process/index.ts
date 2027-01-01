@@ -11,15 +11,20 @@ import { isDiskFull } from '@nexgile/file-readers/office-run'
 import type { FileSink } from 'bun'
 import { BLOCK, BLOCK_FROM_AWAY, FILE_BLOCK, FILE_BYTES } from './asked.ts'
 import { NO_ROOM_ON_DISK, NoRoomOnDisk } from './disk.ts'
-import { comesSecond, endFirst, roomInContainer, usedByAll } from './memory.ts'
+import { comesSecond, endFirst, roomInContainer } from './memory.ts'
+import { atWork, type AtWork, look, MOST_WITH_WAITING_MS, placesFor, TOLD_TO_STOP, WorkTime } from './watch.ts'
 
 export { NoRoomOnDisk } from './disk.ts'
+export { roomInContainer } from './memory.ts'
+export { talkingProcess, type Talk, type TalkAnswer, type TalkingProcess, type TalkOptions } from './talk.ts'
 
 export interface OwnProcessOptions {
   /** The program. It gets the bytes over its standard input, and answers over its standard output. */
   child: string
   /** So many are at work at the same time. The others wait. */
   atOnce: number
+  /** Of those that work on so many bytes or more, fewer: many large files together would fill the container, and hold up whoever reads a small one. */
+  largeOnes?: { from: number; atOnce: number }
   mostMs: number
   /** In bytes. Only Linux tells how much a process has. */
   mostMemory: number
@@ -83,17 +88,6 @@ export interface RunOptions {
 
 /** A group of processes is how all that one has started can be ended at once. Windows has none. */
 const HAS_GROUPS = process.platform !== 'win32'
-const LOOK_MS = 100
-/** So much of the container stays free for the Runtime. */
-const KEPT_FREE = 128 * 1024 * 1024
-/** A process that has less than this is not the one that fills the container. */
-const LITTLE = 200 * 1024 * 1024
-
-/**
- * With these a machine, or a person at a terminal, tells a program to stop, and all that it has started with it: an update of the machine, Ctrl+C.
- * They say nothing about the bytes. One that brings its process down ends it in another way.
- */
-const TOLD_TO_STOP: ReadonlySet<string | null> = new Set(['SIGTERM', 'SIGINT', 'SIGHUP', 'SIGQUIT'])
 
 function noFolder(error: unknown): null {
   if (isDiskFull(error)) throw new NoRoomOnDisk()
@@ -104,37 +98,8 @@ function noFolder(error: unknown): null {
 const ASKS = 0x3f
 const LINE_END = 0x0a
 const LONGEST_QUESTION = 40
-/** With a file from away: so long at the most, also when all of it is waiting. */
-const MOST_WITH_WAITING_MS = 10 * 60_000
 /** Those that work on a file from away have places of their own: a slow line holds nobody up who reads a file that is here. */
 const AWAY_AT_ONCE = 2
-
-/** Ends something when it was at work for so long. While it waits for bytes, the time stands still. */
-class WorkTime {
-  private timer: Timer | undefined
-  private since = 0
-  private readonly last: Timer | undefined
-
-  constructor(private left: number, private readonly end: () => void, isAway: boolean) {
-    if (isAway) this.last = setTimeout(end, MOST_WITH_WAITING_MS)
-    this.goOn()
-  }
-
-  goOn(): void {
-    this.since = performance.now()
-    this.timer = setTimeout(this.end, Math.max(0, this.left))
-  }
-
-  standStill(): void {
-    clearTimeout(this.timer)
-    this.left -= performance.now() - this.since
-  }
-
-  over(): void {
-    clearTimeout(this.timer)
-    clearTimeout(this.last)
-  }
-}
 
 /** The process asks for something that is no place of the file. */
 class NoSuchPlace extends Error {}
@@ -178,35 +143,6 @@ async function answering(said: ReadableStream<Uint8Array>, file: Readable, into:
   return answer + letters.decode()
 }
 
-/** One that is at work. All of this program share the memory of one container, whatever they do. */
-interface AtWork {
-  pid: number
-  mostMemory: number
-  room: () => Promise<number | null>
-  end(why: 'too_much' | 'no_room'): void
-  over: Promise<unknown>
-}
-const atWork = new Set<AtWork>()
-let looking = false
-
-async function look(): Promise<void> {
-  if (looking) return
-  looking = true
-  while (atWork.size > 0) {
-    const used = await Promise.all([...atWork].map(async (one) => ({ one, bytes: await usedByAll(one.pid) })))
-    for (const { one, bytes } of used) if (bytes > one.mostMemory) one.end('too_much')
-    const largest = used.filter(({ one, bytes }) => atWork.has(one) && bytes > LITTLE).sort((a, b) => b.bytes - a.bytes)[0]
-    const room = largest ? await largest.one.room() : null
-    if (room !== null && room < KEPT_FREE) {
-      largest!.one.end('no_room')
-      // its memory is free only when it is gone, and until then the next one would be ended for it too
-      await Promise.race([largest!.one.over, Bun.sleep(1_000)])
-    }
-    await Bun.sleep(LOOK_MS)
-  }
-  looking = false
-}
-
 /** Those that had no room come here, one after the other, each when nobody else is at work. */
 let queue: Promise<unknown> = Promise.resolve()
 function alone<T>(work: () => Promise<T>): Promise<T> {
@@ -218,39 +154,9 @@ function alone<T>(work: () => Promise<T>): Promise<T> {
   return mine
 }
 
-/** So many at the same moment. The others wait in their order. */
-function placesFor(atOnce: number): { enter(signal: AbortSignal | undefined): Promise<void>; leave(): void } {
-  let open = 0
-  const waiting: Array<() => void> = []
-
-  async function enter(signal: AbortSignal | undefined): Promise<void> {
-    if (open < atOnce) {
-      open++
-      return
-    }
-    const { promise, resolve, reject } = Promise.withResolvers<void>()
-    const stop = () => {
-      const at = waiting.indexOf(resolve)
-      if (at >= 0) waiting.splice(at, 1)
-      reject(signal!.reason as Error)
-    }
-    waiting.push(resolve)
-    signal?.addEventListener('abort', stop, { once: true })
-    await promise.finally(() => signal?.removeEventListener('abort', stop))
-  }
-  return {
-    enter,
-    /** The place goes to the next one, or it is free. */
-    leave() {
-      const next = waiting.shift()
-      if (next) next()
-      else open--
-    },
-  }
-}
-
-export function ownProcess({ child, atOnce, mostMs, mostMemory, room = roomInContainer }: OwnProcessOptions): OwnProcess {
-  const [places, placesOfAway] = [placesFor(atOnce), placesFor(Math.min(atOnce, AWAY_AT_ONCE))]
+export function ownProcess({ child, atOnce, largeOnes, mostMs, mostMemory, room = roomInContainer }: OwnProcessOptions): OwnProcess {
+  const [places, placesOfAway, placesOfLarge] = [placesFor(atOnce), placesFor(Math.min(atOnce, AWAY_AT_ONCE)), placesFor(largeOnes?.atOnce ?? atOnce)]
+  const isLarge = (bytes: GivenBytes): boolean => largeOnes !== undefined && (isAskedFor(bytes) ? bytes.size : bytes.length) >= largeOnes.from
 
   async function start(bytes: GivenBytes, { args = [], signal, startsOthers = false, env = {} }: RunOptions): Promise<OwnProcessAnswer | 'told_to_stop'> {
     signal?.throwIfAborted()
@@ -281,9 +187,11 @@ export function ownProcess({ child, atOnce, mostMs, mostMemory, room = roomInCon
     comesSecond(process.pid)
     void endFirst(process.pid)
     void look()
-    const time = new WorkTime(mostMs, () => end('too_much'), isFromAway(bytes))
+    const time = new WorkTime(mostMs, () => end('too_much'), isFromAway(bytes) ? MOST_WITH_WAITING_MS : null)
     const cancel = () => end('canceled')
     signal?.addEventListener('abort', cancel, { once: true })
+    // a stop that came while its folder was made is not heard again
+    if (signal?.aborted) cancel()
     let lost: { why: unknown } | null = null
     try {
       const said = !isAskedFor(bytes) ? await new Response(process.stdout).text() : await answering(process.stdout, bytes, process.stdin as FileSink, isFromAway(bytes) ? time : null).catch((error: unknown) => {
@@ -322,15 +230,20 @@ export function ownProcess({ child, atOnce, mostMs, mostMemory, room = roomInCon
   return {
     async run(bytes, options = {}) {
       options.signal?.throwIfAborted()
-      const { enter, leave } = isFromAway(bytes) ? placesOfAway : places
-      await enter(options.signal)
+      // a large one waits for the others of its kind first, and takes nobody's place meanwhile
+      const lines = isFromAway(bytes) ? [placesOfAway] : isLarge(bytes) ? [placesOfLarge, places] : [places]
+      const entered: typeof lines = []
       try {
+        for (const line of lines) {
+          await line.enter(options.signal)
+          entered.push(line)
+        }
         const answer = await answerOf(bytes, options)
         if (answer.ok || answer.why !== 'no_room') return answer
         // others may have filled the container
         return await alone(() => answerOf(bytes, options))
       } finally {
-        leave()
+        for (const line of entered) line.leave()
       }
     },
   }

@@ -9,6 +9,8 @@
 import { accessSync, constants, existsSync, statSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { z } from 'zod'
+import { OWN_SYSTEM_ENV, ownSystem, type OwnSystem } from '@nexgile/shared/sandbox/own-system'
+import type { PhoneTrial } from './phone/place.ts'
 import { readEgressRules } from './egress-allow-list.ts'
 import { readGitHubHost, type DevGhSettings, type GitHubHost } from './github/host.ts'
 import { readDevGitLabCa, type DevGitLabCa } from './gitlab/dev-ca.ts'
@@ -41,6 +43,8 @@ export interface RunnerConfig {
   runnerId: string
   /** Earlier runners of this workspace that platform-api knows to have ended (`NEXGILE_RUNNER_ENDED_IDS`, #591). */
   endedRunnerIds: string[]
+  /** MCH-11: the system of the company's machine where this runner is no container (`NEXGILE_OWN_SYSTEM`); null in every container. */
+  system: OwnSystem | null
   /** MCH-1: this is a thread's machine, and its volume a copy of that workspace's (`NEXGILE_RUNNER_COPY_OF`). */
   copyOf: string | null
   /** platform-api's base URL for the internal calls; undefined in dev mode without one. */
@@ -63,6 +67,8 @@ export interface RunnerConfig {
   timeScale: number
   /** SHW-6: another place for the programs that a workspace fetches when somebody asks for them (`layers/layer.ts`). */
   layersUrl?: string
+  /** `NEXGILE_RUNNER_PHONES_ON_TRIAL` (MCH-8): phones where the machine has no virtualisation. Never where the runner is deployed. */
+  phonesOnTrial?: PhoneTrial
   /** SHW-6: another store for the extensions of the editor in the browser than Open VSX, in the same form. */
   extensionStoreUrl?: string
   configDir: string
@@ -177,9 +183,17 @@ export class RunnerConfigError extends Error {
 /** The repository root, from apps/cloud-runner/src. */
 export const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 
+/** MCH-11: a runner says that it is no container's only where that is true (`ownSystem` reads the same later). */
+function readOwnSystem(asked: string | undefined, problems: string[], platform: NodeJS.Platform = process.platform): OwnSystem | null {
+  if (asked === undefined) return null
+  const system = ownSystem({ [OWN_SYSTEM_ENV]: asked }, platform)
+  if (system === null) problems.push(`${OWN_SYSTEM_ENV}=${asked} is refused: this system is ${platform}`)
+  return system
+}
+
 const DEFAULT_CREDENTIAL_FILE = '/run/nexgile/runner-credential'
 /** The image's helper folder (infra/Dockerfile.runner); a checkout uses infra/runner/bin. */
-const IMAGE_GIT_HELPERS_DIR = '/opt/nexgile/bin'
+export const IMAGE_GIT_HELPERS_DIR = '/opt/nexgile/bin'
 /** A Unix socket path must fit `sun_path` (108 bytes on Linux, 104 on macOS). */
 const MAX_SOCKET_PATH_BYTES = 100
 const MIN_DEV_TOKEN_LENGTH = 32
@@ -327,6 +341,8 @@ export function readRunnerConfig(env: Env): RunnerConfig {
     problems.push(`NEXGILE_RPC_TLS_CERT and NEXGILE_RPC_TLS_KEY are required in platform mode when NEXGILE_ENV is ${environment}`)
   }
 
+  const system = readOwnSystem(get(OWN_SYSTEM_ENV), problems)
+  if (system && mode !== 'platform') problems.push(`${OWN_SYSTEM_ENV} is only for NEXGILE_RUNNER_MODE=platform`)
   const allowedOrigins = origins('NEXGILE_RUNNER_ALLOWED_ORIGINS')
   const shutdownMs = int('NEXGILE_RUNNER_SHUTDOWN_MS', 25_000, 1_000, 600_000)
   const maxClients = int('NEXGILE_RUNNER_MAX_CLIENTS', DEFAULT_MAX_CLIENTS, 1, 10_000)
@@ -361,6 +377,11 @@ export function readRunnerConfig(env: Env): RunnerConfig {
   }
   const layersUrl = httpsAddress('NEXGILE_RUNNER_LAYERS_URL')
   const extensionStoreUrl = httpsAddress('NEXGILE_RUNNER_EXTENSION_STORE_URL')
+  const trialRaw = get('NEXGILE_RUNNER_PHONES_ON_TRIAL')
+  const phonesOnTrial = trialRaw === 'made-up' || trialRaw === 'without-kvm' ? trialRaw : undefined
+  if (trialRaw && !phonesOnTrial) problems.push('NEXGILE_RUNNER_PHONES_ON_TRIAL must be made-up or without-kvm')
+  if (trialRaw && deployed) problems.push(`NEXGILE_RUNNER_PHONES_ON_TRIAL is refused when NEXGILE_ENV is ${environment}`)
+  if (phonesOnTrial === 'made-up' && !layersUrl) problems.push('NEXGILE_RUNNER_PHONES_ON_TRIAL=made-up needs NEXGILE_RUNNER_LAYERS_URL')
   // RUN-09: the runner's own allow-list follows the gateway's rules (RUN-16's per-command proxy reads it);
   // an entry naming host.docker.internal outside development stops the runner as it stops the gateway.
   if (environment) problems.push(...readEgressRules({ NEXGILE_ENV: environment, NEXGILE_EGRESS_ALLOWED_DOMAINS: env.NEXGILE_EGRESS_ALLOWED_DOMAINS }, 'runner').problems)
@@ -431,6 +452,7 @@ export function readRunnerConfig(env: Env): RunnerConfig {
   return {
     mode: mode!,
     environment: environment!,
+    system,
     workspaceId,
     runnerId,
     endedRunnerIds,
@@ -445,6 +467,7 @@ export function readRunnerConfig(env: Env): RunnerConfig {
     ...(devDataKeyFile ? { devDataKeyFile } : {}),
     timeScale,
     ...(layersUrl ? { layersUrl } : {}),
+    ...(phonesOnTrial ? { phonesOnTrial } : {}),
     ...(extensionStoreUrl ? { extensionStoreUrl } : {}),
     configDir: configDir!,
     homeDir: homeDir!,

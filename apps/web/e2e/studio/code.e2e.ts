@@ -27,7 +27,7 @@ test.beforeEach(async ({ page, org }) => {
   await openStudio(page.request, org)
 })
 test.afterEach(async ({ page, org }) => {
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await closeStudio(page.request, org)
 })
 
@@ -275,14 +275,14 @@ test('leaving with changes asks first, and a closed tab loses nothing', async ({
   await expect(page.locator('[data-kept-draft]')).toHaveCount(1)
 
   // Another person in this browser is not offered them
-  await signInAs(page, 'editor@acme.test', '/account')
+  await signInAs(page, 'editor@acme.test', '/unsubscribe')
   await page.goto(codePath(org, project))
   await expect(text(page, 'agent-package.yaml')).toBeVisible()
   await expect(page.locator('[data-studio-code]')).toBeVisible()
   await expect(page.locator('[data-kept-draft]')).toHaveCount(0)
 
   // Back to the first person, in two tabs: what one goes on with is not offered by the other, and "save and leave" makes a version
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await page.goto(codePath(org, project))
   await page.locator('[data-kept-draft]').getByRole('button', { name: en('studio.code.kept.goOn') }).click()
   await expect(text(page, REFUND)).toContainText('# look here, please')
@@ -435,6 +435,20 @@ test('with the keyboard only, on a phone, for a screen reader, and as a viewer',
   await page.keyboard.press('Tab')
   await expect(page.locator('[data-tab-moves]')).toBeFocused()
   await expect(bar(page)).toHaveCount(0)
+  // Back in the text, the cursor is where it was: also when the lines were made anew meanwhile, and the browser left its own behind the last one
+  await text(page, REFUND).evaluate((lines) => {
+    const here = document.activeElement as HTMLElement
+    getSelection()!.collapse(lines, lines.childNodes.length)
+    // Chromium goes on with Tab from where its cursor was put last
+    here.blur()
+    here.focus()
+  })
+  await page.keyboard.press('Shift+Tab')
+  await expect(text(page, REFUND)).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.locator('[data-code-place]')).toHaveText(en('studio.code.place', { line: 3, column: 2 }))
+  await page.keyboard.press('ArrowLeft')
+  await expect(page.locator('[data-code-place]')).toHaveText(en('studio.code.place', { line: 3, column: 1 }))
   // Escape closes the search first
   await text(page, REFUND).focus()
   await page.keyboard.press('Control+f')
@@ -460,7 +474,7 @@ test('with the keyboard only, on a phone, for a screen reader, and as a viewer',
   await page.screenshot({ path: test.info().outputPath('phone.png') })
   await page.setViewportSize({ width: 1280, height: 800 })
 
-  await signInAs(page, 'viewer@acme.test', '/account')
+  await signInAs(page, 'viewer@acme.test', '/unsubscribe')
   await page.goto(codePath(org, project, REFUND))
   await expect(page.locator('[data-only-read]')).toBeVisible()
   await text(page, REFUND).focus()

@@ -14,6 +14,7 @@ import { readFile } from 'node:fs/promises'
 import type { Browser, Locator, Page } from '@playwright/test'
 import { RESULT_NUMBERS, type OrgResults, type ProjectResults, type ResultNumber, type ResultNumberName, type ResultPeriodKind } from '@nexgile/platform-client'
 import { resultPeriodAt, resultPeriodFrom, resultPeriodName, resultPeriodStep } from '@nexgile/shared/specs/project-results'
+import { savedAt } from '../support/downloads.ts'
 import { pdfFile } from '../../../platform-api/src/doc-files/__tests__/pdf-files.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { pasteElsewhere } from '../support/clipboard.ts'
@@ -59,7 +60,7 @@ const tight = (words: string) => words.replace(/\s+/g, '')
 
 async function fileOf(page: Page) {
   const [download] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), press(page, 'save')])
-  const pdf = await pdfFile(new Uint8Array(await readFile(await download.path())))
+  const pdf = await pdfFile(new Uint8Array(await readFile(await savedAt(download))))
   return { name: download.suggestedFilename(), pages: pdf.pages.length, text: tight(pdf.text) }
 }
 
@@ -522,6 +523,8 @@ test('a number, the whole answer, the table, the list or the file fails; three s
   })
   const [download] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.locator('[data-results-save]').dblclick()])
   await expect(said(page)).toHaveText(r('saved', { name: download.suggestedFilename() }))
+  // the text that is still there to copy does not take the keyboard back
+  await expect(byHand).not.toBeFocused()
   await expect(message).toHaveCount(0)
   await holds(() => files, 1, 1_000, 'the files that were made')
 

@@ -36,6 +36,7 @@ import { getRuntimeManagedSettings } from '../../managed-settings/runtime.ts';
 import { getPermissionModeDiagnostics, isReadOnlyBashCommandWithConfig, shouldAllowToolInMode } from '../mode-manager.ts';
 import { permissionsConfigCache, type PermissionsContext } from '../permissions-config.ts';
 import { evaluateApiEndpointPolicy } from '../source-policy.ts';
+import { isDecidedForComputer } from './computer-approval.ts';
 import { expandToolPaths, runPreToolUseChecks, type PreToolUseCheckResult, type PreToolUseInput } from './pre-tool-use.ts';
 import { protectedPathReason } from './always-ask.ts';
 import { tempFolders } from './folder-scope.ts';
@@ -198,6 +199,9 @@ export function getGuardedModeCall(
 
   // Computer use has its own per-app prompt (allow / always / deny), as in Manual mode.
   if (isComputerUseToolName(toolName)) return null;
+
+  // On their own computer the person decides each change and each command themselves (CLI-7)
+  if (isDecidedForComputer(toolName)) return null;
 
   // A web fetch reaches a site the agent chose: the reviewer decides it
   if (toolName === 'WebFetch') {

@@ -56,7 +56,13 @@ export interface Company {
 export const PRIVATE = 'Letters with refunds'
 export const NO_RULES: StudioUnitRuleSet = { models: null, connections: null, monthUsd: null, approverOfUnit: false, content: [], limits: [] }
 
-async function openPlace(request: APIRequestContext, org: TestOrg, what: { area: string; name: string; timeZone: string; publicKey: string; unitId: string; keepsBack?: string[]; talks?: boolean }): Promise<Place> {
+/** `talks`: people also talk with an agent in both places, and a server of the company is asked about what leaves. `judges`: a model says which rules in words a text breaks and to
+ * which topics it belongs: a made-up one that knows these words, or with an `address` a real one. */
+export interface Has {
+  talks?: boolean
+  judges?: { rules: Record<string, string>; topics: Record<string, readonly string[]>; address?: string; model?: string }
+}
+async function openPlace(request: APIRequestContext, org: TestOrg, what: { area: string; name: string; timeZone: string; publicKey: string; unitId: string; keepsBack?: string[] } & Has): Promise<Place> {
   const client = platformClient(request)
   const { runtime, pairing } = await client.call('studio.runtimes.create', { params: { orgId: org.id }, body: { name: what.name } })
   await client.call('studio.units.placeRuntime', { params: { orgId: org.id, runtimeId: runtime.id }, body: { unitId: what.unitId, was: null } })
@@ -65,8 +71,8 @@ async function openPlace(request: APIRequestContext, org: TestOrg, what: { area:
   return { area: what.area, runtimeId: runtime.id, address, signIn, program, tell: (deed, input = {}) => program.does(deed, input) }
 }
 
-/** `page` is the owner's. The other people are members already. `talks`: people also talk with an agent in both places, and a server of the company is asked about what leaves. */
-export async function foundCompany(page: Page, org: TestOrg, people: Record<'eddie' | 'mia' | 'adam' | 'victor', string>, { talks = false }: { talks?: boolean } = {}): Promise<Company> {
+/** `page` is the owner's. The other people are members already. */
+export async function foundCompany(page: Page, org: TestOrg, people: Record<'eddie' | 'mia' | 'adam' | 'victor', string>, has: Has = {}): Promise<Company> {
   const client = platformClient(page.request)
   const at = { orgId: org.id }
   const unit = async (name: string, manager: string) => {
@@ -84,8 +90,8 @@ export async function foundCompany(page: Page, org: TestOrg, people: Record<'edd
   const publicKey = key!.publicKey
   const places: Place[] = []
   try {
-    places.push(await openPlace(page.request, org, { area: 'kiel', name: 'Kiel', timeZone: 'Europe/Berlin', publicKey, unitId: europe.id, talks }))
-    places.push(await openPlace(page.request, org, { area: 'austin', name: 'Austin', timeZone: 'America/Chicago', publicKey, unitId: americas.id, keepsBack: ['quality'], talks }))
+    places.push(await openPlace(page.request, org, { area: 'kiel', name: 'Kiel', timeZone: 'Europe/Berlin', publicKey, unitId: europe.id, ...has }))
+    places.push(await openPlace(page.request, org, { area: 'austin', name: 'Austin', timeZone: 'America/Chicago', publicKey, unitId: americas.id, keepsBack: ['quality'], ...has }))
     const [kiel, austin] = places as [Place, Place]
     const project = await as(FINANCE, async (mia) => {
       const made = await platformClient(mia).call('studio.projects.create', { params: at, body: { title: PRIVATE, files: numbered(runnableExample('refund'), '1.0.0') } })

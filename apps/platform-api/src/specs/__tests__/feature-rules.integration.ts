@@ -23,7 +23,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { createJobQueue, type JobQueue } from '@nexgile/db'
+import { createJobQueue, type JobQueue, type OrgTx } from '@nexgile/db'
 import { FEATURE_RULE_LIMITS, FeatureRuleList, ProjectDocumentSummary, RequirementSourceList, Spec, SpecRuleChange, SpecRuleChangeList } from '@nexgile/platform-client'
 import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-model'
@@ -44,7 +44,7 @@ import { agentJobWaitsIdle, registerAgentJobJobs } from '../agent-jobs/dispatche
 import { agentJobsEnvOf } from '../agent-jobs/env.ts'
 import { configureAgentJobs, DISPATCH_JOB, type AgentJobsEnv } from '../agent-jobs/service.ts'
 import { applyServerChange, startCollab, type CollabService } from '../collab/index.ts'
-import { startFeatureRules } from '../feature-rules.ts'
+import { rulesForDrafting, startFeatureRules, syncProjectRules, type PromptRule } from '../feature-rules.ts'
 import { FEATURE_FINISH_SUBSCRIBER, FEATURE_UPDATE_JOB, registerFeatureUpdateJobs, startFeatureUpdates, type FeatureUpdatesEnv } from '../feature-updates.ts'
 import { codeSource, conclusionSource, insertSources } from '../requirement-sources.ts'
 import { indexDocument } from '../search/indexer.ts'
@@ -226,6 +226,16 @@ async function rules(documentId: string, who: Person = P.viewer): Promise<Featur
   return FeatureRuleList.parse(res.body)
 }
 const ruleOf = (list: FeatureRuleList, words: string) => list.items.find((r) => r.ref === words || r.text.includes(words))!
+
+/** Comes back when `n` transactions of this database wait for a lock. */
+async function waitingFor(n: number): Promise<void> {
+  for (let i = 0; i < 400; i++) {
+    const [row] = await w.t.admin<{ n: number }[]>`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`
+    if (row!.n >= n) return
+    await Bun.sleep(25)
+  }
+  throw new Error(`not ${n} transactions wait for a lock`)
+}
 
 async function changes(specId: string, who: Person = P.viewer): Promise<SpecRuleChangeList> {
   const res = await w.call(who, 'GET', `${org()}/specs/${specId}/rule-changes`)
@@ -537,6 +547,54 @@ describe('IMP-3: the state of each rule', () => {
     await settle()
     expect(await suggestionsOf(feature)).toEqual([])
     expect(ruleOf(await rules(feature), 'REQ-PAY-001')).toMatchObject({ state: 'live', liveSpec: { slug: 'raise-the-card-limit' } })
+  })
+
+  test('#2487: the same, in the moment in which somebody writes the words of the spec into the feature: neither waits for the other for good', async () => {
+    const projectId = await aProject()
+    const feature = await aFeature(projectId)
+    const spec = await aSpec(projectId, 'Raise the card limit', [feature], [LIMIT_500])
+    const link = await linked(spec.id, feature, 'REQ-PAY-001', {})
+    const item = await anItem(projectId, spec.id, 'in_progress')
+    script = () => reply(FEATURE)
+    await setStatus(item, 'done')
+    const begun: Array<Promise<unknown>> = []
+    // somebody else has the change of the rule, which both write: the update is first in the queue for it, and both write the rule too
+    await w.t.admin.begin(async (held) => {
+      await held`select 1 from spec_rule_changes where id = ${link.id} for update`
+      const written = async () => {
+        await write(feature, FEATURE.replace('up to 100 euros', 'up to 500 euros'))
+        await rules(feature)
+      }
+      for (const go of [settle, written]) {
+        begun.push(go())
+        await waitingFor(begun.length)
+      }
+    })
+    await Promise.all(begun)
+    expect(w.lines.filter((l) => l.includes('deadlock'))).toEqual([])
+    expect(ruleOf(await rules(feature), 'REQ-PAY-001')).toMatchObject({ state: 'live', text: expect.stringContaining('500 euros'), changes: [] })
+    expect((await changes(spec.id)).items.map((i) => i.landedAt)).toEqual([expect.any(String)])
+  })
+
+  test('#2487: two people who read the rules of the same features, one by their titles and one by their place: neither waits for the other for good', async () => {
+    const projectId = await aProject()
+    const [older, newer] = [await aFeature(projectId, FEATURE, 'zebra'), await aFeature(projectId, FEATURE, 'apple')]
+    const spec = await aSpec(projectId, 'Raise the card limit', [older, newer], [LIMIT_500])
+    // both pages are newer than their rules, and by its title the one that was made later comes first
+    await w.t.admin`update spec_documents set title = name, rules_revision = 0 where id in (${older}, ${newer})`
+    const inOrg = (work: (tx: OrgTx) => Promise<unknown>) => w.t.db.withOrg(A, work, { userId: P.editor.userId })
+    const at = new Date(w.clock.now)
+    const begun: Array<Promise<unknown>> = []
+    await w.t.admin.begin(async (held) => {
+      await held`select 1 from spec_documents where id = ${newer} for update`
+      for (const go of [() => inOrg((tx) => rulesForDrafting(tx, spec.id, at, 50, { certainty: false })), () => inOrg((tx) => syncProjectRules(tx, projectId, at))]) {
+        begun.push(go())
+        await waitingFor(begun.length)
+      }
+    })
+    const [read] = await Promise.all(begun)
+    expect(w.lines.filter((l) => l.includes('deadlock'))).toEqual([])
+    expect([...new Set((read as PromptRule[]).map((r) => r.feature))]).toEqual(['apple', 'zebra'])
   })
 
   test('a criterion linked after the finish: it waits while the suggestion waits, and is live at once when the feature says it', async () => {

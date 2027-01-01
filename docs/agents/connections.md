@@ -171,7 +171,7 @@ Before you change a connection or take it away, ask who works with it: `GET …/
 | `POST …/connections/<name>/try` | [Tests a database](#a-database-is-tested-before-it-is-kept) with settings and a secret that are not kept. Needs the switch `connections` | Administrator, signed in as a person |
 | `POST …/connections/<name>/test` | [Tests](#the-test) one. Needs the switch `connections` | Operator, administrator |
 | `PUT …/connections/<name>/secret` | Gives another secret: `{ "value": "…" }`, or `{ "parts": { … } }` where there are several and for a worker. With the switch `connections` also `endsAt`, when it ends, and `oldUntil`, so long the one before goes on: moments such as `2027-04-01T00:00:00Z` | Administrator, signed in as a person |
-| `PUT …/connections/<name>/secret/end` | Says when the secret ends: `{ "endsAt": "…" }`, or `null` when nobody knows it. For a worker, for the secret of events and for a site of the web with `"part"` | Administrator, signed in as a person |
+| `PUT …/connections/<name>/secret/end` | Says when the secret ends: `{ "endsAt": "…" }`, or `null` when nobody knows it. For a worker, for the secret of events and for a site of the web with `"part"`. With `"was"`, the end that somebody has seen before, another one since then is not overwritten: 409 with the reason `changed` | Administrator, signed in as a person |
 | `DELETE …/connections/<name>/secret/old` | Ends the one before now. `?part=events` for the secret of events | Administrator, signed in as a person |
 | `DELETE …/connections/<name>/secret` | Forgets it. `?part=<name>` forgets one of a worker, `?part=events` the one of events, `?part=<site>` the password for a site | Administrator, signed in as a person |
 

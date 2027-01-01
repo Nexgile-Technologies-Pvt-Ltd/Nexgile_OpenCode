@@ -119,7 +119,7 @@ describe('the bar', () => {
       holds: { criteria: 12, designs: 1, files: 3 }, pages, ...over,
     }
   }
-  const bar = (over: Partial<ManyPages>) => render(createElement(TakeBar, { many: many(over), place: PLACE }))
+  const bar = (over: Partial<ManyPages>, mayTake?: boolean) => render(createElement(TakeBar, { many: many(over), place: PLACE, ...(mayTake === undefined ? {} : { mayTake }) }))
 
   test('says what is there now and what it holds, with Undo; what failed is named with its reason and can be tried again', () => {
     const html = bar({ take: take([one(), one({ proposalId: 'p2', title: 'Pay' }), one({ proposalId: 'p3', title: 'A spec', documentType: 'spec', created: null, state: 'failed', problem: { code: 'forbidden', details: { reason: 'one_by_one' } } }), one({ proposalId: 'p4', title: 'Return', created: null, state: 'flagged', flag: { kind: 'missing', text: 'Who pays?' } })]) })
@@ -132,6 +132,12 @@ describe('the bar', () => {
     expect(textOf(html)).toContain('3 pages are being taken over. 1 of 3 are done. You can go on working meanwhile.')
     expect(html).toContain('role="progressbar"')
     expect(html).not.toContain('data-take-undo')
+  })
+  test('who may only read by now still reads what was pressed, without a button', () => {
+    const html = bar({ take: take([one(), one({ proposalId: 'p2', title: 'Pay', created: null, state: 'failed', problem: { code: 'name_taken', details: {} } })]) }, false)
+    expect(textOf(html)).toContain('1 page is in the project now, with its text.')
+    expect(textOf(html)).toContain('1 page could not be taken over:')
+    expect(html).not.toContain('<button')
   })
   test('after Undo: what is back, and what stays with why', () => {
     const html = bar({ take: take([one({ state: 'back', created: null }), one({ proposalId: 'p2', title: 'Pay', state: 'stays', stays: ['comment', 'text'] })], { state: 'undone', undoUntil: null }) })

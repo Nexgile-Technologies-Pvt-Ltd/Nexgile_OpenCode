@@ -181,7 +181,9 @@ export class SearchIndexer {
     const model = models.of(areaId)?.model
     const paused = this.paused.get(areaId)
     if (!model || (paused?.until ?? 0) > clock.now().getTime()) return
-    if (paused && !(await isStopped(areaId))) {
+    // nobody asks a model that did not answer while the area is stopped, so nobody knows yet that it answers again
+    if (paused && (await isStopped(areaId))) return
+    if (paused) {
       // there may be nothing to read, and still somebody wants to know that it answers again
       try {
         // with the time in it, so that nobody answers it from memory
@@ -227,9 +229,12 @@ export class SearchIndexer {
 
   private wait(areaId: string, model: VectorModel, problem: VectorProblem): void {
     const { clock } = this.parts
-    const times = (this.paused.get(areaId)?.times ?? 0) + 1
+    const before = this.paused.get(areaId)
+    const times = (before?.times ?? 0) + 1
     const wait = problem.retryAfterMs ?? Math.min(PAUSE_MS.most, PAUSE_MS.first * 2 ** (times - 1))
     this.paused.set(areaId, { until: clock.now().getTime() + wait, times, message: problem.message })
+    // a stop can last for days, and its person knows of it
+    if (problem.code === 'stopped' && before?.message === problem.message) return
     this.parts.log.warn('search_model_away', { area: areaId, model: model.name, code: problem.code, why: problem.message, again_in_ms: wait })
   }
 

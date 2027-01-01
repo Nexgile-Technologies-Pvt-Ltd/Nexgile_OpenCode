@@ -61,7 +61,8 @@ export const ROUTE_SCOPES: readonly RouteScope[] = ['org', 'user', 'none']
  * secret (a token, a secret value, a runner bootstrap), which must never be stored; `{ byHandler: reason }` (webhook
  * routes only, PLT-06: GitLab sends the header on every delivery) leaves the header to the handler, which deduplicates
  * by it itself, so the binder neither stores an answer nor refuses it. Every `POST` answering 201 or 202 declares one;
- * `PATCH` may declare `'supported'`.
+ * `PATCH` and `PUT` may declare `'supported'`: one that names the version it was made on (`was`, `version`) is refused the second time, as
+ * if somebody else had been faster, although its own first answer got lost.
  */
 export type RouteIdempotency = 'supported' | { refuse: string } | { byHandler: string }
 

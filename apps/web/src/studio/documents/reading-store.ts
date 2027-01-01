@@ -4,6 +4,7 @@
  */
 import type { PlatformClient, StudioReadDocument } from '@nexgile/platform-client'
 import { STUDIO_DOCUMENT_TYPES, STUDIO_OFFICE_TYPES } from '@nexgile/platform-client'
+import { fetchCode } from '@nexgile/ui/lazy-part'
 import { documentProblem, documentTypeOf, pickProblem, type DocumentTypes } from '../assistant/attached'
 import { retryAfterOf, statusOf } from '../../shell/errors'
 import { studioProblem, type StudioProblem } from '../studio-errors'
@@ -187,7 +188,7 @@ export class ReadingStore {
 
   private async filesIn(file: File): Promise<{ files: OpenedFile[] } | { problem: StudioProblem; canRetry: boolean }> {
     try {
-      const { openFiles } = await import('./open-files')
+      const { openFiles } = await fetchCode(() => import('./open-files'))
       const found = await openFiles(file, documentTypeOf(file, this.types)!, this.types)
       return 'files' in found ? found : { ...found, canRetry: false }
     } catch (error) {

@@ -1,0 +1,37 @@
+# Which question of `questions.yaml` holds the known answer of a number (PRV-1, #2476). The value in the file of the number is the one of the full company with the
+# usual number, and a test works it out again.
+#
+#   group    one line of the answer, where the question is asked by something
+#   needs    what the formula does not say yet: `once` (a claim is several rows, and counts on the day of the first one), `hours` (a difference in hours), `bought` (only who
+#            has an order, or the first one), `numbers` (it is made of other numbers, and its answer is one line of theirs)
+- { number: active-customers, question: active-customers }
+- { number: average-order, question: average-order-december }
+- { number: cancelled-orders, question: cancelled-share-by-channel, group: web }
+- { number: claims, question: claims-2026-by-reason, group: broken, needs: [once] }
+- { number: claims-per-1000-orders, question: claims-per-thousand-orders-by-country, group: DE, needs: [once, numbers] }
+- { number: contract-fees }
+- { number: customers, question: customers, needs: [bought] }
+- { number: days-on-the-way }
+- { number: days-to-pay, question: days-to-pay-third-quarter }
+- { number: hours-to-close, needs: [once, hours] }
+- { number: lost-parcels }
+- { number: margin, question: margin-third-quarter }
+- { number: new-customers, needs: [bought] }
+- { number: open-claims, question: open-claims }
+- { number: open-opportunities, question: open-opportunities }
+- { number: orders, question: orders-december }
+- { number: orders-on-time, question: orders-on-time-december }
+- { number: overdue }
+- { number: paid-late, question: invoices-paid-late-fourth-quarter }
+- { number: parcels, question: parcels-from-hamburg-december }
+- { number: pieces-sold, question: pieces-of-lamp-20 }
+- { number: products-on-sale }
+- { number: returns, question: returns-arrived-first-quarter }
+- { number: returns-paid-back-on-time, question: returns-paid-on-time-third-quarter }
+- { number: shipping-cost }
+- { number: stars, question: stars-2026, needs: [once] }
+- { number: stock, question: stock-of-lamp-20 }
+- { number: target }
+- { number: target-reached, question: turnover-against-target-by-region, group: North, needs: [numbers] }
+- { number: turnover, question: turnover-november }
+- { number: won-opportunities }

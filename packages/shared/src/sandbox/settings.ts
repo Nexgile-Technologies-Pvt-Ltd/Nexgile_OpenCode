@@ -22,6 +22,7 @@
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { CONFIG_DIR } from '../config/paths.ts';
+import { ownSystem } from './own-system.ts';
 
 /** What sandboxed commands may reach on the network. */
 export type SandboxNetworkMode = 'blocked' | 'limited' | 'open';
@@ -209,6 +210,22 @@ export function dockerCommandEnv(home: string | undefined): Record<string, strin
 }
 
 /**
+ * The folder of the workspace's phones (MCH-8), set by the cloud runner. A sandboxed command gets it read-only: in `ports/` it holds a file for each port of
+ * the phones (that of the Android Debug Bridge, and those that a test forwards), with the same socket as Docker's.
+ */
+export const SANDBOX_PHONES_ENV = 'NEXGILE_SANDBOX_PHONES';
+/** Tells the bridge where these ports are; set inside the sandbox only. */
+export const SANDBOX_PHONE_PORTS_ENV = 'NEXGILE_SANDBOX_PHONE_PORTS';
+
+/** Where the commands have the Android tools, below the home folder: they add to it what a build needs. */
+export const ANDROID_TOOLS_FOLDER = '.android/sdk';
+
+/** What Android's build tools look for, once the licence is accepted (`infra/runner/etc/commands.sh` sets the same). */
+export function phoneCommandEnv(home: string | undefined): Record<string, string> {
+  return home ? { ANDROID_HOME: `${home}/${ANDROID_TOOLS_FOLDER}` } : {};
+}
+
+/**
  * The folder of the databases beside the workspace (MCH-6), set by the cloud runner. A sandboxed command gets it read-only, and the bridge inside
  * reads from it on which ports the databases answer and which variables programs look for. The bridge takes both variables out of the command's environment.
  */
@@ -233,8 +250,11 @@ export function isSandboxForced(env: NodeJS.ProcessEnv = process.env): boolean {
 }
 
 /** The values forced mode fixes, or null when nothing is forced (the desktop). */
-export function forcedSandboxSettings(env: NodeJS.ProcessEnv = process.env): Pick<SandboxSettings, typeof LOCKED_SANDBOX_FIELDS[number]> | null {
-  return isSandboxForced(env) ? { enabled: true, requireSandbox: true, mcpServers: true } : null;
+export function forcedSandboxSettings(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): Pick<SandboxSettings, typeof LOCKED_SANDBOX_FIELDS[number]> | null {
+  if (!isSandboxForced(env)) return null;
+  // Windows has none for its own programs (MCH-11): there the agent's account and the system's firewall hold them, and only trusted people get such a machine
+  const has = ownSystem(env, platform) !== 'windows';
+  return { enabled: has, requireSandbox: has, mcpServers: has };
 }
 
 /** `NEXGILE_EGRESS_ALLOWED_DOMAINS` as host patterns, or null when it is not set. */

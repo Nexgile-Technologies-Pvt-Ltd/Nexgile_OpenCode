@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { SharedChatRule } from '../../cloud/shared/SharedChatRule'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { SettingsGuide } from '../components/SettingsGuide'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 
 export default function SharedChatsPage() {
@@ -13,7 +14,7 @@ export default function SharedChatsPage() {
   const org = useCurrentOrg()
   return (
     <SettingsColumn>
-      <SettingsPageHeading title={t('web.titles.sharedChats')}>{t('cloud.sharedChat.rule.lead', { orgName: org.name })}</SettingsPageHeading>
+      <SettingsPageHeading title={t('web.titles.sharedChats')}>{t('cloud.sharedChat.rule.lead', { orgName: org.name })} <SettingsGuide guide="show-others" section="share-a-chat" /></SettingsPageHeading>
       <SharedChatRule client={platform} />
     </SettingsColumn>
   )

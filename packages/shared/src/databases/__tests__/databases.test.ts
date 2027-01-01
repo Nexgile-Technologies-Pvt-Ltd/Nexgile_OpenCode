@@ -39,6 +39,7 @@ describe('the tables', () => {
     expect(text).toContain('There are more tables. Use query')
     expect(tablesText(SALES, { schemas: [], items: [], isMore: false }, 'refunds')).toContain('No table that may be seen has the words "refunds"')
     expect(tablesText({ ...SALES, state: 'choose' }, { schemas: [], items: [], isMore: false })).toContain('nobody has chosen yet what may be seen')
+    expect(tablesText({ ...SALES, state: 'confirm' }, { schemas: [], items: [], isMore: false })).toContain('nobody has confirmed yet that its account can only read')
   })
   test('the columns say which are hidden, and a query finds some', () => {
     const columns = [{ name: 'id', type: 'number', about: null, shown: 'all' as const }, { name: 'email', type: 'text', about: 'Of the person', shown: 'nothing' as const }, { name: 'phone', type: 'text', about: null, shown: 'last_four' as const }]
@@ -104,6 +105,12 @@ describe('the notes on tables and words', () => {
     expect(notesText([], { isShort: true })).toBe('')
     expect(notesText([note()], { isMore: true })).toContain('There are more notes.')
     expect(shortId('01890000-0000-7000-8000-0000000000A1')).toBe('0000000000a1')
+  })
+  test('CMP-6: what stands in the company map says so, with who is responsible for it, and counts before every other note', () => {
+    const entry = 'word/active-customer'
+    const text = notesText([note({ entry }), note({ id: 'b2', about: 'margin', by: null, entry: 'word/margin' }), note({ id: 'c3', about: 'bundle' })])
+    expect(text).toContain('- [0000000000a1] "active customer": Paid in the last 90 days (company map, approved 2026-12-01, Ana is responsible for it)\n- [b2] "margin": Paid in the last 90 days (company map, approved 2026-12-01)\n- [c3] "bundle": Paid in the last 90 days (by Ana, 2026-12-01)')
+    expect([text.includes('it counts before every other note'), notesText([note()]).includes('company map')]).toEqual([true, false])
   })
   test('two about the same are said, so that the agent asks which one counts', () => {
     expect(notesText([note(), note({ id: 'b2', about: 'Active Customer', note: 'Signed in this month', by: 'Ben' })])).toContain('There are several notes about "active customer". When they do not say the same, ask the person')

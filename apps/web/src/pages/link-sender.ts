@@ -45,8 +45,10 @@ const WORDS = {
 export type LinkKind = keyof typeof WORDS
 
 /** With the name of the person where the platform has one. */
-export const senderWords = (kind: LinkKind, { orgName, inviterName }: LinkSender): { key: string; values: Record<string, string> } => {
+export const senderWords = (kind: LinkKind, { orgName, inviterName, isFirstOwner }: LinkSender): { key: string; values: Record<string, string> } => {
   const [withName, without] = WORDS[kind]
   const org = apart(shortName(orgName))
+  // CTL-10: nobody sent it but whoever set the installation up
+  if (isFirstOwner) return { key: 'web.invite.first.from', values: { org } }
   return inviterName ? { key: withName, values: { name: apart(shortName(inviterName)), org } } : { key: without, values: { org } }
 }

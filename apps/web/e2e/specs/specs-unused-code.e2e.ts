@@ -21,6 +21,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { FakeGithubHelpers } from '../support/fixtures.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
+import { shareConnection } from './support/chat-turns.ts'
 import { addProjectMember, clientOf, createProject, expect, isInDepth, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -181,7 +182,10 @@ test('DBR-8: 120 pieces of code come in pages, by view and by words, in the addr
     name: `OLD${String(i).padStart(3, '0')}`, what: 'program', in: null, file: `cobol/part-${Math.floor(i / 40)}/OLD${i}.cbl`, line: 2, url: null, lines: 100, why: 'nothing_uses', by: null, runs: null,
     class: 'probably_unused', seen: null, notSeen: { from: '2026-06-01', to: '2026-06-30', short: true }, leftOut: true, kept: null,
   }))
-  await page.route(/\/api\/.*\/unused-code\?/, (route) => {
+  /** While it is set, the next page is on its way. */
+  let way: Promise<void> | null = null
+  await page.route(/\/api\/.*\/unused-code\?/, async (route) => {
+    await way
     const query = new URL(route.request().url()).searchParams
     const [view, words, offset] = [query.get('view') ?? 'probably_unused', (query.get('search') ?? '').toLowerCase(), Number(query.get('offset') ?? 0)]
     const found = view === 'probably_unused' ? all.filter((one) => `${one.name} ${one.file}`.toLowerCase().includes(words)) : []
@@ -202,7 +206,15 @@ test('DBR-8: 120 pieces of code come in pages, by view and by words, in the addr
   await expect(page.locator('[data-unused-keep]')).toHaveCount(0)
   await expectNoSeriousViolations(page)
   await expectFits320(page)
+  let arrives = () => {}
+  way = new Promise((done) => { arrives = done })
   await page.locator('[data-unused-next]').press('Enter')
+  // the first page stands there until the second one comes, and says so
+  await expect(page.locator('[data-unused-code]')).toHaveAttribute('aria-busy', 'true')
+  await expect(page.locator('[data-unused-next]')).toBeDisabled()
+  await expect(total).toHaveText(says(1, 50, 120))
+  await expect(piece(page, 'OLD049')).toBeVisible()
+  arrives()
   await expect(total).toHaveText(says(51, 100, 120))
   await expect(total).toBeFocused()
   await page.locator('[data-unused-next]').press('Enter')
@@ -236,11 +248,13 @@ test('DBR-8: 120 pieces of code come in pages, by view and by words, in the addr
 test.describe('with the agent\'s machine', () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
 
-  test('DBR-8: the old system\'s unused code is found and confirmed, a recovery run leaves its files out by name, and a person puts one back', async ({ browser, specsTeam, fakeGithub }) => {
+  test('DBR-8: the old system\'s unused code is found and confirmed, a recovery run leaves its files out by name, and a person puts one back', async ({ browser, specsTeam, scriptedModel, fakeGithub }) => {
     test.setTimeout(900_000)
     const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
     const { client, params, repository } = await payroll(team, fakeGithub)
     await fakeGithub.pushCommit(repository.fullName, UNUSED_SYSTEM, 'The old system')
+    // without an AI connection that the agent can use, the start of a run says what is missing and has no form
+    await shareConnection(team, await scriptedModel(() => ({ content: 'ok' }), { reply: 'ok' }))
     const { page } = team.people[EDITOR]!
     const reader = team.people[VIEWER]!.page
     try {

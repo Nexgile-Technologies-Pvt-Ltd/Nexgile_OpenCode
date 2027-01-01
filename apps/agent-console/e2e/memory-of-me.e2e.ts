@@ -5,6 +5,7 @@ import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
+import { seen } from './support/opens-in.ts'
 import { walkTo } from './support/walk.ts'
 
 const main = (page: Page) => page.getByRole('main')
@@ -121,6 +122,19 @@ test('the whole way with the keyboard alone, and Escape closes what was opened l
   await expect(dialog).toBeHidden()
   expect((await focused())?.text).toBe('Correct')
   await page.keyboard.press('Enter')
+  await expect(dialog).toBeVisible()
+  await settled(page)
+  // Escape and Enter at once: the page has not heard yet that the dialog is closed, and the next one opens all the same
+  await page.evaluate(() => {
+    document.querySelector<HTMLDialogElement>('dialog:modal')!.close()
+    ;(document.activeElement as HTMLElement).click()
+  })
+  await expect(dialog.getByLabel('What the agent remembers')).toBeVisible()
+  await settled(page)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  expect((await focused())?.text).toBe('Correct')
+  await page.keyboard.press('Enter')
   await expect(dialog.getByLabel('What the agent remembers')).toBeVisible()
   await dialog.getByLabel('What the agent remembers').focus()
   await page.keyboard.press('Control+A')
@@ -193,7 +207,7 @@ test('an operator sees how the memory grows, finds what is kept about themselves
   await expect(parts.getByRole('link')).toHaveText(['All entries', 'To repair', 'Activity', 'Try it', 'Waits for a yes', 'What is kept about me', 'Values of workflows'])
   const growth = main(page).getByRole('region', { name: 'How it grows' })
   const chart = growth.getByRole('img')
-  await expect(chart).toHaveAttribute('aria-label', /^What of the memory of today was there at the end of each month, from \w+ \d{4} with \d+ entries to \w+ \d{4} with \d+\./)
+  await expect(chart).toHaveAttribute('aria-label', /^What of the memory of today was there at the end of each month, from \w+ \d{4} \(entries: \d+\) to \w+ \d{4} \(entries: \d+\)\./)
   await page.getByRole('combobox', { name: 'From' }).selectOption(`agent:letters/${agent}`)
   await page.getByRole('button', { name: 'Find' }).click()
   await expect(growth).toContainText(`Only of letters/${agent}`)
@@ -474,7 +488,7 @@ test('with a thousand entries the pages are there within a second', async ({ con
     for (let n = 0; n < 20; n++) {
       const from = Date.now()
       await page.reload()
-      await expect(shown()).toBeVisible()
+      await seen(shown())
       times.push(Date.now() - from)
     }
     times.sort((a, b) => a - b)

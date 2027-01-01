@@ -1,5 +1,5 @@
 /** The frame around every page: the areas, the pages that the roles allow, the language and the way out. */
-import { useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { LANGUAGE_NAMES, LANGUAGES, type Language, type TextKey } from '../i18n/index.ts'
 import { hasWork, isInNavigation, PAGE_GROUPS, type PageGroup, PAGES, type AreaOfMe } from '../pages/index.ts'
 import { areaPath, workPath } from '../state/address.ts'
@@ -66,6 +66,14 @@ function PageList({ area, page }: { area: AreaOfMe; page: string }) {
   const now = typeof from === 'string' ? from : page
   const here = pages.find(({ path }) => path === now)
   const close = () => setOpen(false)
+  const list = useRef<HTMLDivElement>(null)
+  // beside a wide page the list scrolls by itself, so the entry that is open can be out of sight
+  useEffect(() => {
+    const [room, entry] = [list.current, list.current?.querySelector('[aria-current=page]')]
+    if (!room || !entry) return
+    const [around, its] = [room.getBoundingClientRect(), entry.getBoundingClientRect()]
+    if (its.top < around.top || its.bottom > around.bottom) room.scrollTop += its.top - around.top - (around.height - its.height) / 2
+  }, [now])
   return (
     <nav aria-label={t('shell.pages')} className="border-b border-subtle bg-sunken p-2 print:hidden md:w-56 md:shrink-0 md:border-e md:border-b-0 md:p-3 md:py-5">
       <button type="button" aria-expanded={isOpen} aria-controls={id} onClick={() => setOpen(!isOpen)} className={`${ENTRY} w-full gap-2 md:hidden`}>
@@ -73,7 +81,7 @@ function PageList({ area, page }: { area: AreaOfMe; page: string }) {
         <span className={here ? 'ms-auto shrink-0' : ''}>{t('shell.allPages')}</span>
         <Icon name="down" className={isOpen ? 'rotate-180' : ''} />
       </button>
-      <div id={id} className={`${isOpen ? 'mt-1 flex' : 'hidden'} flex-col gap-3 md:mt-0 md:flex`}>
+      <div ref={list} id={id} className={`${isOpen ? 'mt-1 flex' : 'hidden'} flex-col gap-3 md:sticky md:top-5 md:-mx-3 md:mt-0 md:flex md:max-h-[calc(100dvh-6rem)] md:overflow-y-auto md:px-3 md:[scrollbar-width:thin]`}>
         {groups.map((group) => (
           <div key={group}>
             {groups.length > 1 && (
@@ -125,7 +133,7 @@ export function Frame({ me, area, page, children }: FrameProps) {
         {t('shell.skip')}
       </button>
       <header className="flex min-h-12 w-full flex-wrap items-center gap-x-4 gap-y-2 border-b border-subtle bg-paper px-2 py-2 sm:min-h-14 sm:px-8 print:hidden">
-        <Link to="" className="rounded-md text-label-lg font-semibold hover:text-accent">
+        <Link to="" className="rounded-md py-0.5 text-label-lg font-semibold hover:text-accent">
           {PRODUCT}
         </Link>
         {me.areas.length > 0 && <AreaChoice areas={me.areas} area={area} page={page} />}

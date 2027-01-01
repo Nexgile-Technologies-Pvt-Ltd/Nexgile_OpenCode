@@ -126,7 +126,7 @@ const rowsOf = (mark: string, list: string, demand: string, fileId: string, read
     publish_projects: [{ specs: 'all' }],
     published_pages: [{ content_hash: HASH }],
     repository_templates: [{ usable_by: 'org_admins' }],
-    org_git_settings: [{ commit_identity: 'bot_with_person', code_index_scope: 'picked' }],
+    org_git_settings: [{ commit_identity: 'bot_with_person', code_index_scope: 'picked', repositories_by: 'person' }],
     repository_creations: [{ state: 'opened' }],
     spec_work_item_shared_chats: [{ message_count: 1, messages: [{ role: 'user', text: say('spec_work_item_shared_chats', 'messages') }] }],
   }

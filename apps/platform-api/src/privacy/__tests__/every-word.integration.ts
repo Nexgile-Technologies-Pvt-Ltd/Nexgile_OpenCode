@@ -12,6 +12,7 @@ import { strFromU8, unzipSync } from 'fflate'
 import { platformTestDb, type PlatformTestDb } from '../../../test/helpers/platform-db.ts'
 import { auditMetricsFor, createAuditSink } from '../../audit/sink.ts'
 import { registerAutomationExportParts } from '../../automations/privacy.ts'
+import { registerBenefitExportParts } from '../../benefit/privacy.ts'
 import { testConfig } from '../../config.ts'
 import { registerEnvironmentsPrivacy } from '../../environments/privacy.ts'
 import { registerFeedbackExportParts } from '../../feedback/privacy.ts'
@@ -25,10 +26,14 @@ import { registerDifferencesExportPart } from '../../drift/differences/index.ts'
 import { registerRunChangesExportPart } from '../../handoff/privacy.ts'
 import { registerCoworkThreadsExportPart } from '../../cowork/threads/privacy.ts'
 import { registerChatAccountsExportPart } from '../../cowork/chat/privacy.ts'
+import { registerTalkExportPart } from '../../cowork/talk/privacy.ts'
 import { registerTaskAddressesExportPart } from '../../cowork/task-starts/privacy.ts'
 import { registerSourceSignInsExportPart } from '../../modules/person-sources/privacy.ts'
+import { registerOwnSecretsExportPart } from '../../modules/personal-secrets/privacy.ts'
+import { registerRepositoryRightsExportPart } from '../../modules/repository-rights/privacy.ts'
 import { registerAddressListsExportPart } from '../../modules/address-lists/privacy.ts'
 import { registerMessageRulesExportPart } from '../../modules/message-rules/privacy.ts'
+import { registerComputersExportPart } from '../../modules/computers/index.ts'
 import { registerWorkspaceLineExportPart } from '../../modules/runners/line/privacy.ts'
 import { registerInnerSystemsExportPart } from '../../relay/systems/privacy.ts'
 import { registerThreadMachinesExportPart } from '../../modules/runners/threads/privacy.ts'
@@ -53,7 +58,14 @@ import { registerSkillProposalsExportPart } from '../../specs/skill-learning/pri
 import { registerSavedViewsExportPart } from '../../specs/work-items/views-export.ts'
 import { registerStudioExportPart } from '../../studio/privacy.ts'
 import { registerTestsExportPart } from '../../testing/privacy.ts'
+import { registerCompanyModelExportParts } from '../../company-map/models/privacy.ts'
+import { registerCompanyNoteExportParts } from '../../company-map/notes/privacy.ts'
+import { registerCompanyMapExportParts } from '../../company-map/privacy.ts'
 import { registerDataExportParts } from '../../data-connections/privacy.ts'
+import { registerMapAskExportParts } from '../../company-map/ask/privacy.ts'
+import { registerQualityExportParts } from '../../company-map/quality/privacy.ts'
+import { registerSourcesExportParts } from '../../company-map/sources/privacy.ts'
+import { registerMatchExportParts } from '../../company-map/matches/privacy.ts'
 import { registerPublishedPagesExportPart } from '../../modules/publications/privacy.ts'
 import { registerPullRequestExportPart } from '../../pull-requests/privacy.ts'
 import { registerWikiExportParts } from '../../wiki/privacy.ts'
@@ -84,6 +96,7 @@ beforeAll(async () => {
   registerAutomationExportParts()
   registerOAuthExportPart()
   registerCommentsExportPart()
+  registerComputersExportPart()
   registerSavedViewsExportPart()
   registerAttachmentsExportPart()
   registerPrivateAreaExportPart()
@@ -103,14 +116,25 @@ beforeAll(async () => {
   registerPublishedPagesExportPart()
   registerEnvironmentsPrivacy(null, () => ({ machines: null }))
   registerPullRequestExportPart()
+  registerBenefitExportParts()
   registerWikiExportParts(null)
   registerDataExportParts()
+  registerMapAskExportParts()
+  registerCompanyModelExportParts()
+  registerCompanyNoteExportParts()
+  registerSourcesExportParts()
+  registerMatchExportParts()
+  registerQualityExportParts()
+  registerCompanyMapExportParts()
   registerRunChangesExportPart()
   registerCoworkThreadsExportPart()
   registerWorkspaceLineExportPart()
+  registerTalkExportPart()
   registerTaskAddressesExportPart()
   registerChatAccountsExportPart()
   registerSourceSignInsExportPart()
+  registerOwnSecretsExportPart()
+  registerRepositoryRightsExportPart()
   registerAddressListsExportPart()
   registerMessageRulesExportPart()
   registerInnerSystemsExportPart()

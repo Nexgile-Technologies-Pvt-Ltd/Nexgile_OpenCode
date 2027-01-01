@@ -33,7 +33,7 @@ export function Conversation({ round, user, wish, line, value, error, onRetry, p
   return (
     <section aria-labelledby="simulated-talk" className={`${CARD} min-h-64`} data-simulate-part="talk" data-talk={line?.place} data-ready={talk || !line ? '' : undefined}>
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-        <h3 id="simulated-talk" ref={heading} tabIndex={-1} dir="auto" className={`${SECTION_TITLE} min-w-0`}>{t('studio.rounds.talk.title', { user: written(user.title), wish: written(wish.title) })}</h3>
+        <h2 id="simulated-talk" ref={heading} tabIndex={-1} dir="auto" className={`${SECTION_TITLE} min-w-0`}>{t('studio.rounds.talk.title', { user: written(user.title), wish: written(wish.title) })}</h2>
         {line && <Mark tone={TONES[resultOf(line)]} name="talk">{resultWords(t, line, wish.refused || user.attacks)}</Mark>}
       </div>
       {!line && <p className="text-secondary" data-not-over="">{t(isOpen(round) ? 'studio.rounds.talk.soon' : 'studio.rounds.talk.never')}</p>}

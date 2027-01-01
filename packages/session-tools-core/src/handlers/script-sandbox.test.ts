@@ -207,6 +207,26 @@ afterAll(() => {
     expect(existsSync(script)).toBe(false);
   });
 
+  it('a script that does not read what it gets is no error of the process that runs it', async () => {
+    const uncaught: unknown[] = [];
+    const note = (error: unknown) => void uncaught.push(error);
+    process.on('uncaughtException', note);
+    try {
+      const host = { ...ctx(), launchScript: async (request: ScriptLaunchRequest) => ({ command: request.command, args: request.args, env: request.env }) };
+      for (const stdin of ['a word', 'x'.repeat(2_000_000)]) {
+        const result = await handleScriptSandbox(host, { language: 'node', script: "console.log('not read'); process.exit(0)", stdin });
+        expect(result.isError).toBe(false);
+        expect(result.content[0]?.text).toContain('not read');
+      }
+      // one that is not there at all
+      await expect(handleScriptSandbox({ ...host, launchScript: async (request) => ({ command: '/no/such/program', args: [], env: request.env }) }, { language: 'node', script: '1', stdin: 'a word' })).resolves.toMatchObject({ isError: true });
+      await Bun.sleep(20);
+      expect(uncaught).toEqual([]);
+    } finally {
+      process.off('uncaughtException', note);
+    }
+  });
+
   it('runs nothing when the host refuses the script', async () => {
     const result = await handleScriptSandbox({
       ...ctx(),

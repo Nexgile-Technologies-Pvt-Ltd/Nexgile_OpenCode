@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { PROPOSAL_REASONS } from '@nexgile/agent-spec/judges'
 import { textsOf } from '../../i18n/all.ts'
 import { shareOfDay } from '../pages/ScoreChart.tsx'
-import { type AgentScore, agentName, badgesOf, byNeed, gapsOf, howBad, isLowResult, namesOf, newlyCritical, placeOfLimit, problemText, resultText, type ScoreDay, type ScoreDays, scoreIn, severityWords, spanIn, type Warning, warningText, whyText, worstFirst } from '../words.ts'
+import { type AgentScore, agentName, badgesOf, byNeed, gapsOf, hiddenAbove, hiddenText, howBad, isLowResult, namesOf, newlyCritical, placeOfLimit, problemText, resultText, type ScoreDay, type ScoreDays, scoreIn, severityWords, spanIn, type Warning, warningText, whyText, worstFirst } from '../words.ts'
 
 const en = textsOf('en')
 const de = textsOf('de')
@@ -12,6 +12,19 @@ const under: Warning = { why: 'under', day: '2026-12-27', days: 2, limit: 4, ave
 const fell: Warning = { why: 'fell', day: '2026-12-27', version: '1.8.0', since: '2026-12-22', average: 3.9, judged: 40, before: 4.4, tool: null, toolTitle: null }
 const agent = (more: Partial<AgentScore>): AgentScore => ({ package: 'service', packageTitle: 'Customer service', agent: 'help-desk', agentTitle: 'Help desk', warnings: [], critical: 0, isUnsure: false, change: null, setting: { warnUnder: 4 }, ...more }) as unknown as AgentScore
 const day = (name: string, more: Partial<ScoreDay> = {}): ScoreDay => ({ day: name, chosen: 5, judged: 5, waits: 0, problem: null, warned: null, ...more }) as ScoreDay
+
+test('who may not read the words is told why: their role, the access of another person, or that it is the conversation of another person', () => {
+  const said = [{ words: 'shown', message: 1 }, { words: 'hidden', message: null }, { words: 'others_data', message: null }, { words: 'others_data' }, { words: 'others_data', message: 1 }] as const
+  expect(said.map((one) => hiddenText(en, one)?.split('. ')[0] ?? null)).toEqual([
+    null, 'Judges and people have written why', 'Something in this run was read with the access of another person, so its words are not shown.',
+    'Something in this run was read with the access of another person, so its words are not shown.', 'This is from the conversation of another person',
+  ])
+  expect(hiddenText(de, said[4])).toStartWith('Das ist aus dem Gespräch einer anderen Person.')
+  // above a list once for each reason: no role reads what was written about the conversation of somebody else
+  expect(hiddenAbove(en, [{ words: 'hidden', message: 2 }, { words: 'hidden', message: null }, { words: 'hidden', message: 1 }, { words: 'others_data', message: 1 }])).toEqual([
+    'Judges have written why. What they wrote about a conversation is read only by the person who had it, when they are an operator or auditor too.', 'Judges and people have written why. Operators and auditors read it.',
+  ])
+})
 
 test('a score has one digit behind the point, and a change has its sign', () => {
   expect([4, 4.55, 5].map((score) => scoreIn('en', score))).toEqual(['4.0', '4.6', '5.0'])
@@ -51,13 +64,17 @@ describe('beside the name of an agent', () => {
 
 test('a warning says why, and the morning on which somebody was told', () => {
   const days = [day('2026-12-20', { warned: 'under' }), day('2026-12-23', { warned: 'fell' }), day('2026-12-25', { warned: 'under' }), day('2026-12-27')]
-  expect(warningText(en, under, days)).toBe('Warning sent on 26 Dec: 3.6 in the last 2 days, under 4.0')
-  expect(warningText(en, fell, days)).toBe('Warning sent on 24 Dec: −0.5 since release 1.8.0')
-  expect(warningText(de, { ...under, days: 5 } as Warning, days)).toBe('Warnung am 26. Dez. gesendet: 3,6 in den letzten 5 Tagen, unter 4,0')
+  const at = '2026-12-28'
+  expect(warningText(en, under, days, at)).toBe('Warning sent on 26 Dec: 3.6 in the last 2 days, under 4.0')
+  expect(warningText(en, fell, days, at)).toBe('Warning sent on 24 Dec: −0.5 since release 1.8.0')
+  expect(warningText(de, { ...under, days: 5 } as Warning, days, at)).toBe('Warnung am 26. Dez. gesendet: 3,6 in den letzten 5 Tagen, unter 4,0')
   // longer ago than the days that are shown
   expect(warningText(en, fell, [day('2026-12-27')])).toBe('Warning: −0.5 since release 1.8.0')
   // what a package calls its release does not turn the line around
   expect(warningText(en, { ...fell, version: '1\u202E.8' } as Warning, [])).not.toContain('\u202E')
+  // in the new year, a morning of the last one has its year, and the first of January has none
+  expect(warningText(en, under, days, '2027-01-02')).toStartWith('Warning sent on 26 Dec 2026: ')
+  expect(warningText(en, under, [day('2026-12-31', { warned: 'under' })], '2027-01-02')).toStartWith('Warning sent on 1 Jan: ')
 })
 
 test('a judgement is said as its judge says it', () => {

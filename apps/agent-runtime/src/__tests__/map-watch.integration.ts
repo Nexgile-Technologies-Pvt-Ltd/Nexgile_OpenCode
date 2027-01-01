@@ -240,7 +240,12 @@ test('a source that cannot be read is named in the list, and nothing is stopped'
   await admin`select pg_terminate_backend(pid) from pg_stat_activity where usename = ${reader}`
   await later(DAY)
   const { unseen } = await until('the failure', async () => { const now = await changes(); return now.unseen.length === 1 && now }, 10_000)
-  expect(unseen).toEqual([{ kind: 'database', name: 'erp', since: expect.any(String), tries: 1 }])
+  const of = { kind: 'database', name: 'erp', since: expect.any(String), tries: 1, isNotSetUp: false }
+  expect(unseen).toEqual([{ ...of, why: null }])
+  // whoever looks after the area reads why too, and no password
+  const [seen] = (await changes(clerk)).unseen
+  expect(seen).toEqual({ ...of, why: expect.stringMatching(/\w{3}/) })
+  expect(seen.why).not.toContain(password)
   expect(await invoiceState()).toBe('approved')
   expect(JSON.stringify([t.lines, await mails()])).not.toContain(password)
 }, 60_000)

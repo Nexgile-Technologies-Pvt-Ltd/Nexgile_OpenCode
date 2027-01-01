@@ -20,8 +20,9 @@
  * proxy through a sandbox. The line `LIST\n` asks which ports a command listens on inside (SHW-2): the answer is
  * `PORTS <n> <n>…\n`, from 1024 up, without its own. Any other first line, a longer one or none in time closes the
  * connection without connecting. At most 64 connections are open at once (the
- * next is closed at once), and a piped one idle for 10 minutes is closed. The
- * variable is removed from the command's environment.
+ * next is closed at once), and a piped one idle for 10 minutes is closed. With `KEEP <n>\n` in place of `PORT <n>\n` it is
+ * a connection of a person's own computer (CLI-4): it may be silent for hours, and one side may end while the other one
+ * still speaks. The variable is removed from the command's environment.
  *
  * Variables set aside while the bridge's runtime started (`NEXGILE_SANDBOX_KEEP_<NAME>`, `EgressRoute.asideEnv`:
  * Node's `NODE_OPTIONS` and the like, when the cloud runner runs the bridge on Node.js) go back to their names
@@ -39,6 +40,8 @@
  * container. The bridge listens on these ports of the sandbox and passes each connection on through `ports.sock` in that
  * folder, with the line `PORT <n>\n` and the answer `OK\n` as above. It follows the folder while the command runs. A port
  * that a program of the command has is left to it, and one below 1024 cannot be listened on.
+ *
+ * The workspace's phones (MCH-8): `NEXGILE_SANDBOX_PHONE_PORTS` names a folder of the same kind.
  *
  * Databases beside the workspace (MCH-6): `NEXGILE_SANDBOX_SERVICES` names a folder with the same list of ports, and `NEXGILE_SANDBOX_DATABASE` the
  * database that the command works with (`app` without it). `PORT <n> <database>\n` to `ports/ports.sock` is answered with `AT <path of the server's
@@ -68,6 +71,9 @@ delete env.NEXGILE_SANDBOX_SYSTEMS;
 const dockerPorts = env.NEXGILE_SANDBOX_DOCKER_PORTS || '';
 delete env.NEXGILE_SANDBOX_DOCKER_PORTS;
 delete env.NEXGILE_SANDBOX_DOCKER;
+const phonePorts = env.NEXGILE_SANDBOX_PHONE_PORTS || '';
+delete env.NEXGILE_SANDBOX_PHONE_PORTS;
+delete env.NEXGILE_SANDBOX_PHONES;
 const services = env.NEXGILE_SANDBOX_SERVICES || '';
 delete env.NEXGILE_SANDBOX_SERVICES;
 const database = env.NEXGILE_SANDBOX_DATABASE || 'app';
@@ -293,10 +299,10 @@ function startSystems(done) {
   if (systemsPath) setInterval(() => { const next = readSystems(); if (next) listenFor(next.listeners || [], () => {}); }, LOOK_AGAIN_MS).unref();
   listenFor((systems && systems.listeners) || [], done);
 }
-/** A connection of the command to the port of a container. */
-function servePublished(client, target) {
+/** A connection of the command to the port of a container, or of a phone. */
+const servePublished = (folder) => (client, target) => {
   client.on('error', () => client.destroy());
-  const out = net.connect({ path: dockerPorts + '/ports.sock', allowHalfOpen: true });
+  const out = net.connect({ path: folder + '/ports.sock', allowHalfOpen: true });
   let head = Buffer.alloc(0);
   const gone = () => { out.destroy(); client.destroy(); };
   const onData = (chunk) => {
@@ -316,12 +322,12 @@ function servePublished(client, target) {
   out.on('data', onData);
   client.on('close', gone);
   out.write('PORT ' + target + '\n');
-}
+};
 const published = new Map();
 /** Where open ports are listed, and who serves them; the first one that has a port keeps it. */
 const portFolders = [];
 if (services) portFolders.push({ folder: services + '/ports', serve: serveDatabase });
-if (dockerPorts) portFolders.push({ folder: dockerPorts, serve: servePublished });
+for (const folder of [phonePorts, dockerPorts]) if (folder) portFolders.push({ folder, serve: servePublished(folder) });
 function readPorts(done) {
   const wanted = new Map();
   for (const { folder, serve } of portFolders) {
@@ -358,11 +364,11 @@ function startPorts(done) {
   setInterval(again, LOOK_AGAIN_MS).unref();
   readPorts(done);
 }
-function connectInside(target, done) {
+function connectInside(target, options, done) {
   const hosts = ['127.0.0.1', '::1'];
   const attempt = (i) => {
     if (i >= hosts.length) { done(null); return; }
-    const upstream = net.connect(target, hosts[i]);
+    const upstream = net.connect(Object.assign({ port: target, host: hosts[i] }, options));
     upstream.once('connect', () => { upstream.removeAllListeners('error'); done(upstream); });
     upstream.once('error', () => { upstream.destroy(); attempt(i + 1); });
   };
@@ -425,15 +431,20 @@ function startInbound(done) {
       client.removeListener('data', onData);
       const asked = buffered.subarray(0, end).toString('latin1');
       if (asked === 'LIST') { client.end(['PORTS'].concat(listeningPorts()).join(' ') + '\n'); return; }
-      const match = /^PORT (.*)$/.exec(asked);
+      const match = /^(PORT|KEEP) (.*)$/.exec(asked);
       if (!match) { client.destroy(); return; }
-      const target = /^[0-9]{1,5}$/.test(match[1]) ? Number(match[1]) : 0;
+      const isKept = match[1] === 'KEEP';
+      const target = /^[0-9]{1,5}$/.test(match[2]) ? Number(match[2]) : 0;
       if (target < 1 || target > 65535 || target === ownPort()) { client.end('ERR\n'); return; }
       const rest = buffered.subarray(end + 1);
-      connectInside(target, (upstream) => {
+      if (isKept) client.allowHalfOpen = true;
+      connectInside(target, { allowHalfOpen: isKept }, (upstream) => {
         if (!upstream) { client.end('ERR\n'); return; }
         if (client.destroyed) { upstream.destroy(); return; }
-        pipeInbound(client, upstream, rest);
+        if (!isKept) { pipeInbound(client, upstream, rest); return; }
+        client.write('OK\n');
+        if (rest.length) upstream.write(rest);
+        join(client, upstream);
       });
     };
     client.on('data', onData);

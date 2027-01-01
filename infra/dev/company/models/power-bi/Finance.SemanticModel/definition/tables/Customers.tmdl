@@ -1,0 +1,47 @@
+/// The customers of the ERP. KONZS names the new number of somebody who was moved.
+table Customers
+
+	measure 'Largest customer' =
+			var largest = TOPN(1, 'Customers', [Turnover])
+			return MAXX(largest, 'Customers'[Name])
+
+	column 'Customer no'
+		dataType: string
+		isKey
+		summarizeBy: none
+		sourceColumn: KUNNR
+
+	column Name
+		dataType: string
+		summarizeBy: none
+		sourceColumn: NAME1
+
+	column Country
+		dataType: string
+		summarizeBy: none
+		sourceColumn: LAND1
+
+	column 'Sales office'
+		dataType: string
+		summarizeBy: none
+		sourceColumn: VKBUR
+
+	/// In euros.
+	column 'Credit limit'
+		dataType: decimal
+		summarizeBy: none
+		sourceColumn: KLIMK
+
+	column 'New number'
+		dataType: string
+		summarizeBy: none
+		sourceColumn: KONZS
+
+	partition Customers = m
+		mode: import
+		source =
+				let
+					Source = Sql.Database(Server, Database),
+					Rows = Source{[Schema="dbo",Item="KNA1"]}[Data]
+				in
+					Rows

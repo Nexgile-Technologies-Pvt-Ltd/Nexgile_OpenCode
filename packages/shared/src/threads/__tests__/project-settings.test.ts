@@ -29,6 +29,8 @@ describe('projectThreadSettings (THR-21)', () => {
       secondOpinion: false,
       offerInsights: false,
       keepAwake: true,
+      // PRQ-10
+      stackUpdate: 'merge',
       autoResolve: true,
       // ART-47: the coordinator's status board, off unless turned on
       statusBoard: false,

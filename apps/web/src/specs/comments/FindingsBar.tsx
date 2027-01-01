@@ -35,7 +35,7 @@ export function FindingChips({ counts, kind, onKind }: { counts: KindCounts; kin
           type="button"
           aria-pressed={one === kind}
           onClick={() => onKind(one === kind ? null : one)}
-          className="inline-flex min-h-6 items-center rounded-md outline-none ring-foreground/60 hover:brightness-95 focus-visible:ring-2 focus-visible:ring-accent aria-pressed:ring-1 pointer-coarse:min-h-11 dark:hover:brightness-125"
+          className="inline-flex min-h-6 items-center rounded-md outline-none ring-foreground/60 hover:brightness-95 focus-visible:ring-2 focus-visible:ring-accent aria-pressed:not-focus-visible:ring-1 pointer-coarse:min-h-11 dark:hover:brightness-125"
           data-findings-kind={one}
         >
           <KindChip kind={one} count={counts[one]} />

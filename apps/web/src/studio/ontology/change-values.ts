@@ -1,7 +1,7 @@
 /** The single values of an entry, for a form that changes them one by one (ONT-6). Who wants to add or take out a part writes the entry as text. */
 import { withoutStrange } from '@nexgile/agent-spec/signs'
-import type { StudioMapKind } from '@nexgile/platform-client'
 import { isGroup, isText } from '../unsent'
+import type { MapKind } from './map-entry'
 
 export type ValuePath = readonly (string | number)[]
 export interface EntryValue {
@@ -20,18 +20,21 @@ const NOT_HERE = new Set(['id', 'owner', 'title', 'description', 'valid'])
 /** Which rule a variant belongs to and which field chooses it is said by the rule. */
 const OF_THE_RULE = new Set(['rule', 'by', 'owner_of_rule'])
 /** What decides comes first; how a program calls the system comes last. */
-const FIRST: Readonly<Record<StudioMapKind, readonly string[]>> = {
+const FIRST: Readonly<Record<MapKind, readonly string[]>> = {
   object: ['questions', 'fields'],
-  number: ['object', 'formula', 'where', 'unit', 'day', 'known', 'also'],
+  number: ['object', 'thing', 'formula', 'where', 'unit', 'day', 'known', 'also'],
   example: ['question', 'query', 'also'],
   link: ['from', 'to', 'many', 'when'],
+  thing: ['in', 'leading', 'leads'],
+  word: ['also', 'avoid', 'language', 'stands_for'],
+  match: ['from', 'to', 'compare', 'sure', 'look'],
   read: ['object', 'use', 'needs_all'],
   rule: ['expressions', 'table', 'decided_by'],
   variant: ['values', 'cells', 'rows', 'without', 'otherwise', 'note'],
   action: ['object', 'effect', 'limit', 'approval', 'check'],
 }
 
-export function valueGroups(kind: StudioMapKind, content: Content): ValueGroup[] {
+export function valueGroups(kind: MapKind, content: Content): ValueGroup[] {
   const names = Object.keys(content).filter((name) => !NOT_HERE.has(name) && !(kind === 'variant' && OF_THE_RULE.has(name)))
   const order = [...FIRST[kind].filter((name) => names.includes(name)), ...names.filter((name) => !FIRST[kind].includes(name))]
   return order.map((field) => ({ field, values: valuesIn(content[field], [field]) })).filter(({ values }) => values.length > 0)
@@ -94,6 +97,8 @@ export interface UnsavedChange {
   values: readonly NewValue[]
   /** The text they are at. Null: they are at the form. */
   text: string | null
+  /** What the entry said when they began. Only the page of a company map keeps it, which brings together what two people wrote. */
+  from?: Content
 }
 
 /** `whole` with the new values. `wrong`: where something stands that cannot be a value there. */
@@ -121,4 +126,4 @@ export const hasPlace = (content: Content, { path, place }: NewValue): boolean =
 const isPath = (kept: unknown): kept is ValuePath => Array.isArray(kept) && kept.every((name) => typeof name === 'string' || typeof name === 'number')
 const isNewValue = (kept: unknown): kept is NewValue => isGroup(kept) && isPath(kept.path) && isText(kept.place) && (isText(kept.value) || typeof kept.value === 'boolean')
 export const isUnsavedChange = (kept: unknown): kept is UnsavedChange =>
-  isGroup(kept) && (kept.whole === null || isGroup(kept.whole)) && (kept.text === null || isText(kept.text)) && Array.isArray(kept.values) && kept.values.every(isNewValue)
+  isGroup(kept) && (kept.whole === null || isGroup(kept.whole)) && (kept.text === null || isText(kept.text)) && (kept.from === undefined || isGroup(kept.from)) && Array.isArray(kept.values) && kept.values.every(isNewValue)

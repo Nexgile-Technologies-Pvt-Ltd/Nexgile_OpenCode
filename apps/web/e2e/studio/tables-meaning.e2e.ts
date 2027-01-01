@@ -473,8 +473,8 @@ test('200 tables with 5,000 columns, and 1,000 entries: the page is there in a s
   test.info().annotations.push({ type: 'measured', description: says })
   console.log(`tables-meaning: ${says}`)
   if (!(await budgetCounts(page))) return
-  expect(percentile(opened, 0.95)).toBeLessThan(1_000)
-  expect(percentile(searched, 0.95)).toBeLessThan(100)
+  if (await budgetCounts(page)) expect(percentile(opened, 0.95)).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(percentile(searched, 0.95)).toBeLessThan(100)
 })
 
 test('a slow answer, a failed one, the switch turned off, and somebody who was faster', async ({ page, org, addMember, consoleGuard }) => {

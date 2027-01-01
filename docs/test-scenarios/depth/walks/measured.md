@@ -77,6 +77,59 @@ So that nobody takes these numbers for more than they are:
 - The history of the code was given to the judge for the sentences; the export of that morning did not hold it yet.
 - All of it cost $19.97: $11.29 for writing, $2.31 for the judge, the rest for tries.
 
+## The invoice product again, in the evening
+
+The same brief and the same answers on `a57754d4b0`, with the repairs of the day up to 20:17 UTC, by dev168: 35 features in 15 parts, 129 requirements, 1,494 criteria,
+48 minutes, $4.11. The designs were stopped, and neither mistakes nor sentences were judged.
+
+| Cases | The night, both products | The evening, the invoice product |
+| --- | --- | --- |
+| With a criterion or an open question | 71.9 % | 77.7 % (1,138 of 1,464) |
+| The same, or a reason that holds | 84 % | 85.8 %; 87.4 % after three checks that had given up were pressed again |
+| The first number, without the cases of which the judge says that they cannot come up | not counted | 95.6 % |
+
+- **What is missing.** Of the 326 cases without an answer 274 count as missing because words of the requirement hint at them, while the judge says that they cannot come up: "Sign
+  out" depends on no number. Of 36 of these, drawn by lot and read by hand, the judge is right in 30. In the other 6 a list or a record is shown, and the page does not say which
+  columns it has or how its dates are written. 52 cases are open. So about 92 % of what can come up is answered, and with every one of the 52 answered the first number would be 81 %.
+- **A check gave up although there was money.** Checks that wait for their turn hold $0.30 each and take about $0.10, and what found no room beside them ended with "the budget is
+  used up", at $2.09 of $4.31. It waits for what the others leave now.
+- **Three parts began with too little money** for the same reason, stopped in the middle and read everything again. They wait now until others leave them enough for their pages.
+- **"Answered by criterion 4", and criterion 4 says nothing of it.** What holds no word of the case is no answer to it any more: the agent writes one or asks.
+
+## The invoice product once more, before midnight
+
+The same brief and the same answers on `f7f83f188f`, and then the two meetings with their changes, by dev170 (parts `new` and `change`, run `20261231-222739-76e9`). This time the
+mistakes and the sentences were judged, with the repairs that came after the night above.
+
+| What is counted | The night, both products | Before midnight, the invoice product | Target |
+| --- | --- | --- | --- |
+| Pages, requirements, criteria | 2,336 criteria | 73, 121, 1,390 | |
+| Criteria for each requirement | 10.6 | 11.5 | 8 or more: met |
+| Time and cost of writing | | 60 min, $5.05 | 90 min, $15: met |
+| A meeting taken into the pages | | 28 of 28 decisions, 224 places, 10 min, $0.62 | |
+| Planted mistakes found | 35 of 39 | 15 of 20 | 9 of 10: **not met** |
+| Cases with a criterion or an open question | 71.9 % | 77.5 % (852 of 1,100; 199 were not judged) | 95 %: **not met** |
+| Criteria for errors | 27.6 % | 20.9 % | |
+| Criteria with a source | 57.7 % | 36.3 % | |
+| Statements that go further than the sources | 45.5 % | 65 % (130 of 200) | under 2 %: **not met** |
+| Of them without saying so | 18.5 % | 16.5 % (33 of 200) | |
+| Wrong statements | 3 | 4 | |
+| Requests that ended with nothing, pages with the same name | 6, 0 | 0, 0 | 0: met |
+
+The judge took $1.52. Mistakes 101 and 111, which the night had missed, were found. Of the five that were not, two are gaps that no page names, and
+three are old values that stood in the pages after the meeting:
+
+| Not found | What it was | Done |
+| --- | --- | --- |
+| 102, all approvals start again after a change | The pages said so, for two minutes. Then the search for what still tells another rule of the same meeting ("before the nightly run **starts**") took the word "start" for an old one, and the agent wrote "keep the earlier approval" over six decisions | What a meeting wrote is no place of its other rules, unless an old word stood in it before |
+| 118, no credit notes in the first version | Ten places went on showing them: a tab, two criteria, a story, the product page. The agent had read all of them and named none | Each sentence that names what was left out needs an answer. Tried with the same model on the same pages: 20 of 20 named, $0.004 |
+| 103, to the ledger at once | In one design a diagram still has the file of the night on its arrows. The search read sentences, headings and cells, and no diagram | Each line of a diagram is read like a sentence. Nobody rewrites it unasked: it gets a flag with its new words |
+| 107, the red number in the sketch | No page and no question names it | Get started looks at a picture part by part, and the pages set a flag for a part that nothing explains. Tried on another made-up product: its first answer names the number on the tab and two grey dots, and gives them no meaning of its own |
+| 113, who tells the supplier of a rejection | The same | The pages ask who tells people outside the product whom an end concerns |
+
+Seen on the way, and repaired: what the meeting decided anew without naming a place stood as a loose line above the first requirement of its page; it is a criterion of the
+requirement for the same occasion now, or a requirement of its own. Another name for a requirement had become a criterion that was none.
+
 ## What is not known
 
 - **A second run of both products without the list of cases** was not made: it needs $5 that nobody had left. The deep page alone was written without it

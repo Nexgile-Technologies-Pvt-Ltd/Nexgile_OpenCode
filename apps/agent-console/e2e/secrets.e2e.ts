@@ -66,7 +66,7 @@ async function looksRight(page: Page): Promise<void> {
   for (const colorScheme of ['dark', 'light'] as const) {
     await page.emulateMedia({ colorScheme })
     // 640: as a window of 1280 at a zoom of 200 %
-    for (const width of [1440, 640, 390, 320]) {
+    for (const width of [1440, 1024, 700, 640, 390, 320]) {
       await page.setViewportSize({ width, height: 800 })
       await fits(page)
       if (width === 1440 || width === 320) await expectAccessible(page)
@@ -99,6 +99,8 @@ test('an administrator makes a secret with the keyboard alone, changes what stan
   await box.getByLabel(REASON).fill('The supplier has given it')
   await box.getByRole('button', { name: 'Make the secret' }).press('Enter')
   await expect(box).toContainText('The name has no letter from a to z and no digit, so write a short name.')
+  // the keyboard is brought to it a moment after the words stand there: what is typed in between would go into it
+  await expect(box.getByLabel('Short name')).toBeFocused()
   await box.getByLabel('Name', { exact: true }).fill('Schlüssel des Lieferanten <b>🔑</b>')
   await expect(box.getByLabel('Short name')).toHaveValue('schlussel-des-lieferanten-b-b')
   await box.getByLabel('Short name').fill('supplier-key')

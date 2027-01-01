@@ -39,10 +39,12 @@ function limitsOfServer(): Map<string, string> {
 
 /** Pages with one limit alone: their model has the words of `limit_reached`, without the limit's name. */
 const ONE_LIMIT: Readonly<Record<string, readonly string[]>> = {
+  'account/own-secrets/model.ts': ['personal_secrets', 'personal_secrets_bytes'],
   'budgets/groups-model.ts': ['group_budgets'],
   'cloud/data/words.ts': ['data_connections'],
   'cloud/previews/share-model.ts': ['previews_per_workspace'],
   'cloud/security/problems.ts': ['findings_per_take'],
+  'company-map/sources/words.ts': ['company_sources'],
   'roles/model.ts': ['own_roles'],
   'rule-sets/model.ts': ['rule_sets'],
   'settings/pages/publish-model.ts': ['publish_targets'],
@@ -89,9 +91,16 @@ const ONE_LIMIT: Readonly<Record<string, readonly string[]>> = {
 }
 /** Only an agent or a program meets these, and reads the server's own sentence; or the page never lets it come so far. */
 const NOT_FOR_PEOPLE: readonly string[] = [
-  'attachments_per_message', 'automation_note_changes', 'automation_notes', 'bugs_per_turn', 'differences_per_run', 'event_streams_per_project', 'images_per_document', 'knowledge_links', 'learning_patterns', 'open_points_proposed', 'per_night',
+  'attachments_per_message', 'automation_note_changes', 'automation_notes', 'bugs_per_turn', 'company_map_streams', 'differences_per_run', 'event_streams_per_project', 'images_per_document', 'knowledge_links', 'learning_patterns', 'open_points_proposed', 'per_night',
   'proposals_per_message', 'run_reads', 'storage_quota', 'waiting', 'wireframe_versions',
 ]
+/** What the server can do before its page is there. As soon as the web app calls one of these routes, its limits need words. */
+const NO_PAGE_YET: ReadonlyArray<{ routes: readonly string[]; names: readonly string[] }> = [
+  { routes: ['companyMapGraph.texts'], names: ['company_map_texts'] },
+  { routes: ['companySources.join'], names: ['company_source_ways'] },
+]
+/** Words that a page of Studio and one of the company map share. */
+const IN_STUDIO: Readonly<Record<string, string>> = { company_map_entries: 'studio/ontology/map-words.ts' }
 
 const full = (limit: string, max: unknown = 5000) => ({ status: 422, code: 'limit_reached', message: `The limit ${limit} is reached.`, details: { limit, max } })
 const words = (problem: { key: string; values?: Record<string, string | number> } | null) => (problem ? en(problem.key, problem.values) : null)
@@ -104,6 +113,8 @@ describe('the words of a limit', () => {
     expect(limits.size).toBeGreaterThan(100)
     const said = new Set([...Object.values(ONE_LIMIT).flat(), ...NOT_FOR_PEOPLE])
     const all = [...web.values()].join('\n')
+    for (const { routes, names } of NO_PAGE_YET) if (!routes.some((route) => all.includes(`'${route}`))) for (const name of names) said.add(name)
+    for (const [name, path] of Object.entries(IN_STUDIO)) if (readFileSync(join(WEB, path), 'utf8').includes(`'${name}'`)) said.add(name)
     const missing = [...limits].filter(([name]) => !said.has(name) && !new RegExp(`['\\s]${name}(?:'|:)`).test(all)).map(([name, path]) => `${name} (${path})`)
     expect(missing).toEqual([])
   })

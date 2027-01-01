@@ -24,7 +24,7 @@ const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes('Files'
 /** Whole keys: the build gives the pages of Studio only the texts that their code names. */
 const WHY_KEYS: Readonly<Record<WhyNoSheets, string>> = {
   kind: 'studio.tables.variants.file.why.kind', too_large: 'studio.tables.variants.file.why.too_large', empty: 'studio.ownTables.why.empty', nothing: 'studio.ownTables.why.empty', gone: 'studio.ownTables.why.gone',
-  password: 'studio.ownTables.why.password', too_much: 'studio.ownTables.why.too_much', damaged: 'studio.ownTables.why.damaged',
+  password: 'studio.ownTables.why.password', too_much: 'studio.ownTables.why.too_much', damaged: 'studio.ownTables.why.damaged', not_loaded: 'crash.partNotLoaded',
 }
 const MOST_NAMES = 12
 const MOST_DIFFERENT = 20
@@ -265,13 +265,13 @@ function FoundCard({ id, found, isOut, title, values, schema, columns, basis, kn
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
         <label className="flex min-w-0 items-center gap-2 font-medium">
           <input type="checkbox" checked={!isOut} onChange={() => onSay({ isOut: !isOut })} className="size-4 shrink-0 accent-[var(--accent-solid)]" data-take-it="" />
-          <span dir="auto" className="wrap-anywhere">{name}</span>
+          <span id={`${id}-name`} dir="auto" className="wrap-anywhere">{name}</span>
         </label>
         <span className="text-label-sm text-secondary wrap-anywhere" data-found-count="">{countWords(t, variant)}</span>
         {takes !== null && <span dir="auto" className="rounded-full bg-info-tint px-2 py-0.5 text-label-sm wrap-anywhere">{t('studio.tables.variants.file.takesPlace', { variant: known || takes })}</span>}
       </div>
       {!isOut && takes === null && (
-        <div className="flex min-w-0 flex-wrap gap-3">
+        <div role="group" aria-labelledby={`${id}-name`} className="flex min-w-0 flex-wrap gap-3">
           <div className="min-w-0 flex-1 basis-48">
             <TextField id={`${id}-title`} label={t('studio.tables.variants.dialog.name')} dir="auto" value={title} maxLength={PACKAGE_LIMITS.title} autoComplete="off" onChange={(event) => onSay({ title: event.target.value })} error={wrong?.title ? t('studio.tables.variants.dialog.noName') : null} data-found-title="" />
           </div>
@@ -300,7 +300,7 @@ function FoundCard({ id, found, isOut, title, values, schema, columns, basis, kn
       )}
       {!isOut && different.length > 0 && (
         <details className="min-w-0 text-label-sm" data-found-differences={different.length}>
-          <summary className="cursor-pointer text-accent">{t('studio.tables.variants.file.different')}</summary>
+          <summary aria-describedby={`${id}-name`} className="cursor-pointer text-accent">{t('studio.tables.variants.file.different')}</summary>
           <ul role="list" className="mt-1.5 flex min-w-0 flex-col gap-1 border-s-2 border-border ps-3">
             {different.slice(0, MOST_DIFFERENT).map((one) => <li key={`${one.row} ${one.column}`} dir="auto" className="wrap-anywhere">{words(one)}</li>)}
             {different.length > MOST_DIFFERENT && <li className="text-secondary">{t('studio.tables.variants.file.moreDifferent', { count: different.length - MOST_DIFFERENT })}</li>}

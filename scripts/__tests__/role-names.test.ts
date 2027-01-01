@@ -85,6 +85,7 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
   'packages/browser-host/src/takeover.ts': { count: 2, why: PLACE },
   'packages/app-ui/src/renderer/components/browser/live-status.ts': { count: 2, why: PLACE },
   'packages/app-ui/src/renderer/components/screen/ScreenPanel.tsx': { count: 1, why: PLACE },
+  'packages/app-ui/src/renderer/components/screen/PhonePanel.tsx': { count: 1, why: PLACE },
   'packages/app-ui/src/renderer/components/projects/threads/ProjectChatMessage.tsx': { count: 1, why: PLACE },
   'packages/app-ui/src/renderer/components/apisetup/cloud-setup.ts': { count: 1, why: PLACE },
   'packages/app-ui/src/renderer/components/app-shell/input/NoConnectionNotice.tsx': { count: 1, why: PLACE },
@@ -107,6 +108,8 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
   'apps/web/src/settings/pages/workspaces-model.ts': { count: 2, why: `${PLACE}, and the reason of a refusal` },
   'apps/web/src/settings/pages/members-model.ts': { count: 1, why: 'an extra right is offered when the built-in role does not give it' },
   'apps/web/src/settings/pages/ConnectionsPage.tsx': { count: 2, why: OWNER_OF },
+  'apps/web/src/pages/InvitePage.tsx': { count: 1, why: 'the link of the first owner of an installation (CTL-10): which words it shows' },
+  'apps/web/src/pages/first-run/InvitationAside.tsx': { count: 1, why: 'the link of the first owner of an installation (CTL-10): which words it shows' },
   'apps/web/src/settings/invite/InvitePreview.tsx': { count: 1, why: INVITED },
   'apps/web/src/settings/invite/InvitePeople.tsx': { count: 3, why: INVITED },
   'apps/web/src/specs/permissions.ts': { count: 10, why: `${PROJECT}, and for whoever leads all projects the words for why` },
@@ -125,6 +128,7 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
   'apps/web/src/studio/agents/register/RegistryPage.tsx': { count: 1, why: OWNER_OF },
   'apps/web/src/studio/agents/register/filter-words.ts': { count: 1, why: OWNER_OF },
   'apps/web/src/studio/agents/register/registry-words.ts': { count: 1, why: OWNER_OF },
+  'apps/web/src/company-map/graph/words.ts': { count: 1, why: OWNER_OF },
 }
 
 test('no code asks for the name of a role where it means a right', async () => {

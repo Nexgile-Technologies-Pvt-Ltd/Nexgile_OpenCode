@@ -35,6 +35,13 @@ export const QUERY_RULES = [
   '- When nothing here holds what the person asks for, say so: "I cannot answer this from these tables", and what is missing. Never answer another question in its place.',
 ].join('\n')
 
+/** The same for tables that lie in several sources. */
+const ACROSS_RULES = [
+  '- The tables lie in several systems, and one query may bring them together along the links. A program asks each system for its part. Where a table says that it brings several systems together, take it and not the table of one of them.',
+  "- When rows of another table only say which ones are meant, such as customers with an open complaint, write WHERE EXISTS (SELECT 1 FROM complaint t WHERE t.customer = c.number AND t.state = 'open'), with the link between the two and conditions about the tables inside. NOT EXISTS takes those that have none. A JOIN would make several lines of one customer. It is the only SELECT that may stand inside of the query, and it stands alone or with AND.",
+].join('\n')
+export const rulesFor = ({ isAcross }: Pick<Askable, 'isAcross'>): string => (isAcross === true ? `${QUERY_RULES.replace('No SELECT inside of another one, no WITH', 'No SELECT inside of another one except behind EXISTS, no WITH')}\n${ACROSS_RULES}` : QUERY_RULES)
+
 /** What stands in the instructions. */
 export interface TablesTold {
   text: string
@@ -121,12 +128,13 @@ function tellTable(askable: Askable, table: AskableTable, question: Question | n
   const numbers = askable.numbers.filter((one) => one.table === table.id)
   return [
     `## ${table.name}: ${table.title}`,
-    `${sentence(table.description).trim()}${also(table.also)}${table.key.length > 0 ? ` One row for each ${table.key.join(', ')}.` : ' Its rows have no key.'}${hasTime(table) ? ` A day begins by the clock of ${table.zone ?? 'UTC'}.` : ''}`.trim(),
+    `${sentence(table.description).trim()}${also(table.also)}${table.key.length > 0 ? ` One row for each ${table.key.join(', ')}.` : ' Its rows have no key.'}${hasTime(table) ? ` A day begins by the clock of ${table.zone ?? 'UTC'}.` : ''}${table.thing && table.thing.parts.length > 1 ? ` It brings together what ${andOf(table.thing.parts.map(({ name }) => name))} say about it.` : ''}`.trim(),
     ...lines.filter((_, index) => full.includes(names[index]!)),
     ...(short.length > 0 ? [`More columns: ${short.slice(0, MOST_NAMES).join(', ')}${short.length > MOST_NAMES ? `, and ${short.length - MOST_NAMES} others` : ''}.`] : []),
     ...(numbers.length > 0 ? ['Numbers of the company:', ...numbers.map(numberLine)] : []),
   ].join('\n')
 }
+const andOf = (names: readonly string[]): string => `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`
 const hasTime = ({ fields }: AskableTable): boolean => Object.values(fields).some((field) => field.type === 'string' && field.format === 'date-time')
 
 function kindOf(field: ObjectField): string {

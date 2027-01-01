@@ -11,11 +11,12 @@
  *   numbers most, in whatever order and form (`approved`, `approval`; `five`, `5`; `€`, `euros`; `三天`, `3 天`).
  *
  * A pair **says something else** when both name a number that the other does not have, when one says "not" and the rest
- * is the same, when one word of nearly the same sentence is another one, or when they come from the same lines and share
- * hardly a word. That is a reading of words, not of meaning: a person reads both wordings. Pure and browser-safe.
+ * is the same, when one word of nearly the same sentence is another one or its opposite ("at least" and "at most", "before"
+ * and "after"), or when they come from the same lines and share hardly a word. That is a reading of words, not of meaning: a person reads both wordings. Pure and browser-safe.
  */
 import { EARS_LANGUAGES, SPEC_LANGUAGES } from './ears-languages.ts';
 import { ruleKey } from './feature-rules.ts';
+import { isScaleWord, isUnitWord, numbersThatDiffer, ruleNumbers } from './rule-numbers.ts';
 import { numbersInDigits } from './written-numbers.ts';
 
 /** Lines of code that a rule was read from; `text`: the lines, when they are known. */
@@ -94,6 +95,32 @@ const NOT_UNSPACED = '不(?:得|能|可以?|会|會|允许|允許|再|应|應|�
 const NOT = new RegExp(`(?<!\\p{L})(?:not|no|never|none|cannot|\\p{L}+n['’]t|nicht|nie|niemals|kein\\p{L}{0,2}|ne|pas|jamais|aucune?)(?!\\p{L})|${NOT_UNSPACED}`, 'u');
 /** Words that turn a sentence round or limit it: "until it is shipped" and "no longer once it is shipped" are the same. */
 const LIMITS = /(?<!\p{L})(?:until|unless|except|only|before|without|once|longer|other than|bis|außer|nur|bevor|ohne|sobald|mehr|jusqu'?\p{L}*|sauf|seul\p{L}*|avant|sans)(?!\p{L})|直到|除非|除了|只有|只能|仅|僅|之前|以前|之后|之後|以后|一旦|まで|以外|だけ/u;
+
+const COMPARED = {
+  more: 'more|later|longer|older|greater|higher|larger|bigger',
+  less: 'less|fewer|earlier|shorter|younger|lower|smaller',
+  mehr: 'mehr|später|länger|älter|größer|höher|öfter',
+  weniger: 'weniger|früher|kürzer|jünger|kleiner|niedriger|seltener',
+};
+const anyOf = (source: string) => new RegExp(String.raw`(?<!\p{L})(?:${source})(?!\p{L})`, 'u');
+/**
+ * Small words that turn the same sentence into its opposite: two sides of a limit, before and after something, with and
+ * without it. A "not" in front of a comparison turns it: "no more than 5" is "at most 5".
+ */
+const OPPOSITES: ReadonlyArray<readonly [RegExp, RegExp]> = [
+  [
+    anyOf(String.raw`at most|up to|(?:no|not|never) (?:${COMPARED.more}) than|(?<!(?:no|not|never) )(?:${COMPARED.less}) than|max(?:imum|imal)?|under|below|höchstens|maximal|bis zu|nicht (?:${COMPARED.mehr}) als|(?<!nicht )(?:${COMPARED.weniger}) als|unter|au plus|au maximum|pas plus d[e'’]|(?<!pas )moins d[e'’]|jusqu['’]à|[<≤]=?`),
+    anyOf(String.raw`at least|(?:no|not|never) (?:${COMPARED.less}) than|(?<!(?:no|not|never) )(?:${COMPARED.more}) than|min(?:imum|imal)?|over|above|mindestens|wenigstens|minimal|nicht (?:${COMPARED.weniger}) als|(?<!nicht )(?:${COMPARED.mehr}) als|über|au moins|au minimum|pas moins d[e'’]|(?<!pas )plus d[e'’]|[>≥]=?`),
+  ],
+  [anyOf(String.raw`before|until|within|vor|bevor|innerhalb|binnen|avant`), anyOf(String.raw`after|once|nach|nachdem|sobald|après`)],
+  [anyOf('with|mit|avec'), anyOf('without|ohne|sans')],
+];
+/** "No more than 5" is a limit and denies nothing. */
+const LIMIT_WITH_NOT = new RegExp(String.raw`(?<!\p{L})(?:(?:no|not|never) (?:${COMPARED.more}|${COMPARED.less}) than|nicht (?:${COMPARED.mehr}|${COMPARED.weniger}) als|pas (?:plus|moins) d[e'’])(?!\p{L})`, 'gu');
+/** The words of `OPPOSITES`: "over", "above" and "mehr als" are no other terms; which side they name is compared by itself. */
+const LIMIT_WORDS = anyOf(String.raw`${Object.values(COMPARED).join('|')}|over|above|under|below|max|maximum|maximal|min|minimum|minimal|before|until|within|after|once|with|without|über|unter|höchstens|mindestens|wenigstens|bevor|innerhalb|binnen|nachdem|sobald|ohne|moins|plus|avant|après|sans|avec`);
+/** Words that turn the rest of a sentence: with one of them on one side only, two opposites can say the same. */
+const TURNS = anyOf(String.raw`only|unless|except|other than|nur|außer|sauf|seul\p{L}*|hors`);
 
 const COMMON: ReadonlySet<string> = new Set([
   ...SPEC_LANGUAGES.flatMap((l) => EARS_LANGUAGES[l].stopWords),
@@ -241,6 +268,7 @@ const writingOf = (text: string): string | null =>
   }, { name: null, most: 0 }).name;
 
 interface Read {
+  text: string;
   words: Word[];
   /** What each word counts, by its place. */
   weights: number[];
@@ -251,10 +279,18 @@ interface Read {
   sentence: readonly string[];
   not: boolean;
   limited: boolean;
+  turned: boolean;
+  /** Of each of `OPPOSITES` the side that the text is on; null for one that says both or neither. */
+  sides: ReadonlyArray<0 | 1 | null>;
 }
 
 /** Every word of a text, small ones too; a writing without spaces by its characters. */
 const sentenceOf = (text: string): string[] => (text.match(/[\p{L}\p{N}]+/gu) ?? []).flatMap((word) => word.split(EACH_UNSPACED).filter(Boolean));
+
+const sideOf = (key: string, [one, other]: readonly [RegExp, RegExp]): 0 | 1 | null => {
+  const [isOne, isOther] = [one.test(key), other.test(key)];
+  return isOne === isOther ? null : isOne ? 0 : 1;
+};
 
 /** The rules of both lists read once. A word that many rules have says little about one of them. */
 function readAll(texts: readonly string[]): Read[] {
@@ -267,7 +303,7 @@ function readAll(texts: readonly string[]): Read[] {
     const weights = words.map(weight);
     const numbers = new Map<string, string | undefined>();
     for (const w of words) if (w.number) numbers.set(w.text, numbers.has(w.text) && numbers.get(w.text) !== w.name ? undefined : w.name);
-    return { words, weights, total: weights.reduce((n, w) => n + w, 0), numbers, sentence: sentenceOf(numbersInDigits(key)), not: NOT.test(key), limited: LIMITS.test(key) };
+    return { text: texts[i]!, words, weights, total: weights.reduce((n, w) => n + w, 0), numbers, sentence: sentenceOf(numbersInDigits(key)), not: NOT.test(key.replace(LIMIT_WITH_NOT, ' ')), limited: LIMITS.test(key), turned: TURNS.test(key), sides: OPPOSITES.map((pair) => sideOf(key, pair)) };
   });
 }
 
@@ -293,8 +329,8 @@ function likeness(a: Read, b: Read): number {
   return (a.numbers.size === 0) === (b.numbers.size === 0) ? alike : alike * NUMBER_ON_ONE_SIDE;
 }
 
-/** The same sentence but for a word or two that each has instead of the other's. */
-function otherTerm(a: Read, b: Read): boolean {
+/** Whether two rules are the same sentence but for a word or two. */
+function sameSentence(a: Read, b: Read): boolean {
   const left = [...b.sentence];
   let same = 0;
   for (const w of a.sentence) {
@@ -303,10 +339,19 @@ function otherTerm(a: Read, b: Read): boolean {
     left.splice(at, 1);
     same++;
   }
-  if ((2 * same) / (a.sentence.length + b.sentence.length) < SAME_SENTENCE) return false;
-  const missing = (x: Read, y: Read) => namesOf(x.words.filter((w) => !y.words.some((o) => sameWord(w, o))), x.words).length > 0;
-  return missing(a, b) && missing(b, a);
+  return (2 * same) / (a.sentence.length + b.sentence.length) >= SAME_SENTENCE;
 }
+
+/** The same sentence but for a word or two that each has instead of the other's. */
+function otherTerm(a: Read, b: Read, sameAmounts: boolean): boolean {
+  const isTerm = (w: Word) => !LIMIT_WORDS.test(w.text) && !(sameAmounts && (w.number || isUnitWord(w.text) || isScaleWord(w.text)));
+  const missing = (x: Read, y: Read) => namesOf(x.words.filter((w) => isTerm(w) && !y.words.some((o) => sameWord(w, o))), x.words).length > 0;
+  return sameSentence(a, b) && missing(a, b) && missing(b, a);
+}
+
+/** The same sentence with a limit on its other side, or "before" for "after". A "not" can turn it back: then nobody can tell. */
+const isOpposite = (a: Read, b: Read): boolean =>
+  a.sides.some((side, i) => side !== null && b.sides[i] === 1 - side) && a.turned === b.turned && a.not === b.not && sameSentence(a, b);
 
 // ── lines of code ───────────────────────────────────────────────────────────
 
@@ -336,9 +381,11 @@ function differenceOf(a: Read, b: Read, alike: number): RuleDifference | null {
     const names = new Set(y.numbers.values());
     return [...x.numbers].some(([n, name]) => !y.numbers.has(n) && (name === undefined || names.has(name)));
   };
-  if (lacks(a, b) && lacks(b, a)) return 'number';
+  // 24 hours are one day, and 1 million is 1,000,000
+  const sameAmounts = [a, b].every((x) => ruleNumbers(x.text).length > 0) && numbersThatDiffer(a.text, [b.text]) === null;
+  if (!sameAmounts && lacks(a, b) && lacks(b, a)) return 'number';
   if (a.not !== b.not && !a.limited && !b.limited && alike >= SAME_BUT_NOT) return 'negation';
-  if (otherTerm(a, b)) return 'term';
+  if (otherTerm(a, b, sameAmounts) || isOpposite(a, b)) return 'term';
   return alike < SAME_LINES ? 'words' : null;
 }
 

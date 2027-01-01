@@ -1,0 +1,51 @@
+/**
+ * What the open entry says, beside the graph (GRF-1): what it means in plain words, how it is worked out, and the way to all of it, where it is also
+ * decided and changed. It is read when somebody opens it, because the graph has none of it. Loaded with the first entry that is opened.
+ */
+import { useEffect, useState } from 'react'
+import type { GraphEntry } from '@nexgile/agent-ontology/graph'
+import { graphKey } from '@nexgile/agent-ontology/graph'
+import { written } from '@nexgile/agent-spec/signs'
+import type { CompanyMapEntry } from '@nexgile/platform-client'
+import { LoadingStatus } from '../../shell/LoadingState'
+import { useMapText } from '../../studio/ontology/map-text'
+import { PlainWords } from '../EntryCard'
+import type { CompanyMapCalls } from '../map'
+import { WholeEntry } from './WholeEntry'
+
+export interface EntryMoreProps {
+  entry: GraphEntry
+  calls: Pick<CompanyMapCalls, 'get'>
+  /** The address of the tab Entries with this query. Null: it is nowhere else, because nobody has saved it. */
+  hrefOf: ((search: string) => string) | null
+}
+const textOf = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null)
+
+export default function EntryMore({ entry, calls, hrefOf }: EntryMoreProps) {
+  const t = useMapText()
+  const key = graphKey(entry)
+  const [read, setRead] = useState<{ key: string; entry: CompanyMapEntry | 'failed' } | null>(null)
+  // the graph brings a new object when anything about the entry changed, and then its words may have changed too
+  useEffect(() => {
+    const stop = new AbortController()
+    calls.get({ kind: entry.kind, id: entry.id }, stop.signal).then(
+      (found) => { if (!stop.signal.aborted) setRead({ key, entry: found }) },
+      () => { if (!stop.signal.aborted) setRead((before) => (before?.key === key && before.entry !== 'failed' ? before : { key, entry: 'failed' })) },
+    )
+    return () => stop.abort()
+  }, [calls, entry, key])
+  const now = read?.key === key ? read.entry : null
+  if (now === null) return <LoadingStatus>{t('companyMap.loading')}</LoadingStatus>
+  // the page of the entry may still be read, and says what went wrong when it is not
+  if (now === 'failed') return <div className="flex flex-col gap-2 text-label-sm" data-entry-more="failed"><p className="text-secondary">{t('companyMap.graph.beside.notRead')}</p>{hrefOf && <WholeEntry entry={entry} mayDecide={false} hrefOf={hrefOf} />}</div>
+  const { content, kind } = now
+  const [description, formula] = [textOf(content.description), textOf(content.formula) ?? (kind === 'example' ? textOf(content.query) : null)]
+  return (
+    <div className="flex min-w-0 flex-col gap-2 text-label-sm [&_[data-entry-plain]]:text-label-sm" data-entry-more={key}>
+      {description !== null && <p dir="auto" className="whitespace-pre-line wrap-anywhere" data-entry-description="">{written(description)}</p>}
+      <PlainWords entry={now} calls={calls} />
+      {formula !== null && <pre dir="ltr" className="min-w-0 rounded-md border border-border bg-sunken px-2.5 py-2 font-mono text-caption whitespace-pre-wrap wrap-anywhere" data-entry-formula="">{[written(formula), textOf(content.where) !== null && `where ${written(textOf(content.where)!)}`].filter(Boolean).join('\n')}</pre>}
+      {hrefOf && <WholeEntry entry={entry} mayDecide={now.may.approve} hrefOf={hrefOf} />}
+    </div>
+  )
+}

@@ -186,9 +186,17 @@ describe('the whole search', () => {
   test('asks the database no more often than one that does not look at the age, and has the new ones first', async () => {
     const search = new DocumentSearch({ store: t.store, clock: systemClock, models: madeUpModels(model), forVendor: async (_area, text) => text })
     const ask = async (question: string, age: HowAge | null) => {
-      const before = t.trips()
-      const { parts } = (await search.ask({ areaId: 'finance', shelf: { kind: 'release', owner: 'large' }, question, by: 'both', limit: 10, how: { ...HOW, age } }))!
-      return { trips: t.trips() - before, news: parts.filter(({ of }) => isNewName(of.name)).length }
+      let [trips, news] = [Infinity, 0]
+      // each connection learns the statements first, which is a trip more for each of them: what one search needs is the least of a few
+      for (let time = 0; time < 4; time++) {
+        const before = t.trips()
+        const { parts } = (await search.ask({ areaId: 'finance', shelf: { kind: 'release', owner: 'large' }, question, by: 'both', limit: 10, how: { ...HOW, age } }))!
+        // the end of a transaction that only read is on its way after the answer
+        await Bun.sleep(20)
+        trips = Math.min(trips, t.trips() - before)
+        news = parts.filter(({ of }) => isNewName(of.name)).length
+      }
+      return { trips, news }
     }
     const [first = '', ...others] = questions(13)
     // what is kept from the first search on: how large the shelf is, and whether there is pgvector

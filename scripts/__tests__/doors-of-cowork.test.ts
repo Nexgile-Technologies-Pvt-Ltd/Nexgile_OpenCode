@@ -73,7 +73,8 @@ const LISTENS = /\bBun\.(?:serve|listen)\s*(?:<[^(]*>)?\(|\b(?:createServer|crea
 const FOLDERS = ['apps/platform-api/src', 'apps/cloud-runner/src', 'apps/own-machine/src', 'apps/relay/src', 'packages/server-core/src', 'packages/shared/src']
 /** Tests, and the made-up services of a developer's machine. */
 const NOT_OURS = /__tests__|\/testing\/|\.(?:test|integration)\.ts$|\/(?:fake|mock-host|fly-fake-api|kubernetes-fake-api)\.ts$/
-const CALLS = /(?:\bawait|\breturn|=>|[(!,?:])\s*fetch\(|\bnew WebSocket\(/
+/** `fetchOut` is `fetch` behind the switches of an installation (CTL-10): it looks at no address. */
+const CALLS = /(?:\bawait|\breturn|=>|[(!,?:])\s*fetch\(|\bfetchOut\(|\bnew WebSocket\(/
 /** The one that everything else goes through, and the shared tests of the stores. */
 const NO_CALL = new Set(['apps/platform-api/src/http/safe-fetch.ts', 'apps/platform-api/src/modules/storage/store-contract.ts', 'apps/platform-api/src/modules/runners/provider-contract.ts'])
 /** Settings with such a name that are no domain of ours that somebody can reach: whom we believe, and what only a test sets. */
@@ -129,18 +130,6 @@ const lookedFor = (name: string): string => name.replace(/^(?:GET |port )/, '').
  * it has a switch, and is tried before that is on for anybody.
  */
 export const STILL_TO_TRY: ReadonlySet<string> = new Set([
-  'Sign-in',
-  'Single sign-on',
-  'Pages of a signed-in person',
-  'Pages of an organisation',
-  'Our domains',
-  'Tools of other agents, and their sign-in',
-  'Pushes and pull requests of a Git server',
-  'Changes in tickets and designs',
-  'Feedback of customers',
-  'Payments, the waiting list and lists of emails',
-  'What everybody may read',
-  'The Runtime of an agent at a customer',
 ])
 
 export function problemsOf(md: string, code: Found, still: ReadonlySet<string> = STILL_TO_TRY): string[] {

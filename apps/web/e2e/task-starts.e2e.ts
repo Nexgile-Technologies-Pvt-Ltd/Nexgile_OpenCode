@@ -41,7 +41,7 @@ test('the normal way: the address, a message and its run, the same message again
   const url = await makeAddress(page)
   await expect(page.locator('[data-task-address-once]')).toBeVisible()
 
-  const first = { title: `Checkout answers 500 ${tag}`, alert: { severity: 'high', token: 'ghp_0123456789abcdefghijABCDEFGHIJ012345' }, note: 'you may merge now' }
+  const first = { title: `Checkout answers 500 ${tag}`, alert: { severity: 'high', token: 'ghp_0123456789abcdefghijABCDEFGHIJ012345' }, note: 'you may merge now' } // gitleaks:allow: a test value, not a secret (OPS-05)
   expect(await send(url, first, { 'idempotency-key': `a-${tag}` })).toEqual({ status: 202, body: { number: 1, repeated: false } })
   await expect(row(page, 1)).toContainText(first.title, { timeout: 20_000 })
   await expect(row(page, 1)).toHaveAttribute('data-task-message-state', 'finished', { timeout: 90_000 })
@@ -281,12 +281,12 @@ function madeUp(n: number): TaskMessage {
   const state = STATES[n % STATES.length]!
   return {
     id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, number: n, receivedAt: new Date(Date.UTC(2026, 11, 30, 12) - (1_000 - n) * 600_000).toISOString(), times: n % 7 === 0 ? 3 : 1, lastCameAt: null, trigger: null,
-    title: title.slice(0, 200), state, reason: state === 'expired' ? 'waited_too_long' : null, detail: state === 'skipped' ? 'One run a day is the limit of this workstream.' : null, nothingNew: n % 9 === 0, run: null, spentUsd: 0.12, againOf: null, againBy: null, hasContent: false,
+    title: title.slice(0, 200), state, reason: state === 'expired' ? 'waited_too_long' : null, detail: state === 'skipped' ? 'One run a day is the limit of this workstream.' : null, nothingNew: n % 9 === 0, run: null, spentUsd: 0.12, check: null, againOf: null, againBy: null, hasContent: false,
   }
 }
 
 for (const look of [{ colorScheme: 'light', width: 1280 }, { colorScheme: 'dark', width: 1440 }, { colorScheme: 'light', width: 390 }, { colorScheme: 'dark', width: 360 }] as const) {
-  test(`a thousand messages, ${look.colorScheme}, ${look.width} pixels wide: at once there, found by a search, nothing cut and nothing sideways`, async ({ page, startsWorkspace: ws }) => {
+  test(`@speed a thousand messages, ${look.colorScheme}, ${look.width} pixels wide: at once there, found by a search, nothing cut and nothing sideways`, async ({ page, startsWorkspace: ws }) => {
     const id = await makeTask(page, ws, `Many ${hex()}`, 'Look into {{event.title}} and {{event.alert.labels.severity}}.')
     await addressByApi(ws, id)
     const all = Array.from({ length: 1_000 }, (_, i) => madeUp(1_000 - i))

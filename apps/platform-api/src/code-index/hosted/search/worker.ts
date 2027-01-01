@@ -12,6 +12,7 @@ import { openPortableGraph, type PortableGraph } from '@nexgile/code-graph/porta
 import { decodeSource } from '@nexgile/shared/codebase-index/charset'
 import { PortableFormatError, PortableIndex } from '@nexgile/shared/codebase-index/portable'
 import type { FromThread, LocalFile, ThreadAnswers, ThreadAsk, ThreadLimits, ToThread } from './messages.ts'
+import { pathsIn } from './paths.ts'
 import { FileProblem, Pieces, SealedFile } from './reader.ts'
 
 declare const self: { onmessage: ((event: MessageEvent<ToThread>) => void) | null; postMessage(message: FromThread): void }
@@ -140,6 +141,7 @@ async function answer(ask: ThreadAsk): Promise<ThreadAnswers[ThreadAsk['do']]> {
   const index = await indexOf(ask.file)
   if (ask.do === 'names') return index.names(ask.text, ask.limit)
   if (ask.do === 'file') return textOf(index, ask.path)
+  if (ask.do === 'paths') return pathsIn(await index.paths(), ask.question)
   if (ask.do === 'words') return index.search(ask.query, ask.options)
   const { hits, words } = await index.rank(ask.query, ask.options)
   return { hits, words: words.length }

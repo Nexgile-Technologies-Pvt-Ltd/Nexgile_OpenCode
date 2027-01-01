@@ -1,5 +1,6 @@
 /** Every place in which one file of a package names another one. PKG-4 checks that the name exists; here it says who uses what. */
 import { toolOf } from '../schema/agents.ts'
+import { idOfName, nameOfId, namesInText } from '../meanings/index.ts'
 import type { JudgeCheck } from '../schema/judges.ts'
 import type { PartName } from '../schema/package.ts'
 import type { AgentPackage } from '../schema/package.ts'
@@ -84,8 +85,25 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
     add('connections', object.questions?.connection, ['questions', 'connection'])
   },
   links(link: Model['links'][string], add) {
-    add('objects', link.from.object, ['from', 'object'])
-    add('objects', link.to.object, ['to', 'object'])
+    for (const side of ['from', 'to'] as const) {
+      add('objects', link[side].object, [side, 'object'])
+      add('things', link[side].thing, [side, 'thing'])
+    }
+  },
+  things(thing: Model['things'][string], add) {
+    for (const [name, { source, object }] of Object.entries(thing.in)) {
+      add('objects', object, ['in', name, 'object'])
+      add('connections', source, ['in', name, 'source'])
+      if (source !== undefined) continue
+      // the part has the name of its connection, so what names the part names the connection too. Its own name comes last: every other place is found by it
+      if (thing.leading === name) add('connections', name, ['leading'])
+      for (const [field, part] of Object.entries(thing.leads ?? {})) if (part === name) add('connections', name, ['leads', field])
+      add('connections', name, ['in', name])
+    }
+  },
+  words(word: Model['words'][string], add) {
+    add('things', word.stands_for?.thing, ['stands_for', 'thing'])
+    add('numbers', word.stands_for?.number, ['stands_for', 'number'])
   },
   facts({ things, facts }: Model['facts'][string], add) {
     for (const [name, { kind }] of Object.entries(things)) add('objects', kind, ['things', name, 'kind'])
@@ -93,7 +111,11 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
   },
   reads(read: Model['reads'][string], add) {
     add('objects', read.object, ['object'])
-    if ('question' in read.call) read.call.question.forEach((object, index) => add('objects', object, ['call', 'question', index]))
+    if ('question' in read.call) {
+      read.call.question.forEach((object, index) => add('objects', object, ['call', 'question', index]))
+      read.call.things?.forEach((thing, index) => add('things', thing, ['call', 'things', index]))
+      read.call.across?.forEach((name, index) => add('connections', name, ['call', 'across', index]))
+    }
     add('connections', read.connection, ['connection'])
   },
   actions(action: Model['actions'][string], add) {
@@ -105,6 +127,18 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
   },
   numbers(number: Model['numbers'][string], add) {
     add('objects', number.object, ['object'])
+    add('things', number.thing, ['thing'])
+    add('objects', number.rates?.object, ['rates', 'object'])
+    for (const { path, names } of textsOfNumber(number)) {
+      const seen = new Set<string>()
+      for (const { name, isNumber } of names) {
+        const id = isNumber ? idOfName(name) : tableIn(name)
+        if (id === null || seen.has(`${isNumber}${id}`)) continue
+        seen.add(`${isNumber}${id}`)
+        // a name that no file of this kind has is left out
+        for (const part of isNumber ? (['numbers'] as const) : (['things', 'objects'] as const)) add(part, id, path)
+      }
+    }
   },
   connections({ connections }: NonNullable<Model['connections']>, add) {
     for (const [name, { test_documents }] of Object.entries(connections)) test_documents?.forEach((id, index) => add('documents', id, ['connections', name, 'test_documents', index]))
@@ -164,6 +198,16 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
   },
 }
 
+/** `invoice.net_amount` is a field of the table `invoice`. Null: a field without a table. */
+const tableIn = (name: string): string | null => (name.includes('.') ? idOfName(name.slice(0, name.indexOf('.'))) : null)
+interface TextOfNumber { path: string[]; text: string; names: { name: string; from: number; to: number; isNumber: boolean }[] }
+/** The places of a number over a thing in which other numbers and tables have names of their own: `1000 * claims / orders`, `customer.is_test != true`. */
+function textsOfNumber(number: Model['numbers'][string]): TextOfNumber[] {
+  if (number.thing === undefined) return []
+  const read = (path: string[], text: string | undefined, isFormula = false): TextOfNumber[] => (typeof text === 'string' ? [{ path, text, names: namesInText(text, { over: 'thing', isFormula }) ?? [] }] : [])
+  return [...read(['formula'], number.formula, true), ...read(['where'], number.where), ...read(['known', 'where'], number.known?.where), ...read(['day'], number.day), ...read(['rates', 'day'], number.rates?.day)]
+}
+
 /** `Agent::"letter-reader"` in a policy, each once. A name in a comment counts for nothing. */
 function policyNames(text: string): [PartName, string][] {
   const names = new Map<string, [PartName, string]>()
@@ -185,21 +229,39 @@ export function referencesOf(part: PartName, value: Json): FileReference[] {
   return found
 }
 
-/** What a system holds at the start of a test, and the account that another workflow works with, stand under the name of the connection. */
-const isKey = (part: PartName, path: ValuePath): boolean => ((part === 'tests' || part === 'wishes') && path[0] === 'start') || (part === 'workflows' && path.at(-2) === 'connections')
+/** What a system holds at the start of a test, the account that another workflow works with, and a part of a thing stand under the name of the connection. */
+const isKey = (part: PartName, path: ValuePath): boolean => (part === 'things' && path[0] === 'in' && path.length === 2) || ((part === 'tests' || part === 'wishes') && path[0] === 'start') || (part === 'workflows' && path.at(-2) === 'connections')
+
+/** Another id for a thing. `field`: in the text of a number stands this field behind its name, and a thing and an object can have the same id. */
+export type NewId = (part: PartName, id: string, field?: string) => string | undefined
 
 /**
  * The same file with new ids in the places that `newId` knows. `later`: the file as it is after the change. When it still has the old id,
  * or the new one was there before, the names say more than a new name, and stay as they are.
  */
-export function withNewNames(part: PartName, value: Json, newId: (part: PartName, id: string) => string | undefined, later?: Json): Json {
+export function withNewNames(part: PartName, value: Json, newId: NewId, later?: Json): Json {
   const references = referencesOf(part, value)
   const names = (list: FileReference[]) => new Set(list.map((one) => `${one.part}/${one.id}`))
   const [had, has] = [names(references), names(later === undefined ? [] : referencesOf(part, later))]
+  const nextOf: NewId = (named, id, field) => {
+    const next = newId(named, id, field)
+    return next === undefined || has.has(`${named}/${id}`) || had.has(`${named}/${next}`) ? undefined : next
+  }
+  const texts = part === 'numbers' ? textsOfNumber(value as never) : []
+  const inText = new Set(texts.map(({ path }) => path.join('.')))
   const changes = references.flatMap(({ part: named, id, path }) => {
-    const next = path.length === 0 ? undefined : newId(named, id)
-    return next === undefined || has.has(`${named}/${id}`) || had.has(`${named}/${next}`) ? [] : [{ id, next, path }]
+    const next = path.length === 0 || (part === 'numbers' && inText.has(path.join('.'))) ? undefined : nextOf(named, id)
+    return next === undefined ? [] : [{ id, next, path }]
   })
+  for (const { path, text, names } of texts) {
+    let next = text
+    for (const { name, from, to, isNumber } of names.toSorted((a, b) => b.from - a.from)) {
+      const [table, field] = [tableIn(name), name.slice(name.indexOf('.') + 1)]
+      const id = isNumber ? nextOf('numbers', idOfName(name)) : table === null ? undefined : (nextOf('things', table, field) ?? nextOf('objects', table, field))
+      if (id !== undefined) next = next.slice(0, from) + (isNumber ? nameOfId(id) : `${nameOfId(id)}.${field}`) + next.slice(to)
+    }
+    if (next !== text) changes.push({ id: text, next, path })
+  }
   if (changes.length === 0) return value
   const copy = structuredClone(value)
   for (const { id, next, path } of changes) {
@@ -207,7 +269,8 @@ export function withNewNames(part: PartName, value: Json, newId: (part: PartName
     for (const key of path.slice(0, -1)) place = place[key] as Record<string | number, Json>
     const last = path.at(-1)!
     // "rule:limit" and "customer.country" hold more than the id
-    if (!isKey(part, path)) place[last] = (place[last] as string).replace(new RegExp(`(^|:)${id}(?=$|\\.)`), `$1${next}`)
+    if (part === 'numbers' && inText.has(path.join('.'))) place[last] = next
+    else if (!isKey(part, path)) place[last] = (place[last] as string).replace(new RegExp(`(^|:)${id}(?=$|\\.)`), `$1${next}`)
     else {
       // It keeps its place among the others
       const fields = Object.entries(place)

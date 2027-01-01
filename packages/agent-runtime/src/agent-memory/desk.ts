@@ -202,22 +202,23 @@ export class MemoryDesk {
       // what has to stay is shown also after its time, when no agent reads it any more
       const numbers = new Set([...(await listMemoryEntries(tx, id, now)).map(({ number }) => number), ...held])
       if (numbers.size === 0) return null
-      const [rules, hidden] = [this.rulesOf(areaId), new Set(this.hiddenFrom(areaId, viewer))]
+      const [rules, without] = [this.rulesOf(areaId), this.hiddenFrom(areaId, viewer)]
+      const hidden = new Set(without)
       const entries = [...numbers].map((number) => ({ number, versions: versions.get(number)!, isHeld: held.has(number) })).filter(({ versions: [newest] }) => newest!.kind === null || !hidden.has(newest!.kind))
         .map((entry) => ({ ...entry, weight: rules && weightOf(entry.versions[0]!, rules, now) }))
       const same = await memoriesLike(tx, memory, this.rulesOf(areaId))
-      const counts = new Map((await countEntriesOf(tx, same.map((one) => one.id), now)).map((one) => [one.id, one.entries]))
+      const counts = new Map((await countEntriesOf(tx, same.map((one) => one.id), now, without)).map((one) => [one.id, one.entries]))
       const others = same.flatMap((one) => (one.id === id || !counts.has(one.id) ? [] : [{ id: one.id, package: one.package, agent: one.agent, entries: counts.get(one.id)! }]))
       return { memory: shownMemory(memory), entries, without: numbers.size - entries.length, hold: await getLegalHold(tx, { kind: 'memory', target: id }), others }
     }, 'memory.get')
   }
 
-  /** How the memory of the area has grown, by agent and month, and how much of it nobody uses. */
-  async growth(areaId: string, timeZone: string): Promise<MemoryGrowth> {
+  /** How the memory of the area has grown, by agent and month, and how much of it nobody uses. What this person may not have does not count. */
+  async growth(areaId: string, timeZone: string, viewer: Viewer = NOBODY): Promise<MemoryGrowth> {
     const { store, clock } = this.options
     const now = clock.now()
     const months = monthsBefore(now, timeZone, 12)
-    const { months: counts, idle } = await store.inArea(areaId, (tx) => countMemory(tx, { times: months, idleSince: yearBefore(now), now }), 'memory.growth')
+    const { months: counts, idle } = await store.inArea(areaId, (tx) => countMemory(tx, { times: months, idleSince: yearBefore(now), now, without: this.hiddenFrom(areaId, viewer) }), 'memory.growth')
     return { months, counts, idle }
   }
 

@@ -238,6 +238,8 @@ export async function runClaudeArtifactPublish(
   const abortController = new AbortController();
   const onAbort = () => abortController.abort();
   options.signal?.addEventListener('abort', onAbort, { once: true });
+  // Stopped before it began: nothing is published
+  if (options.signal?.aborted) onAbort();
   const timer = setTimeout(() => abortController.abort(), PUBLISH_TIMEOUT_MS);
 
   const defaults = getDefaultOptions();

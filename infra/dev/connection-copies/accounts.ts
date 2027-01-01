@@ -94,6 +94,9 @@ const INSTANTLY: CopySignIn = {
 
 export const COPIES: Readonly<Record<string, CopySignIn>> = {
   asana: { secret: asanaToken('olivia'), fields: { workspace: DEV_ASANA.workspace }, given: { colleague: personOf('mia').email, goal: 'Open five shops' } },
+  // of the four teams of the company, only the third one is theirs
+  'asana-in-one-team': { system: 'asana', secret: asanaToken('adam'), fields: { workspace: DEV_ASANA.workspace }, given: { colleague: personOf('mia').email } },
+  'asana-without-teams': { system: 'asana', secret: asanaToken('olivia'), fields: { workspace: DEV_ASANA.workspace }, given: { colleague: personOf('mia').email, goal: 'Open five shops' }, before: async (apps) => void (await apps.do('asana', 'organization', { is: false })) },
   calendly: { secret: calendlyToken('mia'), person: (apps, does) => apps.do('calendly', 'book', { link: does.link, guest: 'otto', as: markOf(does) }) },
   clickup: { secret: clickupToken('eddie'), fields: { workspace: CLICKUP_WORKSPACE } },
   confluence: { secret: confluenceToken('mia', true), fields: { cloud: DEV_CONFLUENCE.cloud, site: DEV_CONFLUENCE.site } },

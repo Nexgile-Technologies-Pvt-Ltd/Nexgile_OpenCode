@@ -254,11 +254,14 @@ async function fetchFile(deps: PublishingDeps, at: At, by: Publisher, makeId: st
 type Settings = Pick<PublishCreationRequest, 'audience' | 'people' | 'days' | 'visitorsWrite' | 'asksModel'>
 interface Wanted { audience: PublicationAudience; people: string[] | null; expiresAt: Date; visitorsWrite: boolean; asksModel: boolean }
 
+/** The organisation, or a set of rules, says how far. Administrators read who wanted more. */
+const refusedByReach = (message: string, audiences: readonly PublicationAudience[]) => new AuthzRefusal('publication.publish', 'reach', 'forbidden', { message, details: { reason: 'reach', audiences } })
+
 /** What the page is to be after this, or why it can not: what is not named stays, and what is named has to be allowed. */
 async function wantedOf(tx: OrgTx, row: PublicationRow | null, may: PublicationMay, body: Settings, page: Pick<PublicationRow, 'declares' | 'needs'>, at: Date): Promise<Wanted> {
   const audience = body.audience ?? row?.audience ?? 'org'
   if ((body.audience !== undefined && body.audience !== row?.audience) || row === null) {
-    if (!may.audiences.includes(audience)) throw new ApiError('forbidden', 'The rules of the organisation do not allow to publish this far.', { details: { reason: 'reach', audiences: may.audiences } })
+    if (!may.audiences.includes(audience)) throw refusedByReach('The rules of the organisation do not allow to publish this far.', may.audiences)
   }
   if (body.people !== undefined && audience !== 'people') throw wrong('body.people', 'goes with the audience people alone')
   let people: string[] | null = null
@@ -298,7 +301,7 @@ export async function publish(deps: PublishingDeps, at: At, by: Publisher, body:
       ? await mayWith(tx, rules, row, by, standing)
       : { audiences: publicationAudiencesWithin(await reachOf(tx, rules, at.workspaceId, by.userId)), days: rules.days, asksModel: rules.asksModel, change: true, end: true }
     // Nothing goes out while the rules let nobody publish, also not a next version
-    if (rules.reach === 'nobody' || may.audiences.length === 0) throw new ApiError('forbidden', 'The rules of the organisation let nobody publish a creation.', { details: { reason: 'reach', audiences: [] } })
+    if (rules.reach === 'nobody' || may.audiences.length === 0) throw refusedByReach('The rules of the organisation let nobody publish a creation.', [])
     return { now, row, wanted: page ? await wantedOf(tx, row, may, body, page, now) : null, standing }
   }
 

@@ -17,7 +17,7 @@
   text-align: start;
 
   &:hover, &[aria-expanded=true] { background: var(--fill-hover); color: var(--foreground); }
-  @media (pointer: coarse) { min-height: 2.75rem; padding-inline: .625rem; }
+  @media (pointer: coarse), (width < 48rem) { min-height: 2.75rem; padding-inline: .625rem; }
 }
 
 /* In a form it looks like the other fields that are chosen from a list */

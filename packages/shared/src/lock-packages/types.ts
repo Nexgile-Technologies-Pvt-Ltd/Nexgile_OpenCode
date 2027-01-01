@@ -16,13 +16,30 @@ export interface LockedPackage {
   isDev: boolean
   /** The packages of the same file that it needs, as `name@version`. */
   needs: string[]
+  /** It comes from a repository and not from the registry: the commit, where the file says it. `version` is the number that it had there, or the address where the file says none. */
+  git?: { commit: string | null }
+}
+
+/** A package that a file names without one exact version. */
+export interface NamedPackage {
+  name: string
+  /** What the file asks for: `^4.17.0`, or an empty text for any. */
+  asks: string
+  isDev: boolean
 }
 
 export interface LockedFile {
   path: string
   ecosystem: PackageEcosystem
   packages: LockedPackage[]
+  /** Named without an exact version. */
+  named: NamedPackage[]
+  /** Everything that is installed stands in it. False: what the project itself asks for, and not what those packages bring with them. */
+  isWhole: boolean
 }
+
+/** Why the packages of a file are not known. */
+export type LockProblem = 'too_large' | 'conflict' | 'binary' | 'not_readable'
 
 export const packageId = (p: Pick<LockedPackage, 'name' | 'version'>): string => `${p.name}@${p.version}`
 
@@ -38,7 +55,7 @@ export class PackageList {
     const id = `${name}@${version}`
     const there = this.found.get(id)
     if (!there) {
-      this.found.set(id, { name, version, isDirect: more.isDirect ?? null, isDev: more.isDev ?? false, needs: [...new Set(more.needs ?? [])] })
+      this.found.set(id, { name, version, isDirect: more.isDirect ?? null, isDev: more.isDev ?? false, needs: [...new Set(more.needs ?? [])], ...(more.git ? { git: more.git } : {}) })
       return
     }
     if (more.isDirect) there.isDirect = true
@@ -61,6 +78,15 @@ export class PackageList {
     }
     return packages.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : a.version < b.version ? -1 : a.version > b.version ? 1 : 0))
   }
+}
+
+/** `git+https://…#<commit>`, `github:owner/name#<commit>` and the archive of a commit at a Git host; null for anything else. */
+export function gitOf(address: string | null | undefined): { commit: string | null } | null {
+  if (!address || address.length > 2_000) return null
+  const archive = /^https:\/\/(?:codeload\.github\.com|gitlab\.com|bitbucket\.org|api\.github\.com\/repos)\/.+?\/([0-9a-f]{40})(?:\.(?:tar\.gz|tgz|zip))?$/.exec(address)
+  if (archive) return { commit: archive[1]! }
+  if (!/^(?:git\+|git:\/\/|git@|github:|gitlab:|bitbucket:|ssh:\/\/git@)|\.git(?:[#?]|$)/.test(address)) return null
+  return { commit: /[#@=]([0-9a-f]{40}(?:[0-9a-f]{24})?)$/.exec(address)?.[1] ?? null }
 }
 
 const isName = (name: string): boolean => name.length > 0 && name.length <= 300 && !/[\s\0-\x1f\x7f]/.test(name)

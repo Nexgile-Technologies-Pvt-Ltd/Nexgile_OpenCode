@@ -103,17 +103,18 @@ export interface AskedRepository {
   /** Null: nobody looked at it yet. */
   state: HostedState | null
   /** The index that is searched; null while there is none. */
-  index: { commit: string; builtAt: Date; files: number; filesTotal: number } | null
+  index: { commit: string; builtAt: Date; files: number; filesTotal: number; /** Something newer was pushed, and is not in it yet. */ isBehind: boolean } | null
 }
 
 /** The connected repositories by name; `ids`: only those. */
 export async function askedRepositories(tx: OrgTx, ids: readonly string[] | null): Promise<AskedRepository[]> {
-  const rows = await tx.named('hosted_code.asked')<Omit<AskedRepository, 'index'> & { commit: string | null; builtAt: Date; files: number; filesTotal: number }>`
-    select r.id, r.full_name as "fullName", r.provider, r.html_url as "htmlUrl", r.default_branch as "defaultBranch", h.state, f.commit_sha as commit, f.built_at as "builtAt", f.files, f.files_total as "filesTotal"
+  const rows = await tx.named('hosted_code.asked')<Omit<AskedRepository, 'index'> & { commit: string | null; builtAt: Date; files: number; filesTotal: number; isBehind: boolean }>`
+    select r.id, r.full_name as "fullName", r.provider, r.html_url as "htmlUrl", r.default_branch as "defaultBranch", h.state, f.commit_sha as commit, f.built_at as "builtAt", f.files, f.files_total as "filesTotal",
+      coalesce(h.wanted_at is not null or h.building_at is not null or h.state = 'failed', false) as "isBehind"
     from repositories r left join hosted_code_indexes h on h.org_id = r.org_id and h.repository_id = r.id
       left join hosted_code_files f on f.org_id = r.org_id and f.repository_id = r.id and f.kind = 'index' and f.object_id is not null
     where r.org_id = ${tx.orgId} and r.removed_at is null and (${ids === null} or r.id = any(${`{${(ids ?? []).join(',')}}`}::uuid[])) order by r.full_name collate "C", r.id`
-  return rows.map(({ commit, builtAt, files, filesTotal, ...r }) => ({ ...r, index: commit === null ? null : { commit, builtAt, files, filesTotal } }))
+  return rows.map(({ commit, builtAt, files, filesTotal, isBehind, ...r }) => ({ ...r, index: commit === null ? null : { commit, builtAt, files, filesTotal, isBehind } }))
 }
 
 // ---- for the page ----
@@ -256,9 +257,9 @@ export const orgsToSettle = async (db: Db, since: Date): Promise<string[]> =>
   (await db.system(
     'code_index.hosted',
     (tx) => tx.named('hosted_code.orgs_to_settle')<{ id: string }>`
-      select distinct r.org_id as id from repositories r join organizations o on o.id = r.org_id and o.deleted_at is null and o.suspended_at is null
+      select distinct r.org_id as id from repositories r join organizations o on o.id = r.org_id and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null
         left join hosted_code_indexes h on h.org_id = r.org_id and h.repository_id = r.id where (r.removed_at is null) = (h.repository_id is null)
-      union select p.org_id from own_machine_pools p join organizations o on o.id = p.org_id and o.deleted_at is null and o.suspended_at is null
+      union select p.org_id from own_machine_pools p join organizations o on o.id = p.org_id and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null
         where p.updated_at >= ${since} or p.removed_at >= ${since}`,
     { name: 'hosted_code.orgs_to_settle' },
   )).map((r) => r.id)
@@ -269,7 +270,7 @@ export const orgsWithIndexes = async (db: Db): Promise<{ indexed: string[]; mach
     'code_index.hosted',
     async (tx) => {
       const rows = await tx.named('hosted_code.orgs')<{ id: string; indexed: boolean }>`
-        select distinct h.org_id as id, true as indexed from hosted_code_indexes h join organizations o on o.id = h.org_id and o.deleted_at is null and o.suspended_at is null
+        select distinct h.org_id as id, true as indexed from hosted_code_indexes h join organizations o on o.id = h.org_id and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null
         union all select distinct w.org_id, false from workspaces w where w.kind = 'code_index' and w.desired_state <> 'deleted' and w.state <> 'deleted'`
       return { indexed: rows.filter((r) => r.indexed).map((r) => r.id), machines: rows.filter((r) => !r.indexed).map((r) => r.id) }
     },
@@ -322,7 +323,7 @@ export const dueRows = (db: Db, at: Date, limit = 100): Promise<HostedPlace[]> =
   db.system(
     'code_index.hosted',
     (tx) => tx.named('hosted_code.due')<HostedPlace>`
-      select h.org_id as "orgId", h.repository_id as "repositoryId" from hosted_code_indexes h join organizations o on o.id = h.org_id and o.deleted_at is null and o.suspended_at is null
+      select h.org_id as "orgId", h.repository_id as "repositoryId" from hosted_code_indexes h join organizations o on o.id = h.org_id and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null
       where h.due_at <= ${at} and (h.claimed_until is null or h.claimed_until < ${at}) order by h.due_at limit ${limit}`,
     { name: 'hosted_code.due' },
   )

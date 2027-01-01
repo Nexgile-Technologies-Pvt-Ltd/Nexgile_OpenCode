@@ -20,7 +20,8 @@
 import { sqlState, type OrgTx } from '@nexgile/db'
 import { maskSecretLines } from '@nexgile/shared/artifacts/secret-check'
 import { redactSecretsInMarkdown } from '@nexgile/shared/utils/redaction-in-markdown'
-import { mayWork, sendMessage, startThread, stopAtDoor, type DoorCaller } from '../../cowork/threads/service.ts'
+import { whatIsMissing } from '../../cowork/threads/refused.ts'
+import { mayWork, needsNewWorkspace, refusedAtDoor, sendMessage, startThread, stopAtDoor, type DoorCaller } from '../../cowork/threads/service.ts'
 import { readThreadRow, type ThreadRow } from '../../cowork/threads/store.ts'
 import { archivedRepositories, projectRepositories, usualRepository } from '../../handoff/workspaces.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -121,7 +122,8 @@ const reasonOf = (err: ApiError): string | null => {
 /** Why work did not begin, as the ticket may say it; null: this is no answer but a fault, and is tried again. */
 function refusalOf(err: unknown): Refusal | 'off' | null {
   if (!(err instanceof ApiError) || err.code === 'internal' || err.code === 'unavailable') return null
-  if (err.code === 'feature_disabled' || err.code === 'org_suspended') return 'off'
+  if (needsNewWorkspace(err)) return 'no_workspace'
+  if (err.code === 'feature_disabled' || err.code === 'org_suspended' || err.code === 'own_key_refused') return 'off'
   if (reasonOf(err) === 'repository_archived') return 'repository_archived'
   if (reasonOf(err) === 'too_many_waiting') return 'too_many_waiting'
   if (isOwnBudget(err)) return 'budget'
@@ -339,8 +341,10 @@ export function createTicketHearHandler(deps: TicketAgentDeps, options: HearOpti
         return mayStartIn(tx, p.settings.startedBy, { projectId: p.tracker.projectId, itemId: item?.id ?? null }, userId)
       }
 
-      async function refuse(p: Place, to: TalkAccount, why: Refusal, rows: readonly NewsRow[]): Promise<void> {
+      /** `who`: they may not, or nobody knows them, and no thread was asked for; what a thread refuses is in the record by then. */
+      async function refuse(p: Place, to: TalkAccount, why: Refusal, rows: readonly NewsRow[], who?: { userId: string | null; asked: 'start' | 'message' }): Promise<void> {
         await inTx('refuse', async (tx) => {
+          if (who) await refusedAtDoor(tx, { door: 'ticket', asked: who.asked, reason: who.userId ? await whatIsMissing(tx, who.userId, 'rights') : 'not_known', actor: who.userId ? { type: 'user', id: who.userId } : { type: 'webhook', id: `${p.tracker.kind}:${p.tracker.id}` }, ...(who.asked === 'message' && run ? { threadId: run.threadId } : {}) })
           const now = run && (await readRun(tx, { id: run.id }, { lock: true }))
           // while an agent works its own comment says it, so that the ticket does not fill up
           if (now?.state === 'working' && why === 'not_allowed' && !talk.steps && (await writingOf(tx)).status) {
@@ -372,8 +376,9 @@ export function createTicketHearHandler(deps: TicketAgentDeps, options: HearOpti
       /** Work begins: the last thread of the ticket goes on, or a new one starts. `words`: the comment. */
       async function begin(p: Place, how: AgentRun['how'], by: { id: string; name: string | null }, said: SaidComment | null, rows: readonly NewsRow[], t: ReadTicket): Promise<void> {
         const to: TalkAccount = { id: by.id, handle: null, name: by.name ?? by.id }
+        let asker: string | null = null
         const may = await inTx('may_start', async (tx) => {
-          const userId = await personOf(tx, site, by.id)
+          const userId = (asker = await personOf(tx, site, by.id))
           if (!userId || !(await allowed(tx, p, t, userId))) return 'not_allowed' as const
           if (await readOrgPause(tx)) return 'paused' as const
           const repository = await repositoryOf(tx, p, t)
@@ -382,7 +387,7 @@ export function createTicketHearHandler(deps: TicketAgentDeps, options: HearOpti
           const goesOn = before && before.isFollowed && before.actsFor && before.runnerThreadId && !before.workspaceGone && before.repositoryId === repository.id && ctx.now().getTime() - before.updatedAt.getTime() < GOES_ON_MS && (await mayWork(tx, before.workspaceId, userId))
           return { userId, repositoryId: repository.id, before: goesOn ? before : null }
         })
-        if (typeof may === 'string') return refuse(p, to, may, rows)
+        if (typeof may === 'string') return refuse(p, to, may, rows, may === 'not_allowed' ? { userId: asker, asked: 'start' } : undefined)
         const words = said ? wordsOf(said) : null
         const caller: DoorCaller = { orgId, userId: may.userId, door: 'ticket', fromName: t.key, fromUrl: ticketAddress(site, t.key) }
         const key = `ticket:${ticketId}:${how}:${rows.at(-1)!.changeId}`
@@ -488,14 +493,15 @@ export function createTicketHearHandler(deps: TicketAgentDeps, options: HearOpti
         if (!isOn) return settle([n], 'off')
 
         const to: TalkAccount = { id: by.id, handle: null, name: by.name ?? by.id }
+        let writer: string | null = null
         const who = await inTx('may_write', async (tx) => {
-          const userId = await personOf(tx, site, by.id)
+          const userId = (writer = await personOf(tx, site, by.id))
           if (!userId || !(await allowed(tx, main!, t, userId))) return null
           const [user] = await tx.named('ticket_agents.writer_name')<{ name: string | null }>`select display_name as name from users where id = ${userId}`
           return { userId, name: user?.name ?? by.name ?? 'Somebody', works: await mayWork(tx, thread.workspaceId, userId) }
         })
         // who may not and did not ask the agent anything is left alone: it was a talk between people
-        if (!who) return namesUs || answersUs ? refuse(main!, to, 'not_allowed', [n]) : settle([n], 'not_for_it')
+        if (!who) return namesUs || answersUs ? refuse(main!, to, 'not_allowed', [n], { userId: writer, asked: 'message' }) : settle([n], 'not_for_it')
         const own = callerOf(thread, t)
         const caller: DoorCaller | null = who.works ? { orgId, userId: who.userId, door: 'ticket', fromName: t.key, fromUrl: ticketAddress(site, t.key) } : own && { ...own, writer: who.userId }
         if (!caller) return refuse(main!, to, 'failed', [n])

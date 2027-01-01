@@ -12,6 +12,7 @@ import { timeZoneChoices } from '../../cloud/agents/new-workspace'
 import { choicesOf, RepositorySearch } from '../../cloud/agents/repository-search'
 import { sizeOptions } from '../../cloud/agents/workspace-settings'
 import { Choice as Select } from '../../cloud/agents/WorkspaceSettingsDialog'
+import { useNoneWords } from '../../cloud/repository-rights/my-rights'
 import { browserTimeZone, zoneName } from '../../format'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
@@ -106,12 +107,13 @@ export function RepositoryChoice({ orgId, orgSlug, value, busy, onPick }: { orgI
   const search = useMemo(() => new RepositorySearch(platform, orgId), [orgId])
   const { status, query, answered, items, problem } = useSyncExternalStore(search.subscribe, search.getSnapshot, search.getSnapshot)
   const choices = useMemo(() => choicesOf(items, [], ''), [items])
+  const forThem = useNoneWords(orgId)
   const none = status === 'ready' && answered === '' && query === '' && choices.length === 0
   return (
     <fieldset className="flex min-w-0 flex-col gap-2" disabled={busy} data-repository-choice={status}>
       <legend className="mb-1.5 text-label-sm font-medium">{t('web.settings.environments.repository')}</legend>
       {none ? (
-        <p className="text-label-sm text-secondary">{t('web.settings.environments.noRepository')} <ShellLink href={gitSettingsPath(orgSlug)} className="font-medium underline">{t('cloud.start.code.connect')}</ShellLink></p>
+        forThem ? <p className="text-label-sm text-secondary">{t(forThem.sentence)}</p> : <p className="text-label-sm text-secondary">{t('web.settings.environments.noRepository')} <ShellLink href={gitSettingsPath(orgSlug)} className="font-medium underline">{t('cloud.start.code.connect')}</ShellLink></p>
       ) : (
         <div className="relative flex items-center">
           <Search aria-hidden="true" className="pointer-events-none absolute left-3 size-4 text-tertiary" />

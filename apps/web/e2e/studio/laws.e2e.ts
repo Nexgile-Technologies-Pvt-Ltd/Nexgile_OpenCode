@@ -14,9 +14,10 @@ import type { Browser, Page } from '@playwright/test'
 import { AREA_FACT_IDS, AREA_FACTS, type AreaFactId, askedTogether, asksPerson, dayAfter, findLawSet, isLeast, LAW_SET_IDS, type LawSetId, numberOf, POINT_LISTS, pointsOfSet, switchedOn, wantedOf, type WrittenRules } from '@nexgile/agent-spec/content-rules'
 import { StudioRulesPeriod } from '@nexgile/platform-client'
 import { unzipSync } from 'fflate'
+import { savedAt } from '../support/downloads.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
-import { STAGING_DIR } from '../support/people.ts'
+import { signInAgain, STAGING_DIR } from '../support/people.ts'
 import { budgetCounts, percentile } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
 import { rulesNow, rulesPath, RulesRuntime, signedRules, writeRules } from './support/content-rules.ts'
@@ -372,7 +373,7 @@ test('the report of a month: the day that broke a rule and who changed it, a day
   const file = async (format: string) => {
     const [saved] = await Promise.all([page.waitForEvent('download'), page.locator(`[data-time-save="${format}"]`).click()])
     await expect(page.locator(`[data-time-save="${format}"]`)).toBeEnabled()
-    return { name: saved.suggestedFilename(), bytes: await readFile(await saved.path()) }
+    return { name: saved.suggestedFilename(), bytes: await readFile(await savedAt(saved)) }
   }
   const json = await file('json')
   const made = StudioRulesPeriod.parse(JSON.parse(json.bytes.toString()))
@@ -424,7 +425,49 @@ test('the report of a month: the day that broke a rule and who changed it, a day
   })
 })
 
-test('all sets at once: what several ask for stands there once with all their names, and the page is there within a second', async ({ page, org, addMember }, testInfo) => {
+test('a question that several sets ask is answered once: it goes to each that says the same until now, and an answer that stands elsewhere is there to be taken', async ({ page, org, addMember, browser }) => {
+  await addMember(org, ADMIN, 'admin')
+  await makeKey(page.request, org, 'Key of 2027')
+  const four = on('soc2', 'iso-27001', 'mas', 'irap')
+  const asked: WrittenRules = { ...four, sets: { ...four.sets, mas: { ...four.sets!.mas!, answers: { providers: { says: 'no', words: 'Two of them have not written to us yet.' } } } } }
+  await signedRules(page, org, asked)
+  const question = line(page, 'providers')
+  const goesToo = dialog(page).locator('[data-set-goes-too]')
+  await open(page, org, '?view=sets&set=soc2')
+  await expect(question).toHaveAttribute('data-state', 'needs_answer')
+  await question.locator('[data-rule-step="answer"]').click()
+  // what stands in MAS is in the fields, and says from where it is
+  await expect(dialog(page).locator('[data-set-given="mas"]')).toContainText('This answer stands in MAS already')
+  await expect(dialog(page).locator('[data-set-says="no"]')).toBeChecked()
+  await expect(dialog(page).locator('textarea')).toHaveValue('Two of them have not written to us yet.')
+  await expect(goesToo).toBeChecked()
+  await expect(goesToo).toHaveAttribute('data-set-goes-too', '2')
+  await expect(dialog(page)).toContainText('The same question stands in ISO 27001 and IRAP, papers for it. Save this answer there too.')
+  await expectNoSeriousViolations(page)
+  await dialog(page).locator('[data-set-says="yes"]').check()
+  await dialog(page).locator('textarea').fill('The register of suppliers, page 3.')
+  await saveDialog(page)
+  await expect(question).toHaveCount(0)
+  for (const [set, state] of [['iso-27001', 'kept'], ['irap', 'kept'], ['mas', 'not_kept']] as const) {
+    await open(page, org, `?view=sets&set=${set}`)
+    await tab(page, 'rules')
+    await expect(question, set).toHaveAttribute('data-state', state)
+    await expect(question, set).toContainText(state === 'kept' ? 'The register of suppliers, page 3.' : 'The answer is no.')
+  }
+  // for this set alone
+  await open(page, org, '?view=sets&set=iso-27001')
+  await line(page, 'incident-plan').locator('[data-rule-step="answer"]').click()
+  await expect(dialog(page).locator('[data-set-given]')).toHaveCount(0)
+  await expect(goesToo).toHaveAttribute('data-set-goes-too', '3')
+  await goesToo.uncheck()
+  await dialog(page).locator('[data-set-says="yes"]').check()
+  await saveDialog(page)
+  await expect(line(page, 'incident-plan')).toHaveCount(0)
+  await open(page, org, '?view=sets&set=soc2')
+  await expect(line(page, 'incident-plan')).toHaveAttribute('data-state', 'needs_answer')
+})
+
+test('@speed all sets at once: what several ask for stands there once with all their names, and the page is there within a second', async ({ page, org, addMember }, testInfo) => {
   test.slow()
   await addMember(org, ADMIN, 'admin')
   await makeKey(page.request, org, 'Key of 2027')
@@ -515,7 +558,7 @@ test('what people of California asked about their own data: the report has the d
   for (const format of ['json', 'csv', 'zip', 'pdf']) {
     const [saved] = await Promise.all([page.waitForEvent('download'), page.locator(`[data-time-save="${format}"]`).click()])
     await expect(page.locator(`[data-time-save="${format}"]`)).toBeEnabled()
-    const bytes = await readFile(await saved.path())
+    const bytes = await readFile(await savedAt(saved))
     if (format === 'json') expect(StudioRulesPeriod.parse(JSON.parse(bytes.toString())).requests).toMatchObject({ count: 60, late: 1, open: 59, more: 0 })
     if (format === 'zip') expect(Object.keys(unzipSync(bytes)).join(' ')).toContain('requests')
     if (format === 'pdf') await saved.saveAs(test.info().outputPath('requests.pdf'))
@@ -626,7 +669,7 @@ test('the whole way with the keyboard alone, the same page in two tabs, and Ente
   await other.close()
 })
 
-test('the report with the keyboard alone: a time that is typed, the file, and back and forward again', async ({ page, org, addMember }) => {
+test('the report with the keyboard alone: a time that is typed, the file, and back and forward again', async ({ page, org, browserName, addMember }) => {
   await addMember(org, ADMIN, 'admin')
   await makeKey(page.request, org, 'Key of 2027')
   await signedRules(page, org, on('pci-dss'))
@@ -643,7 +686,9 @@ test('the report with the keyboard alone: a time that is typed, the file, and ba
   const typed = (iso: string) => { const [year, month, date] = iso.split('-'); return `${month}${date}${year}` }
   for (const [field, value] of [[from, day(3)], [to, day(1)]] as const) {
     await tabTo(page, `#${(await field.getAttribute('id'))!.replaceAll(/[^\w-]/g, (sign) => `\\${sign}`)}`)
-    await page.keyboard.type(typed(value))
+    // WebKit has a day that can be typed on a Mac only. On Linux, as on an iPhone, the field takes no letters: the calendar of the system sets it whole
+    if (browserName === 'webkit') await field.fill(value)
+    else await page.keyboard.type(typed(value))
     await expect(field).toHaveValue(value)
   }
   await tabTo(page, '[data-time-show]')
@@ -651,7 +696,7 @@ test('the report with the keyboard alone: a time that is typed, the file, and ba
   await expect(page.locator('[data-time-ready]')).toBeVisible()
   await tabTo(page, '[data-time-save="json"]')
   const [saved] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Enter')])
-  expect(StudioRulesPeriod.parse(JSON.parse((await readFile(await saved.path())).toString())).sets.map(({ id }) => id)).toEqual(['pci-dss'])
+  expect(StudioRulesPeriod.parse(JSON.parse((await readFile(await savedAt(saved))).toString())).sets.map(({ id }) => id)).toEqual(['pci-dss'])
   // back and forward: the same report, and nothing is asked anew of the person
   await page.goBack()
   await page.goForward()
@@ -724,6 +769,8 @@ test('a server that is slow or away: the page waits, says one sentence, and what
 test('an answer that somebody types: the server is away, the sign-in ends, and another person answers at the same moment', async ({ page, org, addMember, consoleGuard }) => {
   consoleGuard.allow(/status of (401|409|502)/)
   await addMember(org, ADMIN, 'admin')
+  // a sign-in of its own: the one in the middle ends the one before it, and that is another test's too when it comes out of the run's cache
+  await signInAs(page, org.owner.email, '/', { fresh: true })
   await makeKey(page.request, org, 'Key of 2027')
   await signedRules(page, org, on('soc2'))
   const question = line(page, 'providers')
@@ -749,7 +796,7 @@ test('an answer that somebody types: the server is away, the sign-in ends, and a
     status: 401, contentType: 'application/json', body: JSON.stringify({ error: { code: 'reauth_required', message: 'Sign in again.', requestId: 'req_e2e_laws', details: { signInUrl: '/api/v1/auth/sign-in?prompt=login&returnTo=%2F' } } }),
   }), { times: 1 })
   await save.click()
-  await page.getByText('owner@acme.test').click()
+  await signInAgain(page, page.getByRole('button', { name: /owner@acme\.test/ }))
   await ready(page)
   await question.locator('[data-rule-step="answer"]').click()
   await expect(words).toHaveValue('Contract 12, signed.')

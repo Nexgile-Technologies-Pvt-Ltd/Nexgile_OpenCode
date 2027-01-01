@@ -1,7 +1,7 @@
 # The web app's end-to-end suites (WEB-11, apps/web/e2e/README.md) on every change that can break the cloud, in
 # parallel jobs so a run takes under an hour: `dev-runner` runs WEB-01's development-runner suite (its own servers
 # on 9100, 9101 and 5180) in Chromium, Firefox and WebKit; `stack` starts the local stack (OPS-01's `cloud:dev`) and
-# runs the stack suite, one job per browser and twelfth (Playwright's `--shard`): the @smoke tests first, then the rest
+# runs the stack suite, one job per browser and sixteenth (Playwright's `--shard`): the @smoke tests first, then the rest
 # except @nightly, @quarantine and @security. Each job scans its report, traces and stack logs and fails when any of
 # them holds a secret value, then uploads them. The `security` job (WEB-10) runs beside them: the stack with the built
 # app (`--web=dist`, the headers production gets), the @security tests in the three browsers, and a ZAP baseline scan
@@ -15,26 +15,8 @@
 name: Web end-to-end
 
 on:
-  pull_request:
-    paths:
-      - "apps/web/**"
-      - "packages/app-ui/**"
-      - "packages/ui/**"
-      - "packages/platform-client/**"
-      - "apps/platform-api/**"
-      - "apps/cloud-runner/**"
-      - "packages/server-core/**"
-      - "packages/shared/**"
-      - "packages/db/**"
-      - "infra/**"
-      - "scripts/cloud-dev.ts"
-      - "scripts/cloud-dev/**"
-      - "package.json"
-      - "bun.lock"
-      - ".github/workflows/web-e2e.yml"
-  push:
-    branches:
-      - main
+  # Not on a push to main and not on a pull request: Cloud CI calls it in both, for the same paths and more. Until 1 January
+  # 2027 a pull request ran its 38 jobs twice, and main waited behind them for hours
   workflow_call:
   workflow_dispatch:
 
@@ -138,11 +120,11 @@ jobs:
           retention-days: 14
 
   stack:
-    # One browser and a twelfth of its tests per job. The suite has about 1,040 tests in each browser: on 24 December
-    # 2026 nine of the twelve jobs of a quarter reached their 45 minutes, WebKit's second with 71 of 254 tests done
-    # (#1106). A quarter would take 153 minutes there, a twelfth takes about 51; a job's own setup takes under 3
-    # On 26 December the slowest twelfth took 56 minutes, with three tests that ran twice
-    name: Web end-to-end, stack (${{ matrix.browser }} ${{ matrix.shard }}/12)
+    # One browser and a sixteenth of its tests per job. The suite has about 4,080 tests in each browser (1 January 2027;
+    # 1,040 a week before). On 31 December 33 of the 36 jobs of a twelfth were cut off after their 80 minutes with half to
+    # three quarters of their tests done. Since then the tests open a build of the app and not Vite's server (half of
+    # the time per test), three run at a time, and only a second try is recorded
+    name: Web end-to-end, stack (${{ matrix.browser }} ${{ matrix.shard }}/16)
     # Docker runs here; the macOS and Windows hosted runners cannot run the stack's Linux containers
     runs-on: ubuntu-latest
     timeout-minutes: 80
@@ -150,7 +132,7 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chromium, firefox, webkit]
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
         # WEB-12: the phone projects (Pixel 7 and iPhone 13 at 390 px; accessibility.e2e.ts and touch.e2e.ts only)
         # run in their engine's jobs
         include:
@@ -211,8 +193,10 @@ jobs:
       - name: Build the Console
         run: bun run --cwd apps/agent-console build
 
+      # `--web=tests`: the development version of the app in a few files. Each test opens a browser that has nothing yet,
+      # and Vite's server gives it every module as a file of its own
       - name: Start the local stack
-        run: bun run cloud:dev --detach
+        run: bun run cloud:dev --detach --web=tests
         env:
           # The Help menu shows "Service status" only with a status page and "Report a problem" only with a support
           # address (apps/web/e2e/help-menu.e2e.ts), and "Send feedback" only with a feedback address (apps/web/e2e/beta.e2e.ts)
@@ -224,13 +208,13 @@ jobs:
         env:
           NEXGILE_E2E_REUSE_STACK: "1"
           NEXGILE_E2E_STEP: smoke
-        run: bun run test:e2e:web -- ${{ matrix.projects }} --shard=${{ matrix.shard }}/12 --grep @smoke --grep-invert "@nightly|@quarantine|@perf" --pass-with-no-tests
+        run: bun run test:e2e:web -- ${{ matrix.projects }} --shard=${{ matrix.shard }}/16 --grep @smoke --grep-invert "@nightly|@quarantine|@perf" --pass-with-no-tests
 
       - name: Stack suite
         env:
           NEXGILE_E2E_REUSE_STACK: "1"
           NEXGILE_E2E_STEP: main
-        run: bun run test:e2e:web -- ${{ matrix.projects }} --shard=${{ matrix.shard }}/12 --grep-invert "@smoke|@nightly|@quarantine|@security|@perf|@phase4" --pass-with-no-tests
+        run: bun run test:e2e:web -- ${{ matrix.projects }} --shard=${{ matrix.shard }}/16 --grep-invert "@smoke|@nightly|@quarantine|@security|@perf|@phase4" --pass-with-no-tests
 
       # Writes infra/.data/logs/compose.log (the containers' logs) as it stops them.
       - name: Stop the local stack
@@ -325,17 +309,6 @@ jobs:
           NEXGILE_E2E_STEP: security
         run: bun run test:e2e:web -- --grep @security --grep-invert "@nightly|@quarantine"
 
-      # Runtime budgets (@perf, and @speed: tests that also run on the stack jobs, where their budget does not
-      # count) on the built app people get, in Chromium. The stack jobs run the Vite development
-      # server, whose unbundled modules are not what a budget is for (WEB-18's audit paging, #469). One test at a
-      # time: a budget is the page's alone on the runner's 4 CPUs (SPC-03's typing target, 20 remote carets, went
-      # from p95 22-33 ms alone to 57 ms beside a second such test, #430).
-      - name: Performance budgets on the built app (@perf, @speed)
-        env:
-          NEXGILE_E2E_REUSE_STACK: "1"
-          NEXGILE_E2E_STEP: perf
-        run: bun run test:e2e:web -- --project=chromium --grep "@perf|@speed" --grep-invert "@nightly|@quarantine" --workers=1
-
       # The baseline scan (passive rules only) of the sign-in page and what it links to. zap-baseline.py
       # exits 1 or 2 when it has alerts at all; check-zap.ts decides on them (Medium or High fails unless
       # accepted). The image is pinned by digest (2.17.1).
@@ -375,6 +348,104 @@ jobs:
           name: web-security-${{ github.run_attempt }}
           path: |
             zap/
+            apps/web/e2e/playwright-report/
+            apps/web/e2e/test-results/
+            infra/.data/logs/
+          if-no-files-found: warn
+          retention-days: 30
+
+  # Budgets of time (@perf, and @speed: tests that also run on the stack jobs, where their budget does not count) on the
+  # built app people get, in Chromium. The stack jobs run the development version of the app, which is not what a budget
+  # is for (WEB-18's audit paging, #469). One test at a time: a budget is the page's alone on the runner's 4 CPUs (SPC-03's
+  # typing target, 20 remote carets, went from p95 22-33 ms alone to 57 ms beside a second such test, #430). Jobs of their
+  # own: in `security` nobody saw a budget while a test before them was red.
+  speed:
+    name: Web budgets of time (built app, ${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      # The spreadsheet and Word tools run with uv, as on the desktop and the cloud runner
+      # (files.e2e.ts compares a creation's XLSX export from the browser with the folder export)
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Cache Bun packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-web-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+
+      - name: Build the Pi agent server
+        run: bun run server:build:subprocess
+
+      # A trial of Studio starts a real Runtime and opens its pages, the Console (apps/web/e2e/studio/hosted.e2e.ts)
+      - name: Build the Console
+        run: bun run --cwd apps/agent-console build
+
+      # `--web=dist` builds the app (`web:build`) and serves it with `web:serve`, which sends the headers
+      # of dist/_headers.json: the production policy, one script hash, immutable hashed files.
+      - name: Start the local stack with the built app
+        run: bun run cloud:dev --detach --web=dist
+
+      - name: Budgets of time (@perf, @speed)
+        env:
+          NEXGILE_E2E_REUSE_STACK: "1"
+          NEXGILE_E2E_STEP: perf
+        run: bun run test:e2e:web -- --project=chromium --grep "@perf|@speed" --grep-invert "@nightly|@quarantine" --workers=1 --shard=${{ matrix.shard }}/3
+
+      - name: Stop the local stack
+        if: always()
+        run: bun run cloud:down || true
+
+      - name: Scan the logs, traces and reports for secrets
+        id: secret-scan
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          bun apps/web/e2e/scripts/scan-logs-for-secrets.ts
+          --env GITHUB_TOKEN
+          --env-file infra/.env.local --public-from infra/.env.example
+          apps/web/e2e/playwright-report apps/web/e2e/test-results infra/.data/logs
+
+      - name: Upload the test results and stack logs
+        if: always() && steps.secret-scan.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-speed-${{ matrix.shard }}-${{ github.run_attempt }}
+          path: |
             apps/web/e2e/playwright-report/
             apps/web/e2e/test-results/
             infra/.data/logs/

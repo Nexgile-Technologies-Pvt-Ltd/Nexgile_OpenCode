@@ -18,6 +18,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
+import { savedAt } from '../support/downloads.ts'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { OFFLINE_ERRORS } from '../support/guards.ts'
@@ -266,7 +267,7 @@ test('the organisation keeps its recordings: a Viewer downloads one, an Editor d
   await theirs.locator('[data-knowledge-recording-download]').click()
   const download = await started
   expect(download.suggestedFilename()).toBe('kickoff.mp3')
-  expect(readFileSync(await download.path()).equals(MEETING)).toBe(true)
+  expect(readFileSync(await savedAt(download)).equals(MEETING)).toBe(true)
   const link = (await theirs.locator('[data-knowledge-recording-download]').getAttribute('href'))!
 
   await file.locator('[data-knowledge-recording-delete]').click()

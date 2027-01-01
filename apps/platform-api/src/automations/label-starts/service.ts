@@ -23,7 +23,7 @@ import { ApiError } from '../../http/errors.ts'
 import { readItem, type WorkItemRow } from '../../specs/work-items/records.ts'
 import { addComment, setByTicket, updateWorkItem, type WorkItemActor } from '../../specs/work-items/service.ts'
 import { startRun, type AutomationsEnv } from '../service.ts'
-import { peopleNames, readAutomation, saveAutomation, type AutomationRow, type RunRow } from '../store.ts'
+import { peopleNames, readAutomation, restReason, saveAutomation, type AutomationRow, type RunRow } from '../store.ts'
 import type { EventActivity } from '../triggers/store.ts'
 import { mayStart, mayStartWith, missingOf, startingLabels, waitOf, type LabelTrigger, type Missing } from './checks.ts'
 import { enqueueLine, enqueueLineAt, LINE_LOOK_MS, LINE_STILL_MS } from './queue.ts'
@@ -150,6 +150,11 @@ export async function labelsTakenOff(tx: OrgTx, itemId: string, removed: readonl
 
 /** Starts what waits for the automation (locked by the caller), in the order it was asked for, until something is in the way. */
 export async function runLine(tx: OrgTx, env: AutomationsEnv, row: AutomationRow): Promise<number> {
+  // in a project that rests its items keep their places, and go on when it is restored or opened again
+  if (await restReason(tx, row.projectId)) {
+    if ((await waitingStarts(tx, row.id, 1)).length > 0) await enqueueLineAt(tx, row.id, new Date(env.now() + LINE_STILL_MS))
+    return 0
+  }
   let automation = row
   let started = 0
   for (let turn = 0; ; turn++) {

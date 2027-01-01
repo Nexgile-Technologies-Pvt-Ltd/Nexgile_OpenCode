@@ -23,8 +23,8 @@ export function AgentCard({ client, orgId, orgSlug, agent, title, onChanged }: {
   const [turn, test] = [useStep(), useStep()]
   const [said, setSaid] = useState<{ ok: boolean; words: string } | null>(null)
   const save = () => turn.run(async () => {
-    await client.call('incidents.agents.change', { params: { orgId, agentId: agent.id }, body: { version: agent.version, isOn: !agent.isOn } })
-    onChanged()
+    // also when it is refused: somebody else changed it, and the card says "Look at it again"
+    await client.call('incidents.agents.change', { params: { orgId, agentId: agent.id }, body: { version: agent.version, isOn: !agent.isOn } }).finally(onChanged)
   })
   const sendTest = () => test.run(async () => {
     setSaid(null)

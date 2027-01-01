@@ -107,6 +107,20 @@ const goalNeeds = ([, , goal]: readonly unknown[]): readonly CloudNeed[] => {
   return [...(kinds.some((kind) => kind !== 'check' && kind !== 'source') ? [TERMINAL] as const : []), ...(kinds.includes('source') ? [SOURCES] as const : [])]
 }
 
+/** WIS-6: a proposal of a look back is written with the right that writing it by hand needs. */
+const LOOK_BACK_NEEDS: Readonly<Record<string, readonly CloudNeed[]>> = {
+  workstream: [SETTINGS],
+  memory: [SETTINGS],
+  skill: [SETTINGS],
+  service: [SETTINGS],
+  folder: [FILES],
+  rule: [FILES],
+  packages: [FILES],
+  // a line beside the person's own box
+  ask: [],
+}
+const lookBackNeeds = (target: unknown, usual: readonly CloudNeed[]): readonly CloudNeed[] => (typeof target === 'string' && Object.hasOwn(LOOK_BACK_NEEDS, target) ? LOOK_BACK_NEEDS[target]! : usual)
+
 /** The channels whose arguments ask for more than the channel does: what it usually needs is needed by every call. */
 /** What a kind of setup is made with by hand (CLI-9): `<scope>:<tool>:<kind>:<name>` is what names an item, and the runner takes over nothing under another kind. */
 const SETUP_KIND_NEEDS: Readonly<Record<string, readonly CloudNeed[]>> = {
@@ -140,6 +154,8 @@ const OTHER_BY_ARGUMENTS: Readonly<Record<string, (args: readonly unknown[], usu
     const type = fieldOf(command, 'type')
     return typeof type === 'string' && Object.hasOwn(SESSION_COMMANDS, type) ? SESSION_COMMANDS[type]!(command) : usual
   },
+  'lookBack:answer': ([, , target], usual) => lookBackNeeds(target, usual),
+  'lookBack:undo': ([, target], usual) => lookBackNeeds(target, usual),
   'threads:cardAction': ([, , , action], usual) => {
     const name = fieldOf(action, 'action')
     return typeof name === 'string' && Object.hasOwn(CARD_ACTIONS, name) ? CARD_ACTIONS[name]! : usual
@@ -148,6 +164,7 @@ const OTHER_BY_ARGUMENTS: Readonly<Record<string, (args: readonly unknown[], usu
   'threads:prAction': ([, , , action], usual) => (action === 'merge_it' ? [MERGE] : usual),
   // to turn it off again merges nothing
   'threads:setPrSwitch': ([, , , name, on], usual) => (name !== 'mergeWhenReady' ? usual : on === false ? [[START, MERGE]] : [MERGE]),
+  'threads:stackAction': ([, , , action], usual) => (action === 'merge' ? [MERGE] : action === 'stop_merging' ? [[START, MERGE]] : usual),
   'prWatch:setAutoMerge': ([, , on], usual) => (on === false ? [[START, MERGE]] : usual),
 }
 /** The channels whose arguments decide; a test names each. */

@@ -31,7 +31,7 @@ import type { SpecsContext } from '../../specs/store.ts'
 import { featureTemplateOf } from '../../specs/templates.ts'
 import { compareAgain, forgetCopies } from '../copies/compare-job.ts'
 import { createNoteDocument } from '../documents.ts'
-import { checkLimits, createNote, deleteFile, fileJson, insertVersion, liveByName, lockKnowledge, nameNotFree, nextVersion, recordAdded, recordKept, requireFile, requirePlaceFolder, storeNoteVersion, usageOf, versionObject, type FileRow, type KnowledgeActor, type KnowledgeContext } from '../files.ts'
+import { checkLimits, createNote, deleteFile, fileJson, insertVersion, liveByName, lockKnowledge, lockKnowledgeOf, nameNotFree, nextVersion, recordAdded, recordKept, requireFile, requirePlaceFolder, storeNoteVersion, usageOf, versionObject, type FileRow, type KnowledgeActor, type KnowledgeContext } from '../files.ts'
 import { ownerRefOf } from '../object-ref.ts'
 import { forgetOwnWords } from '../own-words.ts'
 import { parseDecision, parseFindings } from '../personal-data/policy.ts'
@@ -217,7 +217,7 @@ async function withStoredPage<T>(env: PrivateEnv, orgId: string, actor: Knowledg
     try {
       await env.objects.putServerPart(ref, 1, bytes, bytes.byteLength)
       await env.objects.finishServerUpload(
-        { ...ref, partCount: 1, sizeBytes: bytes.byteLength, sha256, fileName: page.name, contentType: 'text/markdown', createdBy: actor.userId, ownerRef: ownerRefOf(fileId), userId: actor.userId, files: { userId: actor.userId }, lock: lockKnowledge },
+        { ...ref, partCount: 1, sizeBytes: bytes.byteLength, sha256, fileName: page.name, contentType: 'text/markdown', createdBy: actor.userId, ownerRef: ownerRefOf(fileId), userId: actor.userId, files: { userId: actor.userId }, lock: lockKnowledgeOf(fileId) },
         async (tx, object) => {
           out = await move(tx, { ...page, objectId: object.id, sizeBytes: bytes.byteLength, sha256 })
         },

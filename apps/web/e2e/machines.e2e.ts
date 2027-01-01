@@ -280,7 +280,7 @@ test.describe('with the answers put in', () => {
   test('a key is made, copied, ends and is withdrawn; the commands of the container; the platform refuses a second-too-many', async ({ page, org, consoleGuard }) => {
     consoleGuard.allow(/status of (403|409|429)/)
     const answers: Answers = { items: [], keys: [key({ id: id(51), expiresAt: ago(-30) })] }
-    const KEY = 'NXM-7K2M-94QD-BX3T-0WHP'
+    const KEY = 'NXM-7K2M-94QD-BX3T-0WHP' // gitleaks:allow: a test value, not a secret (OPS-05)
     let answer: (route: Route) => Promise<void> = route => refuse(route, 409, 'limit_reached', { limit: 20, what: 'keys' })
     const asked = await answerWith(page, org, answers, route => answer(route))
     await page.goto(machinesPage(org))
@@ -295,6 +295,10 @@ test.describe('with the answers put in', () => {
     await expect(commands).toContainText(`sudo ./nexgile-machine pair ${KEY}`)
     await expect(commands).toContainText('/api/v1/machines/programs/nexgile-machine-linux-$(uname -m)')
     await page.getByRole('tab', { name: m('pair.linux') }).press('ArrowRight')
+    for (const next of ['system.windows', 'system.macos']) {
+      await expect(page.getByRole('tab', { name: m(next) })).toBeFocused()
+      await page.keyboard.press('ArrowRight')
+    }
     await expect(page.getByRole('tab', { name: m('pair.container') })).toBeFocused()
     await expect(commands).toContainText(`docker exec nexgile-machine nexgile-machine pair ${KEY}`)
     await expectNoSeriousViolations(page)

@@ -1,6 +1,6 @@
 /** Which sentences of an answer have a source (SAF-5), and what opens beside the conversation for each of them. */
 import type { Texts } from '../i18n/index.ts'
-import { sourceName } from '../runs/sentenced.ts'
+import { sourceName } from '../runs/source-name.ts'
 import { visible } from '../ui/outside.ts'
 import type { AnswerMessage, Part } from './talk.ts'
 

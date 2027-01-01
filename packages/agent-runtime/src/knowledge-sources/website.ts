@@ -98,7 +98,7 @@ class WebsiteReading {
     this.takes = (url) => hosts.has(url.host) && (withRoutes || !hasRoute(url.href)) && canBeRead(url, settings.files) && isTaken(settings, url)
     this.most = settings.most
     this.depth = settings.depth
-    this.site = new Site(this.parts, { hosts, inside: this.parts.insideOf(areaId), files: settings.files, signIn, places: new Set(settings.places) })
+    this.site = new Site(this.parts, { hosts, inside: this.parts.insideOf(areaId), files: settings.files, signIn, places: new Set(settings.places), isStopped: this.work.isStopped })
     this.browser = await this.browserFor(settings)
     try {
       await this.readPages(settings, hosts.size)

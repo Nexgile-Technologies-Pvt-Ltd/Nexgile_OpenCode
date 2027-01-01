@@ -17,7 +17,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { z } from 'zod'
-import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { parseAnswer } from '@nexgile/platform-client/newer-answers'
 import { cloudMcpUrl } from '@nexgile/shared/cloud/config'
 import { isFolderTrusted } from '@nexgile/shared/config'
@@ -172,6 +171,7 @@ export class DesktopCoworkSpecs implements CoworkSpecsHost {
     )
     try {
       const answer = await client.callTool('list_projects', { repositories: true }, { timeoutMs: ANSWER_MS }) as { structuredContent?: unknown; isError?: boolean }
+      const { SPECS_MCP_TOOLS } = await import('@nexgile/platform-client/mcp-tools')
       const parsed = answer.isError ? null : parseAnswer(SPECS_MCP_TOOLS.list_projects.output, answer.structuredContent)
       if (!parsed?.success) throw new Error('list_projects was not answered')
       return parsed.data.projects.map(project => ({

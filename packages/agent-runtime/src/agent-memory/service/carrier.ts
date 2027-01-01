@@ -74,7 +74,7 @@ export interface MemoryCarrierParts {
 
 type WithoutSignal<Ask> = Ask extends (...args: [...infer Given, AbortSignal]) => infer Answer ? (...args: Given) => Answer : never
 type LimitedService = { [Method in 'write' | 'read' | 'correct' | 'delete']: WithoutSignal<MemoryService[Method]> } & { [Method in 'list' | 'idOf' | 'forget']?: WithoutSignal<NonNullable<MemoryService[Method]>> }
-type Limited = Omit<OpenService, 'service'> & { service: LimitedService & { close(space: string): Promise<void> } }
+type Limited = Omit<OpenService, 'service'> & { service: LimitedService & { close(space: string): Promise<void>; check(): Promise<void> }; /** What it was asked since the last look, and has answered. */ heard: { answers: number } }
 
 /** The conversations of a service wait by themselves. */
 const talksOf = ({ row }: Pick<OpenService, 'row'>): string => `${row.id} talks`
@@ -150,9 +150,11 @@ export class MemoryCarrier {
   /** True: something is other than before. `isFull`: it has no room for anything new, and what is to go away there does not wait for that. */
   private async roundOf(areaId: string, found: OpenService, signal: AbortSignal, isFull = false): Promise<boolean> {
     const { store, clock } = this.parts
-    const open = { ...found, service: this.limited(found.service, signal) }
+    const heard = { answers: 0 }
+    const open = { ...found, service: this.limited(found.service, signal, heard), heard }
     const { row } = open
     const round: Round = { deleted: 0, memories: new Set(), isNews: false, isOver: false }
+    const askedAt = clock.now()
     try {
       let hasAsked = true
       if (row.state === 'leaving') hasAsked = await this.leave(areaId, open, signal)
@@ -170,7 +172,12 @@ export class MemoryCarrier {
         if (round.deleted > 0) this.paused.delete(row.id)
         return round.isNews
       }
-      if (hasAsked) await this.answered(areaId, open)
+      if (row.state !== 'leaving') {
+        // A look without work asks nothing, and that is no proof that it answers. One that is said to be away is asked then, or it would stay so until there is work
+        if (heard.answers === 0 && row.awaySince !== null) await open.service.check()
+        hasAsked = heard.answers > 0
+      }
+      if (hasAsked) await this.answered(areaId, open, askedAt)
       if (row.state === 'moving') await this.moved(areaId, open, round)
       if (row.state === 'used') await store.inArea(areaId, (tx) => doubtUnseenMemory(tx, row.id, { before: new Date(clock.now().getTime() - LOOK_AGAIN_MS), most: LOOK_AGAIN_AT_ONCE }), 'memory_service.look_again')
     } catch (error) {
@@ -438,17 +445,22 @@ export class MemoryCarrier {
   private again = (tries: number): Date => new Date(this.parts.clock.now().getTime() + AGAIN_MS[Math.min(tries, AGAIN_MS.length - 1)]!)
 
   /** The service, with a time limit for each request, and an end when the program ends. */
-  private limited(service: MemoryService, signal: AbortSignal): Limited['service'] {
-    const over = (): AbortSignal => this.over(signal)
+  private limited(service: MemoryService, signal: AbortSignal, heard: Limited['heard']): Limited['service'] {
+    const asked = async <T>(ask: (over: AbortSignal) => Promise<T>): Promise<T> => {
+      const answer = await ask(this.over(signal))
+      heard.answers++
+      return answer
+    }
     return {
-      write: (space, entry) => service.write(space, entry, over()),
-      read: (space, id) => service.read(space, id, over()),
-      correct: (space, id, entry) => service.correct(space, id, entry, over()),
-      delete: (space, ids) => service.delete(space, ids, over()),
-      ...(service.list && { list: (within, after) => service.list!(within, after, over()) }),
-      ...(service.idOf && { idOf: (space, entry) => service.idOf!(space, entry, over()) }),
-      ...(service.forget && { forget: (space, about) => service.forget!(space, about, over()) }),
-      close: async (space) => service.close?.(space, over()),
+      check: () => asked((over) => service.check(over)),
+      write: (space, entry) => asked((over) => service.write(space, entry, over)),
+      read: (space, id) => asked((over) => service.read(space, id, over)),
+      correct: (space, id, entry) => asked((over) => service.correct(space, id, entry, over)),
+      delete: (space, ids) => asked((over) => service.delete(space, ids, over)),
+      ...(service.list && { list: (within, after) => asked((over) => service.list!(within, after, over)) }),
+      ...(service.idOf && { idOf: (space, entry) => asked((over) => service.idOf!(space, entry, over)) }),
+      ...(service.forget && { forget: (space, about) => asked((over) => service.forget!(space, about, over)) }),
+      close: async (space) => service.close && asked((over) => service.close!(space, over)),
     }
   }
 
@@ -459,10 +471,10 @@ export class MemoryCarrier {
     this.paused.set(id, { areaId, times, until: Math.max(this.again(Math.min(times, 4)).getTime(), this.parts.clock.now().getTime() + (problem.waitMs ?? 0)), isFull: problem instanceof NoRoomThere })
   }
 
-  private async answered(areaId: string, { row, title }: Limited): Promise<void> {
+  private async answered(areaId: string, { row, title }: Limited, askedAt: Date): Promise<void> {
     const { store, services, onState } = this.parts
     if (row.state !== 'leaving') this.paused.delete(row.id)
-    if (row.state === 'used') services.answers(areaId)
+    if (row.state === 'used') services.answers(areaId, askedAt)
     if (row.awaySince !== null && (await store.inArea(areaId, (tx) => noteMemoryServiceAway(tx, row.id, null), 'memory_service.answers'))) onState?.(areaId, 'answers', title)
   }
 

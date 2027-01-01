@@ -107,7 +107,7 @@ function without(value: unknown, field: string, instead: string): unknown {
 
 /** What only a bot that works on tasks in channels does (`works` of a `SlackBot`, for Cowork). The check tries the bot of a Runtime, which never does it. */
 const OF_TASKS: Readonly<Record<string, readonly string[]>> = {
-  'slack-bot': ['after', 'chosen', 'closedRoomsOf', 'completeChosen', 'completeWork', 'linkTo', 'messageNow', 'newestIn', 'personIn', 'readsRoom', 'roomOf', 'rooms', 'standing', 'tryLine', 'whose'],
+  'slack-bot': ['after', 'chosen', 'closedRoomsOf', 'completeChosen', 'completeWork', 'linkTo', 'lookAtRoom', 'messageNow', 'newestIn', 'personIn', 'readsRoom', 'roomOf', 'rooms', 'standing', 'tryLine', 'whose'],
 }
 
 /** Everything that a channel can do is tried by the check of its program. */

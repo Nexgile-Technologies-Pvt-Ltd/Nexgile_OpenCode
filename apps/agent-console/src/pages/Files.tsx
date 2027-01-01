@@ -14,6 +14,7 @@ import { SpaceNotice } from '../area-files/pages/Room.tsx'
 import { lookedIn, type Looked, queryOf, type Space } from '../area-files/look.ts'
 import { areaPath } from '../state/address.ts'
 import { type Shown, useAnswer, useConsole, usePlace, useTexts } from '../state/console.tsx'
+import { AreaClock } from '../ui/AreaClock.tsx'
 import { Button, ButtonLink } from '../ui/Button.tsx'
 import { Icon } from '../ui/Icon.tsx'
 import { Link } from '../ui/Link.tsx'
@@ -91,6 +92,8 @@ function FilesAndHolds({ area, looked, space, beside }: { area: AreaOfMe; looked
     <>
       <FileList area={area} looked={looked} before={before} known={files} space={space} refresh={refresh} beside={beside(refresh)} />
       <Holds area={area} known={holds} refresh={refresh} />
+      {/* the list of files says it itself */}
+      {files.data?.files.length === 0 && (holds.data?.holds.length ?? 0) > 0 && <AreaClock timeZone={holds.data?.timeZone} />}
     </>
   )
 }

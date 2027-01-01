@@ -3,7 +3,7 @@ import { generateKeyPairSync } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { checkDatabaseTls, ConfigError, DEFAULT_RUNNER_DOCKER_SECURITY_DIR, loadConfig as loadRaw, redactedConfig, TEST_DUMMY_DATABASE_URL, TEST_MASTER_KEY } from './config.ts'
+import { ADVISORIES_URL_DEFAULT, checkDatabaseTls, ConfigError, DEFAULT_RUNNER_DOCKER_SECURITY_DIR, loadConfig as loadRaw, redactedConfig, TEST_DUMMY_DATABASE_URL, TEST_MASTER_KEY } from './config.ts'
 import { createRunnerCa, issueLeaf, loadRunnerCa } from './modules/runners/providers/runner-ca.ts'
 
 /** RUN-09's folder in this checkout. */
@@ -233,7 +233,7 @@ describe('database settings (PLT-02)', () => {
     const c = loadConfig()
     expect(c.database).toEqual({ url: DB.DATABASE_URL, systemUrl: DB.DATABASE_SYSTEM_URL, poolMax: 20, statementTimeoutMs: 15000, acquireTimeoutMs: 5000, storageLimitBytes: null })
     expect(c.rateLimitStore).toBe('memory')
-    expect(c.jobs).toEqual({ pollMs: 1000, concurrency: 8, lockSeconds: 300 })
+    expect(c.jobs).toEqual({ pollMs: 1000, concurrency: 8, lockSeconds: 60 })
     expect(loadConfig(prod).rateLimitStore).toBe('postgres')
   })
 
@@ -595,6 +595,7 @@ describe('runner settings (PLT-07)', () => {
       hourPrices: null,
       otlpEndpoint: null,
       layersUrl: null,
+      phonesOnTrial: null,
       extensionStoreUrl: null,
       tlsCaFile: null,
       dialProxy: null,
@@ -610,6 +611,7 @@ describe('runner settings (PLT-07)', () => {
         devGhCaFile: resolve(process.cwd(), '../../infra/.data/fake-github/tls/cert.pem'),
         devGitLabCaFile: resolve(process.cwd(), '../../infra/.data/fake-gitlab/tls/cert.pem'),
         securityDir: SECURITY_DIR,
+        passesKvm: false,
       },
     })
     expect(loadConfig({ NEXGILE_ENV: 'test' }).runners.provider).toBe('fake')
@@ -644,9 +646,10 @@ describe('runner settings (PLT-07)', () => {
       RUNNER_DOCKER_BOOTSTRAP_DIR: '/var/tmp/nexgile-bootstrap',
       RUNNER_DOCKER_DEV_GH_CA_FILE: 'certs/ca.pem',
       RUNNER_DOCKER_DEV_GITLAB_CA_FILE: '/srv/fake-gitlab/cert.pem',
+      RUNNER_DOCKER_KVM: 'on',
     })
     // An absolute path stays as it is; Windows puts the working drive in front (DSK-06)
-    expect(c.runners.docker).toEqual({ network: 'my-runners.1', platformUrl: 'http://host.docker.internal:4101', bootstrapDir: resolve('/var/tmp/nexgile-bootstrap'), devGhCaFile: resolve(process.cwd(), 'certs/ca.pem'), devGitLabCaFile: resolve('/srv/fake-gitlab/cert.pem'), securityDir: SECURITY_DIR })
+    expect(c.runners.docker).toEqual({ network: 'my-runners.1', platformUrl: 'http://host.docker.internal:4101', bootstrapDir: resolve('/var/tmp/nexgile-bootstrap'), devGhCaFile: resolve(process.cwd(), 'certs/ca.pem'), devGitLabCaFile: resolve('/srv/fake-gitlab/cert.pem'), securityDir: SECURITY_DIR, passesKvm: true })
     expect(loadConfig({ PLATFORM_INTERNAL_PORT: '4101' }).runners.docker.platformUrl).toBe('http://host.docker.internal:4101')
     for (const [name, value, message] of [
       ['RUNNER_DOCKER_NETWORK', '-runners', 'RUNNER_DOCKER_NETWORK: must be a Docker network name'],
@@ -706,6 +709,15 @@ describe('runner settings (PLT-07)', () => {
     for (const region of ['EU-WEST-1', 'eu_west_1', 'x', '-eu', `eu-${'x'.repeat(40)}`]) expect(problems({ BACKUP_REGION: region }).join('\n')).toContain('BACKUP_REGION: must be a region name')
     expect(problems({ ...prod, BACKUP_VOLUME_SNAPSHOTS: 'on' }).join('\n')).toContain('BACKUP_VOLUME_SNAPSHOTS: needs a runner provider with volume snapshots')
     expect(loadConfig({ ...prod, BACKUP_VOLUME_SNAPSHOTS: 'off' }).backups.volumeSnapshots).toBe(false)
+  })
+
+  test('RUNNER_PHONES_ON_TRIAL (MCH-8): two values, in development and test only', () => {
+    for (const value of ['made-up', 'without-kvm']) {
+      expect(loadConfig({ RUNNER_PHONES_ON_TRIAL: value }).runners.phonesOnTrial).toBe(value)
+      expect(() => loadConfig({ ...prod, RUNNER_PHONES_ON_TRIAL: value })).toThrow('RUNNER_PHONES_ON_TRIAL')
+    }
+    expect(loadConfig({ RUNNER_PHONES_ON_TRIAL: '' }).runners.phonesOnTrial).toBeNull()
+    expect(() => loadConfig({ RUNNER_PHONES_ON_TRIAL: 'yes' })).toThrow('RUNNER_PHONES_ON_TRIAL')
   })
 
   test('RUNNER_LAYERS_URL and RUNNER_EXTENSION_STORE_URL: an https address without credentials; unset by default', () => {
@@ -1576,6 +1588,25 @@ describe('email settings (PLT-12)', () => {
     expect(all({ PLATFORM_EMAIL_PROVIDR: 'smtp' })).toContain('PLATFORM_EMAIL_PROVIDR is not a platform-api setting')
   })
 
+  test('an installation for one organisation can do without a mail server, when nobody signs in with a code by email', () => {
+    const own = { ...noEmail, ...prod, PLATFORM_SINGLE_ORG: '1', PLATFORM_OIDC_ISSUER: 'https://sign-in.example.com', PLATFORM_EMAIL_PROVIDER: 'none', PLATFORM_EMAIL_SIGNIN: '0' }
+    const refused = (env: Record<string, string>) => problems({ ...own, ...env }, noEmail).join('\n')
+    expect(load(own).email).toMatchObject({ provider: 'none', smtpUrl: null })
+    expect(refused({ PLATFORM_SINGLE_ORG: '0' })).toBe('PLATFORM_EMAIL_PROVIDER: only an installation for one organisation can do without email (PLATFORM_SINGLE_ORG=1)')
+    expect(refused({ PLATFORM_EMAIL_SIGNIN: '1' })).toContain('set PLATFORM_EMAIL_SIGNIN=0')
+    expect(refused({ PLATFORM_SMTP_URL: 'smtps://mail.example.com' })).toContain('PLATFORM_SMTP_URL: names a mail server')
+    const { PLATFORM_EMAIL_SIGNIN: _, ...silent } = own
+    // such an installation has no code by email unless somebody asks for it; a developer's machine has
+    expect(load(silent).identity.emailSignIn).toBe(false)
+    expect(problems({ ...silent, NEXGILE_ENV: 'development' }, noEmail).join('\n')).toContain('set PLATFORM_EMAIL_SIGNIN=0')
+  })
+
+  test('an installation whose only sign-in is the code by email cannot close email', () => {
+    const { PLATFORM_OIDC_CLIENT_ID: _, ...codeOnly } = { ...BASE, ...prod, PLATFORM_OUTGOING_OFF: 'mail' }
+    expect(problems(codeOnly, {}).join('\n')).toContain('PLATFORM_OUTGOING_OFF: with mail nobody gets a code')
+    expect(load({ ...codeOnly, PLATFORM_OIDC_CLIENT_ID: 'acme' }).installation.closed).toEqual(['mail'])
+  })
+
   test('PLATFORM_SMTP_URL_FILE is read like the other secrets; the startup line shows the SMTP host, never the URL', () => {
     const file = join(dir, 'smtp-url')
     writeFileSync(file, 'smtps://mailer:pa55-from-file@smtp.example.com\n')
@@ -1713,6 +1744,23 @@ describe('private Git hosts (PLT-06)', () => {
       expect([loadConfig({}), loadConfig({ [name]: ' ' })].map((one) => one[field])).toEqual([null, null])
       for (const env of ['staging', 'production']) expect(problems({ NEXGILE_ENV: env, [name]: address }).join('\n')).toContain(`${name}: refused in ${env}`)
       for (const bad of ['https://127.0.0.1:4145', 'http://a:b@127.0.0.1:4145', `${address}/path`, 'nonsense']) expect(problems({ [name]: bad }).join('\n')).toContain(`${name}: must be an http address without a path, such as ${address}`)
+    }
+  })
+})
+
+describe('ADVISORIES_URL (SCN-4)', () => {
+  const of = (env: string) => ({ NEXGILE_ENV: env, PLATFORM_PUBLIC_URL: 'https://app.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32) })
+  test('is the open database unless somebody names a mirror or none; tests read none', () => {
+    for (const env of ['development', 'staging', 'production']) expect(loadConfig(of(env)).advisoriesUrl).toBe(ADVISORIES_URL_DEFAULT)
+    expect(loadConfig(of('test')).advisoriesUrl).toBeNull()
+    for (const env of ['development', 'test', 'staging', 'production']) {
+      expect(loadConfig({ ...of(env), ADVISORIES_URL: ' ' }).advisoriesUrl).toBeNull()
+      expect(loadConfig({ ...of(env), ADVISORIES_URL: ' https://mirror.example.com/osv/ ' }).advisoriesUrl).toBe('https://mirror.example.com/osv')
+    }
+    for (const env of ['development', 'test']) expect(loadConfig({ ...of(env), ADVISORIES_URL: 'http://127.0.0.1:4130/advisories' }).advisoriesUrl).toBe('http://127.0.0.1:4130/advisories')
+    for (const env of ['staging', 'production']) {
+      for (const bad of ['http://mirror.example.com', 'ftp://mirror.example.com', 'https://mirror.example.com?key=1', 'https://mirror.example.com/#a', 'nonsense']) expect(problems({ ...of(env), ADVISORIES_URL: bad }).join('\n')).toContain('ADVISORIES_URL: must be an https address without a query')
+      expect(problems({ ...of(env), ADVISORIES_URL: 'https://a:b@mirror.example.com' }).join('\n')).toContain('ADVISORIES_URL: must not contain a user name or password')
     }
   })
 })

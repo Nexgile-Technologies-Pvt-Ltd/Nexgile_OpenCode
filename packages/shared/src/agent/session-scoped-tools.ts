@@ -40,7 +40,9 @@ import { FEATURE_FLAGS } from '../feature-flags.ts';
 import { getArtifactsPolicyState, getOfficeAddinsEnabled, isBrowserToolAvailable } from '../config/storage.ts';
 import { isCodeGraphOffered } from '../code-graph/index.ts';
 import { isCodeHistoryOffered } from '../code-history/index.ts';
+import { areStacksOffered } from '../threads/stacks-offered.ts';
 import { isRepositoryWikiOffered } from '../repository-wiki/offered.ts';
+import { areComputersOffered } from '../computers/offered.ts';
 import { areDatabasesOffered } from '../databases/offered.ts';
 import { isLargeFileFetchOffered } from '../large-files/index.ts';
 import { computerUseOffer } from '../computer-use/settings.ts';
@@ -133,6 +135,7 @@ export type { SessionReadScope } from './core/read-scope.ts';
 
 // Local imports for use within this file's factory function
 import { getSessionScopedToolCallbacks } from './session-scoped-tool-callback-registry.ts';
+import { isPhoneToolOffered } from './phone-tool.ts';
 import { attachSessionSelfManagementBindings } from './session-self-management-bindings.ts';
 
 /** Backend-executed session tools currently supported by the Claude adapter layer. */
@@ -367,11 +370,16 @@ export function getSessionScopedTools(
       // in this chat), and is not offered while the desktop app knows it cannot work here (no
       // X11/xdotool, macOS permissions).
       includeComputerUse: computerUseOffer(sessionId),
+      // The phones of a cloud workspace (MCH-8)
+      includePhones: isPhoneToolOffered(),
       // The nxgraph_* tools while this host keeps code graphs (Settings > App > Code graph).
       includeCodeGraph: isCodeGraphOffered(),
       includeCodeHistory: isCodeHistoryOffered(),
+      // PRQ-10: a coordinator's stacks of pull requests, where they are switched on
+      includeStacks: areStacksOffered(),
       includeRepositoryWiki: isRepositoryWikiOffered(),
       includeDatabases: areDatabasesOffered(),
+      includeComputers: areComputersOffered(sessionId),
       // fetch_large_file where this host fetches files kept in Git LFS (the cloud runner, RPO-11).
       includeLargeFiles: isLargeFileFetchOffered(),
       // ART-37: no artifact or page tool while artifacts are turned off (by the person or the organisation)

@@ -134,6 +134,8 @@ test('the normal way: a task without times gets an alarm of Grafana, is tried, s
 
   // changed: the milder ones too
   const menu = async (words: string) => {
+    // the one before it is gone: a press while it closes would close the next one with it
+    await expect(page.getByRole('menu')).toHaveCount(0)
     await start(page, 'alarm').locator('[data-start-menu]').click()
     await page.getByRole('menuitem', { name: en(words), exact: true }).click()
   }
@@ -402,7 +404,7 @@ function tenStarts(real: TaskOverview): ShownTaskTrigger[] {
 }
 
 for (const look of [{ colorScheme: 'light', width: 1280 }, { colorScheme: 'dark', width: 1440 }, { colorScheme: 'light', width: 390 }, { colorScheme: 'dark', width: 360 }] as const) {
-  test(`long names, lists of a thousand and ten starts, ${look.colorScheme}, ${look.width} pixels wide: soon there, nothing cut and nothing sideways`, async ({ page, startsWorkspace: ws }) => {
+  test(`@speed long names, lists of a thousand and ten starts, ${look.colorScheme}, ${look.width} pixels wide: soon there, nothing cut and nothing sideways`, async ({ page, startsWorkspace: ws }) => {
     const id = await makeTask(page, ws, `Many ${hex()}`, 'Take note.')
     // one real project, so that what happens in one is offered
     await project(ws, 'Shop')

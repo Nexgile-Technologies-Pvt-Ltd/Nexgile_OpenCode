@@ -1,6 +1,7 @@
 /** A step that encrypts, decrypts, signs or checks a signature (STP-1), made by hand on the canvas and tried there with made-up keys. */
 import { readFile } from 'node:fs/promises'
 import type { Locator, Page } from '@playwright/test'
+import { savedAt } from '../support/downloads.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -44,6 +45,12 @@ test('a person builds "open the receipt" in three choices, says what agents may 
   const [does, way, key] = three(form)
   await expect(form.locator('[data-try-protect]')).toHaveAttribute('data-try-protect', 'not-ready')
   await expect(form).toContainText(en('studio.protect.try.notReady'))
+  // a step that is a second old is not told off in words of the files: what is still open is only marked
+  for (const choice of [does, way, form.locator('[data-protect-form]').getByLabel(label('key'), { exact: true })]) {
+    await expect(choice).toHaveAccessibleDescription(new RegExp(en('studio.form.isMissing')))
+    await expect(choice).not.toHaveAttribute('aria-invalid', 'true')
+  }
+  await expect(form.locator('[data-protect-form]')).not.toContainText('Write one of')
 
   await does.selectOption('decrypt')
   // what cannot open anything is not offered for it
@@ -93,8 +100,9 @@ test('a person builds "open the receipt" in three choices, says what agents may 
   const made = (await form.locator('[data-try-made] p').first().textContent())!.trim()
   expect(made).not.toContain('4711')
   await form.locator('[data-try-from="there"]').check()
-  // an old answer does not stand beside a new question
+  // an old answer does not stand beside a new question. The keys hold for every one
   await expect(came(form)).toHaveCount(0)
+  await expect(form.locator('[data-try-keys]')).toHaveCount(1)
   const theirs = form.locator('[data-try-field="theirs"]')
   await theirs.fill(made)
   await form.locator('[data-try-go]').click()
@@ -129,7 +137,7 @@ test('a whole file with a key pair of OpenPGP: locked, opened and downloaded, an
   await expect(came(form)).toContainText(en('studio.protect.try.openedAgain'))
   const [download] = await Promise.all([page.waitForEvent('download'), form.locator('[data-try-download]').click()])
   expect(download.suggestedFilename()).toBe('march.csv.pgp')
-  const locked = await readFile(await download.path())
+  const locked = await readFile(await savedAt(download))
   expect(locked.length).toBeGreaterThan(200)
   expect(locked.includes('5254,35')).toBe(false)
   // the partner gets the made-up keys, each with the half that it is
@@ -144,6 +152,17 @@ test('a whole file with a key pair of OpenPGP: locked, opened and downloaded, an
   await form.locator('[data-try-choose="file"]').setInputFiles({ name: 'huge.csv', mimeType: 'text/csv', buffer: Buffer.alloc(3 * 1024 * 1024, 'a') })
   await expect(form).toContainText('“huge.csv” is too large to try.')
   await expect(form.locator('[data-try-file="file"]')).toHaveText('march.csv')
+})
+
+test('the program of a partner gets the made-up key before anything was tried', async ({ page, org }) => {
+  const project = await makeProject(page.request, org, 'Salaries', WHOLE)
+  await page.setViewportSize({ width: 1440, height: 1200 })
+  await page.goto(projectPath(org, project, { workflow: 'take-receipt', step: 'open' }))
+  const form = formOf(page, 'open')
+  await form.locator('[data-try-from="there"]').check({ timeout: 60_000 })
+  await form.locator('[data-try-keys] summary').click()
+  await expect(form.locator('[data-try-key]').first()).toContainText(/[0-9a-f]{64}/)
+  await expect(came(form)).toHaveCount(0)
 })
 
 test('a signature is made and checked, and a wrong one is named with its reason', async ({ page, org }) => {

@@ -139,6 +139,10 @@ export class Guide<Words extends string, Need extends string> {
   #width = 0
   /** Runs while the page may still move after that. */
   #settling: ReturnType<typeof setTimeout> | undefined
+  /** Where the place stood then. Null: the person has done something on the page since, so they look where they want to. */
+  #stood: Stand | null = null
+  /** Tells when what the place stands in gets another size: what comes late above the place moves it, and only some browsers scroll along. */
+  #sizes: ResizeObserver | null = null
   #channel: BroadcastChannel | null = null
 
   constructor(world: TourWorld<Words, Need>) {
@@ -169,6 +173,9 @@ export class Guide<Words extends string, Need extends string> {
     const changes = new MutationObserver(look)
     changes.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'role', 'hidden', 'class', 'style', 'data-ready'] })
     window.addEventListener('resize', look)
+    const press = (): void => void (this.#stood = null)
+    for (const kind of ['pointerdown', 'keydown'] as const) window.addEventListener(kind, press, true)
+    if (typeof ResizeObserver !== 'undefined') this.#sizes = new ResizeObserver(look)
     if (typeof BroadcastChannel !== 'undefined') {
       this.#channel = new BroadcastChannel(CHANNEL)
       // another window of the same person: what was offered there is not offered here
@@ -180,7 +187,8 @@ export class Guide<Words extends string, Need extends string> {
         look()
       }
     }
-    this.#ends.push(() => changes.disconnect(), () => window.removeEventListener('resize', look), this.#world.onMove(look), () => this.#channel?.close())
+    this.#ends.push(() => changes.disconnect(), () => window.removeEventListener('resize', look), this.#world.onMove(look), () => this.#channel?.close(), () => this.#sizes?.disconnect())
+    this.#ends.push(() => { for (const kind of ['pointerdown', 'keydown'] as const) window.removeEventListener(kind, press, true) })
     this.#world.read().then((known) => {
       // what was pressed while the answer was on its way counts
       const mine = this.#known
@@ -465,7 +473,7 @@ export class Guide<Words extends string, Need extends string> {
     })
     // in a window of another width everything stands somewhere else, and goes on moving for a moment
     const isTurned = this.#width !== window.innerWidth
-    if (found && ((!wasShown && wasAt !== found.place) || isTurned || this.#settling !== undefined)) {
+    if (found && ((!wasShown && wasAt !== found.place) || isTurned || this.#settling !== undefined || (this.#stood && isMoved(this.#stood, standOf(found.place))))) {
       if (isTurned) {
         clearTimeout(this.#settling)
         this.#settling = setTimeout(() => {
@@ -475,6 +483,7 @@ export class Guide<Words extends string, Need extends string> {
       }
       this.#width = window.innerWidth
       bring(found.place)
+      this.#stood = standOf(found.place)
     }
     if (found && !wasShown) {
       this.#keep(tour.id, { step: step.id, address: address.split('?')[0]! })
@@ -540,6 +549,8 @@ export class Guide<Words extends string, Need extends string> {
     this.#place?.removeAttribute('data-tour-place')
     place?.setAttribute('data-tour-place', '')
     this.#place = place
+    this.#sizes?.disconnect()
+    for (const one of place ? around(place) : []) this.#sizes?.observe(one)
     this.#tell()
   }
 
@@ -566,6 +577,25 @@ export class Guide<Words extends string, Need extends string> {
   }
 }
 
+/** What the place stands in, from the inside to the outside. */
+function* around(place: HTMLElement): Generator<HTMLElement> {
+  for (let one = place.parentElement; one; one = one.parentElement) yield one
+}
+
+interface Stand {
+  /** From the beginning of the page. */
+  at: number
+  /** How far the page is scrolled, and the parts of it that scroll by themselves. */
+  scrolled: number
+}
+function standOf(place: HTMLElement): Stand {
+  let scrolled = 0
+  for (const one of around(place)) scrolled += one.scrollTop
+  return { at: place.getBoundingClientRect().top + scrolled, scrolled }
+}
+/** The page has moved the place, and the person has not scrolled. Half a pixel is nothing. */
+const isMoved = (from: Stand, to: Stand): boolean => Math.abs(from.at - to.at) > 1 && from.scrolled === to.scrolled
+
 /** Into the window, when it is not all in it with the line around it. Nothing slides. */
 function bring(place: HTMLElement): void {
   const { top, bottom } = place.getBoundingClientRect()
@@ -575,7 +605,7 @@ function bring(place: HTMLElement): void {
   const isNarrow = window.innerWidth <= 640
   let below = window.innerHeight - (isNarrow ? CARD : 0)
   // nor is what has gone out of a part of the page that scrolls by itself: in the web app the whole page is one, under the bar
-  for (let one = place.parentElement; one; one = one.parentElement) {
+  for (const one of around(place)) {
     if (!/auto|scroll/.test(getComputedStyle(one).overflowY) || one.scrollHeight <= one.clientHeight) continue
     const part = one.getBoundingClientRect()
     above = Math.max(above, part.top)

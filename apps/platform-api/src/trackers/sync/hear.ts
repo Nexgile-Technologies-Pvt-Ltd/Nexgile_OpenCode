@@ -22,7 +22,7 @@ import { withFormerKeys } from '../keys.ts'
 import { mayReadProject } from '../places.ts'
 import { clientOf as productClient, READ_NOW } from '../products.ts'
 import { connectionProblem, NOT_THE_CONNECTION, PASSES, waitUntil, type TrackerMetrics } from '../read.ts'
-import { commentsMissed, copiedFieldsOf, findTracker, heldUntil, isUuid, type TrackerRow } from '../store.ts'
+import { commentsMissed, copiedFieldsOf, findTracker, heldUntil, holdTracker, isUuid, type TrackerRow } from '../store.ts'
 import { applyTickets, type ApplyDeps } from './apply.ts'
 import { enqueueHear, TRACKER_HEAR_JOB } from './queue.ts'
 import { forgetHints, hearNext, hints, moreToHear, stopHearing, syncOf } from './store.ts'
@@ -140,6 +140,7 @@ export function createHearHandler(deps: HearDeps, options: HearOptions = {}) {
       if (missing.length > 0 && !(await client.shows())) throw new TrackerError('project_gone')
       const rows = tickets.map((t) => rowOf(withFormerKeys(t, of), hide, commentRuleOf(of.config)))
       const stored = await inTx('heard', async (tx) => {
+        await holdTracker(tx, of.id)
         const counts = await storeTickets(tx, of.id, rows, ctx.now())
         await noteRead(tx, of, tickets, ctx.now())
         if (!on) await commentsMissed(tx, of.id)

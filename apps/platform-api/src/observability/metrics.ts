@@ -183,6 +183,12 @@ export class Histogram extends LabeledMetric<{ counts: number[]; sum: number; co
     state.count += 1
   }
 
+  /** What was observed under these labels so far, for tests. */
+  observed(labels: Labels): { count: number; sum: number } {
+    const { count, sum } = this.entry(labels, () => ({ counts: this.buckets.map(() => 0), sum: 0, count: 0 }))
+    return { count, sum }
+  }
+
   render(): string {
     const lines = [`# HELP ${this.name} ${escapeHelp(this.help)}`, `# TYPE ${this.name} histogram`]
     for (const { values, state } of this.series.values()) {
@@ -407,6 +413,7 @@ export interface HttpMetrics {
   coworkThreads: Counter
   coworkThreadStartSeconds: Histogram
   coworkThreadCalls: Counter
+  coworkWaitingSeconds: Gauge
   coworkThreadEvents: Counter
   /** SPC-05: comments created by source, threads orphaned, comments refused by reason. */
   specsCommentsCreated: Counter
@@ -728,6 +735,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     coworkThreads: registry.counter('cowork_threads_total', 'Threads started from outside the app that ended, by door (api, mcp, slack, teams, comment, cli), outcome (finished, failed, stopped) and error code (none for one that finished; DOR-1).', ['door', 'outcome', 'error_code']),
     coworkThreadStartSeconds: registry.histogram('cowork_thread_start_seconds', 'Seconds from the call of a door to the thread working on its runner (DOR-1).', [], HANDOFF_START_BUCKETS),
     coworkThreadCalls: registry.counter('cowork_thread_calls_total', "Changes of threads from outside sent to the address of their caller, by result (taken, again, given_up; DOR-2).", ['result']),
+    coworkWaitingSeconds: registry.gauge('cowork_waiting_seconds', 'Age in seconds of the oldest piece of work from outside that waits though nothing is known to hold it, by what (task, thread, message, review); counted by the worker every minute (LST-4).', ['what']),
     coworkThreadEvents: registry.counter('cowork_thread_events_total', 'Changes of threads from outside (outside_thread.changed events), by result (applied, older, not_followed, stopped_here, unknown_thread, wrong_workspace; DOR-1).', ['result']),
     specsCommentsCreated: registry.counter('specs_comments_created_total', 'Comments written (new threads and replies), by source (person, agent, automation, mcp, api; SPC-05).', ['source']),
     specsCommentThreadsOrphaned: registry.counter('specs_comment_threads_orphaned_total', 'Comment threads whose anchored text was removed from the document (SPC-05).'),

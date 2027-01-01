@@ -13,5 +13,7 @@ export default function WikiDrawing({ code, label }: { code: string; label: stri
     }
   }, [code])
   if (svg === '') return <p className="p-3 text-label-sm text-secondary">{t('web.wiki.picture.notDrawn')}</p>
+  // renderInlineMermaidSvg cleans the picture with DOMPurify (packages/ui/src/__tests__/html-sinks.test.ts names this place)
+  // nosemgrep: html-without-sanitiser
   return <div role="img" aria-label={label} className="mx-auto w-max" dangerouslySetInnerHTML={{ __html: svg }} />
 }

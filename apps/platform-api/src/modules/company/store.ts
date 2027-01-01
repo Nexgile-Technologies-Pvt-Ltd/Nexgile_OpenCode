@@ -49,7 +49,7 @@ export async function openInvitations(db: Db, email: string, now: Date): Promise
     (tx) => tx.named('company.invitations')<{ id: string; org_id: string }>`
       select i.id, i.org_id from invitations i join organizations o on o.id = i.org_id
       where i.email = ${email}::citext and i.accepted_at is null and i.revoked_at is null and i.expires_at > ${now}
-        and o.deleted_at is null and o.suspended_at is null
+        and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null
       order by i.created_at desc, i.id desc
       limit ${COMPANY_MAX_ORGS}`,
     { name: 'company.invitations' },
@@ -63,7 +63,7 @@ export async function orgOfDomain(db: Db, domain: string): Promise<string | null
     'company.lookup',
     (tx) => tx.named('company.domain')<{ org_id: string }>`
       select d.org_id from org_domains d join organizations o on o.id = d.org_id
-      where d.domain = ${domain}::citext and d.state = 'verified' and o.deleted_at is null and o.suspended_at is null and not o.personal`,
+      where d.domain = ${domain}::citext and d.state = 'verified' and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null and not o.personal`,
     { name: 'company.domain' },
   )
   return rows[0]?.org_id ?? null
@@ -82,7 +82,7 @@ export async function isExpected(db: Db, person: { email: string; domain: string
     'company.lookup',
     (tx) => tx.named('company.expected')<{ expected: boolean }>`
       select exists (
-        select 1 from organizations o where o.deleted_at is null and o.suspended_at is null and o.id in (
+        select 1 from organizations o where o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null and o.id in (
           select org_id from org_domains where domain = ${domain}::citext and state = 'verified'
           union all
           select org_id from invitations
@@ -115,7 +115,7 @@ export async function mayStart(db: Db, userId: string, email: string | null): Pr
       return tx.named('company.only_here')<{ held: boolean }>`
         select exists (
           select 1 from org_domains d join organizations o on o.id = d.org_id
-          where d.domain = ${domain}::citext and d.state = 'verified' and o.deleted_at is null and o.suspended_at is null
+          where d.domain = ${domain}::citext and d.state = 'verified' and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null
             and o.settings->'onlyHere' = 'true'::jsonb
             and not exists (select 1 from memberships m where m.org_id = o.id and m.user_id = ${userId} and ${memberMayAcross(tx, 'org.update')})
         ) as held`

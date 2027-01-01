@@ -1,0 +1,93 @@
+# The newer form: everything stands in the model.
+models:
+  - name: order_lines
+    description: What was ordered, one row for each product of an order.
+    semantic_model:
+      enabled: true
+      name: lines
+    agg_time_dimension: null
+    columns:
+      - name: id
+        entity: { type: primary, name: line }
+      - name: order_id
+        entity: { type: foreign, name: order }
+      - name: product_id
+        entity: { type: foreign, name: product }
+      - name: quantity
+        description: Pieces.
+        data_type: integer
+      - name: returned
+        dimension: { type: categorical, label: Came back }
+    metrics:
+      - name: sales
+        label: Sales
+        type: simple
+        agg: sum
+        expr: quantity * unit_price
+      - name: sales_in_thousands
+        type: simple
+        agg: sum
+        expr: quantity * unit_price / 1000.0
+      - name: margin
+        type: simple
+        agg: sum
+        expr: quantity * (unit_price - cost)
+      - name: margin_known
+        type: simple
+        agg: sum
+        expr: case when cost is not null then quantity * (unit_price - cost) else 0 end
+      - name: pieces
+        type: simple
+        agg: sum
+        expr: quantity
+      - name: pieces_kept
+        type: simple
+        agg: sum
+        expr: case when returned then 0 else quantity end
+      - name: pieces_kept_for_sure
+        type: simple
+        agg: sum
+        expr: quantity
+        filter: "{{ Dimension('line__returned') }} is false"
+      - name: pieces_back
+        type: simple
+        agg: sum
+        expr: case returned when true then quantity end
+      - name: weight_kg
+        type: simple
+        agg: sum
+        expr: weight_g * quantity * 0.001
+      - name: average_price
+        type: simple
+        agg: average
+        expr: unit_price
+      - name: products_sold
+        type: simple
+        agg: count_distinct
+        expr: product_id
+      - name: lines
+        type: simple
+        agg: count
+        expr: id
+      - name: margin_rate
+        label: Margin in percent
+        type: derived
+        expr: 100.0 * margin / sales
+        input_metrics: [margin, sales]
+      - name: return_rate
+        type: ratio
+        numerator: pieces_back
+        denominator: { name: pieces }
+      - name: same_name
+        type: simple
+        agg: sum
+        expr: quantity
+      - name: running_sales
+        type: cumulative
+        input_metric: sales
+        window: 30 days
+      - name: top_price
+        type: simple
+        agg: percentile
+        percentile: 0.95
+        expr: unit_price

@@ -33,7 +33,7 @@ function protectedFile(configDir: string, payload: Buffer): Buffer {
 const storeWith = (key: Buffer | null, more: Partial<KeyStore> = {}): KeyStore => ({ name: 'made-up', cipher: 'cbc', version: 'v11', find: async () => key, make: async () => { throw new Error('makes none') }, ...more })
 
 describe('the key of the app', () => {
-  const PASSWORD = 'bm90IGEgcmVhbCBvbmUhIQ=='
+  const PASSWORD = 'bm90IGEgcmVhbCBvbmUhIQ==' // gitleaks:allow: a test value, not a secret (OPS-05)
 
   test('Linux: one round, the mark v11', () => {
     const protector = protectorOf(storeWith(null), deriveCbcKey(PASSWORD, 1))

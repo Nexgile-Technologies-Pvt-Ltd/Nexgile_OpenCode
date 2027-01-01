@@ -211,4 +211,12 @@ describe('MemoryRateLimitStore', () => {
     expect(rateLimitSubject({ key: 'org', limit: 1, windowSeconds: 1 }, anon, '1.2.3.4')).toBe('ip:1.2.3.4')
     expect(rateLimitSubject({ key: 'global', limit: 1, windowSeconds: 1 }, userP, '1.2.3.4')).toBe('global')
   })
+
+  test('a token of the organisation counts for itself where the rule says `caller`, and else for whoever made it', () => {
+    const token = (tokenKind: 'personal' | 'service', tokenId: string) => ({ kind: 'api_token', tokenKind, tokenId, orgId: 'o1', userId: 'u1' }) as never
+    const of = (key: 'caller' | 'user', principal: never) => rateLimitSubject({ key, limit: 1, windowSeconds: 1 }, principal, '1.2.3.4')
+    const person = { kind: 'user', userId: 'u1', sessionId: 's' } as never
+    expect([of('caller', token('service', 't1')), of('caller', token('service', 't2')), of('caller', token('personal', 't3')), of('caller', person), of('caller', { kind: 'anonymous' } as never)]).toEqual(['token:t1', 'token:t2', 'user:u1', 'user:u1', 'ip:1.2.3.4'])
+    expect([of('user', token('service', 't1')), of('user', token('personal', 't3'))]).toEqual(['user:u1', 'user:u1'])
+  })
 })

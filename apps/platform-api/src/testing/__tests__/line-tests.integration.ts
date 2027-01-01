@@ -8,6 +8,7 @@
 import { createHash } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { ItemLineTests, LineTests } from '@nexgile/platform-client'
+import { answeredOrWaiting } from '../../../test/helpers/at-once.ts'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { auditRows } from '../../../test/helpers/audit-rows.ts'
 import { guestRows } from '../../../test/helpers/guests.ts'
@@ -358,6 +359,21 @@ describe('linking a case to a line', () => {
     expect(errorOf(await change(P.editor, p, { item: it.key, line: { criterion: '1.1', text: 'Shows the price' }, add: [mine.key] }))).toEqual([409, 'conflict'])
     expect(errorOf(await change(P.editor, p, { item: `${other.key}-1`, line, add: [mine.key] }))).toEqual([404, 'not_found'])
     expect((await linesOf(P.viewer, p, it.key)).map(short)).toEqual([['Shows the price', 'none', []]])
+  })
+
+  test('linked while somebody has the item and comes to its test next, as when a decision is taken back: neither waits for the other (#2487)', async () => {
+    const p = await project()
+    const i = await item(p, { acceptance: ['The cart opens'] })
+    const tc = await aCase(p)
+    let linked: Promise<Answer>
+    await w.t.admin.begin(async (tx) => {
+      await tx`set local lock_timeout = '500ms'`
+      await tx`select 1 from work_items where id = ${i.id} for no key update`
+      linked = change(P.editor, p, { item: i.key, line: own('The cart opens'), add: [tc.key] })
+      expect(await answeredOrWaiting(w, linked)).toBe('waiting')
+      await tx`select 1 from test_cases where id = ${tc.id} for no key update`
+    })
+    expect((await linked!).status).toBe(200)
   })
 
   test('two people link and take off at the same time: nobody is refused, and the last one stands', async () => {

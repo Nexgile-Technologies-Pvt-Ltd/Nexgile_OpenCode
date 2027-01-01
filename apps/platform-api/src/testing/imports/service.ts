@@ -30,7 +30,7 @@ import { findPersonalData, maskPersonalData } from '@nexgile/shared/personal-dat
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { ApiError } from '../../http/errors.ts'
 import { eventActor, recordSpecsEvent } from '../../specs/activity.ts'
-import { clientRefOf, type TestsActor, type TestsEnv } from '../service.ts'
+import { clientRefOf, lockNewCases, type TestsActor, type TestsEnv } from '../service.ts'
 import { liveCaseCount } from '../store.ts'
 import { casesOf, type CleanText, type ImportedCase, type ImportedCases } from './cases.ts'
 import { readTable } from '../../specs/table-text/thread.ts'
@@ -153,9 +153,8 @@ export async function importCases(tx: OrgTx, env: TestsEnv, actor: TestsActor, p
   const { tool, mapping, table } = read
   const { cases, problems, found } = read.cases
   const max = env.limits?.casesPerProject ?? TEST_LIMITS.casesPerProject
-  // the lock of a create: the count of cases stays right, and a file that is sent twice at once is imported once
-  if (!isCheck) await tx.named('tests.import_lock')`select pg_advisory_xact_lock(hashtextextended(${`test_cases:${projectId}`}, 0))`
-  const known = await knownCases(tx, projectId, toolKey(tool), cases.map((c) => c.key))
+  if (!isCheck) await lockNewCases(tx, projectId)
+  const known = await knownCases(tx, projectId, toolKey(tool), cases.map((c) => c.key), { lock: !isCheck })
   const created = cases.filter((c) => !known.has(c.key) || (again && known.get(c.key)!.deleted))
   const updates = cases.flatMap((from): Update[] => {
     const before = known.get(from.key)

@@ -111,7 +111,6 @@ export interface ReviewEnv {
 }
 
 export function reviewEnv(deps: AppDeps): ReviewEnv {
-  let bot: Promise<string | null> | null = null
   return {
     db: deps.db,
     logger: deps.logger,
@@ -122,14 +121,7 @@ export function reviewEnv(deps: AppDeps): ReviewEnv {
     github: {
       client: deps.git.client,
       tokens: deps.git.tokens,
-      botLogin: () =>
-        (bot ??= deps.git
-          .botIdentity()
-          .then((b) => b.login)
-          .catch(() => {
-            bot = null
-            return null
-          })),
+      botLogin: async () => deps.git.botLogin,
       webUrl: deps.git.github.webUrl,
     },
     connected: { gitlab: gitlabHost(deps), azure: azureHost(deps), bitbucket: bitbucketHost(deps) },

@@ -1,5 +1,5 @@
 /** How the functions of the office suites ask, and what they read of an input. */
-import { BadInput } from '../calls/fill.ts'
+import { BadInput, NotYet } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import type { AppRequest } from '../schema/index.ts'
 import { isText } from './common.ts'
@@ -35,6 +35,21 @@ export async function each<One, Made>(all: readonly One[], work: (one: One) => P
 
 /** The code with which the system itself has said no. Null after another failure: then nobody knows whether it was done. */
 export const refusalIn = (error: unknown): string | null => (error instanceof Error && (error as { kind?: unknown }).kind === 'refused' ? String((error as { code?: unknown }).code) : null)
+
+/** Nobody knows whether it has arrived: no answer came, or one that says nothing. */
+const mayHaveArrived = (error: unknown): boolean => error instanceof Error && ['not_known', 'unusable'].includes(String((error as { kind?: unknown }).kind))
+
+/**
+ * For a request that `prepares` something which stands there for everybody already, such as a quote without its lines. When its answer is lost, this same try goes on with it, because
+ * the next one would know nothing of it and make a second one. The function has written down before how to find it.
+ */
+export async function preparedOnce<Of>(asked: Promise<Of>, notSeen: string): Promise<Of> {
+  try {
+    return await asked
+  } catch (error) {
+    throw mayHaveArrived(error) ? new NotYet(notSeen) : error
+  }
+}
 
 /** A long answer, which came as a file because other answers are shorter. */
 export function jsonIn({ file }: Pick<AskedAnswer, 'file'>): JsonObject {

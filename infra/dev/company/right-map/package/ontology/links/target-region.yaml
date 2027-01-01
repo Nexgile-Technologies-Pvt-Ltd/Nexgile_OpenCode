@@ -1,0 +1,10 @@
+id: target-region
+title: was set for
+description: "The warehouse writes it in capitals, which is the common one already."
+from: { object: target, fields: [region] }
+to: { thing: region }
+many: from
+state: approved
+source: { kind: database, ref: warehouse, place: LOGISTICS.TARGETS.REGION }
+owner: role:logistics-head
+valid: { from: 2027-01-01, until: null }

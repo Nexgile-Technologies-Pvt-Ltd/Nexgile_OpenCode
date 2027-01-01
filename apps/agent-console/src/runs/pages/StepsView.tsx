@@ -50,7 +50,7 @@ export function StepsView({ events, words, times, now, repeat }: { events: Param
               <th scope="row" className={`${CELL} min-w-48 font-normal`}>
                 <div className={indentOf(step.depth)}>
                   {step.depth > 0 && <span className="sr-only">{t('runs.steps.inside', { depth: step.depth })} </span>}
-                  <span className="font-medium break-words">{step.title}</span>
+                  <span className="font-medium wrap-anywhere">{step.title}</span>
                   {step.place && <span className="text-secondary"> · {t('runs.steps.place', { place: step.place })}</span>}
                   {step.again > 0 && <span className="text-secondary"> · {t('runs.steps.again', { time: step.again + 1 })}</span>}
                   {step.retries > 0 && <span className="text-secondary"> · {t('runs.steps.retries', { count: step.retries })}</span>}

@@ -203,10 +203,11 @@ export function nextRunAs(before: RunAsState, callerId: string, edit: { runAsUse
   return { runAsUserId: runAs, pendingRunAsUserId: pending, restrictions, acceptedRestrictions: accepted, tookOver, request }
 }
 
-/** An automation's state for its list and page: the organisation's pause first, then off, then paused. Pure. */
-export function automationState(a: { enabled: boolean; pausedReason: AutomationPausedReason | null }, orgPaused: boolean): AutomationState {
+/** An automation's state for its list and page: off first, then what stops all of its project or organisation, then paused. Pure. */
+export function automationState(a: { enabled: boolean; pausedReason: AutomationPausedReason | null }, orgPaused: boolean, readOnly = false): AutomationState {
   // Off stays off when the organisation goes on, so it is what the person needs to know first.
   if (!a.enabled) return 'disabled'
+  if (readOnly) return 'project_read_only'
   if (orgPaused) return 'org_paused'
   if (a.pausedReason) return 'paused'
   return 'active'

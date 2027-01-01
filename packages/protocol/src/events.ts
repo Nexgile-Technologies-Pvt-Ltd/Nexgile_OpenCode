@@ -12,6 +12,7 @@ import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
 import type { ProjectThreadsChangedEvent } from '@nexgile/shared/threads/types'
 import type { LoadedSkill } from '@nexgile/shared/skills/types'
 import type { SkillScanProgressEvent } from '@nexgile/shared/skills/skill-scan'
+import type { PhonesState } from './phone'
 import type { ScreenState } from './screen'
 import type { WorkspaceMachineState } from './containers'
 import type { SideServicesState } from './side-services'
@@ -98,6 +99,8 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.cloudSpecs.CHANGED]: [workspaceId: string | null]
   /** CLI-5: a chat of this computer that goes to the cloud came further, stopped or is there */
   [RPC_CHANNELS.chatToCloud.CHANGED]: [overview: import('@nexgile/shared/chat-moves/to-cloud').MoveOverview]
+  /** CLI-7: what the cloud may use of this computer, does there, or asks its person */
+  [RPC_CHANNELS.localFolders.CHANGED]: [state: import('@nexgile/shared/local-folders').LocalFoldersState]
   /** CLI-8: what the list of all work has, or how many wait in it, is other than before */
   [RPC_CHANNELS.allWork.CHANGED]: [change: import('@nexgile/shared/all-work/change').WorkChange]
   [RPC_CHANNELS.chatToComputer.CHANGED]: [overview: import('@nexgile/shared/chat-moves/to-computer').ToComputerOverview]
@@ -110,6 +113,8 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.projects.CHANGED]: [workspaceId: string, projects: LoadedProject[]]
   /** WIS-7: `memory`: the id of the project, or `account`. */
   [RPC_CHANNELS.memory.TIDY_CHANGED]: [workspaceId: string, memory: string]
+  /** WIS-6: null: what holds for the whole workspace. */
+  [RPC_CHANNELS.lookBack.CHANGED]: [workspaceId: string, sessionId: string | null]
   // Threads in projects (THR-01)
   [RPC_CHANNELS.threads.SETTINGS_CHANGED]: [settings: ThreadsSettings]
   [RPC_CHANNELS.threads.CHANGED]: [event: ProjectThreadsChangedEvent]
@@ -167,6 +172,9 @@ export interface BroadcastEventMap {
   // The cloud workspace's screen (MCH-7): its state to everybody, its picture to one watching client
   [RPC_CHANNELS.screen.STATE_CHANGED]: [state: ScreenState]
   [RPC_CHANNELS.screen.FRAME]: [frame: BrowserPanelFrame]
+  // The cloud workspace's phones (MCH-8): their state to everybody, the picture of one to one watching client
+  [RPC_CHANNELS.phone.STATE_CHANGED]: [state: PhonesState]
+  [RPC_CHANNELS.phone.FRAME]: [phoneId: string, frame: BrowserPanelFrame]
   // Docker and the system packages of the cloud workspace (MCH-5)
   [RPC_CHANNELS.containers.STATE_CHANGED]: [state: WorkspaceMachineState]
   [RPC_CHANNELS.sideServices.STATE_CHANGED]: [state: SideServicesState]

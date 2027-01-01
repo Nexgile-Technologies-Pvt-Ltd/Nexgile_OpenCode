@@ -65,6 +65,15 @@ export const security = [
     delete: async (c, was) => c.call('secrets.org.delete', { params: { name: was.value.name } }),
     lock: (tx, id) => tx.named('settings_api.lock_secret')`select 1 from secrets where org_id = ${tx.orgId} and id = ${id} for no key update`,
   }),
+  only('personal-secrets', {
+    read: 'personalSecrets.rules',
+    write: 'personalSecrets.setRules',
+    async get(c) {
+      const { version, updatedAt: _at, updatedBy: _by, ...value } = await c.call('personalSecrets.rules')
+      return { value, seen: version }
+    },
+    set: (c, value, was) => c.call('personalSecrets.setRules', { body: { ...value, expectedVersion: was.seen as number } }),
+  }),
   driver('cloud-sign-ins', {
     routes: { read: ['cloudSignIns.list'], create: ['cloudSignIns.create'], change: ['cloudSignIns.update'], delete: ['cloudSignIns.delete'] },
     list: async (c) => ({ items: (await c.call('cloudSignIns.list')).items.map(cloudSignIn) }),
@@ -125,6 +134,24 @@ export const security = [
       return { value: rules, about: { heldBack }, seen: revision }
     },
     set: (c, value, was) => c.call('publications.saveRules', { body: { ...value, revision: was.seen as number } }),
+  }),
+  only('own-computers', {
+    read: 'computers.rules',
+    write: 'computers.saveRules',
+    async get(c) {
+      const { rules, revision, sharing } = await c.call('computers.rules')
+      return { value: rules, about: { sharing }, seen: revision }
+    },
+    set: (c, value, was) => c.call('computers.saveRules', { body: { ...value, revision: was.seen as number } }),
+  }),
+  only('ssh-access', {
+    read: 'tunnels.rules',
+    write: 'tunnels.saveRules',
+    async get(c) {
+      const { rules, revision } = await c.call('tunnels.rules')
+      return { value: rules, seen: revision }
+    },
+    set: (c, value, was) => c.call('tunnels.saveRules', { body: { ...value, revision: was.seen as number } }),
   }),
   only('shared-chats', {
     read: 'sharedChats.rules',

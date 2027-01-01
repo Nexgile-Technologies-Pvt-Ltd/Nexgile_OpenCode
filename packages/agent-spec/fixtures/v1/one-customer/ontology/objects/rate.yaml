@@ -1,0 +1,20 @@
+id: rate
+title: Rates of currencies
+description: 'How much one of a currency is worth in euros, from a day on.'
+table: dbo.TCURR
+key: [valid_from, currency, kind]
+fields:
+  valid_from: { type: string, format: date, title: Valid from, column: GDATU, agents_may: [show] }
+  currency: { type: string, title: Currency, column: FCURR, agents_may: [show] }
+  rate: { type: string, format: decimal, title: Rate, column: UKURS, agents_may: [show] }
+  kind: { type: string, enum: [M, B], title: Kind, description: 'M is the rate in the middle, and B the one of the bank.', column: KURST, agents_may: [show] }
+rates: { currency: currency, since: valid_from, rate: rate, into: EUR, where: kind == "M" }
+questions:
+  connection: erp
+  rows:
+    - { who: role:sales-de, all: true }
+    - { who: role:finance-lead, all: true }
+state: approved
+source: { kind: database, ref: erp, place: dbo.TCURR }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

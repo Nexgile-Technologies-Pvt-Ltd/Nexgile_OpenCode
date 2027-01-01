@@ -46,6 +46,8 @@ resource "nexgile_rule_set" "careful" {
     - `hosts` (List of String, needed) The hosts, such as `*.example.org`. At most 100.
   - `sources` (List of String) Only these sources and MCP servers. At most 100.
   - `skills` (List of String) Only these skills. At most 100.
+  - `plugins` (List of String) Only these plugins, of those that the organisation allows. At most 100.
+  - `given_plugins` (List of String) Plugins of the list that everybody has for whom the set holds. At most 100.
   - `secrets` (List of String) Only these variables, by name. At most 100.
   - `threads_at_once` (Number) How many threads work at once. From 0 to 1,000.
   - `threads_aday` (Number) How many threads start in a day. From 0 to 1,000.

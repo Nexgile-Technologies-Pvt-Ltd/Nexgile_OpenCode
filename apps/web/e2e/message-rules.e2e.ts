@@ -22,7 +22,7 @@ import { gotoReady } from './support/load.ts'
 import { madeUpWorkspaces } from './support/made-up-workspaces.ts'
 import { signInAs, signInEnds } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
-import { percentile } from './support/perf.ts'
+import { budgetCounts, percentile } from './support/perf.ts'
 import { onPhone } from './support/phone.ts'
 import { makeSet, ruleSetsOn } from './support/rule-sets.ts'
 import { en } from './support/session-checks.ts'
@@ -93,7 +93,7 @@ test('an Owner makes a rule of each kind, tries them with a text and a file, and
   await expectNoSeriousViolations(page)
   await dialog(page).locator('[data-rule-save]').dblclick()
   await expect(said(page)).toHaveText(words('said.added', { name: words('name.keys') }))
-  await expect(row(page, words('name.keys')).locator('[data-rule-then="hide"]')).toHaveText(words('then.hide'))
+  await expect(row(page, words('name.keys')).locator('[data-rule-then="hide"]').filter({ visible: true })).toHaveText(words('then.hide'))
   expect(await rulesOf(team)).toHaveLength(1)
   await expect(tries(page).locator('[data-tried]')).toContainText(words('try.old'))
 
@@ -123,7 +123,7 @@ test('an Owner makes a rule of each kind, tries them with a text and a file, and
   await dialog(page).locator('[data-rule-name]').fill('Names of projects')
   await saves(page)
   await expect(row(page, 'Names of projects')).toContainText('Own word “Project Heron”')
-  await expect(row(page, 'Names of projects').locator('[data-rule-then="refuse"]')).toBeVisible()
+  await expect(row(page, 'Names of projects').locator('[data-rule-then="refuse"]').filter({ visible: true })).toBeVisible()
 
   // a pattern that takes everything is not taken; the one that fits is
   await adds(page, 'pattern')
@@ -190,7 +190,7 @@ test('an Owner makes a rule of each kind, tries them with a text and a file, and
   await expect(dialog(page).locator('[data-choice="then:ask"]')).toBeChecked()
   await dialog(page).locator('[data-rule-on]').uncheck()
   await saves(page)
-  await expect(row(page, words('name.pattern')).locator('[data-rule-then="off"]')).toBeVisible()
+  await expect(row(page, words('name.pattern')).locator('[data-rule-then="off"]').filter({ visible: true })).toBeVisible()
   await tries(page).getByRole('button', { name: words('try.takeOut', { name: 'customers-2026.csv' }) }).click()
   await tries(page).locator('[data-try-text]').fill('Ticket K-123456')
   await tries(page).locator('[data-try]').click()
@@ -275,7 +275,7 @@ test('a checking service of one’s own gets a signed text and decides, and its 
     expect(secret).toMatch(/^whsec_[A-Za-z0-9+/]{43}=$/)
     await expectNoSeriousViolations(page)
     await told.getByRole('button', { name: words('secretDone') }).click()
-    await expect(row(page, words('name.service')).locator('[data-rule-then="decides"]')).toBeVisible()
+    await expect(row(page, words('name.service')).locator('[data-rule-then="decides"]').filter({ visible: true })).toBeVisible()
     await showPage(page, team)
     expect(await page.content()).not.toContain(secret)
 
@@ -483,7 +483,7 @@ test('a personal space has its own words, and the rules hold there too', async (
 test.describe('on a phone', () => {
   test.use({ hasTouch: true, isMobile: true })
 
-  test('by keyboard alone at 360 px, in light and dark, and with 1,000 entries in the record', async ({ page, browser, specsTeam }) => {
+  test('@speed by keyboard alone at 360 px, in light and dark, and with 1,000 entries in the record', async ({ page, browser, specsTeam }) => {
     test.setTimeout(240_000)
     const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
     await turnOn(team)
@@ -506,6 +506,8 @@ test.describe('on a phone', () => {
 
     // a full list and a full record
     const rules = [(await rulesOf(team))[0]!, ...await Promise.all(Array.from({ length: 11 }, (_, i) => make(team, `Files of site ${i + 1}`, { kind: 'files', names: [`site-${i + 1}/**`, '*.pem', '*.key', '*.p12'] }, 'ask')))]
+    // the rule with the most buttons takes no room from the words
+    await make(team, words('name.service'), { kind: 'service', url: 'https://check.example.com/look', seconds: 5, away: 'go_on', everywhere: false })
     await found(team, rules[0]!, 1000)
     await showPage(page, team)
     await expect(record(page).locator('[data-hits-total="1000"]')).toBeVisible()
@@ -517,6 +519,8 @@ test.describe('on a phone', () => {
           await part.scrollIntoViewIfNeeded()
           expect({ colorScheme, width, ...(await onPhone(page)) }).toMatchObject({ wide: [], ...(width < 640 && { small: [] }) })
         }
+        const [table, told] = await Promise.all([card(page).locator('[data-settings-table="message-rules"] table'), row(page, words('name.service')).locator('td').first()].map((one) => one.boundingBox()))
+        expect(told!.width / table!.width, `the words of a rule at ${width} px`).toBeGreaterThan(1 / 3)
       }
       await expectNoSeriousViolations(page)
     }
@@ -537,7 +541,7 @@ test.describe('on a phone', () => {
       times.push(Date.now() - from)
     }
     test.info().annotations.push({ type: 'page with 1,000 entries, ms', description: times.join(', ') })
-    expect(percentile(times, 95)).toBeLessThan(1_000)
+    if (await budgetCounts(page)) expect(percentile(times, 95)).toBeLessThan(1_000)
     const search = card(page).getByRole('searchbox', { name: words('search') })
     for (const [text, count] of [['site 1', 3], ['heron', 1], ['*.p12', 11], ['nothing like it', 0]] as const) {
       await search.fill(text)

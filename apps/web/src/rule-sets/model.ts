@@ -1,6 +1,6 @@
 /** What the page "Rule sets" shows and sends (CTL-6, docs/cloud/rule-sets.md): pure functions of what the platform answers. */
 import {
-  MODEL_WORDS, READY_SET_RULES, RULE_APPROVALS, RULE_KINDS, RULE_SET_LIMITS, RuleHost,
+  MODEL_WORDS, ORG_PLUGIN_NAME, READY_SET_RULES, RULE_APPROVALS, RULE_KINDS, RULE_SET_LIMITS, RuleHost,
   type AiPermissionMode, type ModelWord, type OrganizationRules, type PreviewReach, type ReadySet, type ResourceClassName, type RuleApproval, type RuleKind, type RuleSet, type RuleSetList,
   type SetRules, type UpdateRuleSetBody,
 } from '@nexgile/platform-client'
@@ -15,6 +15,8 @@ import { codeOf, invalidPaths, reasonOf } from '../shell/errors'
 export const RULE_SETS_FLAG = 'cloud.rule_sets'
 /** What is looked for before a message goes to a model (CTL-13). */
 export const MESSAGE_RULES_FLAG = 'cloud.message_rules'
+/** Which plugins may be used (CTL-14). */
+export const PLUGIN_RULES_FLAG = 'cloud.plugin_rules'
 
 export const READY_WORDS: Readonly<Record<ReadySet, { name: string; about: string }>> = {
   strict: { name: 'web.settings.ruleSets.ready.strict', about: 'web.settings.ruleSets.ready.strictAbout' },
@@ -38,6 +40,9 @@ const INSIDE: { readonly [K in RuleKind]: (a: NonNullable<SetRules[K]>, b: NonNu
   network: (a, b) => (b.packages || !a.packages) && insideHosts(a.hosts, b.hosts),
   sources: insideList,
   skills: insideList,
+  plugins: insideList,
+  // More that is there asks for more
+  givenPlugins: (a, b) => b.every((one) => a.includes(one)),
   secrets: insideList,
   threadsAtOnce: (a, b) => a <= b,
   threadsADay: (a, b) => a <= b,
@@ -76,13 +81,17 @@ export function looserThan(says: OrganizationRules, kind: RuleKind, rules: SetRu
   }
 }
 
+/** What is said about plugins shows only where the organisation has rules for them (CTL-14), and where a set says something of it already. */
+export const showsKind = (kind: RuleKind, hasPlugins: boolean, ...sets: ReadonlyArray<SetRules | undefined>): boolean =>
+  hasPlugins || (kind !== 'plugins' && kind !== 'givenPlugins') || sets.some((rules) => rules?.[kind] !== undefined)
+
 /** The kinds that a set says something of, in the order of the page. */
 export const kindsOf = (rules: SetRules): RuleKind[] => RULE_KINDS.filter((kind) => rules[kind] !== undefined)
 
 // ── the form ─────────────────────────────────────────────────────────────────
 
 /** The rules that are a list of names, one on each line. */
-export const NAME_KINDS = ['sources', 'skills', 'secrets'] as const
+export const NAME_KINDS = ['sources', 'skills', 'plugins', 'givenPlugins', 'secrets'] as const
 export type NameKind = (typeof NAME_KINDS)[number]
 export type ListKind = NameKind | 'models' | 'network'
 export type ThreadKind = 'threadsAtOnce' | 'threadsADay'
@@ -124,6 +133,8 @@ export function formOf({ name, description, rules }: { name: string; description
       network: linesText(rules.network?.hosts),
       sources: linesText(rules.sources),
       skills: linesText(rules.skills),
+      plugins: linesText(rules.plugins),
+      givenPlugins: linesText(rules.givenPlugins),
       secrets: linesText(rules.secrets),
     },
   }
@@ -168,6 +179,10 @@ export function problemsOf(form: SetForm, list: Pick<RuleSetList, 'items'>, setI
     else if (kind === 'network') {
       const wrong = lines.find((line) => !RuleHost.safeParse(line).success)
       if (wrong !== undefined) out.network = { key: 'web.settings.ruleSets.problem.host', values: { host: wrong.slice(0, 80) } }
+    } else if (kind === 'givenPlugins') {
+      const wrong = lines.find((line) => !ORG_PLUGIN_NAME.test(line))
+      if (lines.length === 0) out.givenPlugins = { key: 'web.settings.ruleSets.problem.noPlugin' }
+      else if (wrong !== undefined) out.givenPlugins = { key: 'web.settings.ruleSets.problem.plugin', values: { name: wrong.slice(0, 80) } }
     } else {
       const problem = globListProblem(lines)
       if (problem) out[kind] = problem

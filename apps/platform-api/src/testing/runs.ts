@@ -479,7 +479,7 @@ export async function assignTestExecutions(tx: OrgTx, env: TestsEnv, actor: Test
   const ids = [...new Set(body.ids)]
   const rows = await tx.named('tests.assign_rows')<{ id: string; testerId: string | null }>`
     select id, tester_id as "testerId" from test_executions where org_id = ${tx.orgId} and run_id = ${run.id} and id = any(${uuidArray(ids)}::uuid[])
-    order by id for update`
+    order by id for no key update`
   const missing = ids.filter((id) => !rows.some((r) => r.id === id))
   if (missing.length > 0) throw new ApiError('not_found', 'Some of these executions are not in the run: nothing was changed.', { details: { missing } })
   if (body.testerId) await checkWriter(tx, run.projectId, body.testerId, 'body.testerId')
@@ -662,7 +662,7 @@ export async function releaseUntestedExecutions(tx: OrgTx, env: Pick<TestsEnv, '
     select e.id, e.run_id as "runId" from test_executions e join test_runs r on r.org_id = e.org_id and r.id = e.run_id
     where e.org_id = ${tx.orgId} and e.project_id = ${projectId} and e.tester_id = ${userId} and e.result = 'untested'
       and r.status <> 'completed' and r.deleted_at is null
-    order by e.id for update of e`
+    order by e.id for no key update of e`
   if (rows.length === 0) return 0
   const at = new Date(env.now())
   await tx.named('tests.release_update')`

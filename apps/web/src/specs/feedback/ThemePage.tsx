@@ -17,6 +17,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Inbox, Link2, Quote } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, THEME_STATUSES, type FeedbackLink, type FeedbackQuote, type FeedbackSummary, type SpecProjectDetail, type ThemeDetail, type ThemeStatus, type UpdateThemeBody } from '@nexgile/platform-client'
+import { unlessGone } from '../specs-errors'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import NotFoundPage from '../../shell/NotFoundPage'
 import { useShownAs } from '../../shell/was-here'
@@ -275,15 +276,20 @@ export function useThemeWork({ org, project, themeKey, client, withLists = true 
     try {
       await call()
     } catch (error) {
-      setProblem(feedbackProblem(error))
+      const found = feedbackProblem(error)
+      setProblem(found)
+      if (found.madeMeanwhile) void read()
     } finally {
       setBusy(null)
     }
   }
 
+  /** What stands beside the buttons that make something: one that somebody else made since is not made a second time. */
+  const seen = (kind: 'work_item' | 'spec') => theme.links.filter((l) => l.toKind === kind).map((l) => l.id)
+
   const createSpec = () =>
     void run('spec', async () => {
-      const answer = await client.call('specs.themes.createSpec', { params: { orgId: org.orgId, themeId: theme.id }, body: { type: 'feature' } }, { idempotencyKey: createIdempotencyKey() })
+      const answer = await client.call('specs.themes.createSpec', { params: { orgId: org.orgId, themeId: theme.id }, body: { type: 'feature', seen: seen('spec') } }, { idempotencyKey: createIdempotencyKey() })
       setMade({ kind: 'spec', slug: answer.spec.slug })
       withLinks([...theme.links, answer.link])
     })
@@ -329,12 +335,7 @@ export function useThemeWork({ org, project, themeKey, client, withLists = true 
     ...(quotes ? { quoteTotal: quotes.total } : {}),
     onRemoveQuote: (quoteId) =>
       void run(quoteId, async () => {
-        try {
-          await client.call('specs.themeQuotes.delete', { params: { orgId: org.orgId, quoteId } })
-        } catch (error) {
-          // removed by someone else meanwhile: gone either way
-          if (!feedbackProblem(error).gone) throw error
-        }
+        await unlessGone(client.call('specs.themeQuotes.delete', { params: { orgId: org.orgId, quoteId } }))
         setQuotes((current) => (current ? { quotes: current.quotes.filter((q) => q.id !== quoteId), total: Math.max(0, current.total - 1) } : current))
       }),
     editing: editing ? (
@@ -387,7 +388,7 @@ export function useThemeWork({ org, project, themeKey, client, withLists = true 
       }),
     onCreateWorkItem: () =>
       void run('work_item', async () => {
-        const answer = await client.call('specs.themes.createWorkItem', { params: { orgId: org.orgId, themeId: theme.id } }, { idempotencyKey: createIdempotencyKey() })
+        const answer = await client.call('specs.themes.createWorkItem', { params: { orgId: org.orgId, themeId: theme.id }, body: { seen: seen('work_item') } }, { idempotencyKey: createIdempotencyKey() })
         setMade({ kind: 'work_item', key: answer.workItem.key })
         withLinks([...theme.links, answer.link])
       }),

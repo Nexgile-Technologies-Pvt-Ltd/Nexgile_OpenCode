@@ -13,13 +13,13 @@
  */
 import { useSyncExternalStore, type ComponentType } from 'react'
 import type { ElectronAPI } from '../../shared/types'
-import type { AppHost, HostAnswerHandoff, HostCapabilities, HostChatShares, HostComputer, HostDatabases, HostFeatureFlags, HostFeatureKey, HostFileUploads, HostMethodName, HostOrganisation, HostOwnUse, HostPreviews, HostPublishing, HostPullRequestReviewProps, HostRules, HostSourceSignIns, HostTaskStarts, HostThreadMachines, HostWebEditor, WorkspaceAccess } from './types'
+import type { AppHost, HostAnswerHandoff, HostBrowserSignIns, HostCapabilities, HostChatShares, HostComputer, HostComputerEditor, HostDatabases, HostFeatureFlags, HostFeatureKey, HostFileUploads, HostMethodName, HostOrganisation, HostOwnUse, HostPreviews, HostPublishing, HostPullRequestReviewProps, HostRules, HostOwnComputers, HostSourceSignIns, HostTalk, HostTaskStarts, HostThreadMachines, HostWebEditor, WorkspaceAccess } from './types'
 import type { ProviderHostKind } from '@config/provider-availability'
 import type { HostDictation } from '../dictation/source'
 import { callNeeds, mayUseChannel, missingRights } from '@nexgile/shared/protocol/cloud-rights'
 import { setHostFilesPlatform } from '../lib/platform'
 
-export type { AppHost, CrashReporter, FilesPlatform, FileUpload, FileUploadProblem, FileUploadRoom, FileUploadsState, HostAnswerHandoff, HostCapabilities, HostCapabilityFlag, HostComputer, HostDatabases, HostEditorPlace, HostFeatureFlags, HostFeatureKey, HostFileUploads, HostKind, HostLogger, HostMethodName, HostOrganisation, HostOwnStart, HostOwnUse, HostPreviews, HostPublishing, HostPreviewsProps, HostPullRequestReviewProps, HostRules, HostSourceSignIns, HostTaskRun, HostTaskStarts, HostThreadMachines, HostWebEditor, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
+export type { AppHost, CrashReporter, FilesPlatform, FileUpload, FileUploadProblem, FileUploadRoom, FileUploadsState, HostAnswerHandoff, HostBrowserSignIns, HostCapabilities, HostCapabilityFlag, HostComputer, HostComputerEditor, HostDatabases, HostEditorPlace, HostFeatureFlags, HostFeatureKey, HostFileUploads, HostKind, HostLogger, HostMethodName, HostOrganisation, HostOwnStart, HostOwnUse, HostPreviews, HostPublishing, HostPreviewsProps, HostPullRequestReviewProps, HostRules, HostSourceSignIns, HostTalk, HostTaskRun, HostTaskStarts, HostThreadMachines, HostWebEditor, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
 
 let installed: AppHost | null = null
 
@@ -155,7 +155,7 @@ export function useBrowserPageView(): HostCapabilities['browserPageView'] {
 const ALWAYS_ON: HostFeatureFlags = { useOn: () => true }
 const ALWAYS_OFF: HostFeatureFlags = { useOn: () => false }
 /** New parts: on in the web app only once somebody turned them on, always there on the desktop. */
-export const OFF_UNTIL_SET: ReadonlySet<HostFeatureKey> = new Set(['cloud.prompt_hints', 'cloud.page_edits', 'cloud.code_completion', 'cloud.workstream_goal', 'cloud.memory_tidy'])
+export const OFF_UNTIL_SET: ReadonlySet<HostFeatureKey> = new Set(['cloud.prompt_hints', 'cloud.page_edits', 'cloud.code_completion', 'cloud.workstream_goal', 'cloud.memory_tidy', 'cloud.look_back', 'cloud.personal_secrets'])
 
 /**
  * Whether OPS-16's switch leaves `key` on for the person (WEB-08): the host's `featureFlags`, always on when it gives
@@ -249,6 +249,15 @@ export function useComputerOffered(): boolean {
   return useIsOffered()
 }
 
+/** SHW-9: what asks for how long a sign-in of the browser holds for the whole organisation; undefined on desktop. The host is set once, before the app mounts. */
+export function browserSignInsOfHost(): HostBrowserSignIns | undefined {
+  return peekAppHost()?.browserSignIns
+}
+export function useMayShareSignIns(): boolean {
+  const useMayShare = browserSignInsOfHost()?.useMayShare ?? neverOffered
+  return useMayShare()
+}
+
 /** WIS-4: what stands beside a chat that asks a database; undefined on desktop. The host is set once, before the app mounts. */
 export function databasesOfHost(): HostDatabases | undefined {
   return peekAppHost()?.databases
@@ -269,11 +278,24 @@ export function useChatShareOffered(chatId: string | undefined): boolean {
   return useIsOffered(chatId)
 }
 
+/** EVR-4: a talk with the agent; null where it is not offered to this person. */
+export function useTalkOfHost(): HostTalk | null {
+  const talk = peekAppHost()?.talk
+  const useIsOffered = talk?.useIsOffered ?? neverOffered
+  return useIsOffered() && talk ? talk : null
+}
+
 /** SHW-6: the editor in the browser; null where it is not offered to this person. The host is set once, before the app mounts. */
 export function useWebEditor(): HostWebEditor | null {
   const webEditor = peekAppHost()?.webEditor
   const useIsOffered = webEditor?.useIsOffered ?? neverOffered
   return useIsOffered() && webEditor ? webEditor : null
+}
+/** CLI-4: the editor on the person's own computer; null where this person cannot reach the workspace with it. */
+export function useComputerEditor(): HostComputerEditor | null {
+  const computerEditor = peekAppHost()?.computerEditor
+  const useIsOffered = computerEditor?.useIsOffered ?? neverOffered
+  return useIsOffered() && computerEditor ? computerEditor : null
 }
 
 /** SHW-8: adding files from the person's computer to the workspace's folders; undefined on desktop. The host is set once, before the app mounts. */
@@ -350,4 +372,9 @@ function exposeApi(host: AppHost): void {
   // Already set (the desktop preload's read-only property, or an entry that set its own first):
   // keep it. The screens use window.electronAPI, so it must be the host's API.
   host.logger.warn('[app-host] window.electronAPI was already set to another client API; keeping it')
+}
+
+/** CLI-7: what draws the person's own computers in the list of a chat's sources; undefined on desktop. The host is set once, before the app mounts. */
+export function ownComputersOfHost(): HostOwnComputers | undefined {
+  return peekAppHost()?.ownComputers
 }

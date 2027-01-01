@@ -1,0 +1,35 @@
+import { useState } from 'react'
+import { reasonOf } from '../shell/errors'
+
+/** What the service says when somebody was faster. */
+const NEWER: ReadonlySet<string | undefined> = new Set(['changed', 'changed_meanwhile', 'field_changed', 'head_moved', 'newer_judge', 'newer_severity', 'newer_table', 'newer_version'])
+
+/**
+ * What a person saw when they began to change something. Pages of Studio read themselves again, by the clock and when somebody comes back to the
+ * window. A form that then sends the number that was read last, as if the person had read it, writes over somebody else's change, and nobody is
+ * told. So a form sends the number of `seen`, and the service notices that somebody was faster. Once the person was told that, it goes on with
+ * what is read next: `orTold` goes around the call.
+ *
+ * `keyOf`: what the form is about. As long as that is the same, a newer one counts as seen. `isHeld`: false while nobody has typed or chosen
+ * anything yet, for a form that always stands on its page. `undefined` is what a page has before its first answer: nobody has
+ * seen that. Null is something: a project that belongs to no unit.
+ */
+export function useSeen<T>(now: T, keyOf: (one: T) => unknown, isHeld = true): [seen: T, orTold: <R>(answer: Promise<R>) => Promise<R>] {
+  const [held, setHeld] = useState(now)
+  /** What was read last when the service said no. */
+  const [told, setTold] = useState<{ with: T } | null>(null)
+  const isOther = keyOf(now) !== keyOf(held)
+  const isTold = told !== null && (isOther || now !== told.with)
+  const isKept = isHeld && !isTold && held !== undefined
+  if (isTold) setTold(null)
+  if (isOther && !isKept) setHeld(now)
+  const orTold = async <R>(answer: Promise<R>): Promise<R> => {
+    try {
+      return await answer
+    } catch (caught) {
+      if (NEWER.has(reasonOf(caught))) setTold({ with: now })
+      throw caught
+    }
+  }
+  return [isOther && isKept ? held : now, orTold]
+}

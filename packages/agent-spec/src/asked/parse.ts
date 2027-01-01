@@ -27,6 +27,8 @@ export type AskedExpr = Spot &
     | { kind: 'like'; of: AskedExpr; pattern: string }
     | { kind: 'missing'; of: AskedExpr }
     | { kind: 'case'; cases: Array<{ when: AskedExpr; then: AskedExpr }>; otherwise: AskedExpr | null }
+    /** `EXISTS (SELECT 1 FROM b WHERE …)`, and with `of` `a IN (SELECT b FROM c WHERE …)`. Only where `mayChoose` is given. */
+    | { kind: 'rows'; of: Extract<AskedExpr, { kind: 'name' }> | null; query: AskedQuery }
   )
 
 export interface AskedItem extends Spot {
@@ -70,14 +72,22 @@ const FLIPPED_CASTS = new Set('numeric decimal number int integer bigint smallin
 const UNITS: Readonly<Record<string, string>> = { day: 'day', days: 'day', week: 'week', weeks: 'week', month: 'month', months: 'month', quarter: 'quarter', quarters: 'quarter', year: 'year', years: 'year' }
 export const unitOf = (word: string): string | null => (Object.hasOwn(UNITS, word.toLowerCase()) ? UNITS[word.toLowerCase()]! : null)
 
+export interface ParseOptions {
+  /** A condition may name rows of another table: `EXISTS (SELECT …)` and `IN (SELECT …)`. */
+  mayChoose?: boolean
+}
+
 class Reader {
   private at = 0
   private depth = 0
+  private isInside = false
 
   private readonly tokens: readonly Token[]
+  private readonly mayChoose: boolean
 
-  constructor(tokens: readonly Token[]) {
+  constructor(tokens: readonly Token[], { mayChoose = false }: ParseOptions) {
     this.tokens = tokens
+    this.mayChoose = mayChoose
   }
 
   private get next(): Token {
@@ -193,6 +203,28 @@ class Reader {
       if (CHANGING.has(token.text)) this.fail('not_allowed', 'Only SELECT is possible here. Nothing can be changed.')
     }
     this.fail('unexpected', `This is not expected here: ${this.shown()}. A query has SELECT, FROM, JOIN, WHERE, GROUP BY, HAVING, ORDER BY and LIMIT, in this order.`)
+  }
+
+  /** What stands behind `EXISTS (` and `IN (`, and the bracket behind it. */
+  private chosen(of: Extract<AskedExpr, { kind: 'name' }> | null, begin: number): AskedExpr {
+    if (this.isInside) this.fail('more_than_one', 'Only one SELECT can stand inside of the query, and not another one in it. Bring its tables together with JOIN.')
+    this.isInside = true
+    this.take()
+    const isDistinct = this.word('distinct')
+    const items = this.list(() => this.item(), MAX_ITEMS, 'columns')
+    this.need('word', 'from', 'Behind SELECT and its column stands FROM.')
+    const from = this.table()
+    const joins: AskedJoin[] = []
+    while (this.isJoin()) joins.push(this.join())
+    if (joins.length > MAX_JOINS) this.fail('too_large', `A query joins at most ${MAX_JOINS} tables to the first one.`, joins[MAX_JOINS])
+    const [left] = joins.filter((one) => one.isLeft)
+    if (left) this.fail('not_allowed', 'Inside of EXISTS and IN there is only JOIN, and no LEFT JOIN.', left)
+    const where = this.word('where') ? this.expr() : null
+    const { next } = this
+    if (!this.isSign(')')) this.fail(next.kind === 'end' ? 'unfinished' : 'not_allowed', next.kind === 'end' ? 'The SELECT inside of the query has no end.' : `A SELECT inside of EXISTS or IN has only FROM, JOIN and WHERE. Here stands ${this.shown()}.`)
+    this.take()
+    this.isInside = false
+    return { kind: 'rows', of, query: { isDistinct, items, from, joins, where, groupBy: [], having: null, orderBy: [], limit: null }, from: begin, to: next.to }
   }
 
   private rows(): number {
@@ -326,7 +358,11 @@ class Reader {
     }
     if (this.word('in')) {
       this.need('sign', '(', 'Behind IN stands a list in brackets.')
-      if (this.isWord('select')) this.fail('more_than_one', 'A query cannot stand in another one. Bring the tables together with JOIN.')
+      if (this.isWord('select')) {
+        if (!this.mayChoose) this.fail('more_than_one', 'A query cannot stand in another one. Bring the tables together with JOIN.')
+        if (left.kind !== 'name') return this.fail('unexpected', 'In front of IN (SELECT …) stands a column.', left)
+        return negatedIf(isNot, this.chosen(left, left.from))
+      }
       const values = this.list(() => this.sum(), MAX_LIST, 'values')
       const { to } = this.next
       this.need('sign', ')', 'The list has no end.')
@@ -458,7 +494,9 @@ class Reader {
       case 'exists':
       case 'array':
       case 'row':
-      case 'unnest': if (this.isSign('(') || this.isSign('[')) this.fail('not_allowed', `${text.toUpperCase()} is not possible. Bring the tables together with JOIN.`, token)
+      case 'unnest':
+        if (text === 'exists' && this.mayChoose && this.isSign('(') && this.isWord('select', this.ahead(1))) { this.take(); return this.chosen(null, from) }
+        if (this.isSign('(') || this.isSign('[')) this.fail('not_allowed', `${text.toUpperCase()} is not possible. Bring the tables together with JOIN.`, token)
     }
     if (this.isSign('(')) return this.call(token)
     if (KEPT.has(text)) this.fail('unexpected', `This is not expected here: "${token.written}". A name that is also a word of SQL stands in double quotes.`, token)
@@ -521,9 +559,9 @@ const negatedIf = (isNot: boolean, of: AskedExpr): AskedExpr => (isNot ? { kind:
 
 export type ParsedQuery = { ok: true; query: AskedQuery } | { ok: false; problem: QueryProblem }
 
-export function parseQuery(text: string): ParsedQuery {
+export function parseQuery(text: string, options: ParseOptions = {}): ParsedQuery {
   try {
-    return { ok: true, query: new Reader(tokensOf(text)).query() }
+    return { ok: true, query: new Reader(tokensOf(text), options).query() }
   } catch (error) {
     if (error instanceof QueryError) return { ok: false, problem: error.problem }
     throw error

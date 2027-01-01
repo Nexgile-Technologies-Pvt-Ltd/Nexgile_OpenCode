@@ -8,7 +8,7 @@ import { HTTPException } from 'hono/http-exception'
 import { ERROR_CODES, type ErrorCode } from '@nexgile/platform-client'
 import { ANONYMOUS, type AppEnv } from './context.ts'
 import type { AppDeps } from './deps.ts'
-import { isDbUnavailable } from '@nexgile/db'
+import { DbDeadlockError, isDbUnavailable } from '@nexgile/db'
 import { isKeyUnavailable } from '../modules/keys/provider.ts'
 import { isPageLoad, toErrorPage } from './error-page.ts'
 import { ApiError, toErrorResponse, unstorableText } from './errors.ts'
@@ -19,12 +19,14 @@ import { clientIpMiddleware } from './middleware/client-ip.ts'
 import { constantTimeEqual } from './middleware/csrf.ts'
 import { requestIdMiddleware } from './middleware/request-id.ts'
 import { CORS_ALLOWED_HEADERS, CORS_ANY_ALLOWED_HEADERS, isCorsOrigin, securityHeadersMiddleware } from './middleware/security-headers.ts'
+import { Waited } from './waited.ts'
 import { methodLabel, PROMETHEUS_CONTENT_TYPE } from '../observability/metrics.ts'
 import { DEV_OBJECTS_PATH } from '../modules/storage/dev-signing.ts'
 import type { DevObjectStore } from '../modules/storage/local-stores.ts'
 import { ObjectStoreUnavailableError, type ObjectStore } from '../modules/storage/object-store.ts'
 import { feedbackSenderGate } from '../feedback/sender-gate.ts'
 import { MCP_ROUTE_ID, mcpGate } from '../mcp/gate.ts'
+import { addSealedFiles, SEALED_FILES_ROUTES } from '../modules/storage/sealed-files-route.ts'
 import { addPersonGit } from '../modules/git/person/proxy.ts'
 import { addPersonSourceCalls } from '../modules/person-sources/call.ts'
 import { addWorkspaceGit } from '../relay/workspace-git.ts'
@@ -45,6 +47,8 @@ function observeMiddleware(deps: AppDeps, listener: Listener): MiddlewareHandler
     c.set('traceId', span.traceId)
     c.set('spanId', span.spanId)
     c.set('spanAttributes', {})
+    const waited = new Waited(c.env?.allowSilence)
+    c.set('waited', waited)
     c.set('principal', ANONYMOUS)
     c.set('log', logger.child({ request_id: c.get('requestId'), trace_id: span.traceId, span_id: span.spanId }))
     metrics.inFlight.inc()
@@ -55,7 +59,8 @@ function observeMiddleware(deps: AppDeps, listener: Listener): MiddlewareHandler
       const status = c.res?.status ?? 500
       const routeId = c.get('routeId') ?? 'unmatched'
       const method = methodLabel(c.req.method)
-      const seconds = (performance.now() - started) / 1000
+      const waitedMs = waited.ms
+      const seconds = Math.max(0, performance.now() - started - waitedMs) / 1000
       metrics.requestsTotal.inc({ route: routeId, method, status: String(status) })
       metrics.requestDuration.observe({ route: routeId, method }, seconds)
       const principal = c.get('principal') ?? ANONYMOUS
@@ -65,6 +70,7 @@ function observeMiddleware(deps: AppDeps, listener: Listener): MiddlewareHandler
         method,
         status,
         duration_ms: Math.round(seconds * 1000 * 100) / 100,
+        ...(waitedMs > 0 ? { waited_ms: Math.round(waitedMs) } : {}),
         client_ip: c.get('clientIp'),
         listener,
         principal: principal.kind,
@@ -124,7 +130,10 @@ function onError(deps: AppDeps) {
         ...(err.code ? { code: err.code } : {}),
       })
       apiError =
-        err.reason === 'provider_unavailable'
+        // CTL-9: nothing is wrong with the platform; the organisation itself can change it
+        err.reason === 'own_key_refused' || err.reason === 'own_key_no_answer'
+          ? new ApiError('own_key_refused')
+        : err.reason === 'provider_unavailable'
           ? new ApiError('unavailable', 'The key service is unavailable. Try again shortly.', { headers: { 'Retry-After': '5' } })
           : new ApiError('unavailable')
     } else if (err instanceof ObjectStoreUnavailableError) {
@@ -132,9 +141,9 @@ function onError(deps: AppDeps) {
       log.warn('Object storage is unavailable', { event: 'storage_unavailable', route: c.get('routeId') ?? 'unmatched', op: err.op, code: err.reason })
       apiError = ROOM_GONE.has(err.reason) ? noRoom() : new ApiError('unavailable', 'Object storage is unavailable. Try again shortly.', { headers: { 'Retry-After': '5' } })
     } else if (isDbUnavailable(err)) {
-      // A busy pool, a cancelled statement, a lost connection or a full disk: 503, never a 500 (PLT-02).
-      const event = err.reason === 'pool_timeout' ? 'db_pool_timeout' : err.reason === 'statement_timeout' ? 'db_statement_timeout' : err.reason === 'disk_full' ? 'db_disk_full' : 'db_unavailable'
-      log.warn(err.message, { event, route: c.get('routeId') ?? 'unmatched', query: err.queryName })
+      // A busy pool, a cancelled statement, a lost connection, a full disk or a deadlock: 503, never a 500 (PLT-02).
+      const event = err.reason === 'pool_timeout' ? 'db_pool_timeout' : err.reason === 'statement_timeout' ? 'db_statement_timeout' : err.reason === 'disk_full' ? 'db_disk_full' : err.reason === 'deadlock' ? 'db_deadlock' : 'db_unavailable'
+      log.warn(err.message, { event, route: c.get('routeId') ?? 'unmatched', query: err.queryName, ...(err instanceof DbDeadlockError ? { waited_at: err.waitedAt } : {}) })
       apiError = err.reason === 'disk_full' ? noRoom() : new ApiError('unavailable', undefined, { headers: { 'Retry-After': '1' } })
     } else if (callerGone(err, c)) {
       // a closed tab, a lost network, a sender that gave up: no failure of the service, and nobody reads the answer
@@ -251,7 +260,9 @@ export function createPublicApp(deps: AppDeps, routes: RouteTable, handlers: Rec
   addWorkspaceGit(app, deps)
   // PRQ-6: where the same runners push in the name of the person who works there
   addPersonGit(app, deps)
-  const bound = [...bindRoutes(app, routes, handlers as never, { listener: 'public', deps }), ...devObjects]
+  // CTL-9: links to the files that only the platform can open
+  addSealedFiles(app, deps)
+  const bound = [...bindRoutes(app, routes, handlers as never, { listener: 'public', deps }), ...devObjects, ...SEALED_FILES_ROUTES]
   app.options('*', preflight(deps, bound))
   app.notFound(notFound(bound))
   return { app, listener: 'public', bound }

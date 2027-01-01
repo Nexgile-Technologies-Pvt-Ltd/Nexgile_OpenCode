@@ -94,7 +94,7 @@ export interface Shown {
   settle(ms?: number): Promise<void>
 }
 
-export function show({ columns = 80, rows = 24, wishes = {}, engine = new MadeUpEngine(), folder = '/work/shop', openPage = async () => {}, env = {} }: { columns?: number; rows?: number; wishes?: Wishes; engine?: MadeUpEngine; folder?: string; openPage?: (url: string) => Promise<void>; env?: Record<string, string> } = {}): Shown {
+export function show({ columns = 80, rows = 24, wishes = {}, engine = new MadeUpEngine(), folder = '/work/shop', openPage = async () => {}, env = {}, isGoingOn = false }: { columns?: number; rows?: number; wishes?: Wishes; engine?: MadeUpEngine; folder?: string; openPage?: (url: string) => Promise<void>; env?: Record<string, string>; isGoingOn?: boolean } = {}): Shown {
   const talk = new Talk({
     engine: engine.connection,
     workspaceId: async () => 'workspace',
@@ -102,6 +102,7 @@ export function show({ columns = 80, rows = 24, wishes = {}, engine = new MadeUp
     branch: () => 'main',
     env,
     wishes,
+    isGoingOn,
     history: { entries: [], add: () => {} },
     openPage,
     signIn: async () => {},

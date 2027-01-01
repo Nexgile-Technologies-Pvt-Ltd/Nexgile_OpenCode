@@ -6,7 +6,7 @@
  * holds an access, a secret or a code.
  */
 import { randomBytes } from 'node:crypto'
-import { safeFetch, SafeFetchError, type SafeResponse } from '../../../http/safe-fetch.ts'
+import { safeFetch, SafeFetchError, type SafeFetchOptions, type SafeResponse } from '../../../http/safe-fetch.ts'
 import type { FetchRules } from '../gitlab.ts'
 import { refusalOf } from './host-git.ts'
 import { HostAway, HostRefused, HostSaidNo, inSeconds, type HostAccess } from './hosts.ts'
@@ -44,10 +44,10 @@ export const part = (v: unknown): Record<string, unknown> => obj(v)
 export const textOf = (v: unknown, max = 320): string | null => (typeof v === 'string' && v.trim() !== '' && v.length <= max ? v.trim() : null)
 export const listOf = (v: unknown): Array<Record<string, unknown>> => (Array.isArray(v) ? v.map(obj) : [])
 
-async function send(name: string, address: string, init: Parameters<typeof safeFetch>[1]): Promise<SafeResponse> {
+async function send(name: string, address: string, init: Omit<SafeFetchOptions, 'out'>): Promise<SafeResponse> {
   let res: SafeResponse
   try {
-    res = await safeFetch(address, { maxBytes: 1024 * 1024, ...init })
+    res = await safeFetch(address, { maxBytes: 1024 * 1024, ...init, out: 'git_host' })
   } catch (err) {
     if (err instanceof SafeFetchError) throw new HostAway(`${name} did not answer (${err.reason}).`)
     throw err
@@ -118,12 +118,14 @@ export interface PersonRequest {
   signal?: AbortSignal
   /** Of the answer; 1 MiB when nothing is said. */
   maxBytes?: number
+  /** For a long list, which takes a server a while. */
+  timeoutMs?: number
 }
 
 /** A request to the server's API as a person. Any status below 500 is the caller's to read. */
-export const askAs = (rules: FetchRules, address: string, { name, token, method = 'GET', json, signal, maxBytes }: PersonRequest): Promise<SafeResponse> =>
+export const askAs = (rules: FetchRules, address: string, { name, token, method = 'GET', json, signal, maxBytes, timeoutMs }: PersonRequest): Promise<SafeResponse> =>
   send(name, address, {
-    ...rules, method, ...(signal ? { signal } : {}), ...(maxBytes ? { maxBytes } : {}),
+    ...rules, method, ...(signal ? { signal } : {}), ...(maxBytes ? { maxBytes } : {}), ...(timeoutMs ? { timeoutMs } : {}),
     headers: { authorization: `Bearer ${token}`, accept: 'application/json', 'user-agent': 'nexgile-platform', 'x-tfs-fedauthredirect': 'Suppress', ...(json === undefined ? {} : { 'content-type': 'application/json' }) },
     ...(json === undefined ? {} : { body: JSON.stringify(json) }),
   })

@@ -393,8 +393,9 @@ test('the first page of an area asks the Runtime each thing once, however many o
   await bench.signInAs(context, 'Ada Admin', { brickworks: ['administrator'] })
   const asked: string[] = []
   page.on('request', (request) => {
-    const { pathname } = new URL(request.url())
-    if (pathname.includes('/api/v1/areas/')) asked.push(pathname.split('/api/v1/areas/brickworks')[1]!)
+    const { pathname, search } = new URL(request.url())
+    // with its query: the numbers of the runs are asked for this time and for the one before
+    if (pathname.includes('/api/v1/areas/')) asked.push(pathname.split('/api/v1/areas/brickworks')[1]! + search)
   })
   await page.goto(`${bench.address}/areas/brickworks`)
   // several parts of the page show whether the databases were checked, and there are a thousand of them

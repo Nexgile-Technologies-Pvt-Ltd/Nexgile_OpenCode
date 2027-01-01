@@ -20,6 +20,8 @@
    ============================================================================= */
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* By the attribute alone. Tailwind's own variant asks for :dir(rtl) too, which the builds write as a list of 19 languages in each rule. */
+@custom-variant rtl (&:where([dir="rtl"], [dir="rtl"] *));
 
 :root {
   color-scheme: light;
@@ -92,6 +94,8 @@
   /* The lines of a chart, always in this order, and what one of them is compared with. Neighbours stay apart for people who do not tell red from green, also in the dark ones below. */
   --figure-1: #009081; --figure-2: #d95f1e; --figure-3: #5468d4; --figure-4: #b98500; --figure-5: #c4417f; --figure-6: #6a4ca8;
   --figure-before: #a3a7a9;
+  /* What the time of a chat was spent on: any two of these can stand side by side, and are told apart by everybody. */
+  --took-read: #5cbfb4; --took-write: #007a6d; --took-run: #5468d4; --took-answer: #d9a92e; --took-again: #d95f1e; --took-wait: #d6dadb;
 
   /* 4a ── type: Label roles for UI, Copy roles for reading; whole pixels on a 16px root */
   --fs-caption: 0.75rem;  --lh-caption: 1rem;   /* keycaps, badge counts */
@@ -238,6 +242,7 @@
   --diff-del-word: color-mix(in srgb, var(--destructive-raw) 30%, transparent);
   --figure-1: #0ab3a5; --figure-2: #e06a2e; --figure-3: #6f86ee; --figure-4: #c48f12; --figure-5: #dd5c97; --figure-6: #9a7fe0;
   --figure-before: #6a6b6d;
+  --took-read: #1f857a; --took-write: #3ad4c6; --took-run: #6f86ee; --took-answer: #d9b04a; --took-again: #e06a2e; --took-wait: #45484b;
   --selection: color-mix(in srgb, var(--accent-raw) 40%, transparent);
 
   /* 4c ── elevation */

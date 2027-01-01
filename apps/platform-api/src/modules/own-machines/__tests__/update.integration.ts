@@ -140,6 +140,7 @@ describe('a new version', () => {
   test('that somebody else signed, that was changed on the way, or that is older is not taken', async () => {
     if (await isSkipped()) return
     const image = `registry.test/runner@sha256:${'c'.repeat(64)}`
+    const before = await began()
     await serve('1.3.0', image, { privateKey: newReleaseKey().privateKey })
     await program.run('update')
     expect((await shown('1.1.0', 'went_back', 'signature')).update!.version).toBeNull()
@@ -162,12 +163,14 @@ describe('a new version', () => {
     readAgain()
     await program.run('update')
     expect((await m.shown(program.machineId)).version).toBe('1.1.0')
-    expect(await answers()).toBe(true)
+    await until(answers, 20_000, 'the runner is still reached') // one question alone may take too long on a busy computer
+    expect(await began()).toBe(before)
 
     await serve('1.3.0', image)
     await program.run('update')
     await shown('1.3.0', 'off')
-    expect(await answers() || (await until(answers, 20_000, 'the runner is reached'))).toBe(true)
+    await until(answers, 20_000, 'the runner is reached')
+    expect(await began()).toBe(before)
   })
 })
 

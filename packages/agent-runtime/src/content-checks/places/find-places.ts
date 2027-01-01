@@ -41,6 +41,8 @@ const SOMEBODY = 0.25
 const OVER_A_NAME = 1.5
 /** So likely has a word to be that was found elsewhere in the text. */
 const SURE_AGAIN = 0.12
+/** So many of the same words one after the other are the same thing, whatever the sentence says: it would be hidden here, and read there. */
+const SAME_WORDS = 3
 /** So likely has a second kind to be, beside the first one. */
 const ALSO = 0.15
 
@@ -147,7 +149,7 @@ function findIn(text: string, weights: PlaceWeights, names: Names, labels: reado
     taken.fill(ANOTHER, i + 1, last)
   }
 
-  // what is found once is hidden wherever the same words stand, as long as the sentence does not speak against it
+  // what is found once is hidden wherever the same words stand. Against one or two of them the sentence can speak, as in `the Essen office` and `das Essen`
   const known = new Map<string, Span>()
   for (const span of spans) if (words[span.first]!.text.length > 2 || span.last - span.first > 1) known.set(wordsAt(text, words, span), span)
   const firstWords = new Map<string, Span[]>()
@@ -158,7 +160,7 @@ function findIn(text: string, weights: PlaceWeights, names: Names, labels: reado
       const last = i + span.last - span.first
       if (last > words.length || wordsAt(text, words, { first: i, last }) !== wordsAt(text, words, span)) continue
       const of = GROUPS.find(({ of }) => of.some((one) => KIND_OF[one] === span.kinds[0]))!.of
-      if (mean(i, last, (k) => ofGroup(k, of)) < SURE_AGAIN) continue
+      if (last - i < SAME_WORDS && mean(i, last, (k) => ofGroup(k, of)) < SURE_AGAIN) continue
       spans.push({ first: i, last, kinds: span.kinds, sure: span.sure })
       taken.fill(ANOTHER, i, last)
       break

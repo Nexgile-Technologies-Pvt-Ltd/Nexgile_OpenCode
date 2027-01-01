@@ -9,7 +9,7 @@ It works in the web app and in the desktop app. In the web app it stands behind 
 
 ## For the person who uses it
 
-1. Open the page in the Browser panel. Press **Select element**, then press the element on the page. A viewer of the workspace cannot do this, and nobody can
+1. Open the page in the Browser panel. Press the arrow above the page (**Select an element to change it or to write about it**), then press the element on the page. A viewer of the workspace cannot do this, and nobody can
    while another member has the browser.
 2. A small panel stands beside the page (under it when the panel is narrow). It names the element, and its place in the code when the page tells it. It has
    the **Words**, the **Colour**, the **Background**, the **Size** and **Weight** of the text, the **Space inside**, **outside** and **between**, the
@@ -77,7 +77,7 @@ it.
 ## For the one who runs it
 
 - Turn it on for one organisation first: `bun run admin flags set cloud.page_edits --enabled true --allow-org <slug> --reason "…" --operator you@example.com`.
-- With the switch off, **Select element** puts the element into the message box, as before.
+- With the switch off, the same button (**Select an element to send to chat**) puts the element into the message box, as before.
 - A runner image of before knows nothing of it: the pick answers without the values, and the element goes into the message box.
 - The runner logs a line that starts with `[page-edits]` when a list could not be kept, read or put on again. The words of a page or of a change are never in
   it.

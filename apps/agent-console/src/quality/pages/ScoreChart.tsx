@@ -112,15 +112,19 @@ function Names({ releases, needs, className }: { releases: readonly OneRelease[]
 /** Below the middle of each day, as many as there is room for. */
 function Days({ days }: { days: readonly string[] }) {
   const { language } = useTexts()
-  const step = Math.max(1, Math.ceil(days.length / MANY_DAYS))
-  const stepOnPhone = Math.ceil(days.length / 4)
+  // by the width of the chart and not of the page: beside a card it is as narrow on a tablet as on a phone
+  const named = [
+    { step: Math.ceil(days.length / 4), hidden: '@max-md:hidden' },
+    { step: Math.ceil(days.length / (MANY_DAYS / 2)), hidden: '@md:@max-3xl:hidden' },
+    { step: Math.ceil(days.length / MANY_DAYS), hidden: '@3xl:hidden' },
+  ].map(({ step, hidden }) => ({ step: Math.max(1, step), hidden }))
   // counted from the newest one, which always has its name
   const isNamed = (index: number, each: number): boolean => (days.length - 1 - index) % each === 0
   return (
-    <div className="relative col-start-2 mt-2 h-5">
+    <div data-days className="@container relative col-start-2 mt-2 h-5">
       {days.map((day, index) =>
-        isNamed(index, step) || isNamed(index, stepOnPhone) ? (
-          <span key={day} className={`absolute -translate-x-1/2 whitespace-nowrap ${isNamed(index, step) ? '' : 'md:hidden'} ${isNamed(index, stepOnPhone) ? '' : 'max-md:hidden'}`} style={{ left: `${((index + 0.5) / days.length) * 100}%` }}>
+        named.some(({ step }) => isNamed(index, step)) ? (
+          <span key={day} className={`absolute -translate-x-1/2 whitespace-nowrap ${named.flatMap(({ step, hidden }) => (isNamed(index, step) ? [] : [hidden])).join(' ')}`} style={{ left: `${((index + 0.5) / days.length) * 100}%` }}>
             {shortDayIn(language, day)}
           </span>
         ) : null,

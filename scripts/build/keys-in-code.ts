@@ -10,13 +10,27 @@ const PLURAL = /_(?:zero|one|two|few|many|other)$/
 const CONTEXT = new RegExp(`_(?:${KEY_CONTEXTS.join('|')})$`)
 /** The key a piece of code names for `key`: without its plural form and its context (`a.b_personalSpace_one` is `a.b`'s). */
 export const namedAs = (key: string) => key.replace(PLURAL, '').replace(CONTEXT, '')
-/** A dotted name in code: `web.account.tabs.profile` (keys hold no `$`, so a template's `${` ends one). */
-const DOTTED = /[A-Za-z_][\w-]*(?:\.[A-Za-z_][\w-]*)+/g
+/**
+ * A dotted name in code: `web.account.tabs.profile` (keys hold no `$`, so a template's `${` ends one). It starts where a word starts: looked for
+ * from every letter on, a file with a long word (a program as base64) takes the square of its length.
+ */
+const DOTTED = /(?<!\w)[A-Za-z_][\w-]*(?:\.[A-Za-z_][\w-]*)+/g
 /**
  * A dotted string that a template's expression or a concatenation continues: `` `projectIcon.${ ``,
  * `` `web.notifications.unsubscribe.question.type${ `` or `'model.' +`. Every key that starts with it is named.
  */
 const PREFIX = /[`'"]([A-Za-z_][\w-]*(?:\.[\w-]*)+)(?=\$\{|[`'"]\s*\+)/g
+
+/** What each piece of code says, read once: a build asks for the same thousands of modules for each of its areas. */
+const read = new Map<string, { dotted: ReadonlySet<string>; prefixes: readonly string[] }>()
+function readOnce(source: string) {
+  let found = read.get(source)
+  if (!found) {
+    found = { dotted: new Set(Array.from(source.matchAll(DOTTED), ([name]) => name)), prefixes: Array.from(source.matchAll(PREFIX), (match) => match[1]!) }
+    read.set(source, found)
+  }
+  return found
+}
 
 /**
  * The keys of `messages` that `code` names. A name that is a plural's base (`chat.files` for `chat.files_one` and
@@ -36,10 +50,9 @@ export function keysNamed(messages: Readonly<Record<string, string>>): (code: It
     const named = new Set<string>()
     const prefixes = new Set<string>()
     for (const source of code) {
-      for (const match of source.matchAll(DOTTED)) {
-        for (const key of byBase.get(match[0]) ?? []) named.add(key)
-      }
-      for (const match of source.matchAll(PREFIX)) prefixes.add(match[1]!)
+      const { dotted, prefixes: begun } = readOnce(source)
+      for (const name of dotted) for (const key of byBase.get(name) ?? []) named.add(key)
+      for (const prefix of begun) prefixes.add(prefix)
     }
     const sortedPrefixes = [...prefixes]
     return key => named.has(key) || sortedPrefixes.some(prefix => key.startsWith(prefix))

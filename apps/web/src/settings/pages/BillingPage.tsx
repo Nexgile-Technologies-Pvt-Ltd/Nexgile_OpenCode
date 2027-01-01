@@ -26,6 +26,7 @@ import type { z } from 'zod'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { useStillHere } from '../../shell/use-still-here'
 import { followBillingRedirect } from '../billing-redirect'
 import { LoadFailed } from '../components/LoadFailed'
 import { ProblemNotice } from '../components/ProblemNotice'
@@ -81,6 +82,7 @@ export default function BillingPage() {
   const plans = useLoaded(`billing-plans:${org.orgId}`, () => platform.call('billing.plans.list', { params: { orgId: org.orgId } }))
   const [problem, setProblem] = useState<BillingProblem | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
+  const stillHere = useStillHere()
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set())
   const [waiting, setWaiting] = useState<Waiting>({ status: 'none' })
   const manage = useRef<HTMLButtonElement>(null)
@@ -125,6 +127,7 @@ export default function BillingPage() {
 
   async function go(kind: 'portal' | 'checkout', planId?: string) {
     if (busy || !view) return
+    const isHere = stillHere()
     setBusy(planId ?? kind)
     setProblem(null)
     try {
@@ -132,6 +135,7 @@ export default function BillingPage() {
         kind === 'portal'
           ? await platform.call('billing.portal', { params: { orgId: org.orgId } })
           : await platform.call('billing.checkout', { params: { orgId: org.orgId }, body: { planId: planId! } }, { idempotencyKey: checkoutKey() })
+      if (!isHere()) return setBusy(null)
       rememberBillingLeave(tabStorage(), org.orgId, view, Date.now())
       if (!followBillingRedirect(answer.url, view.allowedRedirectOrigins)) {
         forgetBillingLeave(tabStorage(), org.orgId)

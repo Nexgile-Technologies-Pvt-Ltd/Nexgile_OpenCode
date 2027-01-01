@@ -7,7 +7,8 @@ import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { Surroundings } from '../../command.ts'
 import type { Place } from '../place.ts'
 import { readRecording, Recorder, settingsToRecord } from '../recording.ts'
-import { difference, settingsOfReplay } from '../replay.ts'
+import type { Person } from '../people.ts'
+import { difference, Replay, settingsOfReplay } from '../replay.ts'
 import type { Event } from '../runs.ts'
 import type { DevFile } from '../settings.ts'
 import { TAPE, Traces, type Trace } from '../traces.ts'
@@ -104,6 +105,21 @@ describe('the trace of a run', () => {
     traces.hear({ ...outer, id: 'r9' }, { type: 'step.finished', result: 'done' }, 'a')
     expect(traces.traceOf('r9')).toBeUndefined()
   })
+})
+
+test('a run of a replay that began before the package was changed is not waited for', async () => {
+  const begun: Array<(run: { runId: string }) => void> = []
+  const developer = { id: 'p1', email: 'dev@acme.test', name: 'Dev', call: async () => await new Promise((resolve) => begun.push(resolve)) } as unknown as Person
+  const said: string[] = []
+  const run = { workflow: 'orders', input: {}, people: [], events: [], steps: [], started_by: developer.email } as unknown as RecordedRun
+  const replay = new Replay({ recording: { runs: [run] } as unknown as Recording, place: {} as Place, people: [developer], waiting: new Map(), tell: (line) => void said.push(line), onLeft: () => {} })
+  const pkg = { manifest: { name: 'orders', version: '1.0.0' }, workflows: { orders: { steps: [] } }, agents: {}, skills: {}, actions: {}, reads: {} } as unknown as AgentPackage
+  const before = replay.play(pkg)
+  void replay.play(pkg)
+  await Bun.sleep(0)
+  begun[0]!({ runId: 'r1' })
+  expect(await Promise.race([before.then(() => 'over'), Bun.sleep(1_000).then(() => 'it still waits')])).toBe('over')
+  expect(said).toEqual([])
 })
 
 test('the settings that change what a run does go into the recording and come back, and nothing with an address or a key does', () => {

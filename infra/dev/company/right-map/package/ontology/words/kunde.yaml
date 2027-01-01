@@ -1,0 +1,10 @@
+id: kunde
+title: Kunde
+description: "Eine Firma, die mindestens einmal bei uns gekauft hat und uns nicht verlassen hat."
+also: [Käufer]
+language: de
+stands_for: { thing: customer }
+state: approved
+source: { kind: person, ref: The lead of sales }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

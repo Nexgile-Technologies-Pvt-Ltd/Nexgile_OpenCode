@@ -3,6 +3,7 @@
  * in is chosen in the card itself: below it stands what that way needs, and it holds after somebody has saved it with a reason.
  */
 import { useEffect, useId, useRef, useState } from 'react'
+import { withLateTexts } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { maySee } from '../../pages/index.ts'
 import { SHARED_SECRET } from '../../secrets/shared.ts'
@@ -23,11 +24,13 @@ import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { Segments } from '../../ui/Segments.tsx'
 import { momentIn } from '../../ui/time.ts'
 import type { Connection, ModelsOfArea, Tested } from '../draft.ts'
+import { keptEdit, type Open, saveEdit } from '../open-edit.ts'
 import { isProvider, WAYS } from '../provider.ts'
 import { partWords, wayWords } from '../provider-words.ts'
 import { canText, namesIn, problemText, whereOf } from '../words.ts'
-import { EditProvider, keptEdit, type Open, saveEdit } from './EditProvider.tsx'
 import { useTests } from './use-tests.ts'
+
+const EDIT = { path: 'models/edit-provider', load: async () => (await withLateTexts(import('./EditProvider.tsx'), 'changes', 'connect', 'connect.field', 'models')).EditProvider }
 
 export interface ProviderCardProps {
   area: AreaOfMe
@@ -98,7 +101,8 @@ export function ProviderCard({ area, me, connection, tests, roles, canAdd, timeZ
           </p>
         ))}
       {open ? (
-        <EditProvider
+        <OpenPage
+          page={EDIT}
           area={area}
           me={me}
           connection={connection}

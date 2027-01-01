@@ -51,7 +51,7 @@ export function trackerSendingHandlers(deps: AppDeps): Handlers<typeof SPECS_TRA
     await check(tx, actorOf(ctx), 'project.view', { projectId: tracker.projectId })
   }
   const seen = async (ctx: RequestContext, tx: OrgTx, trackerId: string): Promise<TrackerRow> => {
-    const tracker = await requireTracker(tx, trackerId)
+    const tracker = await requireTracker(tx, trackerId, { lock: true })
     await sees(ctx)(tx, tracker)
     return tracker
   }

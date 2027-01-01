@@ -36,7 +36,7 @@ export function saveStateOf({ code, isSaving, isWaiting, isWriting }: Pick<EditS
   const isChanged = code.changes.size > 0
   if (isWaiting || (isWriting && !isChanged)) return 'waiting'
   // What is on its way can be taken back and done again meanwhile. Then nothing is changed here, but the service saves something else first
-  if (!isChanged && !code.saving) return 'saved'
+  if (!isChanged && !code.saving && !code.unanswered) return 'saved'
   return isSaving ? 'saving' : 'notSaved'
 }
 
@@ -86,6 +86,8 @@ export class EditStore {
   private readonly history: UndoHistory
   /** What was done since the last version, for the list of versions. */
   private words: string[] = []
+  /** How many of them are in the save whose answer never came. */
+  private unanswered = { key: '', words: 0 }
   private saving: Promise<void> | null = null
   private wake: () => void = () => {}
   /** Somebody asked for a save while one was on its way: another one follows, also when that one was refused. */
@@ -205,7 +207,7 @@ export class EditStore {
     for (const [path, text] of texts) code.change(path, text, places)
     this.own = this.files
     // Back to what the version says: there is nothing to tell of
-    this.words = code.getSnapshot().changes.size === 0 ? [] : [...this.words, words]
+    this.words = !this.hasToSave() ? [] : [...this.words, words]
     this.tell()
     if (!this.isHeld()) this.save()
   }
@@ -216,13 +218,12 @@ export class EditStore {
    */
   whenSaved(): Promise<number | null> {
     return new Promise((resolve) => {
-      const isGoingOn = () => this.snapshot.code.changes.size > 0 && this.snapshot.isSaving && !this.snapshot.isWaiting
+      const isGoingOn = () => this.hasToSave() && this.snapshot.isSaving && !this.snapshot.isWaiting
       // One save may end only for the next one to begin
       const look = () => queueMicrotask(() => {
         if (isGoingOn()) return
         leave()
-        const { changes, base } = this.snapshot.code
-        resolve(changes.size === 0 ? base.version : null)
+        resolve(this.hasToSave() ? null : this.snapshot.code.base.version)
       })
       const leave = this.subscribe(look)
       look()
@@ -255,9 +256,15 @@ export class EditStore {
     })
   }
 
+  /** Changes, or a save whose answer never came: what it said may have been taken back since. */
+  private hasToSave(): boolean {
+    const { changes, unanswered } = this.deps.code.getSnapshot()
+    return changes.size > 0 || unanswered !== null
+  }
+
   private canSave(): boolean {
-    const { changes, toDecide } = this.deps.code.getSnapshot()
-    return changes.size > 0 && toDecide.size === 0 && this.snapshot.secrets.length === 0
+    const { toDecide } = this.deps.code.getSnapshot()
+    return this.hasToSave() && toDecide.size === 0 && this.snapshot.secrets.length === 0
   }
 
   private async saveAll(): Promise<void> {
@@ -265,16 +272,17 @@ export class EditStore {
     for (let tries = 0; this.canSave();) {
       if (await this.hasSecrets()) return
       const sent = this.words
-      if (await code.save(messageOf(sent))) {
+      if (await code.save(messageOf(sent), { rest: messageOf(sent.slice(this.unanswered.words)) })) {
         tries = 0
         this.words = this.words.slice(sent.length)
         this.set({ isWaiting: false })
         onSaved()
         continue
       }
-      const { refused, toDecide } = code.getSnapshot()
+      const { refused, toDecide, unanswered } = code.getSnapshot()
+      if (unanswered && unanswered.key !== this.unanswered.key) this.unanswered = { key: unanswered.key, words: sent.length }
       if (toDecide.size > 0) return onSaved()
-      if (!isPassing(refused)) {
+      if (!isPassing(refused) && !unanswered) {
         // The page finds out what became of the project, for example that somebody deleted or locked it
         if (statusOf(refused) === 404 || statusOf(refused) === 403 || lockedOf(refused)) onSaved()
         return

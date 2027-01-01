@@ -1,13 +1,14 @@
 /** A single first send per tab, including when the user switches products while a runner wakes. */
-import { useSyncExternalStore } from 'react'
 import type { Workspace } from '@nexgile/platform-client'
 import type { WebHost } from '../../host/create-web-host'
 import { platform } from '../../shell/platform'
 import { currentPath, normalisePath, workspaceVisibility } from '../../shell/router'
 import { sessionStore } from '../../shell/session'
 import { ChatStarter, type ChatRequest, type ChatStartDeps } from './chat-start'
+import { tellHomeChat } from './home-chat-state'
 
 export const starter = new ChatStarter()
+starter.subscribe(() => tellHomeChat(starter.getSnapshot()))
 // The page that takes the connection installs its own ConnectionWatch and disposes it on unmount.
 // Keep it only for the route transition. A tab switch, a different request or sign-out must not leak it.
 let ready: { host: WebHost; workspace: Workspace; request: ChatRequest; timer: ReturnType<typeof setTimeout> } | undefined
@@ -81,9 +82,4 @@ export function chatDeps(orgId: string, slug: string, userId: string, mayCreate:
       })
     },
   }
-}
-
-export function useHomeChat(orgId: string, userId: string | undefined) {
-  const state = useSyncExternalStore(starter.subscribe, starter.getSnapshot, starter.getSnapshot)
-  return state?.request.fromHome && state.request.owner === `${userId}/${orgId}` ? state : null
 }

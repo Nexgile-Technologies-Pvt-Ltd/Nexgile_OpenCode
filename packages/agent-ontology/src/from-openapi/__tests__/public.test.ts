@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { brotliDecompressSync } from 'node:zlib'
 import { describe, expect, test } from 'bun:test'
-import type { Link } from '@nexgile/agent-spec/schema'
+import type { ObjectLink } from '@nexgile/agent-spec/schema'
 import { processorTime } from '../../__tests__/processor-time.ts'
 import { EMPTY_MAP, mergeDrafts } from '../../entry/index.ts'
 import { draftFromOpenApi, operationsIn, type OpenApiDrafts } from '../index.ts'
@@ -76,7 +76,7 @@ test('GitHub: what belongs together is found by the paths', async () => {
 
 /** For each thing, the fields that name it. */
 function linksOf(drafts: OpenApiDrafts): Record<string, string> {
-  const links = drafts.finds.filter(({ kind }) => kind === 'link').map(({ content }) => content as unknown as Link).map(({ from, to }) => ({ from: `${from.object}.${from.fields.join()}`, to: to.object }))
+  const links = drafts.finds.filter(({ kind }) => kind === 'link').map(({ content }) => content as unknown as ObjectLink).map(({ from, to }) => ({ from: `${from.object}.${from.fields.join()}`, to: to.object }))
   return Object.fromEntries([...Map.groupBy(links, ({ to }) => to)].map(([to, all]) => [to, all.map(({ from }) => from).join(' ')]))
 }
 

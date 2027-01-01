@@ -1,3 +1,4 @@
+import { installFrameFocus } from '@nexgile/ui/frame-focus'
 import { installTranslatedPage } from '@nexgile/ui/translated-page'
 import { createRoot } from 'react-dom/client'
 import { ConsoleApp } from './ConsoleApp.tsx'
@@ -17,6 +18,7 @@ const build = document.querySelector<HTMLMetaElement>('meta[name="runtime-build"
 const console = createConsole({ base: document.baseURI, build })
 // The browser translates the page for whoever reads neither English nor German
 installTranslatedPage()
+installFrameFocus()
 // A Runtime of another version has other files: the next page of it brings them, and says so
 import('./ui/writing.ts').then(({ lookAfterWriting }) => lookAfterWriting((count, max) => textsOf(languageNow(console)).t('shell.pasteCut', { count, max })), () => {})
 loadTexts(languageNow(console)).then(
@@ -27,5 +29,5 @@ loadTexts(languageNow(console)).then(
       </ConsoleProvider>,
     ),
   // The Runtime went away, or got another version, since the first file. There is no text yet that could say it: the browser does
-  () => setTimeout(() => location.reload(), 2000),
+  () => setTimeout(() => console.leaving.whenHere(() => location.reload()), 2000),
 )

@@ -271,6 +271,8 @@ be switched on and a workspace of the size `medium` or larger; without them the 
 - **What does not hold goes back to the builder**, at most twice in a round. It repairs the cause, runs the tests again, and all of it is tried
   once more.
 - **Without pages** the agent sends requests, or runs the command as somebody would who installed it, and says so.
+- **Several runs in one small workspace**: a try needs the memory of the application, a browser and one more agent. When the memory is short, it waits
+  until another try is through, 15 minutes at most. The step **Tries it out** shows as running meanwhile.
 - **The pull request** says in its first lines how it was tried out, what does not hold, or why nobody could try it, and leads to the
   [video](#the-video-of-it). A later round takes their place. The rest of the description stays as it is, with the boxes that you ticked.
 - **Test cases**: when a [test case](tests.md) checks one of the lines, the result is also a run of that test case, with the branch as its
@@ -351,7 +353,7 @@ workspace reports the cost every 15 seconds.
 | Needs you | The thread waits on a person: a question, an approval, or more budget. Answer it in the thread (**Open thread**). |
 | Finished | The thread reported it is done. |
 | Failed | The run did not start, or its thread failed; the panel says why. |
-| Stopped | Someone pressed Stop, or the thread reached its budget and may spend no more, or it stopped for another reason. When the workspace itself stopped (a restart, an update), the thread goes on once it is back, and the run is Running again. |
+| Stopped | Someone pressed Stop, or the thread reached its budget and may spend no more, or it stopped for another reason, such as its project that was archived. When the workspace itself stopped (a restart, an update), the thread goes on once it is back, and the run is Running again. |
 | Refused | The run was refused before its thread started: the kill switch, the organisation's plan, the workspace, or the runner. |
 
 - **Open thread** opens the workspace's page, where the thread's card is in the project of its repository. While the run
@@ -377,6 +379,8 @@ workspace reports the cost every 15 seconds.
   workspace.
 - **Stop** ends the run at once and stops its thread. The person who started it, the workspace's owner and an Admin or
   Owner of the project may stop it.
+- An item that Cowork builds cannot be deleted before its run is stopped. When its project is archived, the run is stopped with it ("It was stopped
+  when the project was archived.").
 - **Trust the repository** shows when a run was refused because nobody trusted the repository in that workspace yet (one
   made by another way, or never opened). It opens the workspace's page, where its owner trusts it, and comes back to the
   dialog.

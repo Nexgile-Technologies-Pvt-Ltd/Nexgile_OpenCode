@@ -21,3 +21,9 @@ export function titleOf(message: string): string {
   // a word that is longer than half of the title is cut in the middle, as in a language without spaces
   return `${(space > LONGEST / 2 ? whole.slice(0, space) : whole).replace(/[\s,;:.–-]+$/, '')}…`
 }
+
+/** Of a message without any letter or number, such as “?” or a thumb: its first line as it stands, because that is all that the person has said. */
+export function signsOnly(message: string): string {
+  const line = message.split(/\r?\n/).map((one) => one.replace(/\s+/g, ' ').trim()).find((one) => one !== '') ?? ''
+  return [...line].slice(0, LONGEST).join('')
+}

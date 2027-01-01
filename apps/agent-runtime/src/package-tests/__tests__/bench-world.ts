@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { readPackage } from '@nexgile/agent-spec/files'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { DEV_LEDGERLY, startFakeBusiness, type FakeBusiness } from '../../../../../infra/dev/fake-business.ts'
+import type { Off } from '../../__tests__/all-parts.ts'
 import { DEVELOPMENT } from '../../__tests__/sound-settings.ts'
 import { createInstallation, type TestInstallation } from '../../__tests__/test-program.ts'
 import { jsonLog } from '../../log.ts'
@@ -39,7 +40,7 @@ export interface BenchWorld {
   model: ScriptedModelServer
   installation: TestInstallation
   /** `change`: of the settings as text. */
-  settings(change?: (text: string) => string): Settings
+  settings(change?: (text: string) => string, off?: Off): Settings
   /** One at a time: a process has one engine. */
   bench(options?: ProgramBenchOptions, settings?: Settings): ProgramBench
   /** How many worlds are open at the made-up systems. */
@@ -70,7 +71,7 @@ network: { noProxy: [127.0.0.1] }
     systems,
     model,
     installation,
-    settings: (change = (text) => text) => installation.settings((text) => change(text + more)),
+    settings: (change = (text) => text, off) => installation.settings((text) => change(text + more), off),
     bench: (options = {}, settings = world.settings()) =>
       new ProgramBench(settings, { env: installation.env, log: jsonLog((line) => installation.lines.push(JSON.parse(line) as (typeof installation.lines)[number])), rooms: 30, waitForDatabaseMs: 0, ...options }),
     worldsOpen: async () => ((await (await fetch(`${systems.url}/_dev/worlds`)).json()) as { worlds: unknown[] }).worlds.length,

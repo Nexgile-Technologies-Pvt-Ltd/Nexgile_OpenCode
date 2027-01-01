@@ -10,6 +10,7 @@ import {
   CODING_PROFILE_TOOLS,
   CODING_ONLY_TOOLS,
   CODE_GRAPH_TOOL_NAMES,
+  COMPUTER_TOOL_NAMES,
   DATABASE_TOOL_NAMES,
   OFFICE_TOOLS,
   THREAD_ONLY_TOOLS,
@@ -48,7 +49,7 @@ describe('session tool filtering helpers', () => {
   });
 
   it('offers an answer of the Specs agent only what reads the code or works something out, each tool behind its own switch', () => {
-    const everything = { includeCodeGraph: true, includeCodeHistory: true, includeRepositoryWiki: true, includeDatabases: true, includeLargeFiles: true, includeTeamTools: true, includeBrowser: true, includeHelpers: true, platform: 'linux' as const };
+    const everything = { includeCodeGraph: true, includeCodeHistory: true, includeRepositoryWiki: true, includeDatabases: true, includeComputers: true, includeLargeFiles: true, includeTeamTools: true, includeBrowser: true, includePhones: true, includeHelpers: true, platform: 'linux' as const };
     expect(getSessionToolNames({ ...everything, forSpecsAgent: true })).toEqual(new Set(SPECS_AGENT_APP_TOOLS));
     expect([...getSessionToolNames({ forSpecsAgent: true, platform: 'linux' })].sort()).toEqual(['call_llm', 'mermaid_validate', 'script_sandbox']);
     const blocked = getSessionSafeBlockedToolNames();
@@ -56,7 +57,7 @@ describe('session tool filtering helpers', () => {
   });
 
   it('offers a helper of such an answer only what reads the code, and never helpers of its own (LIV-3)', () => {
-    const everything = { includeCodeGraph: true, includeCodeHistory: true, includeRepositoryWiki: true, includeDatabases: true, includeLargeFiles: true, includeTeamTools: true, includeBrowser: true, includeHelpers: true, platform: 'linux' as const };
+    const everything = { includeCodeGraph: true, includeCodeHistory: true, includeRepositoryWiki: true, includeDatabases: true, includeComputers: true, includeLargeFiles: true, includeTeamTools: true, includeBrowser: true, includePhones: true, includeHelpers: true, platform: 'linux' as const };
     expect(getSessionToolNames({ ...everything, forSpecsAgent: true, forSpecsHelper: true })).toEqual(new Set(SPECS_HELPER_APP_TOOLS));
     expect(getSessionToolNames({ forSpecsAgent: true, forSpecsHelper: true, platform: 'linux' })).toEqual(new Set());
     for (const name of SPECS_HELPER_APP_TOOLS) expect(SPECS_AGENT_APP_TOOLS.has(name)).toBe(true);
@@ -170,6 +171,14 @@ describe('session tool filtering helpers', () => {
     expect(tool('workspace')!.description).toContain('Screen panel');
   });
 
+  it('phone_tool only where phones can start (MCH-8), and never in Explore', () => {
+    const tool = (includePhones?: boolean) => getSessionToolDefs({ includePhones }).find(def => def.name === 'phone_tool');
+    expect(tool()).toBeUndefined();
+    expect(tool(false)).toBeUndefined();
+    expect(tool(true)!.safeMode).toBe('block');
+    expect(getSessionSafeAllowedToolNames({ includePhones: true }).has('phone_tool')).toBe(false);
+  });
+
   describe('agent profile', () => {
     const names = (options?: Parameters<typeof getSessionToolDefs>[0]) => getSessionToolDefs(options).map(d => d.name);
 
@@ -177,17 +186,17 @@ describe('session tool filtering helpers', () => {
       expect(names({ profile: 'default' })).toEqual(names());
       expect(names({ profile: 'default', includeDecide: true })).toEqual(names({ includeDecide: true }));
       // The code graph tools are off unless the host keeps code graphs (includeCodeGraph), code_history unless it
-      // answers that (includeCodeHistory), read_repository_wiki unless it has a wiki to read (includeRepositoryWiki), the database_* tools unless it reaches databases (includeDatabases), and fetch_large_file unless it fetches files kept in Git LFS (includeLargeFiles).
+      // answers that (includeCodeHistory), read_repository_wiki unless it has a wiki to read (includeRepositoryWiki), the database_* tools unless it reaches databases (includeDatabases), the computer_* tools unless the person lets the cloud use a folder (includeComputers), and fetch_large_file unless it fetches files kept in Git LFS (includeLargeFiles).
       // Office tools are off unless Office add-ins are on; computer_use is off unless the user turned it on;
       // report_to_project and message_project only in a session that runs a project's thread (THR-04,
       // THR-10). attempt_completion is in every chat, as in the Coding Agent. team_message and
       // team_tasks only to a team's members and to chats that can start a team (includeTeamTools).
       // ask_helpers only to an answer of the Specs agent that may have helpers (includeHelpers, LIV-3).
-      const everything = { includeDecide: true, includeOffice: true, includeComputerUse: true, includeCodeGraph: true, includeCodeHistory: true, includeRepositoryWiki: true, includeDatabases: true, includeLargeFiles: true, includeThreadReport: true, includeRunSteps: true, includeIncident: true, includeMeasure: true, includeTryItOut: true, includeAttemptCompletion: true, includeTeamTools: true, includeHelpers: true };
+      const everything = { includeDecide: true, includeOffice: true, includeComputerUse: true, includePhones: true, includeCodeGraph: true, includeCodeHistory: true, includeRepositoryWiki: true, includeDatabases: true, includeComputers: true, includeLargeFiles: true, includeThreadReport: true, includeRunSteps: true, includeIncident: true, includeMeasure: true, includeTryItOut: true, includeAttemptCompletion: true, includeTeamTools: true, includeHelpers: true, includeStacks: true };
       expect(names(everything)).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && !TRY_OUT_ONLY_TOOLS.has(name)));
       // The agent that tries out what has no window does not get the screen (MCH-7)
       expect(names({ ...everything, includeTryOut: 'commands' })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && name !== 'computer_use'));
-      expect(names({ includeDecide: true })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && !OFFICE_TOOLS.has(name) && name !== 'computer_use' && !CODE_GRAPH_TOOL_NAMES.has(name) && name !== 'code_history' && name !== 'read_repository_wiki' && !DATABASE_TOOL_NAMES.has(name) && name !== 'fetch_large_file' && !THREAD_ONLY_TOOLS.has(name) && !TRY_OUT_ONLY_TOOLS.has(name) && !TEAM_TOOLS.has(name) && name !== 'ask_helpers' && name !== 'failed_checks'));
+      expect(names({ includeDecide: true })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && !OFFICE_TOOLS.has(name) && name !== 'computer_use' && name !== 'phone_tool' && !CODE_GRAPH_TOOL_NAMES.has(name) && name !== 'code_history' && name !== 'read_repository_wiki' && !DATABASE_TOOL_NAMES.has(name) && !COMPUTER_TOOL_NAMES.has(name) && name !== 'fetch_large_file' && !THREAD_ONLY_TOOLS.has(name) && !TRY_OUT_ONLY_TOOLS.has(name) && !TEAM_TOOLS.has(name) && name !== 'ask_helpers' && name !== 'failed_checks' && name !== 'stack_threads'));
       expect([...TEAM_TOOLS]).toEqual(['team_message', 'team_tasks']);
       expect(names({ profile: 'coding', includeTeamTools: true })).toEqual(expect.arrayContaining(['team_message', 'team_tasks']));
       expect(names({ profile: 'coding' })).not.toContain('team_message');
@@ -205,6 +214,9 @@ describe('session tool filtering helpers', () => {
       expect(names({ includeRunSteps: true })).not.toContain('report_step');
       expect(names({ includeThreadReport: true, includeRunSteps: true, forThread: true })).toContain('report_step');
       expect(SESSION_TOOL_DEFS.find(d => d.name === 'report_step')?.safeMode).toBe('allow');
+      // PRQ-10: stack_threads only where stacks of pull requests are switched on. It changes the workstream.
+      expect(names({ includeStacks: true })).toContain('stack_threads');
+      expect(SESSION_TOOL_DEFS.find(d => d.name === 'stack_threads')?.safeMode).toBe('block');
       // AUT-6: report_incident only where the thread looks into an alarm, also in the mode that only reads.
       expect(names({ includeThreadReport: true, includeRunSteps: true })).not.toContain('report_incident');
       expect(names({ includeIncident: true })).not.toContain('report_incident');

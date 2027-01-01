@@ -105,6 +105,8 @@ export function TextInput({ id, value, form, example = EXAMPLES[form], most, isL
   const shared = {
     id: id || undefined, 'aria-label': label, value: shown, disabled, onKeyDown, onBlur: () => { if (!isTheirs) commit() }, spellCheck: AS_CODE.has(form) ? false : undefined, autoComplete: 'off', dir: AS_CODE.has(form) ? 'ltr' : 'auto', placeholder: example,
     'aria-describedby': `${describedBy ?? ''} ${isTheirs ? theirs : ''}`.trim() || undefined, 'aria-invalid': isWrong || undefined, 'data-written': draft !== null && draft !== value ? '' : undefined, maxLength: most,
+    // handed over, it stands in the draft, which is kept in this browser. In a form with a button of its own nobody has kept it
+    'data-is-stored': written === null && !asTyped ? '' : undefined,
     onChange: (event: { target: { value: string } }) => onText(event.target.value),
   } as const
   const look = `${CONTROL} ${AS_CODE.has(form) ? 'font-mono' : ''}`

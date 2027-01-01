@@ -1,6 +1,6 @@
 /**
  * Files of 100 MB from their way in to the agent that reads them (STP-7), with the real program as a process of its own: in all three ways, five at once,
- * and while the program is killed. `KILLS=50` says how often.
+ * and while the program is killed. `KILLS=50` says how often, and `FILES=10` how many at once.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdtemp, readdir, rm } from 'node:fs/promises'
@@ -16,11 +16,11 @@ import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
 setDefaultTimeout(180_000)
-const KILLS = Number(process.env.KILLS ?? 5)
+const [KILLS, FILES] = [Number(process.env.KILLS ?? 5), Number(process.env.FILES ?? 5)]
 const AREA = '/api/v1/areas/finance'
 /** What a page and the four libraries send at once. */
 const PIECE = MB
-/** What the guide says: 350 MB for the program and 1 GB for three that read (docs/agents/files.md, docs/agents/sizing.md). */
+/** What the guide says: 350 MB for the program and 1 GB for those that read (docs/agents/files.md, docs/agents/sizing.md). */
 const [MOST_OF_READER, MOST_OF_ALL] = [400, 350 + 1024]
 
 /** Each kind with its size, what the record says about it, and a word that stands far behind in it. */
@@ -171,22 +171,25 @@ async function isRead(run: string, name: Name): Promise<void> {
   expect(events.filter(({ type }) => type === 'file.read')).toEqual([expect.objectContaining({ why: null, holds: expect.arrayContaining([KINDS[name].record]) })])
 }
 
-/** In MB, what the kernel says: the program, and every process that it has beside it. */
-async function memory(): Promise<{ program: number; readers: number[] }> {
+/** In MB, what the kernel says: the program, and every process that it has beside it. `isShared`: a page that several of them have counts once, as for a container. */
+async function memory(isShared = false): Promise<{ program: number; readers: number[] }> {
   const of = async (pid: number | string): Promise<{ mb: number; parent: number }> => {
     const status = await Bun.file(`/proc/${pid}/status`).text().catch(() => '')
-    return { mb: Number(/^VmRSS:\s+(\d+) kB$/m.exec(status)?.[1] ?? 0) / 1024, parent: Number(/^PPid:\s+(\d+)$/m.exec(status)?.[1] ?? 0) }
+    const parent = Number(/^PPid:\s+(\d+)$/m.exec(status)?.[1] ?? 0)
+    const isOurs = pid === own.child.pid || parent === own.child.pid
+    const together = isShared && isOurs ? await Bun.file(`/proc/${pid}/smaps_rollup`).text().catch(() => '') : status
+    return { mb: Number(/^(?:VmRSS|Pss):\s+(\d+) kB$/m.exec(together)?.[1] ?? 0) / 1024, parent }
   }
   const all = await Promise.all((await readdir('/proc')).filter((name) => /^\d+$/.test(name)).map(of))
   return { program: (await of(own.child.pid)).mb, readers: all.filter(({ parent }) => parent === own.child.pid).map(({ mb }) => mb) }
 }
 /** Looks at the memory while this works. */
-async function measured<T>(work: () => Promise<T>): Promise<{ program: number; reader: number; all: number; at: number }> {
+async function measured<T>(work: () => Promise<T>, isShared = false): Promise<{ program: number; reader: number; all: number; at: number }> {
   const most = { program: 0, reader: 0, all: 0, at: 0 }
   let isOver = false
   const looks = (async () => {
     for (; !isOver; await Bun.sleep(50)) {
-      const { program, readers } = await memory()
+      const { program, readers } = await memory(isShared)
       most.program = Math.max(most.program, program)
       most.reader = Math.max(most.reader, ...readers)
       most.all = Math.max(most.all, readers.reduce((sum, one) => sum + one, program))
@@ -229,8 +232,9 @@ describe('a file of 100 MB starts a run and is read', () => {
       })
 })
 
-test('five at once: no more memory than the guide says, and somebody else gets an answer meanwhile', async () => {
-  const names: Name[] = ['plans.pdf', 'bookings.xlsx', 'binder.zip', 'plans.pdf', 'binder.zip']
+test(`${FILES} at once: no more memory than the guide says, and somebody else gets an answer meanwhile`, async () => {
+  const names = Array.from({ length: FILES }, (_, at) => (['plans.pdf', 'bookings.xlsx', 'binder.zip', 'plans.pdf', 'binder.zip'] as const)[at % 5]!)
+  const atRest = (await memory(true)).program
   const [before, slow] = [heard.length, [] as number[]]
   let isOver = false
   const somebodyElse = (async () => {
@@ -243,11 +247,14 @@ test('five at once: no more memory than the guide says, and somebody else gets a
   const most = await measured(async () => {
     const files = await Promise.all(names.map((name, at) => handIn(name, at % 2 === 0 ? shop : clara)))
     await Promise.all(files.map(async (file, at) => isRead(await begin(file, at % 2 === 0 ? shop : clara), names[at]!)))
-  }).finally(() => (isOver = true))
+  }, true).finally(() => (isOver = true))
   await somebodyElse
-  expect(heard).toHaveLength(before + 5)
-  expect(most.at).toBeLessThanOrEqual(3)
+  console.log(`[memory] ${FILES} files at once: ${most.all.toFixed(0)} MB at most, the program ${most.program.toFixed(0)} of it (${atRest.toFixed(0)} before) and one reader ${most.reader.toFixed(0)}`)
+  expect(heard).toHaveLength(before + FILES)
+  // all of them have more than 25 MB, and of those two are read at the same time
+  expect(most.at).toBeLessThanOrEqual(2)
   expect(most.all).toBeLessThan(MOST_OF_ALL)
+  expect(most.all - atRest).toBeLessThan(700)
   expect(Math.max(...slow)).toBeLessThan(3_000)
 })
 

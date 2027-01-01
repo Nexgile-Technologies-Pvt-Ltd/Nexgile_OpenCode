@@ -11,6 +11,7 @@ import type { Clock, PartGiven, PartWanted } from '../contracts/index.ts'
 import { byWay, type Fetch, type InsideRules, wayTo } from '../http/index.ts'
 import { codeOf } from '../telemetry/post.ts'
 import { pageAddress } from './addresses.ts'
+import { Taken } from './ending.ts'
 import type { Gates } from './gates.ts'
 import { EVERYTHING, MOST_OF_ROBOTS, PRODUCT, type Robots, robotsOf } from './robots.ts'
 
@@ -37,6 +38,8 @@ export interface SiteRules {
   signIn: SiteSignIn | null
   /** Further hosts from which a page may take its scripts and its data when a browser opens it. No page is read there. */
   places?: ReadonlySet<string>
+  /** Somebody has stopped the area. It is asked when a page has its turn, because a site can want minutes between two of them. */
+  isStopped?(): Promise<boolean>
 }
 
 export interface SiteSignIn {
@@ -126,7 +129,7 @@ export class Site {
 
   constructor(private readonly parts: SiteParts, private readonly rules: SiteRules) {}
 
-  /** `address` in the way in which `pageAddress` writes it. Rejects only when the signal ends it. */
+  /** `address` in the way in which `pageAddress` writes it. Rejects only when the signal ends it, and with `Taken` when somebody has stopped the area. */
   async get(address: string, before: Before | null, signal: AbortSignal): Promise<Got> {
     const url = new URL(address)
     if (!this.rules.hosts.has(url.host)) return no('closed', 'other_site', null, { leadsTo: address })
@@ -192,7 +195,10 @@ export class Site {
   private async asked(url: URL, headers: Record<string, string>, signal: AbortSignal, take: (answer: Answer) => Promise<Got>, init: Asked = {}): Promise<Got> {
     const { gates, clock, onceMoreAfterMs = ONCE_MORE_AFTER_MS } = this.parts
     for (let tries = 1; ; tries++) {
-      const got = await gates.through(url.host, signal, () => this.call(url, headers, signal, take, init))
+      const got = await gates.through(url.host, signal, async () => {
+        if (await this.rules.isStopped?.()) throw new Taken()
+        return this.call(url, headers, signal, take, init)
+      })
       const isLost = got.kind === 'no' && got.how === 'broken' && got.status === null && (got.why === 'connection' || got.why === 'no_host')
       if (!isLost || tries === 2) return got
       await pause(clock, onceMoreAfterMs, signal)

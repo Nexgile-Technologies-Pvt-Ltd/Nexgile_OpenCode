@@ -2,9 +2,10 @@
  * A project and its folder in the customer's own repository (STU-11, docs/agents/git.md): connecting it, how far the two are, and the
  * decision where a program cannot decide. The page looks again by itself, and has a version that somebody pushed as soon as it is there.
  */
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { StudioGitConnect, StudioGitDecide } from '@nexgile/platform-client'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { LoadingRows } from '../../shell/LoadingState'
 import { CARD } from '../layout'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -24,7 +25,7 @@ import { Connected } from './Connected'
 import { OutOfStep } from './Decision'
 import { GitStore, lookAgainMs, newestOf } from './git-store'
 
-const BranchesPart = lazy(() => import('../branches/BranchesPart'))
+const BranchesPart = lazyPart(() => import('../branches/BranchesPart'))
 
 export default function GitView({ project, version, read, files, findings, mayEdit, onReload }: ProjectViewProps) {
   const { t } = useTranslation()

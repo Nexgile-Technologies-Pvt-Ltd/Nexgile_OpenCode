@@ -9,6 +9,7 @@
 import type { Db, OrgTx } from '@nexgile/db'
 import type { SsoAttributeMap, SsoGroupRole, SsoProviderKind, SsoProviderState } from '@nexgile/platform-client'
 import { bytes } from '../keys/crypto.ts'
+import { MEMBERSHIP_CHANGED_CHANNEL } from '../orgs/store.ts'
 import type { StoredCertificate } from './saml.ts'
 
 export interface TestResult {
@@ -271,6 +272,15 @@ export async function setState(tx: OrgTx, id: string, state: SsoProviderState, a
     where org_id = ${tx.orgId} and id = ${id}
     returning ${columns(tx)}`
   return rowOf(rows[0] as Raw)
+}
+
+/** Everybody whose address is in a verified domain: what they have open is checked again as soon as the transaction commits. */
+export async function tellPeopleOfTheDomains(tx: OrgTx): Promise<void> {
+  await tx.named('sso.providers.tell_people')`
+    select pg_notify(${MEMBERSHIP_CHANGED_CHANNEL}, json_build_object('org_id', m.org_id::text, 'user_id', m.user_id::text)::text)
+    from memberships m join users u on u.id = m.user_id
+      join org_domains d on d.org_id = m.org_id and d.state = 'verified' and d.domain = rtrim(lower(substring(u.primary_email::text from '@([^@]+)$')), '.')::citext
+    where m.org_id = ${tx.orgId}`
 }
 
 export async function deleteProvider(tx: OrgTx, id: string): Promise<boolean> {

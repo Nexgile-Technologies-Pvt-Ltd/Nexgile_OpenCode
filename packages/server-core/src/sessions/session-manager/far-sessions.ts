@@ -143,6 +143,16 @@ export function showWaitingInFarSession(this: SessionManager, sessionId: string,
   }
 }
 
+/**
+ * The chat as whoever reads it sees it. The machine of a thread tells its chat before the workspace hears what that machine took, or while the
+ * workspace still writes: what waits is left out as soon as the chat has it (`Message.sentAs`), so nothing stands there twice.
+ */
+export function messagesWithWaiting({ messages, farWaiting }: Pick<ManagedSession, 'messages' | 'farWaiting'>): Message[] {
+  if (!farWaiting) return messages
+  const sent = new Set(messages.map(message => message.sentAs))
+  return [...messages, ...farWaiting.filter(message => !message.sentAs || !sent.has(message.sentAs))]
+}
+
 /** The machine is not reached: nothing runs in the chat as far as this workspace knows, and nobody can be answered. */
 export function restFarSession(this: SessionManager, sessionId: string): void {
   const managed = this.sessions.get(sessionId)

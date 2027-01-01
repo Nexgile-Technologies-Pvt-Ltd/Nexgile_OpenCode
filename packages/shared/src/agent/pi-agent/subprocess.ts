@@ -342,6 +342,16 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
     }
   });
 
+  // A line for a process that has just ended, or reads no more. Without a listener the error is one of the whole
+  // process here, which in a workspace of the cloud holds everybody's chats. The end of the child refuses what waits;
+  // one that stays without reading would leave it waiting, so it is ended.
+  child.stdin?.on('error', (error) => {
+    this.debug(`Subprocess reads no more: ${error.message}`);
+    setTimeout(() => {
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+    }, 2_000).unref();
+  });
+
   // Handle subprocess exit
   child.on('exit', (code, signal) => {
     this.handleSubprocessExit(code, signal);

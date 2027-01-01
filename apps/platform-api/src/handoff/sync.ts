@@ -20,7 +20,8 @@
  * - the runner reports Finished first and the branch's pull request a moment later (it looks the pull request up after
  *   the thread's report). So an open or draft pull request that arrives after Finished is the move to In review, and
  *   the comment "finished without a pull request" waits `NO_PR_GRACE_MS` for it: the change keeps the summary as the
- *   run's `error_message` and enqueues `handoff.resync` with `noPr`, which comments only when the run still has none.
+ *   run's `error_message` and enqueues `handoff.resync` with `noPr`, which comments only when the run still has none
+ *   and no pull request of its branch came to its item from the Git host either (`pullRequestOfItem`).
  * - a run that was asked to read only (mode `chat`) sets no status and waits for no pull request: its summary, which is
  *   its answer, is a comment on the item as soon as it finished.
  * - a pull request whose address names the run's repository (`/<owner>/<name>/pull/<n>`) is linked by its GitHub
@@ -330,14 +331,38 @@ export async function applyThreadChange(env: HandoffEnv, tx: OrgTx, workspaceId:
 }
 
 /**
+ * The pull request of the run's branch that the Git host's sync linked to an item of the run since its round started, or null. The runner says it
+ * too, as a rule; its report is lost when its workspace went away with it.
+ */
+async function pullRequestOfItem(tx: OrgTx, run: RunRow): Promise<{ url: string; number: number } | null> {
+  if (!run.repository || !run.branch) return null
+  const rows = await tx.named('handoff.runs.pr_of_item')<{ url: string; number: number }>`
+    select ref->>'url' as url, (ref->>'number')::int as number from work_item_links
+    where org_id = ${tx.orgId} and item_id = any(${uuidArray(itemIdsOf(run))}::uuid[]) and kind = 'pull_request' and unlinked_at is null
+      and ref->>'headRef' = ${run.branch} and lower(ref->>'repo') = lower(${run.repository}) and ref->>'takesBack' is null and created_at >= ${roundStartedAt(run)}
+    order by created_at desc, id desc limit 1`
+  return rows[0] ?? null
+}
+
+/**
  * `handoff.resync` with `noPr`, `NO_PR_GRACE_MS` after a run finished without a pull request: the item gets the comment
  * "The cloud run finished without a pull request: <summary>" unless the run has one by now, or its thread works again.
- * Returns whether it commented.
+ * A pull request of its branch that only the Git host reported is the run's from now on. Returns whether it commented.
  */
 export async function commentFinishedWithoutPr(env: HandoffEnv, tx: OrgTx, runId: string, round: number): Promise<boolean> {
   const run = await readRun(tx, runId, { lock: true })
   if (!run || run.round !== round || run.status !== 'finished' || run.prUrl || (run.threadState !== 'finished' && run.threadState !== 'resolved')) return false
-  await noPullRequestCame(tx, run, new Date(env.now()))
+  const at = new Date(env.now())
+  const known = await pullRequestOfItem(tx, run)
+  if (known) {
+    await tx.named('handoff.runs.pr_from_item')`
+      update work_item_runs set pr_url = ${prLinkUrl(run.repository, known)}, error_message = null, updated_at = ${at} where id = ${run.id} and org_id = ${tx.orgId}`
+    const now = (await readRun(tx, run.id)) as RunRow
+    await pullRequestCame(tx, now, at)
+    await roundReported(tx, now)
+    return false
+  }
+  await noPullRequestCame(tx, run, at)
   const actor = runActor(run)
   if (!actor || !run.workItemId) return false
   try {

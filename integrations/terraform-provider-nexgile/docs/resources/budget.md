@@ -45,7 +45,7 @@ resource "nexgile_budget" "mia" {
 - `amount_usd` (Number) How much, in US dollars. Empty, for one person: no limit. From 0 to 10,000,000.
 - `user_id` (String) With `person`: the id of the person. Such as `nexgile_member.x.user_id`. Another one makes a new one and deletes the old one.
 - `warn_percent` (Number) From how many percent on people are warned. From 1 to 100. Left out: `80`.
-- `work` (String) For which kind of work. One of `all`, `chat`, `thread`, `automation`, `cloud_run`, `review`, `scan`, `specs`, `studio`, `transcription`, `typing` or `other`. Left out: `"all"`. Another one makes a new one and deletes the old one.
+- `work` (String) For which kind of work. One of `all`, `chat`, `thread`, `automation`, `cloud_run`, `review`, `scan`, `specs`, `studio`, `transcription`, `talk`, `typing` or `other`. Left out: `"all"`. Another one makes a new one and deletes the old one.
 
 ### Read-Only
 

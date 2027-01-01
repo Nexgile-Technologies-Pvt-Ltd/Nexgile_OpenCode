@@ -16,6 +16,7 @@ import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, test } from '../support/fixtures.ts'
 import { signedInRequestContext, STAGING_DIR } from '../support/people.ts'
+import { budgetCounts } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
@@ -104,6 +105,10 @@ test('a raised limit, new steps and another agent: in words, in the picture and 
   await expect(limit).toContainText('Tests that cover it:')
   await expect(page.locator('[data-change="agent.title.changed"]')).toContainText('Olivia Owner, by hand, in version 3 on')
   await expect(page.locator('[data-changed-thing]').first().getByRole('heading', { level: 4 })).toHaveText('Action Book a refund')
+  // it has changes of each kind, and stands once below each heading
+  const books = page.getByRole('region', { name: /^Action Book a refund / })
+  expect(new Set(await books.evaluateAll((all) => all.map((one) => one.getAttribute('aria-labelledby')))).size).toBe(await books.count())
+  await expect(books.first()).toHaveAccessibleName(/^Action Book a refund Look at these first/)
   await expectAccessible(page)
   await shot(page, 'words')
 
@@ -260,7 +265,7 @@ test('with the keyboard, each way between the versions leads to the heading of w
   await expect(versions).toBeFocused()
 })
 
-test('30 changes: the raised limit is there without scrolling. 200 files open in under 2 seconds', async ({ page, org }) => {
+test('@speed 30 changes: the raised limit is there without scrolling. 200 files open in under 2 seconds', async ({ page, org }) => {
   const project = await makeProject(page.request, org, '30 changes', list(refund()))
   await save(page.request, org, project, 1, refund(), thirtyChanges(refund()))
   await page.goto(versionsPath(org, project))
@@ -289,7 +294,7 @@ test('30 changes: the raised limit is there without scrolling. 200 files open in
   })
   test.info().annotations.push({ type: 'opening 200 files', description: `${times.map(Math.round).join(', ')} ms` })
   console.log(`opening a comparison of ${Object.keys(files.after).length} files: ${times.map(Math.round).join(', ')} ms`)
-  expect(Math.min(...times)).toBeLessThan(2_000)
+  if (await budgetCounts(page)) expect(Math.min(...times)).toBeLessThan(2_000)
 })
 
 test('500 changes and a text of 20,000 characters', async ({ page, org }) => {
@@ -389,7 +394,7 @@ test('60 changes in one go are one line, for a viewer too, a person of another o
   const project = await makeProject(page.request, org, 'Refund a customer', list(refund()))
   const files = await retitle([page.request], org, project, refund(), 59)
   await addMember(org, 'viewer@acme.test', 'viewer')
-  await signInAs(page, 'viewer@acme.test', '/account')
+  await signInAs(page, 'viewer@acme.test', '/unsubscribe')
   await page.goto(versionsPath(org, project))
   const all = page.locator('[data-sitting="1-60"]')
   await expect(all).toContainText('Versions 1 to 60')

@@ -8,8 +8,8 @@
  * - Linked: the login and since when, and "Unlink" (asked first). An account unlinked meanwhile (another tab) goes.
  * - Without the deployment's GitHub App there is nothing to link with: the page says so.
  *
- * Under it, where an organisation of the person puts people's names on commits (PRQ-6): their account at each of its Git servers
- * (`CommitAccounts.tsx`).
+ * Under it, where an organisation of the person puts people's names on commits (PRQ-6), or shows each person what they may read at the Git host (CTL-5):
+ * their account at each of its Git servers (`CommitAccounts.tsx`).
  */
 import { useCallback, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -23,6 +23,7 @@ import { SettingsTableSkeleton } from '../settings/components/SettingsLoading'
 import { SettingsDialog } from '../settings/components/SettingsDialog'
 import { isHandledBySession } from '../shell/errors'
 import { platform } from '../shell/platform'
+import { useStillHere } from '../shell/use-still-here'
 import { CommitAccounts } from './CommitAccounts'
 import { COMMITS_ERROR_KEYS, gitAccountsProblem, LINK_ERROR_KEYS, linkReturnOf, loadGitIdentities, safeLinkUrl, startGitHubLink, unlinkGitHub, withoutLinkReturn, type GitAccountsProblem, type LinkReturn } from './git-account-links'
 
@@ -34,6 +35,7 @@ export default function GitAccountsTab() {
   const [returned, setReturned] = useState<LinkReturn>(() => linkReturnOf(window.location.search))
   const [state, setState] = useState<ListState>({ status: 'loading' })
   const [linking, setLinking] = useState(false)
+  const stillHere = useStillHere()
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<GitAccountsProblem | null>(null)
@@ -64,12 +66,14 @@ export default function GitAccountsTab() {
 
   async function link() {
     if (linking) return
+    const isHere = stillHere()
     setLinking(true)
     setProblem(null)
     setUnlinked(null)
     setReturned({ kind: 'none' })
     try {
       const url = safeLinkUrl(await startGitHubLink(platform))
+      if (!isHere()) return setLinking(false)
       if (!url) throw new Error('not an address')
       window.location.assign(url)
     } catch (error) {
@@ -105,13 +109,14 @@ export default function GitAccountsTab() {
   const date = dateTimeFormat(i18n.language || 'en', { dateStyle: 'medium' })
   const github = state.status === 'ready' ? state.answer.identities.find(i => i.provider === 'github') ?? null : null
   const available = state.status === 'ready' && state.answer.github.available
+  const isForRights = state.status === 'ready' && (state.answer.organisations?.some(org => org.repositoriesByPerson) ?? false)
   return (
     <div data-git-accounts="" className="flex min-w-0 flex-col gap-6">
       <SettingsCard id={`${id}-heading`} title={t('web.account.gitAccounts.heading')} subtitle={t('web.account.gitAccounts.intro')} icon={GitBranch}>
 
         {returned.kind === 'linked' && (
           <Notice tone="info">
-            <span data-git-link-return="linked">{t(returned.commits ? 'web.account.gitAccounts.commits.linkedNow' : 'web.account.gitAccounts.linkedNow')}</span>
+            <span data-git-link-return="linked">{t(!returned.commits ? 'web.account.gitAccounts.linkedNow' : isForRights ? 'web.account.gitAccounts.rights.linkedNow' : 'web.account.gitAccounts.commits.linkedNow')}</span>
           </Notice>
         )}
         {returned.kind === 'error' && (

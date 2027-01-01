@@ -904,6 +904,12 @@
   padding: 0.5rem;
   user-select: none;
 }
+/* Backspace or Delete beside it has chosen it (`block-edges.ts`): the next press takes it away. */
+.spec-editor .spec-mermaid.ProseMirror-selectednode .spec-mermaid-preview,
+.spec-editor .spec-design-block.ProseMirror-selectednode .spec-design-block-card {
+  outline: 2px solid var(--accent-solid);
+  outline-offset: 2px;
+}
 .spec-editor .spec-mermaid-message { font-size: 0.75rem; color: var(--foreground-70, inherit); }
 .spec-editor .spec-mermaid[data-mermaid-state="error"] .spec-mermaid-message { color: var(--destructive-text); }
 .spec-editor .spec-mermaid-message:empty { display: none; }

@@ -242,6 +242,39 @@ test.describe('the work items by phase', () => {
     await expect(row(page, 'SHOP-7')).toHaveAttribute('data-shown', 'true')
   })
 
+  test('a double click on Move and on Undo does each of them once, and presses nothing that has moved there', async ({ browser, page, specsTeam }) => {
+    const all = await threePhases(await specsTeam(browser, []))
+    await openShown(page, all.team, all.path, row(page, 'SHOP-5'))
+    const before = await seen(page)
+    // What is pressed on the page, also what stands there when the dialog and the message are gone
+    await page.evaluate(() => {
+      const pressed: string[] = []
+      Object.assign(window, { pressed })
+      document.addEventListener('click', (event) => pressed.push((event.target as Element).closest('button, a')?.textContent?.trim() ?? ''), true)
+    })
+    const pressed = () => page.evaluate(() => (window as unknown as { pressed: string[] }).pressed.splice(0))
+    for (const key of ['SHOP-4', 'SHOP-5']) {
+      await row(page, key).hover()
+      await row(page, key).locator('[data-row-menu]').click()
+      await page.locator('[data-row-action="move-phase"]').click()
+      await page.locator('[data-move-phase]').selectOption({ label: 'No phase' })
+      await pressed()
+      await page.locator('[data-move-phase-submit]').dblclick()
+      await expect(moved(page)).toContainText(`Moved ${key} to No phase.`)
+      expect(new Set(await pressed())).toEqual(new Set([en('specs.views.board.move')]))
+      await undo(page).dblclick()
+      await expect.poll(() => seen(page)).toEqual(before)
+      expect(await pressed()).toEqual([en('specs.views.list.undo')])
+      await expect(title(page)).toHaveCount(0)
+      await expect(fold(page, all.payments.id)).toHaveAttribute('aria-expanded', 'true')
+      await expect(page.locator('[data-work-item]')).toHaveCount(0)
+      await expect.poll(() => all.phaseOf(key)).toBe(all.baskets.id)
+    }
+    // Somebody who means it clicks there, and the field opens
+    await newIn(page, '∅').click()
+    await expect(title(page)).toBeFocused()
+  })
+
   test("today is the reader's: somebody whose day is not the one in UTC finds the phase of their own day first, and nothing late a day too early", async ({ browser, specsTeam }) => {
     const all = await shop(await specsTeam(browser, [TEAM[1]!]))
     // a day ahead (UTC+14) from 10:00 UTC, a day behind (UTC-11) before 11:00
@@ -491,6 +524,43 @@ test.describe('the work items by phase', () => {
     await reloadShown(page, all.team, row(page, 'SHOP-3'))
     const stored = await all.phaseOf('SHOP-6')
     expect((await seen(page)).find((g) => g.includes('SHOP-6'))!.startsWith(stored === all.payments.id ? 'Payments' : 'Saved baskets')).toBe(true)
+  })
+
+  test('a phase that somebody deletes while another writes an item in it: the words stay, and become an item without a phase', async ({ browser, page, specsTeam }) => {
+    const all = await threePhases(await specsTeam(browser, [TEAM[0]!]))
+    const eddie = all.team.people[EDDIE]!.page
+    all.team.people[EDDIE]!.consoleGuard.allow(/status of (400|404|409|422)/)
+    await openShown(eddie, all.team, all.path, list(eddie))
+    await newIn(eddie, all.payments.id).click()
+    await title(eddie).fill('Pay by inv')
+    await all.client.call('specs.phases.delete', { params: { ...all.org, phaseId: all.payments.id } })
+    await expect(eddie.locator(`[data-list-group="${all.payments.id}"]`)).toHaveCount(0)
+    // Whoever writes goes on writing, and reads what became of the phase
+    await expect(title(eddie)).toHaveValue('Pay by inv')
+    await expect(title(eddie)).toBeFocused()
+    await expect(eddie.locator('[data-list-new-elsewhere]')).toHaveText(en('specs.views.list.newElsewhere'))
+    await eddie.keyboard.type('oice')
+    await eddie.keyboard.press('Enter')
+    await expect(list(eddie).locator('[data-work-item-title]', { hasText: 'Pay by invoice' })).toBeVisible()
+    await expect(title(eddie)).toHaveValue('')
+    await expect(eddie.locator('[data-list-new-elsewhere]')).toHaveCount(0)
+    const { items } = await all.client.call('specs.workItems.list', { params: all.at, query: {} })
+    expect(items.find((item) => item.title === 'Pay by invoice')?.phaseId ?? null).toBeNull()
+
+    // Deleted in the moment of the press: the server refuses it, and one press makes the item without the phase
+    await newIn(eddie, all.baskets.id).click()
+    await title(eddie).fill('Say when a basket is old')
+    await eddie.route(/\/events(\?|$)/, (route) => route.abort())
+    await eddie.route(/\/work-items$/, async (route) => {
+      if (route.request().method() === 'POST') await all.client.call('specs.phases.delete', { params: { ...all.org, phaseId: all.baskets.id } }).catch(() => undefined)
+      await route.continue()
+    })
+    await title(eddie).press('Enter')
+    await expect(eddie.locator('[data-list-written="refused"]')).toContainText('Say when a basket is old')
+    await expect(eddie.locator(`[data-list-group="${all.baskets.id}"]`)).toHaveCount(0)
+    await eddie.locator('[data-list-written-again]').click()
+    await expect(list(eddie).locator('[data-work-item-title]', { hasText: 'Say when a basket is old' })).toBeVisible()
+    await expect(eddie.locator('[data-list-written]')).toHaveCount(0)
   })
 
   test('several at once: chosen in two phases, moved with the bar, and the whole group with the menu of its heading', async ({ browser, page, specsTeam }) => {

@@ -149,6 +149,15 @@ describe('writing one', () => {
     await world.done('send-marketing-email', { email: EMAIL }, { agreed })
     expect(sent()).toEqual([KIM2, KIM, OTTO, 'percy@kunde.test', UNA].sort())
   })
+  test('a second version whose answer is lost is finished by the same try, and not taken for one of somebody else', async () => {
+    const input = { email: EMAIL, name: 'Newsletter April B', subject: 'Drei neue Drucker', share: 50 }
+    const { again } = await world.lost('make-test-version', input, { method: 'POST', path: '/ab-test/create-variation' })
+    expect(await again()).toEqual({ kind: 'not_found', goesOn: true } as never)
+    world.apps.fault({ fault: 'lost_answer', service: 'hubspot', method: 'POST', path: '/ab-test/create-variation' })
+    await world.done('delete-marketing-email', { email: (await world.read('find-marketing-emails', { words: 'april b' }))[0].email })
+    const { outcome } = await world.untilDone(world.call('make-test-version', input))
+    expect(outcome).toMatchObject({ kind: 'done', output: { isTestVersion: true, subject: 'Drei neue Drucker' } })
+  })
   test.each([
     ['make-marketing-email', { name: 'Newsletter Mai', subject: 'Im Mai', template: TEMPLATE }, 'POST'], ['copy-marketing-email', { email: EMAIL, name: 'Kopie' }, 'POST'],
     ['change-marketing-email', { email: EMAIL, subject: 'Neu', texts: [{ place: 'hello', text: 'Hallo,' }] }, 'PATCH'], ['delete-marketing-email', { email: EMAIL }, 'DELETE'],

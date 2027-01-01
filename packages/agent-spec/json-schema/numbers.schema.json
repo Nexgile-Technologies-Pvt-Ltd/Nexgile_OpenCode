@@ -30,11 +30,17 @@
           "maxLength": 64,
           "description": "The business object over whose rows it is worked out: a file in ontology/objects/ with \"questions\"."
         },
+        "thing": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "In place of an object: a thing that lies in several sources, a file in ontology/things/. Then the formula names fields of the thing, whichever source has them."
+        },
         "formula": {
           "type": "string",
           "minLength": 1,
           "maxLength": 2000,
-          "description": "How it is worked out: sum(net_amount). A name without quotes is a field of the object. There are sum, average, min, max, count and count_different, joined by + - * /."
+          "description": "How it is worked out: sum(net_amount). A name without quotes is a field of the object. There are sum, average, min, max, count and count_different, joined by + - * /. Over a thing, other numbers can stand in it by their names: 1000 * claims / orders. A field of another thing or object has its name in front: sum(invoice.net_amount)."
         },
         "where": {
           "type": "string",
@@ -48,11 +54,33 @@
           "maxLength": 40,
           "description": "What it is counted in: a currency such as \"EUR\", \"days\", \"%\"."
         },
+        "rates": {
+          "type": "object",
+          "properties": {
+            "object": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The table of rates: an object with \"rates\", a file in ontology/objects/."
+            },
+            "day": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)?$",
+              "maxLength": 129,
+              "description": "The field with the day whose rate counts, such as the day of the order. Without it, it is the \"day\" of the number."
+            }
+          },
+          "required": [
+            "object"
+          ],
+          "additionalProperties": false,
+          "description": "For amounts in several currencies: each of them is changed with the rate of its day before it is added up. Without it, amounts of two currencies are never added up. Only for a number over a thing."
+        },
         "day": {
           "type": "string",
-          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
-          "maxLength": 64,
-          "description": "The field that says on which day a row counts, for \"in 2025\" or \"last month\"."
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)?$",
+          "maxLength": 129,
+          "description": "The field that says on which day a row counts, for \"in 2025\" or \"last month\". Over a thing it can be one of another table, with its name in front: order.ordered_on."
         },
         "also": {
           "minItems": 1,
@@ -140,7 +168,6 @@
       "required": [
         "id",
         "title",
-        "object",
         "formula",
         "state",
         "source",

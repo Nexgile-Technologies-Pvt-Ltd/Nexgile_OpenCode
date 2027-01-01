@@ -5,9 +5,9 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CodeXml, FileText, Inbox, Lock, Play, Ticket, type LucideIcon } from 'lucide-react'
-import { createIdempotencyKey, OLD_SYSTEM_LIMITS, RECOVERY_LIMITS, trackerName, type RecoveryRun, type RecoveryRunList, type RecoveryStart, type RecoveryStartRead } from '@nexgile/platform-client'
+import { createIdempotencyKey, OLD_SYSTEM_LIMITS, RECOVERY_LIMITS, trackerName, type RecoveryRun, type RecoveryRunList, type RecoveryRunSummary, type RecoveryStart, type RecoveryStartRead } from '@nexgile/platform-client'
 import { formatDate, formatLanguageName, formatList, formatNumber } from '../../format'
-import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useFlag } from '../../shell/flags'
 import { navigateShell } from '../../shell/router'
 import { WritesIn } from '../agent/chat/WritesIn'
@@ -23,6 +23,7 @@ import { oldSystemProblem } from '../old-system/model'
 import { describedBy, Field } from '../parity/parts'
 import { knowledgePath, oldSystemStepPath, projectSettingsPath, takeOverPath, templatesPath } from '../paths'
 import { projectAllows } from '../permissions'
+import type { SpecsProblem } from '../specs-errors'
 import { AmountInput, useAmountFault, type ProjectParams } from './dialogs'
 import { recoveryProblem, usd } from './model'
 import { Tick } from './parts'
@@ -114,13 +115,20 @@ function Missing({ missing, start, place }: { missing: readonly StartMissing[]; 
 
 const FAULTS = {
   code: 'specs.recovery.plan.repositoryMissing',
+  codeGone: 'specs.wholeProduct.fault.codeGone',
   text: 'specs.wholeProduct.fault.text',
   tooMany: 'specs.wholeProduct.fault.tooMany',
   name: 'specs.oldSystem.name.missing',
   nameLong: 'specs.oldSystem.name.tooLong',
 } as const satisfies Record<Exclude<StartFault, 'budget'>, string>
 /** The part of the form that a fault is about. */
-const PART_OF = { code: 'code', text: 'text', tooMany: 'text', budget: 'budget', name: 'name', nameLong: 'name' } as const satisfies Record<StartFault, string>
+const PART_OF = { code: 'code', codeGone: 'code', text: 'text', tooMany: 'text', budget: 'budget', name: 'name', nameLong: 'name' } as const satisfies Record<StartFault, string>
+
+/** Said before the press: a run would read nothing of this code. */
+function Gone() {
+  const { t } = useTranslation()
+  return <span className="block text-foreground/70" data-start-gone="">{t('specs.wholeProduct.code.gone')}</span>
+}
 
 export interface StartFormProps {
   client: SpecsClient
@@ -135,6 +143,9 @@ export interface StartFormProps {
   /** Null: there is nothing to go back to. */
   onCancel: (() => void) | null
 }
+
+/** Whose run it is, and what does not count for it, stands on the page then (`StartedByOther`). */
+const ACTIVE = 'specs.recovery.errors.active'
 
 export function StartForm({ client, params, userId, place, start, may, onStale, onStarted, onCancel }: StartFormProps) {
   const { t } = useTranslation()
@@ -164,7 +175,7 @@ export function StartForm({ client, params, userId, place, start, may, onStale, 
     if (!fault) return null
     return fault === 'budget' ? amountFault(answers.budget) : t(FAULTS[fault], { max: formatNumber(fault === 'tooMany' ? RECOVERY_LIMITS.leftOutFiles : OLD_SYSTEM_LIMITS.nameChars) })
   }
-  const { busy, problem, send } = useSendOf(isOld ? oldSystemProblem : recoveryProblem, onStale)
+  const { busy, problem, send } = useSendOf<SpecsProblem & { stale?: boolean }>(isOld ? oldSystemProblem : recoveryProblem, onStale, { isSaid: (found) => found.key === ACTIVE })
   // the same words sent twice make one run, also when the first answer got lost
   const sent = useRef({ words: '', key: '' })
   const keyOf = (body: object) => {
@@ -216,13 +227,14 @@ export function StartForm({ client, params, userId, place, start, may, onStale, 
       )}
       <Part title={t('specs.wholeProduct.code.title')} icon={CodeXml} data-start-code={asks.code}>
         {code.length === 0 && <p className="text-label-sm text-secondary">{t(isOld ? 'specs.oldSystem.new.notNow' : 'specs.wholeProduct.code.none')}</p>}
-        {code.length === 1 && start.repositories.length === 1 && <p className="text-label-sm wrap-anywhere" data-start-known={code[0]!.fullName}><bdi>{code[0]!.fullName}</bdi></p>}
+        {code.length === 1 && start.repositories.length === 1 && <p id={`${id}-code`} tabIndex={-1} className="text-label-sm wrap-anywhere outline-none" aria-describedby={describedBy(`${id}-code`, false, faultOf('code') !== null)} data-start-known={code[0]!.fullName}><bdi>{code[0]!.fullName}</bdi>{code[0]!.isGone && <Gone />}</p>}
         {start.repositories.length > 1 && code.length > 0 && (
           <fieldset id={`${id}-code`} tabIndex={-1} disabled={!canStart} className="flex min-w-0 flex-col outline-none" aria-label={t('specs.wholeProduct.code.title')} aria-describedby={describedBy(`${id}-code`, false, faultOf('code') !== null)}>
             {code.map((r) => (
               <Tick key={r.id} checked={!answers.withoutCode.includes(r.id)} busy={busy} data-start-repository={r.fullName} onChange={(on) => set({ withoutCode: on ? answers.withoutCode.filter((one) => one !== r.id) : [...answers.withoutCode, r.id] })}>
                 <bdi>{r.fullName}</bdi>
                 {r.oldSystem && <span className="block text-secondary">{t('specs.wholeProduct.code.old', { name: r.oldSystem.name })}</span>}
+                {r.isGone && <Gone />}
               </Tick>
             ))}
           </fieldset>
@@ -405,3 +417,29 @@ export function useGoOnWords(last: RecoveryStart['last']): { label: string; says
     : { label: t('specs.wholeProduct.again.rest'), says: t('specs.wholeProduct.again.restSays', { day }) }
 }
 
+export interface RunOfOther {
+  runId: string
+  /** What stood in the form that this run took the place of. */
+  isAny: boolean
+  budgetUsd: number | null
+}
+
+/**
+ * Whose run stands where the form stood a moment ago, and that what was chosen there does not count for it. Without this a limit that somebody typed was
+ * lost without a word, and a run without a budget went on. Of one's own run of another tab it is said only when that began with another budget.
+ */
+export function StartedByOther({ run, other, userId, maySetBudget }: { run: Pick<RecoveryRunSummary, 'createdBy' | 'budgetUsd'>; other: RunOfOther; userId: string; maySetBudget: boolean }) {
+  const { t } = useTranslation()
+  const isOwn = run.createdBy?.id === userId
+  const wants = maySetBudget && run.budgetUsd === null ? other.budgetUsd : null
+  if (isOwn && wants === null) return null
+  return (
+    <Notice tone="info">
+      <span data-recovery-other={isOwn ? 'tab' : 'person'}>
+        {t(isOwn ? 'specs.wholeProduct.other.tab' : 'specs.wholeProduct.other.person', { name: run.createdBy?.name ?? t('specs.project.activity.formerMemberDid') })}
+        {other.isAny && ` ${t('specs.wholeProduct.other.chosen')}`}
+        {wants !== null && ` ${t('specs.wholeProduct.other.budget', { amount: usd(wants), button: t('specs.recovery.budget.button') })}`}
+      </span>
+    </Notice>
+  )
+}

@@ -229,6 +229,8 @@ export interface FakeGitLabMergeRequest {
   squash: boolean | null
   createdAt: string
   updatedAt: string
+  /** Closed by a GitLab of long ago, which did not write down when. */
+  isClosedLongAgo?: boolean
 }
 
 /** SYNC-6: one commit status (`POST /projects/:id/statuses/:sha`), as GitLab's external job keeps it. */
@@ -370,7 +372,7 @@ const insufficientScope = () =>
   )
 const notFound = (what = 'Project') => json({ message: `404 ${what} Not Found` }, { status: 404 })
 
-const ACCESS_LEVELS = { reporter: 20, developer: 30, maintainer: 40 } as const
+const ACCESS_LEVELS = { guest: 10, reporter: 20, developer: 30, maintainer: 40 } as const
 
 export interface FakeGitLabOptions {
   baseUrl: string | ((port: number) => string)
@@ -412,6 +414,8 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
   const personOf = (t: FakeGitLabToken) => (t.kind === 'person' ? [...people.all.values()].find((p) => p.id === t.targetId) : undefined)
   /** Whether it may write to the project: what a bot may is in its scopes alone. */
   const mayWrite = (t: FakeGitLabToken, p: FakeGitLabProject) => t.kind !== 'person' || ['developer', 'maintainer'].includes(personOf(t)?.roles.get(p.id) ?? '')
+  /** CTL-5: a Guest of a private project sees its issues and not its code. */
+  const readsCode = (t: FakeGitLabToken, p: FakeGitLabProject) => personOf(t)?.roles.get(p.id) !== 'guest'
   const forbidden = () => json({ message: '403 Forbidden' }, { status: 403 })
   const groups = new Map<number, { id: number; fullPath: string; parentId: number | null }>()
   const projects = new Map<number, FakeGitLabProject>()
@@ -549,7 +553,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       if (t && personOf(t)?.needsSso) return new Response('Cannot find valid SSO session. Please login via your group\'s SSO at https://gitlab.test/groups/a/-/saml/sso.', { status: 403 })
       // `write_repository` reads too, and `api` does not open Git
       const scopes = t?.kind === 'person' && t.scopes.includes('write_repository') ? [...t.scopes, 'read_repository'] : (t?.scopes ?? [])
-      if (!usable(t, today) || !project || !reached(t!).includes(project) || !scopes.includes(push ? 'write_repository' : 'read_repository') || (push && !mayWrite(t!, project))) {
+      if (!usable(t, today) || !project || !reached(t!).includes(project) || !readsCode(t!, project) || !scopes.includes(push ? 'write_repository' : 'read_repository') || (push && !mayWrite(t!, project))) {
         if (push && t?.kind === 'person' && usable(t, today) && project && reached(t).includes(project)) return new Response('You are not allowed to push code to this project.', { status: 403 })
         if (push && usable(t, today) && project && reached(t!).includes(project) && t!.scopes.includes('read_repository')) return new Response('You are not allowed to push code to this project.', { status: 403 })
         return new Response('HTTP Basic: Access denied', { status: 401, headers: { 'www-authenticate': 'Basic realm="GitLab"' } })
@@ -567,10 +571,18 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
 
     if (path === '/projects/new') return newProjectPage(req, url)
     if (path === '/api/graphql' && req.method === 'POST') {
-      const by = tokens.get(/^Bearer (\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1] ?? req.headers.get('private-token') ?? '')
+      const bearer = /^Bearer (\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1]
+      const by = tokens.get(bearer ?? req.headers.get('private-token') ?? '') ?? personsToken(bearer)
+      const failing = failures.findIndex((f) => f.path?.test(path))
+      if (failing >= 0) {
+        const f = failures[failing]!
+        if (--f.count <= 0) failures.splice(failing, 1)
+        return json({ errors: [{ message: f.status === 429 ? 'Retry later' : `${f.status} failing` }] }, { status: f.status, headers: f.retryAfter ? { 'retry-after': f.retryAfter } : {} })
+      }
       if (!usable(by, today)) return json({ errors: [{ message: 'Invalid token' }] }, { status: 401 })
-      const project = (named: string) => reached(by!).map((p) => ({ id: p.id, fullPath: fullPathOf(p) })).find((p) => p.fullPath.toLowerCase() === named.toLowerCase()) ?? null
-      return findings.graphql(new Uint8Array(await req.arrayBuffer()), by!, project, (id) => `${baseUrl}/${fullPathOf(projects.get(id)!)}`)
+      // a group with SAML hides what is in it from whoever has not signed in there
+      const seen = personOf(by!)?.needsSso ? [] : reached(by!).map((p) => ({ id: p.id, fullPath: fullPathOf(p), archived: p.archived, may: { downloadCode: readsCode(by!, p), pushCode: mayWrite(by!, p) } }))
+      return findings.graphql(new Uint8Array(await req.arrayBuffer()), by!, seen, (id) => `${baseUrl}/${fullPathOf(projects.get(id)!)}`)
     }
     if (!path.startsWith('/api/v4/')) return notFound('Page')
     const failing = failures.findIndex((f) => !f.path || f.path.test(path))
@@ -1184,6 +1196,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       created_at: mr.createdAt,
       updated_at: mr.updatedAt,
       merged_at: mr.state === 'merged' ? mr.updatedAt : null,
+      closed_at: mr.state === 'closed' && !mr.isClosedLongAgo ? mr.updatedAt : null,
     }
   }
   /** The merge request's head and base, read once per answer: each read of a seeded project is a `git` process. */
@@ -1388,6 +1401,8 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       const b = await readBody(req)
       if (typeof b.title === 'string') mr.title = b.title
       if (typeof b.description === 'string') mr.description = b.description
+      // PRQ-10: an open one goes into another branch
+      if (typeof b.target_branch === 'string' && mr.state === 'opened') mr.targetBranch = b.target_branch
       if (b.state_event === 'close') mr.state = 'closed'
       if (b.state_event === 'reopen' && mr.state === 'closed') mr.state = 'opened'
       touch(mr)
@@ -1408,7 +1423,8 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     if ((rest === 'commits' || rest === 'reviewers') && req.method !== 'GET') return json({ message: '405 Method Not Allowed' }, { status: 405 })
     // https://docs.gitlab.com/api/merge_requests/: its commits, the newest first, and what each reviewer did
     if (rest === 'commits') {
-      const base = branchHead(p, mr.targetBranch)
+      // those of a merged one stay in its list
+      const base = mr.mergeCommitSha && seeded.has(p.id) ? revParse(repoDir(p), `${mr.mergeCommitSha}^1`) : branchHead(p, mr.targetBranch)
       const shas = seeded.has(p.id) && base ? git(['rev-list', headOf(mr), `^${base}`], { cwd: repoDir(p) }).stdout.split('\n').filter(Boolean) : []
       return page(commitsJson(p, shas), url)
     }

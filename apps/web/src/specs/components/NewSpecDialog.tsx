@@ -8,7 +8,7 @@
  * failure, and the focus goes to its first field when it opens and back to New spec when it closes. DOC-7: the folder of the specification
  * it goes into, when the project has any; the page can say one to start with.
  */
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SPEC_STARTER_TEMPLATES, type Spec, type SpecProjectRepository, type SpecStarterTemplate } from '@nexgile/platform-client'
 import { hostedRepositories } from '../database/model'
@@ -26,6 +26,7 @@ import { checkNewSpec, folderAskedFor, NEW_SPEC_DEFAULTS, newSpecBody, onlyRepos
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
 import { AI_FEATURES_FLAG } from '../tests/ai/test-sets'
+import { NotRead, useChoices } from './choices'
 import { SpecsProblemNotice } from './parts'
 
 export interface NewSpecDialogProps {
@@ -189,8 +190,14 @@ export function NewSpecDialog({ orgId, projectId, client, folders = [], folderId
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
-  const [repositories, setRepositories] = useState<SpecProjectRepository[] | null>(null)
-  const [features, setFeatures] = useState<PickableFeature[] | null>(null)
+  // The connected repositories, for the Repository choice (none, or a guest, who sees none: the choice is not shown)
+  const readRepositories = useCallback(async () => hostedRepositories(await allRepositories(client, { orgId, projectId })), [client, orgId, projectId])
+  const repositories = useChoices<SpecProjectRepository>('repositories', isGuest ? null : readRepositories)
+  // DOC-1: the project's features, for the Features choice (none: the choice is not shown)
+  const features = useChoices<PickableFeature>('features', useCallback(async () => {
+    const list = await client.call('specs.projectDocs.list', { params: { orgId, projectId }, query: { kind: 'feature' } })
+    return [...list.items].sort((a, b) => a.title.localeCompare(b.title))
+  }, [client, orgId, projectId]))
   const open = useRef(true)
   const submitter = useMemo(
     () => new Submitter<ReturnType<typeof newSpecBody>, Spec>((body, idempotencyKey) =>
@@ -198,28 +205,15 @@ export function NewSpecDialog({ orgId, projectId, client, folders = [], folderId
     [client, orgId, projectId],
   )
 
-  // The connected repositories, for the Repository choice (none, or a guest, who sees none: the choice is not shown)
   useEffect(() => {
     open.current = true
-    if (!isGuest)
-      allRepositories(client, { orgId, projectId }).then(
-        (items) => {
-          if (!open.current) return
-          const hosted = hostedRepositories(items)
-          setRepositories(hosted)
-          setValues(now => ({ ...now, repositoryId: now.repositoryId || onlyRepository(hosted) }))
-        },
-        () => { if (open.current) setRepositories([]) },
-      )
-    // DOC-1: the project's features, for the Features choice (none, or a failed read: the choice is not shown)
-    client.call('specs.projectDocs.list', { params: { orgId, projectId }, query: { kind: 'feature' } }).then(
-      list => { if (open.current) setFeatures([...list.items].sort((a, b) => a.title.localeCompare(b.title))) },
-      () => { if (open.current) setFeatures([]) },
-    )
     return () => {
       open.current = false
     }
-  }, [client, isGuest, orgId, projectId])
+  }, [])
+  useEffect(() => {
+    if (repositories.items) setValues(now => ({ ...now, repositoryId: now.repositoryId || onlyRepository(repositories.items!) }))
+  }, [repositories.items])
 
   const faults = touched ? checkNewSpec(values) : []
   const fault = (field: 'name' | 'description') => faults.find(f => f.field === field)
@@ -264,7 +258,7 @@ export function NewSpecDialog({ orgId, projectId, client, folders = [], folderId
       const list = await client.call('specs.projectDocs.list', { params: { orgId, projectId }, query: { kind: 'feature' } })
       const live = new Set(list.items.map(f => f.id))
       if (!open.current || values.features.every(id => live.has(id))) return false
-      setFeatures([...list.items].sort((a, b) => a.title.localeCompare(b.title)))
+      features.set([...list.items].sort((a, b) => a.title.localeCompare(b.title)))
       setValues(now => ({ ...now, features: now.features.filter(id => live.has(id)) }))
       return true
     } catch {
@@ -295,14 +289,16 @@ export function NewSpecDialog({ orgId, projectId, client, folders = [], folderId
           setValues(next)
           if (problem?.field === 'name' && next.name !== values.name) setProblem(null)
         }}
-        repositories={repositories}
-        features={features}
+        repositories={repositories.items}
+        features={features.items}
         folders={folders ?? []}
         starters={starters}
         nameError={nameError}
         descriptionError={descriptionError}
         busy={busy}
       />
+      <NotRead choices={repositories} />
+      <NotRead choices={features} />
       <SpecReadersNote client={client} orgId={orgId} projectId={projectId} current={null} selected={values.features} />
       <SpecsProblemNotice problem={formProblem} onRetry={formProblem?.retryable ? () => void submit() : undefined} retrying={busy} />
     </SettingsDialog>

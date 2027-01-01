@@ -29,7 +29,7 @@ test.beforeEach(async ({ page, org }) => {
 })
 test.afterEach(async ({ page, org }) => {
   await page.goto('about:blank').catch(() => {})
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await setSearches(page.request, org, false)
   await setFlag('cloud.bitbucket', '--remove-allow-org', org.slug)
   await deleteWorkspaces(org)

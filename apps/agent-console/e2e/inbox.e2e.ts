@@ -3,9 +3,10 @@ import { text } from 'node:stream/consumers'
 import { devices, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, TOO_LARGE_FOR_NGINX, type Bench } from './support/bench.ts'
-import { fits } from './support/fits.ts'
+import { fits, THUMB } from './support/fits.ts'
 import { saidIn } from './support/said.ts'
 import { settled } from './support/settled.ts'
+import { walkTo } from './support/walk.ts'
 
 /** A role that only one test has: the tests of a worker share a Runtime. */
 const newRole = () => `lead-${Math.random().toString(36).slice(2, 10)}`
@@ -45,7 +46,7 @@ test('on a phone, from the link in the mail to the decision: what happens, that 
   expect(order.map(at).every((one) => one >= 0)).toBe(true)
   await expect(button).toHaveAccessibleDescription(/800,00\sEUR.*Das lässt sich nicht rückgängig machen\..*Eine Entscheidung lässt sich nicht zurücknehmen\./)
   // large enough for a finger
-  expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  expect((await button.boundingBox())!.height).toBeGreaterThan(THUMB)
 
   await settled(page)
   await button.tap()
@@ -563,14 +564,7 @@ test('ask back, the answer of who started it, the stand-in, and a second person:
   await settled(page)
   const press = async (name: RegExp) => {
     const button = main(page).getByRole('button', { name })
-    // forward or back, because Firefox goes on into its own window after the last button of a page
-    const wayTo = () => button.evaluate((element) => (element === document.activeElement ? null : element.compareDocumentPosition(document.activeElement!) & Node.DOCUMENT_POSITION_FOLLOWING ? 'Shift+Tab' : 'Tab'))
-    for (let i = 0; i < 60; i++) {
-      const key = await wayTo()
-      if (key === null) break
-      await page.keyboard.press(key)
-    }
-    await expect(button).toBeFocused()
+    await walkTo(page, button)
     await page.keyboard.press('Enter')
   }
   await press(/^Ask first$/)

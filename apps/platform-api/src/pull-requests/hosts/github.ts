@@ -12,7 +12,8 @@ import type { PrCheck } from '@nexgile/shared/threads/pr-watch'
 import { GitHubNotFoundError, type ComparedFileStatus, type GitHubClient } from '../../modules/git/github/client.ts'
 import { graphql, splitRepo } from '../../specs/github/queries.ts'
 import { whenOf } from '../../specs/repo-sync/followed-request.ts'
-import { checkOf, fileOf, personOf, summaryOf, type CommitToRead, type FileToRead, type HostReviewer, type OpenRequest, type RequestsToRead, type RequestToRead } from '../../specs/repo-sync/request-to-read.ts'
+import type { RequestsOfHost } from './index.ts'
+import { checkOf, fileOf, madeBy, personOf, summaryOf, type CommitToRead, type FileToRead, type HostReviewer, type OpenRequest, type RequestToRead } from '../../specs/repo-sync/request-to-read.ts'
 
 export interface GitHubRequestsOptions {
   client: GitHubClient
@@ -23,13 +24,15 @@ export interface GitHubRequestsOptions {
 
 /** GitHub allows 100; each brings its checks, so an answer stays small. */
 export const OPEN_PAGE = 50
+const ENDED_PAGE = 100
 const FILES_PAGE = 100
 const COMMITS_PAGE = 100
 const STATUSES = new Set<string>(['added', 'removed', 'modified', 'renamed', 'copied', 'changed', 'unchanged'])
 
 const PERSON = `__typename login ... on User { databaseId name } ... on Bot { databaseId }`
 const FIELDS = `fragment PageFields on PullRequest {
-  number title url state isDraft headRefName baseRefName headRefOid baseRefOid createdAt updatedAt mergedAt
+  number title url state isDraft headRefName baseRefName headRefOid baseRefOid createdAt updatedAt mergedAt closedAt
+  mergeCommit { oid }
   additions deletions changedFiles reviewDecision
   author { ${PERSON} }
   reviewRequests(first: 50) { nodes { requestedReviewer { __typename ... on User { databaseId login name } ... on Bot { databaseId login } ... on Team { slug name } } } }
@@ -60,11 +63,22 @@ export const REQUEST_QUERY = `query RequestToRead($owner: String!, $name: String
 }
 ${FIELDS}`
 
+/** The numbers of those that were merged, or closed without that, and changed since a day; the ones that changed last first. */
+export const ENDED_REQUESTS_QUERY = `query EndedRequests($owner: String!, $name: String!, $states: [PullRequestState!], $first: Int!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequests(states: $states, first: $first, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) {
+      pageInfo { hasNextPage endCursor }
+      nodes { number updatedAt mergedAt closedAt }
+    }
+  }
+}`
+
+interface EndedPage { repository: { pullRequests: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: Array<{ number: number; updatedAt: string; mergedAt: string | null; closedAt: string | null } | null> | null } } | null }
 interface PersonNode { __typename: string; login?: string; databaseId?: number | null; name?: string | null; slug?: string }
 interface CheckNode { __typename: 'CheckRun' | 'StatusContext'; name?: string; status?: string; conclusion?: string | null; detailsUrl?: string | null; context?: string; state?: string; targetUrl?: string | null }
 interface RequestNode {
   number: number; title: string; url: string; state: 'OPEN' | 'CLOSED' | 'MERGED'; isDraft: boolean; headRefName: string; baseRefName: string; headRefOid: string; baseRefOid: string
-  createdAt: string; updatedAt: string; mergedAt: string | null; additions: number; deletions: number; changedFiles: number; reviewDecision: string | null
+  createdAt: string; updatedAt: string; mergedAt: string | null; closedAt: string | null; mergeCommit: { oid: string } | null; additions: number; deletions: number; changedFiles: number; reviewDecision: string | null
   author: PersonNode | null
   reviewRequests: { nodes: Array<{ requestedReviewer: PersonNode | null } | null> | null } | null
   latestReviews: { nodes: Array<{ state: string; author: PersonNode | null } | null> | null } | null
@@ -110,6 +124,7 @@ function requestOf(node: RequestNode): RequestToRead {
     ...summaryOf(node.state === 'OPEN' ? 'open' : node.state === 'MERGED' ? 'merged' : 'closed', node.isDraft, checks, reviewOf(node.reviewDecision)),
     author: human(node.author), isByProgram: isProgram(node.author),
     openedAt: whenOf(node.createdAt)?.toISOString() ?? null, changedAt: whenOf(node.updatedAt)?.toISOString() ?? null, mergedAt: whenOf(node.mergedAt)?.toISOString() ?? null,
+    closedAt: node.state === 'CLOSED' ? (whenOf(node.closedAt)?.toISOString() ?? null) : null, mergeCommit: node.state === 'MERGED' ? (node.mergeCommit?.oid ?? null) : null,
     body: node.body ?? '', checks: checks.map(checkOf), reviewers: reviewersOf(node), approvalsMissing: null,
     additions: node.additions, deletions: node.deletions, files: node.changedFiles, commits: node.commits.totalCount,
   }
@@ -118,7 +133,7 @@ function requestOf(node: RequestNode): RequestToRead {
 /** One of the list; `whole`: all that the page's list shows is known already, and nothing more has to be asked. */
 export type ListedRequest = OpenRequest & { whole?: RequestToRead }
 
-export function gitHubRequests(o: GitHubRequestsOptions): RequestsToRead {
+export function gitHubRequests(o: GitHubRequestsOptions): RequestsOfHost {
   const at = splitRepo(o.repository)
   const repo = `/repos/${encodeURIComponent(at.owner)}/${encodeURIComponent(at.name)}`
   const get = async <T>(op: string, path: string, query: Record<string, string | number>): Promise<T> =>
@@ -144,6 +159,22 @@ export function gitHubRequests(o: GitHubRequestsOptions): RequestsToRead {
         if (items.length >= max) return { items: items.slice(0, max), isMore: true }
       }
     },
+    async endedRequests(state, since, max) {
+      const numbers: number[] = []
+      for (let after: string | null = null; ; ) {
+        const page: EndedPage | null = await graphql<EndedPage>(o.client, 'pull_requests.ended', await o.token(), ENDED_REQUESTS_QUERY, { ...at, states: [state.toUpperCase()], first: ENDED_PAGE, after }, o.rateLimitKey)
+        const list: NonNullable<EndedPage['repository']>['pullRequests'] | undefined = page?.repository?.pullRequests
+        if (!list) throw new GitHubNotFoundError('pull_requests.ended', 404, 'GitHub does not show the repository.')
+        for (const node of list.nodes ?? []) {
+          if (!node) continue
+          // it was ended before it changed last, so nothing after this one was ended since
+          if (Date.parse(node.updatedAt) < since.getTime()) return { numbers: numbers.slice(0, max), isMore: numbers.length > max }
+          if (Date.parse((state === 'merged' ? node.mergedAt : node.closedAt) ?? '') >= since.getTime()) numbers.push(node.number)
+        }
+        after = list.pageInfo.endCursor
+        if (numbers.length > max || !list.pageInfo.hasNextPage || !after) return { numbers: numbers.slice(0, max), isMore: numbers.length > max }
+      }
+    },
     async requestToRead(number) {
       const node = await read(number)
       return node && requestOf(node)
@@ -155,7 +186,7 @@ export function gitHubRequests(o: GitHubRequestsOptions): RequestsToRead {
       type Page = { commits?: Array<{ sha: string; commit?: { message?: string; author?: { name?: string; date?: string } | null }; author?: { login?: string } | null }> }
       for (let page = 1; ; page++) {
         const { commits: found = [] } = await get<Page>('commits', `${repo}/compare/${node.baseRefOid}...${node.headRefOid}`, { per_page: COMMITS_PAGE, page })
-        for (const c of found) commits.push({ sha: c.sha, title: (c.commit?.message ?? '').split('\n')[0]!, author: c.commit?.author?.name ?? c.author?.login ?? null, at: whenOf(c.commit?.author?.date)?.toISOString() ?? null })
+        for (const c of found) commits.push({ sha: c.sha, title: (c.commit?.message ?? '').split('\n')[0]!, author: c.commit?.author?.name ?? c.author?.login ?? null, at: whenOf(c.commit?.author?.date)?.toISOString() ?? null, ...madeBy(c.commit?.message) })
         if (found.length < COMMITS_PAGE || commits.length > max) return { commits: commits.slice(0, max), isMore: commits.length > max }
       }
     },

@@ -34,14 +34,20 @@ import { Id, Timestamp } from './common.ts'
  * for the first-party desktop client only, `workspaces:connect` (HND-05: open a cloud workspace through the runner
  * gateway with a `/gateway` token) and `skills:read` / `skills:write` (SAG-03: the Skills Library over `/api`). `cowork:read` and
  * `cowork:write` (DOR-3): see the workspaces and threads of Cowork at `/mcp`, and start threads, write to them and stop them.
+ * `cowork:approve` (CLI-2): say yes or no to what a thread asks, from the terminal; for our own program only.
  */
-export const OAUTH_SCOPES = ['specs:read', 'specs:write', 'workspaces:connect', 'skills:read', 'skills:write', 'cowork:read', 'cowork:write'] as const
+export const OAUTH_SCOPES = ['specs:read', 'specs:write', 'workspaces:connect', 'skills:read', 'skills:write', 'cowork:read', 'cowork:write', 'cowork:approve'] as const
 export type OAuthScope = (typeof OAUTH_SCOPES)[number]
 
 /** Threads of Cowork for other AI tools (DOR-3). They exist for a person while `cloud.start_outside` is on in an organisation of theirs. */
 export const COWORK_OAUTH_SCOPES = ['cowork:read', 'cowork:write'] as const satisfies readonly OAuthScope[]
 export type CoworkOAuthScope = (typeof COWORK_OAUTH_SCOPES)[number]
-export const isCoworkOAuthScope = (scope: string): scope is CoworkOAuthScope => (COWORK_OAUTH_SCOPES as readonly string[]).includes(scope)
+
+/** The person's yes or no to what a thread asks to be allowed (CLI-2). Only our own program is given it: an agent does not approve its own work. */
+export const APPROVE_OAUTH_SCOPE = 'cowork:approve' satisfies OAuthScope
+/** What our own program on somebody's computer asks for to work with threads in the cloud. */
+export const TERMINAL_OAUTH_SCOPES = [...COWORK_OAUTH_SCOPES, APPROVE_OAUTH_SCOPE] as const satisfies readonly OAuthScope[]
+export const isCoworkOAuthScope = (scope: string): scope is CoworkOAuthScope | typeof APPROVE_OAUTH_SCOPE => (TERMINAL_OAUTH_SCOPES as readonly string[]).includes(scope)
 
 /** The scope of a gateway token (HND-05). Only first-party clients may ask for it, and only by name. */
 export const GATEWAY_OAUTH_SCOPE = 'workspaces:connect' satisfies OAuthScope
@@ -50,7 +56,7 @@ export const GATEWAY_OAUTH_SCOPE = 'workspaces:connect' satisfies OAuthScope
  * Scopes only first-party clients may be given: never in a request that names no scope, never for another client.
  * SAG-03's `skills:read` and `skills:write` are the desktop app's Skills Library calls (publish, install for me, load).
  */
-export const FIRST_PARTY_ONLY_OAUTH_SCOPES: readonly OAuthScope[] = [GATEWAY_OAUTH_SCOPE, 'skills:read', 'skills:write']
+export const FIRST_PARTY_ONLY_OAUTH_SCOPES: readonly OAuthScope[] = [GATEWAY_OAUTH_SCOPE, 'skills:read', 'skills:write', APPROVE_OAUTH_SCOPE]
 
 /** What a request that names no scope gets: every scope but the first-party-only ones and those of Cowork, which a client asks for by name. */
 export const DEFAULT_OAUTH_SCOPES: readonly OAuthScope[] = OAUTH_SCOPES.filter((s) => !FIRST_PARTY_ONLY_OAUTH_SCOPES.includes(s) && !isCoworkOAuthScope(s))

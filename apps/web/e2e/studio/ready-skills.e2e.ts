@@ -181,6 +181,26 @@ test('found by the words of people, looked at, tried, taken into a project and u
   await expect(open.locator(`[data-ready-copy="${project.id}"]`)).toHaveAttribute('data-ready-copy-of', NEWEST)
 })
 
+test('two projects with one title say when each was changed last and by whom, in both windows that let somebody choose, and only they do', async ({ page, org }) => {
+  // written differently, read alike
+  const [first, second, other] = [await makeProject(page.request, org, 'Office of the board', example('helpdesk')), await makeProject(page.request, org, ' office of the BOARD', example('refund')), await makeProject(page.request, org, 'Bills to pay', example('bills'))]
+  await openReady(page, org, 'meeting-minutes')
+  await detail(page, 'meeting-minutes').locator('[data-ready-take]').click()
+  const rowOf = ({ id }: { id: string }) => dialog(page).locator('label').filter({ has: page.locator(`[data-take-project="${id}"]`) })
+  for (const project of [first, second]) await expect(rowOf(project).locator('[data-last-change]')).toContainText(project.updatedBy!.name!)
+  await expect(rowOf(other)).toBeVisible()
+  await expect(rowOf(other).locator('[data-last-change]')).toHaveCount(0)
+  // whoever hears the page hears it with the name
+  await expect(dialog(page).getByRole('radio', { name: /Office of the board.*changed/i })).toHaveCount(2)
+  await expectAccessible(page)
+  await shot(page, 'one-title')
+  await chooseProject(page, second)
+  await dialog(page).locator('[data-take-send]').click()
+  await expect(dialog(page).locator('[data-ready-taken="project"]')).toBeVisible()
+  expect(await folderIn(page, org, second)).toEqual({ ...MINUTES.files.en })
+  expect(await folderIn(page, org, first)).toEqual({})
+})
+
 test('into a branch: a protected one cannot be chosen, whoever comes out of one finds it chosen, and an agent that may call no tool gets some calls', async ({ page: owner, org, addMember, browser }) => {
   test.slow()
   const client = platformClient(owner.request)
@@ -339,6 +359,7 @@ test('into the library: a second person approves it, a project takes it from the
   await dialog(page).locator('[data-taken-open]').click()
   await expect(page.locator('[data-skill-part="ready"]')).toContainText(words('studio.skills.ready.part.newest', { version: '1.0' }))
   await expect(page.locator('[data-skill-version="1"]').first()).toHaveAttribute('data-version-state', 'waits')
+  await expect(page.locator('[data-skill-source="ready"]')).toHaveText(words('studio.skills.source.ready'))
   await expect(page.locator('[data-skill-part="versions"]')).toContainText(words('studio.skills.source.readyDe', { id: 'letters-to-customers', version: '1.0' }))
   const id = /skills\/([0-9a-f-]{36})/.exec(page.url())![1]!
   await as(browser, second, async (theirs) => {
@@ -646,6 +667,8 @@ test('@speed a thousand ready skills open within a second, and are found by word
   const { skills, library }: StudioReadySkills = await platformClient(page.request).call('studio.readySkills.list', { params: { orgId: org.id } })
   const many: StudioReadySkills = { library, skills: Array.from({ length: 1_000 }, (_, at) => { const one = skills[at % skills.length]!; return at < skills.length ? one : { ...one, id: `${one.id}-${at}`, words: { ...one.words, en: { ...one.words.en, title: `${one.words.en.title} ${at}` } } } }) }
   await page.route(/\/studio\/ready-skills$/, (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(many) }))
+  // The first one found opens by itself, and the API does not know those made up here: it gives the one that each was made from
+  await page.route(/\/studio\/ready-skills\/[a-z-]+-\d+$/, (route) => route.continue({ url: route.request().url().replace(/-\d+$/, '') }))
   const took: number[] = []
   for (let time = 0; time < 12; time++) {
     await page.goto(`/o/${org.slug}/studio/skills`)

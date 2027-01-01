@@ -129,7 +129,6 @@ select.item-state {
 .item-value, .item-value-text, select.item-value {
   display: inline-flex;
   box-sizing: border-box;
-  min-width: 0;
   max-width: 100%;
   min-height: 1.75rem;
   align-items: center;
@@ -143,6 +142,8 @@ select.item-state {
   text-align: start;
   overflow-wrap: anywhere;
 }
+/* with the cell around it: thumb.css has the weight of one class, and either file can be the one loaded last */
+.item-field-value :is(.item-value, .item-value-text) { min-width: 0; }
 .item-value-text { gap: .125rem; }
 button.item-value, select.item-value {
   cursor: pointer;

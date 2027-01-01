@@ -1,0 +1,53 @@
+version: "1.1"
+source: SELECT * FROM shop.public.order_lines
+joins:
+  - name: orders
+    source: shop.public.orders
+    on: source.order_id = orders.id
+    joins:
+      - name: customers
+        source: shop.public.customers
+        on: orders.customer_id = customers.id
+  - name: product
+    source: shop.public.products
+    on: id = source.product_id
+  - name: price
+    source: shop.public.products
+    on: source.product_id = price.id AND price.active
+fields:
+  - name: margin_of_line
+    expr: quantity * unit_price - quantity * cost
+  - name: category
+    expr: product.category
+    display_name: Kind of product
+  - name: country_of_customer
+    expr: orders.customers.country
+  - expr: orders.* EXCEPT (id, customer_id)
+measures:
+  - name: line_sales
+    expr: "SUM(quantity * unit_price)"
+  - name: margin
+    expr: "SUM(margin_of_line)"
+  - name: pieces
+    expr: "SUM(quantity)"
+  - name: pieces_back
+    expr: "SUM(quantity) FILTER (WHERE returned)"
+  - name: pieces_kept
+    expr: "SUM(CASE WHEN returned = FALSE THEN quantity ELSE 0 END)"
+  - name: weight_kg
+    expr: "SUM(quantity * weight_g) / 1000"
+  - name: products_sold
+    expr: "COUNT(DISTINCT product_id)"
+  - name: average_price
+    expr: "AVG(unit_price)"
+  - name: margin_rate
+    expr: "100 * MEASURE(margin) / MEASURE(line_sales)"
+  - name: return_rate
+    expr: "TRY_DIVIDE(MEASURE(pieces_back), MEASURE(pieces))"
+    format:
+      type: percentage
+      decimal_places:
+        type: max
+        places: 1
+  - name: turnover_by_region
+    expr: "SUM(quantity) FILTER (WHERE orders.customers.country = 'DE')"

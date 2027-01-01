@@ -48,6 +48,8 @@ export function KnowledgeTextView({ text, loading, onEarlier, onLater, onPart, t
     if (!view || !target) return
     const at = (target.round === 0 ? view.querySelector('[data-passage-mark]') : null) ?? view.querySelector(`[data-text-part="${target.part}"]`)
     if (at) view.scrollTop += at.getBoundingClientRect().top - view.getBoundingClientRect().top - (target.round === 0 ? view.clientHeight / 3 : 0)
+    // a passage at the end of the text stands low in the box, and the box itself may reach below what the window shows
+    if (target.round === 0) at?.scrollIntoView({ block: 'nearest' })
     const line = target.round === 0 ? at?.closest<HTMLElement>('[data-spoken-line]') : null
     if (line) openedAt.current?.(Number(line.dataset.spokenLine))
   }, [target])
@@ -101,8 +103,9 @@ export function KnowledgeTextView({ text, loading, onEarlier, onLater, onPart, t
           </nav>
         </details>
       )}
-      {/* Focusable, so a keyboard scrolls it (axe: scrollable-region-focusable) */}
-      <div ref={box} role="region" aria-label={t('specs.knowledge.file.text')} aria-busy={loading !== null} tabIndex={0} className={`max-h-[75vh] min-w-0 flex-1 overflow-auto rounded-md border border-border p-3 text-sm leading-relaxed ${FOCUS}`} data-knowledge-text-view="" lang={lang}>
+      {/* Focusable, so a keyboard scrolls it (axe: scrollable-region-focusable). `relative`: the words for the ear beside a mark belong to this box; without
+          it they stood far below on the page, which could be scrolled into nothing, and Safari did so to show the mark */}
+      <div ref={box} role="region" aria-label={t('specs.knowledge.file.text')} aria-busy={loading !== null} tabIndex={0} className={`relative max-h-[75vh] min-w-0 flex-1 overflow-auto rounded-md border border-border p-3 text-sm leading-relaxed ${FOCUS}`} data-knowledge-text-view="" lang={lang}>
         {first > 0 && (
           <SecondaryButton onClick={onEarlier} disabled={loading !== null} data-text-earlier="">
             {t(loading === 'earlier' ? 'specs.knowledge.file.loading' : 'specs.knowledge.file.earlier')}

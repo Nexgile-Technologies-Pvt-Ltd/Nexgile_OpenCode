@@ -151,7 +151,7 @@ describe('at a step of a try', () => {
   })
   test('that did not run says that its answer is pinned, and a new try from it is offered', () => {
     const one = step({ key: 'read-letter', kind: 'agent', state: 'pinned', output: { value: LETTER } })
-    const page = at(desk([]), <ul><StepCard tryId={TRY} start={START} step={one} name={namesOf(MODEL, START)(one)} model={MODEL} now={Date.parse(AT)} said={[]} onSay={async () => 1} againHref="/try?again" onMove={() => {}} /></ul>)
+    const page = at(desk([]), <ul><StepCard tryId={TRY} start={START} step={one} name={namesOf(MODEL, START)(one)} model={MODEL} now={Date.parse(AT)} said={[]} onSay={async () => 1} againHref="/try?again" runsAt={null} onMove={() => {}} /></ul>)
     expect(page).toContain('data-step-state="pinned"')
     expect(words(page)).toContain('Pinned answer')
   })

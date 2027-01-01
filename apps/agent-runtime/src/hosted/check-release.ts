@@ -1,7 +1,7 @@
 /** Made by scripts/check-package.ts from the folder check-package. Do not change it by hand. The private part of the key was thrown away. */
 export const CHECK_VERSION = '1.0.0'
 export const CHECK_DIGEST = '3164199796f8000b1e9f423b3dd07d48e52ec7e6fbd13020bbc69fcbb355bd7e'
-export const CHECK_KEY = 'MCowBQYDK2VwAyEAiqVXlHlp0xrYd66WoN8dSbg+qmgT2FHcasKf5UOU+UU='
+export const CHECK_KEY = 'MCowBQYDK2VwAyEAiqVXlHlp0xrYd66WoN8dSbg+qmgT2FHcasKf5UOU+UU=' // gitleaks:allow: the public half of a key, not a secret (OPS-05)
 export const CHECK_ARCHIVE = [
   'H4sIAAAAAAAAA+1YXXPaOBTtM79CQ/vQTsGxzYcDM5kdNqTUNMAmJRDc6bSyLUBgSY4tB0wm/32vbJOmedi+NNmdHe5kYkuWzr060j2+RotIQHBMjmKJJWGES82PY6KtYsFf/SbTwZr1enYFe3o1DMvY3+f9Rs20rFdI/10B/JMlsPAI3L+E',
   'r/+g3ZUQKoc4DQT2y21UJmk/mU2NwF4J6rJJ3TGD2PlsrHBvssKpHdvcCTw+DF2zTkfU3p6vOsngFPrZZeiYk51/ajft1WA7XF1sR+N1bTR22Kjb2Qx69tYZB2zYtXez1XDtdDs1p3tRd8ZXqTMd1BwYN2MX28Gukw56fTrbzRoOG9LZamAM',

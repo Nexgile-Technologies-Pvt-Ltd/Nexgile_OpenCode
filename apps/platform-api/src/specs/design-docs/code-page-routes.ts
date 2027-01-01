@@ -38,7 +38,7 @@ export function codePageHandlers(deps: AppDeps): Pick<Handlers<typeof SPECS_DESI
           async (tx) => {
             const rows = await tx.named('specs.code_page.lock')<{ gitRepositoryId: string; codePage: string | null }>`
               select git_repository_id as "gitRepositoryId", code_page as "codePage" from spec_project_repositories
-              where org_id = ${tx.orgId} and project_id = ${projectId} and id = ${repositoryId} for update`
+              where org_id = ${tx.orgId} and project_id = ${projectId} and id = ${repositoryId} for no key update`
             const row = rows[0]
             if (!row) throw new ApiError('not_found', NOT_CONNECTED)
             if (row.codePage === body.codePage) return false

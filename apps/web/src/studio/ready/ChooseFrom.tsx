@@ -1,5 +1,5 @@
 /** The button "Choose from Jira" at a field that names something of a company's system (CNX-7). A field without such a choice has none. */
-import { lazy, Suspense, useMemo, useState } from 'react'
+import { Suspense, useMemo, useState } from 'react'
 import { ListChecks } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { appOf, type KnownSystems } from '@nexgile/agent-spec/apps'
@@ -7,12 +7,13 @@ import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { choiceAt } from '@nexgile/agent-spec/forms'
 import type { Json, StepPath } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { FOCUS } from '../changes/parts'
 import { chosenIn, takenInto } from './choosing'
 import { titleOfChoice, type Company } from './company-fields'
 
 // Only who presses the button needs it
-const ChooseDialog = lazy(() => import('./ChooseDialog').then((module) => ({ default: module.ChooseDialog })))
+const ChooseDialog = lazyPart(() => import('./ChooseDialog').then((module) => ({ default: module.ChooseDialog })))
 
 export interface ChooseFromProps {
   company: Company

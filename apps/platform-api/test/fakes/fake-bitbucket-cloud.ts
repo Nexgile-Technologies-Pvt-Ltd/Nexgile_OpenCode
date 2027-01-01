@@ -213,6 +213,8 @@ export interface FakeBitbucketPerson {
   emails: Array<{ email: string; is_primary: boolean; is_confirmed: boolean }>
   /** What they may in each workspace. */
   workspaces: Map<string, 'read' | 'write'>
+  /** CTL-5: repositories (`<workspace>/<repository>`) of these workspaces for which they have no permission. */
+  without: Set<string>
 }
 
 export interface FakeBitbucketCloud extends SourceFake {
@@ -220,6 +222,8 @@ export interface FakeBitbucketCloud extends SourceFake {
   readonly oauth: FakePeopleOAuth
   readonly lfs: FakeLfs
   signsIn(person: { name: string; nickname: string; emails: FakeBitbucketPerson['emails']; workspaces: Record<string, 'read' | 'write'> }): FakeBitbucketPerson
+  /** Who signed in, by nickname. */
+  readonly signedIn: ReadonlyMap<string, FakeBitbucketPerson>
   workspace(slug: string): FakeBitbucketWorkspace
   person(name: string): FakeAccount
   /** DOR-9: what somebody may in one repository, `<workspace>/<repository>`. */
@@ -367,7 +371,7 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
   /** What a token may do: an access token's scopes bring others along, a person's stand for themselves. */
   const granted = (t: Held) => (t.kind === 'person' ? t.scopes : [...new Set(t.scopes.flatMap((s) => [s, ...(IMPLIED[s] ?? [])]))])
   const sees = (t: Held, r: Repository): boolean => {
-    if (t.kind === 'person') return t.target.split(',').includes(r.workspace)
+    if (t.kind === 'person') return t.target.split(',').includes(r.workspace) && !t.person?.without.has(r.fullName)
     if (t.kind === 'workspace') return t.target === r.workspace
     if (t.repositoryId) return t.repositoryId === r.id
     return t.target.toLowerCase() === `${r.workspace}/${t.kind === 'project' ? r.project : r.slug}`.toLowerCase()
@@ -549,6 +553,16 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
     const query = url.searchParams
     if (parts[0] === 'user' && parts.length === 1) return lacks(token, 'account') ?? { status: 200, body: accountJson(token.account) }
     if (parts[0] === 'user' && parts[1] === 'emails' && parts.length === 2) return lacks(token, 'email') ?? listOf(request, (token.person?.emails ?? []).map((e) => ({ type: 'email', ...e })))
+    // CTL-5: "an object for each repository the caller has explicit access to and their effective permission — the highest level of permission the caller has"
+    if (parts[0] === 'user' && parts[1] === 'workspaces' && parts[3] === 'permissions' && parts[4] === 'repositories' && parts.length === 5 && method === 'GET') {
+      const refused = lacks(token, 'account') ?? lacks(token, READ)
+      if (refused) return refused
+      const workspace = workspaces.get(parts[2]!.toLowerCase())
+      if (!workspace || !token.person?.workspaces.has(workspace.slug)) return error(404, `No workspace with identifier '${parts[2]}'.`)
+      return listOf(request, workspace.repositories.filter((r) => sees(token, r)).map((r) => ({
+        type: 'repository_permission', permission: mayWrite(token, r) ? 'write' : 'read', user: accountJson(token.account), repository: { type: 'repository', full_name: r.fullName, uuid: `{${r.id}}`, name: r.slug },
+      })))
+    }
     // DOR-9: "Only users with admin permission for the repository may access this resource"
     if (parts[0] === 'workspaces' && parts[2] === 'permissions' && parts[3] === 'repositories' && parts.length === 5 && method === 'GET') {
       const r = workspaces.get(parts[1]!.toLowerCase())?.repositories.find((x) => x.slug === parts[4]!.toLowerCase())
@@ -779,6 +793,11 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
         if (given.title !== undefined && !given.title) return error(400, 'title: This field is required.')
         pr.title = given.title ?? pr.title
         pr.description = given.description ?? pr.description
+        // PRQ-10: it goes into another branch
+        if (given.destination?.branch?.name) {
+          if (!r.git.head(given.destination.branch.name)) return error(400, 'destination: There is no such branch.')
+          pr.destination = given.destination.branch.name
+        }
         // what is not sent is taken away
         pr.reviewers = pr.reviewers.filter((x) => (given.reviewers ?? []).some((y: { uuid: string }) => y.uuid === x.uuid))
       }
@@ -1106,8 +1125,9 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
     },
     oauth,
     lfs,
+    signedIn: people,
     signsIn({ name, nickname, emails, workspaces: where }) {
-      const person: FakeBitbucketPerson = { account: { ...account('user', name), nickname }, emails, workspaces: new Map(Object.entries(where)) }
+      const person: FakeBitbucketPerson = { account: { ...account('user', name), nickname }, emails, workspaces: new Map(Object.entries(where)), without: new Set() }
       people.set(nickname, person)
       return person
     },

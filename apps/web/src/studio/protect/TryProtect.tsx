@@ -1,5 +1,5 @@
 /** "Try it" of a step that encrypts or signs (STP-1): there and back with a made-up key, and what a partner needs to try it with their own program. */
-import { useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, Download, FileUp, KeyRound, Play } from 'lucide-react'
 import type { ProtectHere } from '@nexgile/agent-spec/forms'
@@ -39,6 +39,8 @@ export function TryProtect({ editing: { client, project }, step, here }: TryProt
   const { orgId } = useCurrentOrg()
   const [draft, setDraft] = useState<TryDraft>(NEW_DRAFT)
   const [came, setCame] = useState<{ sent: StudioProtectTry; is: string; answer: StudioProtectTried } | null>(null)
+  /** The made-up keys come out of what the step says, whatever was tried with it. */
+  const [known, setKnown] = useState<{ of: string; keys: StudioProtectTried['keys'] } | null>(null)
   const [state, setState] = useState<{ error: unknown } | 'waiting' | null>(null)
   const [tooLarge, setTooLarge] = useState<string | null>(null)
   const last = useRef(0)
@@ -51,6 +53,24 @@ export function TryProtect({ editing: { client, project }, step, here }: TryProt
   const inside = isInside(step, here)
   /** A file or a text that nobody has given yet. */
   const lacks = isTheirs && body?.theirs === ''
+  const first = tryOf(step, here, NEW_DRAFT)
+  const [sample, stepNow] = [JSON.stringify(first), JSON.stringify(first?.step ?? null)]
+  const hasKeys = known?.of === stepNow
+  useEffect(() => {
+    // The program of a partner needs the key before there is anything to try
+    if (!isTheirs || hasKeys) return
+    let isGone = false
+    const ask = async () => {
+      try {
+        const { keys } = await client.call('studio.protect.try', { params: { orgId, projectId: project.id }, body: JSON.parse(sample) as StudioProtectTry })
+        if (!isGone && keys.length > 0) setKnown({ of: stepNow, keys })
+      } catch {
+        // the button asks again, and says what is wrong
+      }
+    }
+    void ask()
+    return () => { isGone = true }
+  }, [isTheirs, hasKeys, sample, stepNow, client, orgId, project.id])
   const change = (more: Partial<TryDraft>) => {
     setTooLarge(null)
     setDraft((now) => ({ ...now, ...more }))
@@ -63,6 +83,7 @@ export function TryProtect({ editing: { client, project }, step, here }: TryProt
       const answer = await client.call('studio.protect.try', { params: { orgId, projectId: project.id }, body })
       if (mine !== last.current) return
       setCame({ sent: body, is, answer })
+      if (answer.keys.length > 0) setKnown({ of: JSON.stringify(body.step), keys: answer.keys })
       setState(null)
     } catch (error) {
       if (mine === last.current) setState({ error })
@@ -130,6 +151,7 @@ export function TryProtect({ editing: { client, project }, step, here }: TryProt
       </SaidHere>
       {typeof state === 'object' && state !== null && <Problem error={state.error} onRetry={() => void go()} />}
       {came?.is === is && state === null && <More answer={came.answer} sent={came.sent} />}
+      {hasKeys && (isTheirs || (came?.is === is && state === null)) && <KeysForPartner keys={known.keys} />}
     </div>
   )
 }
@@ -161,8 +183,8 @@ const Whole = ({ name, className, children }: { name: string; className: string;
   <p dir="ltr" tabIndex={0} role="region" aria-label={name} className={`${WHOLE} ${FOCUS} ${className}`}>{children}</p>
 )
 
-/** The whole text for the other side, and the key with which their program can try it. */
-function More({ answer: { problem, made, signed, keys, signature }, sent: { step: { way }, file, theirs, isInside: inside } }: { answer: StudioProtectTried; sent: StudioProtectTry }) {
+/** The whole text for the other side. */
+function More({ answer: { problem, made, signed, signature }, sent: { step: { way }, file, theirs, isInside: inside } }: { answer: StudioProtectTried; sent: StudioProtectTry }) {
   const { t } = useTranslation()
   const [copied, setCopied] = useState<Copied>(null)
   const isBytes = file !== null && signature === null
@@ -186,21 +208,30 @@ function More({ answer: { problem, made, signed, keys, signature }, sent: { step
             </div>
           </details>
         ))}
-      {keys.length > 0 && (
-        <details className="min-w-0" data-try-keys="">
-          <summary className={SUMMARY}>{t('studio.protect.try.keys')}</summary>
-          <div className="mt-2 flex min-w-0 flex-col gap-3">
-            <p className="text-label-sm text-secondary">{t('studio.protect.try.keysAbout')}</p>
-            {keys.map(({ name: key, half, text }) => (
-              <div key={key} className="flex min-w-0 flex-col items-start gap-1.5" data-try-key={key}>
-                <p className="flex min-w-0 flex-wrap items-center gap-1.5 text-label-sm"><KeyRound aria-hidden="true" className="size-3.5 shrink-0" /><span className="font-medium wrap-anywhere">{key}</span> <span className="text-secondary">{t(`studio.protect.half.${half}`)}</span></p>
-                <Whole name={key} className="max-h-28 w-full">{text}</Whole>
-                <CopyButton text={text} name={key} label={t('studio.protect.try.copyKey', { name: key })} copied={copied} onCopied={setCopied} />
-              </div>
-            ))}
-          </div>
-        </details>
-      )}
+      <CopiedLine copied={copied} />
+    </div>
+  )
+}
+
+/** The keys with which the program of a partner can try it. */
+function KeysForPartner({ keys }: { keys: StudioProtectTried['keys'] }) {
+  const { t } = useTranslation()
+  const [copied, setCopied] = useState<Copied>(null)
+  return (
+    <div className="min-w-0">
+      <details className="min-w-0" data-try-keys="">
+        <summary className={SUMMARY}>{t('studio.protect.try.keys')}</summary>
+        <div className="mt-2 flex min-w-0 flex-col gap-3">
+          <p className="text-label-sm text-secondary">{t('studio.protect.try.keysAbout')}</p>
+          {keys.map(({ name: key, half, text }) => (
+            <div key={key} className="flex min-w-0 flex-col items-start gap-1.5" data-try-key={key}>
+              <p className="flex min-w-0 flex-wrap items-center gap-1.5 text-label-sm"><KeyRound aria-hidden="true" className="size-3.5 shrink-0" /><span className="font-medium wrap-anywhere">{key}</span> <span className="text-secondary">{t(`studio.protect.half.${half}`)}</span></p>
+              <Whole name={key} className="max-h-28 w-full">{text}</Whole>
+              <CopyButton text={text} name={key} label={t('studio.protect.try.copyKey', { name: key })} copied={copied} onCopied={setCopied} />
+            </div>
+          ))}
+        </div>
+      </details>
       <CopiedLine copied={copied} />
     </div>
   )

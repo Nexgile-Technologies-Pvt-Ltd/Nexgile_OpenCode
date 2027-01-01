@@ -10,7 +10,7 @@
  */
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { decide, defaultResourceGrants } from '../../authz/authorize.ts'
-import { START_OUTSIDE_FLAG, type DoorCaller } from '../../cowork/threads/service.ts'
+import { needsNewWorkspace, START_OUTSIDE_FLAG, type DoorCaller } from '../../cowork/threads/service.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { historyClientNameOf } from '../actor.ts'
@@ -62,6 +62,7 @@ export async function enter(deps: McpToolDeps, ctx: McpToolContext, org: McpOrga
   // from another address than the organisation listed (CTL-4)
   if (!decision.allow && decision.address) throw new OrganisationRefuses(...addressRefusedWords(org.slug, decision.address))
   if (!decision.allow) throw refused(decision.reason, org.slug)
+  await deps.app.rights.beforeShowing({ orgId: org.id, userId: ctx.principal.userId })
   const { principal, meta } = ctx
   const fromName = historyClientNameOf(principal)
   return {
@@ -78,6 +79,8 @@ function refused(reason: string, slug: string): OrganisationRefuses {
   switch (reason) {
     case 'suspended':
       return new OrganisationRefuses('forbidden', `The organisation ${slug} is suspended.`, { reason: 'org_suspended', organisation: slug })
+    case 'own_key':
+      return new OrganisationRefuses('forbidden', `The data of ${slug} lies under a key of its own that cannot be used at the moment. Only an owner or admin of the organisation can change that.`, { reason: 'own_key_refused', organisation: slug })
     case 'sso_required':
       return new OrganisationRefuses('forbidden', `${slug} requires signing in through its single sign-on provider: sign this app in again through it.`, { reason: 'sso_required', organisation: slug })
     case 'not_member':
@@ -109,7 +112,7 @@ export function asToolFailure(err: unknown): unknown {
     case 'gone':
       return err.message === 'This thread was not found.' ? noThread() : new McpToolFailure('not_found', err.message)
     case 'feature_disabled':
-      return new McpToolFailure('feature_disabled', details.flag === START_OUTSIDE_FLAG ? THREADS_OFF : 'This is turned off for now in the organisation: nothing was started.', more)
+      return new McpToolFailure('feature_disabled', details.flag === START_OUTSIDE_FLAG ? THREADS_OFF : needsNewWorkspace(err) ? err.message : 'This is turned off for now in the organisation: nothing was started.', more)
     case 'quota_exceeded':
       return new McpToolFailure('limit_reached', `${err.message} Tell the person, and do not try again before that changes.`, more)
     case 'rate_limited':

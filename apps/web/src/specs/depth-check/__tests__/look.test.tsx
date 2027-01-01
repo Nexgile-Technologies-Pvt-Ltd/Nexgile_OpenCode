@@ -52,7 +52,7 @@ describe('the line of a check', () => {
 const cased = (state: PageCase['state'], id: string): PageCase => ({ id, name: `Case ${id}`, question: '', state, criteria: [], reason: null, source: null, byName: null, at: null, threadId: null, isOutdated: false }) as PageCase
 const requirement = (anchor: string, states: Record<string, PageCase['state']>): RequirementCases => ({ anchor, title: anchor, criteria: 2, saved: null, cases: Object.entries(states).map(([id, state]) => cased(state, id)) })
 const card = (requirements: RequirementCases[]) =>
-  render(createElement(Card, { ctx: { orgId: 'o', projectId: 'p', documentId: 'd' } as never, client: { call: async () => ({}) } as never, cases: { requirements } }))
+  render(createElement(Card, { ctx: { orgId: 'o', projectId: 'p', documentId: 'd' } as never, client: { call: async () => ({}) } as never, cases: { requirements }, look: { said: null, read: async () => false, put: () => {} } }))
 
 describe('the card beside a page', () => {
   test('a line for each case that comes up, full or with something open, and never the colour alone', () => {

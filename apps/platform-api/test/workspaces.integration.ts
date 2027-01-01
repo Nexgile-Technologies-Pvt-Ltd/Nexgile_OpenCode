@@ -30,6 +30,7 @@ import { getWorkspace } from '../src/modules/runners/store.ts'
 import { createCapturingLogger } from '../src/observability/logger.ts'
 import { createHttpMetrics } from '../src/observability/metrics.ts'
 import { guestRows } from './helpers/guests.ts'
+import { ownAnswer } from './helpers/own-rows.ts'
 import { addMember, createOrg, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from './helpers/two-orgs.ts'
 
 let w: OrgsWorld
@@ -812,6 +813,16 @@ describe('ensureRunning', () => {
     expect(answer.runnerInstanceId).toBe((await instances(ws.id)).at(-1)?.id)
     expect((await events(ws.id)).some((e) => e.to_state === 'starting' && e.reason === 'connect')).toBe(true)
     await expect(driven.ensureRunning(A(), Bun.randomUUIDv7(), 'connect')).rejects.toMatchObject({ reason: 'not_found' })
+    // one that runs needs no look after it, and is asked for with every message (LST-4)
+    const looks = async () => Number((await w.t.admin`select count(*) as n from jobs where kind = 'runner.reconcile' and payload->>'workspace_id' = ${ws.id}`)[0].n)
+    const before = await looks()
+    for (let n = 0; n < 5; n++) expect((await driven.ensureRunning(A(), ws.id, 'platform_call')).runnerInstanceId).toBe(answer.runnerInstanceId)
+    expect([await driven.wake(A(), ws.id, 'platform_call'), await looks()]).toEqual(['already', before])
+    // one whose runner has died is looked after at once
+    fake.kill((await row(ws.id)).provider_ref)
+    w.clock.now += 1_000
+    expect((await driven.ensureRunning(A(), ws.id, 'platform_call')).runnerInstanceId).not.toBe(answer.runnerInstanceId)
+    await driven.idle()
   })
 })
 
@@ -860,6 +871,25 @@ async function notified(workspaceId: string, count: number): Promise<Array<Recor
 }
 
 describe('who may connect (D11)', () => {
+  test('nobody new is let in where an answer stands that only whoever asked may see, and who is in already keeps their place (ACR-5)', async () => {
+    const owner = ctx.members.A.owner
+    const [editor, late] = [await newMember('editor'), await newMember('editor', 'second')]
+    const ws = await newWorkspace(owner)
+    const put = (who: typeof editor, role: string) => app.call(owner, 'PUT', accessPath(A(), ws.id, who.userId), { role })
+    await ownAnswer(w.t.admin, { orgId: A(), workspaceId: ws.id, personId: owner.userId, chatId: 'chat-1', isOwn: false })
+    expect((await put(editor, 'viewer')).status).toBe(200)
+    await ownAnswer(w.t.admin, { orgId: A(), workspaceId: ws.id, personId: owner.userId, chatId: 'chat-1' })
+    const refused = await put(late, 'viewer')
+    expect([refused.status, refused.body.error.details]).toEqual([409, { reason: 'own_rows', table: 'erp.invoices' }])
+    expect(refused.body.error.message).toContain('nobody else is let in. Make a new workspace')
+    expect(await roleFor(A(), ws.id, late.userId)).toBeNull()
+    expect((await auditOf(A(), 'workspace.access_granted', ws.id)).map(({ details }) => details.user_id)).toEqual([editor.userId])
+    // whoever is in reads it already, and can be given more or less
+    expect((await put(editor, 'editor')).status).toBe(200)
+    expect((await app.call(owner, 'DELETE', accessPath(A(), ws.id, editor.userId))).status).toBe(204)
+    expect((await put(editor, 'editor')).status).toBe(409)
+  })
+
   test('the owner adds an editor and a viewer: both get workspace.connect with that role, the list shows all three, and each change is audited and notified', async () => {
     const owner = ctx.members.A.owner
     const editor = await newMember('editor')
@@ -1058,7 +1088,8 @@ describe('members who leave, and transfers', () => {
     expect(done.body.workspace).toMatchObject({ owner: { userId: ctx.members.A.editor.userId, left: false }, myAccess: 'manage', desiredState: 'stopped' })
     expect((await auditOf(A(), 'workspace.transferred', ws.id)).map((x) => [x.actor_id, x.details])).toEqual([[admin.userId, { from_user_id: owner.userId, to_user_id: ctx.members.A.editor.userId }]])
     expect(((await w.t.admin`select user_id, role from workspace_access where workspace_id = ${ws.id}`) as Array<{ user_id: string; role: string }>).map((x) => [x.user_id, x.role])).toEqual([[ctx.members.A.editor.userId, 'owner']])
-    expect((await notified(ws.id, 1)).at(-1)).toMatchObject({ user_id: ctx.members.A.editor.userId, role: 'owner' })
+    // the helper came and went, the owner went, and this is the fourth: each comes a moment after its commit
+    expect((await notified(ws.id, 4)).at(-1)).toMatchObject({ user_id: ctx.members.A.editor.userId, role: 'owner' })
     // The new owner is told who gave it to them, once; nobody else is.
     const told = (await w.t.admin`select user_id, type, payload from notifications where payload->>'workspaceId' = ${ws.id} and type = 'workspace.transferred'`) as Array<{ user_id: string; payload: { workspaceName: string; byName: string } }>
     expect(told.map((x) => [x.user_id, x.payload.workspaceName])).toEqual([[ctx.members.A.editor.userId, ws.name]])
@@ -1067,6 +1098,28 @@ describe('members who leave, and transfers', () => {
     expect((await app.call(ctx.members.A.editor, 'GET', wsPath(A(), ws.id))).body.workspace.myAccess).toBe('owner')
     expect((await app.call(ctx.members.A.editor, 'POST', wsPath(A(), ws.id, '/start'))).status).toBe(200)
     expect((await transfer(admin, ws.id, ctx.members.A.admin.userId)).status).toBe(409)
+  })
+
+  test('an owner who left and came back gets the workspace from an admin; until then it is one whose owner left, and nothing wakes it (LST-3)', async () => {
+    const { admin } = ctx.members.A
+    const owner = await newMember('editor', 'owner-comes-back')
+    const ws = await newWorkspace(owner)
+    await settle(ws.id)
+    expect((await app.call(admin, 'DELETE', `/api/v1/orgs/${A()}/members/${owner.userId}`)).status).toBe(204)
+    await settle(ws.id)
+    await addMember(w, A(), owner, 'editor')
+
+    expect((await app.call(admin, 'GET', wsPath(A(), ws.id))).body.workspace.owner).toMatchObject({ userId: owner.userId, left: true })
+    expect((await app.call(owner, 'GET', wsPath(A(), ws.id))).status).toBe(403)
+    // the time of a task comes, or a page that was left open connects: a machine that nobody may open would only cost
+    for (const reason of ['scheduled', 'connect'] as const) await expect(runners.ensureRunning(A(), ws.id, reason)).rejects.toMatchObject({ reason: 'owner_left' })
+    expect((await row(ws.id)).desired_state).toBe('stopped')
+
+    const given = await app.call(admin, 'POST', wsPath(A(), ws.id, '/transfer'), { toUserId: owner.userId })
+    expect([given.status, given.body.workspace?.owner.left]).toEqual([200, false])
+    expect((await app.call(owner, 'GET', wsPath(A(), ws.id))).body.workspace.myAccess).toBe('owner')
+    expect((await app.call(owner, 'POST', wsPath(A(), ws.id, '/start'))).status).toBe(200)
+    expect((await app.call(admin, 'POST', wsPath(A(), ws.id, '/transfer'), { toUserId: owner.userId })).body.error.details?.reason).toBe('owner_is_member')
   })
 
   test('a transfer to an editor of the workspace makes their row the owner row', async () => {

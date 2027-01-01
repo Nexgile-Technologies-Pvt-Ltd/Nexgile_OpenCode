@@ -11,6 +11,7 @@
  */
 import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
+import { savedAt } from '../support/downloads.ts'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
@@ -245,7 +246,7 @@ test('a run under its target fails the criterion, and the group that got worse i
     await expect(vic.locator('[data-ai-older-version]')).toBeVisible()
     for (const [button, holdsNew] of [['[data-ai-download]', true], ['[data-ai-version-download="1"]', false]] as const) {
       const [saved] = await Promise.all([vic.waitForEvent('download'), vic.locator(button).click()])
-      expect((await readFile(await saved.path(), 'utf8')).includes('A new question?')).toBe(holdsNew)
+      expect((await readFile(await savedAt(saved), 'utf8')).includes('A new question?')).toBe(holdsNew)
     }
     for (const name of ['import-run', 'new-version', 'rename', 'delete', 'run-remove', 'count']) await expect(vic.locator(`[data-ai-${name}]`)).toHaveCount(0)
     await expect(eddie.locator('[data-ai-delete]')).toHaveCount(0)

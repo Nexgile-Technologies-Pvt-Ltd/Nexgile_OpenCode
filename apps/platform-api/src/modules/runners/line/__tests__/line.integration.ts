@@ -70,6 +70,21 @@ describe('a workspace that is started and stopped within a moment', () => {
   })
 })
 
+describe('a workspace that is asked for with every message', () => {
+  test('is looked after when it has to start, and not any more once it runs', async () => {
+    const server = { runners: l.services() }
+    const looks = async () => (await l.w.t.admin`delete from jobs where kind = 'runner.reconcile' returning id`).length
+    expect(await ask(server, 0, 'first')).toMatchObject({ state: 'started', isNew: true })
+    expect(await looks()).toBeGreaterThan(0)
+    // it does not run yet: whoever comes now gets it its step
+    expect(await ask(server, 0, 'while it starts')).toMatchObject({ state: 'started', isNew: false })
+    expect(await looks()).toBeGreaterThan(0)
+    await l.w.t.admin`update workspaces set state = 'running' where id = ${agents[0]!}`
+    for (const subject of ['first', 'while it starts', 'another']) expect(await ask(server, 0, subject)).toEqual({ state: 'started', isNew: false })
+    expect(await looks()).toBe(0)
+  })
+})
+
 describe('one workspace for the whole organisation', () => {
   test('five requests of three projects all end, in order, and nobody asks twice', async () => {
     const server = l.server({ workMs: () => 5 })
@@ -166,6 +181,7 @@ describe('one workspace for the whole organisation', () => {
     const server = { runners: l.services() }
     const id = Bun.randomUUIDv7()
     await l.w.t.admin`insert into workspaces (id, org_id, name, owner_user_id, desired_state, state, provider) values (${id}, ${acme.orgId}, 'Mine', ${acme.owner.userId}, 'stopped', 'stopped', 'fake')`
+    await l.w.t.admin`insert into workspace_access (workspace_id, org_id, user_id, role, added_by, created_at) values (${id}, ${acme.orgId}, ${acme.owner.userId}, 'owner', ${acme.owner.userId}, now())`
     expect(await server.runners.wake(acme.orgId, id, 'connect', { actor: { type: 'user', id: acme.owner.userId } })).toBe('woken')
     await settle(server)
     expect((await ask(server, 1, 'q')).state).toBe('waiting')

@@ -48,6 +48,7 @@ COPY packages/browser-host/package.json packages/browser-host/
 COPY packages/code-graph/package.json packages/code-graph/
 COPY packages/core/package.json packages/core/
 COPY packages/curry/package.json packages/curry/
+COPY packages/data-across/package.json packages/data-across/
 COPY packages/db/package.json packages/db/
 COPY packages/diagram-source/package.json packages/diagram-source/
 COPY packages/feedback-button/package.json packages/feedback-button/
@@ -83,10 +84,20 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     mv node_modules/onnxruntime-node/bin/napi-v6/linux/x64 /onnxruntime/amd64/; \
     mv node_modules/onnxruntime-node/bin/napi-v6/linux/arm64 /onnxruntime/arm64/; \
     rm -rf node_modules/onnxruntime-node/bin/napi-v6; \
+    : "ACR-2: DuckDB puts the parts of a question over several sources together (packages/data-across). Its library is a package for each processor, 97 MB, which"; \
+    : "the install above leaves out with every optional one. Each image gets the one of its processor"; \
+    for cpu in x64:amd64 arm64:arm64; do \
+      bun install --frozen-lockfile --production --ignore-scripts --filter '@nexgile/data-across' --os=linux --cpu="${cpu%:*}"; \
+      mkdir -p "/duckdb/${cpu#*:}"; \
+      mv "node_modules/@duckdb/node-bindings-linux-${cpu%:*}" "/duckdb/${cpu#*:}/"; \
+    done; \
     : "The text of scans (#2023): the packages hold several builds of the same thing, and only what packages/text-recognition loads stays"; \
     rm -rf node_modules/tesseract.js-core/*.wasm.js node_modules/tesseract.js-core/*-lstm.* node_modules/tesseract.js-core/*relaxedsimd* \
       node_modules/@tesseract.js-data/*/4.0.0; \
-    test -f node_modules/tesseract.js-core/tesseract-core-simd.wasm; test -f node_modules/tesseract.js-core/tesseract-core.wasm
+    test -f node_modules/tesseract.js-core/tesseract-core-simd.wasm; test -f node_modules/tesseract.js-core/tesseract-core.wasm; \
+    : "Two packages bring what a program on a server never loads, 8 MB: zod its sources, and the driver of Neo4j its builds for a browser"; \
+    rm -rf node_modules/zod/src node_modules/neo4j-driver-lite/lib/browser; \
+    test -f node_modules/zod/index.js; test -f node_modules/neo4j-driver-lite/lib/index.js
 
 # `--build-arg SEARCH_MODEL=granite` puts the models for the search by meaning into the image: the one that makes vectors, 347 MB (#1994), and
 # beside it the one that reads what was found once more, 195 MB (#1997). Two files of each publisher by revision and checksum. Without it the folder is empty, and whoever wants to search by meaning gives a folder or a model of a vendor.
@@ -144,6 +155,7 @@ RUN --mount=type=secret,id=extra_ca,required=false \
 COPY LICENSE NOTICE TRADEMARK.md /app/
 COPY scripts/licenses/collect.ts scripts/licenses/python-kit.ts scripts/licenses/spdx.ts scripts/licenses/policy.json scripts/licenses/binaries.json /app/scripts/licenses/
 COPY scripts/licenses/texts/ /app/scripts/licenses/texts/
+COPY --from=deps /duckdb/amd64/ /app/node_modules/@duckdb/
 # Run from /: the root bunfig.toml's preload applies to a run from /app only
 WORKDIR /
 RUN bun /app/scripts/licenses/collect.ts --entry apps/agent-runtime --check --out /licenses
@@ -181,6 +193,7 @@ COPY --from=packages /app/node_modules /app/node_modules
 # Set by the builder: amd64 or arm64
 ARG TARGETARCH
 COPY --from=deps /onnxruntime/${TARGETARCH}/ /app/node_modules/onnxruntime-node/bin/napi-v6/linux/
+COPY --from=deps /duckdb/${TARGETARCH}/ /app/node_modules/@duckdb/
 COPY --from=search-model /models /app/models
 COPY --from=deps /app/packages /app/packages
 COPY --from=deps /app/apps/agent-runtime /app/apps/agent-runtime
@@ -193,6 +206,7 @@ COPY packages/agent-ontology/src /app/packages/agent-ontology/src
 COPY packages/agent-runtime/src /app/packages/agent-runtime/src
 COPY packages/agent-runtime/migrations /app/packages/agent-runtime/migrations
 COPY packages/agent-spec/src /app/packages/agent-spec/src
+COPY packages/data-across/src /app/packages/data-across/src
 COPY packages/db/src /app/packages/db/src
 COPY packages/diagram-source/src /app/packages/diagram-source/src
 COPY packages/document-systems/src /app/packages/document-systems/src

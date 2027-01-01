@@ -24,9 +24,10 @@ on:
 permissions:
   contents: read
 
+# A run by the clock has a place of its own, so that no push cancels it, and on main a run goes to its end while the newest push waits
 concurrency:
-  group: agent-two-weeks-${{ github.ref }}
-  cancel-in-progress: true
+  group: agent-two-weeks-${{ github.ref }}${{ github.event_name == 'schedule' && '-nightly' || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   story:
@@ -72,8 +73,24 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
+      # The Runtime serves it, and half of the steps are its pages
+      - name: Build the Console
+        if: matrix.file == 'two-weeks.integration'
+        run: bun run --cwd apps/agent-console build
+
       - name: Play it
         run: bun run test:platform studio/runtimes/__tests__/${{ matrix.file }}
         env:
           TWO_WEEKS: "1"
           TEST_DATABASE_URL: postgres://postgres@127.0.0.1:5432/postgres
+          TWO_WEEKS_PICTURES: ${{ github.workspace }}/two-weeks-pictures
+
+      # Each page of the story as a picture, and in words as a screen reader finds it. All people and letters are made up
+      - name: Keep the pictures of the pages
+        if: ${{ !cancelled() && matrix.file == 'two-weeks.integration' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: two-weeks-pictures
+          path: two-weeks-pictures/
+          if-no-files-found: ignore
+          retention-days: 14

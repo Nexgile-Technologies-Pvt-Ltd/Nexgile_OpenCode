@@ -4,12 +4,12 @@
  * servers of the company: it waits for none of them, and none of them for it.
  */
 import { createHash } from 'node:crypto'
-import { type Follow, type JudgedRules, type QuestionId, severityOfQuestion } from '@nexgile/agent-spec/content-rules'
+import { type Follow, type JudgedRules, notJudgedWords, type QuestionId, severityOfQuestion } from '@nexgile/agent-spec/content-rules'
 import { CONTENT_PLACES, type ContentPlace } from '../../contracts/index.ts'
 import { tableOf } from '../follows.ts'
 import type { OutsideCheck, OutsideCheckAnswer } from '../outside-checks.ts'
 import type { ContentPolicy } from '../policy.ts'
-import { type AskToJudge, isForGood, judge, type Judgement, type JudgeParts, LONGEST_MS, notJudgedWords } from './judge.ts'
+import { type AskToJudge, isForGood, judge, type Judgement, type JudgeParts, LONGEST_MS } from './judge.ts'
 import { JUDGED_CHECK } from './name.ts'
 import type { FoundSentence } from './question.ts'
 import { ownKey, ruleOfOwn, ruleOfQuestion, type RuleToJudge } from './rules.ts'
@@ -117,7 +117,7 @@ export function judgedCheck({ labelsOf, onJudged, isOn = () => true, remembers =
       return {
         judging: { asked: rules.length, calls, costUsd, tookMs, without: notJudged },
         ...(found.length > 0 && { rules: found.map((one) => findingOf(policy, texts, one)) }),
-        ...(notJudged !== null && { isPartial: true, notDone: { reason: notJudgedWords(notJudged, policy.judged!), isForGood: isForGood(notJudged) } }),
+        ...(notJudged !== null && { isPartial: true, notDone: { reason: notJudgedWords(notJudged, policy.judged!.most), isForGood: isForGood(notJudged) } }),
       }
     },
   }

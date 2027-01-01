@@ -14,7 +14,7 @@
  * WEB-12: each page's title (`titles.ts`: the route's, or the page's own) and the route announcer, which reads the new
  * title after a route change.
  */
-import { Suspense, useLayoutEffect, type ReactNode } from 'react'
+import { Suspense, useEffect, useLayoutEffect, type ReactNode } from 'react'
 import { CoworkFallback } from '../cloud/agents/HomeChatFrame'
 import { DictationFields } from '../dictation/DictationFields'
 import { webCrashReporter } from '../host/shell-host'
@@ -22,6 +22,7 @@ import { crashRouteOf } from '../host/crash'
 import { AppLanguage } from '../languages/AppLanguage'
 import { NotificationsRuntime } from '../notifications/shell-parts'
 import { AddressGate } from './AddressGate'
+import { KeyGate } from './KeyGate'
 import { AskHost, AsksFirst } from './AskHost'
 import { ShellErrorBoundary } from './CrashFallback'
 import { FlagGate } from './FlagGate'
@@ -35,6 +36,7 @@ import { ReauthNotice } from './ReauthNotice'
 import { RouteAnnouncer } from './RouteAnnouncer'
 import { matchShellRoute, retainedWorkspacePath, trackWorkspaceEntry, useShellPath, useShellRoute, type ShellRoute } from './router'
 import { SHELL_ROUTES, type ShellRouteDefinition } from './routes'
+import { watchSecondClick } from './second-click'
 import { useKnownSession } from './session'
 import { ShellFrame } from './ShellFrame'
 import { ShellHeaderEnd } from './ShellHeaderEnd'
@@ -57,8 +59,8 @@ export function guardPage(definition: ShellRouteDefinition, params: Record<strin
   if (definition.flag) content = <FlagGate flag={definition.flag} offByDefault={definition.flagOffByDefault ?? false} or={definition.flagOr}>{content}</FlagGate>
   // WEB-12: the route's title, inside OrgRoute for the organisation's name; a page's own title wins (titles.ts)
   content = <><ShellTitle titleKey={visible ? ROUTE_TITLE_KEYS[definition.name] : null} />{content}</>
-  // CTL-4: also the pages of a guest and the questions of a colleague, which name the organisation in their address
-  if (params.orgSlug !== undefined) content = <AddressGate slug={params.orgSlug}>{content}</AddressGate>
+  // CTL-4, CTL-9: also the pages of a guest and the questions of a colleague, which name the organisation in their address
+  if (params.orgSlug !== undefined) content = <AddressGate slug={params.orgSlug}><KeyGate slug={params.orgSlug}>{content}</KeyGate></AddressGate>
   const orgPage = definition.pattern === ORG_PATTERN_PREFIX || definition.pattern.startsWith(`${ORG_PATTERN_PREFIX}/`)
   if (orgPage) content = <OrgRoute slug={params.orgSlug ?? ''}>{content}</OrgRoute>
   if (definition.signIn || orgPage) content = <SignedInRoute>{content}</SignedInRoute>
@@ -94,6 +96,10 @@ export function ShellApp({ routes = SHELL_ROUTES }: { routes?: readonly ShellRou
   const membership = session?.memberships.find(item => item.slug === workspace?.params.orgSlug)
   const entryPath = membership && !membership.suspended ? (inWorkspace ? path : retained) : undefined
   const here = session?.memberships.find(item => item.slug === route.params.orgSlug)
+  useEffect(() => watchSecondClick(), [])
+  // CTL-10: a company's own installation sends nothing home, from its browsers neither
+  const isOwnInstallation = !!session?.isSingleOrg
+  useLayoutEffect(() => { if (isOwnInstallation) webCrashReporter.forbid() }, [isOwnInstallation])
   useLayoutEffect(() => {
     if (entryPath) return trackWorkspaceEntry(entryPath)
   }, [entryPath])

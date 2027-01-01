@@ -91,6 +91,16 @@ describe.skipIf(fixture.isMissing)('the one start', () => {
     })
   }, 60_000)
 
+  test('code that is no longer in its Git connection: it says so before the press, and how to go on instead of a run that reads nothing', async () => {
+    await open('/?of=gone', async (page) => {
+      await page.locator('[data-start-known] [data-start-gone]').waitFor()
+      await go(page)
+      expect(await page.locator('[data-start-code] .text-destructive').innerText()).toContain('to go on with the documents alone')
+      expect(await page.evaluate(() => document.activeElement?.hasAttribute('data-start-known'))).toBe(true)
+      expect(await sent(page)).toEqual([])
+    })
+  }, 60_000)
+
   test('for a system that is replaced: a name, the code that has none, and no budget', async () => {
     await open('/?of=several', async (page) => {
       await page.locator('[data-start-for="old"]').click()

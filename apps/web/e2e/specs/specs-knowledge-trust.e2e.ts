@@ -172,7 +172,7 @@ test('an Owner sets the level of a source and of a file by keyboard; an Editor c
     await press(form(at).locator('[data-knowledge-trust-save]'))
     await expect(form(at)).toHaveCount(0)
     await expect(at).toHaveAttribute('data-knowledge-file-trust', 'conversation')
-    await expect(at.locator('[data-knowledge-trust-why]')).toContainText(/^Set by .+ on .+2026\.$/)
+    await expect(at.locator('[data-knowledge-trust-why]')).toContainText(/^Set by .+ on .+20\d\d\.$/)
     await expect(change(at)).toBeFocused()
     // not through a request either
     const { file } = await clientOf(team, editor).call('specs.knowledge.trust.set', { params: { orgId: team.orgId, fileId: wikiPage }, body: { level: 'approved' } }).then((ok) => ok, () => ({ file: null }))

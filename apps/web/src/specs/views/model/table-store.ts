@@ -40,6 +40,7 @@ import {
   type WorkItemViewQuery,
 } from '@nexgile/platform-client'
 import { codeOf, isHandledBySession, reasonOf, statusOf } from '../../../shell/errors'
+import { sendUnlessSo } from '../../hooks/already-so'
 import { readOpenWaits, type ConfirmDone } from '../../items/done-waits'
 import { neighboursAt } from './board-model'
 import { bulkBackOf, type BulkBack } from './bulk-back'
@@ -87,6 +88,8 @@ export interface TableStoreOptions {
   keepsPlace?: boolean
   /** The groups By phase of every item that is not filtered, when the page asked for them before it was drawn. Taken once, by the first read. */
   phaseGroups?: () => Promise<WorkItemGroups | null> | null
+  /** A write failed when nobody looks at the list any more: its person went to another page while it was on its way. */
+  onUnheard?: (failure: WriteFailure) => void
 }
 
 /** The most pages `readAll` reads of one section (10,000 items of 200). */
@@ -216,6 +219,7 @@ export class TableStore {
   private set(next: Partial<TableSnapshot>): void {
     this.state = { ...this.state, ...next }
     for (const l of [...this.listeners]) l()
+    if (next.failure && this.listeners.size === 0) this.opts.onUnheard?.(next.failure)
   }
 
   private setSections(change: (sections: readonly Section[]) => readonly Section[]): void {
@@ -462,9 +466,7 @@ export class TableStore {
       return false
     }
     try {
-      const answer = await this.write((signal) =>
-        this.client.call('specs.workItems.update', { params: { orgId: this.scope.orgId, key: item.key }, body: { ...change, version: seen ?? item.version } as UpdateWorkItemBody }, { signal }),
-      )
+      const answer = await this.store(item.key, change, seen ?? item.version)
       this.onStored?.(item.key, seen ?? item.version, answer.version)
       this.set({ saving: done(), sections: patchItems(this.state.sections, id, sameFields(item, answer as unknown as Record<string, unknown>)) })
       // it may belong elsewhere now (another group, another place, out of the filters)
@@ -486,7 +488,7 @@ export class TableStore {
   async changeUnseen(item: WorkItemListItem, change: Omit<UpdateWorkItemBody, 'version'>, seen?: number): Promise<WorkItemDetail | null> {
     this.set({ failure: null })
     try {
-      const answer = await this.write((signal) => this.client.call('specs.workItems.update', { params: { orgId: this.scope.orgId, key: item.key }, body: { ...change, version: seen ?? item.version } as UpdateWorkItemBody }, { signal }))
+      const answer = await this.store(item.key, change, seen ?? item.version)
       this.onStored?.(item.key, seen ?? item.version, answer.version)
       void this.recheck(new Set([item.id]))
       return answer
@@ -700,7 +702,7 @@ export class TableStore {
       return null
     }
     try {
-      const answer = await this.write((signal) => this.client.call('specs.workItems.update', { params: { orgId: this.scope.orgId, key: item.key }, body: { ...change, version: seen ?? item.version } as UpdateWorkItemBody }, { signal }))
+      const answer = await this.store(item.key, change, seen ?? item.version)
       this.onStored?.(item.key, seen ?? item.version, answer.version)
       this.set({ saving: done(), sections: patchItems(this.state.sections, id, sameFields(moved, answer as unknown as Record<string, unknown>)) })
       void this.recheck(new Set([id]))
@@ -715,6 +717,16 @@ export class TableStore {
 
   dismissFailure(): void {
     if (this.state.failure) this.set({ failure: null })
+  }
+
+  /** One item's change. A Try again after a lost answer finds it stored already, which is no conflict. */
+  private store(key: string, change: Omit<UpdateWorkItemBody, 'version'>, version: number): Promise<WorkItemDetail> {
+    const params = { orgId: this.scope.orgId, key }
+    return sendUnlessSo(
+      change,
+      () => this.write((signal) => this.client.call('specs.workItems.update', { params, body: { ...change, version } as UpdateWorkItemBody }, { signal })),
+      () => this.write((signal) => this.client.call('specs.workItems.get', { params }, { signal })),
+    )
   }
 
   private async write<T>(run: (signal: AbortSignal) => Promise<T>): Promise<T> {

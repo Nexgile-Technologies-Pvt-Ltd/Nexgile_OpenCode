@@ -384,8 +384,10 @@ export class SharedChatTeller<Chat> {
       for (const { place, digest, entry } of some) told.entries[place] = { id: entry.id, digest }
       if (isLast) told.now = nowText
     }
-    for (const file of missing.values()) this.toUpload.set(`${share.id}/${file.key}`, { share, file })
-    if (missing.size > 0) this.upload()
+    // One that arrived while the entries were told is there
+    const toSend = [...missing.values()].filter(({ key }) => !told.files.has(key) && !share.refused.has(key))
+    for (const file of toSend) this.toUpload.set(`${share.id}/${file.key}`, { share, file })
+    if (toSend.length > 0) this.upload()
     return true
   }
 

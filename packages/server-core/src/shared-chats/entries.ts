@@ -10,11 +10,13 @@
 import { createHash } from 'node:crypto'
 import { basename, isAbsolute, relative } from 'node:path'
 import { type Message, senderNoticeText, type StoredAttachment } from '@nexgile/core/types'
+import { noBidiControls, withoutBidiControls } from '@nexgile/platform-client/schemas/common'
 import {
-  noBidiControls, SHARED_CHAT_LIMITS as L, type SharedChatAsk, SharedChatEntry, type SharedChatFile, type SharedChatFound, type SharedChatHides, type SharedChatLook, type SharedChatLookItem,
-  SharedChatNow, withoutBidiControls,
-} from '@nexgile/platform-client'
+  SHARED_CHAT_LIMITS as L, type SharedChatAsk, SharedChatEntry, type SharedChatFile, type SharedChatFound, type SharedChatHides, type SharedChatLook, type SharedChatLookItem,
+  SharedChatNow,
+} from '@nexgile/platform-client/schemas/shared-chats'
 import type { MessageRulesInForce } from '@nexgile/shared/message-rules'
+import { type OutsideFile, outsideFilesOf } from '@nexgile/shared/threads/outside-files'
 import { isFromSharedChat } from '@nexgile/shared/threads/shared-chat'
 import { type FileNamed, fileIn, filesOfChat, filesShownIn, firstBytes, pathsToWrite, sha256Of, typeByBytes, writtenBy } from './files.ts'
 import { type KnownSecrets, Masker, personalDataIn, textsIn } from './looks.ts'
@@ -37,6 +39,8 @@ export interface ChatToShare {
   folder: string | null
   /** The chat's own folder: what was attached, and the screens and films of its steps. */
   ownFolder: string
+  /** Where the files lie that came to a thread from outside. Only the ones that its messages name are its own. */
+  outsideFolder?: string | null
 }
 
 /** A file of the copy where it lies now. */
@@ -95,6 +99,8 @@ const leftOut = (id: string, why: 'author' | 'personal_data'): SharedChatEntry =
 const digestOf = (entry: SharedChatEntry): string => createHash('sha256').update(JSON.stringify(entry)).digest('hex').slice(0, DIGEST)
 
 const TYPES: Partial<Record<Message['role'], Exclude<SharedChatEntry['type'], 'left_out'>>> = { user: 'user', assistant: 'assistant', tool: 'tool', error: 'error', plan: 'plan' }
+/** The end of a budget is the one notice of the app that a reader gets too: else a message of theirs would stand there without an answer and without a reason. */
+const typeOf = (message: Message): Exclude<SharedChatEntry['type'], 'left_out'> | undefined => (message.role === 'info' && message.budgetEnd ? 'error' : TYPES[message.role])
 const KINDS = { user: 'message', assistant: 'answer', error: 'answer', tool: 'step', plan: 'plan' } as const
 
 /** What of a message can change while the chat goes on. */
@@ -127,7 +133,7 @@ function holdsWords(text: string, name: string): boolean {
 
 /** What a chat says to a reader: not what the app tells whoever works there, and not what another agent writes to this one. */
 function isForReaders(message: Message): boolean {
-  if (!TYPES[message.role] || message.id.length > 200) return false
+  if (!typeOf(message) || message.id.length > 200) return false
   if (message.hidden && !message.shownAs) return false
   if (message.sender && message.sender !== 'github') return false
   return message.role === 'tool' || !!(message.shownAs ?? message.content).trim() || !!message.attachments?.length
@@ -247,9 +253,10 @@ export class SharedChatCopier {
     const mask = new Masker(this.o.known)
     const short = (text: string | undefined, max: number): string | undefined => (text ? oneLine(mask.text(text, max * 2).text, max) || undefined : undefined)
     const { role, id } = message
-    const type = TYPES[role]!
+    const type = typeOf(message)!
     const isGitHub = message.sender === 'github'
-    const written = message.shownAs ?? message.content
+    const all = message.shownAs ?? message.content
+    const { text: written, files: cameAlong } = message.outside ? outsideFilesOf(all) : { text: all, files: [] }
     const content = mask.text(isGitHub ? senderNoticeText(written) : written, L.text)
     const entry: SharedChatEntry = { id, type, at: Math.max(0, Math.round(message.timestamp) || 0), content: content.text }
     let isCut = content.isCut
@@ -269,7 +276,7 @@ export class SharedChatCopier {
     if (type === 'tool') isCut = this.step(chat, message, entry, mask, short, texts) || isCut
     if (isCut) entry.isCut = true
 
-    const files = await this.filesOf(chat, message, by, mask)
+    const files = await this.filesOf(chat, message, by, mask, cameAlong)
     const found = new Set<string>([...files.found, ...personalDataIn(texts)])
     if (files.list.length > 0) entry.files = files.list
     const { artifact } = message
@@ -284,7 +291,7 @@ export class SharedChatCopier {
       entry: fit,
       digest: digestOf(fit),
       files: parsed.success ? files.send : [],
-      label: this.label(message, entry, short),
+      label: this.label(chat.folder, message, entry, short),
       secrets: mask.count,
       found: isLeftOut ? { why: 'personal_data', kinds: [...found].slice(0, 30), isLocked } : null,
       isWrite,
@@ -318,13 +325,13 @@ export class SharedChatCopier {
       texts.push(result.text)
     }
     const wrote = writtenBy(message)
-    if (wrote.length > 0) entry.wrote = wrote.slice(0, 20).map(path => cut(withoutBidiControls(isAbsolute(path) && chat.folder && !relative(chat.folder, path).startsWith('..') ? relative(chat.folder, path) : path), 1_000))
+    if (wrote.length > 0) entry.wrote = wrote.slice(0, 20).map(path => cut(withoutBidiControls(inFolder(chat.folder, path)), 1_000))
     if (lines) entry.toolDiffStats = { additions: Math.max(0, Math.round(lines.additions) || 0), deletions: Math.max(0, Math.round(lines.deletions) || 0) }
     texts.push(entry.toolIntent ?? '', entry.toolDisplayName ?? '')
     return isCut
   }
 
-  private async filesOf(chat: ChatToShare, message: Message, { isOfReader, changed, drawn }: { isOfReader: boolean; changed: ReadonlySet<string>; drawn: DrawnCreation | null }, mask: Masker): Promise<{ list: SharedChatFile[]; send: FileToSend[]; found: string[]; isUnread: boolean }> {
+  private async filesOf(chat: ChatToShare, message: Message, { isOfReader, changed, drawn }: { isOfReader: boolean; changed: ReadonlySet<string>; drawn: DrawnCreation | null }, mask: Masker, cameAlong: readonly OutsideFile[]): Promise<{ list: SharedChatFile[]; send: FileToSend[]; found: string[]; isUnread: boolean }> {
     const list: SharedChatFile[] = []
     const send: FileToSend[] = []
     const found: string[] = []
@@ -336,7 +343,8 @@ export class SharedChatCopier {
     }
 
     // What somebody attached is theirs to show; of what a reader wrote nothing is a file
-    for (const attached of isFromSharedChat(message) ? [] : message.attachments ?? []) {
+    const outside = cameAlong.map(({ path, name, isPicture }) => ({ name, type: isPicture ? 'image' as const : 'unknown' as const, mimeType: '', storedPath: path }))
+    for (const attached of isFromSharedChat(message) ? [] : [...message.attachments ?? [], ...outside]) {
       const { file, here, kinds, isRead } = await this.attachment(chat, attached, mask)
       add(file, here)
       found.push(...kinds)
@@ -376,9 +384,9 @@ export class SharedChatCopier {
   }
 
   /** What somebody attached. One with a key in it stays here; one that nobody can look into goes only when whoever shares the chat lets it through. */
-  private async attachment(chat: ChatToShare, { name, type, mimeType, storedPath, markdownPath }: StoredAttachment, mask: Masker): Promise<{ file: SharedChatFile; here?: FileToSend; kinds: string[]; isRead: boolean }> {
+  private async attachment(chat: ChatToShare, { name, type, mimeType, storedPath, markdownPath }: Pick<StoredAttachment, 'name' | 'type' | 'mimeType' | 'storedPath' | 'markdownPath'>, mask: Masker): Promise<{ file: SharedChatFile; here?: FileToSend; kinds: string[]; isRead: boolean }> {
     const file: SharedChatFile = { key: null, why: 'gone', kind: type === 'image' ? 'picture' : 'file', name: fileName(mask.all(name)), type: cut(mimeType || 'application/octet-stream', 100), size: 0 }
-    const at = storedPath ? await fileIn(storedPath, [chat.ownFolder]) : null
+    const at = storedPath ? await fileIn(storedPath, [chat.ownFolder, ...(chat.outsideFolder ? [chat.outsideFolder] : [])]) : null
     if (!at) return { file, kinds: [], isRead: true }
     const picture = await firstBytes(at.path, 16).then(typeByBytes, () => null)
     const isPicture = picture?.kind === 'picture'
@@ -393,10 +401,14 @@ export class SharedChatCopier {
     return { file: { ...there, ...(isPicture ? { kind: 'picture', type: picture.type } : { kind: 'file' }), key, size: at.size }, here: { key, path: at.path, size: at.size }, ...known }
   }
 
-  private label({ role, toolInput, toolIntent }: Message, entry: SharedChatEntry, short: (text: string | undefined, max: number) => string | undefined): string {
+  private label(folder: string | null, { role, toolInput, toolIntent }: Message, entry: SharedChatEntry, short: (text: string | undefined, max: number) => string | undefined): string {
     if (role !== 'tool') return short(entry.content, 300) ?? entry.files?.[0]?.name ?? ''
     const command = typeof toolInput?.command === 'string' ? toolInput.command.trim().split('\n', 1)[0] : undefined
-    return short(command, 300) ?? entry.wrote?.[0] ?? short(toolIntent, 300) ?? entry.toolDisplayName ?? cut(entry.toolName ?? '', 300)
+    const known = short(command, 300) ?? entry.wrote?.[0] ?? short(toolIntent, 300)
+    if (known) return known
+    // "Read File customers.csv": which one it was says more than what was done
+    const about = ['file_path', 'path', 'url', 'query', 'pattern'].map(key => toolInput?.[key]).find((value): value is string => typeof value === 'string' && value.trim() !== '')
+    return short([entry.toolDisplayName ?? entry.toolName, about && inFolder(folder, about)].filter(Boolean).join(' '), 300) ?? ''
   }
 
   private asShown(looked: Looked, hides: SharedChatHides): MadeEntry {
@@ -465,6 +477,9 @@ function onlyPaths(step: Pick<Message, 'role' | 'toolName' | 'toolInput'>, input
   if (pathsToWrite(step).length === 0) return input
   return Object.fromEntries(Object.entries(input).filter(([key]) => PATH_FIELDS.includes(key)))
 }
+
+/** A path as somebody reads it who knows the folder of the chat. */
+const inFolder = (folder: string | null, path: string): string => (isAbsolute(path) && folder && !relative(folder, path).startsWith('..') ? relative(folder, path) || path : path)
 
 function withoutFiles({ entry, files }: MadeEntry, why: NonNullable<SharedChatFile['why']>, isKept: (key: string) => boolean): MadeEntry {
   const next = { ...entry, files: entry.files?.map(file => (file.key && !isKept(file.key) ? { ...file, key: null, why } : file)) }

@@ -27,6 +27,7 @@ import { steady } from '../support/waits.ts'
 import { projectTabs } from './support/project-tabs.ts'
 import { clientOf, createProject, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 import { editorContent, editorSpec, seedDocument } from './support/spec-editor.ts'
+import { connectModel } from './support/connect-model.ts'
 import { closeGuests, letInProject, newAddress, newGuest, sharedPath, signedInNow } from './support/specs-guests.ts'
 
 const dialog = (page: Page, name: string) => page.locator(`[data-settings-dialog="${name}"]`)
@@ -262,6 +263,18 @@ test('what the pages offer a guest Editor is done to its end, and what only memb
     await form.locator('[data-point-assumption-input]').first().fill('Every price is without tax')
     await form.locator('[data-point-submit]').click()
     await expect(page.getByText('Prices are net').first()).toBeVisible()
+  })
+
+  await test.step('the organisation lets its guests ask: the agent is there, and several models at once stay with the members', async () => {
+    await connectModel(team)
+    const { enabled, allowedDomains, allowWithSso } = await client.call('guests.settings', { params: { orgId: team.orgId } })
+    await client.call('guests.updateSettings', { params: { orgId: team.orgId }, body: { enabled, allowedDomains, allowWithSso, agent: true } })
+    const several = (of: Page) => of.locator('button[data-ask-several]')
+    await team.owner.page.goto(`${base}/ask`)
+    await expect(several(team.owner.page)).toBeVisible({ timeout: 30_000 })
+    await page.goto(`${base}/ask`)
+    await expect(page.locator('[data-chat-question]')).toBeVisible({ timeout: 30_000 })
+    await expect(several(page)).toHaveCount(0)
   })
   await steady(() => guest.refused.length, 500)
   expect(guest.refused).toEqual([])

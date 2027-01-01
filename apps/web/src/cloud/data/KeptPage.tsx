@@ -2,11 +2,14 @@
  * An answer that somebody kept as a page (WIS-5, docs/cloud/data-questions.md). It asks its database when it is opened, with the rights of whoever opens it, or shows the
  * numbers of then with their date. In a creation the same page stands without its settings.
  */
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Suspense, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CalendarClock, RotateCw } from 'lucide-react'
 import type { DataAnswerCard as Card, DataPage, DataSchedule } from '@nexgile/platform-client'
 import { ANSWER_BUTTON, ANSWER_BUTTON_STRONG, DataAnswerCard } from '@nexgile/ui/data-answer'
+import { i18n } from '@nexgile/shared/i18n'
+import { withMapStrings } from '../../app-strings'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { formatDateTime, formatNumber } from '../../format'
 import { chatPath } from '../../home/waiting-words'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -21,10 +24,14 @@ import { CARD, LINK } from '../looks'
 import { useAnswer } from '../use-answer'
 import { useStep } from '../use-step'
 import { type KeptPlace, keptPagesPath, placeWords, runWords, scheduleState, whenWords, zoneWords } from './kept'
-import { Refusal, WhyNot } from './kept-parts'
+import { Ask, Refusal, WhyNot } from './kept-parts'
 import { NotRead, Pill } from './parts'
 import { ScheduleDialog } from './ScheduleDialog'
 import { dataProblem } from './words'
+
+/** The version of the company map that an answer rests on (CMP-7). It is loaded with the texts of the map, and only for an answer that rests on it. */
+const OfVersion = lazyPart(withMapStrings(i18n, () => import('../../company-map/versions/WorkedOutWith')), { isQuiet: true })
+const WorkedOutWith = (props: ComponentProps<typeof OfVersion>) => (props.version ? <Suspense fallback={null}><OfVersion {...props} /></Suspense> : null)
 
 const REREAD_MS = 30_000
 const ASKING_MS = 2_500
@@ -151,6 +158,7 @@ export function OneKeptPage({ place, pageId, back, onOff }: { place: KeptPlace; 
           <p className="text-label text-secondary wrap-anywhere" data-page-about="">
             {t(createdBy.name === null ? 'web.data.page.aboutNobody' : 'web.data.page.about', { database: shortName(connection.name), name: createdBy.name ?? '', time: formatDateTime(createdAt) })} {t(`web.data.page.opens.${opensWith}`)}
           </p>
+          <WorkedOutWith slug={slug} version={page.mapVersion} />
           {workspaceId !== null && sessionId !== null && <ShellLink href={chatPath(slug, { workspaceId, runnerProjectId: null, sessionId })} className={`${LINK} self-start`} data-to-chat="">{t('web.data.page.chat')}</ShellLink>}
         </div>
         {may.change && (
@@ -192,7 +200,7 @@ export function OneKeptPage({ place, pageId, back, onOff }: { place: KeptPlace; 
   )
 }
 
-function Schedule({ place: { client, orgId }, page, schedule, put, onOld, onChange, onDelete }: { place: KeptPlace; page: DataPage; schedule: DataSchedule; put(page: DataPage): void; onOld(): void; onChange(): void; onDelete(): void }) {
+function Schedule({ place: { client, orgId, slug }, page, schedule, put, onOld, onChange, onDelete }: { place: KeptPlace; page: DataPage; schedule: DataSchedule; put(page: DataPage): void; onOld(): void; onChange(): void; onDelete(): void }) {
   const { t } = useTranslation()
   const { busy, error, run } = useStep()
   const params = { orgId, pageId: page.id, scheduleId: schedule.id }
@@ -234,6 +242,7 @@ function Schedule({ place: { client, orgId }, page, schedule, put, onOld, onChan
               return (
                 <li key={one.id} className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5 text-label-sm" data-run={one.state} data-tone={tone}>
                   <time dateTime={one.dueAt} className="text-secondary tabular-nums">{formatDateTime(one.dueAt)}</time><span className="min-w-0 wrap-anywhere">{t(key, values)}{one.message !== null && one.state === 'failed' && <span className="block text-secondary">{one.message}</span>}</span>
+                  <WorkedOutWith slug={slug} version={one.mapVersion} isShort />
                 </li>
               )
             })}
@@ -282,17 +291,6 @@ function ChangePage({ place: { client, orgId }, page, onSaved, onOld, onClose }:
         </fieldset>
         <Refusal error={error} />
       </div>
-    </SettingsDialog>
-  )
-}
-
-/** Asks once before something goes away. */
-export function Ask({ name, title, about, button, act, onClose }: { name: string; title: string; about: string; button: string; act(): Promise<unknown>; onClose(): void }) {
-  const { t } = useTranslation()
-  const { busy, error, run } = useStep()
-  return (
-    <SettingsDialog name={name} title={title} description={<p>{about}</p>} busy={busy} onClose={onClose} onSubmit={() => run(act)} actions={<><SecondaryButton onClick={onClose} disabled={busy}>{t('cloud.common.cancel')}</SecondaryButton><DangerButton type="submit" disabled={busy} data-confirm="">{button}</DangerButton></>}>
-      <Refusal error={error} />
     </SettingsDialog>
   )
 }

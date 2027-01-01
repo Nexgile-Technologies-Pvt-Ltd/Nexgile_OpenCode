@@ -6,7 +6,6 @@ import type { AreaOfMe } from '../../pages/index.ts'
 import { type Shown, useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
-import { NoAnswer } from '../../ui/NoAnswer.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Said } from '../../ui/Voice.tsx'
@@ -58,7 +57,8 @@ export function TryPlace({ area, known, place: { id, title, runs }, settings }: 
         </div>
       )}
       <div role="alert" className="empty:hidden">
-        {state.kind === 'unsure' && <NoAnswer text="places.try.unsure" at={known.at} lost={state} />}
+        {/* the page cannot see whether a trial was made, so it never says that it was not */}
+        {state.kind === 'unsure' && <Notice kind="bad">{t('places.try.unsure')}</Notice>}
       </div>
       {state.kind === 'error' && <ErrorNotice error={state.error} />}
     </div>

@@ -1,0 +1,20 @@
+id: contact
+title: Contacts
+description: People at the companies in the CRM.
+table: crm.contacts
+key: [id]
+fields:
+  id: { type: integer, title: Number, agents_may: [show] }
+  account_no: { type: string, title: Account, agents_may: [show, join] }
+  name: { type: string, title: Name, personal: true, agents_may: never }
+  email: { type: string, title: Email address, personal: true, agents_may: never }
+  phone: { type: string, nullable: true, title: Phone, personal: true, agents_may: never }
+  role: { type: string, title: Role, agents_may: [show, group] }
+  is_main: { type: boolean, title: First one to call, agents_may: [show, group] }
+questions:
+  connection: crm
+  rows: [{ who: role:staff, all: true }]
+state: approved
+source: { kind: database, ref: crm, place: crm.contacts }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

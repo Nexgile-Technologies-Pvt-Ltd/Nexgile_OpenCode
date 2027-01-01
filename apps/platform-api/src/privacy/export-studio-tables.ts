@@ -114,6 +114,24 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       select org_id, id, set_id, repository_id, group_id, directory_group_id, workspace_id, task, automation_id, door, given_by, given_at
       from org_rule_set_places where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
   },
+  // CTL-8: whose secrets of their own there are, for what each one is, and what the organisation allows. Never a value
+  personal_secrets: {
+    columns: ['org_id', 'id', 'user_id', 'name', 'everywhere', 'ends_at', 'version', 'created_at', 'updated_at', 'used_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_personal_secrets')<Row>`
+      select org_id, id, user_id, name, everywhere, ends_at, version, created_at, updated_at, used_at
+      from personal_secrets where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  personal_secret_places: {
+    columns: ['org_id', 'id', 'secret_id', 'workspace_id', 'repository_id'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_personal_secret_places')<Row>`
+      select org_id, id, secret_id, workspace_id, repository_id
+      from personal_secret_places where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  personal_secret_rules: {
+    columns: ['org_id', 'allowed', 'names', 'wins', 'version', 'updated_by', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_personal_secret_rules')<Row>`
+      select org_id, allowed, names, wins, version, updated_by, updated_at from personal_secret_rules where org_id = ${tx.orgId} and ${id(after, 'org_id')}::uuid is null limit ${limit}`,
+  },
   // MCH-13: the sign-ins to cloud accounts, for what each one is, and for which threads there was a token; the keys that sign are the platform's
   identity_names: {
     columns: ['org_id', 'name', 'taken_at'],
@@ -161,6 +179,29 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
     page: (tx, after, limit) => tx.named('privacy.export_t_message_rule_days')<Row>`
       select org_id, rule_id, to_char(day, 'YYYY-MM-DD') as day, hits, calls, failed, took_ms from message_rule_days
       where org_id = ${tx.orgId} and (${id(after, 'rule_id')}::uuid is null or (rule_id, day) > (${id(after, 'rule_id')}::uuid, ${id(after, 'day')}::date)) order by message_rule_days.rule_id, message_rule_days.day limit ${limit}`,
+  },
+  // CTL-14: which plugins are allowed, the list, its marketplaces and versions. The files of a version are a public or an own repository's, or what somebody handed over
+  org_plugin_rules: {
+    columns: ['org_id', 'allowed', 'revision', 'changed_by', 'changed_at'],
+    page: async (tx, after) => (after ? [] : tx.named('privacy.export_t_org_plugin_rules')<Row>`select org_id, allowed, revision, changed_by, changed_at from org_plugin_rules where org_id = ${tx.orgId}`),
+  },
+  org_plugin_marketplaces: {
+    columns: ['org_id', 'id', 'address', 'ref', 'path', 'name', 'standing', 'left_out', 'read_at', 'created_by', 'created_at', 'updated_by', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_org_plugin_marketplaces')<Row>`
+      select org_id, id, address, ref, path, name, standing, left_out, read_at, created_by, created_at, updated_by, updated_at
+      from org_plugin_marketplaces where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  org_plugins: {
+    columns: ['org_id', 'id', 'name', 'description', 'standing', 'own_standing', 'came', 'file_name', 'address', 'ref', 'path', 'marketplace_id', 'used', 'newest', 'created_by', 'created_at', 'updated_by', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_org_plugins')<Row>`
+      select org_id, id, name, description, standing, own_standing, came, file_name, address, ref, path, marketplace_id, used, newest, created_by, created_at, updated_by, updated_at
+      from org_plugins where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  org_plugin_versions: {
+    columns: ['org_id', 'plugin_id', 'number', 'version', 'commit_id', 'sha256', 'bytes', 'brings', 'found_by', 'found_at', 'taken_by', 'taken_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_org_plugin_versions')<Row>`
+      select org_id, plugin_id, number, version, commit_id, sha256, bytes, brings, found_by, found_at, taken_by, taken_at from org_plugin_versions
+      where org_id = ${tx.orgId} and (${id(after, 'plugin_id')}::uuid is null or (plugin_id, number) > (${id(after, 'plugin_id')}::uuid, ${id(after, 'number')}::int)) order by plugin_id, number limit ${limit}`,
   },
   // ORG-3: the units of the organisation, and who has a place in one
   org_units: {

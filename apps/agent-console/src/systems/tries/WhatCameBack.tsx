@@ -15,6 +15,7 @@ import { type Times, timesIn } from '../../runs/times.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { isHeard } from '../../state/lost.ts'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { Link } from '../../ui/Link.tsx'
@@ -91,6 +92,7 @@ export function WhatCameBack({ area, app, all, timeZone, takeBack }: WhatCameBac
               <Row key={one.id} area={area} app={app} one={one} isNewest={index === 0} timeZone={timeZone} takeBack={takeBack} />
             ))}
           </table>
+          <AreaClock timeZone={timeZone} />
         </div>
       )}
     </section>

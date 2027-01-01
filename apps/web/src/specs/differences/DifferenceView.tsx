@@ -128,13 +128,15 @@ export function DifferenceView(props: DifferenceViewProps) {
     if (isDone) setCowork(start === 'ask' ? { kind: 'asked' } : item ? { kind: 'dialog', item } : null)
   }
   const isWaiting = d.state === 'open' || d.state === 'asked'
+  const isBehind = cowork?.kind === 'dialog'
   useEffect(() => {
-    const to = done.current === 'ask' ? asked.current : done.current === 'answer' && !isWaiting ? result.current : null
+    // Nothing behind the start dialog can have the focus: when it came in the same step as the answer, the focus goes there once it is closed
+    const to = isBehind ? null : done.current === 'ask' ? asked.current : done.current === 'answer' && !isWaiting ? result.current : null
     if (!to) return
     done.current = null
     to.focus({ preventScroll: true })
     to.scrollIntoView({ block: 'nearest' })
-  }, [d, isWaiting])
+  }, [d, isWaiting, isBehind])
 
   const takeBack = () => void run('reopen', () => client.call('specs.differences.reopen', { params }))
   const again = () => run('again', () => client.call('specs.differences.work', { params }))

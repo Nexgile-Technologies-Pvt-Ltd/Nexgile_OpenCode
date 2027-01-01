@@ -19,6 +19,8 @@ import type { ThreadMarksPatch } from '@nexgile/shared/threads/types'
 import type { CardAction } from '@nexgile/shared/threads/cards'
 import { THREAD_ASK_ANSWERS, type ThreadAskAnswer } from '@nexgile/shared/threads/approvals'
 import { isThreadPrButton } from '@nexgile/shared/threads/pull-requests'
+import { isStackAction } from '@nexgile/shared/threads/stacks'
+import { setStacksHost } from '@nexgile/shared/threads/stacks-offered'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import { isTheirWorkspace } from '@nexgile/shared/protocol/cloud-rights'
 import type { HandlerDeps } from '../handler-deps'
@@ -78,6 +80,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.REMEMBER_INSIGHTS,
   RPC_CHANNELS.threads.PR_ACTION,
   RPC_CHANNELS.threads.SET_PR_SWITCH,
+  RPC_CHANNELS.threads.STACK_ACTION,
   RPC_CHANNELS.threads.GET_PR_JOB_LOG,
   RPC_CHANNELS.threads.GET_PR_TEXT,
   RPC_CHANNELS.threads.GET_WAKE_LINK,
@@ -225,7 +228,11 @@ export async function pauseThreadsInFolder(folder: string): Promise<Array<{ work
   return projects
 }
 
+/** PRQ-10: a cloud workspace follows the switch `cloud.stacked_prs`; the desktop app always has stacks of pull requests. */
+const stacksOn = (): boolean => sessionRuntimeHooks.stackedPullRequests?.isOn() ?? true
+
 export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): void {
+  setStacksHost(stacksOn)
   const log = deps.platform.logger
 
   configureThreadsService(() => ({
@@ -278,7 +285,12 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     get outsideChanged() {
       return sessionRuntimeHooks.outsideThreadChanged
     },
+    stacks: { isOn: stacksOn },
     outsideOff: () => sessionRuntimeHooks.outsideThreadsOff?.() ?? false,
+    // AUT-8: the news of a workstream that lives in a channel
+    get workstreamTold() {
+      return sessionRuntimeHooks.workstreamTold
+    },
     // ART-47: each project's status board.
     statusBoards: true,
     // THR-20: a GitHub event a project's scheduled task's trigger matched runs the task.
@@ -461,7 +473,7 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     const from = fromPerson(personBehind(ctx.principal))
     // THR-24: Update setup applies a Setup recommendations card's rows (some of them async).
     if (action.action === 'update_setup') return getThreadsService().coordinator.updateSetupCard(workspace.id, projectIdOrSlug, cardId, action.selected, from)
-    return getThreadsService().coordinator.cardAction(workspace.id, projectIdOrSlug, cardId, action, from)
+    return getThreadsService().coordinator.press(workspace.id, projectIdOrSlug, cardId, action, from)
   })
 
   // THR-04: Stop on a thread's card. A Working thread is interrupted; a Queued one leaves the queue.
@@ -661,6 +673,15 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     throw new Error(`Not a pull request switch: ${String(name)}`)
   })
 
+  // PRQ-10: only a person merges a stack, or decides about a part whose part below was closed.
+  server.handle(RPC_CHANNELS.threads.STACK_ACTION, async (ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, action: unknown) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    if (typeof threadId !== 'string' || !threadId) throw new Error('No thread named')
+    if (!isStackAction(action)) throw new Error(`Nothing to do with a stack: ${String(action)}`)
+    await getThreadsService().stackAction(workspace.id, projectIdOrSlug, threadId, action, personBehind(ctx.principal))
+  })
+
   // PRQ-8: the lines around the failure of a job that a pull request's card names.
   server.handle(RPC_CHANNELS.threads.GET_PR_JOB_LOG, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, job: unknown) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
@@ -820,7 +841,9 @@ export function registerThreadsProjectSettingsHandlers(server: RpcServer): void 
     }
     const issueThreadsProblem = getThreadsService().issues.problem(project)
     const machines = await getThreadsService().machinesOffer()
-    return { ...(machines ? { machines } : {}), keepAwakeAvailable: sessionRuntimeHooks.keepThreadsAwake !== null, folder, ...(issueThreadsProblem ? { issueThreadsProblem } : {}) }
+    const { readThreadsIndex } = await import('@nexgile/shared/threads')
+    const channels = readThreadsIndex(project.workspaceRootPath, project.config.slug).channelHomes?.map(({ room }) => room)
+    return { ...(machines ? { machines } : {}), ...(stacksOn() ? { stacks: true } : {}), keepAwakeAvailable: sessionRuntimeHooks.keepThreadsAwake !== null, folder, ...(issueThreadsProblem ? { issueThreadsProblem } : {}), ...(channels?.length ? { channels } : {}) }
   })
 
   // Restart coordinator: the reply it is writing is lost; threads are not affected.

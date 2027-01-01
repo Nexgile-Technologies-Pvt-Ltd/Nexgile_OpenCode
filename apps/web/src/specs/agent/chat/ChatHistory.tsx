@@ -406,7 +406,7 @@ export function ChatHistoryList(props: ChatHistoryListProps) {
       >
         <ChatMarkDot chat={c} />
         <MessageSquare aria-hidden="true" className="size-4 shrink-0" />
-        <span className="min-w-0 truncate">{c.title || t('specs.agent.chat.untitled')}</span>
+        <span className="min-w-0 truncate" dir="auto">{c.title || t('specs.agent.chat.untitled')}</span>
         {c.archivedAt && (
           <span className="shrink-0 rounded border border-border px-1 text-label-sm text-foreground/65" data-chat-archived="">
             {t('specs.agent.chat.history.archived')}

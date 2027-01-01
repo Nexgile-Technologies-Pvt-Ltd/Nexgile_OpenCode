@@ -835,9 +835,11 @@ function contentSentence(event: EventOf<'content.checked'>, words: Words): Sente
   const parts: string[] = []
   const judged = (event.checks ?? []).filter((one) => one.judged)
   const checks = (event.checks ?? []).filter((one) => !one.judged)
-  const checksThat = (says: (typeof checks)[number]['says'], isAway: boolean): string => words.list(checks.filter((one) => one.says === says && (one.isAway ?? false) === isAway).map(({ check }) => words.quoted(check)))
+  const checksThat = (says: (typeof checks)[number]['says'], isAway: boolean): string => words.list(checks.filter((one) => one.says === says && (one.isAway ?? false) === isAway).map(({ check }) => words.quoted(words.checkName(check))))
+  // a check of the company only notes a kind of personal data, and the rule of the area then hides it. Or it is another check that stops the text
+  const isWhole = event.verdict === 'pass' && event.found.every(({ rule }) => rule === 'note')
   // what holds the text back comes first
-  for (const [says, text] of [['refuse', 'runs.story.checkRefused'], ['ask', 'runs.story.checkAsks'], ['note', 'runs.story.checkNoted']] as const) {
+  for (const [says, text] of [['refuse', 'runs.story.checkRefused'], ['ask', 'runs.story.checkAsks'], ['note', isWhole ? 'runs.story.checkNoted' : 'runs.story.checkFound']] as const) {
     const [answered, away] = [checksThat(says, false), checksThat(says, true)]
     if (answered) parts.push(sentence(text, { what: answered }))
     if (away) parts.push(sentence('runs.story.checkAway', { what: away }))
@@ -890,7 +892,7 @@ function foundInMemory({ t }: Words, { found, only_words: why }: EventOf<'memory
   if (!found) return null
   const count = found.words + found.both
   if (why === undefined) return t('runs.memory.found', { meaning: found.meaning + found.both, words: count })
-  return t('runs.memory.onlyWords', { words: count, why: t(`runs.memory.why.${why === 'no_model' || why === 'not_ready' || why === 'kept' || why === 'only_codes' || why === 'service_away' ? why : 'away'}`) })
+  return t('runs.memory.onlyWords', { words: count, why: t(`runs.memory.why.${why === 'no_model' || why === 'not_ready' || why === 'stopped' || why === 'kept' || why === 'only_codes' || why === 'service_away' ? why : 'away'}`) })
 }
 
 const PROPOSED_AS = { waits: 'runs.proposed.waits', kept: 'runs.proposed.kept', known: 'runs.proposed.known', waited: 'runs.proposed.waited', try: 'runs.proposed.try' } as const satisfies Record<Exclude<EventOf<'memory.proposed'>['facts'][number]['as'], 'left_out'>, TextKey>

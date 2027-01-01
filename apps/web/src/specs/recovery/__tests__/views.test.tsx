@@ -8,6 +8,7 @@ import { EDDIE, OLIVIA, uid } from '../../parity/__tests__/fixtures'
 import { NO_OWNER, ownersOfRun } from '../../code-owners/model'
 import { AreaList, AREAS_SHOWN } from '../AreaList'
 import { Runs } from '../RecoveryPage'
+import { StartedByOther } from '../StartForm'
 import { PlaceName } from '../parts'
 import { GonePages, LeftOut, Merges, NoRoom, PagesProgress, readAreas, refreshEvery, RESTING_REFRESH_MS, RunFacts, useStateText, WORKING_REFRESH_MS } from '../RunView'
 import { area, BANK, done, repository, run, SHOP } from './fixtures'
@@ -31,6 +32,26 @@ test('a run that was paused or stopped is read again soon while an area still en
     expect(refreshEvery(run({ state, areas }))).toBe(WORKING_REFRESH_MS)
     expect(refreshEvery(run({ state, areas: { ...areas, waiting: 2, running: 0 } }))).toBe(RESTING_REFRESH_MS)
   }
+})
+
+test('#2231: the form gave way to the run of somebody else: who started it, and the limit that does not count for it', () => {
+  const says = (by: typeof OLIVIA | null, budgetUsd: number | null, other: { isAny: boolean; budgetUsd: number | null }, maySetBudget = true) =>
+    textOf(render(createElement(StartedByOther, { run: { createdBy: by, budgetUsd }, other: { runId: uid(1), ...other }, userId: OLIVIA.id, maySetBudget })))
+  const [person, chosen] = [`${EDDIE.name} started this run while you were here. Only one goes on at a time.`, 'What you chose here does not count for it. It is kept for the next one.']
+  const limit = 'You wanted to spend $3.00 at most, and this run has no budget yet. “Set the budget” gives it one.'
+  expect(says(EDDIE, null, { isAny: false, budgetUsd: null })).toBe(person)
+  expect(says(EDDIE, null, { isAny: true, budgetUsd: null })).toBe(`${person} ${chosen}`)
+  expect(says(EDDIE, null, { isAny: true, budgetUsd: 3 })).toBe(`${person} ${chosen} ${limit}`)
+  // the run has a budget, or the person may not set one
+  expect(says(EDDIE, 50, { isAny: true, budgetUsd: 3 })).toBe(`${person} ${chosen}`)
+  expect(says(EDDIE, null, { isAny: true, budgetUsd: 3 }, false)).toBe(`${person} ${chosen}`)
+  // one's own run, of another tab: only a limit that is missing is worth a word
+  expect(says(OLIVIA, null, { isAny: true, budgetUsd: 3 })).toBe(`You started this run in another tab. Only one goes on at a time. ${chosen} ${limit}`)
+  for (const other of [{ isAny: true, budgetUsd: null }, { isAny: false, budgetUsd: null }]) expect(says(OLIVIA, null, other)).toBe('')
+  expect(says(OLIVIA, 3, { isAny: true, budgetUsd: 3 })).toBe('')
+  expect(says(null, null, { isAny: false, budgetUsd: null })).toStartWith('A former member started this run')
+  // a name is a name
+  expect(render(createElement(StartedByOther, { run: { createdBy: { ...EDDIE, name: EVIL }, budgetUsd: null }, other: { runId: uid(1), isAny: false, budgetUsd: null }, userId: OLIVIA.id, maySetBudget: true }))).not.toContain('<img')
 })
 
 test('in a run that is over nothing waits any more', () => {

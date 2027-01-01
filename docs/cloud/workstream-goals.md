@@ -43,6 +43,8 @@ changes or resumes it. A person merges.
 **A round costs nothing and asks nobody** while the work of the last rounds waits to be merged or while the money of the week is used. A round whose time passed
 while the workspace slept is made up for once. A workspace that sleeps is woken for a round, as for a [scheduled task](scheduled-tasks.md).
 
+A workstream that [lives in a channel](workstreams-in-chat.md) says there each day or week how its goal stands.
+
 ## What does not count
 
 The agents that work for the goal can change the files that measure it. So a value counts only while

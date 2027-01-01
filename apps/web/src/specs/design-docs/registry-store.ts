@@ -2,7 +2,8 @@
  * The project's component registry in the web app (DOC-3): one read of `specs.designDocs.components` per project,
  * read again when the project's event stream says something changed (a document's new revision: the service rebuilds
  * the registry with its links just after) and once more `LINKS_REBUILD_MS` later. The editor's cards warn about a name
- * defined twice with it, and `#` opens its picker only while it holds a name. A failed read keeps what was shown.
+ * defined twice with it, and `#` opens its picker only while it holds a name. A failed read keeps what was shown;
+ * where nothing was there yet, `useRegistryProblem` says why.
  */
 import { useEffect, useSyncExternalStore } from 'react'
 import type { DesignComponentEntry, DesignComponentList } from '@nexgile/platform-client'
@@ -12,8 +13,17 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { LINKS_REBUILD_MS, useProjectEventsOf } from './links-store'
 
 const views = new Map<string, DesignComponentList>()
+/** Why the last read failed, until one works. */
+const problems = new Map<string, unknown>()
 const listeners = new Set<() => void>()
 const inFlight = new Map<string, Promise<void>>()
+
+const subscribe = (l: () => void) => {
+  listeners.add(l)
+  return () => {
+    listeners.delete(l)
+  }
+}
 
 function emit(): void {
   for (const l of [...listeners]) l()
@@ -27,9 +37,12 @@ export function loadRegistry(client: Pick<SpecsClient, 'call'>, orgId: string, p
     try {
       const list = await client.call('specs.designDocs.components', { params: { orgId, projectId } })
       views.set(projectId, list)
+      problems.delete(projectId)
       emit()
-    } catch {
+    } catch (error) {
       // the cards keep what they showed; the next event reads again
+      problems.set(projectId, error)
+      emit()
     } finally {
       inFlight.delete(projectId)
     }
@@ -50,6 +63,7 @@ export function listsIntegrations(projectId: string): boolean {
 /** Tests: forget every project. */
 export function resetRegistry(): void {
   views.clear()
+  problems.clear()
   inFlight.clear()
 }
 
@@ -79,12 +93,10 @@ export function useDesignRegistry(orgId: string, projectId: string | null, clien
       setTimeout(() => void loadRegistry(client, orgId, projectId), LINKS_REBUILD_MS)
     },
   )
-  return useSyncExternalStore(
-    l => {
-      listeners.add(l)
-      return () => listeners.delete(l)
-    },
-    () => (projectId ? registryOf(projectId) : null),
-    () => null,
-  )
+  return useSyncExternalStore(subscribe, () => (projectId ? registryOf(projectId) : null), () => null)
+}
+
+/** Why there is no registry to show: it could not be read, and none was there before. Null while one is there, or still on its way. */
+export function useRegistryProblem(projectId: string): unknown {
+  return useSyncExternalStore(subscribe, () => (registryOf(projectId) === null ? (problems.get(projectId) ?? null) : null), () => null)
 }

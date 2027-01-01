@@ -151,7 +151,7 @@ describe('going through what both changed', () => {
   const conflicts = conflictsOf(sample)
   const files = withSample(sample, sample[3])
   const around = { t, model: modelOf(files), titles: stepTitles(modelOf(files)) }
-  const open = (mine = 'new-form') => html(<OnePlace conflict={conflicts[0]!} chosen={null} onTake={() => {}} names={{ theirs: 'main', mine }} around={around} files={bytesOf(files)} textsOf={null} />)
+  const open = (mine = 'new-form') => html(<OnePlace conflict={conflicts[0]!} chosen={null} onTake={() => {}} names={{ theirs: 'main', mine }} around={around} files={bytesOf(files)} read={null} />)
 
   test('a row of a table is shown as the row, once for each branch, with a choice that names the branch', () => {
     const page = open()

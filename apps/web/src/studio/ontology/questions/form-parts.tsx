@@ -1,8 +1,8 @@
 /** Small fields that the forms for tables and numbers share (DAT-4): several words, and a condition over the rows of a table. */
 import { useEffect, useId, useState, type ReactNode } from 'react'
-import { useTranslation } from 'react-i18next'
 import { Trash2 } from 'lucide-react'
 import { withoutStrange } from '@nexgile/agent-spec/signs'
+import { useMapText } from '../map-text'
 import { FIELD, LABEL } from '../parts'
 import { amountWords } from './asked-words'
 import { amountOf, partsOf, PERSON_FIELDS, textOfParts, type ConditionPart, type ConditionValue } from './conditions'
@@ -56,7 +56,7 @@ export function WordsField({ label, hint, group, value, disabled, onChange, name
 
 /** An amount as people write it, with commas or points between the thousands. What is kept is the plain number, and the person sees how it was read. */
 export function AmountField({ label, hint, value, disabled, onChange }: { label: string; hint: string; value: string; disabled: boolean; onChange(amount: string): void }) {
-  const { t } = useTranslation()
+  const t = useMapText()
   const id = useId()
   const [text, setText] = useState(value)
   useEffect(() => setText((now) => ((amountOf(now) ?? now.trim()) === value ? now : value)), [value])
@@ -106,7 +106,7 @@ export interface ConditionFieldProps {
 
 /** A line for each comparison, or the condition as text when it says more than such lines can. */
 export function ConditionField({ label, value, columns, disabled, withPerson = false, onChange, name }: ConditionFieldProps) {
-  const { t } = useTranslation()
+  const t = useMapText()
   const id = useId()
   const parts = partsOf(value)
   const isPossible = parts !== null && parts.every((part) => columns.some((one) => one.name === part.column && (part.value.kind === 'person' ? withPerson && one.type === 'string' : !one.isPersonal)))

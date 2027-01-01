@@ -6,8 +6,12 @@
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { outsideThreadChange } from '@nexgile/shared/threads/outside'
 import { threadsWorld, type ThreadsWorld } from '../../../../test/helpers/threads-world.ts'
+import { addMember } from '../../../../test/helpers/two-orgs.ts'
+import { setSuspension } from '../../../admin/suspension.ts'
+import { disableUser } from '../../../modules/identity/disable.ts'
 import { RunnerCallError } from '../../../modules/runners/call-runner.ts'
 import { HOLD_MS, SILENT_MS } from '../dispatcher.ts'
+import { PERSON_OFF_JOB } from '../person-off.ts'
 import { HELD_MAX_MS, readThread, RESYNC_JOB, RESYNC_WAITING_MS, RESYNC_WORKING_MS, sendMessage, startDeadlineMs, STOP_JOB, stopThread, threadStates, TRUSTED_JOB, WATCHDOG_JOB, WORK_ATTEMPTS, WORK_JOB } from '../service.ts'
 import { ROOM_JOB } from '../store.ts'
 
@@ -317,6 +321,35 @@ describe('messages that do not arrive', () => {
     expect((await T.row(thread.id)).state).toBe('finished')
   })
 
+  test('it ends after a message was sent and before it arrived: it goes on with the message', async () => {
+    for (const end of [T.report('finished', 'Done.'), T.report('failed', 'It broke.'), { running: false, stopped: { reason: 'app_closed' as const, at: new Date(T.w.clock.now).toISOString() } }]) {
+      const thread = await T.working(T.P.dana)
+      await sendMessage(me(), thread.id, { key: 'x', text: 'Look at the second error too.' })
+      // the program that does the jobs is away, and the thread ends in the meantime
+      await T.say(thread.id, end)
+      expect(await readThread(me(), thread.id)).toMatchObject({ state: 'queued', error: null })
+      await T.jobs(WORK_JOB, thread.id)
+      expect(T.at.get(thread.id)!.told.slice(1)).toEqual(['Look at the second error too.'])
+      expect(await T.row(thread.id)).toMatchObject({ state: 'working' })
+      expect([...(await T.w.t.admin`select state from cowork_thread_messages where thread_id = ${thread.id}`)]).toEqual([{ state: 'taken' }])
+      // with nothing more to do its next end is its end
+      await T.say(thread.id, T.report('finished', 'Both are repaired.'))
+      expect((await T.row(thread.id)).state).toBe('finished')
+      await T.jobs(WORK_JOB, thread.id)
+      expect(T.at.get(thread.id)!.told).toHaveLength(2)
+    }
+  })
+
+  test('a person stops it in the app before a message arrived: it stays stopped, and the message is given back', async () => {
+    const thread = await T.working(T.P.dana)
+    await sendMessage(me(), thread.id, { key: 'x', text: 'Look at the second error too.' })
+    await T.say(thread.id, { running: false, stopped: { reason: 'person', at: new Date(T.w.clock.now).toISOString() } })
+    expect(await readThread(me(), thread.id)).toMatchObject({ state: 'stopped', error: { code: 'stopped_by_person' } })
+    await T.jobs(WORK_JOB, thread.id)
+    expect(T.at.get(thread.id)!.told).toHaveLength(1)
+    expect([...(await T.w.t.admin`select state, error_code as code from cowork_thread_messages where thread_id = ${thread.id}`)]).toEqual([{ state: 'refused', code: 'stopped_by_person' }])
+  })
+
   test('its budget is spent: the message waits there until a person approves more, and nothing here can', async () => {
     const thread = await T.working(T.P.dana)
     const ask = { usd: 5, base: 5, spentUsd: 5.01, ask: { at: new Date(T.w.clock.now).toISOString(), usd: 10 } }
@@ -535,5 +568,62 @@ describe('what was lost on the way is read again', () => {
       if (row.state !== wanted) different++
     }
     expect(different).toBe(0)
+  })
+})
+
+describe('an account that is switched off', () => {
+  const inBoth = async () => {
+    const who = await T.w.signIn(`dor1-off-${Bun.randomUUIDv7()}@a.test`)
+    await addMember(T.w, T.A, who, 'editor')
+    await addMember(T.w, T.c.orgB.id, who, 'editor')
+    const id = await T.workspace(T.P.dana, [T.repos.app.id], { editors: [who] })
+    return { who, id, works: await T.working(who, { workspaceId: id }), others: await T.working(T.P.dana, { workspaceId: id }) }
+  }
+  const suspends = (email: string, suspend: boolean) => {
+    const { deps, t } = T.w
+    return setSuspension({ db: t.db, audit: deps.auditSink, notifier: deps.notifier, identity: deps.config.identity, logger: deps.logger }, { kind: 'user', email }, { suspend, reason: 'made up', operator: 'ops@nexgile.test' })
+  }
+  const refused = (call: Promise<unknown>) => call.then(() => 'taken', (error) => error)
+  const jobs = async (userId: string) => (await T.w.t.admin`select org_id as org from jobs where kind = ${PERSON_OFF_JOB} and payload->>'userId' = ${userId} order by created_at`).length
+
+  test('suspended by an operator: their work stops in each organisation, nothing more begins or is heard, and what others do goes on', async () => {
+    const { who, id, works, others } = await inBoth()
+    await suspends(who.email, true)
+    // before the worker came to it: nobody is heard any more
+    expect(await refused(T.start(who, { workspaceId: id }))).toMatchObject({ code: 'not_found' })
+    expect(await refused(T.start(who, { repository: T.repos.api.name }))).toMatchObject({ code: 'not_found' })
+    expect(await refused(sendMessage(T.caller(who), works.id, { key: 'late', text: 'More' }))).toMatchObject({ code: 'not_found' })
+    expect(await jobs(who.userId)).toBe(2)
+    await T.jobs(PERSON_OFF_JOB)
+    await T.jobs(STOP_JOB)
+    expect(await T.row(works.id)).toMatchObject({ state: 'stopped', errorCode: 'access_lost', isFollowed: false })
+    expect(T.at.get(works.id)!.running).toBe(false)
+    expect((await T.row(others.id)).state).toBe('working')
+    // the same command again does again what may have been lost
+    expect(await suspends(who.email, true)).toMatchObject({ changed: false })
+    expect(await jobs(who.userId)).toBe(4)
+    await suspends(who.email, false)
+    await T.jobs(PERSON_OFF_JOB)
+    expect(await T.row((await T.start(who, { workspaceId: id })).thread.id)).toMatchObject({ state: 'queued' })
+  })
+
+  test('the job was lost: the next news of the thread stop it; back before the job ran: it works on', async () => {
+    const { who, works } = await inBoth()
+    await suspends(who.email, true)
+    await T.w.t.admin`delete from jobs where kind = ${PERSON_OFF_JOB}`
+    await T.say(works.id, {})
+    expect((await T.row(works.id)).state).toBe('stopped')
+    const next = await inBoth()
+    await suspends(next.who.email, true)
+    await suspends(next.who.email, false)
+    await T.jobs(PERSON_OFF_JOB)
+    expect((await T.row(next.works.id)).state).toBe('working')
+  })
+
+  test('deleted by themselves: the same', async () => {
+    const { who, works } = await inBoth()
+    await disableUser(T.w.deps, who.userId, 'account_deleted')
+    await T.jobs(PERSON_OFF_JOB)
+    expect((await T.row(works.id)).state).toBe('stopped')
   })
 })

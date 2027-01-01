@@ -15,6 +15,7 @@ import { PANEL_BUTTON, PANEL_LABEL } from '../edit/panel'
 import type { Editing } from '../edit/use-editing'
 import { CONTROL, TextInput } from '../form/inputs'
 import { choiceWord } from '../form/labels'
+import { Missing } from '../reshape/parts'
 import { type Fields, keysKnown } from './protect'
 import { TryProtect } from './TryProtect'
 
@@ -42,12 +43,20 @@ export function ProtectForm({ editing, step, at, path, title }: ProtectFormProps
   const key = typeof now.key === 'string' ? now.key : ''
   const keys = useMemo(() => (here ? keysKnown(model, here, key || null) : []), [model, here, key])
   if (!here) return null
-  const problemOf = (name: string) => findings.find((one) => one.file === path && isError(one) && one.path.length > step.path.length && step.path.every((part, index) => one.path[index] === part) && one.path[step.path.length] === name)?.message
+  /** Nothing is chosen yet: the word beside the name says it, as in the rest of the form, and nobody is told off for a step that is a second old. */
+  const isOpen = (name: string) => now[name] === undefined
+  const problemOf = (name: string) => isOpen(name) ? undefined : findings.find((one) => one.file === path && isError(one) && one.path.length > step.path.length && step.path.every((part, index) => one.path[index] === part) && one.path[step.path.length] === name)?.message
   const set = (change: Readonly<Record<string, Json | undefined>>, field: string) =>
     run(Object.entries(change).map(([name, value]) => ({ do: 'setField' as const, file: path, step: at, path: [name], ...(value !== undefined && { value }) })), t('studio.edit.did.changed', { field, title }))
   const words = (name: string, value: unknown) => choiceWord(t, 'workflows', ['steps', 0, name], value)
   const says = (name: string) => problemOf(name) && <p id={`${id}-${name}-wrong`} className="text-label-sm text-destructive wrap-anywhere">{problemOf(name)}</p>
-  const describes = (name: string) => ({ 'aria-invalid': problemOf(name) !== undefined || undefined, 'aria-describedby': problemOf(name) === undefined ? undefined : `${id}-${name}-wrong` })
+  const describes = (name: string) => ({ 'aria-invalid': problemOf(name) !== undefined || undefined, 'aria-describedby': isOpen(name) ? `${id}-${name}-open` : problemOf(name) === undefined ? undefined : `${id}-${name}-wrong` })
+  const nameOf = (name: 'do' | 'way' | 'key') => (
+    <div className="flex min-w-0 items-center gap-1">
+      <label htmlFor={`${id}-${name}`} className={PANEL_LABEL}>{t(`studio.form.label.protect_${name}`)}</label>
+      {isOpen(name) && <Missing id={`${id}-${name}-open`} isAsked={false} />}
+    </div>
+  )
   const isTyped = asksKey || (keys.length === 0)
   const takeKey = (value: string) => {
     if (value !== key) set({ key: value || undefined }, t('studio.form.label.protect_key'))
@@ -57,7 +66,7 @@ export function ProtectForm({ editing, step, at, path, title }: ProtectFormProps
     <section aria-label={t('studio.protect.label')} className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-raised p-3" data-protect-form={here.do ?? ''}>
       <div className="flex min-w-0 flex-wrap gap-3">
         <div className="flex min-w-0 grow basis-32 flex-col gap-1">
-          <label htmlFor={`${id}-do`} className={PANEL_LABEL}>{t('studio.form.label.protect_do')}</label>
+          {nameOf('do')}
           <select
             id={`${id}-do`} value={here.do ?? ''} disabled={isLocked} className={`${CONTROL} min-h-9`} data-protect-do="" {...describes('do')}
             onChange={({ target: { value } }) => void set(changeProtect(now, { do: value as ProtectDoes }), t('studio.form.label.protect_do'))}
@@ -68,7 +77,7 @@ export function ProtectForm({ editing, step, at, path, title }: ProtectFormProps
           {says('do')}
         </div>
         <div className="flex min-w-0 grow-[2] basis-80 flex-col gap-1">
-          <label htmlFor={`${id}-way`} className={PANEL_LABEL}>{t('studio.form.label.protect_way')}</label>
+          {nameOf('way')}
           <select
             id={`${id}-way`} value={here.way ?? ''} disabled={isLocked} className={`${CONTROL} select-long-label min-h-9`} data-protect-way="" {...describes('way')}
             onChange={({ target: { value } }) => void set(changeProtect(now, { way: value as ProtectWay }), t('studio.form.label.protect_way'))}
@@ -79,7 +88,7 @@ export function ProtectForm({ editing, step, at, path, title }: ProtectFormProps
           {says('way')}
         </div>
         <div className="flex min-w-0 grow basis-32 flex-col gap-1">
-          <label htmlFor={`${id}-key`} className={PANEL_LABEL}>{t('studio.form.label.protect_key')}</label>
+          {nameOf('key')}
           {!isTyped && (
             <select
               id={`${id}-key`} value={key} disabled={isLocked} className={`${CONTROL} min-h-9`} data-protect-key="" {...describes('key')}
@@ -93,7 +102,7 @@ export function ProtectForm({ editing, step, at, path, title }: ProtectFormProps
           {isTyped && (
             <div className="flex min-w-0 flex-col gap-1" data-protect-new-key="">
               <TextInput
-                id={`${id}-key`} value={asksKey ? '' : key} form="id" example="north-pgp" disabled={isLocked} isWrong={problemOf('key') !== undefined} describedBy={`${id}-key-about${problemOf('key') === undefined ? '' : ` ${id}-key-wrong`}`}
+                id={`${id}-key`} value={asksKey ? '' : key} form="id" example="north-pgp" disabled={isLocked} isWrong={problemOf('key') !== undefined} describedBy={[`${id}-key-about`, describes('key')['aria-describedby']].filter(Boolean).join(' ')}
                 onCommit={(value) => takeKey(value)}
               />
               {asksKey && <button type="button" onClick={() => setAsksKey(false)} className={`${PANEL_BUTTON} self-start`}>{t('studio.protect.key.list')}</button>}

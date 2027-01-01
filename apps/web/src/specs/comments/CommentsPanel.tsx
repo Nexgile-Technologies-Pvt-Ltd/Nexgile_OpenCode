@@ -21,23 +21,26 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncE
 import { useTranslation } from 'react-i18next'
 import { Sparkles } from 'lucide-react'
 import { isMac } from '@/lib/platform'
+import { toast } from '@/lib/host-toast'
 import type { FindingKind, PlatformClient, SpecComment, SpecCommentThread } from '@nexgile/platform-client'
 import { FINDING_KINDS } from '@nexgile/platform-client'
 import { useNameFirst } from '../../guest/GuestName'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { copyText } from '../components/copy-text'
 import { KindChip, KIND_LOOK } from '../components/KindChip'
+import { tellUnsaved } from '../components/unsaved-elsewhere'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { useFlag } from '../../shell/flags'
 import { useSession } from '../../shell/session'
-import { codeOf } from '../../shell/errors'
+import { codeOf, isHandledBySession } from '../../shell/errors'
+import { currentPath } from '../../shell/router'
 import { useNow } from '../../shell/use-now'
 import { DotsMenu } from '../feedback/desk/parts'
 import { ReturnedFileDialog } from '../doc-files/ReturnedFileDialog'
 import { RETURNED_FILES_FLAG } from '../doc-files/returned-model'
 import { uncoverText } from '../editor/document-frame'
 import { Said } from '../editor/DocumentFrame'
-import type { SpecDocumentContext } from '../editor/registries'
+import { nameOfDocument, type SpecDocumentContext } from '../editor/registries'
 import { attachmentFailureKey } from '../editor/attachments/upload'
 import { guestMayFollow } from '../editor/guest-links'
 import { shownText } from '../editor/shown-text'
@@ -335,22 +338,27 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per thread opened unread
   }, [selected?.id, selected?.unread])
 
+  const documentWords = nameOfDocument(ctx)
   const run: Run = useCallback(
     async (action, problemOf = commentProblem, retry) => {
       setBusy(true)
       setError(null)
       // The same words are read out again, too
       setSaid(null)
+      const path = currentPath()
       try {
         return await action()
       } catch (err) {
-        if (alive.current) setError({ ...problemOf(err), retry: retry ?? (() => void run(action, problemOf)) })
+        const problem = problemOf(err)
+        if (alive.current) setError({ ...problem, retry: retry ?? (() => void run(action, problemOf)) })
+        // they went on before the answer was there. What they wrote waits in its box, so no second try from here
+        else tellUnsaved({ orgId: ctx.orgId, name: documentWords, problem: { ...problem, silent: isHandledBySession(err) }, path })
         return null
       } finally {
         if (alive.current) setBusy(false)
       }
     },
-    [],
+    [ctx.orgId, documentWords],
   )
 
   // Retry of words that did not go through is the box's own sending: it sends what stands in it now, and empties it after,
@@ -373,7 +381,11 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
     setBusy(true)
     setError(null)
     const { ready, failed } = await attachFilesToComment({ client }, { orgId: ctx.orgId, projectId: ctx.projectId, commentId }, files)
-    if (!alive.current) return
+    if (!alive.current) {
+      // the person reads something else by now: what did not go through is said there
+      for (const { file, error } of failed) toast.error(t('specs.editor.attachments.ofFile', { name: file.name, reason: t(attachmentFailureKey(error.reason)) }))
+      return
+    }
     setBusy(false)
     const thread = store.get(threadId)
     if (thread && ready.length > 0) store.upsert(withAttachments(thread, commentId, ready))

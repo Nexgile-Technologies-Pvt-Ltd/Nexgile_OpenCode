@@ -1,0 +1,7 @@
+/** Made-up data whose truth is known, for tests and measurements of this package and of those that use it. */
+export { type ListsOf, type MadeLists, makeLists, type Trap } from './match/lists.ts'
+export { measure, type Measured, score } from './match/measure.ts'
+export { CLIENT, partsOf, SALE, salesAndClients, STEPS_MAP, STEPS_TODAY, STEPS_ZONE, stepsByChance } from './join/steps.ts'
+export { inOneDatabase } from './plan/one-database.ts'
+export { askThree } from './plan/questions.ts'
+export { dice, type Dice, THREE_ACROSS, THREE_MAP, THREE_OBJECTS, THREE_TODAY, threeSources } from './plan/world.ts'

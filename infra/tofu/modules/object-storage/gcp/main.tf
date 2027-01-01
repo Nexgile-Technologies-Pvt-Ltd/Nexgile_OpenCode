@@ -137,9 +137,10 @@ resource "google_service_account_iam_member" "platform_api_signs" {
 
 locals {
   outputs = {
-    endpoint              = ""
-    public_endpoint       = "https://storage.googleapis.com"
-    platform_api_identity = length(local.app_access) > 0 ? google_service_account.platform_api[0].email : ""
+    endpoint               = ""
+    public_endpoint        = "https://storage.googleapis.com"
+    platform_api_identity  = length(local.app_access) > 0 ? google_service_account.platform_api[0].email : ""
+    platform_api_principal = length(local.app_access) > 0 ? google_service_account.platform_api[0].email : ""
     # The gcs driver signs as the metadata server's account: the one above,
     # which workload identity binds to platform-api's pods.
     driver_settings = {}

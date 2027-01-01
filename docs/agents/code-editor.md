@@ -137,6 +137,7 @@ Nobody has to wait for an answer: a person approves an entry and opens the next 
 | Types into a field, or goes to another button | leaves the focus there. Only when nobody uses it, the focus goes to what the answer brought |
 | Filters or searches the list of the map | leaves the filters alone, and the next entry is one of those that they leave |
 | Goes on, and it did not work | a notice says so on whatever page they are, with the reason and **Go there**. It stays until the person closes it. What they had written is still in its form |
+| Goes on, and no answer comes | the same notice says that nobody knows whether it worked, and to look there first |
 
 All of it is in `apps/web/src/studio/meanwhile.ts`: a page or a form calls `usePress` at the press, and gets what the answer may do;
 `useStillAt` says whether the person is still where they pressed. A new view goes to another page or moves the focus after an answer only

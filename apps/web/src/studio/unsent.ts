@@ -21,27 +21,39 @@ export function unsentOf<T>(place: string, isOne: (kept: unknown) => kept is T):
   }
 }
 
-/** Null: there is nothing to keep any more. */
-export function keepUnsent(place: string, what: unknown): void {
+/** Null: there is nothing to keep any more. False: this browser keeps nothing, or has no room for so much. */
+export function isKeptUnsent(place: string, what: unknown): boolean {
   try {
     // What stood there goes first: when the new words find no room, the old ones must not come back in their place
     window.sessionStorage.removeItem(nameOf(place))
     if (what !== null) window.sessionStorage.setItem(nameOf(place), JSON.stringify(what))
+    return true
   } catch {
-    // A browser that keeps nothing: the words are in the page only
+    // the words are in the page only
+    return false
   }
 }
+export const keepUnsent = (place: string, what: unknown): void => void isKeptUnsent(place, what)
 
 export const isText = (kept: unknown): kept is string => typeof kept === 'string'
 export const isGroup = (kept: unknown): kept is Record<string, unknown> => typeof kept === 'object' && kept !== null && !Array.isArray(kept)
 /** Each field with what was typed into it. */
 export const isTyped = (kept: unknown): kept is Record<string, string> => isGroup(kept) && Object.values(kept).every(isText)
 
+const isNewText = (kept: unknown): kept is { was: string; is: string } => isGroup(kept) && isText(kept.was) && isText(kept.is)
+/** What is kept of one text. A text that changes another one comes back only as long as that one is the same, as the fields of a form below. */
+export function unsentTextOf(place: string, was = ''): string | null {
+  const whole = unsentOf(place, isText)
+  if (was === '' || whole !== null) return whole
+  const kept = unsentOf(place, isNewText)
+  return kept?.was === was ? kept.is : null
+}
+
 /** One text. The component that uses it has the same name as its `key`. `was`: what the form shows before anybody types, which is not kept. */
 export function useUnsentText(place: string, was = ''): [text: string, setText: (text: string) => void] {
-  const [text, setText] = useState(() => unsentOf(place, isText) ?? was)
+  const [text, setText] = useState(() => unsentTextOf(place, was) ?? was)
   const change = useCallback((next: string) => {
-    keepUnsent(place, next === was ? null : next)
+    keepUnsent(place, next === was ? null : was === '' ? next : { was, is: next })
     setText(next)
   }, [place, was])
   return [text, change]

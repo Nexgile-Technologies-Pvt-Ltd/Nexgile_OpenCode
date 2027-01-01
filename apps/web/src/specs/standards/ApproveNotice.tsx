@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import type { DesignStandards, PlatformClient } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { JobTrouble } from '../agent/JobTrouble'
+import { WarningNotRead } from '../components/choices'
 import { SpecsProblemNotice } from '../components/parts'
 import { designStandardsStore, type DesignStandardsState } from './design-store'
 import { failureKey, standardsShown } from './model'
@@ -52,5 +53,6 @@ export function ApproveNoticeView({ projectId, state, onCheck }: { projectId: st
 export function ApproveNotice({ client, orgId, projectId, documentId }: { client: Pick<PlatformClient, 'call'>; orgId: string; projectId: string; documentId: string }) {
   const store = designStandardsStore(client, orgId, documentId)
   const state = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
+  if (state.value === null && state.error) return <WarningNotRead of="standards" error={state.error} again={() => void store.load()} />
   return <ApproveNoticeView projectId={projectId} state={state} onCheck={() => void store.check()} />
 }

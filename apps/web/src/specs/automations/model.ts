@@ -377,6 +377,8 @@ export const RUN_ERROR_KEYS: Readonly<Record<(typeof AUTOMATION_RUN_ERROR_CODES)
   lost: 'specs.automations.runErrors.lost',
   run_error: 'specs.automations.runErrors.runError',
   org_paused: 'specs.automations.runErrors.orgPaused',
+  project_archived: 'specs.automations.runErrors.projectArchived',
+  project_read_only: 'specs.automations.runErrors.projectReadOnly',
   feature_disabled: 'specs.automations.runErrors.featureDisabled',
   approval_expired: 'specs.automations.runErrors.approvalExpired',
   chat_deleted: 'specs.automations.runErrors.chatDeleted',
@@ -419,6 +421,7 @@ const STATE_KEYS = {
   active: 'specs.automations.state.active',
   disabled: 'specs.automations.state.disabled',
   org_paused: 'specs.automations.state.orgPaused',
+  project_read_only: 'specs.automations.state.projectReadOnly',
   run_as_no_access: 'specs.automations.state.pausedRunAsNoAccess',
   run_as_left: 'specs.automations.state.pausedRunAsLeft',
   failing: 'specs.automations.state.pausedFailing',
@@ -605,6 +608,7 @@ export function stateWords(a: Pick<Automation, 'state' | 'pausedReason'>): Words
   if (a.state === 'active') return { key: STATE_KEYS.active, tone: 'good' }
   if (a.state === 'disabled') return { key: STATE_KEYS.disabled, tone: 'muted' }
   if (a.state === 'org_paused') return { key: STATE_KEYS.org_paused, tone: 'attention' }
+  if (a.state === 'project_read_only') return { key: STATE_KEYS.project_read_only, tone: 'muted' }
   return { key: STATE_KEYS[a.pausedReason ?? 'failing'], tone: 'attention' }
 }
 
@@ -1915,13 +1919,14 @@ const KNOWLEDGE_FILE_PAGES = 20
 /**
  * SYNC-5: the knowledge files an automation may check against, as its pickers list them: the project's Ready files,
  * then the organisation's, each once. A list that fails (knowledge turned off) leaves the other; null when both fail.
- * `onUnknown`: the server failed and no file was read, so whether there are any is not known.
+ * `onUnknown`: the server failed and no file was read, so whether there are any is not known. `onUnread`: why one of the two could not be read.
  * The server checks the one picked again.
  */
-export async function loadKnowledgeFileOptions(client: Pick<PlatformClient, 'call'>, orgId: string, projectId: string, onUnknown?: () => void): Promise<KnowledgeFileOption[] | null> {
+export async function loadKnowledgeFileOptions(client: Pick<PlatformClient, 'call'>, orgId: string, projectId: string, onUnknown?: () => void, onUnread?: (error: unknown) => void): Promise<KnowledgeFileOption[] | null> {
   let isUnknown = false
   const missing = (error: unknown) => {
     if (specsProblem(error).retryable) isUnknown = true
+    onUnread?.(error)
     return null
   }
   const [own, org] = await Promise.all([

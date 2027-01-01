@@ -23,9 +23,10 @@ import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fa
 import { createFakeGitLab, type FakeGitLab } from '../../../../test/fakes/fake-gitlab.ts'
 import { createFakeNetwork } from '../../../../test/fakes/fake-network.ts'
 import { FakeGitRepository, type FileContent } from '../../../../test/fakes/git-repository.ts'
+import { answeredOrWaiting } from '../../../../test/helpers/at-once.ts'
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
 import { testFixtures } from '../../../../test/helpers/github-world.ts'
-import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import type { AppDeps } from '../../../http/deps.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { JobRegistry, RetryJobAt, type JobContext } from '../../../jobs/registry.ts'
@@ -647,6 +648,21 @@ describe('what people do with a fix', () => {
     await push('github', 'main', { [s.file]: text({ 5: 'export const line5 = 3' }) })
     expect((await list(s)).closed).toMatchObject([{ item: { key: item.key }, closed: { outcome: 'on_main' } }])
     expect((await change(s, P.editor, id, 'open')).status).toBe(409)
+  })
+
+  test('Make a work item, while the notice of the fixes that wait holds the project: neither waits for the other', async () => {
+    const s = await scene('github')
+    await push('github', s.release, { [s.file]: text({ 5: 'export const line5 = 3' }) })
+    const id = (await list(s)).open[0]!.id
+    let made: Promise<Answer> | undefined
+    await w.t.admin.begin(async (theirs) => {
+      await theirs`select 1 from spec_projects where id = ${s.projectId} for no key update`
+      made = change(s, P.editor, id, 'work-item')
+      expect(await answeredOrWaiting(w, made)).toBe('waiting')
+      await theirs`set local lock_timeout = '2s'`
+      await theirs`select 1 from release_fixes where id = ${id} for update`
+    })
+    expect(ReleaseFixes.parse((await made!).body).open[0]!.item!.key).toBe(`${s.key}-1`)
   })
 
   test('Not needed: with a reason, not reported again, and Open again', async () => {

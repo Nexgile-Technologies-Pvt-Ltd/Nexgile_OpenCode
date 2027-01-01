@@ -29,6 +29,7 @@
  *   bun run admin studio test-runtime [--org <slug>] | --runtime <id> | --off --reason "<text>" --operator <email>
  *   bun run admin studio parts [--org <slug>] [--part <part>]
  *   bun run admin studio open|close <part>|all --org <slug> | --environment <env> | --everybody --reason "<text>" --operator <email>
+ *   bun run admin installation first-owner --name "<organisation>" --slug <slug> --email <address> --operator <email>
  *   bun run admin subprocessors list
  *   bun run admin subprocessors notify --provider "<name>" --purpose "<what it does>" --starts <YYYY-MM-DD> --operator <email> [--send]
  *
@@ -60,7 +61,9 @@
  * and with `--off` none. Both write `admin.studio_test_runtime_changed`. `studio parts` (RDY-1, studio/parts/operators.ts, docs/runbooks/kill-switches.md)
  * lists the new parts of Studio: for how many organisations each is open, how many use it and how many ask for it; with `--org` or `--part` who has it, who
  * turned it and why. `studio open` opens one, or `all`, for an organisation, an environment or everybody, whose Owners and Admins turn it on then, and tells
- * those who had asked; `studio close` takes that back. They change the rules of `studio.gaps.<part>`, with the same rows as `flags set`. `subprocessors notify` (OPS-14, legal/subprocessor-list.ts, docs/legal/publishing.md) tells the
+ * those who had asked; `studio close` takes that back. They change the rules of `studio.gaps.<part>`, with the same rows as `flags set`. `installation first-owner` (CTL-10, modules/installation/first-owner.ts, docs/cloud/single-customer.md) prints the link with which the first
+ * owner of an installation for one customer makes its organisation: one link, for one address, for one use and 7 days; another run replaces it,
+ * and once there is an organisation it says so and changes nothing. It writes `installation.first_owner_link_made`. `subprocessors notify` (OPS-14, legal/subprocessor-list.ts, docs/legal/publishing.md) tells the
  * confirmed addresses of the subprocessor-change list that a new provider starts processing customer data on
  * `--starts`, which must be at least 30 days away; without `--send` it only says how many addresses would be told. It
  * writes `legal.subprocessor_notice_sent`, and the same provider and date are never sent twice. `subprocessors list`
@@ -101,6 +104,7 @@ import { planReconvert, RECONVERT_BATCH, ReconvertOrgNotFound, startReconvert } 
 import { changeClient } from '../modules/oauth/grants.ts'
 import { changeReach, describeParts, describeWho, isPart, tellThoseWhoAsked, whoHasWhat, type PartReach } from '../studio/parts/operators.ts'
 import { markedRuntimes, setTestRuntime, TestRuntimeError } from '../studio/runtimes/ours.ts'
+import { FirstOwnerError, makeFirstOwnerLink } from '../modules/installation/first-owner.ts'
 import { HandOverRefused, handOverPrivateArea, listPrivateAreas } from '../specs/private-areas/hand-over.ts'
 import { checkStartDate, describeList, sendNotice, SubprocessorNoticeError } from '../legal/subprocessor-list.ts'
 
@@ -134,6 +138,7 @@ export const ADMIN_USAGE = `Usage: bun run admin <command>
   studio test-runtime [--org <slug>] | --runtime <id> | --off --reason "<text>" --operator <email>
   studio parts [--org <slug>] [--part <part>]
   studio open|close <part>|all --org <slug> | --environment <env> | --everybody --reason "<text>" --operator <email>
+  installation first-owner --name "<organisation>" --slug <slug> --email <address> --operator <email>
   subprocessors list
   subprocessors notify --provider "<name>" --purpose "<what it does>" --starts <YYYY-MM-DD> --operator <email> [--send]`
 
@@ -178,6 +183,7 @@ export type AdminCommand =
   /** `reach` null: the organisations of `orgs`. */
   | { kind: 'studio.open'; isOpen: boolean; parts: readonly StudioGapsGroup[]; orgs: string[]; reach: PartReach | null; reason: string; operator: string }
   | { kind: 'studio.test-runtime'; org: string | null; change: { runtimeId: string | null; reason: string; operator: string } | null }
+  | { kind: 'installation.first-owner'; name: string; slug: string; email: string; operator: string }
   | { kind: 'subprocessors.list' }
   | { kind: 'subprocessors.notify'; provider: string; purpose: string; startsOn: string; operator: string; send: boolean }
 
@@ -248,6 +254,19 @@ function parseSuspension(kind: 'suspend' | 'unsuspend', args: readonly string[])
     target = { kind: 'user', email: value }
   }
   return { kind, target, reason: requireReason(o.one, kind === 'suspend' ? 'a suspension' : 'lifting a suspension', SUSPENSION_REASON_MAX), operator: requireOperator(o.one) }
+}
+
+/** `installation first-owner` (CTL-10): what the values may be is checked when it runs. */
+function parseInstallation(command: string | undefined, args: readonly string[]): AdminCommand {
+  if (command !== 'first-owner') throw new AdminUsageError(command ? `unknown installation command "${command.slice(0, 40)}"` : 'name an installation command (first-owner)')
+  const o = readOptions(args, { name: 'one', slug: 'one', email: 'one', operator: 'one' })
+  if (o.positional.length > 0) throw new AdminUsageError('installation first-owner takes options only')
+  const need = (name: string, what: string): string => {
+    const value = o.one.get(name)?.trim()
+    if (!value) throw new AdminUsageError(`installation first-owner needs --${name} ${what}`)
+    return value
+  }
+  return { kind: 'installation.first-owner', name: need('name', '"<name of the organisation>"'), slug: need('slug', '<its short name in addresses>'), email: need('email', '<address of the first owner>'), operator: requireOperator(o.one) }
 }
 
 /** `subprocessors list` and `subprocessors notify` (OPS-14): the start date's 30 days are checked when it runs. */
@@ -324,6 +343,7 @@ export function parseAdminArgs(argv: readonly string[]): AdminCommand {
   if (area === 'suspend' || area === 'unsuspend') return parseSuspension(area, argv.slice(1))
   if (area === 'breach-notice') return parseBreachNotice(argv.slice(1))
   if (area === 'subprocessors') return parseSubprocessors(command, rest)
+  if (area === 'installation') return parseInstallation(command, rest)
   if (area === 'knowledge') return parseKnowledge(command, rest)
   if (area === 'feedback-find') {
     const o = readOptions(argv.slice(1), { email: 'one', erase: 'flag', reason: 'one', operator: 'one' })
@@ -620,14 +640,16 @@ export function resolveEnvReferences(values: Record<string, string>, extra: Reco
 /**
  * The environment the command runs with: the process environment, plus OPS-01's `infra/.env.local` when DATABASE_URL
  * is unset outside staging and production (values already set win). The file's references are resolved, and its
- * `PLATFORM_*` lines platform-api does not read yet are left out, as `cloud:dev` withholds them from platform-api.
+ * `PLATFORM_*` lines platform-api does not read yet are left out, as `cloud:dev` withholds them from platform-api. So is the
+ * made-up GitHub App while its key is not there: only `cloud:dev` makes that, and `local:dev` runs without GitHub.
  */
 export function adminEnv(env: Record<string, string | undefined>, envFile: string = LOCAL_ENV_FILE): Record<string, string | undefined> {
   if (env.DATABASE_URL || env.NEXGILE_ENV === 'staging' || env.NEXGILE_ENV === 'production' || !existsSync(envFile)) return env
   const set = Object.fromEntries(Object.entries(env).filter((e): e is [string, string] => e[1] !== undefined && e[1] !== ''))
   // A value already set wins in the references too (NEXGILE_DEV_PG_PORT=5432 bun run admin …).
   const file = resolveEnvReferences({ ...parseEnvFile(readFileSync(envFile, 'utf8')), ...set }, { NEXGILE_REPO_ROOT: REPO_ROOT })
-  const kept = Object.entries(file).filter(([key]) => key in set || !key.startsWith('PLATFORM_') || KNOWN_PLATFORM_VARIABLES.includes(key))
+  const withoutApp = file.GITHUB_APP_PRIVATE_KEY_FILE !== undefined && !existsSync(resolve(REPO_ROOT, file.GITHUB_APP_PRIVATE_KEY_FILE))
+  const kept = Object.entries(file).filter(([key]) => key in set || (key.startsWith('GITHUB_APP_') ? !withoutApp : !key.startsWith('PLATFORM_') || KNOWN_PLATFORM_VARIABLES.includes(key)))
   return { ...Object.fromEntries(kept), ...set }
 }
 
@@ -673,7 +695,7 @@ export async function runAdmin(argv: readonly string[], env: Record<string, stri
   try {
     return await execute(cmd, db, config, logger, io, options.now)
   } catch (e) {
-    if (e instanceof FlagChangeError || e instanceof BetaChangeError || e instanceof SuspensionTargetNotFound || e instanceof DeleteTargetNotFound || e instanceof BreachNoticeOrgNotFound || e instanceof HandOverRefused || e instanceof SubprocessorNoticeError || e instanceof TestRuntimeError) {
+    if (e instanceof FirstOwnerError || e instanceof FlagChangeError || e instanceof BetaChangeError || e instanceof SuspensionTargetNotFound || e instanceof DeleteTargetNotFound || e instanceof BreachNoticeOrgNotFound || e instanceof HandOverRefused || e instanceof SubprocessorNoticeError || e instanceof TestRuntimeError) {
       io.err(`admin: ${e.message}; nothing was changed`)
       return 1
     }
@@ -967,6 +989,19 @@ async function execute(cmd: AdminCommand, db: Db, config: PlatformConfig, logger
       const told = await tellThoseWhoAsked(deps)
       if (told > 0) io.out(`${told} ${told === 1 ? 'request was' : 'requests were'} answered: whoever asked gets a notice and an email`)
       io.out('The Owners and Admins turn it on now, under Settings, New parts of Studio. Studio itself has to be on for them too (studio.enabled).')
+      return 0
+    }
+    case 'installation.first-owner': {
+      if (!config.singleOrg) throw new FirstOwnerError('only an installation for one customer has a first owner (PLATFORM_SINGLE_ORG=1)')
+      const r = await makeFirstOwnerLink(db, cmd, { audit, operator: cmd.operator, publicUrl: config.publicUrl, ...(now ? { now } : {}) })
+      if (!r.made) {
+        io.out(`this installation has its organisation already: ${r.slug}; nothing was changed`)
+        return 0
+      }
+      logger.info('A link for the first owner was made', { event: 'installation.first_owner_link_made', replaced: r.replaced })
+      io.out(`The link for ${cmd.email}, the first owner of ${cmd.name}. It works once, until ${r.expiresAt.toISOString().slice(0, 16).replace('T', ' ')} UTC. Send it to them where nobody else reads it.`)
+      if (r.replaced) io.out('The link before it stopped working.')
+      io.out(r.url)
       return 0
     }
     case 'subprocessors.list': {

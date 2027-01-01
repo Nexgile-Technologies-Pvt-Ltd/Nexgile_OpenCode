@@ -12,6 +12,7 @@
 
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { type RulesInForce, setRulesOfSessions } from '@nexgile/shared/rule-sets/in-force'
+import { onRefusedWork, type RefusedWork } from '@nexgile/shared/rule-sets/refused-work'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -59,7 +60,7 @@ class FakeGitHub implements PrWatchGitHub {
   /** THR-16: other PRs (another repository's), by number; #7 is `view`. */
   readonly others = new Map<number, PrView>()
   inline: PrInlineComment[] = []
-  merges: Array<{ method: ThreadMergeMethod; head: string }> = []
+  merges: Array<{ method: ThreadMergeMethod; head: string; for?: readonly string[] }> = []
   /** THR-16: the PRs merged, in order. */
   merged: number[] = []
   refuseMerge?: string
@@ -454,6 +455,23 @@ describe('Merge when ready', () => {
     expect(get(th.id).resolvedAt).toBeDefined()
   })
 
+  it('what counts is the right at the moment of the merge, not half a minute before (LST-3)', async () => {
+    const th = threadWithPr()
+    github.view.reviewDecision = 'APPROVED'
+    await watcher.setMergeWhenReady('ws', projectId, th.id, true, 'mia')
+    await runner.settled()
+    github.view.statusCheckRollup = [{ name: 'test', status: 'COMPLETED', conclusion: 'SUCCESS' }]
+    let may = true
+    setPersonRights({ behind: () => [], refusal: () => (may ? undefined : 'no'), known: () => true, askNow: async () => { may = false } })
+    try {
+      await watcher.poll('ws', projectId, th.id)
+      await runner.settled()
+      expect([github.merges.length, news().filter(n => n === 'merge_failed').length]).toEqual([0, 1])
+    } finally {
+      setPersonRights(null)
+    }
+  })
+
   it('merges only while whoever turned it on may merge here (CTL-3)', async () => {
     const th = threadWithPr()
     github.view.reviewDecision = 'REVIEW_REQUIRED'
@@ -463,6 +481,8 @@ describe('Merge when ready', () => {
     const asked: string[] = []
     let known = false
     let may = false
+    const told: RefusedWork[] = []
+    onRefusedWork(one => { told.push(one) })
     setPersonRights({ behind: () => [], refusal: (people, act) => { asked.push(`${people.join()}:${act}`); return may ? undefined : 'no' }, known: () => known })
     try {
       // nobody knows: it waits without a word, and asks again at the next read
@@ -479,18 +499,20 @@ describe('Merge when ready', () => {
       expect(github.merges).toHaveLength(0)
       expect(readProjectChat(root, slug).filter(e => e.kind === 'event' && e.news === 'merge_failed')).toMatchObject([{ detail: 'Whoever turned on Merge when ready does not have the right to merge here.' }])
       expect(new Set(asked)).toEqual(new Set(['mia:merge']))
+      expect(told).toMatchObject([{ by: 'right', what: 'merge', from: ['person:mia'] }])
       // somebody with the right turns it on
       may = true
       await watcher.setMergeWhenReady('ws', projectId, th.id, true, 'ana')
       await watcher.poll('ws', projectId, th.id)
       await runner.settled()
-      expect(github.merges).toEqual([{ method: 'squash', head: HEAD }])
+      expect(github.merges).toEqual([{ method: 'squash', head: HEAD, for: ['ana'] }])
       expect(asked.at(-1)).toBe('ana:merge')
       // off: nobody's name is kept
       await watcher.setMergeWhenReady('ws', projectId, th.id, false)
       expect(get(th.id).pr).not.toHaveProperty('mergeWhenReadyBy')
     } finally {
       setPersonRights(null)
+      onRefusedWork(null)
     }
   })
 
@@ -499,6 +521,8 @@ describe('Merge when ready', () => {
     const no: RulesInForce = { rules: { mergeWhenReady: false }, saidBy: { mergeWhenReady: ['Payments'] } }
     let strict: string[] = ['person:mia']
     setRulesOfSessions(() => null, from => from.some(one => strict.includes(one)) ? no : null)
+    const told: RefusedWork[] = []
+    onRefusedWork(one => { told.push(one) })
     try {
       await expect(watcher.setMergeWhenReady('ws', projectId, th.id, true, 'mia')).rejects.toThrow('The rules do not let this pull request merge by itself when it is ready (set of rules: Payments).')
       expect(get(th.id).pr).not.toHaveProperty('mergeWhenReady')
@@ -521,9 +545,12 @@ describe('Merge when ready', () => {
       await watcher.setMergeWhenReady('ws', projectId, th.id, true, 'ana')
       await watcher.poll('ws', projectId, th.id)
       await runner.settled()
-      expect(github.merges).toEqual([{ method: 'squash', head: HEAD }])
+      expect(github.merges).toEqual([{ method: 'squash', head: HEAD, for: ['ana'] }])
+      // who wanted to turn it on, and for whom it did not merge
+      expect(told.map(({ by, what, from }) => [by, what, from?.filter(one => one.startsWith('person:'))])).toEqual([['rules', 'mergeWhenReady', ['person:mia']], ['rules', 'mergeWhenReady', ['person:ana']]])
     } finally {
       setRulesOfSessions(null)
+      onRefusedWork(null)
     }
   })
 
@@ -638,6 +665,32 @@ describe('a thread\'s other repositories, the base branch and the interval (THR-
     await watcher.poll('ws', projectId, th.id)
     await runner.settled()
     expect(told()[0]).not.toContain('also fails')
+  })
+
+  it('LST-1: tells the thread what the automatic review found, five times a day at most, and a comment of a person after that too', async () => {
+    const th = threadWithPr()
+    const login = await github.viewerLogin()
+    const finding = (id: number) => ({ id, user: { login, type: 'Bot' }, author_association: 'NONE', body: `Finding ${id}\n\n<!-- nexgile-review:finding:01a2ceeb-b4ef-72e0-850b-${String(id).padStart(12, '0')} -->`, path: 'a.ts', line: 1 })
+    const look = async () => {
+      nowMs += 3 * 60_000
+      await watcher.poll('ws', projectId, th.id)
+      await runner.settled()
+      endTurn()
+      await runner.settled()
+    }
+    for (let id = 1; id <= 7; id++) {
+      github.inline.push(finding(id))
+      await look()
+    }
+    const found = () => told().flatMap(text => /Finding \d+/.exec(text) ?? [])
+    expect(found()).toEqual([1, 2, 3, 4, 5].map(id => `Finding ${id}`))
+    github.inline.push({ id: 20, user: { login: 'maintainer' }, author_association: 'MEMBER', body: 'And a word of mine.', path: 'a.ts', line: 1 })
+    await look()
+    expect(told().at(-1)).toContain('And a word of mine.')
+    nowMs += 25 * 60 * 60_000
+    github.inline.push(finding(8))
+    await look()
+    expect(found().at(-1)).toBe('Finding 8')
   })
 
   it('killed while it merges: the comment that the thread was told before is not told again', async () => {

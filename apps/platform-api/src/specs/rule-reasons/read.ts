@@ -11,7 +11,7 @@ import type { ListRuleReasonsQuery, ListRuleWishesQuery, RuleReasonPair, RuleRea
 import { RULE_REASON_REVIEW_LIMITS } from '@nexgile/platform-client'
 import { RULE_FIT } from '@nexgile/spec-model/rule-reasons-prompt'
 import { ApiError } from '../../http/errors.ts'
-import { orgGitSettings } from '../../modules/git/git-settings.ts'
+import { isReadByPerson } from '../../modules/git/git-settings.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { repositoryUrlSql } from '../code-imports/address.ts'
 import { peopleOf } from '../parity/reads.ts'
@@ -361,7 +361,7 @@ export interface BestReason extends Pick<RuleReasonsOfRule, 'ruleId' | 'document
  * may open. Where the organisation shows code only to who may open its repository, no merged work is named: who that is, only the host can say.
  */
 export async function bestReasons(tx: OrgTx, projectId: string, who: { userId: string; forEverybody?: true }, of: { ruleIds: readonly string[] } | { documentIds: readonly string[] }): Promise<BestReason[]> {
-  const readable = (await orgGitSettings(tx)).agentReadsPersonAccess ? new Set<string>() : null
+  const readable = (await isReadByPerson(tx)) ? new Set<string>() : null
   const hidden = await hiddenFrom(tx, projectId, { userId: who.userId, readable })
   if (who.forEverybody) {
     const closed = await tx.named('specs.rule_reasons.files_of_some')<{ id: string }>`

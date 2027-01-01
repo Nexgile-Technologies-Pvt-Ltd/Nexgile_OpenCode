@@ -201,6 +201,7 @@ export {
   suggestDenyRule,
   type CompiledPermissionRule,
   type PermissionRuleDecision,
+  permissionRuleBlockReason,
 } from './core/permission-rules.ts';
 
 // Export BaseAgent - shared abstract class for all agent backends

@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, Lightbulb, ListPlus, LoaderCircle, NotebookText, Pencil, Send, Undo2 } from 'lucide-react'
-import { createIdempotencyKey, RECOVERY_TREE_LIMITS, type AutomationOfferId, type RecoveryFeature, type RecoveryRun, type RecoveryTree, type RecoveryTreeAsk, type RecoveryTreeFeatureChange, type SpecProjectDetail } from '@nexgile/platform-client'
+import { RECOVERY_TREE_LIMITS, type AutomationOfferId, type RecoveryFeature, type RecoveryRun, type RecoveryTree, type RecoveryTreeAsk, type RecoveryTreeFeatureChange, type SpecProjectDetail } from '@nexgile/platform-client'
 import { familiesWithin, isWrittenAlready } from '@nexgile/spec-model/product-tree'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatList, formatNumber } from '../../format'
@@ -26,6 +26,7 @@ import { openSheet, useSheet } from '../components/sheet-address'
 import { SPECS_FIELD, SPECS_LINK_ACTION } from '../components/specs-styles'
 import { refusalText } from '../features/FeatureTree'
 import { useSendOf } from '../hooks/use-send'
+import { useRequestKey } from '../hooks/useRequestKey'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { PriceByWord } from '../model-words/model-words'
 import { useModelWords } from '../model-words/use-model-words'
@@ -274,7 +275,7 @@ function Asked({ org, project, client, params, tree, features, store, run, userI
           {!writesNothing && <ToDo isMine={may('approve')} product={newOf(tree)} />}
         </div>
         <div className="flex min-w-0 flex-col gap-3 @container">
-          {tree.questions && <TreeQuestions questions={tree.questions} mayAnswer={tree.allowed.includes('answer') || (may('change') && tree.ask?.state === 'working')} isAsked={tree.ask?.state === 'working'} onAnswer={(answer) => store.answerQuestion(answer)} onRead={readAgain} />}
+          {tree.questions && <TreeQuestions questions={tree.questions} mayAnswer={tree.allowed.includes('answer') || (may('change') && tree.ask?.state === 'working')} isAsked={tree.ask?.state === 'working'} version={tree.version} onAnswer={(answer) => store.answerQuestion(answer)} onUndo={tree.allowed.includes('undo') ? () => store.undo() : null} onRead={readAgain} />}
           <TreeCard
             {...{ org, project, client, params, tree, features, store }}
             changing={isChanging && chosen === null ? `${id}-change` : null}
@@ -357,6 +358,10 @@ function TreeCard({ org, project, client, params, tree, features, store, isReadi
   latest.current = features
   // the same sentence twice is said again: a screen reader passes over a text that did not change
   const say = useCallback((text: string, isRefused = false) => setSaid((was) => ({ text: was?.text === text ? `${text}\u00a0` : text, isRefused })), [])
+  // #2231: what was said to be done at the press was refused since: it does not stand below the words that say so
+  useEffect(() => {
+    if (stuck?.is === 'refused') setSaid(null)
+  }, [stuck])
 
   const change = useCallback(
     (one: RecoveryTreeFeatureChange) => {
@@ -480,7 +485,8 @@ function TreeCard({ org, project, client, params, tree, features, store, isReadi
 function ChangeLine({ id, tree, store, onAdd }: { id: string; tree: RecoveryTree; store: ProductTreeStore; onAdd(): void }) {
   const { t } = useTranslation()
   const [text, setText] = useState('')
-  const [key, setKey] = useState(createIdempotencyKey)
+  const [round, setRound] = useState(0)
+  const keyFor = useRequestKey()
   const { busy, problem, send } = useSendOf(treeProblem, () => void store.read())
   const field = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
@@ -495,9 +501,9 @@ function ChangeLine({ id, tree, store, onAdd }: { id: string; tree: RecoveryTree
   const press = () => {
     if (words === '' || isLong || !mayAsk) return field.current?.focus()
     void send(async () => {
-      await store.ask(words, key)
+      await store.ask(words, keyFor([words, round]))
       setText('')
-      setKey(createIdempotencyKey())
+      setRound((now) => now + 1)
     })
   }
   return (
@@ -591,7 +597,7 @@ function NotStored({ stuck, features, store, onSaid }: { stuck: Stuck; features:
           <SecondaryButton
             onClick={() => {
               const reason = store.retry()
-              if (reason === null) return
+              if (reason === null) return is === 'refused' ? onSaid(changes.flatMap(({ changes: asked }) => asked.map((change) => doneWords(change, features, store.get().features, t))).join(' '), false) : undefined
               const why = localProblem(reason)
               onSaid(t(why.key, why.values), true)
             }}

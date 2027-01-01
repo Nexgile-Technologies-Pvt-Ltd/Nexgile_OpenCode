@@ -23,6 +23,10 @@ export function useHasSearch(count: number, words: string): boolean {
   return had || has
 }
 
+/** Around a search field that nothing else gives a height: above a list in a window. */
+export const SEARCH_IN_WINDOW = '[&_input]:h-9 [&_input]:rounded-md [&_input]:border-border'
+
+/** The field alone. What is around it says how high it is. */
 export function ListSearch(props: InputHTMLAttributes<HTMLInputElement>) {
   return (
     <div className="relative min-w-0">

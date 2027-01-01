@@ -21,7 +21,7 @@ import { addTestCaseComment, updateTestCase } from '../../testing/service.ts'
 import { readCase } from '../../testing/store.ts'
 import { documentActions } from '../authz.ts'
 import { applyServerChange, readLiveDocument, ServerChangeStoredError } from '../collab/index.ts'
-import { createThread, deleteComment, replyToThread, resolveAnsweredThread } from '../comments.ts'
+import { createThread, deleteComment, rangeAnchor, replyToThread, resolveAnsweredThread } from '../comments.ts'
 import { updateProjectDoc } from '../project-docs.ts'
 import { updateSpec, type SpecsChangeActor } from '../store.ts'
 import { createWrittenSuggestion, decideSuggestion } from '../suggestions.ts'
@@ -444,7 +444,7 @@ async function flag(env: ValueChangesEnv, w: Writing, p: PlaceRow, reason: Value
     if (p.foundOn === 'page' && !anchor) return isLeft(p, w, 'changed_meanwhile')
     if (p.flagId) await asPerson(env, w, 'old_flag', (tx) => resolveAnsweredThread(env.comments, tx, actor, { threadId: p.flagId!, documentId, note: decidedWords(w.change) }))
     const thread = await createThread(env.comments, actor, w.orgId, documentId, {
-      anchor: anchor ? { type: 'range', start: anchor.start, end: anchor.end, quote: anchor.quote } : { type: 'document' },
+      anchor: anchor ? rangeAnchor(anchor) : { type: 'document' },
       body,
       kind: 'contradicts',
       ...(anchor && p.nowText !== null ? { offer: p.nowText === '' ? { change: 'delete', text: '', label: 'Take it out' } : { change: 'replace', text: p.nowText, label: 'Change it' } } : {}),

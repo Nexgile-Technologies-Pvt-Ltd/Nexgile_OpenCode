@@ -1,28 +1,17 @@
 #!/usr/bin/env bun
 /** `nexgile`: the agent of the desktop app on this computer, in the terminal (docs/terminal/README.md). */
 import { helpText, parseArgs, UsageError, type Args } from './args'
-import { config } from './commands/config'
-import { doctor } from './commands/doctor'
-import { login } from './commands/login'
-import { logout } from './commands/logout'
-import { mcp } from './commands/mcp'
-import { sessions } from './commands/sessions'
-import { setup } from './commands/setup'
-import { placesHere, update } from './commands/update'
 import { ASKING } from './engine/key-store/asking'
 import { EngineError } from './engine/start'
-import { EXIT, type ExitCode } from './exit-codes'
+import { EXIT, type ExitCode, FailedError } from './exit-codes'
 import { openHere } from './here'
 import { flushed, openOutput, type Output } from './output'
-import { runPlain } from './plain/plain'
-import { FailedError } from './print/print'
-import { runPrint } from './print/run'
-import { runScreen } from './screen/run'
 import { VERSION } from './version'
 
 async function work(args: Args, env: Record<string, string>, output: Output): Promise<ExitCode> {
   if (args.command === 'help') { output.out(helpText()); return EXIT.done }
   if (args.command === 'version') { output.out(args.isJson ? JSON.stringify({ version: VERSION }) : VERSION); return EXIT.done }
+  if (args.command === 'cloud') return (await import('./cloud/cloud')).cloud(args.rest, env, output)
   // Without a terminal nobody can look at a screen: a task that came along is worked on as with -p
   const isWatched = process.stdin.isTTY === true && process.stdout.isTTY === true
   const isChat = args.command === 'chat' || args.command === 'resume'
@@ -35,24 +24,31 @@ async function work(args: Args, env: Record<string, string>, output: Output): Pr
   if ((args.isYes || args.out !== undefined) && args.command !== 'setup') throw new UsageError(`${args.isYes ? '--yes' : '--out'} goes with nexgile setup.`)
   if (!args.isKept && args.command !== 'print') throw new UsageError('--no-save goes with -p.')
 
+  // Each command is loaded when it is asked for: what all of them need together would double the time until the first sign
   const here = openHere({ env, ...(args.folder ? { folder: args.folder } : {}) })
   here.engine.onAsking = () => output.note(ASKING)
   try {
     switch (args.command) {
-      case 'print': return await runPrint(here, args, output)
-      case 'sessions': return await sessions(here, args, output)
-      case 'config': return await config(here, args.rest, args.isJson, output)
-      case 'mcp': return await mcp(here, args.rest, args.isJson, output)
-      case 'setup': return await setup(here, args, output)
-      case 'doctor': return await doctor(here, args.isJson, output)
-      case 'login': return await login(here, args.rest, args, output)
-      case 'logout': return await logout(here, args.rest, output)
-      case 'update': return await update(args, output, placesHere(here.configDir))
+      case 'print': return await (await import('./print/run')).runPrint(here, args, output)
+      case 'acp': return await (await import('./acp/run')).runAcp(here, args, output)
+      case 'sessions': return await (await import('./commands/sessions')).sessions(here, args, output)
+      case 'config': return await (await import('./commands/config')).config(here, args.rest, args.isJson, output)
+      case 'mcp': return await (await import('./commands/mcp')).mcp(here, args.rest, args.isJson, output)
+      case 'setup': return await (await import('./commands/setup')).setup(here, args, output)
+      case 'doctor': return await (await import('./commands/doctor')).doctor(here, args.isJson, output)
+      case 'login': return await (await import('./commands/login')).login(here, args.rest, args, output)
+      case 'logout': return await (await import('./commands/logout')).logout(here, args.rest, output)
+      case 'update': {
+        const { placesHere, update } = await import('./commands/update')
+        return await update(args, output, placesHere(here.configDir))
+      }
       default: {
         const [chat, ...words] = args.command === 'resume' ? args.rest : [undefined, ...args.rest]
         const wanted = chat === undefined ? args : { ...args, resume: chat }
         const message = words.join(' ')
-        return args.isPlain || env.TERM === 'dumb' ? await runPlain(here, wanted, message) : await runScreen(here, wanted, output, message)
+        return args.isPlain || env.TERM === 'dumb'
+          ? await (await import('./plain/plain')).runPlain(here, wanted, message)
+          : await (await import('./screen/run')).runScreen(here, wanted, output, message)
       }
     }
   } finally {

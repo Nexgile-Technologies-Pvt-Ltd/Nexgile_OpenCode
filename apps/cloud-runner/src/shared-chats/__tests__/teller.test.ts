@@ -31,6 +31,8 @@ let calls: string[]
 let tells: RunnerSharedChatTell[]
 /** What the next calls meet instead of an answer: before the platform did it, or after. */
 let faults: Array<{ at?: RegExp; when: 'before' | 'after'; status: number | null }>
+/** Calls that wait. */
+let held: { at: RegExp; until: Promise<void> } | null
 let said: unknown[]
 let times: number
 let isReady: boolean
@@ -74,6 +76,7 @@ function answerTo(method: string, route: string, body: unknown): unknown {
 const meet = async (name: string, act: () => unknown) => {
   calls.push(name)
   await Bun.sleep(0)
+  if (held?.at.test(name)) await held.until
   const fault = faults.findIndex(({ at }) => !at || at.test(name))
   const [met] = fault >= 0 ? faults.splice(fault, 1) : []
   if (met?.when === 'before') refuse(met.status)
@@ -150,6 +153,7 @@ const until = async (done: () => boolean) => {
 beforeEach(() => {
   ;[chats, listed, words, copies, calls, tells, faults, said, isReady, notLooked, made, forgotten, put] = [new Map(), [share()], [], new Map(), [], [], [], [], true, false, [], [], taken]
   times = 0
+  held = null
   folder = mkdtempSync(join(tmpdir(), 'teller-'))
   resetDisabledFeatures()
 })
@@ -271,6 +275,30 @@ describe('files', () => {
     await teller().tell()
     expect(calls.filter(call => call.startsWith('PUT'))).toHaveLength(2)
     expect(files()).toEqual([['picture'], ['film']])
+  })
+
+  test('one that arrives while the platform is told of new words is not sent a second time', async () => {
+    const it = chat(['see'], { files: { 0: 'picture' } })
+    let [arrives, isTold] = [() => {}, () => {}]
+    const waits = new Promise<void>(resolve => { arrives = resolve })
+    put = async (...args) => { await waits; return taken(...args) }
+    const one = teller()
+    one.start()
+    const count = (method: string) => calls.filter(call => call.startsWith(method)).length
+    await until(() => count('PUT') === 1)
+    held = { at: /^POST/, until: new Promise<void>(resolve => { isTold = resolve }) }
+    it.texts.push('more')
+    one.hint()
+    await until(() => count('POST') === 2)
+    arrives()
+    await until(() => copies.get(SHARE)!.files.size === 1)
+    await Bun.sleep(5)
+    held = null
+    isTold()
+    await until(() => copies.get(SHARE)!.entries[0]!.entry.files![0]!.key !== null)
+    await Bun.sleep(20)
+    expect(there()).toEqual(['see', 'more'])
+    expect(count('PUT')).toBe(1)
   })
 
   test('that do not arrive come again; one that is not taken, or gone, says so', async () => {

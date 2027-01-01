@@ -1017,8 +1017,14 @@ export const LinkTestBugWorkItemBody = z
   .strictObject({
     workItem: z.string().max(36).regex(WORK_ITEM_REF_PATTERN, { message: 'is not a work item key or id' }).optional(),
     create: z.literal(true).optional(),
+    /**
+     * With `create`: the ids of the bug's work items that the person saw beside the button. Has somebody made or linked
+     * another one since, nothing is made: 409 `conflict`, `details.reason: "made_meanwhile"`.
+     */
+    seen: z.array(Id).max(TEST_BUG_LIMITS.workItemsPerBug).optional(),
   })
   .refine((b) => (b.workItem === undefined) !== (b.create === undefined), { message: 'must name a work item or ask to create one, not both' })
+  .refine((b) => b.seen === undefined || b.create === true, { message: 'goes with create', path: ['seen'] })
 export type LinkTestBugWorkItemBody = z.infer<typeof LinkTestBugWorkItemBody>
 
 /** The bug list's filters: words of the title or description, or a key (`BUG-3`); status, assignee, reporter, where it was found. Newest first. */
@@ -1703,6 +1709,7 @@ export const SPECS_TESTS_ROUTES = {
     params: ExecutionParams,
     body: UpdateTestExecutionBody,
     response: TestExecutionAnswer,
+    idempotency: 'supported',
     auth: 'session_or_token',
     scopes: ['specs:write'],
     scope: 'org',

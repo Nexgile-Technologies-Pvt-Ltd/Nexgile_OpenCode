@@ -382,7 +382,7 @@ class MeAreasClasses(TypedDict):
 
 
 class _MeAreas(TypedDict, total=False):
-    features: list[Literal["a2a", "alerts", "answer_sources", "budgets", "changes_overview", "channels", "chat", "computers", "connections", "event_addresses", "files", "flows", "hosted", "knowledge", "knowledge_facts", "mcp", "memory", "model_choice", "models", "organization_rules", "outside_index", "programs", "public_agents", "quality", "questions", "run_questions", "runs", "schedules", "sealed_box", "settings", "signs", "tours", "usage", "web", "workbench"] | str]
+    features: list[Literal["a2a", "alerts", "answer_sources", "app_sources", "budgets", "changes_overview", "channels", "chat", "computers", "connections", "event_addresses", "files", "flows", "hosted", "knowledge", "knowledge_facts", "mcp", "memory", "model_choice", "models", "organization_rules", "outside_index", "programs", "public_agents", "quality", "questions", "run_questions", "runs", "schedules", "sealed_box", "settings", "signs", "tours", "usage", "web", "workbench"] | str]
     classes: list[MeAreasClasses]
     isCheck: Any
 
@@ -620,7 +620,7 @@ class MemoryFound(TypedDict):
 
     entries: list[MemoryHit]
     more: bool
-    without: Literal["no_model", "not_ready", "away", "late", "kept", "no_vector", "only_codes", "too_many", "service_away"] | str | None
+    without: Literal["no_model", "not_ready", "away", "stopped", "late", "kept", "no_vector", "only_codes", "too_many", "service_away"] | str | None
 
 
 class MemoryVersion(TypedDict):

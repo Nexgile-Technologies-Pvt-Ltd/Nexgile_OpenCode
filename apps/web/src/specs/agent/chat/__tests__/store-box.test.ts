@@ -58,7 +58,7 @@ const settle = async () => {
 
 type Answer = (input: { params?: Record<string, string>; body?: Record<string, unknown>; query?: unknown }, opts?: { idempotencyKey?: string; signal?: AbortSignal }) => unknown
 
-function setup(answers: Record<string, Answer> = {}, options: { filesOn?: boolean; put?: (url: string, onProgress: (sent: number, total: number) => void, signal?: AbortSignal) => Promise<void> } = {}) {
+function setup(answers: Record<string, Answer> = {}, options: { filesOn?: boolean; network?: EventTarget; put?: (url: string, onProgress: (sent: number, total: number) => void, signal?: AbortSignal) => Promise<void> } = {}) {
   const calls: Array<{ route: string; input: { params?: Record<string, string>; body?: Record<string, unknown> }; opts?: { idempotencyKey?: string; signal?: AbortSignal } }> = []
   const timers: Array<{ fn: () => void; ms: number; done: boolean }> = []
   const puts: string[] = []
@@ -101,6 +101,7 @@ function setup(answers: Record<string, Answer> = {}, options: { filesOn?: boolea
       if (t) t.done = true
     },
     filesOn: () => options.filesOn ?? true,
+    ...(options.network ? { network: options.network } : {}),
     hash: async () => 'a'.repeat(64),
     put: async (url, _headers, _file, o) => {
       puts.push(url)
@@ -338,6 +339,24 @@ describe('files', () => {
     await adding
     expect(routes(calls).filter((r) => r === 'specs.agentChats.createAttachment')).toHaveLength(1)
     expect(store.snapshot().files).toEqual([])
+  })
+
+  test('a file that is taken off without a network goes when the network is back, and nothing is said', async () => {
+    const network = new EventTarget()
+    let isAway = true
+    const { store, calls } = setup({ 'specs.agentChats.deleteAttachment': () => (isAway ? Object.assign(new Error('no network'), { status: 0, code: 'network' }) : undefined) }, { network })
+    const deleted = () => calls.filter((c) => c.route === 'specs.agentChats.deleteAttachment').map((c) => c.input.params!.attachmentId)
+    await store.addFiles([file('a.pdf'), file('b.pdf')])
+    await store.removeFile(store.snapshot().files[0]!.key)
+    expect(store.snapshot().files.map((f) => f.name)).toEqual(['b.pdf'])
+    expect(store.snapshot().problem).toBeNull()
+    isAway = false
+    network.dispatchEvent(new Event('online'))
+    await new Promise((r) => setTimeout(r, 5))
+    expect(deleted()).toEqual([ID(1), ID(1)])
+    // once: the next time there is nothing left to take off
+    network.dispatchEvent(new Event('online'))
+    expect(deleted()).toHaveLength(2)
   })
 
   test('a chat’s unsent files come back when it opens; an upload that never ended reads as interrupted', async () => {

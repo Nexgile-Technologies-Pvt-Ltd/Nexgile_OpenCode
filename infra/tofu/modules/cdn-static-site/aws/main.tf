@@ -437,7 +437,7 @@ resource "aws_cloudfront_distribution" "this" {
   default_root_object = local.default_document
   http_version        = "http2and3"
   is_ipv6_enabled     = true
-  price_class         = var.env == "production" ? "PriceClass_All" : "PriceClass_100"
+  price_class         = (var.env == "production" || startswith(var.env, "cust")) ? "PriceClass_All" : "PriceClass_100"
   web_acl_id          = aws_wafv2_web_acl.this.arn
   tags                = merge(local.tags, { Name = var.host_name })
 

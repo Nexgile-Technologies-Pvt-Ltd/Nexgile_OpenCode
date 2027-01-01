@@ -2,7 +2,7 @@
 import type { Browser, BrowserContext, BrowserContextOptions, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
-import { fits } from './support/fits.ts'
+import { fits, THUMB } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { answerOf, talking } from './support/talk.ts'
 
@@ -163,7 +163,7 @@ test('on a phone in German, with a name that is long, and with the keyboard', as
   await page.keyboard.press('Enter')
   await expect(main(page)).toContainText('<b>ohne</b> Wörter')
   await fits(page)
-  for (const control of [words, page.getByRole('button', { name: 'Mit 1 vergleichen' }), page.getByRole('link', { name: /^Herunterladen/ }).last()]) expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  for (const control of [words, page.getByRole('button', { name: 'Mit 1 vergleichen' }), page.getByRole('link', { name: /^Herunterladen/ }).last()]) expect((await control.boundingBox())!.height).toBeGreaterThan(THUMB)
   await expectAccessible(page)
   await context.close()
 })

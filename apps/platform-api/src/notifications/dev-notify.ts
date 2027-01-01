@@ -56,8 +56,14 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', taskId: 'dev', title: 'A development task', by: 'hour', count: 12, until: at(60 * 60_000) }
     case 'workspace.task_off':
       return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', taskId: 'dev', title: 'A development task', why: 'failed', count: 20 }
+    case 'workspace.task_asks':
+      return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', taskId: 'dev', title: 'A development task', count: 2, problem: null }
+    case 'workspace.task_check_failed':
+      return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', taskId: 'dev', title: 'A development task', count: 3, problem: 'no_script' }
     case 'workspace.asked_for':
       return { name: 'A development project', work: 'run', byName: 'A development colleague' }
+    case 'benefit.people_shown':
+      return { byName: 'A development administrator' }
     case 'chat.shared':
       return { sharedChatId: crypto.randomUUID(), title: 'A development chat', can: 'read', actorName: 'A development member' }
     case 'member.joined':
@@ -101,6 +107,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { requestId: crypto.randomUUID(), scope: 'person', group: null, work: 'all', period: 'day', until: at(day), timeZone: 'UTC', answer: 'less', askedUsd: 20, grantedUsd: 10 }
     case 'api_token.expiring':
       return { id: crypto.randomUUID(), name: 'development token', kind: 'personal', expiresAt: at(7 * day) }
+    case 'customer_key.locked':
+      return { reason: 'refused', since: at(-5 * 60_000), lockedAt: ctx.now.toISOString() }
     case 'org.suspended':
       return { suspendedAt: ctx.now.toISOString() }
     case 'billing.payment_failed':
@@ -109,12 +117,24 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { installationId: crypto.randomUUID(), host: 'gitlab.example.test', label: 'development', expiresAt: at(14 * day) }
     case 'knowledge.connection_ending':
       return { connectionId: crypto.randomUUID(), name: 'Company handbook', system: 'sharepoint', kind: 'ends', on: at(14 * day), closesOn: at(21 * day) }
+    case 'browser.sign_in_stopped':
+      return { signInId: crypto.randomUUID(), name: 'staging.shop.test', environment: 'staging', why: 'not_let_in' }
     case 'knowledge.relay_away':
       return { connectionId: crypto.randomUUID(), name: 'Company network', since: at(-3_600_000) }
     case 'data.answer':
       return { pageId: crypto.randomUUID(), title: 'Active customers last week', connection: 'sales', value: '2847', unit: 'customers', period: 'W 1', askedAt: at(0), timeZone: 'Europe/Berlin', change: { percent: -10.6, value: '3184', label: 'W 52' }, rows: [], moreRows: 0, check: 'same', second: null }
     case 'data.answer_missing':
       return { pageId: crypto.randomUUID(), title: 'Active customers last week', why: 'later', message: null }
+    case 'company_map.changed':
+      return { kind: 'number', id: 'turnover', title: 'Turnover', became: 'changed', more: 1, places: ['Weekly turnover', 'Board numbers'], morePlaces: 0, since: at(-86_400_000), at: at(-120_000) }
+    case 'company_map.source_changed':
+      return { source: 'erp', name: 'ERP', what: 'stopped', title: 'Customer', more: 3, reason: 'The column "LAND1" of the table "dbo.KNA1" is gone.' }
+    case 'company_map.source_repaired':
+      return { source: 'erp', name: 'ERP', title: 'Customer', more: 3, actorName: 'Adam Admin' }
+    case 'company_map.note_asked':
+      return { word: 'active customer', actorName: 'Olivia Owner', entry: { kind: 'word', id: 'active-customer' } }
+    case 'company_map.note_decided':
+      return { word: 'active customer', actorName: 'Olivia Owner', right: 'entry', isYours: true, entry: { kind: 'word', id: 'active-customer' } }
     case 'machine.away':
       return { machineId: crypto.randomUUID(), name: 'build-02', since: at(-720_000) }
     case 'machine.disk_full':
@@ -133,6 +153,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { connectionId: crypto.randomUUID(), name: 'Anthropic', stop: 'key' }
     case 'security.findings.new':
       return { repositoryId: crypto.randomUUID(), repository: 'acme/shop', why: 'taken', count: 3, worst: 'high', findingId: null }
+    case 'security.packages.hit':
+      return { weaknesses: 1, repositories: 3, worst: 'critical' }
     case 'security.finding.assigned':
       return { findingId: crypto.randomUUID(), repository: 'acme/shop' }
     case 'sso.domain_lapsed':
@@ -354,6 +376,12 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
     case 'skills.version.waits':
     case 'skills.version.decided':
       return { skillId: crypto.randomUUID(), name: 'release-notes', version: 3, actorName: 'A development owner', ...(type === 'skills.version.decided' ? { decision: 'approved' } : {}) }
+    case 'plugins.version.waits':
+      return { pluginId: crypto.randomUUID(), name: 'ticket-helper', version: '1.2.0', more: 0, marketplace: null }
+    case 'plugins.place.problem':
+      return { name: 'acme-plugins', isMarketplace: true, problem: 'gone' }
+    case 'plugins.trouble':
+      return { pluginId: crypto.randomUUID(), name: 'ticket-helper', what: 'changed', workspaceId: crypto.randomUUID(), workspace: 'shop' }
     case 'studio.release.waits':
     case 'studio.release.decided':
       return { projectId: crypto.randomUUID(), releaseId: crypto.randomUUID(), name: 'Refunds', version: '1.4.0', actorName: 'A development owner', ...(type === 'studio.release.decided' ? { what: 'approved' } : {}) }

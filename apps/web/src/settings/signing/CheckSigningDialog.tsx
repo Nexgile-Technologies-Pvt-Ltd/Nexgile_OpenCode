@@ -8,6 +8,7 @@ import { CheckCircle2, CircleAlert } from 'lucide-react'
 import type { Repository, SigningCheck, SigningKey } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { platform } from '../../shell/platform'
+import { wholeList } from '../../shell/whole-list'
 import { repositoryChoices } from '../../shell/repository-choices'
 import { LoadFailed } from '../components/LoadFailed'
 import { ProblemNotice } from '../components/ProblemNotice'
@@ -41,7 +42,7 @@ export function CheckSigningDialog({ orgId, signingKey, onClose, onChecked, onSt
   const [text, setText] = useState('')
   const search = useSettled(text.trim().slice(0, 100), 250)
   const { state, reload } = useLoaded<{ items: Repository[]; hasMore: boolean }>(`signing-repositories:${orgId}:${search}`, async () => {
-    const answer = await platform.call('repositories.list', { params: { orgId }, query: { limit: PAGE, ...(search ? { query: search } : {}) } })
+    const answer = await platform.call('repositories.list', { params: { orgId }, query: { ...wholeList(orgId), limit: PAGE, ...(search ? { query: search } : {}) } })
     return { items: answer.items, hasMore: answer.nextCursor !== null }
   })
   const items = useMemo(() => (state.status === 'ready' ? checkable(state.data.items) : []), [state])

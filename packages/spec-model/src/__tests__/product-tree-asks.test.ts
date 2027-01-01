@@ -160,7 +160,19 @@ describe('a product without code', () => {
     expect(text).toContain('- REP: "Reports" (first release; an idea of the agent: no document asks for it)')
     expect(text).toContain('{"do": "release"')
     expect(text).not.toContain(' files')
-    expect(buildTreeAskPrompt({ text: 'x', features: shop(), language: 'English' })).not.toContain('{"do": "release"')
+    expect(text).toContain('{"do": "want"')
+    expect(buildTreeAskPrompt({ text: 'x', features: shop(), language: 'English' })).not.toMatch(/\{"do": "(?:release|want)"/)
+  })
+  test('#2421: an idea that the person wants is none any more, and what they said is what asks for it', () => {
+    const read = parse({ changes: [{ do: 'want', feature: 'rep' }, { do: 'want' }, { do: 'want', feature: 'INV' }, { do: 'want', feature: 'NO' }], answer: 'x' })!
+    expect([read.changes, read.unusable]).toEqual([[{ do: 'want', feature: 'REP' }, { do: 'want', feature: 'INV' }, { do: 'want', feature: 'NO' }], 1])
+    const tree = shop(NEW)
+    const decision = { kind: 'decision' as const, fileId: null, title: 'We need the reports', at: null }
+    const now = makeAskedChanges(tree, tree, read.changes, { ...ctx, decision })
+    expect(now.features.filter((f) => f.idea !== undefined)).toEqual([])
+    expect(now.features.find((f) => f.code === 'REP')!.sources).toEqual([decision])
+    // one that a source asks for already is no change
+    expect(now.skipped).toEqual([{ feature: 'INV', why: 'no_change' }, { feature: 'NO', why: 'unknown_feature' }])
   })
   test('one is put later or into the first release', () => {
     const read = parse({ changes: [{ do: 'release', feature: 'REP', later: true }, { do: 'release', feature: 'EXP-T', later: false }, { do: 'release', feature: 'INV', later: 'yes' }], answer: 'x' })!

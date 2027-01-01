@@ -11,6 +11,7 @@
  *   `required`), at most 10,000 characters, and refused when it looks like it holds a credential (`secret_found`,
  *   naming the rule, never the value): a test account's password must never reach a result. Nor does one that the case itself
  *   says (testing/case-secrets.ts).
+ * - A result that somebody else recorded while the turn ran stays (`forbidden`): the agent never takes the place of a person's word.
  * - `evidence` names the turn's files (`recording.webm`, `recording-2.gif`, …) to attach (none named: the runner's own
  *   recording); the platform stores them after the turn ends (testing/agent-run.ts), with the final screenshot, as the
  *   execution's evidence.
@@ -30,7 +31,7 @@ import { readExecution } from '../../testing/run-store.ts'
 import { updateTestExecution } from '../../testing/runs.ts'
 import type { TestsEnv } from '../../testing/service.ts'
 import { McpToolFailure } from '../errors.ts'
-import { checkTestTurnWrite, testTurnOf, testTurnStart } from '../test-turn.ts'
+import { checkTestTurnWrite, testTurnOf, testTurnStart, turnRecorded } from '../test-turn.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { requireTests } from './list-test-cases.ts'
 
@@ -84,11 +85,14 @@ export const recordTestResultTool = defineSpecsTool('record_test_result', async 
   const recorded = await deps.app.db.withOrg(
     turn.orgId,
     async (tx) => {
-      const row = await readExecution(tx, turn.executionId)
+      const row = await readExecution(tx, turn.executionId, { forUpdate: true })
       if (!row || row.runId !== turn.testRunId) throw new McpToolFailure('not_found', 'The execution was not found: its run may have been deleted. Stop here.')
       if (!(await mayOnTests(tx, ctx.actor.userId, row.projectId, 'tests.write'))) throw new McpToolFailure('forbidden', 'You cannot record results in this project any more: it needs the Editor role or above. Stop here.')
       if (repeatsSecretOfCase(row, [comment])) {
         throw new McpToolFailure('secret_found', 'The comment repeats a password that stands in the case, so nothing was recorded: say that the case holds one, and where, never its value.', { rule: 'secret.of-case' })
+      }
+      if (row.result !== 'untested' && !(row.recordedSource === 'agent' && (await turnRecorded(tx, turn)))) {
+        throw new McpToolFailure('forbidden', `${row.recordedByName ?? 'Somebody'} recorded ${row.result} for this execution while you were on it, and that stays. Stop here.`)
       }
       const manage = await mayOnTests(tx, ctx.actor.userId, row.projectId, 'tests.manage')
       try {

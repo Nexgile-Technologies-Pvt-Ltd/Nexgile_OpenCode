@@ -447,9 +447,9 @@ export const memoryRoutes = [
       /** Of the area. All times of the page stand in it. */
       timeZone: z.string(),
     }),
-    async handle({ runtime, area }) {
+    async handle({ runtime, area, caller }) {
       const timeZone = zoneOf(runtime, area)
-      const { months, counts, idle } = await runtime.memory.growth(area, timeZone)
+      const { months, counts, idle } = await runtime.memory.growth(area, timeZone, viewerOf(caller, area))
       const deletions = await runtime.memory.deletions(area)
       return { months, counts: counts.map(({ after, ...one }) => ({ ...one, month: after - 1 })), idle, deletions: deletions.map(({ id, what, entries, left, at }) => ({ id, what, entries, left, at })), timeZone }
     },

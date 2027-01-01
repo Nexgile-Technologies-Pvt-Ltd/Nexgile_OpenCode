@@ -4,6 +4,7 @@
  */
 import type { StudioGit, StudioGitConnect, StudioGitConnection, StudioGitDecide, StudioGitMake } from '@nexgile/platform-client'
 import type { StudioClient } from '../home-store'
+import { makeOnce } from '../once'
 
 export interface GitSnapshot {
   /** Null before the first answer. */
@@ -24,6 +25,7 @@ export class GitStore {
   private asked = 0
   private readonly listeners = new Set<() => void>()
   private readonly params: { orgId: string; projectId: string }
+  private readonly once = makeOnce()
 
   constructor(private readonly client: StudioClient, orgId: string, projectId: string) {
     this.params = { orgId, projectId }
@@ -51,7 +53,8 @@ export class GitStore {
   /** Makes a repository, and connects the project with it. */
   make = (body: StudioGitMake): Promise<void> => this.act(() => this.client.call('studio.git.make', { params: this.params, body }))
   look = (): Promise<void> => this.act(() => this.client.call('studio.git.look', { params: this.params }))
-  decide = (body: StudioGitDecide): Promise<void> => this.act(() => this.client.call('studio.git.decide', { params: this.params, body }))
+  /** What was decided is over with the first answer. When that one got lost, the same again is not refused as "something changed". */
+  decide = (body: StudioGitDecide): Promise<void> => this.act(() => this.once(body, (idempotencyKey) => this.client.call('studio.git.decide', { params: this.params, body }, { idempotencyKey })))
   disconnect = (): Promise<void> =>
     this.act(async () => {
       await this.client.call('studio.git.disconnect', { params: this.params })

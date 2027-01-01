@@ -2,6 +2,7 @@
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DRAWINGS_LIMITS, type DrawingDetail, type DrawingKind } from '@nexgile/platform-client'
+import { unlessGone } from '../specs-errors'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -234,7 +235,7 @@ export function DeleteDrawingDialog({ client, params, drawing, onClose, onDone }
       describe={(error) => drawingProblem(error)}
       onClose={onClose}
       onConfirm={async () => {
-        await client.call('specs.drawings.delete', { params })
+        await unlessGone(client.call('specs.drawings.delete', { params }))
         onDone()
       }}
     />

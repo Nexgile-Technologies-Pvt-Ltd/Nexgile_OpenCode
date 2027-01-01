@@ -34,12 +34,14 @@ export type JobHandler = (payload: Record<string, unknown>, ctx: JobContext) => 
 /**
  * Thrown by a handler that must wait until a known time before its next attempt (a GitHub rate limit's reset time,
  * PLT-05): the job fails like any other (it counts as an attempt), and runs again at `retryAt` (at most 24 hours
- * ahead) instead of after the usual backoff.
+ * ahead) instead of after the usual backoff. `isNotCounted`: it did nothing wrong and waits for something that ends by
+ * itself, so this was no attempt; from the job's second day on it is one.
  */
 export class RetryJobAt extends Error {
   constructor(
     readonly retryAt: Date,
     message: string,
+    readonly isNotCounted = false,
   ) {
     super(message)
     this.name = 'RetryJobAt'
@@ -59,6 +61,11 @@ export interface JobPlaces {
    * something that few can have at a time (a converter) then waits in the queue, where whoever comes with one is not behind a hundred.
    */
   isFirst?: boolean
+  /**
+   * LST-4: somebody waits for these as for a job without places of its own, and only their length keeps them to some of the places: of both, those go
+   * first that got nothing for longer. Behind all others they would stand still for as long as a noisy sender keeps the line of those full.
+   */
+  isInTurn?: boolean
 }
 
 export interface JobKindDefinition {
@@ -71,6 +78,11 @@ export interface JobKindDefinition {
   maxAttempts?: number
   /** Absent: the kind takes any free place of the worker. */
   places?: JobPlaces
+  /**
+   * CTL-9: this work is done also for an organisation that took its own key away, because it reads nothing of it: it stops a machine, or deletes. All
+   * other work of such an organisation waits until the key is back.
+   */
+  evenLocked?: true
 }
 
 export class JobRegistry {

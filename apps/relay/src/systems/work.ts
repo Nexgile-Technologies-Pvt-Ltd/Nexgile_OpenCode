@@ -111,6 +111,8 @@ export class SystemWork {
     const system = this.byRef.get(order.source)
     const line = await this.line(me, order.id, stopping)
     if (!line) return
+    // the relay was told to end while the line was made
+    if (stopping.aborted) return void line.destroy()
     const refuse = (code: string, note: string) => {
       this.deps.log.warn('system.refused', { system: order.source, reason: code, ...order.by })
       line.say({ t: 'failed', code, note })

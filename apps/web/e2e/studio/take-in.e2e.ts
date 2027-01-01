@@ -19,7 +19,7 @@ test.beforeEach(async ({ page, org }) => {
   await setGaps(page.request, org, 'flw', true)
 })
 test.afterEach(async ({ page, org }) => {
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await setGaps(page.request, org, 'flw', false)
   await leaveStudio(page, org)
 })
@@ -44,7 +44,7 @@ async function asPerson(browser: Browser, email: string, use: (page: Page) => Pr
   const context = await browser.newContext()
   try {
     const page = await context.newPage()
-    await signInAs(page, email, '/account')
+    await signInAs(page, email, '/unsubscribe')
     await use(page)
   } finally {
     await context.close()
@@ -242,6 +242,9 @@ test('somebody else saves the same place meanwhile: nothing is written over, and
   await give(page, 'mine.zip', archive(changed(REFUND, path, 'title: ', 'title: Mine ')))
   await ready(page)
   await colleagueSaves(page, org, project, 1, changed(REFUND, path, 'title: ', 'title: Theirs ').filter((file) => file.path === path))
+  // the page behind the dialog has it already, and the person still reads the comparison with what was there before
+  await expect(page.getByText(/Version 2 by /)).toHaveCount(1)
+  await expect(page.locator('[data-taken-comparison]')).not.toContainText('Theirs')
   const save = dialog(page, 'studio-take-in').getByRole('button', { name: en('studio.asFile.take.save') })
   await save.click()
   await expect(page.locator('[data-take-in-newer]')).toBeVisible()

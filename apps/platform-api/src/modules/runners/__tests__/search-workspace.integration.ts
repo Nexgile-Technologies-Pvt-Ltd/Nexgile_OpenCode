@@ -1,6 +1,8 @@
 /** The workspace in which a repository is searched (SCN-2), as platform-api makes it: what is in it, where it can go, who gets into it, and when it goes away. */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { SearchWorld, page } from '../../../security/search/__tests__/search-world.ts'
+import { setClosed } from '../../installation/gate.ts'
+import { modelHosts, registerModelHosts } from '../../installation/workspaces.ts'
 import { registerSearchHosts, searchHosts } from '../search-workspace.ts'
 import { placeFor } from '../access.ts'
 import { getWorkspace } from '../store.ts'
@@ -52,6 +54,36 @@ describe('the workspace of a search', () => {
     // of another workspace this says nothing, and neither does the number of another organisation
     expect(await s.w.t.db.withOrg(s.A, (tx) => searchHosts(tx, s.w.config.github, crypto.randomUUID()), { name: 'test' })).toEqual([])
     expect(await s.w.t.db.withOrg(s.c.orgB.id, (tx) => searchHosts(tx, s.w.config.github, workspaceId), { name: 'test' })).toEqual([])
+  })
+
+  test('CTL-10: what an installation closed takes its host along; an ordinary workspace there gets the AI providers of the organisation, and the others only while it may have a key of its own', async () => {
+    const inOrg = <T>(body: Parameters<typeof s.w.t.db.withOrg<T>>[1]) => s.w.t.db.withOrg(s.A, body, { name: 'test' })
+    const git = new URL(s.w.config.github.webUrl).host
+    const all = await inOrg((tx) => searchHosts(tx, s.w.config.github, workspaceId))
+    const model = all.find((host) => host !== git && host !== new URL(s.w.config.github.apiUrl).host)!
+    try {
+      setClosed(['git_host'])
+      expect(await inOrg((tx) => searchHosts(tx, s.w.config.github, workspaceId))).toEqual([model])
+      setClosed(['model'])
+      expect(await inOrg((tx) => searchHosts(tx, s.w.config.github, workspaceId))).not.toContain(model)
+    } finally {
+      setClosed([])
+    }
+    expect((await inOrg((tx) => modelHosts(tx, workspaceId))).length).toBeGreaterThan(50)
+    await s.w.t.admin`insert into org_ai_policies (org_id, allow_workspace_connections) values (${s.A}, false) on conflict (org_id) do update set allow_workspace_connections = false`
+    expect(await inOrg((tx) => modelHosts(tx, workspaceId))).toEqual([model])
+    // registered, and for an installation of its own alone
+    const sourced = async (singleOrg: boolean) => {
+      const drop = registerModelHosts(s.w.t.db, { singleOrg })
+      try {
+        return (await inOrg(async (tx) => runnerEnvContext(tx, (await getWorkspace(tx, workspaceId))!, crypto.randomUUID()))).workspaceEgressHosts.filter((host) => host === model).length
+      } finally {
+        drop()
+      }
+    }
+    // the source of searches names it once anyway
+    expect([await sourced(false), await sourced(true)]).toEqual([1, 2])
+    await s.w.t.admin`update org_ai_policies set allow_workspace_connections = true where org_id = ${s.A}`
   })
 
   test('nobody gets into it: not the owner of the organisation either', async () => {

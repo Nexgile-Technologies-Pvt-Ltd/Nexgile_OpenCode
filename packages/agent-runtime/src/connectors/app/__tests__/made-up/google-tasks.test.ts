@@ -169,4 +169,11 @@ describe('a line that breaks', () => {
     const right = looks(await w.out(action, wants))
     await w.broken(action, setUp, (output, where) => { expect({ where, ...looks(output) }).toEqual({ where, ...right }) })
   }, 30_000)
+  for (const how of ['never arrives', 'arrives'] as const) test(`while another run makes a task with the same title, and the call ${how}: each has its own`, async () => {
+    const [ours, theirs] = [{ title: 'Call Kim', note: 'About the price' }, { title: 'Call Kim', note: 'About the date', due: '2027-03-26' }]
+    let other: any
+    const outcome: any = await w.lost('make-task', ours, async () => { other = await w.out('make-task', theirs) }, how)
+    expect(outcome).toMatchObject({ kind: 'done', output: { ...ours, due: null } })
+    expect(((await w.out('find-tasks', {})) as any[]).map(({ task, note }) => [task, note]).toSorted()).toEqual([[outcome.output.task, ours.note], [other.task, theirs.note]].toSorted())
+  })
 })

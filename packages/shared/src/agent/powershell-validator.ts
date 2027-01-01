@@ -18,6 +18,7 @@ import { spawnSync } from 'child_process';
 import { join } from 'path';
 import { debug } from '../utils/debug.ts';
 import type { CompiledBashPattern } from './mode-types.ts';
+import { getElsewhereReason } from './read-only-arguments.ts';
 
 // ============================================================
 // Module Root (set at Electron startup)
@@ -649,6 +650,8 @@ function validateCommand(
   // Check against safe patterns (case-insensitive for PowerShell)
   // PowerShell cmdlets are case-insensitive, so Get-Process == get-process == GET-PROCESS
   const matchesPattern = patterns.some(pattern => {
+    // Its other words take it to another server or to other settings
+    if (getElsewhereReason(commandParts, pattern.named)) return false;
     // Try original pattern first
     if (pattern.regex.test(commandStr)) {
       return true;

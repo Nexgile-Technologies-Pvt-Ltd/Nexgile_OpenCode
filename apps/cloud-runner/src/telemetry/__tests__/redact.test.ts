@@ -14,6 +14,7 @@ import {
   registeredSecretCount,
   secretValuesNow,
   serializeError,
+  setRedactedWorkspace,
   withoutSecretValues,
 } from '../redact.ts'
 
@@ -64,6 +65,25 @@ describe('the runner rules', () => {
     const once = redactText("read '/data/workspace/a/b/c d.txt' and /data/workspace/a/b/c")
     expect(once).toBe("read '/data/workspace/a/b/[redacted:path]' and /data/workspace/a/b/[redacted:path]")
     expect(redactText(once)).toBe(once)
+  })
+  it('takes them out too where the workspace lies elsewhere (MCH-11)', () => {
+    try {
+      setRedactedWorkspace('C:\\ProgramData\\Nexgile\\machine\\w\\a1b2\\workspace')
+      const gone = '[redacted:path]'
+      const shop = 'C:\\ProgramData\\Nexgile\\machine\\w\\a1b2\\workspace\\acme\\shop\\'
+      expect(redactText(`read ${shop}src\\Basket.cs, "${shop}My App\\App.config"`)).toBe(`read ${shop}${gone}, "${shop}${gone}"`)
+      expect(redactText(JSON.stringify({ file: `${shop}src\\Basket.cs` }))).toBe(JSON.stringify({ file: `${shop}${gone}` }))
+      expect(redactText('c:/programdata/nexgile/machine/w/a1b2/workspace/acme/shop/src/Basket.cs')).toBe(`c:/programdata/nexgile/machine/w/a1b2/workspace/acme/shop/${gone}`)
+      expect(redactText('/c/ProgramData/Nexgile/machine/w/a1b2/workspace/acme/shop/a.cs')).toEndWith(`/shop/${gone}`)
+      // what the platform says keeps its name of the place
+      expect(redactText('/data/workspace/a/b/c.txt')).toBe(`/data/workspace/a/b/${gone}`)
+      for (const kept of [`cloned into ${shop.slice(0, -1)}`, 'C:\\ProgramData\\Nexgile\\machine\\packages\\1.8.0\\src\\index.ts']) expect(redactText(kept)).toBe(kept)
+      setRedactedWorkspace('/opt/nexgile-machine/w/a1b2/workspace')
+      expect(redactText('at /opt/nexgile-machine/w/a1b2/workspace/acme/shop/App.swift:3')).toBe(`at /opt/nexgile-machine/w/a1b2/workspace/acme/shop/${gone}`)
+    } finally {
+      setRedactedWorkspace(null)
+    }
+    expect(redactText('/opt/nexgile-machine/w/a1b2/workspace/acme/shop/App.swift')).toContain('App.swift')
   })
 
   it('email (OPS-04): any address, in words, quotes, URLs and errors; never an SSH remote, a version or a digest', () => {

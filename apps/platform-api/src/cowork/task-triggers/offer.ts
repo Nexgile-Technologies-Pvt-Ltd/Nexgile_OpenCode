@@ -42,7 +42,7 @@ export async function offersFor(tx: OrgTx, access: Access): Promise<TaskTriggerO
   const mayRepositories = memberAllows(who, 'repo.list')
   const hosts = mayRepositories
     ? await tx.named('cowork.trigger_hosts')<{ provider: string; server: string | null }>`
-        select distinct r.provider, c.host as server from repositories r join git_installations g on g.org_id = r.org_id and g.id = r.installation_id and g.removed_at is null and g.suspended_at is null
+        select distinct r.provider, c.host as server from repositories r join git_installations g on g.org_id = r.org_id and g.id = r.installation_id and g.removed_at is null and g.suspended_at is null and g.key_locked_at is null
           left join git_token_credentials c on c.org_id = r.org_id and c.installation_id = r.installation_id
         where r.org_id = ${tx.orgId} and r.removed_at is null and r.provider <> 'import'`
     : []
@@ -101,7 +101,7 @@ export async function choicesFor(tx: OrgTx, access: Access, { of, in: at, q, sys
   const pattern = like(q)
   if (of === 'repositories') {
     if (!memberAllows(who, 'repo.list')) return answer([])
-    const rows = await listRepositories(tx, { limit: L.choices, ...(q ? { query: q } : {}), ...(system ? { provider: system } : {}) })
+    const rows = await listRepositories(tx, { limit: L.choices, readable: await access.readable(), ...(q ? { query: q } : {}), ...(system ? { provider: system } : {}) })
     const servers = new Map((await tx.named('cowork.trigger_servers')<{ id: string; host: string }>`select installation_id as id, host from git_token_credentials where org_id = ${tx.orgId}`).map((c) => [c.id, c.host]))
     return answer(
       rows.flatMap((r) => {

@@ -21,6 +21,7 @@ import { AnswerDialog, Answered, type Opened, RuleButtons, RuleDialog, State } f
 import { numberOfDraft, TurnDialog } from './Sets'
 import { personIn, type RuleNow, rulesNow, type SetsSeen } from './use-sets'
 import { factWords, nameOr, setTitle } from './words'
+import { useChoiceInAddress, useFindInAddress } from '../find-in-address'
 
 export interface LawsProps extends CardProps {
   page: StudioContentRulesPage
@@ -91,13 +92,16 @@ function SetCard({ id, isOpen, rules, edit, page, slug, sets }: Omit<LawsProps, 
 
 // ── the table ────────────────────────────────────────────────────────────────
 
-type Tab = 'missing' | 'rules' | 'points'
+const TABS = ['missing', 'rules', 'points'] as const
+type Tab = (typeof TABS)[number]
 
 const HEAD = 'px-2.5 py-2 text-start font-normal'
 const CELL = 'px-2.5 py-2.5 wrap-anywhere'
+/** Words that a person made up may break anywhere, so a browser gives a column that has them hardly any room beside long texts: a word such as "Everybody" stood in two lines in Safari. */
+const WORDS = `${CELL} min-w-32`
 /** A table that rolls sideways inside of its card on a small screen. */
 const Table = ({ name, heads, children }: { name: string; heads: string[]; children: ReactNode }) => (
-  <div className="min-w-0 overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-accent" role="region" aria-label={name} tabIndex={0}>
+  <div className="min-w-0 overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-accent" role="group" aria-label={name} tabIndex={0}>
     <table className="w-full min-w-[36rem] border-collapse text-start text-label-sm" aria-label={name}>
       <thead><tr className="text-secondary">{heads.map((head) => <th key={head} scope="col" className={HEAD}>{head}</th>)}</tr></thead>
       <tbody>{children}</tbody>
@@ -107,9 +111,9 @@ const Table = ({ name, heads, children }: { name: string; heads: string[]; child
 
 function Missing({ id, rules, edit, page, slug, sets }: Omit<LawsProps, 'set'> & { id: LawSetId }) {
   const { t } = useTranslation()
-  const [tab, setTab] = useState<Tab>('missing')
-  const [typed, setTyped] = useState('')
-  const [list, setList] = useState<PointList | 'all'>('all')
+  const [tab, setTab] = useChoiceInAddress<Tab>('tab', TABS, 'missing')
+  const [typed, setTyped] = useFindInAddress('find')
+  const [list, setList] = useChoiceInAddress<PointList | 'all'>('list', POINT_LISTS, 'all')
   const [opened, setOpened] = useState<{ rule: string; what: Opened } | null>(null)
   const heading = useId()
   const card = useRef<HTMLElement>(null)
@@ -207,12 +211,12 @@ function RuleRow({ id, line, brings, rules, edit, sets, onOpen }: Pick<LawsProps
   return (
     <tr className="border-t border-border align-top" data-laws-rule={rule.id} data-state={state} data-brings={brings ?? undefined}>
       <th scope="row" className={`${CELL} w-28 text-start font-normal`}><Points rule={rule} /></th>
-      <td className={CELL}>
+      <td className={WORDS}>
         {t(wordsOfRule(id, rule, 'title'))}
         {brings !== null && findLawSet(id).points && <span className="block text-secondary">{t('studio.contentRules.sets.laws.brings', { count: brings, number: formatNumber(brings) })}</span>}
       </td>
       <td className={`${CELL} w-36`}><State state={state} /></td>
-      <td className={CELL} data-laws-proof="">
+      <td className={WORDS} data-laws-proof="">
         {lines.map((words, at) => <span key={at} dir="auto" className={`block ${at > 0 ? 'text-secondary' : ''}`}>{words}</span>)}
         <RuleButtons id={id} line={line} rules={rules} edit={edit} onOpen={onOpen} />
       </td>
@@ -228,12 +232,12 @@ function PointRow({ id, point: { id: point, list, title, rules: held, answer, st
   return (
     <tr className="border-t border-border align-top" data-laws-point={point} data-list={list} data-state={state ?? undefined}>
       <th scope="row" className={`${CELL} w-28 text-start font-normal`}>{point}</th>
-      <td className={CELL}>
+      <td className={WORDS}>
         {title}
         {held.length > 0 && <span className="block text-secondary">{t('studio.contentRules.sets.laws.byRules', { rules: formatList(held.map(({ title: words }) => words), { style: 'narrow' }) })}</span>}
         {answer && <Answered answer={answer} by={nameOr(t, personIn(sets, page, answer.by))} />}
       </td>
-      <td className={CELL}>{t(`studio.contentRules.sets.period.list.${list}`)}</td>
+      <td className={WORDS}>{t(`studio.contentRules.sets.period.list.${list}`)}</td>
       <td className={`${CELL} w-44`}>
         {state === null ? <span className="text-secondary">{t('studio.contentRules.sets.laws.nothingToDo')}</span> : <State state={state} />}
         {state === 'outside' && <span className="block text-secondary">{t('studio.contentRules.sets.laws.outsideDo')}</span>}

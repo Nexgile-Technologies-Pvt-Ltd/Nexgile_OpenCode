@@ -3,7 +3,7 @@ import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from
 import { useTranslation } from 'react-i18next'
 import { Undo2 } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
-import { STUDIO_PROMOTION_LIMITS as L, type StudioPromotion, type StudioPromotionDecision, type StudioPromotionDetails } from '@nexgile/platform-client'
+import { STUDIO_PROMOTION_LIMITS as L, type StudioPromotion, type StudioPromotionDecision, type StudioPromotionDetails, type StudioPromotionLook } from '@nexgile/platform-client'
 import { formatDateTime, formatNumber, formatRelative } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -27,7 +27,7 @@ import { GoThrough } from './GoThrough'
 import { Look } from './Look'
 import type { PanelProps } from './Panel'
 import { Undo } from './Undo'
-import { useBody, useCompared, useLook, useTextsOf } from './use-look'
+import { useBody, useCompared, useHeld, useLook, useTextsOf } from './use-look'
 import { Row, What } from './What'
 import { BADGE, bringPath, endedAtHost, promotionProblem, refusalOf, REQUEST_PROBLEMS, standingOf, STANDINGS, whyYes, yesWords } from './words'
 
@@ -241,9 +241,9 @@ function Renew({ promotion: p, stale, onRenewed, ...props }: PanelProps & { prom
   const own = useMemo(() => sourceParams(params.orgId, p, params.projectId), [params, p.source.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const body = useBody({ into: p.target.id ?? '', waiting: p.id, decisions })
   const versionOf = (id: string | null) => list.branches.find((branch) => branch.id === id)?.version ?? ''
-  const { value: look, error, again } = useLook(client, own, body, `${versionOf(p.source.id)} ${versionOf(p.target.id)}`)
+  const [through, setThrough] = useState<{ conflicts: StudioPromotionLook['conflicts']; total: number } | null>(null)
+  const { value: look, error, again } = useLook(client, own, useHeld(body, through !== null), `${versionOf(p.source.id)} ${versionOf(p.target.id)}`)
   const textsOf = useTextsOf(client, own, body)
-  const [through, setThrough] = useState<{ conflicts: NonNullable<typeof look>['conflicts']; total: number } | null>(null)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<unknown>(null)
   const once = useOnce()

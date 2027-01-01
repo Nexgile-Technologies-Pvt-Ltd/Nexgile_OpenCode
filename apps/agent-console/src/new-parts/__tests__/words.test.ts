@@ -2,6 +2,7 @@
 import { expect, test } from 'bun:test'
 import { AREA_PART_NAMES, AREA_PARTS, NEED_KINDS } from '@nexgile/agent-spec/parts'
 import { textsOf } from '../../i18n/all.ts'
+import type { TextKey } from '../../i18n/index.ts'
 import { partOf, titleOf } from '../title.ts'
 import { lackingOf, lockedUnder, type Need, needWords, type PartNow, stageOf, type Stop, stopWords, togetherWith, triedShort, type WaitingPart } from '../words.ts'
 
@@ -69,6 +70,19 @@ test('a part can go on, lacks something, or is not for this page', () => {
 
 test('how it was tried has its day, except with a made-up service', () => {
   expect(AREA_PART_NAMES.flatMap((name) => [en, de].map((texts) => triedShort(texts, AREA_PARTS[name].tried))).filter((text) => !isWhole(text))).toEqual([])
-  expect(triedShort(en, { ...AREA_PARTS.chat.tried, with: 'account', on: '2026-12-28' })).toMatch(/^Real account · 28 Dec$/)
-  expect(triedShort(de, { ...AREA_PARTS.chat.tried, with: 'account', on: '2026-12-28' })).toMatch(/28\. Dez/)
+  expect(triedShort(en, { ...AREA_PARTS.chat.tried, with: 'account', on: '2026-12-28' }, '2026-12-31')).toMatch(/^Real account · 28\u00A0Dec$/)
+  expect(triedShort(de, { ...AREA_PARTS.chat.tried, with: 'account', on: '2026-12-28' }, '2026-12-31')).toMatch(/28\.\u00A0Dez\.$/)
+  // a day of last year is not taken for one that comes
+  expect([en, de].map((texts) => triedShort(texts, { ...AREA_PARTS.chat.tried, with: 'account', on: '2026-12-28' }, '2027-01-01'))).toEqual([expect.stringMatching(/ 28\u00A0Dec\u00A02026$/), expect.stringMatching(/ 28\.12\.2026$/)])
+})
+
+test('the sentences that name a part or this page by hand name them as they are called today, in both languages', () => {
+  // they stand on pages that do not load the words of all parts
+  const SETTINGS: readonly TextKey[] = ['connect.closed.off', 'channels.closed.off', 'channels.none.off', 'secrets.list.none.off', 'models.closed.off', 'mcp.onlyFile', 'bases.index.onlyInFile', 'agents.release.missing.connections.off']
+  for (const texts of [en, de]) {
+    const quoted = (words: string): string => texts.t('runs.quoted', { text: words })
+    for (const key of SETTINGS) expect([key, texts.t(key)]).toEqual([key, expect.stringContaining(quoted(titleOf(texts, 'settings')))])
+    for (const key of SETTINGS.slice(0, -1)) expect([key, texts.t(key)]).toEqual([key, expect.stringContaining(quoted(texts.t('newParts.title')))])
+    expect(texts.t('bases.help.kindOff')).toContain(quoted(titleOf(texts, 'files')))
+  }
 })

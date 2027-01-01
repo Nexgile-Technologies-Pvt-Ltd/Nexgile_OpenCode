@@ -1,10 +1,10 @@
 /**
  * Errors the data layer turns PostgreSQL and pool failures into, so the service can answer them the same way
- * everywhere: a busy pool, a cancelled statement, a lost connection or a full disk is 503 `unavailable`, never a 500.
+ * everywhere: a busy pool, a cancelled statement, a lost connection, a full disk or a deadlock is 503 `unavailable`, never a 500.
  */
 
-/** `disk_full`: it reads, and writes again when somebody has made room. */
-export type DbUnavailableReason = 'pool_timeout' | 'statement_timeout' | 'connection' | 'disk_full'
+/** `disk_full`: it reads, and writes again when somebody has made room. `deadlock`: nothing was written, and the next try goes through. */
+export type DbUnavailableReason = 'pool_timeout' | 'statement_timeout' | 'connection' | 'disk_full' | 'deadlock'
 
 /** The database cannot serve this request now (pool exhausted, connection lost, statement timeout, no room on its disk). */
 export class DbUnavailableError extends Error {
@@ -48,14 +48,32 @@ export class DbStatementTimeoutError extends DbUnavailableError {
   }
 }
 
-const UNAVAILABLE_NAMES = new Set(['DbUnavailableError', 'DbPoolTimeoutError', 'DbStatementTimeoutError'])
+/**
+ * Two transactions each waited for what the other held, and PostgreSQL ended this one (SQLSTATE 40P01). It wrote nothing, and the other one went
+ * on: asked again, it goes through. Its statements should take rows in the order of the others, so each of them is worth a look.
+ */
+export class DbDeadlockError extends DbUnavailableError {
+  override readonly name = 'DbDeadlockError'
+  /** As PostgreSQL's own error, for who looks at the SQLSTATE. */
+  readonly code = '40P01'
+  constructor(queryName: string, cause?: unknown) {
+    super('deadlock', 'The database ended this because it and another change waited for each other', queryName, { cause })
+  }
+  /** Where it waited, such as `while locking tuple (0,3) in relation "work_items"`: names of tables, and nothing that anybody wrote. */
+  get waitedAt(): string | undefined {
+    const where = (this.cause as { where?: unknown } | undefined)?.where
+    return typeof where === 'string' ? where.split('\n', 1)[0] : undefined
+  }
+}
+
+const UNAVAILABLE_NAMES = new Set(['DbUnavailableError', 'DbPoolTimeoutError', 'DbStatementTimeoutError', 'DbDeadlockError'])
 
 /** True for the errors above (also when a second copy of this module created them). */
 export function isDbUnavailable(err: unknown): err is DbUnavailableError {
   if (err instanceof DbUnavailableError) return true
   if (!(err instanceof Error) || !UNAVAILABLE_NAMES.has(err.name)) return false
   const reason = (err as { reason?: unknown }).reason
-  return reason === 'pool_timeout' || reason === 'statement_timeout' || reason === 'connection' || reason === 'disk_full'
+  return reason === 'pool_timeout' || reason === 'statement_timeout' || reason === 'connection' || reason === 'disk_full' || reason === 'deadlock'
 }
 
 /** PgBouncer gives everything that it says itself one code, 08P01, also a wrong password. Its words, and the code that PostgreSQL has for the same. */
@@ -104,9 +122,11 @@ export function isConnectionError(err: unknown): boolean {
   const code = (err as { code?: unknown }).code
   if (typeof code === 'string' && CONNECTION_CODES.has(code)) return true
   const state = sqlState(err)
-  // 08xxx connection exceptions, 57P01-57P03 admin shutdown, crash shutdown, cannot connect now, 53300 too many clients, and
+  // 08xxx connection exceptions, 57P01-57P03 admin shutdown, crash shutdown, cannot connect now, 57P05 idle for too long, 53300 too many clients, and
   // 25P03: this process stood still in a transaction until the server took its locks from it (let-go.ts)
-  return !!state && (state.startsWith('08') || state === '57P01' || state === '57P02' || state === '57P03' || state === '53300' || state === '25P03')
+  if (state && (state.startsWith('08') || state === '57P01' || state === '57P02' || state === '57P03' || state === '57P05' || state === '53300' || state === '25P03')) return true
+  // An administrator lets nobody into this database for a while (`allow_connections false`). As the answer to a question, 55000 means something else
+  return state === '55000' && (err as { severity?: unknown }).severity === 'FATAL'
 }
 
 /**
@@ -119,6 +139,7 @@ export const takesNoChanges = (err: unknown): boolean => sqlState(err instanceof
 export function mapDbError(err: unknown, queryName: string): unknown {
   if (err instanceof DbUnavailableError) return err
   if (sqlState(err) === '57014') return new DbStatementTimeoutError(queryName, err)
+  if (sqlState(err) === '40P01') return new DbDeadlockError(queryName, err)
   if (lacksSharedMemory(err)) return new DbUnavailableError('connection', 'The database server has too little shared memory (/dev/shm) for this', queryName, { cause: err })
   if (sqlState(err) === '53100') return new DbUnavailableError('disk_full', 'The disk of the database is full', queryName, { cause: err })
   if (isConnectionError(err)) return new DbUnavailableError('connection', 'The database connection failed', queryName, { cause: err })

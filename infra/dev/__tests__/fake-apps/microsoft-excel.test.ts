@@ -10,6 +10,8 @@ let apps: FakeApps
 beforeAll(async () => void (apps = await startFakeApps({ port: 0 })))
 afterAll(() => apps.stop())
 const { asPerson, call } = graphOf(() => apps)
+/** As a workbook counts its days: one without a year is of this year. */
+const today = (): number => Date.now() / 86_400_000 + 25_569
 let mia = ''
 let id = ''
 const BUDGET = {
@@ -105,12 +107,12 @@ describe('formulas', () => {
 describe('cells', () => {
   it('read what is typed in the language of the workbook, and an apostrophe keeps a text', async () => {
     await done('PATCH', cells('F1:F9'), { values: [['5%'], ['1,234.5'], ['3/4/2027'], ['3/4'], ["'007"], ['007'], ['10:30'], ["'=1+1"], ["'3/4"]] })
-    expect((await read('F1:F9')).flat()).toEqual([0.05, 1234.5, 46_450, typedIn('3/4', 'en', () => 46_386).value, '007', 7, 10.5 / 24, '=1+1', '3/4'])
+    expect((await read('F1:F9')).flat()).toEqual([0.05, 1234.5, 46_450, typedIn('3/4', 'en', today).value, '007', 7, 10.5 / 24, '=1+1', '3/4'])
     expect((await read('F1:F9', 'April', 'numberFormat')).flat()).toEqual(['0%', '#,##0.00', 'm/d/yyyy', 'd-mmm', 'General', 'General', 'hh:mm', 'General', 'General'])
     expect((await read('F8', 'April', 'valueTypes'))[0]).toEqual(['String'])
     await apps.do('microsoft', 'excel', { language: 'de' })
     await done('PATCH', cells('H1:H5'), { values: [['1.234,5'], ['3.4.2027'], ['3.4'], [1234.5], [true]] })
-    expect((await read('H1:H5')).flat()).toEqual([1234.5, 46_480, typedIn('3.4', 'de', () => 46_386).value, 1234.5, true])
+    expect((await read('H1:H5')).flat()).toEqual([1234.5, 46_480, typedIn('3.4', 'de', today).value, 1234.5, true])
     expect((await read('H1:H5', 'April', 'text')).flat()).toEqual(['1.234,50', '3.4.2027'.replace(/^3\.4/, '03.04'), '3-Apr', '1234,5', 'WAHR'])
     expect((await read('B3', 'April', 'text'))[0]).toEqual(['310,50'])
   })

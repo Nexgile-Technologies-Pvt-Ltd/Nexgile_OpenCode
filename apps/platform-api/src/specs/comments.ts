@@ -108,6 +108,7 @@ import { lookAtDesignLater } from './flags/settled.ts'
 import { flagsOf, markOf, placeMarkOf, writeAnswers, type NewFlag, type StoredFlag } from './flags/threads.ts'
 import { fullDepthOf } from './full-depth.ts'
 import { documentLink } from './document-link.ts'
+import { belowHeading, headingOf } from './heading-changes.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, sharedDocumentResource, traceProject, WRITES } from './http.ts'
 import { questionsOfThreads } from './source-questions/store.ts'
 import { sourceRefOf, type WordWritten } from './source-ref.ts'
@@ -506,32 +507,37 @@ async function readDocument(tx: OrgTx, documentId: string): Promise<DocumentInfo
 
 const toQuote = (q: { exact: string; prefix?: string | undefined; suffix?: string | undefined }) => ({ exact: q.exact, prefix: q.prefix ?? '', suffix: q.suffix ?? '' })
 
+/** The anchor of a thread on the words of `at`. */
+export const rangeAnchor = ({ start, end, quote, alike }: SpecAnchor): CommentAnchor => ({ type: 'range', start, end, quote, ...(alike && { alike }) }) as CommentAnchor
+
 /**
  * The stored anchor of a new thread. A quote is found in the live document (409 `anchor_ambiguous` or
  * `anchor_not_found`) and turned into a range there.
  */
-export async function anchorOf(env: CommentsEnv, orgId: string, documentId: string, input: CommentAnchorInput): Promise<{ anchor: CommentAnchor; block: string | null }> {
-  if (input.type === 'document') return { anchor: { type: 'document' }, block: null }
-  if (input.type === 'range') return { anchor: { type: 'range', start: input.start, end: input.end, quote: toQuote(input.quote) } as CommentAnchor, block: null }
+export async function anchorOf(env: CommentsEnv, orgId: string, documentId: string, input: CommentAnchorInput): Promise<{ anchor: CommentAnchor; block: string | null; heading: string | null }> {
+  if (input.type === 'document') return { anchor: { type: 'document' }, block: null, heading: null }
+  if (input.type === 'range') return { anchor: rangeAnchor({ ...input, quote: toQuote(input.quote) }), block: null, heading: null }
   const read = env.readLiveDocument ?? readLiveDocument
-  const made = await read(orgId, documentId, ({ doc, adapter, kind }): { anchor: SpecAnchor; block: string | null } => {
+  const made = await read(orgId, documentId, ({ doc, adapter, kind }): { anchor: SpecAnchor; block: string | null; heading: string | null } => {
     const found = adapter.findQuote(doc, kind, toQuote(input.quote))
     if (found.count > 1) throw new ApiError('anchor_ambiguous', 'The quoted text occurs more than once in the document; add text before or after it.', { details: { count: found.count } })
     if (found.count !== 1 || found.from === undefined || found.to === undefined) throw new ApiError('anchor_not_found', 'The quoted text is not in the document.', { details: { reason: 'not_found' } })
     // GRN-4.1: the text of the block (a paragraph, a list item, a heading) the passage starts in, for the no-duplicate rule
     let block: string | null = null
+    let heading: string | null = null
     try {
-      block = adapter.read(doc, kind).resolve(found.from).parent.textContent || null
+      const text = adapter.read(doc, kind)
+      block = text.resolve(found.from).parent.textContent || null
+      heading = headingOf(text, { from: found.from, to: found.to })
     } catch {
       block = null
     }
     const anchor = adapter.anchorAt(doc, kind, found.from, found.to)
     // where a suggestion waits inside the passage, the document has both its words and the ones they replace
-    return { anchor: { ...anchor, quote: { ...anchor.quote, exact: input.quote.exact } }, block }
+    return { anchor: { ...anchor, quote: { ...anchor.quote, exact: input.quote.exact } }, block, heading }
   })
   if (!made) throw new ApiError('not_found')
-  const { anchor, block } = made
-  return { anchor: { type: 'range', start: anchor.start, end: anchor.end, quote: anchor.quote } as CommentAnchor, block }
+  return { ...made, anchor: rangeAnchor(made.anchor) }
 }
 
 type CommentNoticeType = 'specs.comment.mentioned' | 'specs.comment.replied' | 'specs.comment.resolved'
@@ -748,7 +754,9 @@ export async function createThread(
   if (input.offer) checkOfferPlace(input.anchor.type === 'document' ? 'document' : 'range', input.offer)
   await checkCommentRate(env, actor)
   const read = env.readLiveDocument ?? readLiveDocument
-  const { anchor, block } = await anchorOf(env, orgId, documentId, input.anchor)
+  const { anchor, block, heading } = await anchorOf(env, orgId, documentId, input.anchor)
+  const offer = input.offer && belowHeading(input.offer, heading)
+  const ask = input.ask && { ...input.ask, answers: input.ask.answers.map((a) => (a.side === 'there' ? a : belowHeading(a, heading))) }
   const kind = input.kind ?? (input.unlessSame ? kindOfLabel(body) : null)
   const other = input.other ? await placeOfInput({ db: env.db, read }, actor.userId, orgId, input.other) : null
   let once: OnlyOnce | null = null
@@ -763,12 +771,12 @@ export async function createThread(
     const mark = near && kind !== null && [...open, ...dismissed].some((t) => t.kind === kind) ? ((await wordsAround(read, orgId, documentId, [anchor]))[0] ?? null) : null
     once = { kind, near, block: near ? block : null, on: await openThreadsOn(read, orgId, documentId, anchor, open, { near }), mark }
   }
-  const view = await env.db.withOrg(orgId, (tx) => insertThread(env, tx, actor, documentId, { anchor, body, mentions, membersOnly: input.membersOnly, kind, offer: input.offer, other, once, ...(input.ask && kind ? { flag: { said: { says: '', wrote: '' }, raisedFrom: null, line: block ?? '', ask: input.ask } } : {}) }), {
+  const view = await env.db.withOrg(orgId, (tx) => insertThread(env, tx, actor, documentId, { anchor, body, mentions, membersOnly: input.membersOnly, kind, offer, other, once, ...(ask && kind ? { flag: { said: { says: '', wrote: '' }, raisedFrom: null, line: block ?? '', ask } } : {}) }), {
     userId: actor.userId,
     name: 'specs.comments.create_thread',
   })
   if (!('existing' in view)) env.metrics.created.inc({ source: actor.source })
-  else if (input.unlessSame) return (await writeOfferAgain(env, actor, orgId, documentId, view, { anchor, offer: input.offer ?? null, other })) ?? view
+  else if (input.unlessSame) return (await writeOfferAgain(env, actor, orgId, documentId, view, { anchor, offer: offer ?? null, other })) ?? view
   else throw new ApiError('conflict', 'An open comment on this passage already says that.', { details: { reason: 'finding_exists', threadId: view.id } })
   return view
 }
@@ -819,7 +827,7 @@ async function writeOfferAgain(
 
 /** Locks a thread for a change (404 when it or its document is gone). */
 async function lockThread(tx: OrgTx, id: string): Promise<ThreadRow & { specId: string | null }> {
-  const rows = await tx.named('specs.comments.lock_thread')<{ id: string }>`select id from spec_comment_threads where id = ${id} and org_id = ${tx.orgId} for update`
+  const rows = await tx.named('specs.comments.lock_thread')<{ id: string }>`select id from spec_comment_threads where id = ${id} and org_id = ${tx.orgId} for no key update`
   if (!rows[0]) throw new ApiError('not_found')
   const t = await readThread(tx, id)
   if (!t || !(await readDocument(tx, t.documentId))) throw new ApiError('not_found')
@@ -1190,7 +1198,7 @@ export async function resolveAnsweredThread(
   input: { threadId: string; documentId: string; note: string; settledBy?: string },
 ): Promise<boolean> {
   const locked = await tx.named('specs.comments.lock_answered')<{ id: string }>`
-    select id from spec_comment_threads where id = ${input.threadId} and org_id = ${tx.orgId} and document_id = ${input.documentId} and status = 'open' for update`
+    select id from spec_comment_threads where id = ${input.threadId} and org_id = ${tx.orgId} and document_id = ${input.documentId} and status = 'open' for no key update`
   if (!locked[0]) return false
   const t = await readThread(tx, input.threadId)
   if (!t) return false
@@ -1217,7 +1225,7 @@ export async function reopenAnsweredThread(
     select id from spec_comment_threads
     where id = ${input.threadId} and org_id = ${tx.orgId} and document_id = ${input.documentId} and status = 'resolved'
       and (${input.settledBy ?? null}::uuid is null or settled_by = ${input.settledBy ?? null}::uuid)
-    for update`
+    for no key update`
   if (!locked[0]) return false
   const t = await readThread(tx, input.threadId)
   if (!t) return false
@@ -1234,7 +1242,7 @@ export async function reopenAnsweredThread(
  */
 export async function renewFirstComment(env: Pick<CommentsEnv, 'events' | 'now'>, tx: OrgTx, actor: CommentActor, input: { threadId: string; documentId: string; body: string; other: StoredPlace | null }): Promise<boolean> {
   const locked = await tx.named('specs.comments.lock_renewed')<{ id: string }>`
-    select id from spec_comment_threads where id = ${input.threadId} and org_id = ${tx.orgId} and document_id = ${input.documentId} and status = 'open' for update`
+    select id from spec_comment_threads where id = ${input.threadId} and org_id = ${tx.orgId} and document_id = ${input.documentId} and status = 'open' for no key update`
   if (!locked[0]) return false
   const body = await enforceText(tx, input.body, COMMENT_LIMITS.bodyChars)
   const [comment] = await tx.named('specs.comments.renew')<{ id: string }>`
@@ -1256,7 +1264,7 @@ export async function renewFirstComment(env: Pick<CommentsEnv, 'events' | 'now'>
 /** RVW-4: a suggestion that answers this thread was rejected: the thread says so, and by whom, and stays open. */
 export async function noteInAnsweredThread(env: Pick<CommentsEnv, 'events' | 'now'>, tx: OrgTx, actor: CommentActor, input: { threadId: string; documentId: string; note: string }): Promise<boolean> {
   const locked = await tx.named('specs.comments.lock_answered')<{ id: string }>`
-    select id from spec_comment_threads where id = ${input.threadId} and org_id = ${tx.orgId} and document_id = ${input.documentId} and status = 'open' for update`
+    select id from spec_comment_threads where id = ${input.threadId} and org_id = ${tx.orgId} and document_id = ${input.documentId} and status = 'open' for no key update`
   const t = locked[0] ? await readThread(tx, input.threadId) : null
   if (!t) return false
   await addNote(env, tx, actor, { ...t, specId: await specIdOf(tx, t.documentId) }, input.note)

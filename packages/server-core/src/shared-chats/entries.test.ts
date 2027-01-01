@@ -1,4 +1,5 @@
 /** SHW-4: the copy of a chat that its readers get: whole, masked, and without what is left out. */
+import { withOutsideFiles } from '@nexgile/shared/threads/outside-files'
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -73,6 +74,13 @@ describe('the copy of a chat', () => {
     expect(entries.map(({ content }) => content)).toEqual(['Repair the bills'])
   })
 
+  it('says that a budget is at its end, without the amount: a reader whose words wait knows why', async () => {
+    const budgetEnd = { scope: 'person', work: 'all', period: 'month', resetsAt: '2027-02-01T00:00:00.000Z', timeZone: 'Europe/Berlin', amountUsd: 25, person: ME } as const
+    const entries = await entriesOf([message('user', 'Repair the bills'), message('info', "This month's budget of the person whom this work is for is used.", { infoLevel: 'warning', budgetEnd })])
+    expect(entries.map(({ type, content }) => [type, content])).toEqual([['user', 'Repair the bills'], ['error', "This month's budget of the person whom this work is for is used."]])
+    expect(JSON.stringify(entries)).not.toMatch(/25|amount|budgetEnd/)
+  })
+
   it('masks secrets everywhere, and counts them', async () => {
     const token = `ghp_${'a1B2c3D4e5'.repeat(4).slice(0, 36)}`
     const messages = [
@@ -91,6 +99,15 @@ describe('the copy of a chat', () => {
     expect(look.secrets).toBe(look.items.reduce((sum, { secrets }) => sum + secrets, 0))
     // What is left out holds none that a reader could miss
     expect((await copier().preview(chat(messages), hides({ steps: messages.map(({ id }) => id) }))).secrets).toBe(0)
+  })
+
+  it('names a step for whoever shares it: the command, the file, or what it looked for', async () => {
+    const look = await copier().preview(chat([
+      step('Bash', { command: 'ls -la\necho done' }, 'x'), step('Edit', { file_path: join(folder, 'src/tax.ts'), old_string: 'a', new_string: 'b' }, 'ok'),
+      step('Read', { file_path: join(folder, 'customers.csv') }, 'x', { toolDisplayName: 'Read File' }), step('Read', { file_path: '/etc/hosts' }, 'x'), step('Grep', { pattern: 'tulip-42', path: ' ' }, 'x'),
+      step('WebFetch', { url: 'https://example.org/tax' }, 'x', { toolIntent: 'Read about the tax' }), step('browser_tool', {}, 'x', { toolDisplayName: 'Browser' }), step('list', { path: folder }, 'x'),
+    ]), NOTHING_HIDDEN)
+    expect(look.items.map(({ label }) => label)).toEqual(['ls -la', 'src/tax.ts', 'Read File customers.csv', 'Read /etc/hosts', expect.stringMatching(/^Grep (?!.*tulip)/), 'Read about the tax', 'Browser', `list ${folder}`])
   })
 
   it('leaves out what may hold personal data until somebody lets it through', async () => {
@@ -291,6 +308,28 @@ describe('files', () => {
     expect(await copier().preview(chat(messages), NOTHING_HIDDEN)).toMatchObject({ pictures: 3, films: 1, creations: 0 })
   })
 
+  it('has what came along with words from outside as its files, without the path, and only from where such files are kept', async () => {
+    const kept = join(root, 'projects', 'shop', 'threads', 'pasted')
+    for (const one of [kept, join(ownFolder, 'pasted')]) mkdirSync(one, { recursive: true })
+    const at = (from: string) => join(from, '2027-01-01T02-38-50-736Z-2224a7-preview-comment.png')
+    for (const one of [at(kept), at(join(ownFolder, 'pasted')), join(folder, 'secret.png')]) writeFileSync(one, Buffer.concat([PNG, Buffer.from(one)]))
+    const outside = { door: 'preview', id: 'number' }
+    const said = async (content: string, more: Partial<Message> = {}, how: Partial<ChatToShare> = { outsideFolder: kept }) => {
+      const [made] = (await copy([message('user', content, { outside, ...more })], NOTHING_HIDDEN, how)).entries
+      return [made!.entry.content, (made!.entry.files ?? []).map(({ name, kind, key, why }) => [name, kind, key ? 'there' : why]), made!.files.length]
+    }
+    const there = ['Too small.', [['preview-comment.png', 'picture', 'there']], 1]
+    expect(await said(withOutsideFiles('Too small.', [at(kept)]))).toEqual(there)
+    expect(await said(withOutsideFiles('Too small.', [at(join(ownFolder, 'pasted'))]), {}, {})).toEqual(there)
+    expect(await said('The brief.', { hidden: true, shownAs: withOutsideFiles('Too small.', [at(kept)]) })).toEqual(there)
+    // A picture of the project, a chat that is no thread's, and the same line in somebody's own message
+    expect(await said(withOutsideFiles('Too small.', [join(folder, 'secret.png')]))).toEqual(['Too small.', [['secret.png', 'picture', 'gone']], 0])
+    expect(await said(withOutsideFiles('Too small.', [at(kept)]), {}, {})).toEqual(['Too small.', [['preview-comment.png', 'picture', 'gone']], 0])
+    const own = withOutsideFiles('Too small.', [at(kept)])
+    expect(await said(own, { outside: undefined })).toEqual([own, [], 0])
+    expect(await said(withOutsideFiles(own, []))).toEqual([own.replace('[Attached:', '[Attached :'), [], 0])
+  })
+
   it('stay here with a key in them, and wait for a yes with personal data or when nobody can look into them', async () => {
     const of = async (one: ReturnType<typeof attached>, isShown = false) => {
       const asks = message('user', 'See', { attachments: [one] })
@@ -328,6 +367,21 @@ describe('files', () => {
   it('are no more than a copy may have', async () => {
     const messages = [message('assistant', Array.from({ length: 30 }, (_, i) => { writeFileSync(join(folder, `${i}.png`), Buffer.concat([PNG, Buffer.from([i])])); return `![](${i}.png)` }).join(' '))]
     expect((await entriesOf(messages))[0]!.files).toHaveLength(SHARED_CHAT_LIMITS.filesPerEntry)
+  })
+
+  it('are no more than a whole chat may have: later ones are named, and one that is there already is shown again', async () => {
+    const { files: most, filesPerEntry } = SHARED_CHAT_LIMITS
+    const picture = (i: number) => { writeFileSync(join(folder, `${i}.png`), Buffer.concat([PNG, Buffer.from(String(i))])); return `![](${i}.png)` }
+    const full = Math.floor(most / filesPerEntry)
+    const messages = Array.from({ length: full + 1 }, (_, page) => message('assistant', Array.from({ length: filesPerEntry }, (_, i) => picture(page * filesPerEntry + i)).join(' ')))
+    const mixed = message('assistant', ['![](0.png)', ...Array.from({ length: filesPerEntry - 1 }, (_, i) => picture(most * 2 + i))].join(' '))
+    const made = await copy([...messages, mixed, message('assistant', '![](0.png)')])
+    const keysOf = (place: number) => made.entries.at(place)!.entry.files!.map(({ key, why }) => (key ? 'there' : why))
+    expect(new Set(made.entries.flatMap(({ files }) => files.map(({ key }) => key))).size).toBe(full * filesPerEntry)
+    expect(keysOf(-4)).toEqual(Array(filesPerEntry).fill('there'))
+    expect(keysOf(-3)).toEqual(Array(filesPerEntry).fill('too_many'))
+    expect(keysOf(-2)).toEqual(['there', ...Array(filesPerEntry - 1).fill('too_many')])
+    expect(keysOf(-1)).toEqual(['there'])
   })
 
   it('of a creation are its page at the last step that changed it', async () => {

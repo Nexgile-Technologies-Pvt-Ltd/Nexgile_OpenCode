@@ -55,7 +55,6 @@ async function tablesWithOrgId(): Promise<string[]> {
  * row of the table it names: that one has few.
  */
 const FEW: Readonly<Record<string, string>> = {
-  org_address_lists: 'an organisation has one list, and the key of its ranges begins with the organisation',
   spec_projects: 'an organisation has some hundred projects',
   spec_project_repositories: 'a project has a few repositories',
   repositories: 'an organisation has some hundred repositories',
@@ -94,7 +93,8 @@ describe('the schema walk', () => {
     }
     const tables = await tablesWithOrgId()
     expect(tables.length).toBeGreaterThan(40)
-    expect(tables.filter((table) => !covered.has(table))).toEqual([])
+    // identity_names stays on purpose (MCH-13, ADR 0053): the name of an organisation in the rules of its cloud is never given to another one, also after it is gone
+    expect(tables.filter((table) => !covered.has(table))).toEqual(['identity_names'])
     // The audit log too: its guard (below) lets the cascade through only while the organisation is being erased.
     expect(covered.has('audit_events')).toBe(true)
   })
@@ -114,7 +114,8 @@ describe('the schema walk', () => {
     const helps = (fk: ForeignKey) => indexes.some((index) => {
       const [first, second] = index.columns
       return index.table === fk.table && (index.only === '' || fk.columns.some((column) => index.only === `(${column} IS NOT NULL)`))
-        && fk.columns.includes((first === 'org_id' ? second : first) ?? '')
+        // what hangs on the one row that an organisation has there (the company map) is found by the organisation alone
+        && (fk.columns.join() === 'org_id' ? first === 'org_id' : fk.columns.includes((first === 'org_id' ? second : first) ?? ''))
     })
     const inside = fks.filter((fk) => goes.has(fk.ref_table) && fk.ref_table !== 'organizations')
     expect(inside.length).toBeGreaterThan(300)

@@ -121,6 +121,8 @@ test.describe('the keyboard-only journey', () => {
     await page.keyboard.press('Tab')
     await page.keyboard.press('Enter')
     await expect(page.getByRole('menu')).toBeVisible()
+    // The menu hears Escape from the picture after the one that shows it on, sooner than a person can press it
+    await page.evaluate(() => new Promise((then) => requestAnimationFrame(() => requestAnimationFrame(then))))
     await page.keyboard.press('Escape')
     await expect(page.getByRole('menu')).toHaveCount(0)
 

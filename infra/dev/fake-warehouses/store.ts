@@ -4,6 +4,7 @@
  */
 import { randomBytes } from 'node:crypto'
 import pg from 'pg'
+import { createUnicodeDatabase } from '../unicode-database.ts'
 import { FUNCTIONS, NATIVE, ownOf } from './functions.ts'
 import type { Vendor } from './tokens.ts'
 import { quotedName, textLiteral, type Translated } from './translate.ts'
@@ -109,7 +110,7 @@ export async function openStore({ url, vendor, more = '' }: { url: string; vendo
   const name = `fake_warehouse_${id}`
   // this line stays open as long as the store does, and says whose database it is
   const server = await steadyLine(url, name)
-  await server.query(`create database ${name} encoding 'UTF8' locale 'C.UTF-8' template template0`)
+  await createUnicodeDatabase((statement) => server.query(statement), name)
   const address = new URL(url)
   address.pathname = `/${name}`
   const pool = new pg.Pool({

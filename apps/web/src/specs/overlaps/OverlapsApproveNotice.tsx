@@ -1,6 +1,7 @@
 /** What the Approve dialog says of other open specs that change the same rule and that nobody agreed about yet (IMP-6). It never keeps anyone from approving. */
 import { useTranslation } from 'react-i18next'
 import type { SpecOverlap } from '@nexgile/platform-client'
+import { WarningNotRead } from '../components/choices'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { badgeKeyOf, openConflicts } from './model'
 import { useOverlaps } from './useOverlaps'
@@ -20,6 +21,7 @@ export function OverlapsApproveView({ items }: { items: readonly SpecOverlap[] }
 }
 
 export function OverlapsApproveNotice({ client, orgId, specId }: { client: Pick<SpecsClient, 'call'>; orgId: string; specId: string }) {
-  const { list } = useOverlaps(client, orgId, specId, 0)
-  return list ? <OverlapsApproveView items={list.items} /> : null
+  const { list, error, reload } = useOverlaps(client, orgId, specId, 0)
+  if (list) return <OverlapsApproveView items={list.items} />
+  return error ? <WarningNotRead of="overlaps" error={error} again={() => void reload()} /> : null
 }

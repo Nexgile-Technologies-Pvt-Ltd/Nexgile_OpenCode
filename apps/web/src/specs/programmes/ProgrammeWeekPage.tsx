@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import { PROGRAMME_RELEASE_LIMITS, type ProgrammeWeek } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { unlessGone } from '../specs-errors'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { codeOf } from '../../shell/errors'
 import { platform } from '../../shell/platform'
@@ -18,6 +19,7 @@ import { navigateShell } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useQuietRead } from '../feature-rules/useQuietRead'
+import { sendUnlessSo } from '../hooks/already-so'
 import { useOneAction } from '../hooks/useOneAction'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useUnsaved } from '../hooks/useUnsaved'
@@ -202,7 +204,7 @@ function Week({ org, project, weekId, client }: ProgrammePlace & { weekId: strin
           onSave={markdown =>
             void saving.run(async () => {
               try {
-                if (markdown !== editing.markdown) await client.call('specs.programmeWeeks.edit', { params, body: { version: editing.version, markdown } })
+                if (markdown !== editing.markdown) await sendUnlessSo({ markdown }, () => client.call('specs.programmeWeeks.edit', { params, body: { version: editing.version, markdown } }), read)
               } catch (error) {
                 if (codeOf(error) !== 'version_conflict') throw error
                 // their page above this person's text, which the next save stores in its place
@@ -243,11 +245,7 @@ function Week({ org, project, weekId, client }: ProgrammePlace & { weekId: strin
           date={date}
           onClose={close}
           onConfirm={async () => {
-            try {
-              await client.call('specs.programmeWeeks.delete', { params })
-            } catch (error) {
-              if (codeOf(error) !== 'not_found') throw error
-            }
+            await unlessGone(client.call('specs.programmeWeeks.delete', { params }))
             navigateShell(all, { isGone: true })
           }}
         />

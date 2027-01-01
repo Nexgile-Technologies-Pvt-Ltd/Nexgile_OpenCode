@@ -182,7 +182,9 @@ export const STUDIO_RUNTIME_ROUTES = {
   }),
   'studio.runtimes.get': defineRoute({ id: 'studio.runtimes.get', method: 'GET', path: `${PATH}/:runtimeId`, params: RuntimeParams, response: StudioRuntime, ...studioRead }),
   'studio.runtimes.rename': defineRoute({
-    id: 'studio.runtimes.rename', method: 'PATCH', path: `${PATH}/:runtimeId`, params: RuntimeParams, body: z.strictObject({ name: StudioRuntimeName }), response: StudioRuntime, ...studioPeople('runtimes'),
+    id: 'studio.runtimes.rename', method: 'PATCH', path: `${PATH}/:runtimeId`, params: RuntimeParams,
+    /** What the person saw of what they change. When somebody else has changed it since, nothing happens: 409 `changed_meanwhile`, with what stands there `now`. */
+    body: z.strictObject({ name: StudioRuntimeName, was: z.strictObject({ name: z.string().max(L.name) }).optional() }), response: StudioRuntime, ...studioPeople('runtimes'),
   }),
   'studio.runtimes.delete': defineRoute({ id: 'studio.runtimes.delete', method: 'DELETE', path: `${PATH}/:runtimeId`, params: RuntimeParams, response: z.undefined(), status: 204, ...studioPeople('runtimes') }),
   'studio.runtimes.newCode': defineRoute({ id: 'studio.runtimes.newCode', method: 'POST', path: `${PATH}/:runtimeId/code`, params: RuntimeParams, response: StudioPairingCode, status: 201, idempotency: onlyOnce, ...studioPeople('runtimes') }),

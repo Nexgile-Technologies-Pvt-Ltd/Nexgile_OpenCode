@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'bun:test'
+import { setupI18n } from '@nexgile/shared/i18n'
 import { getHostname, TOOLBAR_TIP_EDGE, toolbarTipPadding } from '../utils'
+
+setupI18n()
 
 describe('toolbarTipPadding', () => {
   it('keeps a toolbar tooltip above the page: its bottom padding reaches 2px past the page\'s top', () => {

@@ -7,11 +7,13 @@ import { memoryAuthorizer } from '../../../../test/helpers/memory-authorizer.ts'
 import { allow } from '../../../../test/helpers/routes.ts'
 import { buildTestApp } from '../../../../test/helpers/test-app.ts'
 import type { HandlerDef } from '../../../http/bind-routes.ts'
-import { untilOutside } from '../streams.ts'
+import { onceOutside, untilEnded } from '../streams.ts'
 
 const ORG = '01936f3c-7a2b-7c4d-8e5f-607182930415'
 const BOB = '01936f3c-7a2b-7c4d-8e5f-607182930416'
 const principal = { kind: 'user', userId: BOB, sessionId: BOB, identityProviderId: null } as const
+
+const untilOutside = <T>(body: ReadableStream<T>, of: ReturnType<typeof lists>) => untilEnded(body, [onceOutside(of, principal, ORG)])
 
 /** The lists, looked at when the test says so. */
 function lists() {
@@ -36,7 +38,7 @@ function source() {
 
 test('a stream goes on through every look until its caller is outside; then it ends, and so does what feeds it', async () => {
   const [l, s] = [lists(), source()]
-  const reader = untilOutside(s.body, l, principal, ORG).getReader()
+  const reader = untilOutside(s.body, l).getReader()
   s.say('one')
   expect(await reader.read()).toEqual({ done: false, value: 'one' })
   l.look()
@@ -53,15 +55,15 @@ test('a stream goes on through every look until its caller is outside; then it e
 
 test('one that ends, breaks or is left by its reader is not looked after any more', async () => {
   const ends = [lists(), source()] as const
-  const first = untilOutside(ends[1].body, ends[0], principal, ORG).getReader()
+  const first = untilOutside(ends[1].body, ends[0]).getReader()
   ends[1].end()
   expect((await first.read()).done).toBe(true)
   const breaks = [lists(), source()] as const
-  const second = untilOutside(breaks[1].body, breaks[0], principal, ORG).getReader()
+  const second = untilOutside(breaks[1].body, breaks[0]).getReader()
   breaks[1].fail()
   expect(await second.read().catch((error: Error) => error.message)).toBe('the source broke')
   const left = [lists(), source()] as const
-  await untilOutside(left[1].body, left[0], principal, ORG).getReader().cancel('left')
+  await untilOutside(left[1].body, left[0]).getReader().cancel('left')
   expect(left[1].over).toBe('left')
   for (const [l] of [ends, breaks, left]) {
     expect(l.lookers.size).toBe(0)

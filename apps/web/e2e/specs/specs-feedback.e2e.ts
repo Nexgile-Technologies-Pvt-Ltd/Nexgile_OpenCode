@@ -158,6 +158,14 @@ test('A1, A7, A13, A18, C2: the public form and New feedback land in one inbox; 
     await stranger.locator('[data-public-field="body"]').fill(`${MARKUP}\nSecond line ${WORLD}`)
     await stranger.locator('[data-public-field="name"]').fill('Zoë Ñúñez')
     await stranger.locator('[data-public-field="email"]').fill('zoe+feedback@example.com')
+    // on a phone the head of the form is out of sight: a refusal stands above the button that was pressed, and the words stay
+    const window = stranger.viewportSize()!
+    await stranger.setViewportSize({ width: 320, height: 640 })
+    await stranger.route(/\/feedback-forms\//, (route) => route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'Not now.', requestId: 'r' } } }), { times: 1 })
+    await stranger.locator('[data-public-form-send]').click()
+    await expect(stranger.locator('[data-public-form-refused] > *')).toBeInViewport()
+    await expect(stranger.locator('[data-public-field="name"]')).toHaveValue('Zoë Ñúñez')
+    await stranger.setViewportSize(window)
     await stranger.locator('[data-public-form-send]').click()
     await expect(stranger.locator('[data-public-form-sent]')).toContainText(en('specs.feedback.public.thanks'))
     await neverRan(stranger)
@@ -170,6 +178,7 @@ test('A1, A7, A13, A18, C2: the public form and New feedback land in one inbox; 
   editor.on('dialog', d => void d.dismiss().then(() => dialogs++))
   await editor.goto(allFeedbackPath(team, project.key))
   await editor.locator('[data-new-feedback-open]').click()
+  await expect(editor.locator('[data-new-feedback] input[name="title"]')).toBeFocused()
   await editor.locator('[data-new-feedback] input[name="title"]').fill('Dark mode please')
   await editor.locator('[data-new-feedback] textarea[name="body"]').fill('My eyes.')
   await editor.locator('[data-new-feedback-send]').click()

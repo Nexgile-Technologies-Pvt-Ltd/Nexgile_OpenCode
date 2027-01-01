@@ -115,6 +115,35 @@ describe.skipIf(fixture.isMissing)('the parts of a run that are written at the s
     })
   }, 60_000)
 
+  test('two people press the same at once: the second one reads nothing of a refusal, for it is as they want it; another state is said', async () => {
+    await open('', async (page) => {
+      const button = (what: 'pause' | 'continue') => page.locator(`[data-recovery-press="${what}"]`)
+      const faster = (over: Record<string, unknown>) => page.evaluate((now) => { (window as unknown as InPage).service.faster = now }, over)
+      const said = () => page.getByText('The run is in another state by now').count()
+      await faster({ state: 'paused', pause: 'person', allowed: ['continue', 'stop'] })
+      await button('pause').click()
+      await button('continue').waitFor()
+      expect(await said()).toBe(0)
+      await faster({})
+      await button('continue').click()
+      await button('pause').waitFor()
+      expect(await said()).toBe(0)
+      // the same for Stop, which asks first
+      await faster({ state: 'stopped', allowed: [] })
+      await page.locator('[data-recovery-press="stop"]').click()
+      const stop = page.locator('[data-settings-dialog="recovery-stop"]')
+      await stop.locator('button[type="submit"]').click()
+      await stop.waitFor({ state: 'detached' })
+      await button('pause').waitFor({ state: 'detached' })
+      expect(await said()).toBe(0)
+    })
+    await open('', async (page) => {
+      await page.evaluate((now) => { (window as unknown as InPage).service.faster = now }, { state: 'stopped', allowed: [] } as Record<string, unknown>)
+      await page.locator('[data-recovery-press="pause"]').click()
+      await page.getByText('The run is in another state by now').waitFor()
+    })
+  }, 60_000)
+
   test('WLK-2: with its budget used up there is no Continue that would do nothing: one press allows more and has it go on; who may not is told who can', async () => {
     const [EDDIE, MIA] = [{ id: '01920000-0000-7000-8000-0000000000e1', name: 'Eddie Editor' }, { id: '01920000-0000-7000-8000-0000000000e2', name: 'Mia Member' }]
     const paused = (page: Page, over: Record<string, unknown>) => page.evaluate((more) => {
@@ -137,9 +166,15 @@ describe.skipIf(fixture.isMissing)('the parts of a run that are written at the s
       const field = raise(page).locator('input')
       // what is offered is enough
       expect(Number(await field.inputValue())).toBeGreaterThanOrEqual(6.45)
-      await field.fill('6.20')
+      // whatever is too little is told the amount that is enough, also what is less than was spent, and less than any run may cost
+      for (const tooLittle of ['6.20', '3', '0.5', '0']) {
+        await field.fill(tooLittle)
+        await page.keyboard.press('Enter')
+        await raise(page).getByText('With less than $6.45 the run would pause again at once.').waitFor()
+      }
+      await field.fill('a lot')
       await page.keyboard.press('Enter')
-      expect(await raise(page).innerText()).toContain('With less than $6.45 the run would pause again at once.')
+      await raise(page).getByText('Enter an amount from $1.00').waitFor()
       expect(await calls(page)).toEqual([])
       expect(await raise(page).locator('[data-recovery-save]').innerText()).toBe('Save and go on')
       await field.fill('6.45')

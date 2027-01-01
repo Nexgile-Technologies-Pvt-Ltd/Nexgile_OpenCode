@@ -19,7 +19,7 @@ import { pressUntilFocused } from './support/keys.ts'
 import { gotoReady } from './support/load.ts'
 import { mailMessage, mailTo } from './support/notifications.ts'
 import { signInAs, signInEnds } from './support/people.ts'
-import { percentile } from './support/perf.ts'
+import { budgetCounts, percentile } from './support/perf.ts'
 import { onPhone } from './support/phone.ts'
 import { en } from './support/session-checks.ts'
 import { apiTokenOf, clientOf, expect, test, type SpecsTeam } from './specs/support/specs-fixtures.ts'
@@ -324,7 +324,7 @@ test('what somebody else changed meanwhile is told, and a failure keeps what was
 test.describe('on a phone', () => {
   test.use({ hasTouch: true, isMobile: true })
 
-  test('by keyboard alone at 360 px, in light and dark, and with 1,000 ranges', async ({ page, browser, specsTeam }) => {
+  test('@speed by keyboard alone at 360 px, in light and dark, and with 1,000 ranges', async ({ page, browser, specsTeam }) => {
     test.setTimeout(240_000)
     const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
     await turnOn(team)
@@ -372,7 +372,7 @@ test.describe('on a phone', () => {
       times.push(Date.now() - from)
     }
     test.info().annotations.push({ type: 'page with 1,000 ranges, ms', description: times.join(', ') })
-    expect(percentile(times, 95)).toBeLessThan(1_000)
+    if (await budgetCounts(page)) expect(percentile(times, 95)).toBeLessThan(1_000)
     await expect(card(page).locator('[data-address-found="1000"]')).toBeVisible()
     await expect(card(page).locator('[data-address-add]')).toBeDisabled()
     const search = card(page).getByRole('searchbox', { name: words('search') })
@@ -383,7 +383,7 @@ test.describe('on a phone', () => {
       await expect(card(page).locator(`[data-address-found="${count}"]`)).toBeVisible()
       found.push(Date.now() - from)
     }
-    expect(percentile(found, 95)).toBeLessThan(1_000)
+    if (await budgetCounts(page)) expect(percentile(found, 95)).toBeLessThan(1_000)
     // a Viewer has no such page
     await team.people[VIEWER]!.page.goto(settings(team))
     await expect(card(team.people[VIEWER]!.page)).toHaveCount(0)

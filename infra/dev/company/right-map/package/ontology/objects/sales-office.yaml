@@ -1,0 +1,15 @@
+id: sales-office
+title: Sales offices
+description: "The four offices, one for each region."
+table: dbo.TVKBT
+key: [sales_office]
+fields:
+  sales_office: { type: string, title: Sales office, column: VKBUR, enum: [N, S, O, W], agents_may: [show, join] }
+  name: { type: string, title: Name in German, column: BEZEI, agents_may: [show, group] }
+questions:
+  connection: erp
+  rows: [{ who: role:staff, all: true }]
+state: approved
+source: { kind: database, ref: erp, place: dbo.TVKBT }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

@@ -55,7 +55,9 @@ describe('the numbers in words', () => {
   test('under a week stand its days, and under many bars a date here and there', () => {
     const times = (count: number) => Array.from({ length: count }, (_, at) => ({ from: new Date(Date.UTC(2026, 11, 1 + at)).toISOString().slice(0, 10), to: '', all: 0, notDone: 0 }))
     expect(labelsOf(en, { step: 'day', times: times(7) })).toEqual(['Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun', 'Mon'])
-    expect(labelsOf(en, { step: 'day', times: times(30) }).filter((one) => one !== null)).toEqual(['1 Dec', '6 Dec', '11 Dec', '16 Dec', '21 Dec', '26 Dec'])
+    expect(labelsOf(en, { step: 'day', times: times(30) }).filter((one) => one !== null)).toEqual(['3 Dec', '8 Dec', '13 Dec', '18 Dec', '23 Dec', '28 Dec'])
+    // a date under the first bar begins at its left side, and would touch the next one in a narrow card
+    expect(labelsOf(en, { step: 'day', times: times(30) })[0]).toBeNull()
   })
 })
 

@@ -22,11 +22,13 @@ export interface ListFormProps {
   /** On the button. */
   send: string
   onSend(values: Record<string, string>): void
+  /** Where a page has two of them: the id of the heading of the list. */
+  of?: string
   className?: string
   children: ReactNode
 }
 
-export function ListForm({ values, from, found, send, onSend, className = '', children }: ListFormProps) {
+export function ListForm({ values, from, found, send, onSend, of, className = '', children }: ListFormProps) {
   const { t } = useTexts()
   const form = useRef<HTMLFormElement>(null)
   // the same once more is an answer too
@@ -48,9 +50,9 @@ export function ListForm({ values, from, found, send, onSend, className = '', ch
     onSend(Object.fromEntries(Object.keys(values).map((name) => [name, String(written.get(name) ?? '').trim()])))
   }
   return (
-    <form ref={form} role="search" onSubmit={submit} className={`mb-4 flex flex-wrap items-end gap-3 ${className}`}>
+    <form ref={form} role="search" aria-labelledby={of} onSubmit={submit} className={`mb-4 flex flex-wrap items-end gap-3 ${className}`}>
       {children}
-      <Button type="submit">{send}</Button>
+      <Button type="submit" aria-describedby={of}>{send}</Button>
     </form>
   )
 }

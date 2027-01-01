@@ -62,7 +62,7 @@ export const statusOf = (tx: OrgTx): SqlFragment => tx.fragment`coalesce(f.delet
 /** A deleted file that can be brought back, for what goes on with it meanwhile; null: there is none. The row is locked. */
 export async function waitingFile(tx: OrgTx, fileId: string): Promise<{ id: string; currentVersion: number; documentId: string | null } | null> {
   const [row] = await tx.named('knowledge.tree.waiting_file')<{ id: string; currentVersion: number; documentId: string | null }>`
-    select id, current_version as "currentVersion", document_id as "documentId" from knowledge_files where org_id = ${tx.orgId} and id = ${fileId} and deletion_id is not null for update`
+    select id, current_version as "currentVersion", document_id as "documentId" from knowledge_files where org_id = ${tx.orgId} and id = ${fileId} and deletion_id is not null for no key update`
   return row ?? null
 }
 
@@ -78,7 +78,7 @@ export const standsAs = (tx: OrgTx, status: KnowledgeFileStatus): SqlFragment =>
  */
 export async function takeOut(tx: OrgTx, fileId: string): Promise<void> {
   const [waited] = await tx.named('knowledge.tree.take_out')<{ id: string }>`
-    with was as (select id, deletion_id from knowledge_files where org_id = ${tx.orgId} and id = ${fileId} and deletion_id is not null for update)
+    with was as (select id, deletion_id from knowledge_files where org_id = ${tx.orgId} and id = ${fileId} and deletion_id is not null for no key update)
     update knowledge_files f set status = ${statusOf(tx)}, deletion_id = null, deleted_from = null from was where f.org_id = ${tx.orgId} and f.id = was.id returning was.deletion_id as id`
   if (!waited) return
   await tx.named('knowledge.tree.forget_empty')`

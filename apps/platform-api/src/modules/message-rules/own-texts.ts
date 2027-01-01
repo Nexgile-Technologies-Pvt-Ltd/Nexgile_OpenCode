@@ -17,6 +17,8 @@ export interface OwnTexts {
   leavesOut(path: string): boolean
   /** Null: nobody could look now, so nothing may be sent. */
   clean(texts: readonly string[], signal: AbortSignal): Promise<string[] | null>
+  /** The values again in the place of their signs, for what does not go to a model. */
+  putBack(text: string): Promise<string>
 }
 
 /** Null: no rule counts for this work. The signs are the same ones in all questions of it. */
@@ -28,6 +30,7 @@ export async function ownTexts(deps: Pick<AppDeps, 'db' | 'keys' | 'now' | 'mean
   const seen = new Set<string>()
   const files = new Map<string, FoundThere>()
   return {
+    putBack: (text) => signs.putBack(text, () => true),
     leavesOut(path) {
       const rule = ruleOfFile(rules.ready, path)
       if (!rule) return false

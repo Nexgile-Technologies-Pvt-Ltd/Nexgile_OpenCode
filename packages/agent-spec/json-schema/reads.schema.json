@@ -697,7 +697,29 @@
                 "pattern": "^[a-z0-9][a-z0-9-]*$",
                 "maxLength": 64
               },
-              "description": "The business objects that a question can be about. Each of them says in \"questions\" which rows a role sees. The numbers and links between them come along by themselves. [] only beside \"given_tables\"."
+              "description": "The business objects that a question can be about. Each of them says in \"questions\" which rows a role sees. The numbers and links between them come along by themselves. [] only beside \"given_tables\" or \"things\"."
+            },
+            "across": {
+              "minItems": 1,
+              "maxItems": 9,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "description": "The other connections that one question may ask beside \"connection\", by their names in connections.yaml. Each of them gets its own part of the question, and the answers are put together where the agent runs. Without it a question goes to one database."
+            },
+            "things": {
+              "minItems": 1,
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "description": "Only beside \"across\": the things of several sources that a question can be about, such as [customer]. Of each one the parts come along that lie in the connections of this read. What lies in another source is not asked."
             },
             "given_tables": {
               "type": "boolean",

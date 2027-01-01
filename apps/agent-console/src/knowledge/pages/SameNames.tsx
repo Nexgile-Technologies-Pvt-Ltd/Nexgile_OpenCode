@@ -105,11 +105,11 @@ export function NextPair({ area, base, view, onPress, onDecided }: NextProps) {
 }
 
 /** “Nordwerk” and “Nordwerk GmbH”, and why the page asks. */
-function BothNames({ view, pair: { one, two, why }, onPress }: { view: FactsView; pair: NamePair; onPress?: (thing: string) => void }) {
+function BothNames({ view, pair: { one, two, why }, id, onPress }: { view: FactsView; pair: NamePair; id?: string; onPress?: (thing: string) => void }) {
   const { t } = useTexts()
   return (
     <div className="min-w-0">
-      <p className="wrap-anywhere">
+      <p id={id} className="wrap-anywhere">
         <Quoted>
           <ThingName map={BARE} thing={{ ...one, kind: '' }} onPress={onPress} />
         </Quoted>{' '}
@@ -172,7 +172,7 @@ export function SameNames({ area, base }: OfBase) {
               {data.pairs.map((pair) => (
                 <li key={`${pair.one.id} ${pair.two.id}`} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-label">
                   <div className="min-w-0 flex-1 basis-64">
-                    <BothNames view={view} pair={pair} />
+                    <BothNames view={view} pair={pair} id={`${id}-${pair.one.id}-${pair.two.id}`} />
                     {pair.decided && (
                       <p className="text-secondary">
                         {t('bases.facts.names.by', { name: makerName(texts, pair.decided.by) })} · {dateIn(language, Date.parse(pair.decided.at), base.timeZone)}
@@ -183,15 +183,15 @@ export function SameNames({ area, base }: OfBase) {
                     <div className="flex flex-wrap gap-2">
                       {state === 'open' ? (
                         <>
-                          <Button look="main" disabled={act.isBusy} onClick={() => decide(pair, 'same')}>
+                          <Button look="main" disabled={act.isBusy} aria-describedby={`${id}-${pair.one.id}-${pair.two.id}`} onClick={() => decide(pair, 'same')}>
                             {t('bases.facts.same.yes')}
                           </Button>
-                          <Button disabled={act.isBusy} onClick={() => decide(pair, 'two')}>
+                          <Button disabled={act.isBusy} aria-describedby={`${id}-${pair.one.id}-${pair.two.id}`} onClick={() => decide(pair, 'two')}>
                             {t('bases.facts.same.no')}
                           </Button>
                         </>
                       ) : (
-                        <Button disabled={act.isBusy} onClick={() => decide(pair, 'open')}>
+                        <Button disabled={act.isBusy} aria-describedby={`${id}-${pair.one.id}-${pair.two.id}`} onClick={() => decide(pair, 'open')}>
                           {t('bases.facts.undo')}
                         </Button>
                       )}

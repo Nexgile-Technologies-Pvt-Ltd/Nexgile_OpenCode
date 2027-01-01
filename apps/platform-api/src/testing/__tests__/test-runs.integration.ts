@@ -11,12 +11,13 @@
  * people of this file start again.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { answeredOrWaiting } from '../../../test/helpers/at-once.ts'
 import { auditRows } from '../../../test/helpers/audit-rows.ts'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../flags/store.ts'
 import { insertToken } from '../../modules/api-tokens/store.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
-import { addTestRunCases } from '../runs.ts'
+import { addTestRunCases, assignTestExecutions } from '../runs.ts'
 import { sameTable } from '../../../test/helpers/spreadsheet-tables.ts'
 
 setDefaultTimeout(60_000)
@@ -522,6 +523,30 @@ describe('who may record, assign and end', () => {
       [P.editor.userId, 3, 3, P.editor2.userId],
       [P.admin.userId, 1, 1, null],
     ])
+  })
+
+  test('a result is recorded while the owner gives the same tests to somebody: the tester is told of the change, and neither ends as a deadlock', async () => {
+    const p = await project()
+    const cs = await cases(p, 2)
+    const { run, executions } = await aRun(P.editor, p, { caseIds: cs.map((x) => x.id) })
+    const env = { audit: w.deps.auditSink, now: () => w.clock.now }
+    let recorded: Promise<Answer> | undefined
+    const given = await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        // the owner's change has the run and comes to its executions a moment later
+        await tx.named('test.hold_run')`select 1 from test_runs where id = ${run.id} for update`
+        recorded = record(P.editor, executions[0].id, { version: 1, result: 'pass' })
+        expect(await answeredOrWaiting(w, recorded)).toBe('waiting')
+        return assignTestExecutions(tx, env, { userId: P.editor.userId, source: 'person' }, run.id, { ids: executions.map((e) => e.id), testerId: P.editor2.userId }, { manage: false })
+      },
+      { userId: P.editor.userId },
+    )
+    expect(given).toEqual({ changed: 2 })
+    const late = await recorded!
+    expect(errorOf(late)).toEqual([409, 'version_conflict'])
+    expect(late.body.error.details.current).toMatchObject({ version: 2, result: 'untested', tester: { id: P.editor2.userId } })
+    expect((await record(P.editor, executions[0].id, { version: 2, result: 'pass' })).status).toBe(200)
   })
 
   test('ending: refused to someone who is not the owner or an admin (403); by the owner it answers the counts, Completed, and every later change answers 409 run_completed', async () => {

@@ -6,6 +6,7 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DEMAND_KINDS, DEMAND_LIMITS, DEMAND_LIST_KINDS, type CreateDemandBody, type CreateDemandListBody, type DemandList, type DemandListKind, type DemandSection, type NewDemandEditionBody } from '@nexgile/platform-client'
+import { unlessGone } from '../specs-errors'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { formatDate } from '../../format'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -251,8 +252,8 @@ export function DeleteListDialog({ client, orgId, projectId, list, isOrganisatio
       onClose={onClose}
       onSubmit={() =>
         void run(async () => {
-          if (isOrganisations) await client.call('specs.controlLists.delete', { params: { orgId, listId: list.id } })
-          else await client.call('specs.demandLists.delete', { params: { orgId, projectId, listId: list.id } })
+          if (isOrganisations) await unlessGone(client.call('specs.controlLists.delete', { params: { orgId, listId: list.id } }))
+          else await unlessGone(client.call('specs.demandLists.delete', { params: { orgId, projectId, listId: list.id } }))
           onDeleted()
         })
       }

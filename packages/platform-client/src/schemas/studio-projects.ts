@@ -319,7 +319,11 @@ export const StudioProjectCreate = z
 export type StudioProjectCreate = z.input<typeof StudioProjectCreate>
 
 export const StudioProjectUpdate = z
-  .strictObject({ title: StudioProjectTitle.optional(), description: StudioProjectDescription.optional() })
+  .strictObject({
+    title: StudioProjectTitle.optional(), description: StudioProjectDescription.optional(),
+    /** What the person saw of what they change. When somebody else has changed it since, nothing happens: 409 `changed_meanwhile`, with what stands there `now`. */
+    was: z.strictObject({ title: z.string().max(L.title).optional(), description: z.string().max(L.description).optional() }).optional(),
+  })
   .refine((body) => body.title !== undefined || body.description !== undefined, 'name something to change')
 export type StudioProjectUpdate = z.input<typeof StudioProjectUpdate>
 

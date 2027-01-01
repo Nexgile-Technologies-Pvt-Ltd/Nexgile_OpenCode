@@ -9,6 +9,7 @@ import { TWEEN } from "@nexgile/ui/motion"
 import { withEllipsis } from "@nexgile/shared/sessions/spinner-verbs"
 import { RPC_CHANNELS } from "@nexgile/shared/protocol"
 import { useRoleAllows } from "@/host"
+import { cn } from "@/lib/utils"
 import { waitingKey } from "@/lib/pending-inputs"
 import { rotatingVerb, useSpinnerVerbs } from "@/lib/spinner-verbs"
 
@@ -72,6 +73,8 @@ interface ProcessingIndicatorProps {
   activeTodo?: string
   /** The run is blocked on the person: shown instead of what it is doing */
   waitingFor?: ProcessingWaitingFor
+  /** What waits for a yes at the person's own computer, in words (CLI-7) */
+  waitingThere?: string
   /**
    * Changes whenever something of the turn reaches the chat (a step, its result, a piece of the answer) or the model
    * is heard to be at work. Undefined
@@ -95,7 +98,7 @@ interface ProcessingIndicatorProps {
  * the run waits for an approval or an answer, so no word sits there while a card waits. It is the
  * turn's only live indicator: the work log box holds no "Thinking…" row of its own.
  */
-export function ProcessingIndicator({ startTime, statusMessage, modelWork, activityLabel, activeTodo, waitingFor, progress }: ProcessingIndicatorProps) {
+export function ProcessingIndicator({ startTime, statusMessage, modelWork, activityLabel, activeTodo, waitingFor, waitingThere, progress }: ProcessingIndicatorProps) {
   const { t } = useTranslation()
   const [elapsed, setElapsed] = React.useState(0)
 
@@ -124,8 +127,8 @@ export function ProcessingIndicator({ startTime, statusMessage, modelWork, activ
     setLastProgress({ progress, statusMessage, at: Date.now(), hadStatus: lastProgress.hadStatus || lastProgress.statusMessage !== undefined })
   }
 
-  if (waitingFor) {
-    const label = t(waitingKey(waitingFor, mayAnswer))
+  const label = waitingFor ? t(waitingKey(waitingFor, mayAnswer)) : waitingThere
+  if (label) {
     return (
       <div className="flex min-h-7 min-w-0 items-center gap-2 text-label" role="status">
         <span className="flex size-4 shrink-0 items-center justify-center text-info">
@@ -136,7 +139,7 @@ export function ProcessingIndicator({ startTime, statusMessage, modelWork, activ
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={TWEEN.fast}
-          className="min-w-0 truncate rounded-md bg-info-tint px-1.5 py-0.5 font-medium text-info"
+          className={cn('min-w-0 rounded-md bg-info-tint px-1.5 py-0.5 font-medium text-info', waitingFor ? 'truncate' : 'wrap-anywhere')}
         >
           {label}
         </motion.span>

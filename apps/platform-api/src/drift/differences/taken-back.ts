@@ -23,7 +23,7 @@ import { cardCode } from '@nexgile/shared/codebase-index/mainframe-code'
 import { codeSigns, codeText, findCode, type CodeRange } from '@nexgile/spec-model/code-evidence'
 import { differIn, sidesAgree } from '@nexgile/spec-model/differences'
 import type { CommitChanges } from '../../modules/git/github/client.ts'
-import { syncFeatureRules } from '../../specs/feature-rules.ts'
+import { syncRulesOf } from '../../specs/feature-rules.ts'
 import { rulesWithCode } from '../../specs/rule-verdicts/evidence.ts'
 import type { Files } from './code-now.ts'
 import type { PlaceRow } from './store.ts'
@@ -53,7 +53,7 @@ export async function linesReadFrom(tx: OrgTx, projectId: string, connection: st
   if (texts.length === 0) return []
   const documents = [...new Set(texts.map((p) => p.documentId!))]
   // a rule that somebody just changed has the words of now
-  for (const id of documents) await syncFeatureRules(tx, id, at)
+  await syncRulesOf(tx, documents, at)
   const rules = await rulesWithCode(tx, projectId, documents, true)
   return rules.flatMap((r) => (texts.some((p) => p.documentId === r.documentId && p.anchor === r.anchor) ? r.evidence.flatMap((e) => (e.isTest || e.text === null || e.repositoryId !== connection ? [] : [{ documentId: r.documentId, anchor: r.anchor!, path: e.path, text: e.text }])) : []))
 }

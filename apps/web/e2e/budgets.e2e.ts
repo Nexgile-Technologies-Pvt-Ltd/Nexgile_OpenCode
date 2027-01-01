@@ -312,7 +312,7 @@ function many(org: TestOrg, count: number): { list: BudgetList; people(q: string
   }
 }
 
-test('1,000 people with an exception are shown in under a second and searched; names of every kind are shown as they are', async ({ page, org }) => {
+test('@speed 1,000 people with an exception are shown in under a second and searched; names of every kind are shown as they are', async ({ page, org }) => {
   test.setTimeout(150_000)
   await budgetsOn(org)
   const made = many(org, 1_000)

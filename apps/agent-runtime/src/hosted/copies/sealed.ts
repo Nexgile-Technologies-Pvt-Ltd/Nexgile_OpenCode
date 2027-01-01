@@ -84,7 +84,7 @@ export async function* open(file: string, keys: readonly CopyKey[], sealed: Asyn
     const isLast = await reader.isOver()
     let pressed: Buffer
     try {
-      const cipher = createDecipheriv('aes-256-gcm', secret, piece.subarray(0, NONCE)).setAAD(aadOf(file, n, isLast)).setAuthTag(piece.subarray(size - TAG))
+      const cipher = createDecipheriv('aes-256-gcm', secret, piece.subarray(0, NONCE), { authTagLength: TAG }).setAAD(aadOf(file, n, isLast)).setAuthTag(piece.subarray(size - TAG))
       pressed = Buffer.concat([cipher.update(piece.subarray(NONCE, size - TAG)), cipher.final()])
     } catch {
       throw new CopyBroken(file, isLast ? 'it was cut off or changed' : 'it was changed')

@@ -19,6 +19,7 @@ import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { MoreButton, Problem, SaidHere, SCROLLS } from '../changes/parts'
+import { useFindInAddress } from '../find-in-address'
 import type { StudioClient } from '../home-store'
 import { CARD, PAGE_STACK, SECTION_TITLE, SUMMARY } from '../layout'
 import { LockCards } from '../locks/LockCards'
@@ -122,7 +123,7 @@ export default function MembersView({ project, files, onReload, client = platfor
   useEffect(() => void store.read(), [store])
   usePeriodicRefresh(() => { if (busy === null && asks === null) void store.read() }, REFRESH_MS)
   const [said, setSaid] = useState('')
-  const [words, setWords] = useState('')
+  const [words, setWords] = useFindInAddress('person')
   const [why, setWhy] = useState('')
   const [most, setMost] = useState(STEP)
   const id = useId()

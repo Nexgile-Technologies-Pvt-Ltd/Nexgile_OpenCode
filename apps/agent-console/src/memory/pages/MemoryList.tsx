@@ -13,7 +13,11 @@ import { KnownPart, Page } from '../../ui/Page.tsx'
 import { EntryList } from './EntryList.tsx'
 import { MemoryLines } from './MemoryLines.tsx'
 
-export function MemoryList({ area, me }: { area: AreaOfMe; me: { name: string } }) {
+export interface MemoryListProps {
+  area: AreaOfMe
+  me: { name: string }
+}
+export function MemoryList({ area, me }: MemoryListProps) {
   const { t } = useTexts()
   const hasMore = isHere({ feature: 'memory' }, area)
   return (

@@ -45,6 +45,8 @@ function usualEnv(home: string): Record<string, string> {
     ...Object.fromEntries(kept),
     // Nothing of a test goes out of this computer: whatever tries is refused at once
     HTTP_PROXY: NOWHERE, HTTPS_PROXY: NOWHERE, NO_PROXY: '127.0.0.1,localhost',
+    // And no page opens on the desktop of whoever runs the tests: as if they sat somewhere else
+    SSH_CONNECTION: '127.0.0.1 1 127.0.0.1 22',
     HOME: home, USERPROFILE: home, SHELL: '/bin/bash',
     ...(process.platform === 'win32' ? { APPDATA: join(home, 'AppData', 'Roaming'), LOCALAPPDATA: join(home, 'AppData', 'Local') } : {}),
     // The engine goes soon after its last window, so that a test leaves nothing behind

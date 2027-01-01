@@ -128,7 +128,7 @@ async function untoldRow(tx: OrgTx, executionId: string, ruleId: string): Promis
            e.case_number as "caseNumber", e.case_title as "caseTitle", e.comment, s.seen_at as "seenAt", r.ref, r.text as "ruleText"
     from rule_sightings s join test_executions e on e.org_id = s.org_id and e.id = s.execution_id join test_runs t on t.org_id = e.org_id and t.id = e.run_id
     join feature_rules r on r.org_id = s.org_id and r.id = s.rule_id left join open_points p on p.org_id = s.org_id and p.id = s.open_point_id
-    where s.org_id = ${tx.orgId} and s.execution_id = ${executionId} and s.rule_id = ${ruleId} and ${UNTOLD(tx)} for update of s`
+    where s.org_id = ${tx.orgId} and s.execution_id = ${executionId} and s.rule_id = ${ruleId} and ${UNTOLD(tx)} for no key update of s`
   return row ?? null
 }
 

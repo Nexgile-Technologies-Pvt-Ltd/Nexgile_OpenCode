@@ -107,6 +107,7 @@ Each of these ways is off until somebody switches it on, and behind each hold th
 | An area keeps its conversations [at Vertex AI Sessions](conversations.md#kept-at-vertex-ai-sessions-too) too. The company behind it can read them, and whoever may write there can put words before your agents (S12) | It is off without a yes of an administrator. Give the right to write into these sessions only to agents that you trust, and let a person approve what changes something |
 | An agent or a program says that an entry is of another [kind](memory.md#who-may-have-entries-of-a-kind) than it is, or a model is wrong about an old one. Then people read it who should not, until somebody corrects that (S13) | Name `words` for each kind with rights of its own: they decide where nobody has said a kind. Look at **Without a kind** and at the kinds on the page **Memory** after you have given old entries one |
 | Somebody at a system that fetches files by itself passes on the [link](files.md#links-to-a-file) that it got, and another one opens the file before the time is over (S10) | Allow links only in an area that needs them, for as few minutes as the system takes, and let only the network of that system reach their path |
+| An area runs its code [at E2B or its browsers at Browserbase](outside-places.md). The company behind the machines can read the files of a program, and the pages with what an agent writes in them (S15) | Keep to the [sealed box](sealed-box.md) of your own where you can have one. Where not, choose a contract that fits your data, and hide [personal data](personal-data.md) first |
 | Somebody hands in a [link to a file](files.md#a-link-to-a-larger-file) that the system would not show to them, and an agent reads it (S14) | Name as a place only a folder whose files everybody may know who can begin something in the area. Where that differs, let each person sign in at the system themselves |
 | A picture that a model made shows a person whom the words described without a name, or somebody takes the mark out of the file and passes it on as a photo (S11) | Give a model for [pictures](pictures.md) only to areas that need one. Let a person choose the picture before it leaves the company, and use none as proof of what happened |
 | Two people in Studio agree on looser [rules of the whole organization](content-rules.md), or somebody deletes the newest version in the database (P10) | Write what matters most into the settings of the areas too: the stricter one wins. Look at the number of the version on the page "Overview" |
@@ -170,10 +171,11 @@ An administrator turns the [parts of an area](new-parts.md) on, one by one. Each
 | --- | --- | --- |
 | [Addresses for events on a page](event-addresses.md) | Another system can start work, and whoever has its secret can do the same (E1) | A secret for each sender. A limit for the runs that an event starts |
 | [Alerts](alerts.md) | Names of agents and numbers go to a mailbox or a chat (S5) | Name addresses that belong to a team, and not to one person who may leave |
+| [Business systems as tables](app-sources.md) | Agents ask Salesforce, SAP, ServiceNow or Dynamics 365 for records, always with the account of the connection (R3, S3), and each question takes some of the calls that your company has for a day (D3) | An account that only displays, and only the objects that agents need. Few calls for one question (`most_calls`) |
 | [Changing settings](area-settings.md) | Administrators change the area on a page, without the file of the server (Z5) | Have two administrators at least: what matters most needs [a second one](area-settings.md#change-agree-go-back) who agrees |
 | [Channels](channels.md) | The rights of a person come with their account in the chat program (N1) | Say up to which amount an approval may be answered there |
 | [Chat](conversations.md) | People write what they like, and the agent hears it (O1, N10) | Say after how many days a message goes (`messageDays`) |
-| [Computers for agents](computer.md) | The agent works on pages that somebody else has made (N11) | An account with few rights on each site. Leave the yes of a person before each sending on |
+| [Computers for agents](computer.md) | The agent works on pages that somebody else has made (N11), and in an account at Browserbase only after an administrator said so (S15) | An account with few rights on each site. Leave the yes of a person before each sending on |
 | [Connections](ready-connections.md) | An administrator connects a business system without the file of the server (O2, S2) | Name the hosts that are allowed (`connectionHosts`), and use an account with few rights |
 | [Every sentence with a source](sources-of-answers.md) | Nothing new. It finds a sentence without a source, and it can be wrong like every judge (O7) | Say who decides when too few sentences have one |
 | [Files](files.md) | A file from outside comes to an agent and to the computers of your people (N5, S10, S14) | Name a program that looks for viruses |
@@ -183,6 +185,7 @@ An administrator turns the [parts of an area](new-parts.md) on, one by one. Each
 | [Knowledge bases](knowledge-bases.md) | Agents answer from what others have written (O7, N6) | An owner for each base who approves a new version |
 | [Limits](budgets.md) | Nothing new. It makes the damage smaller (O6, D3) | Set the limit of the area first |
 | [Models for new agents](models.md#studio-proposes-one) | Studio hears what the models of the area cost and can do, and a try costs money at their vendors (P7) | Switch it on only in an area for tests |
+| [More for the memory](memory.md) | What one run or another program writes there, the next run believes (N10, N13, S13). A memory service outside holds what agents remember (S9) | Look at the page "Memory" from time to time. Say yes to a service outside only with a contract |
 | [More of MCP](mcp.md) | A server of tools may ask people something and send files (O2, O3) | Connect only servers that you would trust without an agent |
 | [Other agents](other-agents.md) | Agents of other companies answer yours, and give them work (N2, N3) | Hide personal data in the connection. Offer only workflows with small limits |
 | [Outside index](company-index.md) | Agents answer from a store that somebody else may write to, or your documents lie in one more place (O7, S2) | Let only the program that fills it write there |
@@ -196,12 +199,11 @@ An administrator turns the [parts of an area](new-parts.md) on, one by one. Each
 | [Reports of the use of agents](usage.md) | Finance sees who used how much (S4) | Where nobody is to see what one person has used, write `byPerson: false` before the first day |
 | [Rules of the organization](content-rules.md) | Two people in Studio can change what is allowed in every area (P10) | Keep what matters most in the settings of the areas too |
 | [Schedules on a page](schedules.md) | Work starts without a person, also when nobody looks (D3) | A limit of runs at a time. Say who hears about a failed one |
-| [Sealed box](sealed-box.md) | Code that an agent wrote runs on a machine of yours (N8) | A machine on which nothing else runs |
+| [Sealed box](sealed-box.md) | Code that an agent wrote runs on a machine of yours (N8), or at E2B when an administrator said so (S15) | A machine on which nothing else runs |
 | [Several models for each role](models.md) | The same text can go to a second vendor when the first one is away (S3) | A contract with each vendor of the list |
 | [Short tours](tours.md) | Nothing new. It shows people where things are | Nothing |
 | [Signs of life](connect-studio.md) | Each agent is asked something once an hour, and that costs a little (P6) | Nothing |
 | [The web](web.md) | Agents read pages that anybody can write (O1, O5) | Name the sites. Give the same agent no secrets and no customer data |
-| [Values of workflows](kept-values.md) | What one run keeps, the next one believes (N10, N13, S13) | Look at the page "Memory" from time to time |
 | [Workbenches for agents](workbench.md) | An agent runs commands, and can send what it has to the allowed sites (N12, N17) | Allow no site that it does not need. Name packages one by one |
 
 ## Before the first real case

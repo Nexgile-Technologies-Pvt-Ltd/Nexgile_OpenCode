@@ -113,6 +113,8 @@ export function ReadersOfDocument({ area, base, document, at, refresh }: OfDocum
   const [roles, setRoles] = useState<readonly string[]>([])
   const [people, setPeople] = useState<ReadonlyArray<{ id: string; name: string | null }>>([])
   const [isEmpty, setEmpty] = useState(false)
+  // what the person saw when the window opened: the page under it can hear of a change of somebody else meanwhile
+  const [was, setWas] = useState(readers)
   const chosen = isForAll ? null : [...roles.map((role) => `role:${role}`), ...people.map(({ id }) => `person:${id}`)]
   return (
     <ReasonDialog
@@ -123,6 +125,7 @@ export function ReadersOfDocument({ area, base, document, at, refresh }: OfDocum
       reasonLabel={null}
       isForm
       onOpen={() => {
+        setWas(readers)
         setForAll(readers === null)
         setRoles((readers ?? []).flatMap((one) => (one.startsWith('role:') ? [one.slice(5)] : [])))
         setPeople(named)
@@ -132,7 +135,7 @@ export function ReadersOfDocument({ area, base, document, at, refresh }: OfDocum
         setEmpty(chosen?.length === 0)
         return chosen?.length !== 0
       }}
-      send={() => client('knowledge_bases.set_readers', { params: { area: area.id, base: base.id }, query: { name }, body: { readers: chosen } })}
+      send={() => client('knowledge_bases.set_readers', { params: { area: area.id, base: base.id }, query: { name }, body: { readers: chosen, was } })}
       failed={(failure) => <Refused failure={failure} />}
       refresh={() => void refresh()}
       at={at}

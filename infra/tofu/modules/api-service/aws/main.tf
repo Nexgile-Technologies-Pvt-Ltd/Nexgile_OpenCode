@@ -722,7 +722,7 @@ resource "aws_lb" "this" {
   security_groups            = [aws_security_group.load_balancer[0].id]
   idle_timeout               = var.lb_idle_timeout_seconds
   drop_invalid_header_fields = true
-  enable_deletion_protection = var.env == "production"
+  enable_deletion_protection = var.env == "production" || startswith(var.env, "cust")
   tags                       = local.tags
 }
 

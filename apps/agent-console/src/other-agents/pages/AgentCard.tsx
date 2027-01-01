@@ -69,6 +69,12 @@ const NONE: readonly never[] = []
 /** With the column of the switches, and without it. */
 const COLUMNS = { yes: 'sm:grid sm:grid-cols-[2.25rem_minmax(0,1fr)_minmax(0,1fr)] sm:gap-x-3', no: 'sm:grid sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:gap-x-3' } as const
 
+/**
+ * Rows far away are not drawn. Only for a list with a box of its own: a row has its real height when it comes near, and
+ * where a browser does not make up for that (Safari), what stands below a short list would slide away under a press.
+ */
+const DRAWN_WHEN_NEAR = '[contain-intrinsic-size:auto_4rem] [content-visibility:auto]'
+
 /** Those of the card, and those that may be used and that it does not name any more. */
 export function SkillList({ card, chosen, onChoose, onPackage }: SkillsProps) {
   const { t } = useTexts()
@@ -102,7 +108,7 @@ export function SkillList({ card, chosen, onChoose, onPackage }: SkillsProps) {
         <ul aria-labelledby={title} className={`divide-y divide-subtle ${isLong ? 'max-h-[42rem] overflow-y-auto overscroll-contain' : ''}`}>
           {wanted === '' && gone.map((id) => <GoneRow key={`gone ${id}`} id={id} way={chosen[id]!} isGone={card !== null} onChoose={onChoose} columns={columns} />)}
           {shown.map((skill) => (
-            <SkillRow key={skill.id} skill={skill} way={Object.hasOwn(chosen, skill.id) ? chosen[skill.id]! : null} onChoose={onChoose} onPackage={onPackage} columns={columns} />
+            <SkillRow key={skill.id} skill={skill} way={Object.hasOwn(chosen, skill.id) ? chosen[skill.id]! : null} onChoose={onChoose} onPackage={onPackage} columns={isLong ? `${DRAWN_WHEN_NEAR} ${columns}` : columns} />
           ))}
         </ul>
       )}
@@ -120,7 +126,7 @@ const SkillRow = memo(function SkillRow({ skill: { id, name, description, tags, 
   const shown = way ?? proposed
   const label = visible(name === '' ? id : name)
   return (
-    <li className={`py-3 [contain-intrinsic-size:auto_4rem] [content-visibility:auto] ${columns}`}>
+    <li className={`py-3 ${columns}`}>
       {/* the words beside the switch are its name, so whoever presses them turns it too */}
       <label className={`flex min-w-0 items-start gap-3 max-sm:min-h-8 sm:contents ${onChoose ? 'cursor-pointer' : ''}`}>
         {onChoose && <Switch isOn={way !== null} disabled={problem !== null && way === null} aria-describedby={`${about}-does`} onTurn={(isOn) => onChoose(id, isOn ? shown : null)} className="mt-0.5" />}

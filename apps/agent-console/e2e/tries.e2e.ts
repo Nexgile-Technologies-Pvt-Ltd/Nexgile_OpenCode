@@ -190,6 +190,8 @@ test('the history shows the tries of each night, a night that waits for a person
   await expect(well.locator('[data-try]')).toHaveText([/^02:00 done$/])
   await expect(asks).toContainText('No new run: 1 action was done outside already.')
   await expect(asks.getByRole('link', { name: /^Go on from the step, run of / })).toBeVisible()
+  // the list alone says how the last night stands, and leads to its last run
+  await expect(row(page).getByRole('link', { name: /02:00: tried again at .*\d\d:\d\d/ })).toBeVisible()
   await expect(openTries(page)).toHaveCount(1)
   await expect(openTries(page)).toContainText('Tries are open now')
   await expect(openTries(page)).toContainText(/Next at .*\d\d:\d\d/)
@@ -245,11 +247,38 @@ test('the history shows the tries of each night, a night that waits for a person
   await hears(page, 'The tries are stopped.')
   await expect(openTries(page)).toHaveCount(0)
   await expect(waits).toContainText('Adam Admin stopped the tries')
+  await expect(row(page).getByRole('link', { name: /02:00: Adam Admin stopped the tries/ })).toBeVisible()
   await expectAccessible(page)
   const { series } = (await api('GET', `runs/${(await api('GET', `schedules/${NIGHTLY}/starts`)).body.starts[0].run.id}/tries`)).body
   expect(series).toMatchObject({ state: 'stopped', why: 'by_person', next: null })
   expect(series.tries).toHaveLength(2)
   expect((await api('POST', `runs/${series.id}/tries/now`)).body.error).toMatchObject({ code: 'conflict' })
+})
+
+test('Problems leaves out what is tried again, and what went well in the end; when the last try has failed, one run stands there and one entry', async ({ context, bench }) => {
+  const area = 'gloaming'
+  await bench.tell('nights', { area, tryAgain: '{ times: 1, pause: 10h }' })
+  const inHours = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString()
+  await bench.tell('night', { area, books: ['away', 'there'], at: inHours(-3) })
+  const { page } = await open(bench, context, area, { path: 'problems' })
+  const failed = page.getByRole('region', { name: 'Runs that failed in the last 24 hours' })
+  const entry = page.getByRole('region', { name: 'What the Runtime has noticed' }).getByRole('listitem').filter({ hasText: 'A run failed, and it is not tried again any more' })
+  // its agents have nobody who answers for them: that stands there as soon as the Runtime has answered
+  const nothingOfTheRuns = async (): Promise<void> => {
+    await expect(page.getByRole('region', { name: 'Agents' }).getByRole('listitem').first()).toBeVisible()
+    await expect(page.getByText('Loading…')).toHaveCount(0)
+    await expect(failed).toHaveCount(0)
+    await expect(entry).toHaveCount(0)
+  }
+  await nothingOfTheRuns()
+  await bench.tell('night', { area, books: ['away'], at: inHours(-2), nextAt: inHours(1) })
+  await page.reload()
+  await nothingOfTheRuns()
+  await bench.tell('night', { area, books: ['away', 'away'], at: inHours(-1) })
+  await page.reload()
+  await expect(failed.getByRole('listitem')).toHaveCount(1)
+  await expect(entry).toHaveCount(1)
+  await expectAccessible(page)
 })
 
 test('on the page of a run its tries stand too, and a try begins from there', async ({ context, bench }) => {

@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { PlatformProvider } from '../../../context/PlatformContext'
 import { drawJsonNull } from '../JsonNull'
 import { Markdown } from '../Markdown'
+import { otherServerOf } from '../WebPicture'
 import { MarkdownFileScope, MarkdownLinkScope, useMarkdownDirectory, useMarkdownLinks } from '../MarkdownLinkScope'
 import { folderOfFile, markdownPictureFile, resolveMarkdownFilePath } from '../link-target'
 
@@ -55,7 +56,25 @@ describe('links and pictures of a Markdown file', () => {
     expect(html).not.toContain('src="images/overview.svg"')
     expect(html).not.toContain('src="logo.svg"')
     expect(html).toContain('Overview')
-    expect(html).toContain('src="https://example.test/badge.svg"')
+    expect(html).not.toContain('example.test/badge.svg')
+  })
+
+  it('a picture from another server is fetched only after a press: its address can carry something away', () => {
+    expect(otherServerOf('https://example.test/a.png?said=secret')).toBe('example.test')
+    expect(otherServerOf('https://example.test:8443/a.png', 'https://app.test/o/acme')).toBe('example.test:8443')
+    // as a browser reads them
+    expect(otherServerOf('//example.test/a.png', 'https://app.test/o/acme')).toBe('example.test')
+    expect(otherServerOf('/\\example.test/a.png', 'https://app.test/o/acme')).toBe('example.test')
+    expect(otherServerOf(' HTTPS://EXAMPLE.test/a.png', 'https://app.test/o/acme')).toBe('example.test')
+    expect(otherServerOf('http://app.test/a.png', 'https://app.test/o/acme')).toBe('app.test')
+    for (const own of ['/api/v1/a.png', 'https://app.test/a.png', 'images/a.png', 'data:image/png;base64,AAAA', 'blob:https://app.test/1', 'nexgile://a']) expect(otherServerOf(own, 'https://app.test/o/acme')).toBeNull()
+    expect(otherServerOf('https://example.test/a.png', 'file:///opt/app/index.html')).toBe('example.test')
+
+    const ways = ['![A](https://example.test/way.png)', '[![A](https://example.test/way.png)](https://other.test)', '![A](//example.test/way.png)', '<img src="https://example.test/way.png" alt="A">', '<img src="a.png" srcset="https://example.test/way.png 2x">',
+      '<picture><source srcset="https://example.test/way.png"><img src="https://example.test/way.png" alt="A"></picture>', '<table background="https://example.test/way.png"><tr><td>A</td></tr></table>', '<p style="background:url(https://example.test/way.png)">A</p>',
+      '<video poster="https://example.test/way.png"></video>', '<input type="image" src="https://example.test/way.png">', '<svg><image href="https://example.test/way.png"/></svg>', '$$\\includegraphics{https://example.test/way.png}$$']
+    for (const text of ways) expect(renderToStaticMarkup(<Markdown>{text}</Markdown>), text).not.toMatch(/(?:src|srcset|poster|background|(?<!<a )href)="[^"]*way\.png|url\([^)]*way\.png/i)
+    expect(renderToStaticMarkup(<Markdown>{ways[0]!}</Markdown>)).toContain('data-web-picture="example.test"')
   })
 })
 

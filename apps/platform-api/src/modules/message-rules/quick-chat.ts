@@ -15,7 +15,7 @@ import { messageRulesOn } from './switch.ts'
 import { isUnseen, OUTCOMES, rulesOfWork } from './there.ts'
 
 /** Without `question`: it does not go on, and the line says why. */
-export type LookedAtChat = { question: ChatQuestion; line?: CoworkRulesLine; hasSigns: boolean } | { question?: undefined; line: CoworkRulesLine }
+export type LookedAtChat = { question: ChatQuestion; line?: CoworkRulesLine; hasSigns: boolean; /** The values of this message again in the place of their signs, for what does not go to a model. */ putBack?: (text: string) => Promise<string> } | { question?: undefined; line: CoworkRulesLine }
 
 /** For the model, where a sign stands in what it gets. */
 export const ABOUT_SIGNS = 'This organisation keeps some values from models. Where one was, a sign stands: a word for what it is, a number and five letters, in square brackets. The same sign is the same value everywhere in this chat. Take it for the value, repeat it exactly as it is where you need it, and never guess what it stands for or ask for it.'
@@ -74,8 +74,9 @@ export async function lookAtChat(
   if (isAsked) return { line: { ruled: 'asks', ...by(namesOf(asking)), of, asked: checked.asked.map((value) => nameOf('asked', value)), key } }
   const next = { turns, message: checked.text }
   const hasSigns = [next.message, ...turns.flatMap((turn) => [turn.question, turn.answer])].some((text) => signsIn(text).length > 0)
+  const putBack = (text: string) => signs.putBack(text, () => true)
   const hidden = checked.found.filter(({ did }) => OUTCOMES[did] !== 'noted')
-  if (hidden.length === 0 && passed.length === 0) return { question: next, hasSigns }
+  if (hidden.length === 0 && passed.length === 0) return { question: next, hasSigns, putBack }
   const did = hidden.length > 0 ? 'hid' : 'let_through'
-  return { question: next, hasSigns, line: { ruled: 'kept', did, ...by(namesOf(hidden.length > 0 ? hidden : passed)), message: checked.text, key, through: passed.flatMap(({ keys }) => keys.map((value) => nameOf('through', value))) } }
+  return { question: next, hasSigns, putBack, line: { ruled: 'kept', did, ...by(namesOf(hidden.length > 0 ? hidden : passed)), message: checked.text, key, through: passed.flatMap(({ keys }) => keys.map((value) => nameOf('through', value))) } }
 }

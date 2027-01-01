@@ -18,7 +18,7 @@ import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { uploadFile } from './support/meeting.ts'
-import { IN_ONE_GO, newProductModel, type NewProductScript } from './support/new-product.ts'
+import { ABOUT_IDEA, IDEA, IN_ONE_GO, newProductModel, type NewProductScript } from './support/new-product.ts'
 import { storedMarkdown } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 
@@ -100,7 +100,7 @@ test('WHL-7: from the brief through one approval to every page of a product that
   for (const person of Object.values(team.people)) person.consoleGuard.allow(/ERR_NETWORK_CHANGED/)
   await setFlag('specs.full_depth', '--enabled', 'true', '--allow-org', team.orgSlug)
   let open!: () => void
-  const script: NewProductScript = { gate: new Promise<void>((resolve) => (open = resolve)), asked: [], refused: [] }
+  const script: NewProductScript = { gate: new Promise<void>((resolve) => (open = resolve)), asked: [], refused: [], asksAboutIdea: true }
   await shareConnection(team, await newProductModel(scriptedModel, KEY, script))
   const client = clientOf(team)
   const project = await createProject(team, { name: 'Invoices', key: KEY, description: 'A list of suppliers, and invoices that need an approval.' })
@@ -168,6 +168,57 @@ test('WHL-7: from the brief through one approval to every page of a product that
     await inBothThemes(owner)
     await fits(owner, 'the tree')
     await rowsHold(owner)
+  })
+
+  await test.step('an idea that an answer asks for is none any more, for everybody, until the answer is taken back (#2421)', async () => {
+    const questions = owner.locator('[data-tree-card="questions"]')
+    const said = questions.locator('p[role="status"]')
+    const everybody = async (isIdea: boolean) => {
+      for (const page of [owner, eddie, victor]) {
+        await expect(row(page, 'LOG').locator('[data-tree-idea]')).toHaveCount(isIdea ? 1 : 0)
+        await expect(row(page, 'LOG').locator('[data-tree-asked-by]')).toHaveText(isIdea ? [] : ['Decided here'])
+        await expect(page.locator('[data-tree-ideas]')).toHaveCount(isIdea ? 1 : 0)
+      }
+      for (const page of [owner, eddie]) await expect(page.locator('[data-tree-leave-ideas]')).toHaveCount(isIdea ? 1 : 0)
+    }
+    const answers = async () => {
+      await expect(questions.locator('[data-tree-question]')).toContainText(ABOUT_IDEA.ask)
+      await questions.locator('[data-tree-question-take]').press('Enter')
+      await expect(said).toHaveText(`Your answer is kept. “${IDEA}” is asked for now, and no idea any more.`)
+      await everybody(false)
+    }
+    await everybody(true)
+    // a colleague writes their own answer to the same question: it stays with them, beside the one that was given first
+    const ofEddie = eddie.locator('[data-tree-card="questions"]')
+    await ofEddie.locator('[data-tree-question-own]').fill('Only for the first year')
+    await answers()
+    await expect(ofEddie.locator('[data-tree-question-meanwhile]')).toContainText('Take your answer, and it counts instead.', { timeout: 15_000 })
+    await expect(ofEddie.locator('[data-tree-question-own]')).toHaveValue('Only for the first year')
+    await ofEddie.locator('[data-tree-question-pass]').click()
+    // the next question comes up with an empty line, and the first one stands below as the owner decided it
+    await expect(ofEddie.locator('[data-tree-question]')).not.toContainText(ABOUT_IDEA.ask)
+    await expect(ofEddie.locator('[data-tree-question-own]')).toHaveValue('')
+    await expect(ofEddie.locator('[data-tree-question-of]', { hasText: ABOUT_IDEA.ask }).locator('[data-tree-question-answer="given"]')).toHaveText('Yes')
+    await inBothThemes(owner)
+    await fits(owner, 'the tree after an answer')
+    await questions.locator('[data-tree-question-undo]').press('Enter')
+    await expect(said).toHaveText('The last change is taken back.')
+    await everybody(true)
+    // it stays after the page is loaded again, says who asks for it, and can still be taken back there
+    await answers()
+    await openShown(owner, team, home, tree(owner))
+    await everybody(false)
+    await row(owner, 'LOG').press('Enter')
+    await expect(owner.locator('[data-tree-sheet]')).toContainText(ABOUT_IDEA.ask)
+    await owner.keyboard.press('Escape')
+    await expect(owner.locator('[data-tree-sheet]')).toHaveCount(0)
+    await owner.locator('[data-tree-change]').click()
+    await owner.locator('[data-tree-undo]').click()
+    await everybody(true)
+    await expect(questions.locator('[data-tree-question]')).toContainText(ABOUT_IDEA.ask)
+  })
+
+  await test.step('what nobody asked for is left out by one press', async () => {
     // nobody asked for it: one step leaves it out, and the others see that at once
     await owner.locator('[data-tree-leave-ideas]').press('Enter')
     for (const page of [owner, eddie, victor]) await expect(row(page, 'LOG')).toHaveCount(0)

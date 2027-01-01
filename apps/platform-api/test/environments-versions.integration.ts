@@ -2,12 +2,15 @@
  * MCH-4 against PostgreSQL: the versions of an environment (`environments/service.ts`, `choose.ts`, `copy.ts`, `compare.ts`, `advance.ts`). "Use this
  * version again" holds until somebody takes the pin out, whatever is built meanwhile; two versions are compared; two failures in a row are told once.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { ENVIRONMENTS_LIMITS } from '@nexgile/platform-client'
 import { chooseBuild } from '../src/environments/choose.ts'
 import { cleanEnvironments } from '../src/environments/clean.ts'
 import { COMMIT, environmentsWorld, GOOD, goesWell, lineOf, stepsOf, type EnvironmentsWorld, type Script } from './helpers/environments-world.ts'
 import type { Answer, Person, WorldApp } from './helpers/two-orgs.ts'
+
+// a version is a whole build, and some tests make up to twelve of them: five seconds do not last on a busy machine
+setDefaultTimeout(60_000)
 
 let e: EnvironmentsWorld
 let app: WorldApp

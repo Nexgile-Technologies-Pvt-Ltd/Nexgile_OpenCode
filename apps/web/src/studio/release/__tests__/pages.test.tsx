@@ -447,6 +447,8 @@ describe('one release', () => {
     expect(gaps({ comparedWith: null, rules: [notChecked('not_worse'), notChecked('cost')] })).toEqual(['not-compared'])
     expect(gaps({ rules: [notChecked('cost'), notChecked('enough_runs')] })).toEqual(['not-checked', 'not-checked'])
     expect(gaps({ reserves: [] })).toEqual(['no-reserve'])
+    // a package that asks no model needs none in reserve
+    expect(gaps({ models: [], reserves: [] })).toEqual([])
     expect(gaps({ reserves: [{ role: 'main', name: 'model-b', passed: false }] })).toEqual(['reserve-failed'])
     expect(gaps({}, 3)).toEqual(['open-cases'])
     expect(html(<Gaps report={null} open={0} />)).not.toContain('<li')

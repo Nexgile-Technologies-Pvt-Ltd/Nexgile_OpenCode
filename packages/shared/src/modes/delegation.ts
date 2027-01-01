@@ -14,6 +14,8 @@ import { formatTeamAppendix } from './agent-teams/format-team.ts';
 import { TEAM_MESSAGE_TOOL, TEAM_TASKS_TOOL } from './agent-teams/format-team.ts';
 import type { TeamSnapshot } from './agent-teams/types.ts';
 
+export { ATTEMPT_COMPLETION_NUDGE } from './nudge.ts';
+
 /** Sub-agents may be nested this deep below the person's chat (Coding Agent `subagents.maxDepth` default). */
 export const MAX_DELEGATION_DEPTH = 3;
 
@@ -84,12 +86,6 @@ export function delegatedFirstMessage(message: string, todos?: string): string {
   if (!todos?.trim()) return message;
   return `${message}\n\nStart from this to-do list (keep it current as you work):\n${todos.trim()}`;
 }
-
-/** Sent once to a sub-task whose turn ended without `attempt_completion`. */
-export const ATTEMPT_COMPLETION_NUDGE =
-  'You are a sub-task another chat delegated to, and you have not handed your result back yet. ' +
-  'If the task is done, call attempt_completion with its result now, then end your reply. ' +
-  'If you cannot finish it, call attempt_completion with what you did and what stopped you.';
 
 /** What `attempt_completion` answers the sub-task. */
 export const ATTEMPT_COMPLETION_ACK =

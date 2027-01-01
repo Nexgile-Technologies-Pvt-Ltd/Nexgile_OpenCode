@@ -4,13 +4,13 @@
  * test/runner-control.integration.ts.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import type { Db, OrgTx } from '@nexgile/db'
+import { DbStatementTimeoutError, DbUnavailableError, type Db, type OrgTx } from '@nexgile/db'
 import { RUNNER_EVENT_DATA_MAX_BYTES, RUNNER_EVENT_TYPES, runnerEventDataBytes } from '@nexgile/platform-client/internal'
 import type { RunnerPrincipal } from '../../http/context.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { createHttpMetrics } from '../../observability/metrics.ts'
 import { registerRunnerEventSink, RunnerEventSinks, type RunnerEvent } from './event-sinks.ts'
-import { createRunnerEventIntake, REJECTIONS_LOGGED_PER_CALL } from './events.ts'
+import { createRunnerEventIntake, EVENT_TRIES, REJECTIONS_LOGGED_PER_CALL, RESENT_FOR_MS } from './events.ts'
 
 const ORG = '0193a000-0000-7000-8000-000000000002'
 const WS = '0193a000-0000-7000-8000-000000000003'
@@ -67,7 +67,7 @@ function intake(options: { access?: Record<string, 'owner' | 'editor' | 'viewer'
   const { db, stored } = fakeDb(options.access)
   const metrics = createHttpMetrics()
   const { logger, entries } = createCapturingLogger({ level: 'debug' })
-  const take = createRunnerEventIntake({ db, sinks: options.sinks ?? new RunnerEventSinks(), metrics, now: () => Date.parse('2026-11-29T12:00:01.000Z') })
+  const take = createRunnerEventIntake({ db, sinks: options.sinks ?? new RunnerEventSinks(), metrics, now: () => Date.parse('2026-11-29T12:00:01.000Z'), sleep: async () => {} })
   return { take: (events: unknown[], p = principal()) => take(p, events, logger), stored, metrics, entries }
 }
 
@@ -90,6 +90,24 @@ describe('what is kept', () => {
     expect(heard.map((e) => e.data)).toEqual([data] as never)
     const { report: _report, ...rest } = data
     expect([...stored.values()].map((row) => row.payload)).toEqual([{ threadId: 'thr_1', data: { ...rest, question: { needs: 'question' } } }])
+  })
+
+  test('what a workstream tells its channel goes to the sink, and only what it was about stays', async () => {
+    const sinks = new RunnerEventSinks()
+    const heard: RunnerEvent[] = []
+    sinks.add(['workstream.news'], async (e) => void heard.push(e))
+    const { take, stored } = intake({ sinks })
+    const thread = { threadId: 'thr_1', title: 'Secret title', state: 'needs_you', at: '2026-11-29T12:00:00.000Z', since: '2026-11-29T12:00:00.000Z', startedAt: '2026-11-29T11:00:00.000Z', spentUsd: 0.62, report: 'Secret report', question: { needs: 'question', text: 'Secret question?', choices: ['Secret yes'] } }
+    const now = { projectId: 'prj_1', slug: 'faster-builds', name: 'Secret name', isPaused: false, isArchived: false, goal: null, spentUsd: 1, homes: [] }
+    const news = [
+      { kind: 'now', now }, { kind: 'thread', thread }, { kind: 'said', id: 'm1', conversation: 'c1', text: 'Secret answer' }, { kind: 'card', card: { id: 'k1', what: 'choice', text: 'Secret choice?', options: ['Secret one'] } },
+      { kind: 'goal', id: 'g1', what: 'reached', title: 'Secret goal' },
+    ]
+    expect(await take(news.map((one) => event('workstream.news', { projectId: 'prj_1', news: one })))).toEqual({ accepted: 5, rejected: [] })
+    expect(heard.map((e) => (e.data as { news: unknown }).news)).toEqual(news as never)
+    const kept = [...stored.values()].map((row) => (row.payload as { data: { news: unknown } }).data.news)
+    expect(kept).toEqual([{ kind: 'now' }, { kind: 'thread', threadId: 'thr_1', state: 'needs_you' }, { kind: 'said', id: 'm1' }, { kind: 'card', id: 'k1' }, { kind: 'goal', id: 'g1' }])
+    expect(JSON.stringify([...stored.values()])).not.toContain('Secret')
   })
 })
 
@@ -220,6 +238,50 @@ describe('sinks', () => {
     const line = entries().find((e) => e.event === 'runner_event_rejected')
     expect(line).toMatchObject({ type: 'thread.finished', reason: 'invalid_data', sink_failed: true, runner_instance_id: INSTANCE })
     expect(String(line?.error_message)).not.toContain('ghs_abcdefghijklmnopqrstuvwxyz0123456789')
+  })
+
+  test('a sink that gave way to another transaction is asked again at once, and the event counts once', async () => {
+    let calls = 0
+    const sinks = new RunnerEventSinks().add(['thread.finished'], async () => {
+      calls++
+      if (calls < EVENT_TRIES) throw Object.assign(new Error('deadlock detected'), { code: 'ERR_POSTGRES_SERVER_ERROR', errno: calls === 1 ? '40P01' : '40001' })
+    })
+    const { take, stored, metrics, entries } = intake({ sinks })
+    expect(await take([finished(), event('task.finished', { taskId: 'task_1', outcome: 'succeeded', durationMs: 5 })])).toEqual({ accepted: 2, rejected: [] })
+    expect([calls, stored.size]).toEqual([EVENT_TRIES, 2])
+    expect(await metrics.registry.render()).toContain('runner_events_total{type="thread.finished"} 1')
+    expect(entries().filter((e) => e.event === 'runner_event_again').map((e) => [e.attempt, e.sql_state])).toEqual([[1, '40P01'], [2, '40001'], [3, '40001']])
+    expect(entries().some((e) => e.event === 'runner_event_rejected')).toBe(false)
+  })
+
+  test.each([
+    ['gives way each time', () => Object.assign(new Error('deadlock detected'), { errno: '40P01' }), EVENT_TRIES],
+    ['finds the database away', () => new DbUnavailableError('connection', 'The database connection failed', 'handoff.runs.lock'), 1],
+  ] as const)('a sink that %s fails the whole call: the runner sends the events again, and those before it count once', async (_what, failure, tries) => {
+    let away = true
+    let calls = 0
+    const sinks = new RunnerEventSinks().add(['thread.finished'], async (e) => {
+      if (e.title !== 'second') return
+      calls++
+      if (away) throw failure()
+    })
+    const { take, stored, metrics } = intake({ sinks })
+    const batch = [finished(), finished({ title: 'second' }), finished()]
+    await expect(take(batch)).rejects.toThrow(failure().message)
+    expect([calls, stored.size]).toEqual([tries, 1])
+    away = false
+    expect(await take(batch)).toEqual({ accepted: 3, rejected: [] })
+    expect(stored.size).toBe(3)
+    expect(await metrics.registry.render()).toContain('runner_events_total{type="thread.finished"} 3')
+  })
+
+  test('an event that fails so for an hour is refused, and those behind it go on', async () => {
+    const sinks = new RunnerEventSinks().add(['thread.finished'], async (e) => {
+      if (e.title === 'never') throw new DbStatementTimeoutError('handoff.runs.lock')
+    })
+    const { take } = intake({ sinks })
+    const never = finished({ title: 'never', at: new Date(Date.parse('2026-11-29T12:00:01.000Z') - RESENT_FOR_MS).toISOString() })
+    expect(await take([never, finished()])).toEqual({ accepted: 1, rejected: [{ id: never.id, reason: 'invalid_data' }] })
   })
 
   test('a registered sink gets its types only, with the credential’s organisation, workspace and instance', async () => {

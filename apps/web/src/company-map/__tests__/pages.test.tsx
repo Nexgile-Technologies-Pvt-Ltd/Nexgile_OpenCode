@@ -1,0 +1,230 @@
+/** The tab Entries without a browser (CMP-4): what each state of an entry shows, and to whom. In the browser: apps/web/e2e/company-map.e2e.ts. */
+import { describe, expect, test } from 'bun:test'
+import type { ReactNode } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { I18nextProvider } from 'react-i18next'
+import { COMPANY_MAP_KINDS, type CompanyMapEntry, type CompanyMapKind } from '@nexgile/platform-client'
+import { i18n, setupI18n } from '@nexgile/shared/i18n'
+import { platform } from '../../shell/platform'
+import { Decisions } from '../../studio/ontology/Decisions'
+import { EntryView } from '../../studio/ontology/EntryView'
+import { MapWords } from '../../studio/ontology/map-text'
+import { Problem } from '../../studio/ontology/parts'
+import { AreaFact } from '../AreaFact'
+import { AsFile } from '../AsFile'
+import { Row } from '../Chips'
+import { EntryCard, wroteLast } from '../EntryCard'
+import { companyMap } from '../map'
+import { problemWords } from '../problem-words'
+import { COMPANY_WORDS } from '../words'
+import { EntryForm } from '../write/EntryForm'
+import { bodyOf, startOf } from '../write/new'
+import { ChooseKind } from '../write/NewEntry'
+import { ADAM, EDDIE, madeUpMap, NOW, OLIVIA, ORG, VICTOR, type CompanyServer, type Person } from './server'
+
+setupI18n()
+const html = (node: ReactNode) => renderToStaticMarkup(<I18nextProvider i18n={i18n}><MapWords.Provider value={COMPANY_WORDS}>{node}</MapWords.Provider></I18nextProvider>)
+const textOf = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ')
+/** A key instead of its words, or a value that is none. */
+const RAW = /(?:companyMap|studio)\.[a-z]+\.?[a-zA-Z]*|\{\{|\}\}|undefined|\[object|NaN/
+const textsIn = (value: unknown): string[] => (typeof value === 'string' ? (value.length > 3 ? [value] : []) : typeof value === 'object' && value !== null ? Object.values(value).flatMap(textsIn) : [])
+/** Words that only a project and its package have. */
+const OF_A_PROJECT = /\b(?:package|project|repository|ontology|drift)\b/i
+
+const entryOf = async (server: CompanyServer, who: Person, kind: CompanyMapKind, id: string) => (await server.answer(who, 'companyMap.get', { params: { orgId: ORG, kind, entryId: id } })) as CompanyMapEntry
+const callsOf = (server: CompanyServer, who: Person) => companyMap(server.clientOf(who), ORG)
+function page(server: CompanyServer, who: Person, entry: CompanyMapEntry) {
+  const calls = callsOf(server, who)
+  return html(
+    <EntryView
+      calls={calls} entry={entry} was={null} refused={null} busy={false} mayDecide={who.approve || who.write} hrefOf={({ kind, id }) => `/map/${kind}/${id}`} uses={<p>Nobody</p>} keptIn={<AsFile entry={entry} />} onDecide={() => {}} onSeen={() => {}}
+      card={(ref) => <EntryCard entry={entry} calls={calls} heading={ref} hrefOf={({ kind, id }) => `/map/${kind}/${id}`} area={<AreaFact area={entry.area} areas={[]} busy={false} onSay={who.write ? () => {} : null} />} />}
+    >
+      {(who.write || who.approve) && <Decisions entry={entry} sending={null} calls={calls} client={platform} orgId={ORG} roles={[]} may={{ write: who.write, approve: who.approve }} onDecide={() => {}} onChange={() => {}} onLater={() => {}} />}
+    </EntryView>,
+  )
+}
+const buttonsOf = (markup: string) => [...markup.matchAll(/data-(?:decide|open)="([^"]+)"/g)].map(([, name]) => name)
+
+describe('an entry of the company map', () => {
+  test('every example is said in plain words, with its name, and no word of a project', async () => {
+    const server = madeUpMap()
+    for (const { kind, content } of server.rows.values()) {
+      const markup = page(server, OLIVIA, await entryOf(server, OLIVIA, kind, content.id))
+      const text = textOf(markup)
+      const name = `${kind}/${content.id}`
+      expect([name, text.includes(String(content.title))]).toEqual([name, true])
+      expect([name, markup.includes('data-entry-plain')]).toEqual([name, true])
+      expect([name, RAW.exec(text)?.[0] ?? null]).toEqual([name, null])
+      // who is responsible by the words of the role, also in the list of its fields
+      expect([name, /(?<!with )the role [a-z]/.exec(text)?.[0] ?? null]).toEqual([name, null])
+      // what somebody wrote is theirs
+      const ours = textsIn(content).sort((a, b) => b.length - a.length).reduce((left, said) => left.replaceAll(said, ''), text)
+      expect([name, OF_A_PROJECT.exec(ours)?.[0] ?? null]).toEqual([name, null])
+    }
+  })
+
+  test('a name with markup in it is a text', async () => {
+    const server = madeUpMap()
+    server.add('number', { id: 'bad', title: '<img src=x onerror=alert(1)> [click](javascript:alert(1))', description: '<script>alert(1)</script>' })
+    const markup = page(server, OLIVIA, await entryOf(server, OLIVIA, 'number', 'bad'))
+    expect(markup).not.toMatch(/<img|<script|href="javascript/)
+    expect(textOf(markup)).toContain('&lt;img src=x onerror=alert(1)&gt; [click](javascript:alert(1))')
+  })
+
+  test('an approved number whose table nobody approved says that no answer comes out of it', async () => {
+    const server = madeUpMap()
+    const number = [...server.rows.values()].find(({ kind, state, content }) => kind === 'number' && state === 'approved' && typeof content.object === 'string')!
+    const object = server.row('object', String(number.content.object))
+    const says = async () => /data-entry-waits-for="">([^<]+)/.exec(page(server, OLIVIA, await entryOf(server, OLIVIA, 'number', number.content.id)))?.[1] ?? null
+    Object.assign(object, { state: 'approved', approved: { by: ADAM.id, at: NOW, content: object.content, note: null } })
+    expect(await says()).toBeNull()
+    // a change that waits takes nothing away
+    Object.assign(object, { state: 'draft' })
+    expect(await says()).toBeNull()
+    Object.assign(object, { approved: null })
+    expect(await says()).toBe(`It gives no answer yet: “${String(object.content.title)}” is not approved.`)
+    // a number that is a draft itself says what it waits for with its state
+    Object.assign(number, { state: 'draft', approved: null })
+    expect(await says()).toBeNull()
+  })
+
+  test('the decisions are those that this person has, in each state', async () => {
+    const server = madeUpMap()
+    const rule = server.row('rule', 'refund-allowed')
+    const states = async (who: Person) => buttonsOf(page(server, who, await entryOf(server, who, 'rule', 'refund-allowed')))
+    Object.assign(rule, { state: 'draft', approved: null })
+    expect(await states(ADAM)).toEqual(expect.arrayContaining(['approve', 'reject', 'change', 'give']))
+    expect(await states(EDDIE)).not.toContain('approve')
+    expect(await states(EDDIE)).not.toContain('reject')
+    expect(await states(EDDIE)).toEqual(expect.arrayContaining(['change', 'take_out']))
+    Object.assign(rule, { state: 'approved', approved: { by: ADAM.id, at: NOW, content: rule.content, note: null } })
+    expect(await states(ADAM)).toEqual(expect.arrayContaining(['stop', 'change', 'take_out']))
+    expect(await states(ADAM)).not.toContain('approve')
+    expect(await states(EDDIE)).not.toContain('stop')
+    // whoever writes and does not decide can only propose that it goes
+    expect([await states(EDDIE), await states(ADAM)].map((all) => [all.includes('take_out'), all.includes('want_out'), all.includes('keep')])).toEqual([[false, true, false], [true, false, false]])
+    rule.leaving = { by: EDDIE.id, at: NOW, note: 'Nobody <b>asks</b> this.' }
+    expect([await states(EDDIE), await states(ADAM)].map((all) => [all.includes('take_out'), all.includes('want_out'), all.includes('keep')])).toEqual([[false, false, true], [true, false, true]])
+    const said = page(server, ADAM, await entryOf(server, ADAM, 'rule', 'refund-allowed'))
+    expect(/data-entry-leaving="">([^<]+)/.exec(said)?.[1]).toMatch(/^Eddie Editor wants this entry out of the map, .+ It counts as before until somebody decides\.$/)
+    expect(said).toContain('Nobody &lt;b&gt;asks&lt;/b&gt; this.')
+    expect(page(server, VICTOR, await entryOf(server, VICTOR, 'rule', 'refund-allowed'))).not.toContain('data-entry-leaving')
+    rule.leaving = undefined
+    expect(await states(VICTOR)).toEqual([])
+    Object.assign(rule, { state: 'removed', approved: null })
+    expect(await states(EDDIE)).toEqual(['bring_back'])
+  })
+
+  test('that they wrote it is said to whoever could approve it otherwise', async () => {
+    const server = madeUpMap()
+    const rule = server.row('rule', 'refund-allowed')
+    const said = async (who: Person) => { Object.assign(rule, { state: 'draft', approved: null, writers: [who.id] }); return /data-entry-blocks="([^"]*)"/.exec(page(server, who, await entryOf(server, who, 'rule', 'refund-allowed')))?.[1] ?? null }
+    expect([await said(ADAM), await said(EDDIE)]).toEqual(['you_wrote', null])
+  })
+
+  test('somebody who reads sees what counts, and nothing of the change that waits', async () => {
+    const server = madeUpMap()
+    const rule = server.row('rule', 'refund-allowed')
+    Object.assign(rule, { state: 'draft', approved: { by: ADAM.id, at: NOW, content: rule.content, note: null }, content: { ...rule.content, title: 'The secret new name' } })
+    const text = textOf(page(server, VICTOR, await entryOf(server, VICTOR, 'rule', 'refund-allowed')))
+    expect(text).not.toContain('The secret new name')
+    expect(textOf(page(server, EDDIE, await entryOf(server, EDDIE, 'rule', 'refund-allowed')))).toContain('The secret new name')
+  })
+})
+
+describe('whose words they are', () => {
+  /** The newest first, each as `decision:person`. */
+  const last = (...history: string[]) => { const found = wroteLast(history.map((one) => { const [decision = '', person] = one.split(':'); return { decision, person } })); return found && `${found.decision}:${found.person}` }
+  test('of whoever wrote last, and not of whoever wrote a change that was rejected', () => {
+    expect(last('approve:adam', 'change:eddie', 'write:mia')).toBe('change:eddie')
+    expect(last('reject:adam', 'change:eddie', 'approve:adam', 'write:mia')).toBe('write:mia')
+    expect(last('reject:adam', 'change:eddie', 'change:mia', 'reject:adam', 'change:eddie', 'approve:adam', 'write:mia')).toBe('write:mia')
+    expect(last('give:adam', 'take:eddie', 'write:mia')).toBe('take:eddie')
+    expect(last('reject:adam', 'change:eddie', 'approve:adam')).toBeUndefined()
+  })
+  test('a draft that was rejected and brought back is still from whoever wrote it', () => {
+    expect(last('bring_back:adam', 'reject:adam', 'write:eddie')).toBe('write:eddie')
+    expect(last('bring_back:adam', 'reject:adam', 'change:eddie', 'bring_back:adam', 'take_out:adam', 'approve:adam', 'write:mia')).toBe('change:eddie')
+  })
+})
+
+describe('what is not right yet', () => {
+  const says = (kind: CompanyMapKind, content: object, path: string[], message: string) => textOf(html(problemWords(i18n.t, kind, content as Readonly<Record<string, unknown>>, { path, message }))).trim()
+  test('an entry that is not there is named, in the words of the page', () => {
+    expect(says('number', { object: 'parcel' }, ['object'], 'The map has no business object "parcel".')).toBe('Whose rows it counts: “parcel” is not in the map, or somebody took it out.')
+    expect(says('thing', { in: { crm: { object: 'account' } } }, ['in', 'crm', 'object'], 'The map has no object "account", or it was taken out.')).toBe('Where it lies, crm, What it is there: “account” is not in the map, or somebody took it out.')
+    expect(says('number', {}, ['object'], 'The map has no business object "".')).toBe('Whose rows it counts: still missing')
+    expect(says('action', { check: {} }, ['check', 'read'], 'Required.')).toBe('How the result is checked, Looked at with: still missing')
+  })
+  test('a value of a rule is found by the number of its case and by what people call the field', () => {
+    const field = (title: string) => ({ type: 'object', properties: { x: { type: 'integer', title } } })
+    const rule = { input: field('Amount of the order'), output: field('Discount'), table: { rows: [{ when: { x: 1 } }, { when: { x: 'many' }, then: { x: 'much' } }], otherwise: { x: 'much' } } }
+    expect(says('rule', rule, ['table', 'rows', '1', 'when', 'x'], 'Write a whole number.')).toBe('Case 2, Amount of the order: Write a whole number.')
+    expect(says('rule', rule, ['table', 'rows', '1', 'then', 'x'], 'Write a whole number.')).toBe('Case 2, Discount: Write a whole number.')
+    expect(says('rule', rule, ['table', 'otherwise', 'x'], 'Write a whole number.')).toBe('In all other cases, Discount: Write a whole number.')
+  })
+})
+
+describe('the list', () => {
+  test('a row says the name, the kind and the state, each in words', async () => {
+    const server = madeUpMap()
+    const { entries } = (await server.answer(OLIVIA, 'companyMap.list', { params: { orgId: ORG }, query: { limit: 100 } })) as { entries: CompanyMapEntry[] }
+    for (const item of entries) {
+      const text = textOf(html(<Row item={item} isWithOthers={false} />))
+      expect(text).toContain(item.title)
+      expect(text).not.toMatch(RAW)
+    }
+  })
+})
+
+describe('the forms', () => {
+  const form = (server: CompanyServer, kind: CompanyMapKind, id: string | null, content: Record<string, unknown>, mayApprove = false) => {
+    const calls = callsOf(server, OLIVIA)
+    return html(<EntryForm kind={kind} id={id} was={content} first={null} names={[]} sources={['crm']} source="crm" onSource={null} busy={false} calls={calls} tryIt={calls.tryIt} mayApprove={mayApprove} onWrite={() => {}} onSave={() => {}} onCancel={() => {}} problem={null} />)
+  }
+  test('each kind can be chosen, with a sentence that says what it is', () => {
+    const markup = html(<ChooseKind hrefOf={(kind) => `/new/${kind}`} />)
+    for (const kind of COMPANY_MAP_KINDS) expect(markup).toContain(`/new/${kind}`)
+    expect(textOf(markup)).not.toMatch(RAW)
+  })
+
+  test('every example can be changed in the form, and every kind can begin', () => {
+    const server = madeUpMap()
+    for (const { kind, content } of server.rows.values()) {
+      const markup = form(server, kind, content.id, content)
+      expect([kind, content.id, RAW.exec(textOf(markup))?.[0] ?? null]).toEqual([kind, content.id, null])
+      expect(markup).toContain(`value="${String(content.title).replaceAll('&', '&amp;').replaceAll("'", '&#x27;')}"`)
+    }
+    for (const kind of COMPANY_MAP_KINDS) expect([kind, RAW.exec(textOf(form(server, kind, null, {})))?.[0] ?? null]).toEqual([kind, null])
+  })
+
+  test('what is written by hand can be approved by somebody else, as it is sent', async () => {
+    const server = madeUpMap()
+    const examples = new Map([...server.rows.values()].map(({ kind, content }) => [kind, content]))
+    for (const kind of COMPANY_MAP_KINDS) {
+      const { id, owner: _owner, source: _source, valid: _valid, ...content } = examples.get(kind) ?? { id: kind }
+      const body = bodyOf(kind, { ...startOf(kind), ...content, title: `New ${id}` }, { owner: 'role:sales', area: ' ', source: kind === 'object' ? ' crm ' : 'nothing' }, { id: EDDIE.id, displayName: 'Eddie Editor' })
+      expect('area' in body).toBe(false)
+      const { entry } = await callsOf(server, EDDIE).create(body, `new-${kind}`)
+      const seen = await entryOf(server, OLIVIA, kind, entry.id)
+      expect([kind, seen.blocks, seen.problems]).toEqual([kind, [], []])
+      expect([kind, seen.sources]).toEqual([kind, [kind === 'object' ? 'database crm' : 'person Eddie Editor']])
+    }
+  })
+
+  test('a new entry holds from the day of the person on', () => {
+    expect(startOf('number', new Date(2027, 0, 2, 0, 5)).valid).toEqual({ from: '2027-01-02', until: null })
+  })
+
+  test('only somebody who is alone in the organisation can save and approve at once', () => {
+    const server = madeUpMap()
+    const has = (mayApprove: boolean) => form(server, 'rule', null, {}, mayApprove).includes('data-write-save="approve"')
+    expect([has(true), has(false)]).toEqual([true, false])
+  })
+})
+
+test('whoever writes one entry more than the map can have reads that it is full, and what to do', () => {
+  const full = { status: 409, code: 'limit_reached', message: '', details: { limit: 'company_map_entries', max: 20_000 } }
+  expect(textOf(html(<Problem error={full} />))).toContain('The map is full. First take out some entries that nobody needs.')
+})

@@ -84,7 +84,7 @@ secret of the organisation or of a workspace ([Secrets](organisation-settings.md
 - **Changes of files** are not told into a container: a watcher there has to look for them itself (`CHOKIDAR_USEPOLLING=1`, `usePolling` in Vite,
   `DOTNET_USE_POLLING_FILE_WATCHER=1`).
 - **Images for other processors** (`linux/arm64`) do not run; the answer says so.
-- **GPUs, KVM and kernel modules** are not there, and Kubernetes in Docker (kind, k3d, minikube) does not start.
+- **GPUs, KVM and kernel modules** are not there (an Android phone runs [without Docker](phone-apps.md)), and Kubernetes in Docker (kind, k3d, minikube) does not start.
 - A chat that is [kept apart](security.md) has no Docker and no `sudo`.
 - A workspace whose network is closed ("blocked") has containers, but nothing of the outside, and no ports in the Browser panel.
 - Containers do not keep a workspace awake. When nobody uses it, it stops after its idle time, and so do they.
@@ -116,7 +116,7 @@ $ sudo apt-get install -y libvips-dev postgresql-client
   [audit log](audit-log.md) keeps as `org.containers_changed`. While no machine of the organisation can have it, the switch cannot be turned on, and the page says why.
 - **Workspace**: the settings of a workstream, Environment, **Docker and system packages**: Docker on or off in this workspace, what it uses now, **Delete everything**, and the
   packages. Whoever may change the workspace may change it (`workspace.containers_changed` in the audit log); viewers read it.
-- **Use**: Settings, Usage, **Docker and system packages** shows for each workspace of the month how long Docker ran, the most memory it had, and what images and packages take
+- **Use**: Settings, Usage and plan, **Docker and system packages** shows for each workspace of the month how long Docker ran, the most memory it had, and what images and packages take
   of the disk. It has no price of its own: it is part of the workspace's machine.
 
 ## Where it works

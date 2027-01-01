@@ -23,7 +23,7 @@ import { LoadingStatus } from '../../shell/LoadingState'
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FolderGit2, Github, LockKeyhole, RefreshCw, Search, Settings2, X, type LucideIcon } from 'lucide-react'
-import { createIdempotencyKey, WORKSPACE_REPOSITORIES_MAX, type GitInstallation, type Repository, type ResourceClassName } from '@nexgile/platform-client'
+import { createIdempotencyKey, WORKSPACE_REPOSITORIES_MAX, type GitInstallation, type MachineSystem, type Repository, type ResourceClassName } from '@nexgile/platform-client'
 import { browserPage } from '../../host/page'
 import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -39,6 +39,8 @@ import type { ShellPageProps } from '../../shell/routes'
 import { agentsProblem, QUOTA_SIZE_KEY, type AgentsProblem } from './agents-errors'
 import { agentsPath, canCreateWorkspace, canInstallApp, gitSettingsPath, workspacePath } from './agents-model'
 import { ProblemNotice } from './ProblemNotice'
+import { useNoneWords } from '../repository-rights/my-rights'
+import { RightsNote } from '../repository-rights/RightsNote'
 import { CopyLinkButton } from './CopyLinkButton'
 import { RequestError } from '../../notifications/RequestError'
 import { formatList, zoneName } from '../../format'
@@ -70,7 +72,7 @@ import { markAnswered } from './timezone-notice'
 import { sizeOptions } from './workspace-settings'
 import { ChosenEnvironment } from './WorkspaceEnvironment'
 import { useEnvironmentChoice } from './workspace-environment'
-import { askedPlace, cardsAt, isChoice, placeName, placeOf, placeSays, placeValue, useWorkspacePlaces } from './workspace-places'
+import { askedPlace, cardsAt, isChoice, NO_PLACES, placeName, placeOf, placeSays, placeValue, SYSTEM_NAME_KEYS, useWorkspacePlaces } from './workspace-places'
 import { Choice } from './WorkspaceSettingsDialog'
 import { workspacesStoreFor, type AgentsClient } from './workspaces-store'
 
@@ -134,11 +136,13 @@ function InstallationPicker({ installations, current, onPick }: { installations:
 }
 
 function RepositoryList({
+  orgId,
   browser,
   provider,
   selection,
   onToggle,
 }: {
+  orgId: string
   browser: RepositoryBrowser
   /** The host of the chosen account. */
   provider: GitInstallation['provider'] | undefined
@@ -149,6 +153,8 @@ function RepositoryList({
   const snap = useSyncExternalStore(browser.subscribe, browser.getSnapshot, browser.getSnapshot)
   const typeAhead = useTypeAhead()
   const id = useId()
+  const forThem = useNoneWords(orgId)
+  const isSyncing = snap.waitingForSync && !forThem
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-col gap-1.5">
@@ -175,9 +181,9 @@ function RepositoryList({
           <SecondaryButton onClick={() => void browser.reload()}>{t('cloud.common.retry')}</SecondaryButton>
         </div>
       )}
-      {snap.waitingForSync && <p role="status" className="text-label-sm text-foreground/70">{t('cloud.newWorkspace.repositories.syncing', { host: t(hostNameKey(provider)) })}</p>}
-      {snap.status === 'ready' && snap.items.length === 0 && !snap.waitingForSync && (
-        <p className="text-label-sm text-foreground/70">{snap.query.trim() ? t('cloud.newWorkspace.repositories.noMatch') : t(provider === undefined || provider === 'github' ? 'cloud.newWorkspace.repositories.none' : 'cloud.newWorkspace.repositories.noneOther')}</p>
+      {isSyncing && <p role="status" className="text-label-sm text-foreground/70">{t('cloud.newWorkspace.repositories.syncing', { host: t(hostNameKey(provider)) })}</p>}
+      {snap.status === 'ready' && snap.items.length === 0 && !isSyncing && (
+        <p className="text-label-sm text-foreground/70">{snap.query.trim() ? t('cloud.newWorkspace.repositories.noMatch') : forThem ? t(forThem.sentence) : t(provider === undefined || provider === 'github' ? 'cloud.newWorkspace.repositories.none' : 'cloud.newWorkspace.repositories.noneOther')}</p>
       )}
       {snap.items.length > 0 && (
         <div role="group" aria-labelledby={`${id}-list`} onKeyDown={typeAhead} className="flex max-h-80 flex-col overflow-y-auto rounded-xl border border-border bg-background" data-repository-list>
@@ -281,7 +287,10 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
   const zones = useMemo(() => timeZoneChoices(preset), [preset])
   const [timeZone, setTimeZone] = useState(preset)
   const [size, setSize] = useState<ResourceClassName>('small')
-  const places = useWorkspacePlaces(client, org.orgId, mayCreate, useMemo(() => ({ repositoryIds: selection.items.map(r => r.id) }), [selection]), size)
+  const [system, setSystem] = useState<MachineSystem>('linux')
+  const places = useWorkspacePlaces(client, org.orgId, mayCreate, useMemo(() => ({ repositoryIds: selection.items.map(r => r.id) }), [selection]), size, system)
+  // MCH-11: the last machine with that system went away for good
+  if (system !== 'linux' && places !== NO_PLACES && !places.systems?.includes(system)) setSystem('linux')
   const [pickedPlace, setPickedPlace] = useState<string | null>(null)
   const place = isChoice(places) ? placeOf(places.items, pickedPlace) : null
   const placeSaid = place && placeSays(place, places.rule)
@@ -392,7 +401,7 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
     }
     setCreating(true)
     setProblem(null)
-    const outcome = await form.submit({ name: name.value, repositories: selection.items, timeZone, size, ...(place ? { place: askedPlace(place) } : {}) })
+    const outcome = await form.submit({ name: name.value, repositories: selection.items, timeZone, size, ...(place ? { place: askedPlace(place) } : {}), ...(system === 'linux' ? {} : { system }) })
     // A second click while the first create is in flight: the first one's answer settles the page
     if (outcome.kind === 'busy') return
     if (outcome.kind === 'created') {
@@ -508,6 +517,7 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
                       </span>
                     </Notice>
                   )}
+                  <RightsNote orgId={org.orgId} onLooked={() => void browser.reload()} />
                   {relayStop && <Notice><span data-relay-problem="">{t(relayStop.key, relayStop.values)} {t('cloud.newWorkspace.installations.relayStops')}</span></Notice>}
                   {syncNote && (syncNote.key === 'cloud.newWorkspace.refresh.queued' ? <Notice tone="info">{t(syncNote.key, syncNote.values)}</Notice> : <RequestError problem={syncNote} />)}
                 </>
@@ -515,7 +525,7 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
               {installations && installations.length > 0 || hasUploads ? (
                 <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)] lg:gap-6">
                   <div className="flex min-w-0 flex-col gap-5">
-                    {installations && installations.length > 0 && <RepositoryList browser={browser} provider={currentInstallation?.provider} selection={selection} onToggle={toggle} />}
+                    {installations && installations.length > 0 && <RepositoryList orgId={org.orgId} browser={browser} provider={currentInstallation?.provider} selection={selection} onToggle={toggle} />}
                     <UploadedCodeChoice uploads={uploads} selection={selection} onToggle={toggle} />
                   </div>
                   <ChosenList selection={selection} onRemove={toggle} />
@@ -566,6 +576,21 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
                     <p id={`${id}-tz-hint`} className="text-label-sm text-muted-foreground">{t('cloud.newWorkspace.timeZone.hint')}</p>
                     {timeZoneError && <p id={`${id}-tz-error`} className="text-label-sm text-destructive">{timeZoneError}</p>}
                   </div>
+                  {places.systems && (
+                    <Choice<MachineSystem>
+                      id={`${id}-system`}
+                      label={t('cloud.newWorkspace.system.label')}
+                      hint={t(system === 'linux' ? 'cloud.newWorkspace.system.hint' : 'cloud.newWorkspace.system.noContainer')}
+                      className={FIELD_SIZE}
+                      value={system}
+                      options={places.systems.map((one) => ({ value: one, label: t(SYSTEM_NAME_KEYS[one]) }))}
+                      onChange={(next) => {
+                        setSystem(next)
+                        setPickedPlace(null)
+                        if (problem && !problem.field) setProblem(null)
+                      }}
+                    />
+                  )}
                   <Choice<ResourceClassName>
                     id={`${id}-size`}
                     label={t('cloud.workspace.size.label')}

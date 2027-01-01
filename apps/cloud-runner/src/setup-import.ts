@@ -38,7 +38,8 @@ export function setupImportOverrides(emit: (events: RunnerEventEntry[]) => void)
   return {
     [RPC_CHANNELS.setupImport.TAKE]: core => async (ctx, ...args: unknown[]) => {
       const result = await core(ctx, ...args) as SetupTakeResult
-      if (result.taken.length) send(ctx, 'setup.taken', { kinds: kindsOf(result.taken.map(({ id }) => id)) })
+      const written = result.taken.filter(({ wasHere }) => !wasHere)
+      if (written.length) send(ctx, 'setup.taken', { kinds: kindsOf(written.map(({ id }) => id)) })
       return result
     },
     [RPC_CHANNELS.setupImport.SET_KEYS]: after('setup.keys_saved'),

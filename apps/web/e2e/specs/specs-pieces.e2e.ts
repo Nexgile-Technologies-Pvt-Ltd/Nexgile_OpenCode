@@ -5,14 +5,14 @@
  */
 import type { Page, TestInfo } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { isDevelopmentVersion } from '../support/perf.ts'
 import { stack } from '../support/stack.ts'
 import { expect, test } from './support/specs-fixtures.ts'
 
 const TIP = 'What is a requirement page?'
 
 test.beforeAll(async ({ request }) => {
-  const client = await request.get(`${stack.web}/@vite/client`)
-  test.skip(!/javascript/.test(client.headers()['content-type'] ?? ''), 'The page of all pieces is only in a development build')
+  test.skip(!(await isDevelopmentVersion({ request })), 'The page of all pieces is only in a development build')
 })
 
 async function open(page: Page) {

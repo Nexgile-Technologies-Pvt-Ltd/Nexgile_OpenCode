@@ -8,6 +8,7 @@ import { RELEASE_LIMITS, type CreateProgrammeReleaseBody, type ProgrammeRelease,
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
+import { sendUnlessSo } from '../hooks/already-so'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
@@ -83,7 +84,8 @@ export function ProgrammeReleaseForm({ orgId, programmeId, client, release, onCl
     const body = { name: words.name.trim(), date: words.date || null, note: words.note.trim() }
     try {
       if (seen) {
-        onSaved(await client.call('specs.programmeReleases.update', { params: { orgId, programmeId, releaseId: seen.id }, body: { version: seen.version, ...body } }))
+        const params = { orgId, programmeId, releaseId: seen.id }
+        onSaved(await sendUnlessSo(body, () => client.call('specs.programmeReleases.update', { params, body: { version: seen.version, ...body } }), async () => (await client.call('specs.programmeReleases.get', { params })).release))
         return
       }
       const outcome = await submitter.submit(body)

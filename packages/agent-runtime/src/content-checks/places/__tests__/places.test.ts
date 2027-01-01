@@ -77,6 +77,14 @@ describe('the sentence says what a word is', () => {
     ['I saw it in the window of Jubilee Employment Agency.', 'Jubilee Employment Agency'],
   ])('%s: a word of the name says what kind of house it is', (text, name) => expect(wordsOf(text, 'organisation')).toEqual([name]))
 
+  test('three words that were found once are hidden wherever they stand, also in a field where they look like something else', () => {
+    const text = 'Deadline: September 13, 2023\nProduct: Everyday Saver Account\nStatus: open\n\nI wish to cancel my order for the Everyday Saver Account. Please refund it.'
+    const at = [text.indexOf('Everyday'), text.lastIndexOf('Everyday')]
+    expect(found(text).filter(({ start, end }) => text.slice(start, end) === 'Everyday Saver Account').map(({ start }) => start)).toEqual(at)
+    // alone in the field it is a product
+    expect(found(text.slice(0, text.indexOf('\n\n')))).toEqual([])
+  })
+
   test('a word for a house makes no organisation out of a sentence, a job or a kind of house', () => {
     for (const text of ['Unser Café war gestern voll.', 'The library was closed and the hotel too.', 'Der Verein sucht Leute, die Schule auch.']) expect([text, wordsOf(text, 'organisation')]).toEqual([text, []])
     expect(wordsOf('Betreff: Lärm. Der Hausmeister der Wohnbau Mitte war da.', 'job')).toEqual(['Hausmeister'])

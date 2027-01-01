@@ -13,8 +13,9 @@
  * - the other path channels (`CONFINED_PATH_CHANNELS`: files and folders by path, Git in a folder, the
  *   composer's `#folder`, Library copies, and the folder whose `.nexgile` settings are read or written)
  *   accept only paths whose real path is inside the workspace's folders (`getWorkbenchAllowedDirs`: its
- *   root, working folder and its sessions' folders) or the temporary folder, then call core's handler,
- *   which applies its own checks too. A refused path throws "Access denied" like core's own check does.
+ *   root, working folder and its sessions' folders) or the temporary folder, and there nothing that the agent's
+ *   file tools may not read either (`isClosedInCloud`: the secrets and sign-ins of one person), then call core's
+ *   handler, which applies its own checks too. A refused path throws "Access denied" like core's own check does.
  *   The folder picker (`folderPickerOverride`) also shows the way down to those folders.
  *
  * The composer's `#url` (`chatContext:resolve` with `provider: 'url'`) is resolved by the runner and
@@ -50,6 +51,7 @@ import type { HandlerDeps } from '@nexgile/server-core/handlers'
 import { getEditorFileDirs, getWorkbenchAllowedDirs } from '@nexgile/server-core/handlers/rpc/workbench'
 import { WORKSPACE_UPLOADS_DIR } from '@nexgile/server-core/handlers/rpc/files-upload'
 import type { RequestContext } from '@nexgile/server-core/transport'
+import { isClosedInCloud } from '@nexgile/shared/agent/cloud-path-guard'
 import { checkoutFolderOf, getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import { parseTaskYaml } from '@nexgile/shared/tasks'
@@ -291,7 +293,7 @@ export const CONFINED_PATH_CHANNELS: Readonly<Record<string, PathsOf>> = {
   [RPC_CHANNELS.artifacts.IMPORT_SHARED]: field(1, 'path'),
 }
 
-/** Whether every path is inside the workspace's folders or the temporary folder. */
+/** Whether every path is inside the workspace's folders or the temporary folder, and none is or holds what the runner keeps to itself. */
 export async function insideWorkspaceFolders(paths: unknown[], allowedDirs: string[]): Promise<boolean> {
   const allowed = (await Promise.all([...allowedDirs, tmpdir()].filter(Boolean).map(dir => realOrNull(normalize(dir))))).filter((d): d is string => !!d)
   for (const value of paths) {
@@ -300,7 +302,7 @@ export async function insideWorkspaceFolders(paths: unknown[], allowedDirs: stri
     const expanded = value === '~' || value.startsWith('~/') ? join(homedir(), value.slice(1)) : value
     if (!isAbsolute(expanded)) return false
     const real = await realPathOf(normalize(expanded))
-    if (!allowed.some(dir => isInside(real, dir))) return false
+    if (!allowed.some(dir => isInside(real, dir)) || isClosedInCloud(real)) return false
   }
   return true
 }

@@ -213,6 +213,11 @@ const none = (outcome: Looked['outcome']): Looked => ({ outcome, events: 0, star
 export async function lookAt(env: NewsEnv, orgId: string, key: LookKey): Promise<Looked> {
   const begin = new Date(env.now())
   const types = typesOf(key.part)
+  // CTL-5: it hears for whoever made the trigger, who has to be able to read the repository still
+  if (await env.rights.byPerson(orgId)) {
+    const makers = byMaker(await env.db.withOrg(orgId, (tx) => listenersOf(tx, [key.repositoryId], types), { name: 'cowork.repository_look_makers' }))
+    for (const [userId] of makers) await env.rights.beforeWork({ orgId, userId }, { repositoryIds: [key.repositoryId] })
+  }
   const taken = await env.db.withOrg(
     orgId,
     async (tx) => {

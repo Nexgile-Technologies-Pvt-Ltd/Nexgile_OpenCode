@@ -21,8 +21,9 @@
  * RPO-5.1: the repositories a Specs agent opens on demand (`reading`, reading.ts) come with the same list. RPO-10: the
  * code of releases of either (`releases`, releases.ts) is made from their clones.
  */
+import { randomUUID } from 'node:crypto'
 import { accessSync, constants, mkdirSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { spawnCodeIndexGit } from '@nexgile/server-core/services/code-index'
 import type { RunnerHeartbeatResponse, RunnerRegisterResponse, RunnerRepository, WorkspaceInfo } from '@nexgile/platform-client/internal'
 import { largeFileHost, setLargeFileHost } from '@nexgile/shared/large-files'
@@ -106,7 +107,7 @@ export interface GitHubAccessHandle {
    */
   renewSocket(): Promise<void>
   /** PRQ-6: what opens a pull request in the name of who asked for it. */
-  setOpenAsPerson(open: RunnerThreadGitHostOptions['openAsPerson']): void
+  setOpenAsPerson(open: RunnerThreadGitHostOptions['openAsPerson'], mayWrite: RunnerThreadGitHostOptions['mayWrite']): void
   /** SCN-7: what compares the new lines of a change with public code. */
   setCodeCheck(check: RunnerThreadGitHostOptions['codeCheck']): void
   /** SCN-7: the pull request of a branch at its Git server; undefined for none, and before the engine is loaded. */
@@ -152,6 +153,8 @@ export interface GitHubAccessOptions {
 
 export function defaultSocketPath(cfg: RunnerConfig): string {
   if (cfg.gitCredentialSocket) return cfg.gitCredentialSocket
+  // no other runner of this computer has this name, nor guesses it
+  if (cfg.system === 'windows') return `\\\\.\\pipe\\nexgile-git-${randomUUID()}`
   try {
     accessSync('/run/nexgile', constants.W_OK)
     return DEFAULT_SOCKET_PATH
@@ -169,13 +172,14 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
   // Every child process (agent commands, MCP servers, the engine's own git and gh) finds the socket and the
   // helpers, and inherits no GitHub token.
   env.NEXGILE_GIT_CREDENTIAL_SOCKET = socketPath
-  env.PATH = [cfg.gitHelpersDir, ...(env.PATH ?? '').split(':').filter(p => p && p !== cfg.gitHelpersDir)].join(':')
+  env.PATH = [cfg.gitHelpersDir, ...(env.PATH ?? '').split(delimiter).filter(p => p && p !== cfg.gitHelpersDir)].join(delimiter)
   env.GIT_TERMINAL_PROMPT = '0'
   env.GH_PROMPT_DISABLED = '1'
   for (const name of [...GITHUB_TOKEN_VARS, ...GITLAB_TOKEN_VARS, ...AZURE_DEVOPS_TOKEN_VARS, ...BITBUCKET_TOKEN_VARS]) delete env[name]
 
   let hooks: GitHubHostHooks | null = null
   let openAsPerson: RunnerThreadGitHostOptions['openAsPerson']
+  let mayWrite: RunnerThreadGitHostOptions['mayWrite']
   let codeCheck: RunnerThreadGitHostOptions['codeCheck']
   let requests: RunnerThreadGitHost | null = null
   let trust: TrustHooks | null = null
@@ -399,8 +403,9 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
       socket = await openSocket()
       await old.close()
     },
-    setOpenAsPerson(open) {
+    setOpenAsPerson(open, may) {
       openAsPerson = open
+      mayWrite = may
     },
     setCodeCheck(check) {
       codeCheck = check
@@ -458,6 +463,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
         githubHost: () => cfg.github.host,
         entries: () => hostTokens.current(),
         run: next.runCommand,
+        mayWrite: async (people, cloneUrl) => mayWrite?.(people, cloneUrl),
         openAsPerson: async (by, cloneUrl, pull) => (openAsPerson ? openAsPerson(by, cloneUrl, pull) : null),
         codeCheck: async (cwd, change) => codeCheck?.(cwd, change),
         copies: () => checkouts.connected().flatMap(r => (r.readOnlyCopy ? [r.cloneUrl] : [])),
@@ -510,7 +516,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
       stopListening()
       if (largeFileHost() === largeFiles) setLargeFileHost(null)
       await Promise.all([socket.close(), ownSocket.close()])
-      rmSync(socketPath, { force: true })
+      if (cfg.system !== 'windows') rmSync(socketPath, { force: true })
     },
   }
 }

@@ -2,7 +2,7 @@
  * What the page of the features does, whichever way it shows them (`FeaturesPage`, `in-depth/FeaturesInDepth`): the tree of the project, the feature that
  * was chosen, the moves, and the dialogs for a new feature, another name and a delete.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { FeatureTreeNode, MoveFeatureBody, SpecProjectDetail } from '@nexgile/platform-client'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
@@ -51,14 +51,14 @@ export function useFeaturesPage(org: CurrentOrg, project: SpecProjectDetail, cli
   // After a delete, Delete is off once nothing is selected: the focus goes to the tree (or New feature when none is
   // left) once the tree no longer shows the deleted feature. Not when this page's own reload answers: the delete's
   // project event starts another, which replaces that answer, and the old rows were still there to take the focus
-  // and lose it with them (Firefox, Cloud CI, 21 Dec).
-  const focusWhenGone = useRef<string | null>(null)
+  // and lose it with them (Firefox, Cloud CI, 21 Dec). The tree may also be without it already, and then nothing of it
+  // changes any more: a colleague was first, or the answer to the press before was lost.
+  const [focusWhenGone, setFocusWhenGone] = useState<string | null>(null)
   useEffect(() => {
-    const gone = focusWhenGone.current
-    if (gone === null || state.status !== 'ready' || state.nodes.some((n) => n.id === gone)) return
-    focusWhenGone.current = null
+    if (focusWhenGone === null || state.status !== 'ready' || state.nodes.some((n) => n.id === focusWhenGone)) return
+    setFocusWhenGone(null)
     focusAfterDelete()
-  }, [state])
+  }, [state, focusWhenGone])
 
   // the selected feature as the tree has it now (renamed, moved or deleted by someone)
   const nodes = state.status === 'ready' ? state.nodes : null
@@ -121,7 +121,7 @@ export function useFeaturesPage(org: CurrentOrg, project: SpecProjectDetail, cli
             feature={dialog.feature}
             onClose={() => setDialog(null)}
             onDeleted={() => {
-              focusWhenGone.current = dialog.feature.id
+              setFocusWhenGone(dialog.feature.id)
               setDialog(null)
               setSelected(null)
               onRemoved?.()

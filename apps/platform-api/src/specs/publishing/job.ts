@@ -249,7 +249,7 @@ async function dueSpecs(db: Db, now: Date, leaveOut: readonly string[]): Promise
       select u.org_id as "orgId", u.spec_id as "specId", p.target_id as "targetId", t.last_checked_at as "checkedAt", (u.due_at is null or u.due_at > ${now}) as look
       from spec_publications u join publish_projects p on p.org_id = u.org_id and p.project_id = u.project_id join publish_targets t on t.org_id = p.org_id and t.id = p.target_id
         join specs s on s.org_id = u.org_id and s.id = u.spec_id join spec_projects j on j.org_id = u.org_id and j.id = u.project_id join organizations o on o.id = u.org_id
-      where (u.due_at <= ${now} or u.look_at <= ${now}) and (u.lease_until is null or u.lease_until <= ${now}) and s.deleted_at is null and j.archived_at is null and o.deleted_at is null and o.suspended_at is null
+      where (u.due_at <= ${now} or u.look_at <= ${now}) and (u.lease_until is null or u.lease_until <= ${now}) and s.deleted_at is null and j.archived_at is null and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null
         and u.org_id <> all(${`{${leaveOut.join(',')}}`}::uuid[])
       order by case when u.due_at <= ${now} then u.due_at end nulls last, u.look_at limit ${DUE_AT_ONCE}`,
     { name: 'specs.publishing.due' },

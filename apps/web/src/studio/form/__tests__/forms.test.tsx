@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
 import { edit } from '@nexgile/agent-spec/edit'
 import { formAt } from '@nexgile/agent-spec/forms'
-import { partOfPath } from '@nexgile/agent-spec/schema'
+import { partOfPath, type Json } from '@nexgile/agent-spec/schema'
 import { lookAt } from '@nexgile/agent-spec/files'
 import type { GroupsOn } from '@nexgile/agent-spec/new-parts'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
@@ -64,6 +64,18 @@ test('a field whose form is one word stays on the page, so that another one can 
   expect(/data-field="on_failure".*?<option value="(\w+)" selected/.exec(html)?.[1]).toBe('stop')
   // The kind of a step in a list of kinds is another thing: the one word that its group rests on is not asked for again
   expect(htmlOf('ontology/actions/book-refund.yaml', ['approval'], {})).toContain('data-field="by"')
+})
+
+test('somebody outside the company is called by their name or their address, and not by a value that only the run has', () => {
+  const headings = (people: Json) => {
+    const files = example('offer')
+    const [step] = pictureOf('workflows/offer.yaml', lookAt(files, 'workflows/offer.yaml')?.value).steps.filter(({ value }) => (value as { outside?: unknown }).outside !== undefined)
+    const done = edit(files, { do: 'setField', file: 'workflows/offer.yaml', step: String(step!.id), path: ['outside', 'people'], value: people })
+    if (!done.ok) throw new Error(done.problem.message)
+    const html = htmlOf('workflows/offer.yaml', step!.path as (string | number)[], {}, done.files)
+    return [...html.matchAll(/data-entry="[^"]*people\.\d+".*?<span[^>]*>([^<]+)</g)].map(([, words]) => words)
+  }
+  expect(headings([{ email: 'bank@bank.example', name: 'Bank of the North' }, { email: 'partner@supplier.example' }, { email: '${steps.offer.output.contact}', name: '${steps.offer.output.contact_name}' }, {}])).toEqual(['Bank of the North', 'partner@supplier.example', 'Entry 3', 'Entry 4'])
 })
 
 test('what is missing is said once, and every other sentence of the check stands at its field', () => {

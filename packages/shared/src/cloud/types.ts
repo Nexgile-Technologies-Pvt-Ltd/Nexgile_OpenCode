@@ -53,6 +53,8 @@ export interface CloudWorkspaceItem {
   name: string
   state: CloudWorkspaceState
   role: 'owner' | 'editor' | 'viewer'
+  /** `owner/name` of each repository in it, by which the `nexgile` program finds the one of a folder (CLI-4). */
+  repositories?: string[]
 }
 
 /** One organisation of the signed-in person with the cloud workspaces they may open (`cloudAccount:listWorkspaces`). */
@@ -94,6 +96,17 @@ export interface CloudWorkspaceChoice {
   /** The workspace's name in the cloud; the local entry is named after it. */
   name: string
 }
+
+/** Where a tunnel into a cloud workspace leads (CLI-4, docs/cloud/ssh.md): SSH with this public key, or one port. */
+export type CloudTunnelTarget = { kind: 'ssh'; key: string; isOwn?: boolean } | { kind: 'port'; port: number }
+
+/** What `cloudAccount:openTunnel` answers. */
+export type CloudTunnel =
+  /** `ticket` opens lines at this address for so many seconds from now on. */
+  | { state: 'open'; address: string; ticket: string; seconds: number; workspace: { id: string; name: string } }
+  /** The platform said no: with its own words, a code and, for some, a reason. */
+  | { state: 'refused'; address: string; code: string; reason?: string; message: string }
+  | { state: 'needs_sign_in' | 'unreachable' | 'no_address'; address: string | null; message?: string }
 
 /** A gateway token and when it ends (epoch milliseconds): `cloudAccount:getGatewayToken`, asked on every connect. */
 export interface CloudGatewayToken {

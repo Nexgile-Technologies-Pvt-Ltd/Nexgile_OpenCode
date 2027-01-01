@@ -21,6 +21,7 @@ The button **Connection map** stands at the top of a spec, a feature, a design, 
 - **A line** says that two things are connected. The words for it ("Decided in", "Built by") are in the list and in the box that you
   open. A line that others say already is left out: a spec whose design is built by an item has no line of its own to that item.
 - **Many of a kind** are one box: "Tests, 14 (2 failed)". It opens in its place, and closes again. Up to six stand by themselves.
+- **A file that was deleted** stays one box with its name, "Knowledge, deleted", however many of its sentences are quoted.
 
 **Whole page** shows what is connected to the page. Press a requirement in the text, and **Only 1.3** shows what is connected to that one
 alone; it is marked in the text. While it is on, a press on another requirement of the text changes the map, and

@@ -41,8 +41,11 @@ export const TWENTY: ReadonlyArray<readonly Trouble[]> = [
   ['database', 'program'], ['changeover', 'boxes'],
 ]
 
-/** At the least so long a model says nothing. Where it is asked again after 8 seconds and twice at most, people are told within it: "The model did not answer. Your message is kept. Try again." */
-const TOLD_MS = 35_000
+/**
+ * At the least so long a model says nothing. Where it is asked again after 8 seconds and twice at most, the last question goes out after 29 seconds, and people are told after 37: "The model
+ * did not answer. Your message is kept. Try again." So whoever writes in the first 20 seconds is told, also when their conversation still waits for what broke right before.
+ */
+const TOLD_MS = 50_000
 /** Breaks one thing. The answer comes when it is there again, or at once for what the Runtime has to get over by itself. */
 async function happens(monday: Monday, trouble: Trouble, awayMs: number): Promise<{ since: number }> {
   const { installation, doors, databases } = monday

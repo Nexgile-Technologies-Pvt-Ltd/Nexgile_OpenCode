@@ -1,0 +1,13 @@
+id: overdue
+title: Overdue
+description: "The amount of all invoices that are not paid although their due day is over, in euros. Orders of our test accounts do not count, and dollars are changed with the rate of the month of the order."
+thing: order
+formula: sum(invoice.amount)
+where: is_missing(invoice.paid_on) and is_missing(invoice.cancelled) and invoice.due_on < today() and not customer.is_test
+unit: EUR
+rates: { object: rate, day: order.ordered_on }
+also: [overdue amount]
+state: approved
+source: { kind: document, ref: glossary-of-finance.md, quote: An invoice is overdue when its due day is over and it is not paid. }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

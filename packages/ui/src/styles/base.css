@@ -67,7 +67,8 @@
 
   /* One focus ring for every keyboard-focused control. Text entry shows focus on its field
      (see .field-surface); programmatic focus targets (tabindex=-1) show their own state. */
-  :focus-visible {
+  :focus-visible,
+  iframe[data-focus] {
     outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
   }
@@ -83,7 +84,8 @@
 
   /* An area that scrolls takes the focus too, in Firefox each of them. It often begins at the edge of the page or of
      another area, which would cut off a line around it: the line is inside. */
-  :where(main, nav, aside, section, article, ul, ol, pre, div:not([role]), [role="group"], [role="region"]):focus-visible {
+  :where(main, nav, aside, section, article, ul, ol, pre, div:not([role]), [role="group"], [role="region"]):focus-visible,
+  iframe[data-focus] {
     outline-offset: -2px;
   }
 

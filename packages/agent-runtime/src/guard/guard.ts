@@ -20,6 +20,7 @@ import type { OutsideCheck } from '../content-checks/outside-checks.ts'
 import { settledBySentence } from '../content-checks/settled-answer.ts'
 import { putValues, signsIn } from '../content-checks/signs.ts'
 import type { ContentPolicy } from '../content-checks/policy.ts'
+import { KINDS_TO_JUDGE } from '../content-checks/sense/judge.ts'
 import { placesOfWords } from '../content-checks/words-there.ts'
 import { mendSigns, plainlyForeign } from './mend.ts'
 import { contentOfCall, type NamedPolicy, nameOfPolicy } from './policy.ts'
@@ -285,7 +286,8 @@ class Guarding {
     let only: GuardAnswer['only'] = null
     if (this.wants.size === 0 && talk[last]?.role === 'user') {
       const before = talk.slice(0, last).flatMap(({ role }, index) => (role === 'user' || role === 'assistant' ? [{ by: role === 'user' ? ('person' as const) : ('agent' as const), text: reads[index]! }] : []))
-      const fit = await tryFit({ text: came[last]!, reads: reads[last]!, before, policy: this.policy, topics: this.options.topics, signal: this.options.signal })
+      const written = async () => (await this.checks.reveal({ ...this.options.ref, value: came[last]!, kinds: KINDS_TO_JUDGE })).value
+      const fit = await tryFit({ text: came[last]!, written, reads: reads[last]!, before, policy: this.policy, topics: this.options.topics, signal: this.options.signal })
       if (fit?.agent === 'wait') throw new CheckAway(['topics'])
       const rule = (then: string | null): GuardFind['rule'] => (then === null || then === 'note' ? 'note' : 'refuse')
       if (fit?.sense && fit.sense.sure >= Number(fit.sense.least)) this.finds.add({ what: 'no_sense', kind: fit.sense.why, name: null, rule: rule(fit.sense.then), severity: 'low', count: 1, at: [at(last)] })

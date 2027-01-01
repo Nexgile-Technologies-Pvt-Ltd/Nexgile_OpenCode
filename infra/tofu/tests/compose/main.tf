@@ -81,7 +81,7 @@ module "secrets" {
   # backup jobs' secrets are read for them by their secret_reader. The
   # collector reads its own token and two of platform-api's (OPS-04).
   readers = merge(
-    { for name in concat(keys(local.api_secrets), values(local.internal_tls_secrets)) : name => concat([module.object_storage.platform_api_identity], contains(local.collector_reads, name) ? [module.otel_collector.identity] : []) },
+    { for name in concat(keys(local.api_secrets), values(local.internal_tls_secrets)) : name => concat([module.object_storage.platform_api_principal], contains(local.collector_reads, name) ? [module.otel_collector.identity] : []) },
     { for name in local.collector_secrets : name => [module.otel_collector.identity] },
     { for name in local.backup_secrets : name => [module.backup_dump.secret_reader] },
   )
@@ -184,6 +184,7 @@ module "dns_frames" {
   zone_name             = var.frames_domain
   certificate_names     = [local.frames_host]
   cdn_certificate_names = [local.frames_host]
+  cdn_shared_with       = [module.dns.certificate_ids[local.app_host]]
   records               = [for r in module.cdn_frames.dns_records : { name = "frames", type = r.type, values = r.values }]
   tags                  = local.tags
 }

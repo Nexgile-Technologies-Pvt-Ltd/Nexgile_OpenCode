@@ -13,6 +13,7 @@
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
+import { answeredOrWaiting } from '../../../test/helpers/at-once.ts'
 import { auditRows } from '../../../test/helpers/audit-rows.ts'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../flags/store.ts'
@@ -21,8 +22,9 @@ import { insertToken } from '../../modules/api-tokens/store.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { registerSpecsActivityJobs, specsActivityJobKind } from '../../specs/activity.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
-import { BUG_RESOLUTION_SUBSCRIBER, linkBugWorkItem, resolvedComment, startTestBugs } from '../bugs.ts'
+import { BUG_RESOLUTION_SUBSCRIBER, createTestBug, linkBugWorkItem, resolvedComment, startTestBugs } from '../bugs.ts'
 import { testBugsEnvOf } from '../routes.ts'
+import { readExecution } from '../run-store.ts'
 
 setDefaultTimeout(60_000)
 
@@ -334,6 +336,25 @@ describe('filing a bug on its own, from an execution or a run', () => {
     expect(await bugCount(p.id)).toBe(3)
   })
 
+  test('a tester fails a test and files a bug while a colleague files one from the same test: both bugs are there, nobody gets a deadlock', async () => {
+    const p = await project()
+    const { run, execution } = await aRun(p)
+    let colleague: Promise<Answer> | undefined
+    await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        // recording the result has the run and its test, and files its bug a moment later
+        await readExecution(tx, execution.id, { forUpdate: true })
+        colleague = call(P.editor2, 'POST', bugsPath(p), { title: 'From the list', description: 'x', executionId: execution.id })
+        await answeredOrWaiting(w, colleague)
+        await createTestBug(tx, { audit: w.deps.auditSink, now: () => w.clock.now }, { userId: P.editor.userId, source: 'person' }, p.id, { title: 'With the result', description: 'x', runId: run.id }, { ownWords: true })
+      },
+      { userId: P.editor.userId },
+    )
+    expect((await colleague!).status).toBe(201)
+    expect(await bugCount(p.id)).toBe(2)
+  })
+
   test('the description is required (422) and holds 20,000 characters; other scripts and emoji are kept', async () => {
     const p = await project()
     expect(errorOf(await call(P.editor, 'POST', bugsPath(p), {}))).toEqual([400, 'validation_failed'])
@@ -393,6 +414,22 @@ describe('filing a bug on its own, from an execution or a run', () => {
     const [x, y] = await Promise.all([aBug(P.editor, p), aBug(P.editor, p)])
     expect([x.key, y.key].sort()).toEqual(['BUG-2', 'BUG-3'])
     expect(await bugCount(p.id)).toBe(3)
+  })
+
+  test('with an Idempotency-Key, a result that is saved again after its answer was lost counts once, and its bug is filed once', async () => {
+    const p = await project()
+    const { execution } = await aRun(p)
+    const headers = { 'idempotency-key': `tsr-${Date.now()}-${Math.random()}` }
+    const body = { version: execution.version, result: 'fail', comment: 'x', fileBug: { description: 'The coupon is ignored' } }
+    const first = await call(P.editor, 'PATCH', execPath(execution.id), body, headers)
+    const again = await call(P.editor, 'PATCH', execPath(execution.id), body, headers)
+    expect([first.status, again.status, again.body.filedBug]).toEqual([200, 200, first.body.filedBug])
+    expect(again.body.execution.version).toBe(first.body.execution.version)
+    expect(await bugCount(p.id)).toBe(1)
+    // another request with that key, and the same one without it, are refused as before
+    expect((await call(P.editor, 'PATCH', execPath(execution.id), { ...body, comment: 'y' }, headers)).body.error.details.reason).toBe('idempotency_key_reused')
+    expect(errorOf(await call(P.editor, 'PATCH', execPath(execution.id), body))).toEqual([409, 'version_conflict'])
+    expect(await bugCount(p.id)).toBe(1)
   })
 
   test('the evidence is what the execution had when the bug was filed; a file deleted since leaves the bug', async () => {
@@ -553,6 +590,29 @@ describe('Promote to work item', () => {
     const full = await promote(P.editor, bug.id, { create: true })
     expect(errorOf(full)).toEqual([422, 'limit_reached'])
     expect(full.body.error.details).toEqual({ limit: 'work_items_per_bug', max: 20 })
+  })
+
+  test('two people press Create a work item at one moment: one item is made and the second is told; whoever sees it may make another one', async () => {
+    const p = await project()
+    const bug = await aBug(P.editor, p)
+    const both = await Promise.all([P.editor, P.owner].map((who) => promote(who, bug.id, { create: true, seen: [] })))
+    expect(both.map((r) => r.status).sort()).toEqual([201, 409])
+    const refused = both.find((r) => r.status === 409)!
+    expect(errorOf(refused)).toEqual([409, 'conflict'])
+    expect(refused.body.error.details).toEqual({ reason: 'made_meanwhile' })
+    const { bug: now } = (await getBug(P.editor, bug.id)).body
+    expect([now.workItems.length, now.version, now.status]).toEqual([1, 2, 'planned'])
+    expect(await itemCount(p.id)).toBe(1)
+    // a page that is older than a linked item is told too; one that shows all of them makes the second item
+    const x = await anItem(p)
+    expect((await promote(P.editor, bug.id, { workItem: x.key })).status).toBe(201)
+    expect(errorOf(await promote(P.owner, bug.id, { create: true, seen: [now.workItems[0].id] }))).toEqual([409, 'conflict'])
+    const shown = (await getBug(P.owner, bug.id)).body.bug.workItems.map((i: { id: string }) => i.id)
+    expect((await promote(P.owner, bug.id, { create: true, seen: shown })).body.bug.workItems).toHaveLength(3)
+    // an item that was taken off since is no reason to refuse, and `seen` goes with `create` only
+    expect((await call(P.editor, 'DELETE', `/api/v1/orgs/${A}/test-bugs/${bug.id}/work-items/${x.id}`)).status).toBe(200)
+    expect((await promote(P.owner, bug.id, { create: true, seen: [...shown, (await getBug(P.owner, bug.id)).body.bug.workItems.at(-1).id] })).status).toBe(201)
+    expect(errorOf(await promote(P.owner, bug.id, { workItem: x.key, seen: [] }))).toEqual([400, 'validation_failed'])
   })
 
   test('rights: a viewer or commenter gets 403 and nothing is made; making one without specs.workItem.write is refused (403) and makes nothing', async () => {

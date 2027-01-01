@@ -68,7 +68,7 @@ export async function startOf(on: On, tx: OrgTx, who: { userId: string; projectI
   const last = (await readRuns(tx, who.projectId, 20)).find((r) => r.kind === 'write' && r.endedAt !== null && r.startedAt !== null)
   return {
     // what is made from another one is described by the documents of that one (RPO-15)
-    repositories: repositories.filter((r) => !r.forkOf).map((r) => ({ id: r.id, fullName: r.fullName, oldSystem: systems.get(r.id) ?? null })),
+    repositories: repositories.filter((r) => !r.forkOf).map((r) => ({ id: r.id, fullName: r.fullName, oldSystem: systems.get(r.id) ?? null, ...(r.removed ? { isGone: true as const } : {}) })),
     read: [...writtenRead(written).map((r) => ({ ...r, leave: null })), ...knowledgeRows(knowledge, read, NAMED_AT_START)].slice(0, RECOVERY_TREE_LIMITS.read),
     tickets: ticketsOn(on, { orgId: tx.orgId, userId: who.userId }) ? (await copiedTickets(tx, who.projectId)).map((t) => ({ id: t.id, kind: t.kind, key: t.key, count: t.tickets })) : [],
     hasSource: repositories.length > 0 || parts.length > 0,

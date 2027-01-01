@@ -159,6 +159,18 @@ test('an open connection of another kind goes on as bytes', async () => {
   await line.over
 })
 
+test('a relay that is told to end while a line is made begins nothing over it', async () => {
+  let came = 0
+  byHand = (socket) => (came++, socket.destroy())
+  const ending = linesOf(systemsOf({ ref: 'by-hand', address: `http://localhost:${rawPort}` }), { hosts: [hostEntryOf(`localhost:${rawPort}`)!] }, folder, { isToldToEnd: true })
+  const line = await ending.open('by-hand', 'localhost')
+  expect(await textOf(line.program)).toBe('')
+  await line.over
+  await Bun.sleep(50)
+  expect(came).toBe(0)
+  ending.stop()
+})
+
 test('only the paths and methods of the file are let through', async () => {
   const from = (method: string, path: string) => ask('narrow', 'orders.acme.internal', `${method} ${path} HTTP/1.1\r\nHost: orders.acme.internal:${other.port}\r\nAccept: application/json\r\nConnection: close\r\n\r\n`)
   expect(await from('GET', '/orders/7')).toEndWith('hello /orders/7')

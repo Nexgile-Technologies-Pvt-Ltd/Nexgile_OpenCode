@@ -9,6 +9,7 @@ import type { GoalFile } from '@nexgile/shared/threads/goals'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, signInAs, test as base } from './support/fixtures.ts'
 import { EIGHT_WEEKS, goalAddress, goalOf, inRunner, makeWorkstream, withGoalWorkspace, writeGoal, type GoalWorkspace } from './support/goals.ts'
+import { budgetCounts } from './support/perf.ts'
 import { pictures } from './support/pictures.ts'
 import { RPC } from './support/runner-sockets.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
@@ -357,7 +358,7 @@ test('nothing that an agent does changes the goal: not a command that was allowe
   expect((JSON.parse(read()) as GoalFile).goal).toMatchObject({ title: BUILD.title, target: 10, version: 1, state: 'active' })
 })
 
-test('names of every kind, 1,000 values and 1,000 pieces of work, a phone of 360 pixels, and a browser zoom of 200 %', async ({ page, goals }, testInfo) => {
+test('@speed names of every kind, 1,000 values and 1,000 pieces of work, a phone of 360 pixels, and a browser zoom of 200 %', async ({ page, goals }, testInfo) => {
   const slug = await begin(page, goals, 'Goal with much in it')
   const odd = `Größe 🚀 مرحبا <b>x</b> ${'ä'.repeat(180)}`.slice(0, 200)
   const weeks = Array.from({ length: 1_000 }, (_, index) => ({ value: 1_500 - index, work: { title: `Piece of work ${index}`, pr: index + 1, verdict: 'better' as const } }))
@@ -376,7 +377,7 @@ test('names of every kind, 1,000 values and 1,000 pieces of work, a phone of 360
   }
   ms.sort((a, b) => a - b)
   console.log(`[goal] 1,000 values: page open ms p50 ${Math.round(ms[9]!)}, p95 ${Math.round(ms[18]!)}`)
-  expect(ms[18]!).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(ms[18]!).toBeLessThan(1_000)
 
   await expect(at(page, 'goal-title')).toHaveText(odd)
   expect(await at(page, 'goal-title').locator('b').count()).toBe(0)

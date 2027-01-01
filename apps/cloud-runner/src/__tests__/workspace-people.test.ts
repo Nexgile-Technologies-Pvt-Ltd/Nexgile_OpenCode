@@ -1,6 +1,7 @@
 /** CTL-3: the rights of the people of a workspace, as the heartbeat's answers say them. */
 import { describe, expect, it } from 'bun:test'
-import { createWorkspacePeople, STALE_MS } from '../workspace-people.ts'
+import { PlatformApiError, type PlatformApi } from '../platform-api.ts'
+import { createWorkspacePeople, peopleAsker, STALE_MS } from '../workspace-people.ts'
 
 const OWNER = '01a00000-0000-7000-8000-000000000001'
 const MIA = '01a00000-0000-7000-8000-000000000002'
@@ -88,5 +89,84 @@ describe('what the agent may do for somebody', () => {
     const { people } = made()
     people.onHeartbeat({ people: [{ id: MIA, rights: ['cowork.everything', 'merge', 'cowork.merge '] }] })
     expect(people.refusal([MIA], 'merge')).toMatch(/may not merge/)
+  })
+})
+
+describe('right before a merge the platform is asked once more (LST-3)', () => {
+  type Answer = Awaited<ReturnType<ReturnType<typeof peopleAsker>>>
+  const WITHOUT = LIST.map((person) => (person.id === EDDIE ? { ...person, rights: ['cowork.threads.start', 'cowork.sources.use'] } : person))
+  function asking(...answers: (Answer | Error | Promise<Answer>)[]) {
+    let asked = 0
+    const people = createWorkspacePeople({ hasPlatform: true, ask: async () => {
+      const answer = answers[Math.min(asked++, answers.length - 1)]!
+      if (answer instanceof Error) throw answer
+      return answer
+    } })
+    people.onHeartbeat({ people: LIST })
+    return { people, asked: () => asked }
+  }
+
+  it('a right that was taken away or given back a second ago holds', async () => {
+    const { people } = asking({ people: WITHOUT }, { people: LIST })
+    expect(people.refusal([EDDIE], 'merge')).toBeUndefined()
+    await people.askNow()
+    expect(people.refusal([EDDIE], 'merge')).toMatch(/may not merge/)
+    await people.askNow()
+    expect(people.refusal([EDDIE], 'merge')).toBeUndefined()
+  })
+
+  it('without an answer nothing is merged, and everything else goes on; the next heartbeat ends the doubt', async () => {
+    const { people } = asking(new Error('away'))
+    await people.askNow()
+    expect(people.refusal([OWNER], 'merge')).toMatch(/could not be read/)
+    expect(people.refusal([EDDIE], 'sources')).toBeUndefined()
+    expect(people.known()).toBe(false)
+    people.onHeartbeat({ people: LIST })
+    expect([people.known(), people.refusal([OWNER], 'merge')]).toEqual([true, undefined])
+  })
+
+  it('an organisation without roles of its own merges while the platform is away, as before', async () => {
+    const { people } = asking(new Error('away'))
+    people.onHeartbeat({})
+    await people.askNow()
+    expect(people.refusal([EDDIE], 'merge')).toBeUndefined()
+  })
+
+  it('its first role of its own holds for a merge at once', async () => {
+    const { people } = asking({ people: WITHOUT })
+    people.onHeartbeat({})
+    await people.askNow()
+    expect(people.refusal([EDDIE], 'merge')).toMatch(/may not merge/)
+  })
+
+  it('many merges at once ask together, and none is content with an answer to a question from before it', async () => {
+    let answer!: (one: Answer) => void
+    const { people, asked } = asking(new Promise<Answer>((resolve) => { answer = resolve }), { people: WITHOUT })
+    const first = Promise.all([people.askNow(), people.askNow()])
+    await Bun.sleep(1)
+    expect(asked()).toBe(1)
+    const later = Promise.all([people.askNow(), people.askNow(), people.askNow()])
+    await Bun.sleep(1)
+    expect(asked()).toBe(1)
+    answer({ people: LIST })
+    await first
+    await later
+    expect(asked()).toBe(2)
+    expect(people.refusal([EDDIE], 'merge')).toMatch(/may not merge/)
+  })
+
+  it('a platform from before this answer: what the heartbeat said holds', async () => {
+    const api = (status: number) => ({ call: async () => { throw new PlatformApiError('people', status, undefined, 'no') } }) as unknown as PlatformApi
+    expect(await peopleAsker(api(404), () => 'token')()).toBeNull()
+    await expect(peopleAsker(api(503), () => 'token')()).rejects.toThrow('no')
+    const { people } = asking(null)
+    await people.askNow()
+    expect([people.refusal([EDDIE], 'merge'), people.known()]).toEqual([undefined, true])
+  })
+
+  it('nobody is asked where one person works without a platform', async () => {
+    const people = createWorkspacePeople({ hasPlatform: false, ask: () => { throw new Error('asked') } })
+    await people.askNow()
+    expect(people.refusal([MIA], 'merge')).toBeUndefined()
   })
 })

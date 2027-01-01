@@ -7,7 +7,8 @@
  * every page and every answer that names the cases of a release names that number too.
  */
 import type { PackageTest } from '@nexgile/agent-spec/schema'
-import { STUDIO_TESTS_LIMITS, type StudioSetTests } from '@nexgile/platform-client'
+import type { StudioSetTests } from '@nexgile/platform-client'
+import { STUDIO_TESTS_LIMITS } from '@nexgile/platform-client/schemas/studio-tests'
 import type { ReadyCase } from './tasks.ts'
 
 export interface SetOfRelease {

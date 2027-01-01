@@ -316,6 +316,16 @@ test('how often the model of the area is right about the rules in words: with th
   expect(t.lines.find(({ event, rule }) => event === 'studio_rule_measured' && rule !== null)).toMatchObject({ area: 'sales', rule: 'own/Discounts', rules: 1 })
 }, 60_000)
 
+test('in an area without the part a text says that the rules in words do not hold there, and how often its model is right can still be known (GRD-4)', async () => {
+  const against = [30, 40, 50, 60].map((n) => `You get ${n} percent off.`)
+  const organization = { content: { judged: { own: [{ name: 'Discounts', rule: 'Nobody names a discount of more than 20 percent.', severity: 'high' as const, against, fine: ['You get 5 percent off.'] }] } } }
+  await start('try', (areas) => areas.replaceAll('organization_rules', 'answer_sources'))
+  const off = await tried(against[3]!, { organization, place: 'to_system' })
+  expect([off.judged, off.gaps, vendors.seen.length]).toEqual([undefined, [{ gap: 'rule', name: 'content.judged', why: 'no_part' }], 0])
+  vendors.otherwise = ({ body }) => ({ kind: 'text', text: [brokenRulesFor((body as { messages: { content: string }[] }).messages.at(-1)!.content, { Discounts: /percent off/i })] })
+  expect((await tried('', { organization, measure: { rule: 'own/Discounts' } })).measured).toMatchObject({ model: 'made-up-1', isAway: false, rules: [{ rule: 'own/Discounts', texts: 1, measure: { of: 1, right: 1 } }] })
+}, 60_000)
+
 test('what the services of clouds find beside our own check, in a made-up text: with the rules of the version that somebody has open, and none that a version forbids (GRD-7)', async () => {
   const clouds = startContentVendors()
   const of = (text: string) => text.replace('checks:\n', `checks:

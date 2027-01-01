@@ -1,0 +1,9 @@
+id: customer-with-new-number
+title: has this new number
+from: { object: erp-customer, fields: [new_no] }
+to: { object: erp-customer, fields: [customer_no] }
+many: from
+state: approved
+source: { kind: database, ref: erp, place: dbo.KNA1.KONZS }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

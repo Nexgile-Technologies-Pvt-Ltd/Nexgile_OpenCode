@@ -284,6 +284,15 @@
 }
 
 @media (width < 48rem) {
+  /* a new chat that fills the screen has room for all of them */
+  [data-agent-drawer]:not(.agent-drawer-seated) [data-chat-dock] > [data-chat-skill-suggestions] {
+    flex-wrap: wrap;
+    max-height: none;
+    overflow: visible;
+
+    & > [data-chat-skill-suggestion] { max-width: 100%; }
+  }
+
   [data-agent-drawer] [data-chat-dock] [data-chat-actions] > :is(button, label) { min-height: 2.75rem; }
   [data-chat-dock] [data-agent-chip] button { min-width: 2.75rem; min-height: 2.75rem; margin-block: -.5rem; }
   [data-agent-drawer] [data-chat-dock] :is([data-chat-mention], [data-chat-attach]) { min-width: 2.75rem; }
@@ -330,6 +339,21 @@
 /* Where the panel is not as narrow as on the smallest phone it is low because of the cards over it, and the list of the chats is to be seen */
 @container agent-seat (height < 22rem) or ((height < 28rem) and (width > 19rem)) {
   [data-chat-dock] > [data-chat-skill-suggestions] { display: none; }
+}
+
+/* On the smallest phone "Ask several" has a line of its own: the empty box is one line, and what can be typed instead goes once something is typed */
+@container agent-seat (height < 30rem) and (width <= 19rem) {
+  [data-agent-drawer] [data-chat-dock]:has(.ask-several) {
+    & .chat-question-box:placeholder-shown {
+      min-height: 2.75rem;
+      height: 2.75rem;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+
+    &:has(.chat-question-box:not(:placeholder-shown)) > [data-chat-skill-suggestions] { display: none; }
+    & [data-chat-model-wrap] { margin-block: -.25rem; }
+  }
 }
 
 /* The box may stand over the list of the chats too, not over the open one alone */

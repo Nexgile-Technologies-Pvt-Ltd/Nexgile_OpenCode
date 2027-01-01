@@ -2,11 +2,12 @@
  * The views of a project: each one shows the same files in its own way. To add one: its name in `PROJECT_VIEWS` (`paths.ts`), and a line
  * here with its word, its icon and its page. A view loads when it is first opened.
  */
-import { lazy, type ComponentType } from 'react'
+import type { ComponentType } from 'react'
 import { BookOpen, FileCode, FlaskConical, GitBranch, History, ListChecks, MapPinned, MessageSquareText, PackageCheck, Table2, UsersRound, Workflow, type LucideIcon } from 'lucide-react'
 import type { StudioProject } from '@nexgile/platform-client'
 import type { Finding } from '@nexgile/agent-spec/check'
 import type { PackageFiles, ReadResult } from '@nexgile/agent-spec/files'
+import { lazyCode } from '@nexgile/ui/lazy-part'
 import type { UndoHistory } from '../edit/edit-store'
 import type { AsFile } from '../notes/use-notes'
 import type { ProjectView } from '../paths'
@@ -44,7 +45,7 @@ interface ViewOfProject {
   isLive?: true
 }
 
-const page = (load: () => Promise<{ default: ComponentType<ProjectViewProps> }>) => ({ View: lazy(load), load })
+const page = (load: () => Promise<{ default: ComponentType<ProjectViewProps> }>) => ({ View: lazyCode(load), load })
 
 export const VIEWS: Readonly<Record<ProjectView, ViewOfProject>> = {
   picture: { label: 'studio.project.views.picture', icon: Workflow, ...page(() => import('../canvas/WorkflowsView')), isLive: true },

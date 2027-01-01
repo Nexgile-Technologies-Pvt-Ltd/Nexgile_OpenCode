@@ -12,7 +12,9 @@ Status: Draft (OPS-04 M1, #463). Alerts: `ApiLatencyP95` (page) and `ApiLatencyP
 
 platform-api's answers are slower than the API latency SLO (docs/cloud/slo.md): the 95th percentile of the last 5
 minutes has been over 300 ms for 15 minutes (page), or the 99th over 1 s (ticket). The gateway's WebSocket route
-(`workspaces.rpc`, open for minutes), metrics scrapes and health checks are left out. People feel it as a slow web app:
+(`workspaces.rpc`, open for minutes), metrics scrapes and health checks are left out, and so is the time that a request
+waits because its caller asked for it (`waitFor=change` of a thread, a relay that asks for work: `waited_ms` in its log
+line). People feel it as a slow web app:
 lists that take seconds, buttons that seem to do nothing.
 
 It does not mean requests fail; when they also time out (10 s), the availability alerts fire as well

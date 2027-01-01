@@ -239,13 +239,29 @@ export const QueryReadCallSchema = z
     if (value.person !== 'in_query' && isUsed) ctx.addIssue({ code: 'custom', message: `":${PERSON_PARAMETER}" is the person in whose name it is read. Write "person: in_query" beside the query.`, path: ['person'] })
   })
 
+const eachOnce = (ids: readonly string[], ctx: Pick<z.core.$RefinementCtx<unknown>, 'addIssue'>): void => ids.forEach((id, index) => { if (ids.indexOf(id) !== index) ctx.addIssue({ code: 'custom', message: `"${id}" stands here twice.`, path: [index] }) })
+
 /** Tables of the business map about which an agent asks a question. A model writes the query, and a program holds it against the map (docs/agents/questions.md). */
 export const QuestionReadCallSchema = z.strictObject({
   question: z
     .array(IdSchema)
     .max(PACKAGE_LIMITS.askedTables)
-    .superRefine((ids, ctx) => ids.forEach((id, index) => { if (ids.indexOf(id) !== index) ctx.addIssue({ code: 'custom', message: `"${id}" stands here twice.`, path: [index] }) }))
-    .describe('The business objects that a question can be about. Each of them says in "questions" which rows a role sees. The numbers and links between them come along by themselves. [] only beside "given_tables".'),
+    .superRefine(eachOnce)
+    .describe('The business objects that a question can be about. Each of them says in "questions" which rows a role sees. The numbers and links between them come along by themselves. [] only beside "given_tables" or "things".'),
+  across: z
+    .array(IdSchema)
+    .min(1)
+    .max(PACKAGE_LIMITS.askedSources)
+    .superRefine(eachOnce)
+    .describe('The other connections that one question may ask beside "connection", by their names in connections.yaml. Each of them gets its own part of the question, and the answers are put together where the agent runs. Without it a question goes to one database.')
+    .optional(),
+  things: z
+    .array(IdSchema)
+    .min(1)
+    .max(PACKAGE_LIMITS.askedThings)
+    .superRefine(eachOnce)
+    .describe('Only beside "across": the things of several sources that a question can be about, such as [customer]. Of each one the parts come along that lie in the connections of this read. What lies in another source is not asked.')
+    .optional(),
   given_tables: z
     .literal(true)
     .describe('The tables of the CSV, Excel and JSON files that somebody adds to the conversation, or gives with a run, can be asked too, by the person who has added them and nobody else. Only for a connection of the kind "tables".')
@@ -254,7 +270,9 @@ export const QuestionReadCallSchema = z.strictObject({
   limit: z.int().min(1).max(PACKAGE_LIMITS.readRows).describe('The most lines of an answer.'),
   behind,
 }).superRefine((value, ctx) => {
-  if (value.question.length === 0 && value.given_tables !== true) ctx.addIssue({ code: 'custom', message: 'Name at least one business object that a question can be about.', path: ['question'] })
+  if (value.question.length === 0 && value.given_tables !== true && value.things === undefined) ctx.addIssue({ code: 'custom', message: 'Name at least one business object that a question can be about.', path: ['question'] })
+  if (value.things !== undefined && value.across === undefined) ctx.addIssue({ code: 'custom', message: 'A thing lies in several sources. Name in "across" the connections that a question may ask beside the one of this read.', path: ['things'] })
+  if (value.across !== undefined && value.given_tables) ctx.addIssue({ code: 'custom', message: 'The files that somebody adds lie in no other source. Write a read of its own for them, and take "given_tables" out.', path: ['given_tables'] })
 })
 
 /** How the question is compared with the documents of the package (docs/agents/search.md). */

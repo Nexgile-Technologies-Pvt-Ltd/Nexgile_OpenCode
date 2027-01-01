@@ -46,7 +46,7 @@ export type CreateApprovalTemplateBody = z.infer<typeof CreateApprovalTemplateBo
  * At least one field; `policy` is the whole policy. `expected`: the policy the change was made from. When somebody changed it since,
  * nothing changes: 409 `conflict`, `details: { reason: 'settings_changed', current }`.
  */
-export const UpdateApprovalTemplateBody = CreateApprovalTemplateBody.partial().extend({ expected: ApprovalPolicy.optional() }).refine((b) => Object.keys(b).length > 0, { message: 'must change at least one field' })
+export const UpdateApprovalTemplateBody = CreateApprovalTemplateBody.partial().extend({ expected: ApprovalPolicy.optional() }).refine((b) => Object.keys(b).some((field) => field !== 'expected'), { message: 'must change at least one field' })
 export type UpdateApprovalTemplateBody = z.infer<typeof UpdateApprovalTemplateBody>
 
 /** The template a project's new specs start with; null: Standard. */

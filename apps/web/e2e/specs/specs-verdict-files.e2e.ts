@@ -445,6 +445,8 @@ test('EAS-6: when something fails: slow, refused, no connection, two people at o
   await editor.unroute(`**/files/${jonas.id}?*`)
   await act(editor, 'take').click()
   await expect(number(editor, 'differ')).toHaveAttribute('data-count', String(size), { timeout: 30_000 })
+  // a page that heard of it before the press takes the file over with that press; every other one waits for the next
+  await expect(at(editor, 'taken').or(editor.locator('[data-verdicts-act="take"]:not([aria-disabled="true"])')).first()).toBeVisible({ timeout: 30_000 })
   if (await at(editor, 'read').count()) await act(editor, 'take').click()
   await expect(at(editor, 'taken')).toBeVisible({ timeout: 30_000 })
 

@@ -18,7 +18,7 @@ import { navigateShell, useShellSearch } from '../../../shell/router'
 import { ShellLink } from '../../../shell/ShellLink'
 import { useShellTitle } from '../../../shell/titles'
 import { FilterMenu } from '../../agents/register/FilterMenu'
-import { Problem } from '../../changes/parts'
+import { FieldMissing, Problem } from '../../changes/parts'
 import { useRead } from '../../changes/use-read'
 import { SeverityMark } from '../../judges/Severity'
 import { CARD, SECTION_TITLE, STUDIO_PAGE } from '../../layout'
@@ -130,8 +130,8 @@ function Months({ report }: { report: StudioFindingsReport }) {
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2">
       <h2 id={id} className={SECTION_TITLE}>{t('studio.findings.report.byMonth')}</h2>
-      <div role="region" aria-labelledby={id} tabIndex={0} className="min-w-0 overflow-x-auto rounded-xl border border-border bg-raised shadow-lift-1 outline-none focus-visible:ring-2 focus-visible:ring-accent">
-        <table className="w-full border-collapse text-label-sm">
+      <div role="group" aria-labelledby={id} tabIndex={0} className="min-w-0 overflow-x-auto rounded-xl border border-border bg-raised shadow-lift-1 outline-none focus-visible:ring-2 focus-visible:ring-accent">
+        <table aria-labelledby={id} className="w-full border-collapse text-label-sm">
           <thead><tr className="border-b border-border bg-sunken text-secondary"><th scope="col" className="sticky start-0 bg-sunken px-3 py-2 text-start font-medium">{t('studio.findings.report.month')}</th>{COLUMNS.map(([name, words]) => <th key={name} scope="col" className="px-3 py-2 text-end font-medium">{t(words)}</th>)}</tr></thead>
           <tbody>
             {[...report.months].reverse().map((one) => line(one.month, one.month === report.to ? t('studio.findings.report.notOver', { month: formatMonth(one.month) }) : formatMonth(one.month), one))}
@@ -141,6 +141,7 @@ function Months({ report }: { report: StudioFindingsReport }) {
       </div>
       <ul role="list" className="flex min-w-0 flex-col gap-0.5 text-label-sm text-secondary">
         <li>{t('studio.findings.report.note.days')}</li>
+        <li>{t('studio.findings.report.note.again')}</li>
         <li>{t('studio.findings.report.note.avoided')}</li>
         <li>{t('studio.findings.report.note.seen')}</li>
       </ul>
@@ -162,7 +163,8 @@ function OpenReport({ client }: { client: FindingsClient }) {
   const file = useReportFile(client, orgId, asked)
   const isOther = value !== null && value.of !== `${asked.months} ${asked.unit} ${asked.project}`
   // what can be chosen from is what the page of all agents knows
-  const choices = useRead(useCallback((signal: AbortSignal) => client.call('studio.findings.agents', { params: { orgId }, query: { timeZone: browserTimeZone() ?? 'UTC' } }, { signal }), [client, orgId])).value
+  const chosenFrom = useRead(useCallback((signal: AbortSignal) => client.call('studio.findings.agents', { params: { orgId }, query: { timeZone: browserTimeZone() ?? 'UTC' } }, { signal }), [client, orgId]))
+  const choices = chosenFrom.value
   const off = useWhileOn(error, orgId)
   if (off) return off
   const report = value?.report
@@ -187,7 +189,8 @@ function OpenReport({ client }: { client: FindingsClient }) {
         </div>
       </header>
       <Refused error={file.error} />
-      {error !== null && <Problem error={error} reading={reading} onRetry={again} />}
+      {error !== null && <Problem error={error} reading={reading} onRetry={() => { again(); if (chosenFrom.error !== null) chosenFrom.again() }} />}
+      {error === null && <FieldMissing answer={chosenFrom} label={t('studio.findings.all.filter.project')} />}
       {!report && error === null && <LoadingRows label={t('studio.findings.report.reading')} />}
       {report && (
         <div aria-busy={isOther || undefined} className={`flex min-w-0 flex-col gap-4 sm:gap-6 ${isOther ? 'opacity-60' : ''}`}>

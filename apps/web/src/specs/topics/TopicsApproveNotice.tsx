@@ -3,11 +3,12 @@
  * project's documents, which ones, and when somebody last looked. Nothing before the first check, and it never keeps
  * anyone from approving.
  */
-import { useEffect, useState } from 'react'
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ProjectTopicList } from '@nexgile/platform-client'
 import { formatDate } from '../../format'
 import { useFlag } from '../../shell/flags'
+import { NotRead, useReading } from '../components/choices'
 import { ShellLink } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { topicsPath } from '../paths'
@@ -38,18 +39,7 @@ export function TopicsApproveView({ value, href }: { value: MissingTopics; href:
 }
 
 export function TopicsApproveNotice({ client, orgId, projectId, at }: { client: Pick<SpecsClient, 'call'>; orgId: string; projectId: string; at: { orgSlug: string; projectKey: string } }) {
-  const [value, setValue] = useState<MissingTopics | null>(null)
   const on = useFlag(TOPICS_FLAG, orgId)
-  useEffect(() => {
-    if (!on) return
-    let live = true
-    client.call('specs.topics.get', { params: { orgId, projectId } }).then(
-      (list) => live && setValue(missingTopics(list)),
-      () => undefined,
-    )
-    return () => {
-      live = false
-    }
-  }, [client, on, orgId, projectId])
-  return on && value ? <TopicsApproveView value={value} href={topicsPath(at.orgSlug, at.projectKey)} /> : null
+  const missing = useReading('topics', useMemo(() => (on ? async () => missingTopics(await client.call('specs.topics.get', { params: { orgId, projectId } })) : null), [client, on, orgId, projectId]))
+  return missing.value ? <TopicsApproveView value={missing.value} href={topicsPath(at.orgSlug, at.projectKey)} /> : <NotRead choices={missing} />
 }

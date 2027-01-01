@@ -6,6 +6,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { Difference, LookedAfter } from '@nexgile/platform-client'
 import type { z } from 'zod'
+import { answeredOrWaiting } from '../../../test/helpers/at-once.ts'
 import { guestRows } from '../../../test/helpers/guests.ts'
 import { addMember, uniqueEmail, type Person } from '../../../test/helpers/two-orgs.ts'
 import { registerHandoverJobs } from '../../handover/index.ts'
@@ -477,6 +478,27 @@ describe('somebody left', () => {
     expect((await lookedAfter(s.requirements)).why).toBe('made')
     expect(await left()).toMatchObject([{ who: 'owner', payload: { differences: 0, pages: 1 } }])
     expect(await run(HANDOVER_LEFT_JOB)).toEqual([])
+  })
+
+  test('while somebody chooses nobody for the page of whoever left: neither waits for the other (#2487)', async () => {
+    const s = await scene()
+    await member(s, Q.mia, 'editor')
+    await choose(s.requirements, P.owner, Q.mia.userId)
+    await record(s, byPullRequest(s), basket(s))
+    await told()
+    await member(s, Q.mia, 'viewer')
+    let after: ReturnType<typeof follows>
+    await w.t.admin.begin(async (tx) => {
+      await tx`set local lock_timeout = '500ms'`
+      // as whoever chooses: the page, and then its differences
+      await tx`select pg_advisory_xact_lock(hashtextextended(${`drift_differences:${s.projectId}`}, 0))`
+      expect(await tx`delete from handover_things where owner_user_id = ${Q.mia.userId} and project_id = ${s.projectId} returning 1`).toHaveLength(1)
+      after = follows()
+      expect(await answeredOrWaiting(w, after)).toBe('waiting')
+      await tx`select 1 from drift_differences where project_id = ${s.projectId} for no key update`
+    })
+    await after!
+    expect(first(await one(s))?.slice(0, 2)).toEqual(['owner', 'drift_settings'])
   })
 
   test('whom somebody had asked: the question is with who looks after it again', async () => {

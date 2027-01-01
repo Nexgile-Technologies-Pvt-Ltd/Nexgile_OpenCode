@@ -58,3 +58,12 @@ export function useRoundTime(timeZone: string): (at: string) => string {
     }).format(Date.parse(at))
   }, [i18n.resolvedLanguage, timeZone])
 }
+
+/** "Mon 9:00 AM" of a summary in a channel (AUT-8), with its day when it is older than a week. */
+export function useReportTime(): (at: string) => string {
+  const { i18n } = useTranslation()
+  return useCallback((at: string) => {
+    const isOld = Date.now() - Date.parse(at) > 6.5 * 86_400_000
+    return new Intl.DateTimeFormat(i18n.resolvedLanguage, { hour: 'numeric', minute: '2-digit', ...(isOld ? { day: 'numeric', month: 'short' } : { weekday: 'short' }) }).format(Date.parse(at))
+  }, [i18n.resolvedLanguage])
+}

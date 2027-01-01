@@ -36,8 +36,9 @@ on:
 permissions:
   contents: read
 
+# A run by the clock has a place of its own, so that no push cancels it
 concurrency:
-  group: windows-signing-${{ github.ref }}
+  group: windows-signing-${{ github.ref }}${{ github.event_name == 'schedule' && '-nightly' || '' }}
   cancel-in-progress: true
 
 jobs:

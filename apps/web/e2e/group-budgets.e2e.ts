@@ -499,7 +499,7 @@ test('an answer that fails or is slow says so; a line that is cut and a sign-in 
   await expect(request(page)).toHaveCount(0)
 })
 
-test('names of every kind are shown as they were typed, and a page of 1,000 groups and 1,000 requests opens in under a second', async ({ page, org }) => {
+test('@speed names of every kind are shown as they were typed, and a page of 1,000 groups and 1,000 requests opens in under a second', async ({ page, org }) => {
   test.setTimeout(200_000)
   await budgetsOn(org)
   const client = platformClient(page.request)

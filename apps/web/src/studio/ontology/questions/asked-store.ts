@@ -2,8 +2,9 @@
  * The tables that agents may ask and the numbers with one meaning (DAT-4, docs/agents/questions.md), for the page that shows them as groups.
  * They come in one answer, so a column is found while the person types.
  */
-import type { StudioAsked, StudioAskedNumber, StudioAskedTable, StudioMapKey, StudioMapState } from '@nexgile/platform-client'
+import type { StudioAsked, StudioAskedNumber, StudioAskedTable, StudioMapState } from '@nexgile/platform-client'
 import type { StudioClient } from '../../home-store'
+import type { MapKey } from '../map-entry'
 
 export interface AskedSnapshot {
   asked: StudioAsked | null
@@ -80,10 +81,10 @@ export function searchIn({ tables, numbers }: Pick<StudioAsked, 'tables' | 'numb
 
 export const isWaiting = ({ state }: { state: StudioMapState }): boolean => state === 'draft' || state === 'tested' || state === 'outdated'
 const keysOf = ({ tables, numbers }: StudioAsked) => [...tables.map((one) => ({ key: { kind: 'object', id: one.id } as const, one })), ...numbers.map((one) => ({ key: { kind: 'number', id: one.id } as const, one }))]
-export const waitingIn = (asked: StudioAsked): StudioMapKey[] => keysOf(asked).filter(({ one }) => isWaiting(one)).map(({ key }) => key)
+export const waitingIn = (asked: StudioAsked): MapKey[] => keysOf(asked).filter(({ one }) => isWaiting(one)).map(({ key }) => key)
 
 /** Where the person goes on after a decision: the next one in the order of the page that waits, or the first one again. */
-export function nextAsked(asked: StudioAsked, from: StudioMapKey): StudioMapKey | null {
+export function nextAsked(asked: StudioAsked, from: MapKey): MapKey | null {
   const all = keysOf(asked)
   const at = all.findIndex(({ key }) => key.kind === from.kind && key.id === from.id)
   return [...all.slice(at + 1), ...all.slice(0, Math.max(at, 0))].find(({ one }) => isWaiting(one))?.key ?? null

@@ -22,6 +22,7 @@
  *   is writable inside its sandbox, so a command there could put a link to one of the runner's own sockets in place
  *   of the bridge's; a path that is not a socket is dropped as gone, never connected to.
  *
+ * - **A connection of a person's own computer** (`isKept`, CLI-4) asks with `KEEP <n>\n`: the bridge does not end it when it is silent.
  * - **What listens** (SHW-2): `ports` asks every socket for the ports that its command listens on (`LIST\n`, answered `PORTS <n>…\n`).
  *
  * `onAttempt` hears each `connect` with its result (`ok`, `no_listener`, `timeout`, `limit`) and duration, for
@@ -43,6 +44,8 @@ export interface InboundSocket {
   startedAt: number
   /** Ports of it that are not for the workspace: the router neither lists nor reaches them (SHW-6: a person's own editor). */
   except?: readonly number[]
+  /** It knows `PORT` alone, and never ends a connection that is silent (MCH-5: the ports of containers). */
+  isPlain?: boolean
 }
 
 /** Where the router finds the sockets (the dev-server host). */
@@ -95,6 +98,8 @@ export interface PortRouterOrder {
   onlyOwner?: string
   /** How long each socket may take to answer, instead of the router's own time: a small server takes few connections at once, and the rest wait. */
   attemptMs?: number
+  /** CLI-4: a connection of a person's own computer. It stays however long it is silent, and one side may end before the other one. */
+  isKept?: boolean
 }
 
 export interface PortRouter {
@@ -152,14 +157,14 @@ async function socketAt(socketPath: string): Promise<'socket' | 'absent' | 'othe
  * bytes after the line go back with `unshift` and nothing is lost: once our `readable` listener is gone, the caller's
  * `data` listener or `pipe` makes the stream flow as on any fresh socket.
  */
-async function ask(socketPath: string, port: number, attemptMs: number): Promise<SocketAnswer> {
+async function ask(socketPath: string, port: number, attemptMs: number, isKept = false): Promise<SocketAnswer> {
   const at = await socketAt(socketPath)
   if (at === 'absent') return { kind: 'absent' }
   if (at === 'other') return { kind: 'gone' }
   return new Promise((resolve) => {
     let settled = false
     let buffered = ''
-    const socket = net.connect(socketPath)
+    const socket = net.connect({ path: socketPath, allowHalfOpen: isKept })
     const finish = (answer: SocketAnswer) => {
       if (settled) return
       settled = true
@@ -198,7 +203,7 @@ async function ask(socketPath: string, port: number, attemptMs: number): Promise
     const onError = (error: NodeJS.ErrnoException) => finish(GONE_CODES.has(error.code ?? '') ? { kind: 'gone' } : { kind: 'closed' })
     const onClose = () => finish({ kind: 'closed' })
     socket.on('readable', onReadable)
-    socket.once('connect', () => socket.write(`PORT ${port}\n`))
+    socket.once('connect', () => socket.write(`${isKept ? 'KEEP' : 'PORT'} ${port}\n`))
     socket.on('error', onError)
     socket.once('close', onClose)
     // A bridge that closes the connection at once (at its 64 streams) ends it with nothing to read
@@ -211,8 +216,8 @@ async function ask(socketPath: string, port: number, attemptMs: number): Promise
  * `attemptMs`). The debugger reaches a debugged program's V8 inspector this way, through that program's own socket
  * only, so another sandbox listening on the same port is never asked. Rejects with why there is no stream.
  */
-export async function connectThroughInbound(socketPath: string, port: number, attemptMs: number = PORT_ROUTER_ATTEMPT_MS): Promise<Duplex> {
-  const answer = await ask(socketPath, port, attemptMs)
+export async function connectThroughInbound(socketPath: string, port: number, attemptMs: number = PORT_ROUTER_ATTEMPT_MS, isKept = false): Promise<Duplex> {
+  const answer = await ask(socketPath, port, attemptMs, isKept)
   switch (answer.kind) {
     case 'ok':
       return answer.stream
@@ -316,7 +321,7 @@ export function createPortRouter(source: InboundSocketSource, options: PortRoute
         continue
       }
       asked += 1
-      const answer = await ask(entry.socket, port, connectOptions.attemptMs ?? attemptMs)
+      const answer = await ask(entry.socket, port, connectOptions.attemptMs ?? attemptMs, connectOptions.isKept === true && !entry.isPlain)
       if (answer.kind === 'ok') {
         opened(entry.socket, answer.stream)
         report({ port, result: 'ok', ms: now() - started, asked, preferOwner, owner: entry.owner })

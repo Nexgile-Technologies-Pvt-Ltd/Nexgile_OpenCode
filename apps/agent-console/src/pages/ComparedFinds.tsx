@@ -112,7 +112,7 @@ function Beside({ compared: { name, region, hasNoKey, least, text, rows } }: { c
             </RowName>
             <Cell of="ours">{row.ours === null ? t('content.clouds.compare.notFound') : sureOf(row.ours)}</Cell>
             <Cell of="theirs">{theirsOf(row)}</Cell>
-            <Cell of="holds">{t(`content.rule.${row.then}`)}</Cell>
+            <Cell of="holds" className="wrap-normal">{t(`content.rule.${row.then}`)}</Cell>
           </Row>
         ))}
       </Table>

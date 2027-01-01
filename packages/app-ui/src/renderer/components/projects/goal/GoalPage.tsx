@@ -19,6 +19,7 @@ import { CHAT_LAYOUT } from '@/config/layout'
 import { useRoleAllows } from '@/host'
 import { ipcErrorMessage } from '@/lib/ipc-error'
 import { cn } from '@/lib/utils'
+import { GoalChannels } from './GoalChannels'
 import { GoalChart } from './GoalChart'
 import { GoalDialog } from './GoalDialog'
 import { changedMeasure, isUnderWay, lastProblem, plannedRows, pointsOf, searchedRows, sofar, stepsOf, triedRows, type GoalPoint, type GoalSteps, type TriedRow } from './goal-page-data'
@@ -31,6 +32,9 @@ export interface GoalPageProps {
   projectSlug: string
   state: WorkstreamGoalState
   chat: readonly ProjectChatEntry[]
+  projectName: string
+  /** The channels of chat programs in which it lives (AUT-8). */
+  channels: ReadonlyArray<{ id: string; room: string }>
   threads: ReadonlyMap<string, ThreadRecord>
   onOpenThread: (threadId: string) => void
   /** Back to the chat, at this entry of it. */
@@ -368,13 +372,14 @@ function Effect({ row: { effect, takenBack, files } }: { row: TriedRow }) {
   )
 }
 
-// ─── Beside it: this week, and what is planned ──────────────────────────────
+// ─── Beside it: this week, what is planned, and its channels ──────────────────────────────
 
 export function GoalSide({ view, isTitled, ...props }: GoalPageProps & { view: GoalView & { file: GoalFile }; isTitled: boolean }) {
   return (
     <>
       <Week {...props} view={view} isTitled={isTitled} />
       <Planned {...props} file={view.file} />
+      <GoalChannels channels={props.channels} chat={props.chat} projectName={props.projectName} onOpenChat={props.onOpenChat} />
     </>
   )
 }

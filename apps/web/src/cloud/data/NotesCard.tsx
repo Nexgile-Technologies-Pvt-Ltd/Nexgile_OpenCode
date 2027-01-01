@@ -16,8 +16,7 @@ import { FIELD, LABEL } from '../looks'
 import { useAnswer } from '../use-answer'
 import { useRows } from '../use-rows'
 import { useStep } from '../use-step'
-import { Ask } from './KeptPage'
-import { Refusal } from './kept-parts'
+import { Ask, Refusal } from './kept-parts'
 import { NotRead } from './parts'
 import { dataProblem, tableTitle } from './words'
 
@@ -146,13 +145,25 @@ function TableField({ place: { client, orgId }, connectionId, id, value, onChang
   )
 }
 
-function NoteDialog({ place, connection, before, onClose, onSaved, onOld }: { place: Place; connection: DataConnection; before: DataNote | null; onClose(): void; onSaved(key: string): void; onOld(): void }) {
+export function NoteDialog({ place, connection, before, start = null, title, about: said, onClose, onSaved, onOld }: {
+  place: Place
+  connection: Pick<DataConnection, 'id'>
+  before: DataNote | null
+  /** The table that a new one begins with. */
+  start?: { schema: string; table: string } | null
+  /** In the place of its own words, where it is opened from an answer. */
+  title?: string
+  about?: string
+  onClose(): void
+  onSaved(key: string): void
+  onOld(): void
+}) {
   const { t } = useTranslation()
   const id = useId()
   const { client, orgId } = place
   const params = { orgId, connectionId: connection.id }
   const [of, setOf] = useState<'table' | 'term'>(before && 'term' in before.about ? 'term' : 'table')
-  const [table, setTable] = useState(before && 'table' in before.about ? tableTitle({ schema: before.about.schema, name: before.about.table }) : '')
+  const [table, setTable] = useState(before && 'table' in before.about ? tableTitle({ schema: before.about.schema, name: before.about.table }) : start ? tableTitle({ schema: start.schema, name: start.table }) : '')
   const [term, setTerm] = useState(before && 'term' in before.about ? before.about.term : '')
   const [note, setNote] = useState(before?.note ?? '')
   const { busy, error, run } = useStep()
@@ -175,7 +186,7 @@ function NoteDialog({ place, connection, before, onClose, onSaved, onOld }: { pl
   }
   return (
     <SettingsDialog
-      name="data-note" wide title={t(before ? 'web.data.notes.changeTitle' : 'web.data.notes.addTitle')} description={<p>{t('web.data.notes.about')}</p>} busy={busy} onClose={onClose} onSubmit={save}
+      name="data-note" wide title={title ?? t(before ? 'web.data.notes.changeTitle' : 'web.data.notes.addTitle')} description={<p>{said ?? t('web.data.notes.about')}</p>} busy={busy} onClose={onClose} onSubmit={save}
       actions={<><SecondaryButton onClick={onClose} disabled={busy}>{t('cloud.common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy || !isWhole} data-save-note="">{t(busy ? 'web.data.clock.saving' : isProposed ? 'web.data.notes.take' : 'web.data.clock.save')}</PrimaryButton></>}
     >
       <div className="flex min-w-0 flex-col gap-4">

@@ -47,6 +47,12 @@ describe('the tree that a run keeps', () => {
     ])
   })
 
+  test('#2421: an answer names the features that it asks for by their ids; one that is not in the tree is nobody', () => {
+    const questions = [{ ask: 'Shall people see who did what?', why: 'x', answers: [{ say: 'Yes', pro: '', con: '', wants: ['LOG', 'NO'] }, { say: 'No', pro: '', con: '', wants: ['NO'] }, { say: 'Later', pro: '', con: '' }], recommended: 0 }]
+    const { features, questions: stored } = storedTree(tree([feature('CAT'), feature('LOG', { idea: 'why' })], { questions }), context())
+    expect(stored![0]!.options).toEqual([{ label: 'Yes', pro: '', con: '', wants: [features[1]!.id] }, { label: 'No', pro: '', con: '' }, { label: 'Later', pro: '', con: '' }])
+  })
+
   test('a difference says both sides, and in short who says what', () => {
     const differs: PlacedFeature['differs'] = [
       { kind: 'differs', short: 'the handbook says 14 days', text: 'The handbook says 14 days and the code 30.', a: 'Handbook.md', b: 'src/returns.ts', rests: null },

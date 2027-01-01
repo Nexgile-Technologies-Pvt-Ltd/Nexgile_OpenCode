@@ -10,6 +10,7 @@ import { errorWords } from '../log.ts'
 import type { Runtime } from '../runtime.ts'
 import { MAX_BODY, type Places, readFile, readJson, readPieces } from './body.ts'
 import { authorize, type Caller, hiddenFrom, noSuchArea, notedCaller, onCaller } from './caller.ts'
+import { hearsBreaks } from './downloads.ts'
 import { errorPage, isOpenedByPerson } from './error-page.ts'
 import { HTTP_ERRORS, HttpError, httpError } from './errors.ts'
 import { featuresOf, type Route, type RouteTable } from './routes.ts'
@@ -223,7 +224,9 @@ export function requestHandler(runtime: Runtime, table: RouteTable, identify: Id
       viewer.hidden = hiddenFrom(runtime, caller)
       onCaller(request, (who) => void (viewer.hidden = hiddenFrom(runtime, who)))
       assertSamePerson(request, route, caller)
-      response = await asViewer(viewer, () => answerRoute(route, request, runtime, requestId, caller, params, url))
+      // whoever leaves in the middle breaks it off too, and nobody has to hear of that
+      const told = (err: unknown): void => void (request.signal.aborted || runtime.log.error('answer_broke_off', { request: requestId, route: route.id, ...errorWords(err) }))
+      response = await hearsBreaks(told, () => asViewer(viewer, () => answerRoute(route, request, runtime, requestId, caller, params, url)))
       if (route.answer === null || !('own' in route.answer)) viewer.isOver = true
     } catch (err) {
       const error = httpError(err)

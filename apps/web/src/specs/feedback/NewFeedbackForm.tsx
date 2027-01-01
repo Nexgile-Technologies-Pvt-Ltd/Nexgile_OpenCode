@@ -5,8 +5,9 @@
  */
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { checkFeedbackFields, createIdempotencyKey, FEEDBACK_LIMITS } from '@nexgile/platform-client'
+import { checkFeedbackFields, FEEDBACK_LIMITS } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { useRequestKey } from '../hooks/useRequestKey'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { feedbackProblem, fieldProblem, type FeedbackProblem } from './model'
 import { FeedbackProblemNotice, TEXTAREA } from './parts'
@@ -27,7 +28,7 @@ export function NewFeedbackForm({ client, orgId, projectId, onSent, onClose }: N
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<FeedbackProblem | null>(null)
   // one key per filled form: a retry after a lost answer is the same item
-  const key = useRef(createIdempotencyKey())
+  const keyFor = useRequestKey()
   const titleRef = useRef<HTMLInputElement>(null)
   const bodyRef = useRef<HTMLTextAreaElement>(null)
 
@@ -46,8 +47,7 @@ export function NewFeedbackForm({ client, orgId, projectId, onSent, onClose }: N
     setBusy(true)
     setProblem(null)
     try {
-      const answer = await client.call('specs.feedback.submit', { params: { orgId, projectId }, body: { title, body } }, { idempotencyKey: key.current })
-      key.current = createIdempotencyKey()
+      const answer = await client.call('specs.feedback.submit', { params: { orgId, projectId }, body: { title, body } }, { idempotencyKey: keyFor({ title, body }) })
       setTitle('')
       setBody('')
       onSent(answer.item)
@@ -67,6 +67,7 @@ export function NewFeedbackForm({ client, orgId, projectId, onSent, onClose }: N
     <form noValidate onSubmit={(event) => void send(event)} className="flex flex-col gap-3 rounded-lg border border-border p-4" aria-labelledby={`${id}-title`} aria-busy={busy} data-new-feedback="">
       <h3 id={`${id}-title`} className="text-label-lg font-semibold">{t('specs.feedback.new.title')}</h3>
       <TextField
+        autoFocus
         ref={titleRef}
         id={`${id}-item-title`}
         name="title"
@@ -74,6 +75,8 @@ export function NewFeedbackForm({ client, orgId, projectId, onSent, onClose }: N
         autoComplete="off"
         maxLength={FEEDBACK_LIMITS.titleChars + 50}
         value={title}
+        // what is added while it is sent would not be in it, and would go with the fields
+        readOnly={busy}
         error={fieldError('title')}
         onChange={(event) => {
           setTitle(event.target.value)
@@ -89,6 +92,7 @@ export function NewFeedbackForm({ client, orgId, projectId, onSent, onClose }: N
           rows={5}
           maxLength={FEEDBACK_LIMITS.bodyChars + 100}
           value={body}
+          readOnly={busy}
           aria-invalid={bodyError ? true : undefined}
           aria-describedby={bodyError ? `${id}-body-error` : undefined}
           onChange={(event) => {

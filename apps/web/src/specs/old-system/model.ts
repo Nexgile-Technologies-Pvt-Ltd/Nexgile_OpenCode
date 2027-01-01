@@ -351,6 +351,14 @@ export const repositoryErrorKey = (error: string | null): string => (error !== n
 /** `stale`: what the page shows is not what is there any more, so it reads it again. `isGone`: the system itself. */
 export type OldSystemProblem = SpecsProblem & { stale?: boolean; isGone?: boolean }
 
+/**
+ * The repositories that the dialog of a system offers, by name: its own, the free ones, and those that were `asked` for when no answer
+ * came. The system may be made by then, so that they are no longer free: the same press once more has to send the same.
+ */
+export function repositoryChoices<R extends { id: string; fullName: string }>(own: readonly R[], free: readonly R[], asked: readonly R[]): R[] {
+  return [...new Map([...asked, ...free, ...own].map((r) => [r.id, r])).values()].toSorted((a, b) => a.fullName.localeCompare(b.fullName))
+}
+
 export function oldSystemProblem(error: unknown): OldSystemProblem {
   const reason = reasonOf(error)
   // by another system, or by a sorting that is there already

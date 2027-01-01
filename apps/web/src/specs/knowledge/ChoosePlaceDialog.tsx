@@ -23,6 +23,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, KNOWLEDGE_PLACE_LIMITS, KNOWLEDGE_SOURCE_NAME_MAX_CHARS, type KnowledgeConnection, type KnowledgeOriginals, type KnowledgePlace, type KnowledgeSource, type KnowledgeSourcePreview, type KnowledgeStoredFilters, type PlatformClient } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { unlessGone } from '../specs-errors'
 import { formatNumber } from '../../format'
 import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -379,9 +380,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, conn
   const giveUp = () =>
     run('back', async () => {
       // One that is gone already is what the person wants
-      await client.call('specs.knowledgeConnections.discard', { params: { orgId, sourceId: counting! } }).catch((error: unknown) => {
-        if (!chooseProblem(error).gone) throw error
-      })
+      await unlessGone(client.call('specs.knowledgeConnections.discard', { params: { orgId, sourceId: counting! } }))
       if (preview && !preview.first) return onKept(preview.name)
       setCounting(null)
       setPreview(null)

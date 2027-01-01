@@ -4,7 +4,8 @@
  * most once per `RECORDS_MIN_GAP_MS`. The marks can arrive before their record exists (a writer's keystroke before its
  * register answered; the server's change reaching the page before the record is committed), so an id still unknown
  * after a read is asked for again, 2, 4, 8, 16 and 32 s later (`RECORDS_RETRIES`), and again when the document
- * changes after that.
+ * changes after that. So is a first reading that failed: until one has come, "nothing waits" would be a guess
+ * (`isUnreadable`).
  *
  * One store per document for the page (`suggestionRecordsFor`), shared by the marks' descriptions and the Suggestions
  * panel (SPC-04 M3).
@@ -40,6 +41,8 @@ export interface SuggestionRecords {
   was(id: string): Suggestion | undefined
   /** Whether they were read once: before, an empty list says nothing. */
   isRead(): boolean
+  /** Nothing was read yet and trying again has failed too: neither "nothing waits" nor "it is being read" is true then. */
+  isUnreadable(): boolean
   /** One that was asked for again and again, and that no read had. */
   gaveUp(id: string): boolean
 }
@@ -49,7 +52,7 @@ export const isBehind = (ids: Iterable<string>, records: Pick<SuggestionRecords,
   [...ids].some((id) => !records.get(id) && !records.was(id) && !records.gaveUp(id))
 
 /** No records, and nothing asked for: for someone who may not read the list (SGN-2.2, a guest). */
-export const NO_RECORDS: SuggestionRecords = { get: () => undefined, list: () => [], want: () => {}, refresh: async () => {}, subscribe: () => () => {}, version: () => 0, was: () => undefined, isRead: () => true, gaveUp: () => true }
+export const NO_RECORDS: SuggestionRecords = { get: () => undefined, list: () => [], want: () => {}, refresh: async () => {}, subscribe: () => () => {}, version: () => 0, was: () => undefined, isRead: () => true, isUnreadable: () => false, gaveUp: () => true }
 
 export interface SuggestionRecordsOptions {
   list: () => Promise<readonly Suggestion[]>
@@ -67,6 +70,8 @@ export function createSuggestionRecords(options: SuggestionRecordsOptions): Sugg
   let version = 0
   let lastRead = -Infinity
   let isRead = false
+  // readings that failed before the first that came
+  let failed = 0
   let reading: Promise<void> | null = null
   let isOld = false
   // when the queued read is due (a timer cannot be moved, so a sooner one is added and the later one does nothing)
@@ -83,7 +88,7 @@ export function createSuggestionRecords(options: SuggestionRecordsOptions): Sugg
    * or sooner: an id that no read ever finds waits for its next try up to 32 s, and a new id must not wait with it.
    */
   const schedule = (wait: number) => {
-    if (reading || unknown.size === 0) return
+    if (reading || (isRead && unknown.size === 0)) return
     const due = lastRead + wait
     if (queued !== null && queued <= due) return
     const delay = due - now()
@@ -123,13 +128,17 @@ export function createSuggestionRecords(options: SuggestionRecordsOptions): Sugg
             for (const l of [...listeners]) l()
           }
         },
-        () => undefined,
+        () => {
+          // the second one in a row: one that is lost by chance is made up for before anybody reads about it
+          if (isRead || ++failed !== 2) return
+          for (const l of [...listeners]) l()
+        },
       )
       .finally(() => {
         reading = null
         if (isOld) return void refresh()
         for (const id of [...unknown]) if (byId.has(id)) unknown.delete(id)
-        if (unknown.size === 0) retries = 0
+        if (isRead && unknown.size === 0) retries = 0
         else if (retries < RECORDS_RETRIES) schedule(gap * 2 ** retries++)
         else if ([...unknown].some((id) => !givenUp.has(id))) {
           for (const id of unknown) givenUp.add(id)
@@ -163,6 +172,7 @@ export function createSuggestionRecords(options: SuggestionRecordsOptions): Sugg
     version: () => version,
     was: (id) => gone.get(id),
     isRead: () => isRead,
+    isUnreadable: () => !isRead && failed > 1,
     gaveUp: (id) => givenUp.has(id),
   }
 }

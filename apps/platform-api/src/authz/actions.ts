@@ -33,6 +33,10 @@ export const ROLE_ACTION_NAMES = [
   // WIS-4: the databases and warehouses that a chat can ask: connecting them (owners and admins), and asking the ones that are open for a person (editors and above).
   'data.manage',
   'data.ask',
+  // CMP-1: the company map: see what counts (every member), write (editors and above) and approve (owners and admins). Which entries is decided by the sources that somebody may ask (company-map/access.ts).
+  'company_map.read',
+  'company_map.write',
+  'company_map.approve',
   'git.installation.manage',
   // SRC-2: the organisation's connections to its document systems (owners and admins).
   'knowledge.connect',
@@ -49,11 +53,18 @@ export const ROLE_ACTION_NAMES = [
   'org.sso.manage',
   // From which addresses the organisation is reached (CTL-4, owners and admins).
   'org.addresses.manage',
+  // What an installation for one organisation lets out, and its versions (CTL-10, owners and admins).
+  'org.installation.manage',
+  // The key in the organisation's own cloud account (CTL-9): owners and admins see it, an owner changes it.
+  'org.customer_key.read',
+  'org.customer_key.manage',
   // The people and groups of the company's directory over SCIM (src/modules/directory/): a service token of the scope `directory:sync` only.
   'directory.sync',
   'workspace.list',
   'workspace.create',
   'workspace.manage',
+  // CTL-5: letting a person use a repository of a workspace that they may not read at its Git host (owners).
+  'workspace.repository.allow',
   // MCH-9: the machines that the organisation connects itself, with their names; pairing, pausing and removing one (owners and admins).
   'machine.read',
   'machine.manage',
@@ -100,6 +111,8 @@ export const ROLE_ACTION_NAMES = [
   'security.read',
   'security.write',
   'security.manage',
+  // SCN-6: what an attack test may reach, agreed by an owner alone with a fresh sign-in; whoever has security.manage proves addresses and starts a test
+  'security.attack.agree',
   // AUT-6: agents that look into alarms, and the incidents; of which Specs projects is decided by who may read them (incidents/access.ts)
   'incidents.read',
   'incidents.write',

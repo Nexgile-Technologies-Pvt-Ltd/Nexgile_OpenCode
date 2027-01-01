@@ -764,12 +764,14 @@ export const DocumentMention = z.strictObject({
   heading: z.string().max(1000).nullable(),
   /** The item's title (a knowledge file's name) or the document's title now; null when the item is gone. */
   title: z.string().max(1000).nullable(),
+  /** A document of a spec: the spec's title now. The document's own ("Requirements") says nothing of which spec it is. */
+  specTitle: z.string().max(1000).optional(),
   /**
    * The item's status now (a work item's, feedback item's, theme's or knowledge file's; a component's kind, `component`
    * or `model`); null for a document.
    */
   status: z.string().max(32).nullable(),
-  /** False: the item is gone, or the heading is no longer in the document (a broken link). */
+  /** False: the item or the document is gone, or the heading is no longer in the document (a broken link). */
   found: z.boolean(),
   /** SGN-7: what it names is not in the reader's part of the project, or is gone: they cannot open it, and are told nothing of it. */
   closed: z.literal(true).optional(),

@@ -151,6 +151,7 @@ export interface WebhookTransport {
 export async function sendWebhookOnce(url: string, req: WebhookRequest, allowedHosts: readonly string[], t: WebhookTransport = {}): Promise<WebhookSend> {
   try {
     const res = await safeFetch(url, {
+      out: 'addresses',
       method: req.method,
       headers: req.headers,
       body: req.body,

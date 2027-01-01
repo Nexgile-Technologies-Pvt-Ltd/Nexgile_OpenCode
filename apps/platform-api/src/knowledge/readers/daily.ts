@@ -54,7 +54,7 @@ export async function startDueReadings(deps: ReadersDeps, ctx: Pick<JobContext, 
     'knowledge.readers',
     (tx) => tx.named('knowledge.readers.due')<{ orgId: string; id: string }>`
       select s.org_id as "orgId", s.id from knowledge_sources s join organizations o on o.id = s.org_id
-      where s.readers_next_at <= now() and o.deleted_at is null and o.suspended_at is null order by s.readers_next_at limit ${DUE_BATCH}`,
+      where s.readers_next_at <= now() and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null order by s.readers_next_at limit ${DUE_BATCH}`,
     { name: 'knowledge.readers.due' },
   )
   let started = 0

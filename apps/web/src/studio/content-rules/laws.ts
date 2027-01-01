@@ -1,7 +1,7 @@
 /** What the page "Laws and standards" says of a set (GRD-1, docs/agents/rules-for-laws.md), without React: how much of it is kept, what is missing, and how a setting stands in each area. */
 import type { TFunction } from 'i18next'
 import {
-  type AreaFactId, AREA_FACTS, asksPerson, bringsOf, findLawSet, howPointStands, isWithin, type LawRule, type LawSetId, numberIn, type PointList, type PointStands, pointsOfSet, type ProofId, proofIn, type RuleStands, type SetAnswer, type SetRuleState, wantedOf, wordsOfPoint,
+  type AreaFactId, AREA_FACTS, askedTogether, asksPerson, type Bound, bringsOf, findLawSet, howPointStands, isWithin, type LawRule, type LawSetId, numberIn, numberOf, type PointList, type PointStands, pointsOfSet, type ProofId, proofIn, type RuleStands, type SetAnswer, type SetRuleState, wantedOf, wordsOfPoint,
   wordsOfRule, wordsOfValue, type WrittenRules,
 } from '@nexgile/agent-spec/content-rules'
 import { RULE_PAPERS_SETS, type StudioRuleFact, type StudioRuleSetArea, type StudioRuleSetsSeen } from '@nexgile/platform-client'
@@ -13,6 +13,13 @@ import { factWords } from './words'
 export const answerOf = (rules: Rules, id: LawSetId, rule: string): SetAnswer | undefined => {
   const answers = rules.sets?.[id]?.answers
   return answers && Object.hasOwn(answers, rule) ? answers[rule] : undefined
+}
+
+/** The other sets in use that ask for a stricter number of the same than this one, and which number holds because of them. Null when none does. */
+export function stricterOnes(rules: Rules, wanted: { fact: AreaFactId; bound: Bound }): { holds: Bound; sets: LawSetId[] } | null {
+  const same = askedTogether(rules as WrittenRules).find(({ fact, holds }) => fact === wanted.fact && 'least' in holds === 'least' in wanted.bound)
+  if (!same || numberOf(same.holds) === numberOf(wanted.bound)) return null
+  return { holds: same.holds, sets: same.asks.filter(({ bound }) => numberOf(bound) === numberOf(same.holds)).map(({ set }) => set) }
 }
 
 // ── how much is kept ─────────────────────────────────────────────────────────

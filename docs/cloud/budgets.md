@@ -37,7 +37,7 @@ else changed the budget since it was read.
 
 ## Groups
 
-A budget can be for a group that was [made here](organisations-and-roles.md) or for one of the company's directory. People who
+A budget can be for a group that was [made here](groups.md) or for one of the company's directory. People who
 join or leave it there bring their budget along: for a new question at once, for work that goes on within two minutes.
 
 - **What its people share** (`shared`) is one amount for all of them together. It holds besides what each person has: the first
@@ -101,6 +101,9 @@ that asks a model or writes such a meter, and fails when there is a new one that
 **Whose work it is.** The person who asked. An automation or schedule counts for the person it runs as. Work in an
 interactive workspace that names nobody, or somebody who has nothing to do with the workspace, counts for its owner, so
 that leaving the name out is no way around a budget. The work of somebody who left counts for the organisation alone.
+Somebody without a place in the workspace who writes in [a chat of it that is shared with them](share-a-chat.md) pays for
+what they ask there. At the end of their budget their message stays in the chat, and the chat says why nothing happens; those
+who work in the workspace go on with their own.
 
 **What it costs.** The price list of the product (the catalogue of models), or the price that the organisation enters for
 its contract at the connection (Settings, AI: input, output, reading from and writing to the cache, each per million
@@ -170,7 +173,8 @@ the box: whose budget ended, that nothing is lost, and when it goes on. The chat
 the budget is raised, with the message that waited, once. The notice offers two other ways: a model that costs nothing,
 where the workspace has one (the chat then keeps it until another is chosen), and not to go on by itself. Threads, runs
 of tasks and agents of a batch wait in the same way and go on by themselves; a coordinator waits only for what belongs to the
-person whose budget ended. A run of a task that did not begin yet is left out, with the reason in its history.
+person whose budget ended. A scheduled run that would begin a chat is left out, with the reason in its history; the next one comes
+by itself. One that begins a thread waits as that thread, and no other begins meanwhile.
 
 **Who learns the amount.** The notice names an amount only to the person whose budget it is; everybody else in a shared
 chat reads "the budget of the person whom this work is for". The amount is in the data of the chat, which everybody has who
@@ -208,6 +212,9 @@ opens the chat. The same numbers come from the API with the person's own token (
 - **Names of chats and threads** come with the end of a turn from their workspace, which takes secrets out of them
   (`spend_places`). Only the person reads them: a name stays when the workspace is deleted, so that a line does not lose its
   meaning, and goes with the person's account, or after 400 days.
+- **A chat of somebody else's workspace** that was shared to write in has the name that its readers see, while it is shared,
+  and the workspace is "Somebody else's workspace". Nothing of it is written down: a chat can be named after words that were
+  left out for readers.
 - **What has no chat of its own** is one line for each kind of work: quick chats without a workspace, dictation, suggestions
   while typing, the agents of Specs and Studio, scans.
 - **Whoever sees the use of the organisation** reads one sum for each person and month ("What each person used this month"),

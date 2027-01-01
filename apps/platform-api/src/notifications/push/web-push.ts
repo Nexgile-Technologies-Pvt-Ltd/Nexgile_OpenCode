@@ -76,7 +76,7 @@ export function decryptPush(body: Uint8Array, privateKey: Uint8Array, auth: Uint
   ecdh.setPrivateKey(privateKey)
   const { key, nonce } = contentKeys(new Uint8Array(ecdh.computeSecret(serverKey)), auth, salt, new Uint8Array(ecdh.getPublicKey()), serverKey)
   const sealed = body.subarray(21 + keyLength)
-  const decipher = createDecipheriv('aes-128-gcm', key, nonce)
+  const decipher = createDecipheriv('aes-128-gcm', key, nonce, { authTagLength: 16 })
   decipher.setAuthTag(sealed.subarray(sealed.length - 16))
   const record = Buffer.concat([decipher.update(sealed.subarray(0, sealed.length - 16)), decipher.final()])
   let end = record.length - 1

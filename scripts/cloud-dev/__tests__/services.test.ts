@@ -144,6 +144,9 @@ describe('skip when no dev script, start once it exists', () => {
     expect(plan('web', ctx(root, ['up', '--web=dist']))).toEqual({ kind: 'skip', reason: 'skipped (--web=dist added by WEB-10)' })
     const withDist = checkout({ 'apps/web/package.json': pkg({ dev: 'vite' }) }, { 'web:build': 'x', 'web:serve': 'y' })
     expect(plan('web', ctx(withDist, ['up', '--web=dist']))).toEqual({ kind: 'command', cwd: withDist, command: ['sh', '-c', 'bun run web:build && exec bun run web:serve'], startTimeoutMs: WEB_DIST_START_TIMEOUT_MS })
+    // the build for the browser tests: the same server, another folder (web:build:tests)
+    expect(plan('web', ctx(withDist, ['up', '--web=tests']))).toEqual({ kind: 'command', cwd: withDist, command: ['sh', '-c', 'bun run web:build:tests && exec bun run web:serve --tests'], startTimeoutMs: WEB_DIST_START_TIMEOUT_MS })
+    expect(() => parseFlags(['up', '--web=test'])).toThrow('--web takes dev or dist or tests (got "test")')
   })
 
   it("RUN-19: the fake GitLab starts with --gitlab=fake only, over HTTPS on 4111, and platform-api and the runner trust it", () => {

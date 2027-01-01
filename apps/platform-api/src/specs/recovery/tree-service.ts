@@ -349,9 +349,10 @@ export async function undoTree(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeA
   )
   await dropFeatures(tx, run.id, change.before.added)
   await takeBackChange(tx, change.id)
-  // an answer whose change is taken back was not given
+  // an answer whose change is taken back was not given: the one before it holds again
   const { questions } = await readBeside(tx, run.id)
-  if (questions?.some((q) => q.answer?.askId === change.id)) await writeQuestions(tx, run.id, questions.map((q) => (q.answer?.askId === change.id ? { ...q, answer: null } : q)), at)
+  const isItsOwn = ({ answer }: TreeQuestionRow): boolean => answer !== null && (answer.askId === change.id || answer.stepId === change.id)
+  if (questions?.some(isItsOwn)) await writeQuestions(tx, run.id, questions.map((q) => (isItsOwn(q) ? { ...q, answer: q.answer!.was ?? null } : q)), at)
   const treeVersion = await nextTreeVersion(tx, run.id, at)
   await said(tx, ctx, actor, run, 'tree_undone', { features: touched.size })
   return { ...run, treeVersion }

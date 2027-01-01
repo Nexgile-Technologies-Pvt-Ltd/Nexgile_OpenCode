@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 import { ProblemNotice } from './ProblemNotice'
-import { SettingsDialog } from './SettingsDialog'
+import { SettingsDialog, type SettingsDialogProps } from './SettingsDialog'
 
 export interface ConfirmDialogProps {
   title: ReactNode
@@ -23,9 +23,11 @@ export interface ConfirmDialogProps {
   describe?(error: unknown): SettingsProblem
   children?: ReactNode
   name?: string
+  wide?: SettingsDialogProps['wide']
+  scrollBody?: boolean
 }
 
-export function ConfirmDialog({ title, description, confirmLabel, busyLabel, danger = false, onConfirm, onClose, describe = settingsProblem, children, name }: ConfirmDialogProps) {
+export function ConfirmDialog({ title, description, confirmLabel, busyLabel, danger = false, onConfirm, onClose, describe = settingsProblem, children, name, wide, scrollBody }: ConfirmDialogProps) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
   const running = useRef(false)
@@ -50,6 +52,8 @@ export function ConfirmDialog({ title, description, confirmLabel, busyLabel, dan
   return (
     <SettingsDialog
       name={name}
+      wide={wide}
+      scrollBody={scrollBody}
       title={title}
       description={description}
       busy={busy}

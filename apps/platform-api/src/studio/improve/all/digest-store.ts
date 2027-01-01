@@ -61,10 +61,10 @@ const isDueChat = (tx: Tx, now: Date) => tx.fragment`coalesce(c.sent_on, '-infin
 /** Across organisations: people for whom the message of the day, or of the week, is due. */
 export const duePeople = (tx: Tx, now: Date, limit: number): Promise<DueDigest[]> =>
   tx.named('studio.findings.digests_due')<DueDigest>`
-    select c.org_id as "orgId", c.user_id as id from studio_finding_choices c join organizations o on o.id = c.org_id and o.deleted_at is null and o.suspended_at is null where ${isDue(tx, now)} order by c.sent_on nulls first, c.org_id, c.user_id limit ${limit}`
+    select c.org_id as "orgId", c.user_id as id from studio_finding_choices c join organizations o on o.id = c.org_id and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null where ${isDue(tx, now)} order by c.sent_on nulls first, c.org_id, c.user_id limit ${limit}`
 export const dueChats = (tx: Tx, now: Date, limit: number): Promise<DueDigest[]> =>
   tx.named('studio.findings.chat_digests_due')<DueDigest>`
-    select c.org_id as "orgId", c.id from studio_finding_chats c join organizations o on o.id = c.org_id and o.deleted_at is null and o.suspended_at is null
+    select c.org_id as "orgId", c.id from studio_finding_chats c join organizations o on o.id = c.org_id and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null
     where c.is_on and 'digest' = any(c.tells) and ${isDueChat(tx, now)} order by c.sent_on nulls first, c.org_id, c.id limit ${limit}`
 
 export interface HeldDigest {

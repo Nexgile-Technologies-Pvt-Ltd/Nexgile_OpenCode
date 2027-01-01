@@ -16,7 +16,8 @@
 import type { ArtifactsPromptContext } from '../prompts/artifacts-section.ts';
 import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
 import { isModelAllowed, modelNotAllowedMessage } from '../managed-settings/match.ts';
-import { saidBySets } from '../rule-sets/in-force.ts';
+import { forChat, saidBySets } from '../rule-sets/in-force.ts';
+import { noteRefusedWork } from '../rule-sets/refused-work.ts';
 import { ruledOutSecrets } from './extra-env.ts';
 import { SupervisedReviewGate } from './core/supervised-review.ts';
 import { getDefaultTerminalProfile } from '../terminal/default-profile.ts';
@@ -1294,7 +1295,7 @@ export abstract class BaseAgent implements AgentBackend {
     if (!skillShellActive(host)) return null;
     const workspaceRoot = this.config.workspace?.rootPath ?? this.workingDirectory;
     // Subfolder skills (SKL-06) are the folder's too
-    const skill = [...loadAllSkills(workspaceRoot, this.config.session?.workingDirectory), ...loadNestedSkills(this.config.session?.workingDirectory).skills]
+    const skill = [...this.skillsOfChat(workspaceRoot, this.config.session?.workingDirectory), ...loadNestedSkills(this.config.session?.workingDirectory).skills]
       .find(item => resolvePath(item.path) === dirname(path));
     if (!skill || this.config.isSkillAllowed?.(skill.slug) === false) return null;
     const raw = readFileSync(path, 'utf-8');
@@ -2043,7 +2044,7 @@ ${formattedMessages}
     // Skills switched off for the session's project (PRJ-08) are left as plain text
     const isSkillAllowed = this.config.isSkillAllowed;
     // A subfolder's skill (SKL-06) runs by its full name too: `/apps-web:release-notes`
-    const skills = [...loadAllSkills(workspaceRoot, projectRoot), ...loadNestedSkills(projectRoot).skills]
+    const skills = [...this.skillsOfChat(workspaceRoot, projectRoot), ...loadNestedSkills(projectRoot).skills]
       .filter(s => isSkillAllowed?.(s.slug) ?? true);
     const skillSlugs = skills.map(s => s.slug);
 
@@ -2163,7 +2164,9 @@ ${formattedMessages}
     // Managed settings (issue #79): a model the organization's allow-list excludes is never called.
     const modelBlocked = modelNotAllowedMessage(getRuntimeManagedSettings(this._sessionId), this._model);
     if (modelBlocked) {
-      yield { type: 'error', message: `${modelBlocked}${saidBySets(this._sessionId, 'models')}` };
+      const sets = saidBySets(this._sessionId, 'models');
+      if (sets) noteRefusedWork({ by: 'rules', what: 'models', sessionId: this._sessionId });
+      yield { type: 'error', message: `${modelBlocked}${sets}` };
       yield { type: 'complete' };
       return;
     }
@@ -2656,6 +2659,7 @@ ${formattedMessages}
       const list = buildSkillList({
         workspaceRoot,
         projectRoot: workingDirectory,
+        skills: this.skillsOfChat(workspaceRoot, workingDirectory),
         isSkillAllowed: this.config.isSkillAllowed,
         contextWindow: getModelContextWindow(this._model) ?? this.lastContextUsage?.limitTokens,
         // Skills that wait for a file (SKL-06) are listed once the agent works on one they apply to
@@ -2711,7 +2715,7 @@ ${formattedMessages}
       if (!workspaceRoot || !projectRoot) return null;
       const files = extractToolInputFilePaths(input, projectRoot);
       if (files.length === 0) return null;
-      const offers = fileSkillsToOffer({ workspaceRoot, projectRoot, isSkillAllowed: this.config.isSkillAllowed, files, alreadyOffered: this.fileSkillsOffered });
+      const offers = forChat(this._sessionId, () => fileSkillsToOffer({ workspaceRoot, projectRoot, isSkillAllowed: this.config.isSkillAllowed, files, alreadyOffered: this.fileSkillsOffered }));
       if (offers.length === 0) return null;
       for (const offer of offers) {
         this.fileSkillsOffered.add(offer.name);
@@ -2742,7 +2746,7 @@ ${formattedMessages}
         this.noteSkillUse([slug]);
         // The Skill tool loads it: its MCP servers (MCP-11) start too
         const workspaceRoot = this.config.workspace?.rootPath ?? this.workingDirectory;
-        const skill = loadAllSkills(workspaceRoot, this.config.session?.workingDirectory)
+        const skill = this.skillsOfChat(workspaceRoot, this.config.session?.workingDirectory)
           .find(s => s.slug === slug && (this.config.isSkillAllowed?.(s.slug) ?? true));
         if (skill) this.loadSkillMcp(skill);
         return;
@@ -2807,10 +2811,15 @@ ${formattedMessages}
     }
   }
 
+  /** With the skills of the plugins that the rules of this chat let it have (CTL-14). */
+  private skillsOfChat(workspaceRoot: string, projectRoot: string | undefined): LoadedSkill[] {
+    return forChat(this._sessionId, () => loadAllSkills(workspaceRoot, projectRoot));
+  }
+
   /** The allowed skill whose folder is `skillDir` (subfolders' skills included), if any. */
   private skillInFolder(workspaceRoot: string, skillDir: string, isSkillAllowed?: (slug: string) => boolean): LoadedSkill | undefined {
     const projectRoot = this.config.session?.workingDirectory;
-    const candidates = [...loadAllSkills(workspaceRoot, projectRoot), ...(projectRoot ? loadNestedSkills(projectRoot).skills : [])];
+    const candidates = [...this.skillsOfChat(workspaceRoot, projectRoot), ...(projectRoot ? loadNestedSkills(projectRoot).skills : [])];
     return candidates.find(s => resolvePath(s.path) === skillDir && (isSkillAllowed?.(s.slug) ?? true));
   }
 
@@ -2853,7 +2862,7 @@ ${formattedMessages}
     try {
       const workspaceRoot = this.config.workspace?.rootPath ?? this.workingDirectory;
       const projectRoot = this.config.session?.workingDirectory;
-      const skills = [...loadAllSkills(workspaceRoot, projectRoot), ...loadNestedSkills(projectRoot).skills];
+      const skills = [...this.skillsOfChat(workspaceRoot, projectRoot), ...loadNestedSkills(projectRoot).skills];
       return hiddenSkillMcpServers(claimedSkillMcpServers(skills), this.loadedClaimedServers);
     } catch (error) {
       this.debug(`[skills] claimed MCP servers: ${error instanceof Error ? error.message : String(error)}`);

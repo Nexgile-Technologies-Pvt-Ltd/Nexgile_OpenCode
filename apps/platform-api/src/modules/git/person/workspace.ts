@@ -6,13 +6,15 @@
  * one who asked for a cloud run in it. What runs in a workspace can so not act for a colleague who has a place in it and is away.
  */
 import type { OrgTx } from '@nexgile/db'
-import { PULL_REQUEST_HOSTS, type PullRequestHost } from '@nexgile/platform-client'
+import { mayThere, PULL_REQUEST_HOSTS, type PullRequestHost } from '@nexgile/platform-client'
 import type { PersonGitNeed, RunnerPersonGit, RunnerPersonGitServer } from '@nexgile/platform-client/internal'
 import type { PlatformConfig } from '../../../config.ts'
 import { worksHere } from '../../../cowork/access.ts'
 import { relayedServerUrl } from '../../../relay/workspace-git.ts'
 import { runnersApiBase } from '../../../specs/code-imports/token.ts'
 import { inWorkspace } from '../../../specs/code-imports/workspaces.ts'
+import { isByPerson } from '../../repository-rights/rule.ts'
+import { placeFor } from '../../runners/access.ts'
 import { gitHostOf } from '../../runners/deliveries.ts'
 import { GIT_ACCOUNTS_PATH } from '../github/identity-link.ts'
 import type { PersonGit } from './service.ts'
@@ -71,8 +73,10 @@ interface Deps {
 /** Whose name counts in a workspace for the person who works in a session, and what is missing for it at each Git server. */
 export async function personGitOf({ config, people, now, reachable }: Deps, tx: OrgTx, workspaceId: string, userId: string | null): Promise<RunnerPersonGit> {
   const choice = await people.choiceOf(tx, userId ?? undefined)
+  // CTL-5: our bot pushes only what the people whose work it is may push themselves
+  const checksPushes = await isByPerson(tx)
   const answer: RunnerPersonGit = { ...choice, isHere: false, pushBase: reachable(personPushBase(config)), accountsPage: `${config.publicUrl.replace(/\/+$/, '')}${GIT_ACCOUNTS_PATH}`, servers: [] }
-  if (choice.identity === 'bot') return answer
+  if (choice.identity === 'bot' && !checksPushes) return answer
   answer.isHere = userId !== null && (await worksHere(tx, workspaceId, userId, new Date(now)))
   const who = answer.isHere ? userId : null
   const accounts = who ? await people.accountsOf(tx, who) : []
@@ -87,11 +91,13 @@ export async function personGitOf({ config, people, now, reachable }: Deps, tx: 
       const person = who && !isRelayed ? await people.nameOf(tx, who, baseUrl) : null
       const state = accounts.find((a) => a.baseUrl === baseUrl)?.state
       const canSignIn = !isRelayed && signIns.has(baseUrl)
+      const isChecked = checksPushes && canSignIn
       let needs: PersonGitNeed | null = null
-      if (!canSignIn) needs = 'no_sign_in'
-      else if (choice.identity === 'bot_with_person') needs = person ? null : 'not_linked'
+      if (choice.identity === 'bot' && !isChecked) needs = null
+      else if (!canSignIn) needs = 'no_sign_in'
+      else if (choice.identity === 'bot_with_person' && !isChecked) needs = person ? null : 'not_linked'
       else if (state !== 'valid') needs = state === 'ended' || state === 'sso' ? state : 'not_linked'
-      server = { provider, host: gitHostOf(reachable(here)), baseUrl: reachable(here), readsHere: readsHere(repository) && !people.isSwitchedOff(tx.orgId, provider), repositories: [], person, needs: who ? needs : null }
+      server = { provider, host: gitHostOf(reachable(here)), baseUrl: reachable(here), readsHere: readsHere(repository) && !people.isSwitchedOff(tx.orgId, provider), ...(isChecked ? { checksPushes: true } : {}), repositories: [], person, needs: who ? needs : null }
       servers.set(here, server)
     }
     if (server.repositories.length < 100) server.repositories.push({ id, fullName, cloneUrl: reachable(isRelayed ? `${here}${repository.cloneUrl.slice(baseUrl.length)}` : repository.cloneUrl) })
@@ -102,7 +108,7 @@ export async function personGitOf({ config, people, now, reachable }: Deps, tx: 
 
 /** One repository that the workspace fetches through us: at a server whose accesses cannot be limited to reading. */
 export async function repositoryToRead(people: PersonGit, tx: OrgTx, { orgId, workspaceId }: Place, repositoryId: string): Promise<PersonRepository | null> {
-  if (!people.isOn({ orgId })) return null
+  if (!people.isOn({ orgId }) && !(await isByPerson(tx))) return null
   const [repository] = await repositoriesHere(tx, people.gitHubUrl(), workspaceId, repositoryId)
   return repository && readsHere(repository) && !people.isSwitchedOff(orgId, repository.provider) ? repository : null
 }
@@ -110,8 +116,15 @@ export async function repositoryToRead(people: PersonGit, tx: OrgTx, { orgId, wo
 /** GitHub makes an access that only reads, so its repositories are fetched there. */
 const readsHere = ({ provider, isRelayed }: Pick<PersonRepository, 'provider' | 'isRelayed'>): boolean => provider !== 'github' && !isRelayed
 
-/** One repository for the person, or why they do nothing there: it is not in the workspace, or they are not. */
+/** Whether the person may merge in this workspace: a push to the main branch is a merge (docs/cloud/roles.md). */
+export const mayMergeHere = async (tx: OrgTx, { workspaceId, userId }: Worker): Promise<boolean> => mayThere(await placeFor(tx, workspaceId, userId), 'cowork.merge')
+
+/** The branches that count as the main one: the runner's rule for what an agent does (`mergesChange`). */
+export const isMainBranch = ({ defaultBranch }: Pick<PersonRepository, 'defaultBranch'>, branch: string): boolean => branch === 'main' || branch === 'master' || branch === defaultBranch
+
+/** One repository for the person, or why they do nothing there: it is not in the workspace, or they are not, or may do no work there. */
 export async function repositoryFor(people: PersonGit, tx: OrgTx, who: Worker, repositoryId: string, now: number): Promise<PersonRepository | null> {
+  if (!(await placeFor(tx, who.workspaceId, who.userId))?.rights.length) return null
   if ((await people.choiceOf(tx, who.userId)).identity !== 'person' || !(await worksHere(tx, who.workspaceId, who.userId, new Date(now)))) return null
   const [repository] = await repositoriesHere(tx, people.gitHubUrl(), who.workspaceId, repositoryId)
   return repository && !repository.isRelayed ? repository : null

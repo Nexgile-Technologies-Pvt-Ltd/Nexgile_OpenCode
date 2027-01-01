@@ -4,6 +4,7 @@ import { CheckCircle2, CircleAlert, ExternalLink, Info, Sparkles, TriangleAlert 
 import { ChatReplyContext, ReplyQuote, Spinner, Tooltip, TooltipContent, TooltipTrigger, UserMessageBubble, type FileOpenHandler } from "@nexgile/ui"
 import { personGave } from "@nexgile/shared/reactions"
 import { buildReplyRef } from "@nexgile/shared/sessions/reply-to"
+import { outsideFilesShown } from "@nexgile/shared/threads/outside-files"
 import { getModelById } from "@config/models"
 import { stripPiPrefixForDisplay } from "../input/model-picker-helpers"
 import { cn } from "@/lib/utils"
@@ -94,7 +95,7 @@ export function MessageBubble({
     const fromOutside = message.outside ? messageFromOutside(message.outside, message.author) : undefined
     const bubble = (
       <UserMessageBubble
-        content={message.content}
+        content={message.outside ? outsideFilesShown(message.content) : message.content}
         attachments={message.attachments}
         badges={message.badges}
         underRules={message.underRules}

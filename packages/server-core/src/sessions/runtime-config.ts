@@ -61,7 +61,7 @@ export function buildRestartRequiredSignature(input: BackendRuntimeSignatureInpu
     // The extra variables for commands (the cloud runner's workspace secrets, RUN-04) go into the agent
     // process's environment at its start; none on the desktop, so its signature is unchanged there.
     commandEnv: extraCommandEnvKey(),
-    // An endpoint without a key is reached through the cloud's key proxy only while budgets in money are kept (CTL-1) or a rule for messages holds (CTL-13)
+    // An endpoint without a key is reached through the cloud's key proxy only while budgets in money are kept (CTL-1), a model without a key has a price (AUT-5) or a rule for messages holds (CTL-13)
     counted: connection?.authType === 'none' && getAgentKeyBroker()?.keyless?.() ? true : undefined,
   }))
 }

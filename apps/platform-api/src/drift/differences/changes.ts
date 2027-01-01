@@ -411,7 +411,7 @@ const refused = (reason: string, message: string) => new ApiError('conflict', me
 
 /** A person takes over what the agent would change in one test case, as long as nobody changed that one since. Twice is once. */
 export async function takeTest(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsActor, row: Pick<DifferenceRow, 'id' | 'changesJobId'>, caseId: string): Promise<void> {
-  const [job] = row.changesJobId ? await tx.named('drift.differences.proposals_lock')<{ id: string; result: Record<string, unknown> | null }>`select id, result from agent_jobs where org_id = ${tx.orgId} and id = ${row.changesJobId} for update` : []
+  const [job] = row.changesJobId ? await tx.named('drift.differences.proposals_lock')<{ id: string; result: Record<string, unknown> | null }>`select id, result from agent_jobs where org_id = ${tx.orgId} and id = ${row.changesJobId} for no key update` : []
   const report = reportOf(job?.result ?? null)
   const proposal = report.tests?.find((t) => t.caseId === caseId && t.differences.includes(row.id))
   if (!job || !proposal) throw new ApiError('not_found')

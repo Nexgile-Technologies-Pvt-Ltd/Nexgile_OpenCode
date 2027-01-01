@@ -1,0 +1,4 @@
+/** One question over several sources: who is asked what, in which order, and how the rows are put together (docs/agents/questions-across.md). */
+export { planQuestion } from './plan.ts'
+export { type KeysFrom, type Plan, PLAN_LIMITS, type PlanKey, type PlanLimits, type PlanPart, type PlanResult, type PlanTable, type PlanWhy, type ToPlan } from './types.ts'
+export { tellPlan } from './tell.ts'

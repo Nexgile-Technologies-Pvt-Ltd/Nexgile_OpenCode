@@ -12,6 +12,7 @@
 import { BadInput, ChangedThere, NotReady } from '../../calls/fill.ts'
 import { asText } from '../../calls/html.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
+import { preparedOnce } from '../asking.ts'
 import { asAsked, asHtml, attemptAt, CLOCKS_MS, filled, inAnswer, isText, NOTHING_BEGUN, stillComing, versionOf, withId } from '../common.ts'
 import type { AppFunction, FunctionParts, PrepareParts } from '../index.ts'
 import { amountFrom, quantityFrom } from '../money.ts'
@@ -267,8 +268,9 @@ const makeTestVersion: AppFunction = async (parts) => {
   emailValues({ ...(input.texts !== undefined && { texts: input.texts }) }, there)
   if (!isText(input.subject) && listOf(input.texts).length === 0) throw new BadInput('Say what is different in the second version: its "subject" or its "texts".')
   await parts.writeDown({ email: there.id })
-  // until it says something else, the second version is nothing that anybody sees
-  const other = before ?? ((await ask({ method: 'POST', path: `${EMAILS}/ab-test/create-variation`, body: { contentId: '${input.email}', variationName: '${input.name}' } }, { email: there.id, name: input.name! }, { prepares: true })).value as unknown as Email)
+  // until it says something else, the second version is nothing that anybody sees. But it is there, and the next try would take it for one of somebody else
+  const made = () => ask({ method: 'POST', path: `${EMAILS}/ab-test/create-variation`, body: { contentId: '${input.email}', variationName: '${input.name}' } }, { email: there.id, name: input.name! }, { prepares: true })
+  const other = before ?? ((await preparedOnce(made(), 'No answer came from HubSpot, and it may have made the second version.')).value as unknown as Email)
   const { share, hours, winsBy } = input
   if ([share, hours, winsBy].some((one) => one !== undefined)) await patch(parts, there.id, { testing: { ...(typeof share === 'number' && { abTestPercentage: share }), ...(typeof hours === 'number' && { hoursToWait: hours }), ...(isText(winsBy) && { abSuccessMetric: WINS_BY[winsBy]! }) } }, { prepares: true, mayRepeat: true })
   const { value } = await patch(parts, inAnswer(other.id, 'the number of the second version'), emailValues({ ...(input.subject !== undefined && { subject: input.subject }), ...(input.texts !== undefined && { texts: input.texts }) }, { ...there, ...other, content: other.content ?? there.content! }), { mayRepeat: true })

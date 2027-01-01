@@ -21,7 +21,7 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { landingPush, threadBranchIn } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
 import { sideways } from './support/sideways.ts'
-import { MADE_UP_SLACK, slack } from './support/slack.ts'
+import { connectSlack, linkSlackAccount, MADE_UP_SLACK, slack, SLACK_BOT } from './support/slack.ts'
 import { askedWith, dialogOf, doneAtOnce, makeTask, openTask, overviewOf, row as messageRow, TASK_STARTS_FLAG, type StartsWorkspace } from './support/task-starts.ts'
 import { asOwner, createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
 
@@ -36,40 +36,6 @@ const shot = async (page: Page, testInfo: TestInfo, name: string) => testInfo.at
 const keep = async (name: string): Promise<void> => { if (process.env.SHOTS) writeFileSync(`${process.env.SHOTS}/${name}.json`, JSON.stringify(await slack.state())) }
 
 test.afterEach(async ({ org }) => { await deleteWorkspaces(org) })
-
-/** Settings, Chat programs: the app is made from the file and let in, all on the pages that a person sees. */
-async function connect(page: Page, org: TestOrg): Promise<void> {
-  await page.goto(`/o/${org.slug}/settings/chat-programs`)
-  await page.locator('[data-chat-connect]').click()
-  const form = page.getByRole('dialog')
-  const [made] = await Promise.all([page.context().waitForEvent('page'), form.locator('[data-chat-make]').click()])
-  await made.getByRole('button', { name: 'Create' }).click()
-  // the address of the platform has answered Slack's question, although nothing is connected yet
-  await expect(made.getByText("didn't answer the challenge")).toHaveCount(0)
-  const values: Array<[string, string]> = []
-  for (const [field, label] of [['clientId', 'Client ID'], ['clientSecret', 'Client Secret'], ['signingSecret', 'Signing Secret']] as const) values.push([field, await made.getByLabel(label).inputValue()])
-  await made.close()
-  for (const [field, value] of values) await form.locator(`[data-chat-field="${field}"]`).fill(value)
-  await form.locator('[data-chat-connect-now]').click()
-  await page.waitForURL((url) => url.href.startsWith(MADE_UP_SLACK))
-  await expect(page.locator('body')).toContainText('app_mentions:read')
-  await page.getByText('Adam Admin').click()
-  await expect(page.locator('[data-chat-installed="ok"]')).toHaveText(words('installed.ok'))
-  await expect(page.locator('[data-chat-program]')).toHaveAttribute('data-state', 'works')
-}
-
-/** Opens the link that the bot sent to somebody alone, and gives the number of the page to the bot: the account is theirs. */
-async function linkAccount(page: Page, person: string, user: string, seen?: () => Promise<void>): Promise<void> {
-  const room = (await slack.direct(user))!
-  const offered = async () => (await slack.messages(room)).at(-1)?.buttons[0]?.link
-  await expect.poll(offered).toBeTruthy()
-  await page.goto((await offered())!)
-  await page.locator('[data-chat-claim]').click()
-  const number = (await page.locator('main p.font-mono').innerText()).trim()
-  await seen?.()
-  await slack.does('say', { person, text: number })
-  await expect(page.locator('[data-chat-linked]')).toBeVisible()
-}
 
 /** A made-up picture, as somebody takes one of a page. */
 async function basket(page: Page): Promise<string> {
@@ -108,7 +74,7 @@ test('a mistake with a picture in a channel: mentioned, asked, answered, pull re
   const { workspace, installed, route } = await createReadyWorkspace(page, org, { fakeGithub, model })
   const repo = installed.repositories[0]!.fullName
   checksPass = async () => { await fakeGithub.changePullRequest(repo, 1, 'checks', { conclusion: 'success' }) }
-  await connect(page, org)
+  await connectSlack(page, org)
 
   // the bot is invited, and the channel gets the repository in the settings
   await slack.does('channel', { name: CHANNEL, people: ['mia', 'eddie', 'olivia'] })
@@ -129,7 +95,7 @@ test('a mistake with a picture in a channel: mentioned, asked, answered, pull re
   await slack.does('say', { person: 'mia', channel: CHANNEL, text: 'fix this', thread_ts: ts })
   await slack.waitFor(CHANNEL, ts, 'Connect your account first')
   const mia = (await slack.under(CHANNEL, ts))[0]!.user
-  await linkAccount(page, 'mia', mia, () => shot(page, testInfo, 'number'))
+  await linkSlackAccount(page, 'mia', mia, () => shot(page, testInfo, 'number'))
 
   // the mention has waited for the account and goes on by itself
   const question = await slack.waitFor(CHANNEL, ts, 'Should a voucher ever make a total negative?')
@@ -187,7 +153,7 @@ test('a task listens to a channel: the own account comes first, a word and an em
   await setFlag(TASK_STARTS_FLAG, '--enabled', 'true', '--allow-org', org.slug)
   try {
     const { workspace, route } = await createReadyWorkspace(page, org, { fakeGithub, model })
-    const ws: StartsWorkspace = { org, workspace, route, script: () => {}, requests: () => model.requests }
+    const ws: StartsWorkspace = { org, workspace, route, script: () => {}, requests: () => model.requests, model }
     const T = 'cloud.taskStarts.triggers.'
     const search = page.locator('[data-start-search]')
     const offer = (type: string) => page.locator(`[data-start-offer="${type}"], [data-start-type="${type}"]`)
@@ -203,7 +169,7 @@ test('a task listens to a channel: the own account comes first, a word and an em
     await expect(offer('chat_message')).toContainText(en(`${T}offer.connectChat`))
     await offer('chat_message').getByRole('link').click()
     await expect(page).toHaveURL(new RegExp(`/o/${org.slug}/settings/chat-programs$`))
-    await connect(page, org)
+    await connectSlack(page, org)
     await slack.does('channel', { name: CHANNEL, people: ['mia', 'olivia'] })
     await slack.does('channel', { name: 'salaries', private: true, people: ['adam'] })
     for (const channel of [CHANNEL, 'salaries']) await slack.does('invite', { person: channel === CHANNEL ? 'olivia' : 'adam', channel })
@@ -214,8 +180,8 @@ test('a task listens to a channel: the own account comes first, a word and an em
     await expect(offer('chat_message')).toContainText(en(`${T}offer.link`, { systems: 'Slack' }))
     await expectNoSeriousViolations(page)
     await slack.does('say', { person: 'olivia', text: 'link' })
-    const olivia = (await slack.state()).channels.find((one) => one.type === 'im')!.members.find((one) => one !== 'U0BOT')!
-    await linkAccount(page, 'olivia', olivia)
+    const olivia = (await slack.state()).channels.find((one) => one.type === 'im')!.members.find((one) => one !== SLACK_BOT)!
+    await linkSlackAccount(page, 'olivia', olivia)
 
     // a word: the last message of the channel is what is tried
     await slack.does('say', { person: 'mia', channel: CHANNEL, text: 'An ERROR in the basket', mention: false })

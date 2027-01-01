@@ -1,9 +1,12 @@
 import { describe, it, expect } from 'bun:test'
+import { setupI18n } from '@nexgile/shared/i18n'
 import { getSchema, type Editor } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import { findSuggestionMatch } from '@tiptap/suggestion'
 import { createSlashCommandItems, filterSlashCommandItems, isSlashCommandAt } from '../TiptapSlashMenu'
 import { RICH_BLOCK_EDIT_EVENT } from '../rich-block-events'
+
+setupI18n()
 
 function createMockEditor() {
   const calls: string[] = []

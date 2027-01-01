@@ -145,6 +145,25 @@ test('somebody does not wait for the night: what is found appears by itself, als
   expect((await bench.tell('lookedAtMemory')).same).toBe(0)
 })
 
+test('a look that is not over yet, or that waits for its model, shows what it has found by then', async ({ context, bench }) => {
+  const page = await open(bench, context)
+  await expect(main(page)).toContainText('Nothing of this kind has to be repaired.')
+  // the look has not come to its end: the page goes on hearing of the one before
+  let before: string | null | undefined
+  await page.route(/\/memory-health$/, async (route) => {
+    if (route.request().method() !== 'GET') return route.continue()
+    const answer = await route.fetch()
+    const said = await answer.json()
+    before ??= said.lookedAt
+    await route.fulfill({ response: answer, json: { ...said, lookedAt: before } })
+  })
+  await known(bench, ['Wants mails.', 'wants mails'])
+  await settled(page)
+  await main(page).getByRole('button', { name: 'Look now' }).click()
+  await expect(tab(page)).toHaveText('To repair 1', { timeout: 15_000 })
+  await expect(lines(page)).toHaveCount(1)
+})
+
 test('many are deleted together with a reason, and what has to stay for a legal case stays and says so', async ({ context, bench }) => {
   await bench.tell('leftBehind', { value: unique('C'), texts: ['Had a fax once.', 'Had a shop in Ulm.'], days: 50 })
   const held = await bench.tell('leftBehind', { value: unique('C'), texts: ['Was at court in May.'], days: 50 })

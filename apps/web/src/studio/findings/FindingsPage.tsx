@@ -145,7 +145,8 @@ function OpenFindings({ client }: { client: StudioClient }) {
   const query = useShellSearch()
   const asked = useMemo(() => askedOf(query), [query])
   const { project, agent } = asked
-  const line = useAgentLine(client, orgId, project, agent)
+  const facts = useAgentLine(client, orgId, project, agent)
+  const line = facts.value
   const key = askedPath(slug, asked)
   const [most, setMost] = useState({ of: key, count: SHOWN })
   const count = most.of === key ? most.count : SHOWN
@@ -170,7 +171,7 @@ function OpenFindings({ client }: { client: StudioClient }) {
   return (
     <FindingsView
       agentName={agent && written(line?.title ?? value?.list.findings.find((one) => one.agent === agent)?.agentTitle ?? agent)}
-      beside={project !== null && agent !== null && <OfAgent key={`${project} ${agent}`} client={client} orgId={orgId} orgSlug={slug} project={project} agent={agent} line={line} mayEdit={memberAllows(org, 'studio.package.edit') && line?.isThere !== false} />}
+      beside={project !== null && agent !== null && <OfAgent key={`${project} ${agent}`} client={client} orgId={orgId} orgSlug={slug} project={project} agent={agent} facts={facts} mayEdit={memberAllows(org, 'studio.package.edit') && line?.isThere !== false} />}
       orgSlug={slug} asked={asked} onAsked={(next) => navigateShell(askedPath(slug, next), { replace: true })} list={value?.list ?? null} isOther={value !== null && value.key !== key}
       error={error} reading={reading} onRetry={again} onMore={() => setMost({ of: key, count: count + SHOWN })}
     />

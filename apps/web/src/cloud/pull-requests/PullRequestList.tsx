@@ -17,6 +17,8 @@ import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { CARD, FIELD, FOCUS, LABEL, LINK } from '../looks'
+import { useNoneWords } from '../repository-rights/my-rights'
+import { RightsNote } from '../repository-rights/RightsNote'
 import { useStep } from '../use-step'
 import { askedOf, findPath, isAddress, isNarrowed, listPath, pullRequestPath, type Asked } from './address'
 import { ChecksPill, NotRead, Pill, ReviewPill, Size, StatePill } from './parts'
@@ -113,12 +115,13 @@ function HowNew({ look, busy, onRead }: { look: ListAbout['look']; busy: boolean
 function Nothing({ asked, about }: { asked: Asked; about: ListAbout }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
+  const forThem = useNoneWords(org.orgId)
   if (about.look.repositories === 0 && about.hidden === null) {
     return (
       <div className="flex flex-col items-start gap-3 border-t border-border px-5 py-8" data-no-repository="">
-        <h2 className="text-label-lg font-semibold">{t('web.pullRequests.none.title')}</h2>
-        <p className="max-w-3xl text-label text-secondary">{t('web.pullRequests.none.about')}</p>
-        {memberAllows(org, 'git.installation.manage') && <ShellLink href={`/o/${encodeURIComponent(org.slug)}/settings/git`} className={LINK}>{t('web.pullRequests.none.connect')}</ShellLink>}
+        <h2 className="text-label-lg font-semibold">{t(forThem?.title ?? 'web.pullRequests.none.title')}</h2>
+        <p className="max-w-3xl text-label text-secondary">{t(forThem?.about ?? 'web.pullRequests.none.about')}</p>
+        {!forThem && memberAllows(org, 'git.installation.manage') && <ShellLink href={`/o/${encodeURIComponent(org.slug)}/settings/git`} className={LINK}>{t('web.pullRequests.none.connect')}</ShellLink>}
       </div>
     )
   }
@@ -155,6 +158,7 @@ export function PullRequestList({ client, isWrongAddress, onOff }: { client: Pul
       </header>
       {isWrongAddress && <Notice>{t('web.pullRequests.sought.about')}</Notice>}
       {hidden && <Notice tone="info">{t(hidden === 'not_linked' ? 'web.pullRequests.hidden.notLinked' : 'web.pullRequests.hidden.host')}{hidden === 'not_linked' && <> {account}</>}</Notice>}
+      {hidden === null && <RightsNote orgId={orgId} onlyProblems onLooked={again} />}
       {isMine && hidden !== 'not_linked' && unknownHosts.map((host) => <Notice key={host} tone="info"><span data-unknown-at="">{t('web.pullRequests.account.unknown', { host })} {account}</span></Notice>)}
       <section aria-label={t('web.pullRequests.title')} className={`${CARD} flex flex-col`} data-ready={items !== null && !isOther ? '' : undefined}>
         <nav aria-label={t('web.pullRequests.views')} className="flex min-w-0 flex-wrap gap-1 px-3 pt-3 sm:px-4" data-views="">

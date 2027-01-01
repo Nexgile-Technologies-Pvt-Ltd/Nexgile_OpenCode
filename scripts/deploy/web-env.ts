@@ -14,6 +14,8 @@
  * from `--domain` or `NEXGILE_<ENV>_DOMAIN`, and `{frames_domain}`, the separate site of WEB-13's frames
  * (`frames.{frames_domain}`), from `--frames-domain` or `NEXGILE_<ENV>_FRAMES_DOMAIN`. A pull request build that has
  * none uses `<env>.invalid` and `<env>-frames.invalid`, names that never resolve, and says so.
+ *
+ * `installation` is the build for installations of one customer: it has names that nobody has, and each installation puts its own in (infra/single-customer/names.ts).
  */
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -22,6 +24,8 @@ export const ROOT = resolve(import.meta.dir, '..', '..')
 export const WEB_ENV_DIR = join(ROOT, 'infra', 'deploy', 'web-env')
 export const ENVIRONMENTS = ['staging', 'production'] as const
 export type Environment = (typeof ENVIRONMENTS)[number]
+/** What the web app is built for: our environments, and once for every installation of one customer (CTL-10, infra/single-customer/names.ts). */
+export const WEB_BUILDS = [...ENVIRONMENTS, 'installation'] as const
 export const RELEASE_KEY = 'NEXGILE_WEB_PUBLIC_RELEASE'
 
 const KEY = /^(NEXGILE_WEB_PUBLIC_[A-Z0-9_]+|NEXGILE_FRAMES_APP_ORIGINS)$/
@@ -37,7 +41,7 @@ export type Placeholder = (typeof PLACEHOLDERS)[number]['name']
 
 /** Reads and checks the file of one environment. */
 export function readWebEnv(env: string, dir = WEB_ENV_DIR): Record<string, string> {
-  if (!(ENVIRONMENTS as readonly string[]).includes(env)) throw new Error(`unknown environment ${JSON.stringify(env)} (one of ${ENVIRONMENTS.join(', ')})`)
+  if (!(WEB_BUILDS as readonly string[]).includes(env)) throw new Error(`unknown environment ${JSON.stringify(env)} (one of ${WEB_BUILDS.join(', ')})`)
   const path = join(dir, `${env}.json`)
   if (!existsSync(path)) throw new Error(`${path} not found`)
   let data: unknown
@@ -93,7 +97,7 @@ export function main(argv: string[], env: Record<string, string | undefined> = p
   const [name, ...rest] = argv
   const release = argValue(rest, '--release')
   if (!name || !release) {
-    console.error('usage: bun scripts/deploy/web-env.ts <staging|production> --release <git sha> [--domain <domain>] [--frames-domain <domain>] [--github-env <file>]')
+    console.error('usage: bun scripts/deploy/web-env.ts <staging|production|installation> --release <git sha> [--domain <domain>] [--frames-domain <domain>] [--github-env <file>]')
     return 2
   }
   try {

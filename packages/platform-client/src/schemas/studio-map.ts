@@ -29,7 +29,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { BIDI_CONTROLS_MESSAGE, Id, NAME_CURSOR_CHARS, noBidiControls, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, isFlatEnough, NAME_CURSOR_CHARS, noBidiControls, Timestamp, TOO_DEEP_MESSAGE } from './common.ts'
 import { STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS, StudioPerson } from './studio-projects.ts'
 import { studioPeople, studioRead, studioWrite } from './studio-rights.ts'
 import { TimeZone } from './workspaces.ts'
@@ -67,7 +67,7 @@ export const STUDIO_MAP_LIMITS = {
 const L = STUDIO_MAP_LIMITS
 
 /** Each of these has a file of its own in the package. */
-export const STUDIO_MAP_FILE_KINDS = ['action', 'rule', 'number', 'example', 'link', 'read', 'object'] as const
+export const STUDIO_MAP_FILE_KINDS = ['action', 'rule', 'number', 'example', 'link', 'read', 'object', 'thing', 'word'] as const
 /** `variant`: what is different in a decision table for some regions, customers or plans. It stands in the file of its rule. */
 export const STUDIO_MAP_KINDS = [...STUDIO_MAP_FILE_KINDS, 'variant'] as const
 export type StudioMapKind = (typeof STUDIO_MAP_KINDS)[number]
@@ -293,7 +293,7 @@ export const StudioMapDecide = z.discriminatedUnion('decision', [
   /** `means`: what the page said that this does (`rejectMeans`). */
   z.strictObject({ decision: z.literal('reject'), revision: Revision, note: note.min(1), means: z.enum(['back', 'out']) }),
   /** The whole content, as `StudioMapEntry.content` has it. The source stays. */
-  z.strictObject({ decision: z.literal('change'), revision: Revision, content: z.record(z.string().max(200), z.unknown()), note: note.default('') }),
+  z.strictObject({ decision: z.literal('change'), revision: Revision, content: z.record(z.string().max(200), z.unknown()).refine(isFlatEnough, TOO_DEEP_MESSAGE), note: note.default('') }),
   z.strictObject({ decision: z.literal('give'), revision: Revision, owner: z.string().min(1).max(300), note: note.default('') }),
   /** Takes what a machine found (`proposals`), or turns it down. */
   z.strictObject({ decision: z.literal('take'), revision: Revision, proposal: Digest }),
@@ -345,7 +345,7 @@ export type StudioMapApproved = z.infer<typeof StudioMapApproved>
 
 const ProgramName = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/)
 const DraftPoint = StudioMapPoint.extend({ code: z.string().max(100), field: z.string().max(300).optional(), text: z.string().max(4_000), reason: z.string().max(4_000).optional() })
-const DraftContent = z.looseObject({ id: z.string().max(200).optional(), title: z.string().max(400) })
+const DraftContent = z.looseObject({ id: z.string().max(200).optional(), title: z.string().max(400) }).refine(isFlatEnough, TOO_DEEP_MESSAGE)
 const DraftEntries = z
   .array(z.strictObject({ kind: z.enum(STUDIO_MAP_FILE_KINDS), content: DraftContent, open: z.array(DraftPoint).max(L.points).optional() }))
   .min(1)

@@ -1,0 +1,22 @@
+id: client
+title: Clients of Support
+description: "Whoever has written to Support, one row for each time that somebody was typed in. Every fourth one has no customer number."
+table: clients
+key: [id]
+fields:
+  id: { type: integer, title: Number of the client, agents_may: [show, join] }
+  ref: { type: string, nullable: true, title: Customer number, description: "Typed by hand: c4711, C-4711 or 4711. Empty for 1,940 of them.", agents_may: [show, join] }
+  name: { type: string, title: Name, agents_may: [show, join] }
+  street: { type: string, title: Street, agents_may: [show, join] }
+  zip: { type: string, title: Postal code, agents_may: [show, group, join] }
+  town: { type: string, title: Town, agents_may: [show, group, join] }
+  country: { type: string, title: Country, agents_may: [show, group, join] }
+  phone: { type: string, nullable: true, title: Phone, personal: true, agents_may: [join] }
+  email: { type: string, nullable: true, title: Email address, personal: true, agents_may: [join] }
+questions:
+  connection: support
+  rows: [{ who: role:staff, all: true }]
+state: approved
+source: { kind: database, ref: support, place: clients }
+owner: role:support-head
+valid: { from: 2027-01-01, until: null }

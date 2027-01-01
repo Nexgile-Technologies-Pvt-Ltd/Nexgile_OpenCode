@@ -219,7 +219,7 @@ export function RunRow({ client, params, one, number, choices, main, mayDecide, 
           {run.isCut && <p className="text-label-sm text-secondary" data-run-cut="">{t('studio.tests.runs.isCut')}</p>}
           <AboutRun one={one} note={mark === 'open' && cut(note) === note ? '' : note} codeHref={codeHref} />
           {mayChange && (
-            <div className="flex flex-wrap gap-2">
+            <div role="group" aria-labelledby={`${id}-name`} className="flex flex-wrap gap-2">
               {mark !== 'open' && mark !== 'right' && <SecondaryButton onClick={() => void say('right')} disabled={busy !== null} data-say="right">{t('studio.tests.runs.say.rightAfterAll')}</SecondaryButton>}
               {mark !== 'open' && !isWriting && <SecondaryButton onClick={() => (mark === 'wrong' ? writeRight(focusLater()) : void say('wrong'))} disabled={busy !== null} data-say="wrong">{t(mark === 'wrong' ? 'studio.tests.runs.say.writeAgain' : 'studio.tests.runs.say.wrongAfterAll')}</SecondaryButton>}
               {mark !== 'left out' && <SecondaryButton onClick={() => void say('nobody')} disabled={busy !== null} data-say="nobody">{t('studio.tests.runs.say.leaveOut')}</SecondaryButton>}
@@ -256,7 +256,8 @@ function AboutRun({ one, note, codeHref }: Pick<RunRowProps, 'one' | 'codeHref'>
 /** Takes the focus to a row after it is there: the next page of the list comes with an answer. */
 export function useRowMoves(count: number, onEnd: () => void): { list: React.RefObject<HTMLUListElement>; move(at: number, by: 1 | -1): boolean } {
   const list = useRef<HTMLUListElement>(null)
-  const waits = useRef<number | null>(null)
+  /** Where the presses lead that came while the next page was on its way, and the row on which the keys stood. */
+  const waits = useRef<{ from: number; to: number } | null>(null)
   const go = (to: number): boolean => {
     const row = list.current?.children[to]?.querySelector<HTMLElement>('[data-run-name]')
     row?.focus()
@@ -265,11 +266,11 @@ export function useRowMoves(count: number, onEnd: () => void): { list: React.Ref
     return row !== undefined && row !== null
   }
   useEffect(() => {
-    const to = waits.current
-    if (to === null || to >= count) return
+    if (waits.current === null || waits.current.from >= count - 1) return
+    const { from, to } = waits.current
     waits.current = null
     // unless the person did something else meanwhile
-    if (document.activeElement === list.current?.children[to - 1]?.querySelector('[data-run-name]')) go(to)
+    if (document.activeElement === list.current?.children[from]?.querySelector('[data-run-name]')) go(Math.min(to, count - 1))
   }, [count])
   return {
     list,
@@ -277,8 +278,12 @@ export function useRowMoves(count: number, onEnd: () => void): { list: React.Ref
       if (at + by < 0) return false
       // the next page is on its way before the person needs it
       if (by === 1 && at + by >= count - AHEAD) onEnd()
-      if (at + by < count) return go(at + by)
-      waits.current = at + by
+      if (at + by < count) {
+        waits.current = null
+        return go(at + by)
+      }
+      // every press counts, also of somebody who holds the key down
+      waits.current = { from: at, to: (waits.current?.from === at ? waits.current.to : at) + by }
       return false
     },
   }

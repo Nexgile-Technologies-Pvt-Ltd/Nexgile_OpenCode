@@ -1,6 +1,9 @@
 # The Console of the agent Runtime in Chromium, Firefox and WebKit (CNS-1, docs/agents/console.md): the built Console, served by the
 # real Runtime with a PostgreSQL and the development sign-in, and the companies B and C of the acceptance (docs/agents/acceptance.md).
-# One job per browser.
+#
+# A twelfth of the tests in each job. A pull request and a push to main run them in Chromium, and each night Firefox and WebKit run them all:
+# there a test takes twice as long (31 December 2026: 3,371 tests need about 4 hours of machines in Chromium, and 7 in each of the others).
+# By hand it runs in every browser, or in the one that is chosen.
 name: Agents end-to-end
 
 on:
@@ -34,26 +37,41 @@ on:
       - "infra/dev/**"
       - "bun.lock"
       - ".github/workflows/agents-e2e.yml"
+  schedule:
+    - cron: "7 19 * * *"
   workflow_dispatch:
+    inputs:
+      browser:
+        description: "In which browser"
+        type: choice
+        options: [all, chromium, firefox, webkit]
+        default: all
 
 permissions:
   contents: read
 
-# As in web-e2e.yml: on main one run goes to its end and the newest push waits, so a run finishes also while many people push
+# As in web-e2e.yml: on main one run goes to its end and the newest push waits, so a run finishes also while many people push. The run of the
+# night and one by hand have a group of their own, so that a push does not take their place
 concurrency:
-  group: agents-e2e-${{ github.workflow }}-${{ github.ref }}
+  group: agents-e2e-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   console:
-    name: Agents end-to-end, Console (${{ matrix.browser }})
+    name: Agents end-to-end, Console (${{ matrix.browser }} ${{ matrix.part }}/12)
     runs-on: ubuntu-latest
-    # 389 tests: 17 minutes in Chromium, and with 20 Firefox and WebKit were stopped at the last ones (27 December 2026)
-    timeout-minutes: 35
+    # A twelfth is 281 tests: about 20 minutes in Chromium and 50 in the others, by the 497 and the 170 that one job of 35 minutes came to
+    timeout-minutes: 80
     strategy:
       fail-fast: false
+      # so that the other checks of a push find a machine
+      max-parallel: 4
       matrix:
-        browser: [chromium, firefox, webkit]
+        browser: >-
+          ${{ fromJSON(github.event_name == 'schedule' && '["firefox", "webkit"]'
+          || inputs.browser == 'all' && '["chromium", "firefox", "webkit"]'
+          || format('["{0}"]', inputs.browser || 'chromium')) }}
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     services:
       postgres:
         # The image infra/compose.yaml pins
@@ -111,14 +129,14 @@ jobs:
       - name: The Console on the real Runtime
         env:
           TEST_DATABASE_URL: postgres://nexgile:nexgile-dev@127.0.0.1:5432/postgres
-        run: bun run --cwd apps/agent-console test:e2e --project=${{ matrix.browser }}
+        run: bun run --cwd apps/agent-console test:e2e --project=${{ matrix.browser }} --shard=${{ matrix.part }}/12
 
       # Everything in it is made up: the database, the people and their sessions live as long as the job
       - name: Upload the report and traces
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: agents-e2e-${{ matrix.browser }}-${{ github.run_attempt }}
+          name: agents-e2e-${{ matrix.browser }}-${{ matrix.part }}-${{ github.run_attempt }}
           path: |
             apps/agent-console/e2e/playwright-report/
             apps/agent-console/e2e/test-results/

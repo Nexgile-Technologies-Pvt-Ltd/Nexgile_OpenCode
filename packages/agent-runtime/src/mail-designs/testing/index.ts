@@ -5,7 +5,7 @@ import type { StudioLinkMailDesign } from '@nexgile/agent-spec/studio-link'
 import { MailDesigns, type MailDesignsOptions } from '../index.ts'
 
 /** One green point. */
-const POINT = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkqPpfDwAECQHfYyI2ZQAAAABJRU5ErkJggg=='
+const POINT = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mOQr/L9DwADiAHmw1tgUgAAAABJRU5ErkJggg=='
 export const FRONT = 'https://www.northwind.test/suppliers/answer'
 export const GREEN: MailDesign = {
   colours: { header: '#0b3d2e', button: '#1f7a4d' },

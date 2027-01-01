@@ -9,6 +9,7 @@ import { AbortReason } from '@nexgile/shared/agent'
 import { isAutoModel } from '@nexgile/shared/agent/model-router'
 import { getManagedSettings, modelNotAllowedMessage } from '@nexgile/shared/managed-settings'
 import { saidBySets } from '@nexgile/shared/rule-sets/in-force'
+import { noteRefusedWork } from '@nexgile/shared/rule-sets/refused-work'
 import { appendToSessionDraft } from '@nexgile/shared/config'
 import { RESPONSE_INTERRUPTED } from '@nexgile/shared/sessions/turn-stopped'
 import { messageRulesOf } from '@nexgile/shared/message-rules'
@@ -26,6 +27,7 @@ import { lastError, lastErrorText, type SessionCompletionEvent } from './turn-he
 import type { SessionManager } from '../SessionManager'
 import { stopChainAbove, stopDelegationsOf } from './delegation'
 import { closeTextAsks } from './message-rules'
+import { stopComputerCalls } from './computers'
 import { stopDatabaseQuestions } from './databases'
 import { findUnprintedOutput } from './output-check'
 import { countOpenTurn } from './turn-usage-count'
@@ -61,6 +63,7 @@ export function setProcessing(this: SessionManager, managed: ManagedSession, pro
     this.persistSession(managed)
     endTurnGit.call(this, managed)
     this.cloudSignInHost?.turnEnded(managed.id)
+    this.ownSecretsHost?.turnEnded(managed.id)
     messageRulesOf(managed.id)?.rests(managed.id)
     turnOfTaskEnded.call(this, managed)
     endTurnSignIns.call(this, managed)
@@ -133,6 +136,7 @@ export async function stopTurnsNotAllowed(this: SessionManager): Promise<void> {
     if (!managed.isProcessing || managed.stopRequested) continue
     const notAllowed = modelNotAllowedNow.call(this, managed.id)
     if (!notAllowed) continue
+    if (notAllowed.isBySet) noteRefusedWork({ by: 'rules', what: 'models', sessionId: managed.id })
     sessionLog.info(`Session ${managed.id}: its model is not allowed any more, and its turn is stopped`)
     await stopTurnSaying.call(this, managed, notAllowed.why)
   }
@@ -193,6 +197,8 @@ export async function cancelProcessing(this: SessionManager, sessionId: string, 
   stopDelegationsOf(this, managed.id)
   // and what it asks a database (WIS-4)
   stopDatabaseQuestions(managed.id)
+  // and what it does on the person's computer (CLI-7)
+  stopComputerCalls(managed.id)
 
   // Track interruption so the next user message gets a context note
   // telling the LLM the previous response was cut short. Not when the host ended the turn by itself:
@@ -436,6 +442,7 @@ export async function onProcessingStopped(
 
     // The next chat that waits for the workspace's screen gets it (MCH-7); the film of a try is ended first
     if (!this.screenTries.has(sessionId)) this.computerUseHost?.release?.(sessionId)
+    this.phoneToolHost?.release(sessionId)
 
     // Clear agent control overlay between turns. The session keeps browser
     // ownership (boundSessionId) — only the visual overlay is removed.

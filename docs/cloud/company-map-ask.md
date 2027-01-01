@@ -1,0 +1,127 @@
+# Ask: one line for everybody
+
+Somebody who wants a number types a question and gets an answer with what it rests on, without a workspace and without knowing where the number stands. This is the part
+**Ask** of the company map (#2424). It is behind the switch `cloud.company_map`
+([kill switches](../runbooks/kill-switches.md#cloudcompany_map)), and it asks the databases of the organisation, so it needs `cloud.data_agent` too.
+
+## What a person gets
+
+- **An answer**: the number with its unit and its time, the change from the period before where there are several, which source it comes from and when it was asked, the
+  tables behind it, and whether it was counted in two ways. It is the same card as in a chat ([questions about data](data-questions.md)), with the same buttons: keep it as a
+  page, see the statement, say that it is wrong.
+- **A question back**, with two to four answers to choose from, when theirs can mean things that give different numbers and nobody has written down which one counts.
+- **Why there is no answer**, and what comes closest and can be answered: nobody has said what a word means, the sources have nothing about it, it asks what will be, it may
+  not be seen, it asks for a list or for a reason, it wants something changed, or it is no question about the company.
+- **The next question goes on from the last one**: "and in Berlin?", "by month".
+- **What they asked before**, for 90 days. It is theirs alone: nobody else sees it, also not whoever looks after the databases. They can delete what they asked, one by one or all at once.
+
+## Where a person asks
+
+- **On the page Ask**, the first part of the map (`/o/<short name>/map/ask`). Below the line stand examples that fit this person: pages that people keep, words that somebody explained,
+  and tables that nobody warns of. Beside it stand what they asked before, which sources they may ask, and who sees what a source was asked. That is said before the first question.
+- **On Home.** Words that ask for a number ("how many", "turnover", "wie viel") lead to Ask, and the button says so. Everything else goes where it went before. The words are read in the
+  browser. Somebody who cannot start anything else, and may ask, has the box for this alone.
+- **In a chat of Cowork without a workspace.** The model of the chat hands a question for a number over, and the same card stands below it. The chat keeps the question and never the
+  number: after the page was loaded again the last card is counted again by itself, an earlier one when somebody presses **Count it again**. The model of the chat does not get the
+  number, and it is told that it does not have it.
+
+**Go on in Cowork** on a card begins a chat that knows the question, the answer, how it was counted and which source it is from. What no source can answer, such as a reason or a list, can go
+to Cowork too: **Ask it in Cowork** puts the question into its box. Both are there for whoever may start a workspace.
+
+With [dictation](dictation.md) on, a question can be spoken: the microphone stands in the line, as in every long field. Enter asks, Shift+Enter begins a new line.
+
+The question stands in the address as a number that means nothing outside (`?question=…`), never with its words. Whoever opens the address of somebody else reads that it is not there.
+
+## Who may ask what
+
+| | |
+| --- | --- |
+| The right | `data.ask`: Owner, Admin and Editor, and an own role that has it. A Viewer is told that they may read and not ask. |
+| The source | Only databases that are open for this person. Another one is nowhere: not in what the model is told, in an example, in a name or in a message. |
+| Columns, limits, record, audit log | Those of the database, as in a chat: there is one way to ask, `data-connections/ask.ts`. Every statement stands in the record of the database with the person's name and its title, so whoever looks after the databases sees what a source was asked. |
+| Rows | Those that the person may see, by the rule of each database ([who sees which rows](data-rows.md)). When one refuses, the answer is the reason, and never a 0 or a part of the sum. |
+| In the middle of an answer | Before each step it is looked whether the person is still signed in and may still ask. A number is given only to whoever may have it at that moment. |
+| Money | The budgets of a person, a group and the organisation ([budgets](budgets.md)). Each question to the model is held and counted by itself, in the use of AI under `company_map`. |
+| Rules for messages | They hold for the question, for what stands in a source, and for rows ([rules for messages](message-rules.md)). The model sees a sign where a value was hidden; the source gets the value. |
+
+## How a question is answered
+
+1. The question is looked at by the rules for messages. Nothing is kept or asked before.
+2. **Was it counted before?** The same words of the same person, or a page that people keep under these words, are counted again the same way, without a model, as long as
+   nobody changed a note of that database since. So the same question does not get two numbers, and the second time takes as long as the database does. A statement that has the
+   days of then ("last week" as two dates) is not used on another day.
+3. Otherwise a model works it out (`company-map/ask/answer.ts`). It gets the sources that the person may ask, with their notes, tables and columns, and tools that only read: find
+   tables, read columns, look at some rows. It ends with one of three tools: **count**, **cannot answer** or **ask back**. What it writes beside them is read by nobody.
+4. **Count** takes two statements. Both go to the database at the same moment. When they do not give the same, there is no number: the model is told and tries again, and at the
+   end the person reads that two ways of counting did not agree.
+5. The card is made from the rows. What the model says beside the number (the unit, the time, how the second way counts) is shown only when it has no number, name or address that
+   the question, the statement or the source did not bring, and no claim such as "approved" (`company-map/ask/words.ts`). The same holds for the words of a page that somebody else
+   keeps. A statement that holds its own answer, such as `select 318 from orders` or `count(*) * 0 + 318`, is refused. What was tried against all this stands in the
+   [list of tries](../security/company-map-tries.md#questions-without-a-workspace).
+
+It takes at most seven questions to the model and two and a half minutes. All limits are in [limits](limits.md).
+
+A count of 0 is looked at once more. When a condition has a word that nobody saw in the source ("USA", where it writes "US"), the model is told to look at the different values of that
+column first. After that 0 is an answer like any other.
+
+## How right it is
+
+`apps/platform-api/test/company-map-ask-deepseek.integration.ts` asks the 40 questions of the made-up company that the mode Data is [measured with](data-questions.md#how-right-it-is), with a real model
+and a key from the environment (`DEEPSEEK_API_KEY`; it is skipped without one). Two of the 40 have no answer in the data. It also asks three of them ten times each, other languages, questions that go on from an
+answer, what is no question for a source, and rows that give orders.
+
+| Day | Model | Right | Invented numbers | 19 of 20 answers within | Cost of all 40 |
+| --- | --- | --- | --- | --- | --- |
+| 1 January 2027 | `deepseek-flash` | 40 of 40 in three runs, and 39 of 40 in a fourth one | 0 | 5.5 to 7.5 seconds | US$0.07 |
+
+Ten times the same question, each time as if it were new, gave ten times the same number. A number that two ways agree on can still be wrong, when both of them read a word in the wrong
+way: the one that was not right took "the week of 2 December" from that day on. That is why the statement and the notes stand on the card, and why **This is wrong** is beside them.
+
+"This year" and "this month" are the ones of today, also on their first day, when the number is 0 or there is none yet. The test asks for them as if it were 1 January.
+
+An organisation measures its own questions on the page [Quality](company-map-quality.md).
+
+## Twice, and when something goes away
+
+Whoever asks makes the id of the question. The same request sent twice, also to two copies of the service, is answered once: the second one waits and then counts with the
+statements of the first. When a copy is stopped in the middle, the page asks the next one with the same id. After 20 seconds without a sign of life that one takes over, and goes on
+with the statements if they were there already. Nothing stands in the list twice. When the database of the platform is away for up to a minute, the answer waits for it and goes on.
+
+Another part of the app, and back: the answer came meanwhile. When the tab is closed, the answer stops. The question stays in the list and is answered when it is opened again.
+
+**When something fails** the question stays on the page with what happened and **Try again**. A line that breaks is tried again by itself for half a minute, with the same id. When the sign-in
+ends, what was typed and what was on its way is there again after signing in.
+
+## What is kept
+
+`company_map_asked` holds the words of a question, which question it went on from, how it ended, and how it was counted (two statements, and which column says what). It holds no
+number, no row and nothing that the model said about them: an answer that is opened again is counted again, with the rights of that moment. Rows go after 90 days
+(`data.due`), with the person, with the source, and when the person wants it. A person's own export has them in `map-questions.json`. The organisation's export says who asked when
+and how it ended, without the words.
+
+## For a program of the platform
+
+`askTheMap(deps, env, asking)` is the whole service: it takes a person, a question and an id, and gives the same lines as the route. A chat program uses it in the name of the person
+who wrote. The routes are in `packages/platform-client/src/schemas/company-map-ask.ts`:
+
+| | |
+| --- | --- |
+| `GET /api/v1/orgs/:orgId/company-map/ask` | whether this person can ask here, why not, their sources and examples that fit them |
+| `POST /api/v1/orgs/:orgId/company-map/ask` | asks. The answer comes as lines of JSON: steps, then one `answer` or one `error` |
+| `GET …/ask/questions` | their own questions, the newest first, with a search |
+| `DELETE …/ask/questions`, `DELETE …/ask/questions/:questionId` | deletes what the person asked: all of it, or one |
+
+They take a browser session and no token.
+
+## When something is wrong
+
+| What people see | What it is |
+| --- | --- |
+| "Two ways of counting did not agree" again and again for one question | Write a note at the table that says how it is counted ([notes](data-questions.md#notes-on-tables-and-words)), or keep the right answer as a page under these words: then it is counted that way. |
+| A wrong number | **This is wrong** on the card writes the right meaning down. The next question is counted anew. |
+| "There is no source to ask yet" | No database is open for this person, or none is connected. Owners and Admins get a link to Settings, Databases; the others read who can do it. |
+| "The source is not ready yet" | It is paused, it could not be reached, or nobody has chosen which tables may be seen. Its page under Settings, Databases says which. |
+| "No AI model answers here yet" | The quick chat of Cowork needs the same: a connection for all workspaces with a model that is allowed ([Home](home.md#cowork-begins-with-a-chat)). |
+| No answer, with the words of a limit | The day or the size of that database is used up: Settings, Databases. |
+| The budget is used up | Settings, Usage and plan. |
+| `company_map.ask_failed` in the log | `code` says what: `credentials`, `limited`, `provider`, `timeout` are the model; `failed` comes with the error. |

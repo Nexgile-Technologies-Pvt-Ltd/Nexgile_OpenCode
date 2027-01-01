@@ -4,6 +4,7 @@ import type { Channel } from '@nexgile/agent-runtime/chat'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { DecryptForOrg, EncryptForOrg } from '../../notifications/email-data.ts'
 import type { AppDeps } from '../../http/deps.ts'
+import type { RepositoryRights } from '../../modules/repository-rights/service.ts'
 import type { RunnerCallDeps } from '../../modules/runners/call-runner.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { START_OUTSIDE_FLAG } from '../threads/service.ts'
@@ -11,6 +12,7 @@ import type { ChatProgramKind, KindDeps } from './kinds.ts'
 import { credentialOf, type ProgramRow } from './store.ts'
 
 export const CHAT_PROGRAMS_FLAG = 'cloud.chat_programs' as const
+export const WORKSTREAM_GOAL_FLAG = 'cloud.workstream_goal' as const
 
 export interface ChatEnv {
   db: Db
@@ -20,17 +22,22 @@ export interface ChatEnv {
   publicUrl: string
   /** Its own switch, and that of all threads from outside. */
   enabled(orgId: string): boolean
+  /** Those, and the one of goals that are a number: a workstream can live in a channel (AUT-8). */
+  workstreams(orgId: string): boolean
   kinds: ReadonlyMap<string, ChatProgramKind>
   kindDeps: KindDeps
   encryptForOrg: EncryptForOrg
   decryptForOrg: DecryptForOrg
   runnerCalls: Pick<RunnerCallDeps, 'callRunner'>
+  /** CTL-5: which repositories the person of a message may read. */
+  rights: Pick<RepositoryRights, 'beforeShowing' | 'shown' | 'isUnread'>
   /** `cowork_chat_events_total{kind,result}`, `cowork_chat_messages_total{kind,result}` */
   heard: { inc(labels: { kind: string; result: string }): void }
   said: { inc(labels: { kind: string; result: string }): void }
 }
 
 export const chatProgramsOn = ({ flags }: Pick<AppDeps, 'flags'>, orgId: string): boolean => [CHAT_PROGRAMS_FLAG, START_OUTSIDE_FLAG].every((key) => flags.isEnabled(key as typeof CHAT_PROGRAMS_FLAG, { orgId }))
+export const chatWorkstreamsOn = (deps: Pick<AppDeps, 'flags'>, orgId: string): boolean => chatProgramsOn(deps, orgId) && deps.flags.isEnabled(WORKSTREAM_GOAL_FLAG, { orgId })
 
 /** Where a chat program sends what happens there. */
 export const addressOfProgram = (env: Pick<ChatEnv, 'publicUrl'>, id: string): string => `${env.publicUrl.replace(/\/+$/, '')}/api/v1/webhooks/chat/${id}`

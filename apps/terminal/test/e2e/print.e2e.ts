@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
-import { bash, endWorlds, reply, World } from './world'
+import { bash, edit, endWorlds, reply, World } from './world'
 
 setDefaultTimeout(90_000)
 afterEach(endWorlds)
@@ -21,6 +21,13 @@ describe('-p', () => {
     const [asked] = world.asked
     expect(asked).toContain('Write the notes for this version')
     expect(asked).toContain('b2 Tax: rounding')
+  })
+
+  it('says each step in words, also one that the model gave no reason for', async () => {
+    const world = await World.make({ files: { 'tax.js': 'export const tax = 19\n' }, script: [edit('tax.js', 'tax = 19', 'tax = 20'), reply('The tax is 20 now.')] })
+    const done = await world.run(['-p', 'Raise the tax to 20', '--json', '--mode', 'bypass'])
+    // The words are the app's
+    expect(lines(done.out)[1]).toMatchObject({ type: 'tool', title: expect.stringMatching(/^\w+ing tax\.js/) })
   })
 
   it('refuses what would ask, says what it was, and ends with 4', async () => {
@@ -59,7 +66,10 @@ describe('-p', () => {
     const world = await World.make({ script: Array.from({ length: 6 }, (_, i) => bash(`echo ${i} >> steps.txt`)) })
     const done = await world.run(['-p', 'Go on for ever', '--max-steps', '2', '--mode', 'bypass', '--json'])
     expect(done.code).toBe(3)
-    expect(lines(done.out).at(-1)).toMatchObject({ outcome: 'limit', code: 3 })
+    const end = lines(done.out).at(-1) as { tokens: { input: number; output: number } }
+    expect(end).toMatchObject({ outcome: 'limit', code: 3 })
+    // What was used until then is said too
+    expect(Math.min(end.tokens.input, end.tokens.output)).toBeGreaterThan(0)
     expect(world.read('steps.txt').split('\n').length - 1).toBeLessThanOrEqual(2)
     expect(world.asked).toHaveLength(2)
   })

@@ -65,11 +65,12 @@ export function programFor(folder: string, env: NodeJS.ProcessEnv = process.env)
 }
 
 export function start(program: string, args: string[]): void {
-  const child = spawn(program, args, { stdio: 'inherit' })
-  // Ctrl+C reaches the program by itself, from the terminal; these two come to this process alone
+  // Ctrl+C reaches the program by itself, from the terminal; these two come to this process alone. It listens before the program
+  // starts: a signal in between would end this process only, and leave the program behind.
   const passOn = (signal: NodeJS.Signals) => { child.kill(signal) }
   const wait = () => {}
   process.on('SIGINT', wait).on('SIGTERM', passOn).on('SIGHUP', passOn)
+  const child = spawn(program, args, { stdio: 'inherit' })
   child.on('error', (error) => {
     process.stderr.write(`${error.message}\n`)
     process.exitCode = 1

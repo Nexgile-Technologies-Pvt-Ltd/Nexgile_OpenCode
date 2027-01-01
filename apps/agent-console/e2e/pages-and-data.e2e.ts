@@ -2,7 +2,7 @@
 import type { Browser, BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
-import { fits } from './support/fits.ts'
+import { fits, THUMB } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 
 const PRODUCT = `<!doctype html>
@@ -151,8 +151,10 @@ test('1,000 entries are there in less than a second, and somebody finds one of t
     if (at > 0) await on.goto('about:blank')
     const began = Date.now()
     await on.goto(`${bench.address}/areas/stockroom/runs/${run}/files/${files[1]}`)
-    await expect(tree.getByRole('button', { name: '{ "sku": "S-200", "name": "Pump 200", "price": "199.90" }' })).toBeVisible()
+    // looked for in the page with each frame: from outside, one look is half a second after the other by then, and that would be counted too
+    await on.waitForFunction(() => document.querySelector('main')?.textContent.includes('"S-200"'))
     opened.push(Date.now() - began)
+    await expect(tree.getByRole('button', { name: '{ "sku": "S-200", "name": "Pump 200", "price": "199.90" }' })).toBeVisible()
   }
   const slowest = opened.toSorted((a, b) => a - b)[18]!
   console.log(`The page with a file of 1,000 entries is there after ${slowest} ms (p95 of ${opened.length})`)
@@ -186,7 +188,7 @@ for (const width of [390, 320])
     await expect(view).toContainText('So geschrieben, dass auch Menschen sie lesen können.')
     const entry = view.getByRole('button', { name: /"Lamps"/ })
     const box = await entry.boundingBox()
-    expect(box!.height).toBeGreaterThanOrEqual(44)
+    expect(box!.height).toBeGreaterThan(THUMB)
     await entry.tap()
     await expect(entry).toHaveCount(0)
     await fits(on)

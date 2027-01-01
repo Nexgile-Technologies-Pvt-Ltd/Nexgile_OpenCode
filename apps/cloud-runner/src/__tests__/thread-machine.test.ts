@@ -1,8 +1,8 @@
 /** MCH-2: the platform's answers as the engine understands them, and who may call what on the machine of a thread. */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import { RESOURCE_CLASS_NAMES } from '@nexgile/platform-client'
 import { THREAD_MACHINE_SIZES } from '@nexgile/shared/threads/machines'
@@ -127,8 +127,13 @@ describe('the machine of a thread asks its workspace', () => {
 
   it('without a thread, nothing runs: no sign-in is asked for, and a message is not known', async () => {
     answer = { status: 200, body: { answer: { kind: 'not_known' } } }
+    // The disk is a copy of the workspace's: what people typed there with SSH does not stay on this machine
+    const typed = join(dir, '.nexgile-ssh', 'people', crypto.randomUUID(), 'own', 'bash_history')
+    mkdirSync(dirname(typed), { recursive: true })
+    writeFileSync(typed, 'export PASSWORD=of-the-shop')
     const guest = await bringGuest({ api, cfg: { dataDir: dir, configDir: join(dir, 'config'), homeDir: join(dir, 'home'), timeScale: 1 }, run: 'run-1', isOver: () => false })
     expect(guest.thread).toBeNull()
+    expect(existsSync(join(dir, '.nexgile-ssh'))).toBe(false)
     await guest.takeSignIns({} as never)
     expect(guest.create({} as never)).toBeUndefined()
     expect(await guest.take({ as: null, message: { kind: 'state' } } as never)).toEqual({ kind: 'not_known' })

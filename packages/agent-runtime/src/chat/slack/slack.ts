@@ -192,13 +192,15 @@ export class SlackChannel implements Channel {
     if (works && payload.api_app_id !== undefined && payload.api_app_id !== works.app) return { kind: 'nothing' }
     if (works && payload.type === 'message_action') return this.chosen(payload, user)
     if (payload.type !== 'block_actions' || user === '' || choice === '' || action.url !== undefined) return { kind: 'nothing' }
-    const { channel_id: channel, thread_ts: thread, type } = objectIn(payload.container)
+    const { channel_id: channel, message_ts: message, thread_ts, type } = objectIn(payload.container)
+    // a message of a channel itself begins a thread, and what is pressed in it belongs there
+    const thread = wordIn(thread_ts) || (works && !wordIn(channel).startsWith('D') ? wordIn(message) : '')
     const time = wordIn(action.action_ts)
     if (works && type !== 'message') {
       const at = { user, place: { id: nearOf(user), isPrivate: true } }
       return choice === HOME_CHOICES.connect ? event({ kind: 'message', key: `press:${user}/${time}`, ...at, text: 'link' }) : choice === HOME_CHOICES.again ? event({ kind: 'home', key: `home:${user}/${time}`, ...at }) : { kind: 'nothing' }
     }
-    const place: Place = type !== 'message' ? { id: '', isPrivate: true } : wordIn(channel).startsWith('D') ? privateIn(wordIn(channel), wordIn(thread)) : { id: placeOf(wordIn(channel), wordIn(thread)), isPrivate: false, isChannel: true, ...(works && { room: { id: wordIn(channel) } }) }
+    const place: Place = type !== 'message' ? { id: '', isPrivate: true } : wordIn(channel).startsWith('D') ? privateIn(wordIn(channel), thread) : { id: placeOf(wordIn(channel), thread), isPrivate: false, isChannel: true, ...(works && { room: { id: wordIn(channel) } }) }
     const typed = Object.values(objectIn(objectIn(payload.state).values)).flatMap((block) => Object.entries(objectIn(block)))
     const fields = Object.fromEntries(typed.map(([id, value]) => [fieldName(id), typedIn(objectIn(value))]))
     return event({ kind: 'message', key: `press:${user}/${time}`, user, place, choice, ...(typed.length > 0 && { fields }) })
@@ -218,7 +220,8 @@ export class SlackChannel implements Channel {
   private commanded(payload: Json): Read {
     const [user, trigger, respond] = [wordIn(payload.user_id), wordIn(payload.trigger_id), wordIn(payload.response_url)]
     if (user === '' || trigger === '') return { kind: 'nothing' }
-    return event({ kind: 'message', key: `command:${trigger}`, user, place: { id: this.bot.works ? nearOf(user) : '', isPrivate: true }, text: wordIn(payload.text) || (this.bot.works ? 'help' : ''), rest: { respond } })
+    const from = wordIn(payload.channel_id)
+    return event({ kind: 'message', key: `command:${trigger}`, user, place: { id: this.bot.works ? nearOf(user) : '', isPrivate: true }, text: wordIn(payload.text) || (this.bot.works ? 'help' : ''), ...(this.bot.works && /^[CG]/.test(from) && { typedIn: { room: from, isBare: wordIn(payload.text).trim() === '' } }), rest: { respond } })
   }
 
   /** Slack says a number, and no name. */
@@ -388,6 +391,11 @@ export class SlackChannel implements Channel {
   }
 
   // ── a channel as it stands now ──────────────────────────────────────────────────────────
+
+  /** An administrator can open a private channel to everybody, and no event tells it. */
+  lookAtRoom(room: string): Promise<Room | null> {
+    return this.roomOf(room, { isNew: true })
+  }
 
   async readsRoom(room: string, personId: string): Promise<boolean> {
     const [found, own, person] = await Promise.all([this.roomOf(room), this.whoAmI(), this.whoIs(personId)])

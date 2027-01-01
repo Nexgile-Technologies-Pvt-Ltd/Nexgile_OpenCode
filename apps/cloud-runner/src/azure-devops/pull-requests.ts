@@ -149,6 +149,14 @@ export class AzurePullRequests implements PullRequestHost<AzureRepoRef, AzurePrF
     return this.client.updateDescription(r, number, description)
   }
 
+  retarget(r: AzureRepoRef, number: number, target: string): Promise<void> {
+    return this.client.setTargetBranch(r, number, target)
+  }
+
+  reopen(r: AzureRepoRef, number: number): Promise<void> {
+    return this.client.reactivate(r, number)
+  }
+
   async viewerLogin(r: AzureRepoRef): Promise<string> {
     return (await this.viewer(r)).login
   }

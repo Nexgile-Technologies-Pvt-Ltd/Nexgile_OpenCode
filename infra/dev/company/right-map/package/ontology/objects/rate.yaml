@@ -1,0 +1,17 @@
+id: rate
+title: Rates
+description: "How many euros one of the currency is worth, for each month. An amount in dollars is changed with the rate of the month of its order."
+table: dbo.TCURR
+key: [month, currency]
+fields:
+  month: { type: string, format: date, title: First day of the month, column: GDATU, agents_may: [show, join] }
+  currency: { type: string, title: Currency, column: FCURR, agents_may: [show, join] }
+  euros: { type: string, format: decimal, title: Euros for one, column: UKURS, agents_may: [show] }
+rates: { currency: currency, since: month, rate: euros, into: EUR }
+questions:
+  connection: erp
+  rows: [{ who: role:staff, all: true }]
+state: approved
+source: { kind: database, ref: erp, place: dbo.TCURR }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

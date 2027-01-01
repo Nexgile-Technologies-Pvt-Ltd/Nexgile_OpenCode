@@ -1,9 +1,11 @@
 /** All secrets of the area that have a name, with a search and three filters. The one that is open stands below the list, or alone where the window is narrow. */
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
+import { SettingsOff } from '../../new-parts/SettingsOff.tsx'
 import { type AreaOfMe, isHere, maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
@@ -64,6 +66,7 @@ export function AllSecrets({ area, name }: { area: AreaOfMe; name: string | null
   const one = name !== null && <OneSecret key={name} area={area} name={name} back={to({}, null)} isAlone={!isWide} changed={refresh} />
   if (one && !isWide) return one
   const { data } = known
+  const isOff = !hasSettings && counts?.all === 0 && asked.after === '' && maySee({ needs: 'secrets.make' }, area.roles)
   return (
     <Page
       title={t('secrets.title')}
@@ -101,7 +104,7 @@ export function AllSecrets({ area, name }: { area: AreaOfMe; name: string | null
             {data &&
               (data.secrets.length === 0 ? (
                 <div className="p-4 pt-0 first:pt-4">
-                  <Notice title={counts?.all === 0 ? t('secrets.list.none') : undefined}>{nothingOn(t, asked.after, t(counts?.all !== 0 ? 'secrets.list.nothing' : mayChange && hasSettings ? 'secrets.list.none.add' : !hasSettings && maySee({ needs: 'secrets.make' }, area.roles) ? 'secrets.list.none.off' : 'secrets.list.none.wait'))}</Notice>
+                  <Notice title={counts?.all === 0 ? t('secrets.list.none') : undefined}>{isOff ? <SettingsOff area={area} says="secrets.list.none.off" /> : nothingOn(t, asked.after, t(counts?.all !== 0 ? 'secrets.list.nothing' : mayChange && hasSettings ? 'secrets.list.none.add' : 'secrets.list.none.wait'))}</Notice>
                 </div>
               ) : (
                 <SecretList secrets={data.secrets} open={name} timeZone={data.timeZone} isShort={name !== null} pathOf={(other) => to({}, other)} />
@@ -120,6 +123,7 @@ export function AllSecrets({ area, name }: { area: AreaOfMe; name: string | null
         {one}
         {leftBehind.length > 0 && <LeftBehind area={area.id} values={leftBehind} mayDelete={mayChange && hasSettings} timeZone={last.current!.timeZone} known={known} />}
       </div>
+      {(counts?.all ?? 0) + leftBehind.length > 0 && <AreaClock timeZone={last.current!.timeZone} />}
     </Page>
   )
 }

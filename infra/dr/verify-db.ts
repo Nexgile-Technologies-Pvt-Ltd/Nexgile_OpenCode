@@ -70,7 +70,10 @@ interface ReleaseMigration {
   sha256: string
 }
 
-/** The migration files of a release: the working copy, or `git show <release>:packages/db/migrations/...`. */
+/**
+ * The migration files of a release: the working copy, or what git holds of `<release>:packages/db/migrations/`. One
+ * git process reads them all: with one for each file, 772 of them took over a minute on a busy machine.
+ */
 export function releaseMigrations(release: string | undefined, repoRoot = REPO_ROOT): ReleaseMigration[] {
   const sha = (text: string) => createHash('sha256').update(text).digest('hex')
   const parse = (file: string, text: string): ReleaseMigration => {
@@ -82,14 +85,24 @@ export function releaseMigrations(release: string | undefined, repoRoot = REPO_R
     return readdirSync(dir).filter((f) => MIGRATION_FILE.test(f)).sort().map((f) => parse(f, readFileSync(join(dir, f), 'utf8')))
   }
   if (!/^[0-9a-zA-Z._/-]{1,100}$/.test(release)) throw new DrError(`--release ${JSON.stringify(release.slice(0, 40))} is not a git revision`, 2)
-  const git = (args: string[]) => {
-    const r = Bun.spawnSync(['git', ...args], { cwd: repoRoot, stdout: 'pipe', stderr: 'pipe' })
+  const git = (args: string[], input = '') => {
+    const r = Bun.spawnSync(['git', ...args], { cwd: repoRoot, stdin: Buffer.from(input), stdout: 'pipe', stderr: 'pipe' })
     if (r.exitCode !== 0) throw new DrError(`git ${args[0]} ${release}: ${r.stderr.toString().trim().split('\n')[0]}`)
-    return r.stdout.toString()
+    return r.stdout
   }
-  const files = git(['ls-tree', '--name-only', `${release}:packages/db/migrations`]).split('\n').filter((f) => MIGRATION_FILE.test(f)).sort()
+  const files = git(['ls-tree', '--name-only', `${release}:packages/db/migrations`]).toString().split('\n').filter((f) => MIGRATION_FILE.test(f)).sort()
   if (files.length === 0) throw new DrError(`release ${release} has no migration files`)
-  return files.map((f) => parse(f, git(['show', `${release}:packages/db/migrations/${f}`])))
+  // Each answer is `<object> blob <size>`, a line end, that many bytes and a line end, in the order of the questions.
+  const answers = git(['cat-file', '--batch'], files.map((f) => `${release}:packages/db/migrations/${f}\n`).join(''))
+  let at = 0
+  return files.map((f) => {
+    const lineEnd = answers.indexOf('\n', at)
+    const size = / blob (\d+)$/.exec(answers.subarray(at, lineEnd).toString())?.[1]
+    if (!size) throw new DrError(`git cat-file ${release}: ${f} cannot be read`)
+    const text = answers.subarray(lineEnd + 1, lineEnd + 1 + Number(size)).toString()
+    at = lineEnd + 1 + Number(size) + 1
+    return parse(f, text)
+  })
 }
 
 const ident = (name: string) => `"${name.replace(/"/g, '""')}"`

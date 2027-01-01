@@ -7,7 +7,7 @@ import type { ExprProblem } from '../expr/index.ts'
 import type { DataSchema } from '../schema/data.ts'
 import type { AgentPackage } from '../schema/package.ts'
 import { PERSON_PARAMETER, readQuery } from '../schema/query.ts'
-import type { Read } from '../schema/reads.ts'
+import { connectionsOfRead, type Read } from '../schema/reads.ts'
 import type { PlacePath } from './index.ts'
 
 type Problem = ExprProblem & { path: PlacePath }
@@ -52,7 +52,9 @@ function errorsOf(read: Read, all: AgentPackage['connections']): Problem[] {
   const connection = Object.hasOwn(connections, read.connection) ? connections[read.connection] : undefined
   if ('question' in call) {
     // the map says which rows a person sees, so nothing is missing with the rights of the person
-    if (connection?.kind === 'sql' && connection.access === 'itself' && call.person !== undefined) add('wrong_value', ['person'], WITHOUT_PERSON(read.connection))
+    const asked = connectionsOfRead(read).flatMap((name) => (Object.hasOwn(connections, name) ? [connections[name]!] : []))
+    // of several sources, the rules hold in those that work with the rights of the person
+    if (connection?.kind === 'sql' && call.person !== undefined && !asked.some(({ access }) => access === 'person')) add('wrong_value', ['person'], call.across === undefined ? WITHOUT_PERSON(read.connection) : 'No connection of this read works with the rights of the person. Take "person" out, or write "access: person" beside one of them in connections.yaml.')
     return problems
   }
   if (!('query' in call && 'limit' in call) && !('columns' in call)) return []

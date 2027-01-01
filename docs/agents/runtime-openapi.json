@@ -461,6 +461,7 @@
                                 "a2a",
                                 "alerts",
                                 "answer_sources",
+                                "app_sources",
                                 "budgets",
                                 "changes_overview",
                                 "channels",
@@ -5216,6 +5217,7 @@
                           "a2a",
                           "alerts",
                           "answer_sources",
+                          "app_sources",
                           "budgets",
                           "changes_overview",
                           "channels",
@@ -8907,7 +8909,7 @@
     "/api/v1/areas/{area}/connections/{connection}/try": {
       "post": {
         "operationId": "connections.try",
-        "summary": "Tests a database with settings and a secret that are not saved yet, question by question. The last question asks for a new table, which the database has to refuse. Nothing of it is kept. Without a secret, the one that is kept is tried, when it was given for the same place and the same account.",
+        "summary": "Tests a database with settings and a secret that are not saved yet, question by question. The last question asks for a new table, which the database has to refuse; a business system that is asked like a database is asked for the rights of its account instead. Nothing of it is kept. Without a secret, the one that is kept is tried, when it was given for the same place and the same account.",
         "description": "Needs the role administrator in the area. Not with an access key. Only where the area has the part \"connections\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -10196,6 +10198,18 @@
                   "part": {
                     "type": "string",
                     "maxLength": 100
+                  },
+                  "was": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -10242,6 +10256,16 @@
           },
           "404": {
             "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -95196,13 +95220,24 @@
                             "type": "integer",
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991
+                          },
+                          "why": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "isNotSetUp": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
                           "kind",
                           "name",
                           "since",
-                          "tries"
+                          "tries",
+                          "why",
+                          "isNotSetUp"
                         ],
                         "additionalProperties": false
                       }
@@ -101969,6 +102004,23 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "was": {
+                    "anyOf": [
+                      {
+                        "minItems": 1,
+                        "maxItems": 200,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 300,
+                          "pattern": "^(role:[a-z][a-z0-9-]{0,63}|person:[^\\p{Cc}\\p{Cs}]{1,200})$"
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -102015,6 +102067,16 @@
           },
           "404": {
             "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -115277,6 +115339,7 @@
                                           "enum": [
                                             "no_model",
                                             "away",
+                                            "stopped",
                                             "late",
                                             "kept",
                                             "no_vector"
@@ -151082,6 +151145,7 @@
                             "no_model",
                             "not_ready",
                             "away",
+                            "stopped",
                             "late",
                             "kept",
                             "no_vector",
@@ -157214,6 +157278,7 @@
                             "no_model",
                             "not_ready",
                             "away",
+                            "stopped",
                             "late",
                             "kept",
                             "no_vector",
@@ -160066,6 +160131,7 @@
                             "no_model",
                             "not_ready",
                             "away",
+                            "stopped",
                             "late",
                             "kept",
                             "no_vector",
@@ -174525,6 +174591,7 @@
                               "a2a",
                               "alerts",
                               "answer_sources",
+                              "app_sources",
                               "budgets",
                               "changes_overview",
                               "channels",
@@ -174598,6 +174665,7 @@
                                 "a2a",
                                 "alerts",
                                 "answer_sources",
+                                "app_sources",
                                 "budgets",
                                 "changes_overview",
                                 "channels",
@@ -174788,6 +174856,7 @@
                           "a2a",
                           "alerts",
                           "answer_sources",
+                          "app_sources",
                           "budgets",
                           "changes_overview",
                           "channels",
@@ -174999,7 +175068,7 @@
                 "properties": {
                   "parts": {
                     "minItems": 1,
-                    "maxItems": 35,
+                    "maxItems": 36,
                     "type": "array",
                     "items": {
                       "type": "object",
@@ -175010,6 +175079,7 @@
                             "a2a",
                             "alerts",
                             "answer_sources",
+                            "app_sources",
                             "budgets",
                             "changes_overview",
                             "channels",
@@ -175278,6 +175348,7 @@
                 "a2a",
                 "alerts",
                 "answer_sources",
+                "app_sources",
                 "budgets",
                 "changes_overview",
                 "channels",
@@ -175549,6 +175620,7 @@
                 "a2a",
                 "alerts",
                 "answer_sources",
+                "app_sources",
                 "budgets",
                 "changes_overview",
                 "channels",
@@ -231746,6 +231818,15 @@
             "schema": {
               "type": "string",
               "const": "cases"
+            }
+          },
+          {
+            "name": "without",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "tried_again"
             }
           },
           {

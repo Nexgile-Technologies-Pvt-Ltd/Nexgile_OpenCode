@@ -21,7 +21,7 @@ import { expandPath } from '../../utils/paths.ts'
 import type { ClaudeAgent } from '../claude-agent.ts'
 import { getTerminalCommandTimeoutSeconds } from '../../config/storage.ts'
 import { commandTimeoutNote, isCommandTimeoutMessage } from '../core/command-timeout.ts'
-import { answersWithFileText, maskTexts, sessionSecretMask } from '../secret-output.ts'
+import { maskTexts, sessionSecretMask, showsSecrets } from '../secret-output.ts'
 import { callWithValues, messageRulesOf, resultUnderRules } from '../../message-rules/index.ts'
 
 export function clearHistory(this: ClaudeAgent): void {
@@ -131,7 +131,8 @@ export async function replaceToolOutput(this: ClaudeAgent, input: SdkAutomationI
   hookSpecificOutput?: { hookEventName: 'PostToolUse'; updatedToolOutput: unknown };
 }> {
   if (input.hook_event_name !== 'PostToolUse') return { continue: true };
-  const mask = answersWithFileText(input.tool_name) ? null : sessionSecretMask(this.config.envOverrides);
+  const cwd = this.config.session?.workingDirectory ? expandPath(this.config.session.workingDirectory) : this.workspaceRootPath;
+  const mask = showsSecrets(input.tool_name, input.tool_input, cwd) ? null : sessionSecretMask(this.config.envOverrides);
   const response: unknown = input.tool_response;
   let masked = mask ? maskTexts(response, mask) : response;
   const chat = this.config.session?.id;

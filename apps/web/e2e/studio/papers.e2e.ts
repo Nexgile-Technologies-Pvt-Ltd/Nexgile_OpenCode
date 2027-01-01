@@ -11,6 +11,7 @@ import type { Browser, Locator, Page } from '@playwright/test'
 import { findLawSet, type LawSetId, pointsOfSet, switchedOn, type WrittenRules } from '@nexgile/agent-spec/content-rules'
 import { RULE_CONTROL_STATES, STUDIO_RULE_PAPERS_LIMITS, type StudioRulePapers } from '@nexgile/platform-client'
 import { strFromU8, unzipSync } from 'fflate'
+import { savedAt } from '../support/downloads.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -59,7 +60,7 @@ const says = async (page: Page, state: string, reason: string, evidence?: string
 }
 async function download(page: Page, button: Locator): Promise<{ name: string; bytes: Buffer }> {
   const [it] = await Promise.all([page.waitForEvent('download'), button.click()])
-  return { name: it.suggestedFilename(), bytes: await readFile((await it.path())!) }
+  return { name: it.suggestedFilename(), bytes: await readFile(await savedAt(it)) }
 }
 async function as<T>(browser: Browser, email: string, path: string, use: (page: Page) => Promise<T>): Promise<T> {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
@@ -139,7 +140,7 @@ test('from the ISM to an archive for the assessor: files, how it stands with a c
   const downloads: string[] = []
   page.on('download', (one) => downloads.push(one.suggestedFilename()))
   const [archive] = await Promise.all([page.waitForEvent('download'), page.locator('[data-papers-save]').dblclick()])
-  const inside = unzipSync(await readFile((await archive.path())!))
+  const inside = unzipSync(await readFile(await savedAt(archive)))
   await expect(page.locator('[data-papers-said]')).toHaveText(words('saved'))
   expect(archive.suggestedFilename()).toMatch(/^irap-papers-\d{4}-\d\d-\d\d\.zip$/)
   expect(Object.keys(inside).sort()).toEqual([

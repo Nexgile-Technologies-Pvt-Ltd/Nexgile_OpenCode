@@ -165,7 +165,7 @@ describe('the rights of an own role in the organisation (CTL-3)', () => {
 
   test('a call goes to the runner with its rights, and does not without one of them, although the place would do', () => {
     expect(decideRequest('threads:stopThread', with_('cowork.threads.start'), [])).toEqual({ allow: true })
-    expect(decideRequest('threads:stopThread', with_('cowork.approve', 'cowork.merge'), [])).toEqual({ allow: false, code: 'FORBIDDEN_ROLE', message: 'Your roles in the organisation do not have a right that this needs (cowork.threads.start).' })
+    expect(decideRequest('threads:stopThread', with_('cowork.approve', 'cowork.merge'), [])).toEqual({ allow: false, code: 'FORBIDDEN_ROLE', message: 'Your roles in the organisation do not have a right that this needs (cowork.threads.start).', lacks: { action: 'cowork.threads.start', reason: 'role' } })
     expect(decideRequest('sessions:respondToPermission', with_('cowork.approve'), [])).toEqual({ allow: true })
     expect(decideRequest('sessions:respondToPermission', with_('cowork.threads.start'), [])).toMatchObject({ code: 'FORBIDDEN_ROLE' })
   })
@@ -175,6 +175,29 @@ describe('the rights of an own role in the organisation (CTL-3)', () => {
     expect(decideRequest('threads:prAction', start, ['w', 'p', 't', 'fix_checks'])).toEqual({ allow: true })
     expect(decideRequest('threads:prAction', start, ['w', 'p', 't', 'merge_it'])).toMatchObject({ code: 'FORBIDDEN_ROLE', message: expect.stringContaining('cowork.merge') as never })
     expect(decideRequest('threads:prAction', with_('cowork.merge'), ['w', 'p', 't', 'merge_it'])).toEqual({ allow: true })
+    // PRQ-10: a whole stack is merged with the right to merge, and anybody of the two may stop that; the rest of a stack is work
+    const stack = (place: PersonPlace, action: string) => decideRequest('threads:stackAction', place, ['w', 'p', 't', action]).allow
+    expect(['merge', 'stop_merging', 'take_along', 'go_without'].map((action) => [stack(start, action), stack(with_('cowork.merge'), action), stack(with_('cowork.approve'), action), stack(AS.viewer, action)])).toEqual([
+      [false, true, false, false],
+      [true, true, false, false],
+      [true, false, false, false],
+      [true, false, false, false],
+    ])
+    // what this version does not know needs at least the right to start work
+    expect([stack(start, 'other'), stack(with_('cowork.merge'), 'other')]).toEqual([true, false])
+  })
+
+  test('a refusal says for the audit log what is missing: one right, the first where one of several would do, or that they only look on', () => {
+    const lacks = (channel: string, place: PersonPlace, args: unknown[] = []) => (decideRequest(channel, place, args) as { lacks?: unknown }).lacks
+    expect(lacks('threads:prAction', with_('cowork.threads.start'), ['w', 'p', 't', 'merge_it'])).toEqual({ action: 'cowork.merge', reason: 'role' })
+    expect(lacks('sessions:sendMessage', AS.viewer)).toEqual({ action: 'workspace.connect', reason: 'workspace_viewer' })
+    for (const [channel, { minRole, rights = [] }] of calls) {
+      const either = rights.find((need) => typeof need !== 'string')
+      if (either && minRole !== 'owner' && rights.length === 1) expect([channel, lacks(channel, with_())]).toEqual([channel, { action: either[0], reason: 'role' }])
+    }
+    // A call that nobody may send says nothing about the person
+    expect(lacks('made:up', AS.viewer)).toBeUndefined()
+    expect(lacks('update:check', AS.owner)).toBeUndefined()
   })
 
   test('the place still counts: a right opens nothing to somebody below the role that a channel needs', () => {

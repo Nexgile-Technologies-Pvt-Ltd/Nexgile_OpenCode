@@ -76,6 +76,9 @@ export const titleFrom = (name: string): string => {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
+/** The mark in the list, for one that somebody else has to look at. */
+export const SOURCE_MARKS = { zip: 'studio.skills.source.zip', git: 'studio.skills.source.git', ready: 'studio.skills.source.ready' } as const satisfies Record<Exclude<StudioSkillInfo['source'], 'hand'>, string>
+
 export function sourceWords(t: TFunction, source: StudioSkillSource): string {
   if (source.kind === 'hand') return t('studio.skills.source.hand')
   if (source.kind === 'zip') return t('studio.skills.source.zipNamed', { name: written(source.name) })

@@ -36,7 +36,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch'
 import { useRegisterModal } from '@/context/ModalContext'
 import { useAppShellContext } from '@/context/AppShellContext'
-import { navigate, routes } from '@/lib/navigate'
+import { navigate, navigateFromHere, routes } from '@/lib/navigate'
 import type { SteeringFile, SteeringInclusion, SteeringListResult, SteeringScope } from '../../../shared/types'
 
 export const STEERING_INCLUSIONS: SteeringInclusion[] = ['always', 'fileMatch', 'manual', 'auto']
@@ -233,6 +233,7 @@ function NewSteeringFileDialog({
   const handleCreate = async () => {
     if (!canCreate) return
     setSaving(true)
+    const goFromHere = navigateFromHere()
     try {
       const created = await window.electronAPI.createSteering(workspaceId, workingDirectory ?? null, scope, {
         name: trimmedName,
@@ -243,7 +244,7 @@ function NewSteeringFileDialog({
       })
       onOpenChange(false)
       toast.success(t('steering.created', { name: created.name }))
-      navigate(routes.view.steering({ scope: created.scope, name: created.name }))
+      goFromHere(routes.view.steering({ scope: created.scope, name: created.name }))
     } catch (err) {
       toast.error(t('steering.createFailed'), { description: err instanceof Error ? err.message : undefined })
     } finally {
@@ -401,6 +402,7 @@ function GenerateSteeringDocsDialog({
 
   const handleGenerate = async () => {
     setBusy(true)
+    const goFromHere = navigateFromHere()
     try {
       const generated = await window.electronAPI.generateSteeringDocs(workspaceId, workingDirectory ?? undefined, { overwrite })
       onOpenChange(false)
@@ -419,10 +421,10 @@ function GenerateSteeringDocsDialog({
           await window.electronAPI.sessionCommand(session.id, { type: 'setPermissionMode', mode: 'ask' })
         }
         await window.electronAPI.sessionCommand(session.id, { type: 'rename', name: t('steering.generate.sessionName') })
-        navigate(routes.view.allSessions(session.id))
+        goFromHere(routes.view.allSessions(session.id))
         onSendMessage(session.id, generated.refinePrompt)
       } else {
-        navigate(routes.view.steering({ scope: 'workspace', name: 'product' }))
+        goFromHere(routes.view.steering({ scope: 'workspace', name: 'product' }))
       }
     } catch (err) {
       toast.error(t('steering.generate.failed'), { description: err instanceof Error ? err.message : undefined })

@@ -49,6 +49,7 @@ export function Keys({ area, asked, go }: { area: AreaOfMe; asked: AskedKeys; go
       {isAdministrator && <MakeKey area={area} list={known} onOpen={() => isAsked && go(EVERY_KEY)} />}
       {isLong && (
         <ListForm
+          of="keys"
           values={{ key: asked.key, only: asked.only }}
           from={asked.before}
           found={data ? { count: data.keys.length, hasMore: data.next !== null, nothing } : null}

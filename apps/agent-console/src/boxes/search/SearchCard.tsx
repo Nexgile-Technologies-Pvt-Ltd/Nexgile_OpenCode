@@ -18,6 +18,7 @@ import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
+import { Failed } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
 import { Segments } from '../../ui/Segments.tsx'
 import { Cell, type Column, Row, RowName, Table } from '../../ui/Table.tsx'
@@ -143,7 +144,7 @@ export function SearchCard({ area, known, searches, isForTests, timeZone }: Sear
           {begun && <CameBack key={begun.finds?.id} area={area} begun={begun} timeZone={timeZone} />}
           {others.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 text-label">
-              <span className="text-secondary">{t('websearch.also', { service: search.name })}</span>
+              <span className="min-w-0 text-secondary">{t('websearch.also', { service: search.name })}</span>
               {others.map((one) =>
                 isForTests && search.forTests && mayTry ? (
                   <Button key={one} disabled={isOff} aria-label={t('websearch.also.try', { what: t(`websearch.finds.${one}`) })} onClick={() => tryIt(one)}>
@@ -269,7 +270,7 @@ function AnswerBox(one: OneTry) {
 /** That it is on its way, why nothing came, and where the whole try stands. */
 function HowItStands({ area, id, look, error }: Pick<OneTry, 'area' | 'id'> & { look: Look | undefined; error: ApiError | null | undefined }) {
   const { t } = useTexts()
-  if (!look) return error ? <ErrorNotice error={error} /> : <p className="text-secondary">{t('websearch.works')}</p>
+  if (!look) return error ? <Failed error={error} /> : <p className="text-secondary">{t('websearch.works')}</p>
   if (look.state === 'works') return <p className="text-secondary">{t('websearch.works')}</p>
   return (
     <>

@@ -2,7 +2,10 @@
 import { referencesOf, withNewNames } from '../changes/references.ts'
 import { lookAt } from '../files/look.ts'
 import type { PackageFiles } from '../files/read.ts'
+import { fieldOfThing } from '../meanings/index.ts'
+import type { BusinessObject } from '../schema/objects.ts'
 import { PACKAGE_PARTS, filePath, idProblemOf, partOfPath, type PartName } from '../schema/package.ts'
+import type { MapThing } from '../schema/things.ts'
 import { skillOfFile } from '../schema/skill-files.ts'
 import { kindOfTemplate } from '../schema/written-files.ts'
 import type { Json } from '../schema/values.ts'
@@ -88,6 +91,18 @@ function renameInPolicy(text: string, part: PartName, id: string, to: string): s
   return text.replace(/\/\/[^\n]*|\b(Agent|Workflow|Action)(\s*::\s*)"([^"\\\n]*)"|"(?:[^"\\]|\\.)*"/g, (whole, kind?: string, between = '', name = '') => (kind !== undefined && kind === IN_POLICY[part] && name === id ? `${kind}${between}"${to}"` : whole))
 }
 
+/** A thing and an object can have the same id, and `order_line.pieces` is the field of the thing as long as it has one. */
+function isMeant(files: PackageFiles, part: PartName, id: string, field: string): boolean {
+  const thing = lookAt(files, filePath('things', id))?.value
+  if (!isFields(thing)) return true
+  try {
+    const objects = Object.fromEntries(Object.values(thing.in as unknown as MapThing['in']).flatMap(({ object }) => { const value = lookAt(files, filePath('objects', object))?.value; return isFields(value) ? [[object, value as unknown as BusinessObject]] : [] }))
+    return (fieldOfThing({ objects }, thing as unknown as MapThing, field) !== undefined) === (part === 'things')
+  } catch {
+    return part === 'things'
+  }
+}
+
 /** The facts of a document have its name: they go where it goes. */
 const PAIR: Partial<Record<PartName, PartName>> = { documents: 'facts', facts: 'documents' }
 
@@ -103,7 +118,7 @@ export function renameThing(files: PackageFiles, part: PartName, id: string, to:
   /** A file that names it: also its own, when a workflow starts itself. Of a half-written one, as much as can be read. */
   const withNewName = (kind: PartName, value: unknown): Fields => {
     try {
-      return withNewNames(kind, value as Json, (named, name) => (named === part && name === id ? to : undefined)) as Fields
+      return withNewNames(kind, value as Json, (named, name, field) => (named === part && name === id && (field === undefined || isMeant(files, part, id, field)) ? to : undefined)) as Fields
     } catch {
       return value as Fields
     }

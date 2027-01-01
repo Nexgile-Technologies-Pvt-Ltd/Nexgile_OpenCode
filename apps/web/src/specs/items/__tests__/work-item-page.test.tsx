@@ -209,6 +209,8 @@ describe('the item page', () => {
   test('a version conflict offers to reload and apply the change again; another failure keeps the edit with Retry', () => {
     // who moves an item to In progress that somebody else's cloud run works on can neither open that run nor stop it
     expect(workItemProblem({ status: 409, code: 'run_active', details: { requestedByName: 'Dana Owner' } }).key).toBe('specs.workItems.errors.runActive')
+    // the same code when the item cannot be deleted, because an agent builds it
+    expect(workItemProblem({ status: 409, code: 'run_active', details: { item: 'NEX-7', status: 'running' } })).toEqual({ key: 'specs.workItems.errors.agentBuilds', values: { item: 'NEX-7' } })
     const conflict = page({ problem: workItemProblem({ status: 409, code: 'version_conflict' }) })
     expect(conflict).toContain('data-item-reload-apply=""')
     expect(textOf(conflict)).toContain(en('specs.workItems.page.reloadAndApply'))

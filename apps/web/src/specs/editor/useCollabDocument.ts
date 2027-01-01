@@ -19,6 +19,7 @@
  *   document (SPC-03 AC16).
  */
 import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import type { Doc as YDoc } from 'yjs'
 import { createCollabProvider, yjsAdapter, type CollabProvider, type CollabReadOnlyReason, type CollabSocket, type CollabStatus, type CollabTicket, type SpecDocumentKind } from '@nexgile/spec-editor'
 import type { PlatformClient } from '@nexgile/platform-client'
@@ -163,7 +164,11 @@ export function useCollabDocument({ orgId, documentId, kind, userId, client }: U
             // after the first ticket, what the socket says: a document opened while approved can be written once it is
             // reopened (SPC-07), and one locked while open is read-only
             // (while it connects the provider does not know the ticket yet that was asked for ahead of it)
-            setState(s => ({ ...s, ...read(p), ...(s.access !== null && p.status() !== 'connecting' ? { access: p.access() } : {}) }))
+            const take = () => setState(s => ({ ...s, ...read(p), ...(s.access !== null && p.status() !== 'connecting' ? { access: p.access() } : {}) }))
+            // The text has just come over the line and is drawn. React would open the page for writing in a task of its own, and the
+            // browser would work out the look of the whole text for each: a quarter of a second in 512 KB
+            if (p.status() === 'synced' || p.status() === 'read-only') flushSync(take)
+            else take()
           },
           onDocReplaced: fresh => {
             if (cancelled || !provider) return

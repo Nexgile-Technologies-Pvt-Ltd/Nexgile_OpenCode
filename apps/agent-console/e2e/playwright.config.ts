@@ -19,6 +19,8 @@ export default defineConfig({
   timeout: 60_000,
   expect: { timeout: 10_000 },
   retries: isCI ? 1 : 0,
+  // So many failures have one reason, such as a Runtime that does not start: the machine is free at once, and not after an hour of the same words
+  maxFailures: isCI ? 40 : 0,
   workers: 2,
   fullyParallel: true,
   forbidOnly: isCI,

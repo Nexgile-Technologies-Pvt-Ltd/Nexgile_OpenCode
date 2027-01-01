@@ -604,6 +604,17 @@ describe('sharing an app (SHW-2)', () => {
     expect(await said()).toEqual([null, null])
   })
 
+  it('says the branch of the chat\'s folder for an app that somebody typed into a terminal', async () => {
+    const folders: string[] = []
+    const apps = { folderOf: async () => null, portOf: (_owner: string, port: number) => port, keep: async () => {}, forget: () => {}, start: async () => ({ state: 'running' as const }) }
+    const w = await start({
+      apps: apps as unknown as RunnerPreviewsOptions['apps'], gitOf: (folder) => { folders.push(folder); return { branch: 'main', commit: COMMIT } },
+      chatFolder: id => (id === CHAT ? '/data/workspace' : undefined),
+    })
+    expect((await call(w, '/x')).headers.get(PREVIEW_CALL_COMMIT_HEADER)).toBe(COMMIT)
+    expect(new Set(folders)).toEqual(new Set(['/data/workspace']))
+  })
+
   it('starts an app again for a visitor, and says when its chat is gone or the switch is off', async () => {
     const asked: unknown[] = []
     const answer: PreviewStartResult = { state: 'starting', command: 'npm run dev', startedAt: 1, output: '' }

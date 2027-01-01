@@ -277,13 +277,13 @@ describe('the wait of a thread (EVR-1)', () => {
 
 describe('threads from outside the app (DOR-1)', () => {
   // platform-api's cowork-doors service calls them on the workspace's runner, for the person who wrote outside the app
-  const { START_OUTSIDE_THREAD, SEND_TO_OUTSIDE_THREAD, READ_OUTSIDE_THREAD, ANSWER_OUTSIDE_ASK } = RPC_CHANNELS.threads
+  const { START_OUTSIDE_THREAD, SEND_TO_OUTSIDE_THREAD, READ_OUTSIDE_THREAD, ANSWER_OUTSIDE_ASK, OUTSIDE_WORKSTREAM } = RPC_CHANNELS.threads
 
   test('have the names platform-api calls', () => {
-    expect([START_OUTSIDE_THREAD, SEND_TO_OUTSIDE_THREAD, READ_OUTSIDE_THREAD, ANSWER_OUTSIDE_ASK]).toEqual(['threads:startOutsideThread', 'threads:sendToOutsideThread', 'threads:readOutsideThread', 'threads:answerOutsideAsk'])
+    expect([START_OUTSIDE_THREAD, SEND_TO_OUTSIDE_THREAD, READ_OUTSIDE_THREAD, ANSWER_OUTSIDE_ASK, OUTSIDE_WORKSTREAM]).toEqual(['threads:startOutsideThread', 'threads:sendToOutsideThread', 'threads:readOutsideThread', 'threads:answerOutsideAsk', 'threads:outsideWorkstream'])
   })
 
-  test.each([START_OUTSIDE_THREAD, SEND_TO_OUTSIDE_THREAD, READ_OUTSIDE_THREAD, ANSWER_OUTSIDE_ASK])('%s is remote-eligible, and the cloud table serves it to platform services only', (channel) => {
+  test.each([START_OUTSIDE_THREAD, SEND_TO_OUTSIDE_THREAD, READ_OUTSIDE_THREAD, ANSWER_OUTSIDE_ASK, OUTSIDE_WORKSTREAM])('%s is remote-eligible, and the cloud table serves it to platform services only', (channel) => {
     expect([isRemoteEligible(channel), isLocalOnly(channel)]).toEqual([true, false])
     expect(CLOUD_CHANNELS[channel]).toMatchObject({ host: 'runner', status: 'available', callers: 'platform', kind: 'invoke' })
   })

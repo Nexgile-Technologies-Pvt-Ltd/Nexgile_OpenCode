@@ -1,6 +1,7 @@
 /** WIS-5 (#2367): what an answer that is asked by the clock says in a chat program, and what of it a message in the app and an email hold. English, like the rest of what Nexgile writes into other systems. */
 import { plain } from '@nexgile/agent-runtime/chat'
 import type { DataAnswerCard } from '@nexgile/platform-client'
+import { OWN_ROWS } from '@nexgile/shared/databases/answer'
 import { changeOf, numberInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
 import type { NotificationPayload } from '../notifications/catalogue.ts'
 import { emailTranslator } from '../notifications/email/templates/layout.ts'
@@ -26,7 +27,7 @@ export function payloadOf(card: DataAnswerCard): AnswerPayload {
   const { rows, more } = card.kind === 'rows' ? rowsOf(card) : { rows: [], more: 0 }
   return {
     connection: card.connection, value: card.value && cut(card.value, 100), unit: card.unit, period: card.period, askedAt: card.askedAt!, change: card.change && { ...card.change, value: cut(card.change.value, 100), label: cut(card.change.label, 200) },
-    rows: rows.map(({ label, value }) => ({ label: cut(label, 200), value: value && cut(value, 100) })), moreRows: more, check: card.check.state, second: card.check.state === 'differs' && card.check.value ? cut(card.check.value, 100) : null,
+    rows: rows.map(({ label, value }) => ({ label: cut(label, 200), value: value && cut(value, 100) })), moreRows: more, check: card.check.state, second: card.check.state === 'differs' && card.check.value ? cut(card.check.value, 100) : null, ...(card.ownRows && { ownRows: true }),
   }
 }
 
@@ -42,7 +43,7 @@ export function answerInChat(title: string, card: DataAnswerCard, timeZone: stri
   const number = card.value === null ? null : `${withUnit(card.value, card.unit)}${change ? `, ${said(String(emailTranslator()(change.key, change.values)))}` : ''}`
   const list = rows.map(({ label, value }) => `- ${said(label, 100)}: ${value === null ? 'nothing' : withUnit(value, card.unit)}`).join('\n')
   const facts = [card.period && said(card.period, 120), `asked ${plain(timeIn(card.askedAt!, timeZone))}`].filter(Boolean).join(' · ')
-  return [`**${said(title)}**`, number, list, more > 0 ? `And ${more} more on the page.` : null, facts, plain(checkInWords(card.check, card.unit))].filter(Boolean).join('\n\n')
+  return [`**${said(title)}**`, number, list, more > 0 ? `And ${more} more on the page.` : null, facts, card.ownRows ? plain(`${OWN_ROWS}.`) : null, plain(checkInWords(card.check, card.unit))].filter(Boolean).join('\n\n')
 }
 
 const SAYS: Readonly<Record<Missing['why'], string>> = {

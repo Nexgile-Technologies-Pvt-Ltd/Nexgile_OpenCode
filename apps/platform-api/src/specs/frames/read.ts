@@ -272,7 +272,7 @@ async function dueFiles(db: Db, now: Date, leaveOut: readonly string[]): Promise
       select m.org_id as "orgId", m.connection_id as "connectionId", m.file_key as key
       from figma_files m join knowledge_connections c on c.id = m.connection_id and c.org_id = m.org_id join organizations o on o.id = m.org_id join spec_projects p on p.id = m.project_id and p.org_id = m.org_id
       where m.due_at <= ${now} and m.connection_id is not null and m.removed_at is null and (m.lease_until is null or m.lease_until <= ${now}) and (m.wait_until is null or m.wait_until <= ${now})
-        and c.state <> 'paused' and o.deleted_at is null and o.suspended_at is null and p.archived_at is null and m.org_id <> all(${uuidArray(leaveOut)}::uuid[])
+        and c.state <> 'paused' and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null and p.archived_at is null and m.org_id <> all(${uuidArray(leaveOut)}::uuid[])
       group by 1, 2, 3 order by min(m.due_at) limit ${DUE_AT_ONCE}`,
     { name: 'specs.figma.due' },
   )

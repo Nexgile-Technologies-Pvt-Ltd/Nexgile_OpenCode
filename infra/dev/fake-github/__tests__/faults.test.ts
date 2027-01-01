@@ -68,6 +68,16 @@ describe('POST /_dev/faults', () => {
     expect((await infoRefs('acme-dev/specs-demo')).status).toBe(429)
   })
 
+  it('DELETE with a repository clears the fault of that one only', async () => {
+    await setFault({ kind: 'git', repository: 'acme-dev/hello-world', status: 503 })
+    await setFault({ kind: 'git', repository: 'acme-dev/specs-demo', status: 429 })
+    const cleared = async (repository: string) => (await (await fetch(`${gh.apiUrl}/_dev/faults?repository=${encodeURIComponent(repository)}`, { method: 'DELETE' })).json()) as { cleared: number }
+    expect(await cleared('Acme-Dev/hello-world')).toEqual({ cleared: 1 })
+    expect(await cleared('acme-dev/hello-world')).toEqual({ cleared: 0 })
+    expect((await infoRefs('acme-dev/hello-world')).status).toBe(200)
+    expect((await infoRefs('acme-dev/specs-demo')).status).toBe(429)
+  })
+
   it('with a delay, Git answers later: as usual with status 0, and the other repositories at once', async () => {
     const took = async (repo: string) => {
       const t0 = performance.now()

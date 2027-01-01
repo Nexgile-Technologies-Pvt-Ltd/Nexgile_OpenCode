@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { UNUSED_CODE_LIMITS, type SpecProjectDetail, type UnusedCode, type UnusedCodeItem, type UnusedCodeView, type UsageList } from '@nexgile/platform-client'
+import { unlessGone } from '../specs-errors'
 import { formatDateTime, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -76,6 +77,8 @@ function UnusedView({ org, project, client }: ViewProps) {
 interface Shown {
   code: UnusedCode
   view: UnusedCodeView
+  /** How many come before the first of these. The one asked for last may still be on its way. */
+  offset: number
 }
 
 function OfCode({ org, project, client, repository, view, words, onShow }: ViewProps & { repository: string; view: UnusedCodeView | null; words: string; onShow(next: Partial<UnusedSearch>): void }) {
@@ -88,7 +91,7 @@ function OfCode({ org, project, client, repository, view, words, onShow }: ViewP
     const get = (which: UnusedCodeView) => client.call('specs.unusedCode.get', { params: { orgId: org.orgId, projectId: project.id }, query: { repository, view: which, ...(words ? { search: words } : {}), ...(offset > 0 ? { offset } : {}) } })
     const code = await get(view ?? 'probably_unused')
     const first = view ?? firstView(code.counts)
-    return { code: first === (view ?? 'probably_unused') ? code : await get(first), view: first }
+    return { code: first === (view ?? 'probably_unused') ? code : await get(first), view: first, offset }
   }, [client, org.orgId, project.id, repository, view, words, offset])
   const { state, reload } = useQuietRead(read, org.orgId, project.id)
   // another page or view is on its way: the one before stays until it is there
@@ -120,7 +123,7 @@ function OfCode({ org, project, client, repository, view, words, onShow }: ViewP
           code={code}
           view={shown.view}
           words={words}
-          offset={offset}
+          offset={shown.offset}
           busy={state.status === 'loading'}
           mayKeep={may('keep')}
           onView={(next) => onShow({ view: next })}
@@ -157,7 +160,7 @@ function OfCode({ org, project, client, repository, view, words, onShow }: ViewP
           describe={unusedProblem}
           onClose={() => setOpen(null)}
           onConfirm={async () => {
-            await client.call('specs.unusedCode.removeList', { params: { ...params, listId: open.remove.id } })
+            await unlessGone(client.call('specs.unusedCode.removeList', { params: { ...params, listId: open.remove.id } }))
             setImported(null)
             setOpen(null)
             await reload(true)

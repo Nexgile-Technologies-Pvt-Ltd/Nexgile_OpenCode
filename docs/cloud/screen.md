@@ -5,7 +5,7 @@ what both sides share in `packages/protocol/src/screen.ts`, the X server's start
 window manager's look `infra/runner/screen/`. Behind the switch `cloud.desktop_screen` (MCH-7, #2332), which is off until
 the owner opens it.
 
-A web page is looked at in the [browser](browser-and-terminal.md). A program that is no web page (a till in Java, a tool
+A web page is looked at in the [browser](browser-and-terminal.md), an app for Android on a [phone](phone-apps.md). A program that is no web page (a till in Java, a tool
 in GTK or Qt, an Electron app, LibreOffice) opens windows, and a workspace has one screen for them. Everybody in the
 workspace shares it, as they share the files.
 

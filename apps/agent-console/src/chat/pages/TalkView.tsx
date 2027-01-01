@@ -7,7 +7,7 @@ import { useTimes } from '../../runs/pages/useTimes.ts'
 import type { Times } from '../../runs/times.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { deedOf, titleOfQuestion } from '../../inbox/own-question.ts'
-import { EVERY_MS, useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { EVERY_MS, useAnswer, useConsole, useNow, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { CopyText } from '../../ui/CopyText.tsx'
 import { Notice } from '../../ui/Notice.tsx'
@@ -15,7 +15,7 @@ import { visible } from '../../ui/outside.ts'
 import { useIsWide } from '../../ui/use-is-wide.ts'
 import { useKeptBar } from '../../ui/use-kept-bar.ts'
 import { Said } from '../../ui/Voice.tsx'
-import { entriesOf } from '../entries.ts'
+import { daysAbove, entriesOf } from '../entries.ts'
 import type { Opened } from '../held.ts'
 import { toldOf } from '../sheets.ts'
 import { type AnswerMessage, isOver, partsOf, type PersonMessage, Talk, type TalkState, textOf } from '../talk.ts'
@@ -24,7 +24,7 @@ import { inWords, spoken } from './AnswerText.tsx'
 import type { TalkPlace } from './Card.tsx'
 import { Composer } from './Composer.tsx'
 import { NotTaken } from './NotTaken.tsx'
-import { OfOthers, Stop, TalkEntry } from './TalkEntry.tsx'
+import { DayAbove, OfOthers, Stop, TalkEntry } from './TalkEntry.tsx'
 import { useSheets } from './use-sheets.tsx'
 
 type Conversation = Answer<'conversations.get'>
@@ -65,6 +65,7 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
   const place = useMemo(() => given, [JSON.stringify(given)])
   const times = useTimes(messages[0]?.at, heard.at(-1)?.at ?? messages.at(-1)?.at)
   const entries = useMemo(() => entriesOf(messages), [messages])
+  const days = daysAbove(entries, times, useNow(60_000))
   const params = { area: place.area.id, conversation: about.id }
   const { data: agents } = useAnswer('conversations.agents', { params: { area: place.area.id } }, { every: 10 * EVERY_MS })
   const { data: judged } = useAnswer('quality.talk', { params }, { every: 10 * EVERY_MS, waits: !isHere({ feature: 'quality' }, place.area) || !seesAllRuns(place.area.roles) })
@@ -110,6 +111,7 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
         <ol ref={list} aria-label={t('chat.messages')} className="max-w-4xl grow space-y-6">
           {entries.map((entry) => (
             <li key={entry.key} className="min-w-0">
+              <DayAbove day={days.get(entry.key)} />
               <TalkEntry entry={entry} place={place} conversation={about.id} agent={agent} asked={entry.by === 'agent' && !entry.isFirst ? textOf(messages.find((one) => one.role === 'person' && one.turn === entry.message.turn) ?? { parts: [] }) : ''} talk={talk} times={times} onSource={openSource} sheets={sheets.cards} judged={entry.by === 'agent' ? judged?.answers.find((one) => one.message === entry.message.turn) : undefined} />
             </li>
           ))}

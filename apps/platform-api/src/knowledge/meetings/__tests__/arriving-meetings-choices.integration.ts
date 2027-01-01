@@ -8,8 +8,10 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { ARRIVING_MEETING_LIMITS, type ArrivingMeeting, type KnowledgeConnection, MeetingsDisconnected, type MeetingConnectionKind } from '@nexgile/platform-client'
 import { guestRows } from '../../../../test/helpers/guests.ts'
+import { lockUsage } from '../../../modules/storage/quota.ts'
 import { DEFAULT_SPECS_LIMITS, putMember } from '../../../specs/store.ts'
 import { A, B, P, project, w } from '../../__tests__/sync-world.ts'
+import { lockKnowledge } from '../../lock.ts'
 import { choiceFor, lookFor } from '../look.ts'
 import { arrivingMeetings } from '../service.ts'
 import type { ChoiceRow } from '../store.ts'
@@ -188,6 +190,38 @@ describe('one after the other', () => {
     expect((await namesCame()).sort()).toEqual(['Meetings/Weekly/Weekly', 'Meetings/the shop'])
     expect(states((await mine(P.editor)).waiting)).toEqual([['Lunch', 'asked', null]])
     expect(await inbox(P.editor)).toHaveLength(1)
+  })
+})
+
+describe('while something else of Knowledge changes', () => {
+  test.each([['for the project', false], ['for oneself alone', true]] as const)('a meeting is taken %s: it waits with nothing in its hands that the change goes on to', async (_, isPrivate) => {
+    const place = await connected()
+    held(place, 'Weekly', { series: 'weekly', endedMinutesAgo: 60 })
+    await chooseSeries(P.editor, connection.id, 'Weekly', { isPrivate })
+    await pass(1)
+    held(place, 'Weekly', { series: 'weekly' })
+    // one that the database ends is done again a minute later, and nobody would see it here
+    const ended = async () => Number(((await w.t.admin`select deadlocks as n from pg_stat_database where datname = current_database()`) as [{ n: string }])[0].n)
+    const before = await ended()
+    let taken: ReturnType<typeof pass> | undefined
+    await w.t.db.withOrg(A, async (tx) => {
+      await lockKnowledge(tx)
+      taken = pass(12, 'looks')
+      taken.catch(() => {})
+      for (let i = 0; ; i++) {
+        const [waiting] = (await w.t.admin`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`) as [{ n: number }]
+        if (waiting.n > 0) break
+        if (i > 400) throw new Error('the meeting did not wait')
+        await Bun.sleep(25)
+      }
+      // the bytes of an upload are counted, and the name of a meeting goes with its file
+      await lockUsage(tx, A)
+      const forgotten = await tx.named('test.forgets')`update meeting_arrivals set name = name where org_id = ${A} returning id`
+      expect(forgotten.length).toBeGreaterThan(0)
+    }, { userId: P.editor.userId, files: 'platform' })
+    await taken
+    expect((await mine(P.editor)).recent).toMatchObject([{ state: 'taken', isPrivate }])
+    expect(await ended()).toBe(before)
   })
 })
 

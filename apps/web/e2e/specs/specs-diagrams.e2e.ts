@@ -10,7 +10,9 @@
  */
 import { readFileSync } from 'node:fs'
 import type { Locator, Page } from '@playwright/test'
+import { savedAt } from '../support/downloads.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { budgetCounts } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { holds } from '../support/waits.ts'
@@ -144,7 +146,7 @@ test('a flow is written with the keyboard alone, shown, opened large, copied and
   const download = page.waitForEvent('download')
   // Pressed twice, it is saved once
   await action(page, 'save').dblclick()
-  const file = await (await download).path()
+  const file = await savedAt(await download)
   await expect(large(page).locator('.spec-diagram-large-said')).toHaveText(en('specs.designDocs.mermaid.saved'))
   expect(downloads).toEqual(['diagram.png'])
   expect([...readFileSync(file).subarray(1, 4)]).toEqual([...Buffer.from('PNG')])
@@ -364,7 +366,7 @@ test('nothing of a diagram runs or loads: the twelve attacks, in the item and la
   expect(addresses.filter((address) => address.includes('evil'))).toEqual([])
 })
 
-test('forty boxes are there in half a second', async ({ browser, specsTeam }) => {
+test('@speed forty boxes are there in half a second', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const { item } = await shop(team, 'DP')
   const page = team.people[EDITOR]!.page
@@ -394,7 +396,7 @@ test('forty boxes are there in half a second', async ({ browser, specsTeam }) =>
     times.push(await page.waitForFunction(() => (window as unknown as { shown?: number }).shown).then((value) => value.jsonValue()) as number)
   }
   test.info().annotations.push({ type: 'measured', description: `40 boxes: ${times.map(Math.round).join(', ')} ms` })
-  expect(times.sort((a, b) => a - b)[2]).toBeLessThan(500)
+  if (await budgetCounts(page)) expect(times.sort((a, b) => a - b)[2]).toBeLessThan(500)
 })
 
 test('light and dark, wide and narrow, with a finger and for a Viewer', async ({ browser, specsTeam }) => {

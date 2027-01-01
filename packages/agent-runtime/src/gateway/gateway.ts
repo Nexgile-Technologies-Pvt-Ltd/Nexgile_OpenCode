@@ -465,6 +465,8 @@ export class Gateway implements ActionGateway {
   /** A question that a model wrote (DAT-5). It is held against the map as it can be used today, with the rows that the person who asks may see. */
   private async question(p: Passage, asking: Asking, tool: PreparedRead, asks: Asks, input: JsonObject, forPerson: string | null, { id, shown }: { id: string | null; shown: JsonObject }): Promise<Seen> {
     const refused = (code: string, message: string): Seen => ({ kind: 'refused', code, message })
+    // no release with such a read is taken yet (`releases/check.ts`), and a question to one source of several has a wrong answer
+    if (tool.others.length > 0) return refused('several_sources', 'This version of the Runtime cannot ask several sources in one question yet.')
     const { areaId } = p.request.scope
     const person = id === null ? null : await this.parts.facts.person(areaId, id)
     // which rows somebody sees stands in the map for each role. Without a person there is no role, and so no row
@@ -617,7 +619,7 @@ export class Gateway implements ActionGateway {
     // A stop of an agent that asked holds its helper too
     const all = isUndoKey(requestKey) || agentIds.length === 0 ? [about] : agentIds.map((agentId) => ({ ...about, agentId }))
     // By both names: that of the package, and that of the connection of the area behind it, once it is known
-    const names = tool ? new Set([tool.connection.name, accounts.get(tool.connection.name) ?? tool.connection.name]) : [undefined]
+    const names = tool ? new Set(systemsOf(tool).flatMap(({ name }) => [name, accounts.get(name) ?? name])) : [undefined]
     for (const connection of names) {
       for (const whose of all) {
         const stop = await this.parts.stops.covering({ areaId: scope.areaId, toolId, ...whose, ...(connection === undefined ? {} : { connection }) })
@@ -692,11 +694,14 @@ export class Gateway implements ActionGateway {
     const actor = before?.by ?? p.by
     const { own, others } = actor.kind === 'agent' || actor.kind === 'workflow' ? await this.accountsOf(areaId, p.release, actor, p.run, connectionsOf(tool)) : { own: new Map(), others: new Map() }
     const accounts = new Map([...others, ...own, ...Object.entries(before?.accounts ?? {})])
-    if (before === null && !own.has(tool.connection.name)) throw new Refused('no_access', `You may not use the system "${tool.connection.name}" in this area.`, { connection: tool.connection.name })
+    const sources = systemsOf(tool).map(({ name }) => name)
+    const closed = sources.find((name) => !own.has(name))
+    if (before === null && closed !== undefined) throw new Refused('no_access', `You may not use the system "${closed}" in this area${sources.length > 1 ? ', and this question needs it' : ''}.`, { connection: closed })
     const isPrompt = actor.kind === 'agent' && p.release.agent(actor.id)?.prompts?.has(`${tool.kind}:${tool.id}`)
     for (const calledBy of before === null && !isPrompt ? callersOf(p.request) : []) {
       const callers = await this.accountsOf(areaId, p.release, { kind: 'agent', id: calledBy }, p.run, connectionsOf(tool))
-      if (!callers.own.has(tool.connection.name)) throw new Refused('no_access', `The agent that asked ${calledBy === p.request.calledBy ? 'you' : 'for this'} may not use the system "${tool.connection.name}" in this area, so you may not use it now.`, { connection: tool.connection.name, calledBy })
+      const lacks = sources.find((name) => !callers.own.has(name))
+      if (lacks !== undefined) throw new Refused('no_access', `The agent that asked ${calledBy === p.request.calledBy ? 'you' : 'for this'} may not use the system "${lacks}" in this area, so you may not use it now.`, { connection: lacks, calledBy })
     }
     for (const connection of connectionsOf(tool)) if (!accounts.has(connection)) throw new Refused('no_access', `Nobody of this package may use the system "${connection}" in this area, and it is needed here.`, { connection })
     if (p.run.isTry) {
@@ -706,7 +711,7 @@ export class Gateway implements ActionGateway {
       }
     }
     p.accounts = accounts
-    if (accounts.get(tool.connection.name) !== tool.connection.name) await this.stop(p, tool)
+    if (sources.some((name) => accounts.get(name) !== name)) await this.stop(p, tool)
   }
 
   /**
@@ -731,7 +736,7 @@ export class Gateway implements ActionGateway {
    */
   private async connected(p: Passage, tool: PreparedTool): Promise<void> {
     if (this.parts.isTest) return
-    const used = tool.kind === 'action' ? [tool, tool.check.read] : [tool]
+    const used = [tool, ...(tool.kind === 'action' ? [tool.check.read] : [])].flatMap((one) => systemsOf(one).map((connection) => ({ connection, operation: one.operation, kind: one.kind })))
     // mostly the check of an action uses the same connection
     for (const connection of new Map(used.map((one) => [one.connection.name, one.connection])).values()) {
       const forbidden = connection.app === undefined ? null : (this.parts.whyNotApp?.(p.release.name, connection.app) ?? null)
@@ -972,7 +977,7 @@ export class Gateway implements ActionGateway {
   private async policy(p: Passage, { person }: Who, tool: PreparedTool, { value }: CheckedInput): Promise<{ allowedBy: string[]; asking: CheckFinding[] }> {
     const { scope, tool: ref } = p.request
     const question = {
-      areaId: scope.areaId, runId: scope.runId, releaseDigest: scope.releaseDigest, tool: ref, object: tool.object, input: value, mode: tool.connection.access === 'person' ? ('for_person' as const) : ('as_itself' as const),
+      areaId: scope.areaId, runId: scope.runId, releaseDigest: scope.releaseDigest, tool: ref, object: tool.object, input: value, mode: systemsOf(tool).every(({ access }) => access === 'person') ? ('for_person' as const) : ('as_itself' as const),
       person: person && { id: person.id, roles: person.roles }, time: this.parts.clock.now().toISOString(),
     }
     const above = callersOf(p.request)
@@ -1527,7 +1532,8 @@ export class Gateway implements ActionGateway {
         const found = await this.systems.find({ ...asking(signal), ...(tool.connection.kind === 'a2a' && { back: await backFor(signal) }) }, tool, callOf(a))
         // an answer that came late is taken once, as if it had come in time. Then the check has to show it
         if (found && found.saw !== 'unclear' && (found.saw !== 'said_done' || (a.state === 'sent' && !a.isAnswered))) return found
-        const shown = await this.systems.look(asking(signal), tool, input, forPerson, runOf({ scope }, run, timeZone, tool.person && (await person())))
+        const isPart = found?.saw === 'unclear' && found.mayBeAPart === true
+        const shown = isPart ? found : await this.systems.look(asking(signal), tool, input, forPerson, runOf({ scope }, run, timeZone, tool.person && (await person())))
         // else the same work could go out once more, while the first one is there and only not found yet
         const seen = shown.saw === 'not_happened' && found?.saw === 'unclear' ? found : shown
         if (seen.saw !== 'unclear') return seen
@@ -1811,9 +1817,11 @@ function wordsOf(changes: readonly Change[], searches: ReadonlyMap<string, strin
   ].join(' ')
 }
 
-/** Where a tool goes: its own connection, and the one with which an action is looked at. */
+/** What the call of a tool itself asks: its connection, and each of the others of a question over several sources. */
+const systemsOf = (tool: PreparedTool): PreparedTool['connection'][] => [tool.connection, ...(tool.kind === 'read' ? tool.others : [])]
+/** Where a tool goes: its own connections, and the one with which an action is looked at. */
 const connectionsOf = (tool: PreparedTool, access?: 'person'): string[] =>
-  [...new Set([tool.connection, ...(tool.kind === 'action' ? [tool.check.read.connection] : [])].filter((one) => access === undefined || one.access === access).map(({ name }) => name))]
+  [...new Set([...systemsOf(tool), ...(tool.kind === 'action' ? [tool.check.read.connection] : [])].filter((one) => access === undefined || one.access === access).map(({ name }) => name))]
 
 const runOf = ({ scope }: Pick<ActionRequest, 'scope'>, run: RunFacts, timeZone: string, person?: RunPerson | null): NonNullable<ExprValues['run']> => ({ id: run.origin?.runId ?? scope.runId, caseId: scope.caseId, startedAt: run.origin?.startedAt ?? run.startedAt, timeZone, ...(person && { person }) })
 

@@ -11,6 +11,7 @@
  */
 import { CHANGES, isChange, TWENTY, type Trouble, TROUBLES, WITH_A_SMALL_DISK } from '../agents/breaks.ts'
 import { wrong } from '../agents/compare.ts'
+import { USUAL_FILE } from '../agents/monday-package.ts'
 import { runMonday, type MondayPlan } from '../agents/monday-run.ts'
 import { hasDocker } from '../agents/container.ts'
 import { languagesOf } from '../agents/customers.ts'
@@ -20,8 +21,6 @@ import { MIB, programsOf, ratio } from '../agents/scenario.ts'
 import { boxesOf } from './A7-agents-everything.ts'
 import type { Scenario } from './types.ts'
 
-/** No file has more (`MOST_OF_A_FILE` of the Runtime), so 2 GB are 40 of them. */
-const FILE_BYTES = 50 * MIB
 /** The breaks of a run, from the environment: `none`, or some of them, two at once with a plus sign, such as `update,back,update,program,changeover+model`. Without a word, the update and the way back, then all 20, and at last a wrong clock. */
 export function breaksOf(env: Record<string, string | undefined>): ReadonlyArray<readonly Trouble[]> {
   const asked = env.AGENTS_LOAD_BREAKS
@@ -48,6 +47,14 @@ export function waitingOf(env: Record<string, string | undefined>, planned: numb
   const waiting = Number(env.AGENTS_LOAD_WAITING || planned)
   if (!Number.isInteger(waiting) || waiting < 1 || waiting > 100_000) throw new Error('AGENTS_LOAD_WAITING is a number from 1 to 100000')
   return waiting
+}
+
+/** How large a file is. An area that says nothing takes 50 MB, so 2 GB are 40 of them. Up to 100 MB when the day does not begin on an older version, which could not know the settings for it. */
+export function fileOf(env: Record<string, string | undefined>, breaks: ReadonlyArray<readonly Trouble[]>): number {
+  const mb = Number(env.AGENTS_LOAD_FILE_MB || 50)
+  if (!Number.isInteger(mb) || mb < 1 || mb > 100) throw new Error('AGENTS_LOAD_FILE_MB is a number from 1 to 100')
+  if (mb * MIB > USUAL_FILE && breaks.some(isChange)) throw new Error('AGENTS_LOAD_FILE_MB over 50 needs AGENTS_LOAD_BREAKS without an update: the last version does not know such files')
+  return mb * MIB
 }
 
 /** How long before the end the copy is made to which the database goes back. A short run goes back by a quarter of it. 0: it does not go back. */
@@ -77,9 +84,11 @@ export const A8: Scenario = {
     const load: typeof planned = { ...planned, approvalsThatWait: waitingOf(process.env, planned.approvalsThatWait!) }
     const libraries = await languagesOf(process.env.AGENTS_LOAD_LIBRARIES)
     const backMs = backOf(process.env, durationMs)
+    const breaks = breaksOf(process.env)
+    const fileBytes = fileOf(process.env, breaks)
     const plan: MondayPlan = {
-      people: load.people!, pageEveryMs: 60_000, talks: load.conversations!, talkPauseMs: 60_000, ordersPerSecond: load.eventsPerSecond!, files: load.filesAtOnce!, fileBytes: FILE_BYTES, filesEveryMs: 10 * 60_000, searchers: load.searchers!,
-      sums: load.programsInBoxes!, reports: load.reportsAtOnce!, judged: 20, waiting: load.approvalsThatWait, longTalk: load.messagesOfOneTalk!, refusalsPerSecond: load.refusalsPerSecond!, letters: load.peopleWithLetters!, libraries, ms: durationMs, quietMs: 60_000, breaks: breaksOf(process.env), awayMs: 30_000,
+      people: load.people!, pageEveryMs: 60_000, talks: load.conversations!, talkPauseMs: 60_000, ordersPerSecond: load.eventsPerSecond!, files: load.filesAtOnce!, fileBytes, filesEveryMs: Math.min(10 * 60_000, durationMs / 5), searchers: load.searchers!,
+      sums: load.programsInBoxes!, reports: load.reportsAtOnce!, judged: 20, waiting: load.approvalsThatWait, longTalk: load.messagesOfOneTalk!, refusalsPerSecond: load.refusalsPerSecond!, letters: load.peopleWithLetters!, libraries, ms: durationMs, quietMs: 60_000, breaks, awayMs: 30_000,
       ...(backMs > 0 && { backMs }),
     }
     const last = plan.breaks.some(isChange) ? await lastVersion() : undefined
@@ -92,7 +101,7 @@ export const A8: Scenario = {
     const longest = [...broken, ...changed].reduce((most, { normalAfterMs }) => Math.max(most, normalAfterMs ?? Infinity), 0)
     const seconds = (ms: number): number | null => (Number.isFinite(ms) ? Math.round(ms / 100) / 10 : null)
     return {
-      load: { ...load, handbookParts: parts, fileBytes: FILE_BYTES, breaks: plan.breaks.filter((one) => !isChange(one)).length, updatesAndBack: plan.breaks.filter(isChange).length, backMinutes: Math.round(backMs / 6_000) / 10 },
+      load: { ...load, handbookParts: parts, fileBytes, breaks: plan.breaks.filter((one) => !isChange(one)).length, updatesAndBack: plan.breaks.filter(isChange).length, backMinutes: Math.round(backMs / 6_000) / 10 },
       limits: { programs: size.programs, processorsOfEachProgram: size.processors.join('; ') || 'all' },
       environment: { installation: 'its own, on this machine', database: 'a primary and a synchronous standby', awayMs: plan.awayMs, libraries: libraries.join(', '), ...(last && { from: last.name }) },
       metrics: {

@@ -570,7 +570,7 @@ test('long and strange names are shown as they were typed, and two tabs and the 
   const ids: string[] = []
   for (const at of NAMES.keys()) ids.push((await put(page.request, org, from, `strange-${at}`, at + 1)).table.id)
   await approve(browser, second, org, ids[0]!, 1)
-  for (const width of [1440, 320]) {
+  for (const width of [1440, 1024, 700, 320]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto(libraryPath(org))
     await expect(page.locator('[data-library-entry]')).toHaveCount(3)

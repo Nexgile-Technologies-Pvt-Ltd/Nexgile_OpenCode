@@ -16,6 +16,7 @@ import { FIELD_NAME_PATTERN, ID_PATTERN, RoleSchema, OwnerSchema } from '../sche
 import { DecimalSchema, DurationSchema, PositiveDecimalSchema, TIME_OR_DURATION_PATTERN, WholeDaysSchema } from '../schema/values.ts'
 import type { Json } from '../schema/values.ts'
 import { BASE_WAYS } from '../schema/files.ts'
+import { KEY_RULE_FIELDS } from '../schema/key-rules.ts'
 import { KEEPING_WAYS, kindsToWrite, kindToWrite, REMEMBER_WAYS, type StepPath, type WriteFileStep, WRITING_WAYS } from '../schema/workflows.ts'
 import { kindOfTemplate, KINDS_OF_WAY, type WrittenKind } from '../schema/written-files.ts'
 import { XML_PATTERN } from '../schema/xml.ts'
@@ -190,6 +191,10 @@ function idleIn(part: PartName, path: StepPath, value: Readonly<Record<string, u
       ...(!hasDay || has(value, 'field') ? ['day'] : []), ...(!hasDay || has(value, 'day') ? ['field'] : []),
     ]
   }
+  // a side of a link and a number name an object or a thing
+  if ((part === 'links' && path.length === 1 && (path[0] === 'from' || path[0] === 'to')) || (part === 'numbers' && path.length === 0)) return has(value, 'thing') ? ['object'] : has(value, 'object') ? ['thing'] : []
+  // only a key of several fields is put together
+  if (part === 'things' && path.length === 2 && path[0] === 'in') return has(value, 'match') ? [...KEY_RULE_FIELDS, 'join', 'by_field'] : [...(Array.isArray(value.key) ? [] : ['join', 'by_field']), ...([...KEY_RULE_FIELDS, 'join', 'by_field'].some((name) => has(value, name)) ? ['match'] : [])]
   if (value.kind === 'protect') return idleInProtect(value)
   if (value.kind === 'write-file') {
     const step = value as unknown as WriteFileStep
@@ -384,6 +389,9 @@ class Form {
   private isAskedFor(path: StepPath): boolean {
     const { part } = this.here
     if (part === 'connections') return path.length === 3 && path[2] === 'app' && at(this.here.file, [...path.slice(0, 2), 'kind']) === 'app'
+    // as long as it names no thing, a side of a link is an object with its fields, and a number has one table
+    if (part === 'links') return path.length === 2 && (path[0] === 'from' || path[0] === 'to') && (path[1] === 'object' || path[1] === 'fields') && at(this.here.file, [path[0], 'thing']) === undefined
+    if (part === 'numbers') return path.length === 1 && path[0] === 'object' && at(this.here.file, ['thing']) === undefined
     const isInput = part === 'workflows' ? path.at(-1) === 'with' : part === 'tests' ? path.at(-1) === 'input' : (part === 'reads' || part === 'actions') && path.join('.') === 'call.values'
     return isInput && (fieldNamesAt(this.here, path) ?? []).some((one) => one.isRequired)
   }

@@ -15,6 +15,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import {
+  statusNameKey,
   VIEW_LIMITS,
   WorkItemViewQuery,
   type CreateSavedViewBody,
@@ -274,10 +275,11 @@ async function lockPhases(tx: OrgTx, projectId: string): Promise<void> {
   await tx.named('specs.phases.lock')`select pg_advisory_xact_lock(hashtextextended(${`spec_project_phases:${projectId}`}, 0))`
 }
 
+/** As the names of statuses: two that nobody can tell apart are one. */
 async function nameTaken(tx: OrgTx, projectId: string, name: string, except: string | null): Promise<boolean> {
-  const rows = await tx.named('specs.phases.name_taken')<{ id: string }>`
-    select id from spec_project_phases where org_id = ${tx.orgId} and project_id = ${projectId} and lower(name) = lower(${name}) and id is distinct from ${except}::uuid`
-  return rows.length > 0
+  const rows = await tx.named('specs.phases.names')<{ name: string }>`
+    select name from spec_project_phases where org_id = ${tx.orgId} and project_id = ${projectId} and id is distinct from ${except}::uuid`
+  return rows.some((r) => statusNameKey(r.name) === statusNameKey(name))
 }
 
 const phaseNameTaken = () => new ApiError('conflict', 'The project has a phase with this name.', { details: { reason: 'phase_name_taken' } })

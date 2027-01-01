@@ -1,0 +1,20 @@
+id: opportunity
+title: Opportunities
+description: "What the sellers hope to sell, and what they have won or lost."
+table: Opportunity
+key: [id]
+fields:
+  id: { type: string, title: Number in Salesforce, column: Id, agents_may: [show] }
+  account_id: { type: string, title: Account, column: AccountId, agents_may: [show, join] }
+  name: { type: string, title: Name, column: Name, agents_may: [show] }
+  stage: { type: string, title: Stage, column: StageName, description: "Closed Won and Closed Lost are over, and every other stage is open.", agents_may: [show, group] }
+  amount: { type: string, format: decimal, currency: EUR, title: Amount, column: Amount, agents_may: [show, add_up] }
+  closes_on: { type: string, format: date, title: Day of the decision, column: CloseDate, agents_may: [show, group] }
+questions:
+  connection: salesforce
+  also: [deals]
+  rows: [{ who: role:staff, all: true }]
+state: approved
+source: { kind: database, ref: salesforce, place: Opportunity }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

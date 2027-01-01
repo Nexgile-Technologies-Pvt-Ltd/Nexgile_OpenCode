@@ -291,7 +291,7 @@ test('who sees only their own runs counts only those, and has no scores to choos
   const page = await context.newPage()
   await page.goto(`${bench.address}/areas/altimeter/runs`)
   await expect.poll(() => heard(page, 'runs').catch(() => null)).toMatch(/^Runs: 11\. /)
-  expect(await seen(page, 'failed')).toEqual(['Failed', '18.2%', '2 of 11', 'too few before'])
+  await expect.poll(() => seen(page, 'failed')).toEqual(['Failed', '18.2%', '2 of 11', 'too few before'])
   await cards(page).getByRole('button', { name: 'Choose six of eleven' }).click()
   await expect(chooser(page).getByRole('checkbox')).toHaveCount(11)
   await expect(chooser(page).getByRole('checkbox', { name: /^Scores/ })).toHaveCount(0)

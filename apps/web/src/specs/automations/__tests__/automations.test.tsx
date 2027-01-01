@@ -215,6 +215,7 @@ describe('state, status and reasons', () => {
     expect(en(stateWords({ state: 'paused', pausedReason: 'run_as_left' }).key)).toBe('Paused: its person left')
     expect(en(stateWords({ state: 'paused', pausedReason: null }).key)).toBe('Paused after five failures in a row')
     expect(en(stateWords({ state: 'org_paused', pausedReason: null }).key)).toBe('Paused for the organisation')
+    expect(stateWords({ state: 'project_read_only', pausedReason: 'failing' })).toEqual({ key: 'specs.automations.state.projectReadOnly', tone: 'muted' })
   })
 
   test('a run says why it was skipped, failed or canceled; a code the app does not know shows as the code', () => {
@@ -233,6 +234,8 @@ describe('state, status and reasons', () => {
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'webhook_rejected', webhookStatus: 500 })))).toBe('The endpoint refused the webhook (500).')
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'webhook_unreachable' })))).toBe('The endpoint could not be reached in time.')
     expect(words(runReasonWords(run({ status: 'canceled', errorCode: 'org_paused' })))).toContain('paused')
+    expect(words(runReasonWords(run({ status: 'canceled', errorCode: 'project_archived' })))).toBe('Canceled: the project was archived.')
+    expect(words(runReasonWords(run({ status: 'canceled', errorCode: 'project_read_only' })))).toBe('Canceled: the system of this project was switched off, so the project can only be read.')
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'budget_reached' })))).toContain('cost limit')
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'specs.agent.daily_cost' })))).toContain("reached today's cost limit")
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'job_running' })))).toBe('The agent is already working on this document. Wait for that job to finish or cancel it.')
@@ -732,6 +735,21 @@ describe('Take over and the run history', () => {
     expect(html).toContain('data-automation-runs-more=""')
     for (const status of ['queued', 'running', 'succeeded', 'failed', 'skipped', 'canceled']) expect(html).toContain(`value="${status}"`)
     expect(html).toMatch(/<label for="[^"]+-filter"/)
+  })
+
+  test('the runs before they are read, and when they cannot be read: not "No runs yet"', () => {
+    const none = () => undefined
+    const history = (more: Partial<Parameters<typeof RunHistory>[0]>) => render(<RunHistory orgSlug={ORG_SLUG} projectKey="NEX" runs={[]} status="" hasMore={false} busy={false} now={NOW} onStatus={none} onMore={none} {...more} />)
+    expect(history({})).toContain('data-automation-runs-empty')
+    expect(history({ isRead: false })).not.toContain('data-automation-runs-empty')
+    const problem = { key: 'specs.project.errors.generic' } as never
+    const lost = history({ isRead: false, problem, onRetry: none })
+    expect(lost).toContain('data-specs-problem')
+    expect(textOf(lost)).toContain('Retry')
+    expect(lost).not.toContain('data-automation-runs-empty')
+    // those of another state do not stand under the one that could not be read
+    const other = history({ isRead: false, problem, onRetry: none, runs: [run({ requestedBy: { userId: ANN, name: 'Ann Editor' } })], status: 'failed', hasMore: true })
+    expect(other).not.toMatch(/data-automation-runs-(list|more)/)
   })
 })
 

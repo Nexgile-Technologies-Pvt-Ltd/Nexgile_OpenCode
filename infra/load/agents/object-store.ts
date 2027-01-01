@@ -10,6 +10,8 @@ export const OBJECTS_KEY = { accessKeyId: 'nexgile', secretAccessKey: 'nexgile-d
 export interface ObjectStore {
   address: string
   bucket: string
+  /** A second one, for what is kept for a short time. */
+  exportsBucket: string
   /** It is gone for so long, as when its machine loses the power, and answers again when this is over. */
   away(ms: number): Promise<void>
   close(): Promise<void>
@@ -22,6 +24,7 @@ export async function openObjectStore(): Promise<ObjectStore> {
   ])
   const address = `http://127.0.0.1:${port}`
   const bucket = 'agents-load'
+  const exportsBucket = `${bucket}-exports`
   const client = new S3Client({ endpoint: address, region: 'us-east-1', credentials: OBJECTS_KEY, forcePathStyle: true, maxAttempts: 1 })
   const close = async (): Promise<void> => {
     client.destroy()
@@ -29,11 +32,12 @@ export async function openObjectStore(): Promise<ObjectStore> {
   }
   try {
     await until('the object store', async () => client.send(new CreateBucketCommand({ Bucket: bucket })).then(() => true, () => false), 90_000)
+    await client.send(new CreateBucketCommand({ Bucket: exportsBucket }))
     const away = async (ms: number): Promise<void> => {
       await container.goneFor(ms)
       await until('the object store', async () => client.send(new HeadBucketCommand({ Bucket: bucket })).then(() => true, () => false), 90_000)
     }
-    return { address, bucket, away, close }
+    return { address, bucket, exportsBucket, away, close }
   } catch (err) {
     await close()
     throw err

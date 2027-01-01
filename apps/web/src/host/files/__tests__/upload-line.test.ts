@@ -239,16 +239,18 @@ describe('Pause, Remove, Try again', () => {
   test('the line breaks: the card says so, and afterwards how long and which parts went again', async () => {
     let time = 0
     const seen: FileUpload[] = []
-    const b = browser({ storage: { fail: ({ id }, times) => {
-      if (id === 'objects.part' && times >= 7 && times < 14) { time += 5_000; throw platformError(0, 'network') }
+    /** The parts that were on their way when it broke: three at most, and fewer when one had just arrived. */
+    const cut = new Set<number>()
+    const b = browser({ storage: { fail: ({ id, input }, times) => {
+      if (id === 'objects.part' && times >= 7 && times < 14) { time += 5_000; cut.add(input.params.part); throw platformError(0, 'network') }
     } } })
     const line = open(b, { now: () => time })
     line.subscribe(() => { const upload = only(line); if (upload) seen.push(upload) })
     line.add('data', [fileOf('big.bin', 10 * PART)])
     await isDone(line)
     expect(seen.some(({ isLineGone }) => isLineGone)).toBe(true)
-    // The three that were on their way
-    expect(seen.findLast(({ note }) => note)?.note?.again).toHaveLength(3)
+    expect(cut.size).toBeWithin(1, 4)
+    expect(seen.findLast(({ note }) => note)?.note?.again).toEqual([...cut].sort((a, b) => a - b))
     expect(seen.findLast(({ note }) => note)!.note!.seconds).toBeGreaterThanOrEqual(5)
   })
 })

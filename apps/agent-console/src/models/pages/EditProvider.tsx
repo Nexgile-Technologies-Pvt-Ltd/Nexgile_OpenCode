@@ -11,30 +11,9 @@ import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { useHeard } from '../../ui/Voice.tsx'
 import type { Connection, ModelsOfArea } from '../draft.ts'
-import { type Draft, draftOf, isSameDraft, leadsElsewhere, newLabels, ownPartsOf, placeFields, signsInOtherwise, valueOf, type Way, withNamed } from '../provider.ts'
+import type { Open } from '../open-edit.ts'
+import { type Draft, draftOf, isSameDraft, leadsElsewhere, newLabels, ownPartsOf, placeFields, signsInOtherwise, valueOf, withNamed } from '../provider.ts'
 import { type Given, KeyFields, MoreFields, PlaceFields, SignInFields, useWrong, WhyNot } from './ProviderFields.tsx'
-
-/** What a person has begun to change in a card. */
-export interface Open {
-  /** Null: the one that holds. */
-  way: Way | null
-  /** Null: as they are saved. */
-  fields: Draft['fields'] | null
-  /** Null: as they are saved. Which secrets of the area stand for its own ones. */
-  named: NonNullable<Draft['named']> | null
-  /** The number of the change on which it was made. Undefined: the page does not know it yet. */
-  base: number | null | undefined
-  /** With the address, the labels and what only some need. */
-  showsAll: boolean
-  /** Another key takes the place of the one that is kept. */
-  isReplacing: boolean
-}
-const kept = new Map<string, Open>()
-export const keptEdit = (place: string): Open | null => kept.get(place) ?? null
-export function saveEdit(place: string, open: Open | null): void {
-  if (open) kept.set(place, open)
-  else kept.delete(place)
-}
 
 type Held = Answer<'models.connection'>
 type Saved = Answer<'models.save_connection'>

@@ -2,11 +2,13 @@
  * The pages of `two-weeks.integration.ts` as people see them: a real browser opens the steps of the walk in the Console of the living Runtime and in Studio, as operator, builder and head of a unit
  * (END-2, #2212). Each page shows what the routes say, holds no serious accessibility finding, is not wider than its window, and writes no mistake into the log of the browser.
  */
+import { existsSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 import type { Browser, Page } from '@playwright/test'
 import { until } from '../../../../../agent-runtime/src/__tests__/test-runs.ts'
+import { CONSOLE_FOLDER } from '../../../../../agent-runtime/src/console.ts'
 import { authHeaders } from '../../../../test/helpers/sign-in.ts'
 import * as world from './real-world.ts'
 import { ask, inStudio, NAMES, s } from './two-weeks.ts'
@@ -72,6 +74,8 @@ const freePort = () => new Promise<number>((resolve) => {
 
 let consoleAt = ''
 export async function openPages(): Promise<void> {
+  // Without it the Runtime answers each of its pages "There is no such page", which says nothing of the reason
+  if (!existsSync(join(CONSOLE_FOLDER, 'index.html'))) throw new Error('The Console is not built: bun run --cwd apps/agent-console build')
   const [platform, inside] = openDoors()
   consoleAt = inside!
   const port = await freePort()
@@ -100,6 +104,16 @@ const LOOK = `axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wc
 async function accessibility(page: Page, axe: string): Promise<string[]> {
   await page.evaluate(`${axe}\n;void 0`)
   return page.evaluate<string[]>(LOOK)
+}
+
+/** What is wrong with the headings by which somebody who listens goes through a page: it has one of the first level, and none stands two levels below the one before it. */
+export function wrongHeadings(heard: string): string[] {
+  const levels = [...heard.matchAll(/^\s*- '?heading (".*") \[level=(\d)\]/gm)].map(([, name, level]) => ({ name, level: Number(level) }))
+  const first = levels.filter(({ level }) => level === 1).length
+  return [
+    ...(first === 1 ? [] : [`it has ${first} headings of the first level`]),
+    ...levels.flatMap(({ name, level }, index) => (index > 0 && level > levels[index - 1]!.level + 1 ? [`the heading ${name} of level ${level} comes after one of level ${levels[index - 1]!.level}`] : [])),
+  ]
 }
 
 const addressOf = (step: Step) => `${step.who === 'olga' ? consoleAt : studioAt}${step.path}`
@@ -144,7 +158,13 @@ export async function walk(steps: readonly Step[]): Promise<string[]> {
       const wider = await page.evaluate<number>('document.documentElement.scrollWidth - innerWidth')
       if (wider > 0) say(`it is ${wider} pixels wider than the window`)
       for (const one of await accessibility(page, axe)) say(one)
-      if (process.env.TWO_WEEKS_PICTURES) await page.screenshot({ path: join(process.env.TWO_WEEKS_PICTURES, `${step.name}.${window}.png`.replaceAll(/[^\w.]+/g, '-')), fullPage: true })
+      const heard = await page.locator('main').first().ariaSnapshot()
+      for (const one of wrongHeadings(heard)) say(one)
+      if (!process.env.TWO_WEEKS_PICTURES) continue
+      // the picture, and in words what a screen reader finds there, in its order
+      const file = join(process.env.TWO_WEEKS_PICTURES, `${step.name}.${window}`.replaceAll(/[^\w.]+/g, '-'))
+      await page.screenshot({ path: `${file}.png`, fullPage: true })
+      await Bun.write(`${file}.txt`, heard)
     }
     await context.close()
   }

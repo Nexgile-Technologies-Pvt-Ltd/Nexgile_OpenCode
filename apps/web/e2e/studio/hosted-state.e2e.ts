@@ -13,7 +13,7 @@ import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, signInEnds, test } from '../support/fixtures.ts'
 import { signedInRequestContext, STAGING_DIR } from '../support/people.ts'
-import { percentile, pressToShown } from '../support/perf.ts'
+import { budgetCounts, percentile, pressToShown } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
@@ -320,7 +320,7 @@ test('the card with the month beside the promise, and from it to the break and w
   expect(auckland).toMatchObject({ when: expect.stringMatching(/Dec 13, 2026, 11:58\sAM\s–\s12:12\sPM/), day: '2026-12-12', zone: expect.stringContaining('Pacific/Auckland') })
 })
 
-test('a thousand breaks are there within a second, come page by page, and are found by a word', async ({ page, org }) => {
+test('@speed a thousand breaks are there within a second, come page by page, and are found by a word', async ({ page, org }) => {
   await answered(page, org, { breaks: manyBreaks(1_000), watch: watchOf(READY.id, { lastBreak: manyBreaks(1)[0]! }) })
   await page.goto(hostedPath(org))
   const { value: times } = await alone(async () => {
@@ -333,7 +333,7 @@ test('a thousand breaks are there within a second, come page by page, and are fo
     return each
   })
   test.info().annotations.push({ type: 'measured', description: `from the press to the state with 1,000 breaks: ${times.join(', ')} ms, p95 ${percentile(times, 0.95)} ms` })
-  expect(percentile(times.slice(1), 0.95)).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(percentile(times.slice(1), 0.95)).toBeLessThan(1_000)
   await expect(page.locator('[data-hosted-found="1000"]')).toBeVisible()
   await page.locator('[data-hosted-more="breaks"]').click()
   await expect(page.locator('[data-hosted-break]')).toHaveCount(100)

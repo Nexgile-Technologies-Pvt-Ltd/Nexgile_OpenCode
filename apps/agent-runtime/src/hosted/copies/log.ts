@@ -158,6 +158,8 @@ export class LogCopies {
     if (done.length === 0) return
     // two can be set at the same time, and the later one be written down first
     this.until = new Date(Math.max(...done.map(({ at }) => at.getTime())))
+    // whoever waited for this moment is told that it is there, so they hear no more of what stood in its way
+    this.problem = null
     this.marks = this.marks.filter((one) => !done.includes(one))
   }
 

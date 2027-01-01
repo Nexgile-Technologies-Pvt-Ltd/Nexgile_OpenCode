@@ -1,5 +1,6 @@
 /** Times in the short forms of a list, by the clock of a zone (docs/agents/schedules.md). Without any text of the page, so other pages have them too. */
 import type { Texts } from '../i18n/index.ts'
+import { clearly } from '../ui/time.ts'
 
 const tagOf = (language: Texts['language']): string => (language === 'en' ? 'en-GB' : 'de-DE')
 
@@ -9,7 +10,7 @@ const dayAt = (at: number, timeZone: string): string => new Intl.DateTimeFormat(
 export function dayTime({ language }: Pick<Texts, 'language'>, at: string, now: number, timeZone: string): string {
   const moment = Date.parse(at)
   const ahead = Math.round((Date.parse(dayAt(moment, timeZone)) - Date.parse(dayAt(now, timeZone))) / 86_400_000)
-  const clock = new Intl.DateTimeFormat(tagOf(language), { hour: '2-digit', minute: '2-digit', timeZone }).format(moment)
+  const clock = clearly(new Intl.DateTimeFormat(tagOf(language), { hour: '2-digit', minute: '2-digit', timeZone }), moment)
   if (Math.abs(ahead) > 1) return `${shortDay({ language }, at, now, timeZone)}, ${clock}`
   const word = new Intl.RelativeTimeFormat(tagOf(language), { numeric: 'auto' }).format(ahead, 'day')
   return `${word.charAt(0).toLocaleUpperCase(tagOf(language))}${word.slice(1)}, ${clock}`
@@ -23,7 +24,7 @@ export function shortDay({ language }: Pick<Texts, 'language'>, at: string, now:
 
 /** `07:00`, or with the seconds `07:00:01`. */
 export const clockAt = ({ language }: Pick<Texts, 'language'>, at: string, timeZone: string, hasSeconds = false): string =>
-  new Intl.DateTimeFormat(tagOf(language), { hour: '2-digit', minute: '2-digit', ...(hasSeconds && { second: '2-digit' }), timeZone }).format(Date.parse(at))
+  clearly(new Intl.DateTimeFormat(tagOf(language), { hour: '2-digit', minute: '2-digit', ...(hasSeconds && { second: '2-digit' }), timeZone }), Date.parse(at))
 
 /** `0.4 s`: how long an answer took, and `< 0.1 s` for one that was there at once. */
 export const seconds = ({ language }: Pick<Texts, 'language'>, ms: number): string => `${ms < 100 ? '< ' : ''}${new Intl.NumberFormat(tagOf(language), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(Math.max(100, ms) / 1000)} s`

@@ -131,7 +131,9 @@ export class AzureKeyVaultKey implements KeyProvider {
   }
 
   private static errorCode(json: Record<string, unknown> | null): string {
-    return safeCode(((json?.error ?? null) as { code?: unknown } | null)?.code)
+    const error = (json?.error ?? null) as { code?: unknown; innererror?: { code?: unknown } | null } | null
+    // `Forbidden` alone does not say whether the right is missing or the key is switched off (`KeyDisabled`)
+    return [error?.code, error?.innererror?.code].map(safeCode).filter(Boolean).join('_')
   }
 
   /** The key's current version, from Key Vault every ten minutes (an older one while Key Vault cannot be asked). */

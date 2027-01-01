@@ -2,6 +2,9 @@
 import { useTranslation } from 'react-i18next'
 import type { DataNoAnswer } from '@nexgile/platform-client'
 import { RequestError } from '../../notifications/RequestError'
+import { DangerButton, SecondaryButton } from '../../pages/page-parts'
+import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { useStep } from '../use-step'
 import { keptProblem, noAnswerWords } from './kept'
 
 /** The question was asked, and there is no number. */
@@ -17,3 +20,14 @@ export function WhyNot({ no }: { no: DataNoAnswer }) {
 
 /** Why something that somebody pressed did not happen, also when the database has no number. */
 export const Refusal = ({ error }: { error: unknown }) => (error === null ? null : error instanceof NoNumber ? <WhyNot no={error.no} /> : <div data-refused=""><RequestError problem={keptProblem(error)} /></div>)
+
+/** Asks once before something goes away. */
+export function Ask({ name, title, about, button, act, onClose }: { name: string; title: string; about: string; button: string; act(): Promise<unknown>; onClose(): void }) {
+  const { t } = useTranslation()
+  const { busy, error, run } = useStep()
+  return (
+    <SettingsDialog name={name} title={title} description={<p>{about}</p>} busy={busy} onClose={onClose} onSubmit={() => run(act)} actions={<><SecondaryButton onClick={onClose} disabled={busy}>{t('cloud.common.cancel')}</SecondaryButton><DangerButton type="submit" disabled={busy} data-confirm="">{button}</DangerButton></>}>
+      <Refusal error={error} />
+    </SettingsDialog>
+  )
+}

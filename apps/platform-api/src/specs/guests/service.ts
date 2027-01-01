@@ -478,7 +478,7 @@ export async function findOpenInvitation(env: Pick<GuestsEnv, 'db' | 'now'>, has
     'guests.lookup',
     (tx) => tx.named('guests.invitation_by_token')<FoundInvitation>`
       select i.id, i.org_id as "orgId", o.name as "orgName", u.display_name as "inviterName", i.email::text as email, i.message, i.expires_at as "expiresAt"
-      from guest_invitations i join organizations o on o.id = i.org_id and o.deleted_at is null and o.suspended_at is null left join users u on u.id = i.invited_by
+      from guest_invitations i join organizations o on o.id = i.org_id and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null left join users u on u.id = i.invited_by
       where i.token_hash = ${Buffer.from(hash)} and i.accepted_at is null and i.revoked_at is null and i.expires_at > ${new Date(env.now())}`,
     { name: 'guests.lookup' },
   )
@@ -579,7 +579,7 @@ async function accept(env: GuestsEnv, tx: OrgTx, actor: SpecsChangeActor, found:
     select id, email::text as email, invited_by as "invitedBy" from guest_invitations
     where org_id = ${tx.orgId} and email = ${found.email} and accepted_at is null and revoked_at is null and expires_at > ${now} order by created_at, id for update`
   const invitation = open.find((i) => i.id === found.id)
-  const [org] = await tx.named('guests.accept_org')<{ slug: string }>`select slug::text as slug from organizations where id = ${tx.orgId} and deleted_at is null and suspended_at is null`
+  const [org] = await tx.named('guests.accept_org')<{ slug: string }>`select slug::text as slug from organizations where id = ${tx.orgId} and deleted_at is null and key_locked_at is null and suspended_at is null`
   if (!invitation || !org) throw new ApiError('not_found')
   const target = { org_id: tx.orgId, invitation_id: found.id }
   if (!me.verified || !me.email) {

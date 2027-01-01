@@ -114,6 +114,8 @@ export function matchTicketsKind(envOf: () => RuleReasonsEnv): AgentJobKind {
           const mine = check && (await jobOf(tx, job.id))
           if (!mine) return false
           const at = new Date(env.now())
+          // the rules before their pairs: a page that is saved with other words takes them in this order too (`rule-certainty.ts`)
+          await answeredRules(tx, [...said.rules.keys()], at)
           await answerPairs(
             tx,
             [...said.rules].flatMap(([rule, fits]) =>
@@ -124,7 +126,6 @@ export function matchTicketsKind(envOf: () => RuleReasonsEnv): AgentJobKind {
             ),
             at,
           )
-          await answeredRules(tx, [...said.rules.keys()], at)
           await takeNamesOut(tx, projectId, said.names, clean, at)
           await setAnswered(tx, mine.id, said.rules.size)
           return true

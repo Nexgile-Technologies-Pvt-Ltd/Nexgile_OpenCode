@@ -18,11 +18,18 @@ const context = (language: AppLanguageCode, over: Partial<RenderContext> = {}): 
 })
 const TYPES = Object.keys(SAMPLE_PAYLOADS) as NotificationType[]
 
-/** The English texts that have a German one: a text that is new today stays English until the next translation (docs/translations.md). */
-const TRANSLATED = Object.keys(GERMAN).flatMap((key) => {
-  const text = (ENGLISH as Record<string, string>)[key]
-  return text && key.startsWith('web.notifications.') && text.length > 12 && (GERMAN as Record<string, string>)[key] !== text ? [new RegExp(`^${text.split(/\{\{.*?\}\}/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`)] : []
+/** The English texts, and whether they have a German one: a text that is new today stays English until the next translation (docs/translations.md). */
+const TEXTS = Object.entries(ENGLISH as Record<string, string>).flatMap(([key, text]) => {
+  if (!key.startsWith('web.notifications.') || text.length <= 12) return []
+  const words = text.split(/\{\{.*?\}\}/)
+  const german = (GERMAN as Record<string, string>)[key]
+  return [{ looks: new RegExp(`^${words.map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`), length: words.join('').length, isTranslated: german !== undefined && german !== text }]
 })
+/**
+ * Of the texts that a line may be, the one with the most words of its own: "{{name}} … in {{orgName}}" fits many lines that are another text. Behind
+ * the words of a button stands its address, which is no part of its text.
+ */
+const isTranslated = (line: string): boolean => TEXTS.filter(({ looks }) => looks.test(line.replace(/: https?:\/\/\S+$/, ''))).sort((a, b) => b.length - a.length)[0]?.isTranslated ?? false
 
 describe('an email in another language', () => {
   it('is in German from the subject to the last line, for every kind of notification', () => {
@@ -36,7 +43,7 @@ describe('an email in another language', () => {
       const links = (html: string) => [...html.matchAll(/href="([^"]+)"/g)].map(([, href]) => href)
       expect(links(de.html), type).toEqual(links(en.html))
       const values = JSON.stringify(SAMPLE_PAYLOADS[type])
-      for (const line of en.text.split('\n')) if (line.length > 12 && !/^(?:- |-- |\s*https?:)/.test(line) && de.text.split('\n').includes(line) && !values.includes(line) && TRANSLATED.some((text) => text.test(line))) english.push(`${type}: ${line}`)
+      for (const line of en.text.split('\n')) if (line.length > 12 && !/^(?:- |-- |\s*https?:)/.test(line) && de.text.split('\n').includes(line) && !values.includes(line) && isTranslated(line)) english.push(`${type}: ${line}`)
     }
     expect(english).toEqual([])
   })

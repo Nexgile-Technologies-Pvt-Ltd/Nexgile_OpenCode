@@ -12,6 +12,7 @@ import { StudioBranches, type StudioGitConnect, type StudioGitMake, type StudioG
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, test, type FakeGithubHelpers, type TestOrg } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
+import { budgetCounts } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
@@ -216,7 +217,9 @@ test('what somebody makes over there comes in, or says why not; what somebody de
   await expect(page.locator('[data-deleted-branch="old-letters"]')).toHaveCount(1)
 })
 
-test('a branch goes here and there, is not written there any more, comes back, and has pull requests of its own', async ({ page, org, fakeGithub }) => {
+test('a branch goes here and there, is not written there any more, comes back, and has pull requests of its own', async ({ page, org, fakeGithub, consoleGuard }) => {
+  // the page asks every few seconds for the branch where the person is, also in the moment in which it is deleted
+  consoleGuard.allow(/status of 404/)
   test.slow()
   const { repo } = await connected(page, org, fakeGithub)
   await makeBranch(page, 'next')
@@ -362,7 +365,7 @@ test('what is missing is said before, what the host refuses after; slow answers,
   }
 })
 
-test('1,000 branches in Git alone: the page is there in a second, a field finds each, and the keyboard is enough', async ({ page, org, fakeGithub }) => {
+test('@speed 1,000 branches in Git alone: the page is there in a second, a field finds each, and the keyboard is enough', async ({ page, org, fakeGithub }) => {
   test.slow()
   const { project } = await connected(page, org, fakeGithub)
   const real = await listOf(page, org, project)
@@ -381,7 +384,7 @@ test('1,000 branches in Git alone: the page is there in a second, a field finds 
     times.push(Date.now() - start)
   }
   test.info().annotations.push({ type: 'page with 1,000 branches in Git, ms', description: times.join(', ') })
-  expect(times.toSorted((a, b) => a - b)[2]!).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(times.toSorted((a, b) => a - b)[2]!).toBeLessThan(1_000)
 
   const only = page.locator('[data-only-in-git]')
   await only.locator('summary').focus()

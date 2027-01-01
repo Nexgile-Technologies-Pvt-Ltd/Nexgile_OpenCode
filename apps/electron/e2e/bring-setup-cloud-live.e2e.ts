@@ -74,7 +74,7 @@ test('in a window of a cloud workspace the home folder of this computer comes al
     const look = await runnerCall(page, owner.orgId, id, 'setupImport:look', [space!.id]) as SetupLook
     expect(look.waiting.length).toBeGreaterThan(0)
     expect(JSON.stringify(look)).not.toMatch(/made-up-(?:token|key|secret)/)
-    const commands = await runnerCall(page, owner.orgId, id, 'slashCommands:list', [space!.id]).catch((error: unknown) => String(error))
+    const commands = await runnerCall(page, owner.orgId, id, 'plugins:commandsList', [space!.id])
     expect(JSON.stringify(commands)).toContain('lint-fix')
   } finally {
     await web.close()

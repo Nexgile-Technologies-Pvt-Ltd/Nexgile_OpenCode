@@ -3,7 +3,7 @@
  * docs/agents/questions.md#in-the-console): the tables with their fields in words, whose rows each role sees, and who answers questions about them.
  */
 import { checkNumber } from '@nexgile/agent-spec/meanings'
-import { ownHelpersOf, toolOf, whyNotInUse, type AgentPackage, type BusinessObject, type ColumnRight, type ObjectField } from '@nexgile/agent-spec/schema'
+import { objectsAsked, ownHelpersOf, toolOf, whyNotInUse, type AgentPackage, type BusinessObject, type ColumnRight, type ObjectField } from '@nexgile/agent-spec/schema'
 import { toolUsesOf } from '@nexgile/agent-runtime/identity'
 import type { IdentityRow } from '@nexgile/agent-runtime/store'
 
@@ -80,8 +80,8 @@ export function askedAgents(behind: Behind): AskedAgent[] {
       const own = [...agent.tools, ...(agent.team?.tools ?? [])].map(toolOf).flatMap(({ kind, id: read }) => {
         const found = kind === 'read' ? pkg.reads[read] : undefined
         if (!found || !('question' in found.call)) return []
-        const isHere = accountOf('agent', id, found.connection) === behind.connection
-        return [{ tables: isHere ? found.call.question.filter((table) => known.has(table)) : [], takesFiles: found.call.given_tables === true }]
+        const here = objectsAsked(found, pkg).filter((one) => accountOf('agent', id, one.connection) === behind.connection && known.has(one.id))
+        return [{ tables: here.map((one) => one.id), takesFiles: found.call.given_tables === true }]
       })
       return [...own, ...ownHelpersOf(agent).flatMap((helper) => asksOf(helper, seen))]
     }

@@ -386,6 +386,8 @@ describe('without a service hook: the look every 15 minutes', () => {
   })
 
   test('the default branch is gone: nothing is started, and the list is refreshed, once a day', async () => {
+    // a day is one of the calendar: both looks are on the same one, whenever the test runs
+    w.clock.now = (Math.floor(w.clock.now / 86_400_000) + 1) * 86_400_000 + 7_200_000
     const repo = await repository('none')
     const u = await used(repo)
     await look()

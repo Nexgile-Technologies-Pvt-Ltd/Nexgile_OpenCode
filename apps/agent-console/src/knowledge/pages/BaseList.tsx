@@ -131,6 +131,7 @@ function Bases({ area, bases, timeZone, addingTo }: { area: AreaOfMe; bases: rea
       ) : (
         <Table
           label={t('bases.title')}
+          look="many"
           columns={[
             { id: 'name', name: t('bases.column.name') },
             // a long title beside them does not break them in the middle of a word

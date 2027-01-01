@@ -185,7 +185,7 @@ export async function columnsInRedshift(query: Query, tables: readonly TableName
 const LATE = 'from pg_get_late_binding_view_cols() cols(view_schema name, view_name name, col_name name, col_type varchar, col_num int)'
 
 /** `FOREIGN KEY (a, "B c") REFERENCES shop.orders(id)`: the names in each pair of brackets. */
-function listsIn(written: string): string[][] {
+export function columnListsIn(written: string): string[][] {
   return [...written.matchAll(/\(((?:"(?:[^"]|"")*"|[^()"])*)\)/g)].map(([, list]) => [...list!.matchAll(/"((?:[^"]|"")*)"|([^",\s]+)/g)].map(([, inQuotes, bare]) => inQuotes?.replaceAll('""', '"') ?? bare!))
 }
 
@@ -258,7 +258,7 @@ export function redshiftReader(connection: SqlConnection, name: string): Databas
         const head = about.get(tableKey(one))!
         const comment = asText(head.comment)
         const own = keys.filter((row) => row.schema === one.schema && row.table === one.name)
-        const listOf = (kind: string) => own.filter((row) => row.kind === kind).map((row) => listsIn(String(row.written))[0] ?? [])
+        const listOf = (kind: string) => own.filter((row) => row.kind === kind).map((row) => columnListsIn(String(row.written))[0] ?? [])
         return {
           ...one,
           kind: isView(head) ? 'view' : 'table',
@@ -269,7 +269,7 @@ export function redshiftReader(connection: SqlConnection, name: string): Databas
           primaryKey: listOf('p')[0] ?? null,
           uniqueKeys: listOf('u'),
           foreignKeys: own.filter((row) => row.kind === 'f' && row.to_table !== null).map((row): ForeignKey => {
-            const [from = [], to = []] = listsIn(String(row.written))
+            const [from = [], to = []] = columnListsIn(String(row.written))
             return { name: String(row.own), columns: from, to: { schema: String(row.to_schema), name: String(row.to_table) }, toColumns: to }
           }),
         }

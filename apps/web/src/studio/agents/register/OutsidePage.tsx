@@ -103,6 +103,7 @@ export function NewOutsidePage({ client = platform }: { client?: StudioClient })
                       <option value="">{t('studio.registry.folders.none')}</option>
                       {folders.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
                     </select>
+                    {choices.error !== null && <Problem error={choices.error} reading={choices.reading} onRetry={choices.again} />}
                   </div>
                   <TextField id="outside-tags" label={t('studio.registry.tags')} hint={t('studio.registry.note.tagsHint')} value={fields.tags} maxLength={L.tags * (L.tag + 2)} dir="auto" autoComplete="off" disabled={busy !== null} error={tagWrong} onChange={(event) => change({ ...fields, tags: event.target.value })} data-outside-tags="" />
                 </div>

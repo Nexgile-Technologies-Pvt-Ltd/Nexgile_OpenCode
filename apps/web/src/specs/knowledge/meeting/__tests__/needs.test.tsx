@@ -135,6 +135,10 @@ describe('the panel in full depth', () => {
     expect(text).toContain(en(`${N}waits`, { count: 2 }))
     expect(text).toContain(en(`${N}takeMore`, { count: 1 }))
     expect(attributes(markup, 'data-meeting-result')).toEqual(['suggestion', 'suggestion'])
+    // a page where something only waits is not one that the button writes to
+    const two = panel([done, deep({ place: READ, ...SUGGESTED('pending') })])
+    expect(attributes(two, 'data-meeting-page-count')).toHaveLength(2)
+    expect(textOf(two)).toContain(en(`${N}takeAll`, { count: 1 }))
     // the criterion of the answer was taken over: the answer stays
     expect(panel([deep({ ...full, ...SUGGESTED('pending'), criteria: [criterion({ ...SUGGESTED('pending'), questionId: answered.id, second: null })] })])).not.toContain('data-meeting-reopen')
   })

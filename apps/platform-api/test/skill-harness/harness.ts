@@ -2602,6 +2602,9 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const changes = input.changes as Array<{ item: string; phase?: string | null; cancel?: boolean; duplicateOf?: string; reason: string }>
         const seen = new Map<string, number>()
         const planned: Array<{ itemId: string; phaseId?: string | null; cancel?: boolean; kept?: string }> = []
+        const made = ((input.newPhases ?? []) as string[]).map((name, i) => ({ id: fixtureId(fixture.folder, 'new-phase', name), name, position: fixture.phases.length + i }))
+        for (const [n, p] of made.entries()) if (phaseByRef(fixture.phases, p.name)) throw new Refusal('invalid_input', `newPhases[${n}]: the project has the phase ${p.name} already. Leave it out here, and name it in the changes.`)
+        const phases = [...fixture.phases, ...made]
         for (const [n, c] of changes.entries()) {
           const cancel = c.cancel === true
           if (c.phase === undefined && !cancel) throw new Refusal('invalid_input', `changes[${n}]: give the phase it goes in, or cancel: true.`)
@@ -2617,8 +2620,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
             if (!item.phaseId) throw new Refusal('invalid_input', `changes[${n}]: ${item.key} is in no phase already.`)
             planned.push({ itemId: item.id, phaseId: null })
           } else if (c.phase !== undefined) {
-            const phase = phaseByRef(fixture.phases, c.phase)
-            if (!phase) throw new Refusal('invalid_input', `changes[${n}].phase: ${c.phase} is not a phase of this project (${fixture.phases.length === 0 ? 'it has no phases yet: a person adds them with Phases… on the roadmap' : `its phases are ${fixture.phases.map((p) => p.name).join(', ')}`}).`)
+            const phase = phaseByRef(phases, c.phase)
+            if (!phase) throw new Refusal('invalid_input', `changes[${n}].phase: ${c.phase} is not a phase of this project (${fixture.phases.length === 0 ? 'it has no phases yet: name the ones to make in newPhases' : `its phases are ${fixture.phases.map((p) => p.name).join(', ')}`}).`)
             if (item.phaseId === phase.id) throw new Refusal('invalid_input', `changes[${n}]: ${item.key} is in ${phase.name} already; leave it out.`)
             planned.push({ itemId: item.id, phaseId: phase.id })
           } else {
@@ -2637,7 +2640,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         }
         const problems = phaseOrderProblems(
           items.map((i) => ({ id: i.id, key: i.key, phaseId: i.phaseId ?? null, waitsFor: i.waitsFor ?? [], canceled: i.status === 'canceled' })),
-          fixture.phases,
+          phases,
           planned,
           new Set(planned.filter((c) => c.phaseId !== undefined).map((c) => c.itemId)),
         )

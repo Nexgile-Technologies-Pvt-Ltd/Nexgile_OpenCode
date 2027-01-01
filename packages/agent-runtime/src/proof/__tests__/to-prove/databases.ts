@@ -5,8 +5,9 @@
 import { randomBytes } from 'node:crypto'
 import { openBigQueryShop, openDatabricksShop, openRedshiftShop, openSnowflakeShop, startWarehouse, storeUrl } from '../../../connectors/sql/__tests__/warehouses-world.ts'
 import { createSqlConnector, type SqlSettings, SqlSettingsSchema } from '../../../connectors/sql/index.ts'
-import type { SystemName } from '../../../connectors/sql/settings.ts'
+import type { AppSystem, SystemName } from '../../../connectors/sql/settings.ts'
 import { databaseDoor, type DatabaseDoor } from '../../../connectors/sql/proof/index.ts'
+import type { Around } from '../../../connectors/sql/driver.ts'
 import type { Setup } from '../../../connectors/sql/proof/with-setup.ts'
 
 export interface DatabaseToProve {
@@ -18,6 +19,10 @@ export interface DatabaseToProve {
   /** Has the administrator of the server run something. */
   run(statement: string): Promise<unknown>
   close(): Promise<void>
+  /** Where the door asks, when it is not the internet. */
+  fetch?: Around['fetch']
+  /** Of a system that is no database: whose records somebody would name for the check. */
+  object?: string
 }
 const READER = 'nexgile_check_reader'
 const ZONE = 'Europe/Berlin'
@@ -82,6 +87,20 @@ const OPENED: Record<SystemName, () => Promise<DatabaseToProve>> = {
       setup: { settings: settingsOf(admin.settings), password: admin.password, reader: null, around: around('setup') }, close: () => shop.close(),
     }
   },
+  salesforce: () => overApp('salesforce'), sap: () => overApp('sap'), servicenow: () => overApp('servicenow'), dynamics: () => overApp('dynamics'),
+}
+/** Nothing is made there, so the check has no second login. */
+async function overApp(system: AppSystem): Promise<DatabaseToProve> {
+  const { startFakeApps } = await import('../../../../../../infra/dev/fake-apps.ts')
+  const { startFakeBusiness } = await import('../../../../../../infra/dev/fake-business.ts')
+  const { CONNECTIONS } = await import('../../../connectors/sql/apps/__tests__/connections.ts')
+  const { NAMES, SERVICE } = await import('../../../connectors/sql/apps/__tests__/sap-world.ts')
+  const [apps, business] = await Promise.all([startFakeApps({ port: 0 }), startFakeBusiness({ port: 0 })])
+  const { settings, password, fetch: by } = await CONNECTIONS[system]({ apps, business }, { time_zone: ZONE })
+  return {
+    with: 'made_up', settings, password, run: () => Promise.reject(new Error('Nothing is ever changed there.')), fetch: by, ...(system === 'sap' && { object: `${SERVICE}.${NAMES.Opportunity}` }),
+    setup: { settings, password, reader: null, around: { ...around('setup'), fetch: by } }, close: async () => { await Promise.all([apps.stop(), business.stop()]) },
+  }
 }
 /** `shop`: a copy of a warehouse that a test has opened itself, to let something happen to it. */
 export const openDatabaseToProve = async (system: SystemName, shop?: Shop): Promise<DatabaseToProve> => (shop ? overCopy(shop) : OPENED[system]())
@@ -150,7 +169,7 @@ function overCopy({ administrator, connections, reader, fake, close }: Shop): Da
 }
 
 /** The door that the agents of an area would have. */
-export function doorOfDatabase({ settings, password }: Pick<DatabaseToProve, 'settings' | 'password'>): { door: DatabaseDoor; close(): void } {
-  const connector = createSqlConnector({ connectionOf: () => Promise.resolve({ settings, password }) })
+export function doorOfDatabase({ settings, password, fetch: by }: Pick<DatabaseToProve, 'settings' | 'password' | 'fetch'>): { door: DatabaseDoor; close(): void } {
+  const connector = createSqlConnector({ connectionOf: () => Promise.resolve({ settings, password }), ...(by && { fetch: by }) })
   return { door: databaseDoor(connector, { areaId: 'sales', connection: 'to-prove', settings }), close: () => connector.close() }
 }

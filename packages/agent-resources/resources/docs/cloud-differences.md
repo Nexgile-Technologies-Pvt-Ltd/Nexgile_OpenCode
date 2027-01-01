@@ -9,6 +9,7 @@ Most of these need your own computer: its files, its apps, its browser or its sc
 | In the desktop app | In Cloud |
 |---|---|
 | Sending a session from the desktop app to a cloud workspace, or back | Once it is turned on for your organisation, **Go on in the cloud** in the menu of a chat of the desktop app sends it, with its branch and its open changes ([Workspaces](./cloud-workspaces.md#sending-a-chat-from-the-desktop-app)). **Go on on my computer** in the menu of a cloud chat brings it to the desktop app, and back into the chat that it came from. |
+| Letting your chats in the cloud use a folder of your computer (**Settings → Account → Nexgile Cloud**) | You allow it in the desktop app of that computer. The web app lists your computers under **Own computers**, with **Stop** ([Your own computer](./cloud-workspaces.md#a-folder-of-your-own-computer)). |
 | Reading the setup of other tools in your home folder (**Settings → Bring your setup**) | A cloud workspace cannot read your computer: you pick the folders, or a file that `nexgile setup --out` wrote. Keys stay on your computer ([Bring your setup](./bring-your-setup.md#into-a-cloud-workspace)). |
 | The chats and threads of your computer in the list **All work** | The web app lists the chats and threads of all your cloud workspaces. Those of your computer are in the list of the desktop app, together with the ones of the cloud. |
 | Updating the app, choosing an update channel or an older version, and release notes | Cloud is updated for you: there is nothing to install. |
@@ -23,7 +24,7 @@ Most of these need your own computer: its files, its apps, its browser or its sc
 | Syncing with Claude Code's settings on your computer | It reads files on your computer, which Cloud cannot reach. |
 | Office add-ins for Word, Excel and PowerPoint | They connect to the desktop app on your computer. |
 | Using your own Chrome, and importing its profiles or cookies | Each workspace has a browser of its own, in the cloud. It cannot reach the browser on your computer. |
-| Git Bash on Windows | Workspaces run Linux, with Git and a shell built in. |
+| Git Bash on Windows | Workspaces run Linux, with Git and a shell built in. Where your organisation connected a Windows machine of its own, a workspace there uses its Git Bash. |
 | A network proxy | Workspaces reach the internet through the cloud's own gateway. Owners and admins choose the hosts it may reach in **Settings > Network access** ([Security](./cloud-security.md)). |
 | Nexgile Assist's Rewrite and Translate | Nexgile Assist is a helper for macOS that works with the desktop app. |
 | Adding workspaces from inside the app | In Cloud, each workspace is made on **Agents > New workspace** ([Workspaces](./cloud-workspaces.md)). |

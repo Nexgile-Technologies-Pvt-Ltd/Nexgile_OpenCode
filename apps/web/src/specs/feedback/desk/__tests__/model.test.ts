@@ -270,7 +270,7 @@ describe('what it is connected with', () => {
 
 describe('moving messages', () => {
   const at = (o: Partial<Movable> = {}): Movable => ({ id: uuid('fb00', 1), key: 'FB-1', title: 'Item 1', updatedAt: T0, themeId: null, status: 'new', ...o })
-  const refuse = (status: number, code: string) => new PlatformApiError({ status, code: code as never, message: 'no', details: {}, routeId: 'specs.feedback.update' } as never)
+  const refuse = (status: number, code: string, details = {}) => new PlatformApiError({ status, code: code as never, message: 'no', details, routeId: 'specs.feedback.update' } as never)
 
   test('into a theme; out of one it is to be sorted again, unless somebody planned or finished it', () => {
     expect(changeOfMove(at(), { id: 'T', key: 'THM-1' })).toEqual({ themeId: 'T' })
@@ -290,7 +290,7 @@ describe('moving messages', () => {
 
   test('each with the version the person saw; one that somebody changed or deleted is counted and holds up no other; undo holds the moved ones only', async () => {
     const asked: unknown[] = []
-    const answers: Array<{ item: Partial<FeedbackItem> } | Error> = [{ item: { updatedAt: '2026-12-02T11:00:00.000Z' } }, refuse(409, 'version_conflict'), refuse(404, 'not_found'), refuse(500, 'internal'), { item: { updatedAt: '2026-12-02T11:00:01.000Z' } }]
+    const answers: Array<{ item: Partial<FeedbackItem> } | Error> = [{ item: { updatedAt: '2026-12-02T11:00:00.000Z' } }, refuse(409, 'version_conflict', { current: { id: 'i2', theme: null, status: 'triaged' } }), refuse(404, 'not_found'), refuse(500, 'internal'), { item: { updatedAt: '2026-12-02T11:00:01.000Z' } }]
     const client = {
       async call(id: string, input: { params: { itemId: string }; body: unknown }) {
         asked.push([id, input.params.itemId, input.body])

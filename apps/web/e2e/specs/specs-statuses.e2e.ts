@@ -185,7 +185,7 @@ test('what is typed stays when the rest of the texts of the app arrive', async (
   await expect(save(page)).toBeEnabled()
   // on a busy computer the shell takes longer than two seconds, which counts as a slow line, and then only the pointer on the link asks
   await page.locator('[data-product-nav]').getByRole('link', { name: en('web.shell.products.agents') }).hover()
-  // The development server has all texts from the start, so there is nothing to wait for
+  // Vite's server has all texts from the start, so there is nothing to wait for
   if ((await page.locator('script[src*="/@vite/client"]').count()) === 0) {
     await expect.poll(() => asked, { timeout: 30_000 }).toBe(1)
     const arrives = page.waitForEvent('requestfinished', (r) => late.test(r.url()))

@@ -47,7 +47,6 @@ import { NextItem, saysNext } from '../items/next/NextItem'
 import { nextOfPhase } from '../items/next/next-words'
 import { useNextAnswer, useNextRun } from '../items/next/use-next'
 import type { ItemLookups } from '../items/use-item-lookups'
-import { detailString } from '../../shell/errors'
 import { useConfirmDone } from '../items/DoneWaitsDialog'
 import { itemRights } from '../items/model'
 import { useModelWords } from '../model-words/use-model-words'
@@ -55,7 +54,7 @@ import { seesLess } from '../permissions'
 import { checkOf, cloudRunPath, epicsPath, workItemsPath, withCheck } from '../paths'
 import type { ItemFeature } from '../items/NewWorkItem'
 import type { ProjectPerson } from '../project-people'
-import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { specsProblem, unlessGone, type SpecsProblem } from '../specs-errors'
 import { onProjectEvent } from '../versions/store'
 import { CheckAgainstCode } from '../agent/CheckPanel'
 import { ExportCsvProblem, mayExport, useCsvExport, type ExportClient } from './ExportCsv'
@@ -65,6 +64,7 @@ import { BulkBar } from './BulkBar'
 import { addToChat, addToChatShown } from '../agent/chat/add-to-chat'
 import { refOfItem } from '../agent/chat/references'
 import type { CellActions, ItemChange, TableLookups } from './cells'
+import { failureWords, tellUnheard } from './failure-words'
 import { FiltersBar, type ContextTargetsSource } from './FiltersBar'
 import { BOARD_FOLDED, BOARD_PAGE, boardColumns, boardField, CARD_FIELDS, cardsInOrder, doneColumns, foldedColumns, lanesOf } from './model/board-model'
 import { createLiveBatcher, eventKind } from './model/live'
@@ -75,7 +75,7 @@ import { hasOwnQuery, layoutOf, openSaved, otherLook, savedFoldsOf, viewChanged 
 import { keepFolds, readingOrder, type ListGroup } from './model/by-phase'
 import { NONE, rowsOf, withProjectRows, type Section, type Stray } from './model/sections'
 import { clickRow, headerState, NO_SELECTION, selectedInOrder, toggleAll, type Selection } from './model/selection'
-import { TableStore, type MoveTarget, type TableClient, type TableSnapshot } from './model/table-store'
+import { TableStore, type MoveTarget, type TableClient, type TableSnapshot, type WriteFailure } from './model/table-store'
 import { ListView } from './ListView'
 import { askedFor, dayToShow, isFolded, mayHavePast, narrows, phasesFor, phasesToDraw, withoutFilters } from './model/from-past'
 import { MoveToPhaseDialog } from './MoveToPhaseDialog'
@@ -120,10 +120,11 @@ export interface ViewsStores {
 }
 
 export function storesFor(client: TableClient, scope: { orgId: string; projectId: string | null }, kind: ViewKind): ViewsStores {
-  if (kind === 'board') return { main: new TableStore(client, scope, { pageSize: BOARD_PAGE, firstSections: BOARD_FIRST_COLUMNS, keepsPlace: false }), unscheduled: null }
-  if (kind === 'roadmap') return { main: new TableStore(client, scope, { readAll: true, keepsPlace: false }), unscheduled: new TableStore(client, scope, { pageSize: UNSCHEDULED_PAGE, keepsPlace: false }) }
+  const onUnheard = (failure: WriteFailure) => tellUnheard(scope.orgId, failure)
+  if (kind === 'board') return { main: new TableStore(client, scope, { pageSize: BOARD_PAGE, firstSections: BOARD_FIRST_COLUMNS, keepsPlace: false, onUnheard }), unscheduled: null }
+  if (kind === 'roadmap') return { main: new TableStore(client, scope, { readAll: true, keepsPlace: false, onUnheard }), unscheduled: new TableStore(client, scope, { pageSize: UNSCHEDULED_PAGE, keepsPlace: false, onUnheard }) }
   const { projectId } = scope
-  return { main: new TableStore(client, scope, projectId ? { phaseGroups: () => takeAhead(client, 'phaseGroups', projectId) } : {}), unscheduled: null }
+  return { main: new TableStore(client, scope, { onUnheard, ...(projectId ? { phaseGroups: () => takeAhead(client, 'phaseGroups', projectId) } : {}) }), unscheduled: null }
 }
 
 /** The tab and the heading of each kind of view. */
@@ -174,6 +175,13 @@ export interface ViewsWorkspaceProps {
   today?: string
 }
 
+/** The focus goes to an item: its button on the board, its bar or its line on the roadmap, its title in the table and in the list. */
+function focusItem(key: string): void {
+  const its = CSS.escape(key)
+  const found = document.querySelector<HTMLElement>(`[data-move-to="${its}"], [data-roadmap-bar="${its}"], [data-unscheduled="${its}"] a, [data-work-item-row="${its}"] [data-work-item-title]`)
+  ;(found?.closest<HTMLElement>('[data-grid-cell], [data-list-stop]') ?? found)?.focus()
+}
+
 function currentSearch(): string {
   return typeof window === 'undefined' ? '' : window.location.search
 }
@@ -211,14 +219,6 @@ function implicitView(state: ViewState, kind: ViewKind, myWork: boolean): string
   // work from before that is unfolded is no filter
   const bare = !narrows(state.filters) && sameQuery({ ...state, filters: {} }, EMPTY_VIEW_STATE) && !state.group && !state.lanes && !state.zoom
   return bare ? DEFAULT_BUILT_IN[kind] : ''
-}
-
-/** Why a change was refused; one of many items at once also says which item it was, because none of them was changed. */
-export function refusalWords(error: unknown, t: (key: string, values?: Record<string, unknown>) => string): string {
-  const p = workItemProblem(error)
-  const problem = t(p.key, p.values)
-  const key = detailString(error, 'item')
-  return key ? t('specs.views.errors.bulkItem', { key, problem }) : problem
 }
 
 export function ViewsWorkspace(props: ViewsWorkspaceProps) {
@@ -480,7 +480,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   const onDelete = () =>
     open
       ? viewCall(async () => {
-          await client.call('specs.views.delete', { params: { orgId: org.orgId, viewId: open.id } })
+          await unlessGone(client.call('specs.views.delete', { params: { orgId: org.orgId, viewId: open.id } }))
           setState(base(null))
           setOutdatedId(null)
           await loadViews()
@@ -699,7 +699,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store, side, more])
   // A change in the row and one beside the list are the same person's: they go one after the other, and neither is a conflict of the other
-  const memories = useItemMemories()
+  const memories = useItemMemories(org)
   useEffect(() => {
     for (const s of [store, side]) if (s) s.onStored = (key, named, stored) => {
       memories.of(key).turns.stored(named, stored)
@@ -858,12 +858,18 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
 
   const failing = snap.failure ? store : sideSnap.failure ? side : null
   const failure = snap.failure ?? sideSnap.failure
-  const failureWords = (): string => {
-    if (!failure) return ''
-    if (failure.kind === 'notSaved') return t('specs.views.errors.notSaved')
-    if (failure.kind === 'conflict') return failure.keys.length > 1 || snap.bulkBusy ? t('specs.views.errors.bulkStale', { keys: failure.keys.join(', ') }) : t('specs.views.errors.conflict', { key: failure.keys[0] ?? '' })
-    return refusalWords(failure.error, t)
+  // "Try again" and "Close" go away with their line: whoever pressed one goes on at the item that it was about
+  const wasAbout = useRef<string | null>(null)
+  const goingOn = (act: () => void) => () => {
+    wasAbout.current = failure?.keys[0] ?? null
+    act()
   }
+  useEffect(() => {
+    const key = wasAbout.current
+    if (key === null || failure) return
+    wasAbout.current = null
+    if (document.activeElement === null || document.activeElement === document.body) focusItem(key)
+  }, [failure])
   const choices = myWork ? MY_WORK_CHOICES : TABLE_COLUMNS
   const itemCount = kind === 'table' ? baseRows.filter((r) => r.kind === 'item').length : snap.sections.reduce((n, s) => n + s.items.length, 0)
   const empty =
@@ -980,6 +986,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
         myWork={myWork}
         people={lookups.people}
         phases={lookups.phases}
+        phasesUnread={phasesFailed || !phasesRead}
         columns={columns}
         choices={choices}
         onToggleColumn={(c) => setColumns((cols) => toggleColumn(cols, c))}
@@ -993,10 +1000,10 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       {failure && (
         // in sight also far down in a long list, where the change was made
         <div className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-md bg-background" data-views-failure={failure.kind}>
-          <Notice>{failureWords()}</Notice>
-          {failure.retry && <PrimaryButton onClick={failure.retry} data-views-retry="">{t('specs.views.tryAgain')}</PrimaryButton>}
-          {failure.withChildren && <PrimaryButton onClick={failure.withChildren} data-views-cancel-children="">{t('specs.workItems.page.cancelWithChildren')}</PrimaryButton>}
-          <SecondaryButton onClick={() => failing?.dismissFailure()} data-views-dismiss="">{t('specs.views.dismiss')}</SecondaryButton>
+          <Notice>{failureWords(failure, snap.bulkBusy, t)}</Notice>
+          {failure.retry && <PrimaryButton onClick={goingOn(failure.retry)} data-views-retry="">{t('specs.views.tryAgain')}</PrimaryButton>}
+          {failure.withChildren && <PrimaryButton onClick={goingOn(failure.withChildren)} data-views-cancel-children="">{t('specs.workItems.page.cancelWithChildren')}</PrimaryButton>}
+          <SecondaryButton onClick={goingOn(() => failing?.dismissFailure())} data-views-dismiss="">{t('specs.views.dismiss')}</SecondaryButton>
         </div>
       )}
       <ItemSheet

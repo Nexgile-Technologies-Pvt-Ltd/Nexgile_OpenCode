@@ -8,6 +8,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { contractPath } from '@nexgile/spec-model/contracts/files'
+import { textWrittenAt } from '../version-text-at.ts'
 import type { ContractWork } from './runner.ts'
 import type { ContractInput } from './worker.ts'
 
@@ -148,7 +149,7 @@ export function projectFilesAt(query: Query, projectId: string, at: Date): Contr
           from spec_documents d join specs s on s.id = d.spec_id and s.org_id = d.org_id left join lateral (
             select v.id, v.markdown_sha256, octet_length(v.markdown) as bytes from spec_document_versions v
             where v.org_id = d.org_id and v.document_id = d.id
-            order by (v.created_at <= ${at}) desc, case when v.created_at <= ${at} then v.created_at end desc, v.created_at, v.id desc limit 1) v on true
+            order by (${textWrittenAt(tx, tx.fragment`v`)} <= ${at}) desc, case when ${textWrittenAt(tx, tx.fragment`v`)} <= ${at} then v.created_at end desc, v.created_at, v.id desc limit 1) v on true
           where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = 'contract' and d.deleted_at is null and s.deleted_at is null
             and s.slug || '/api/' || d.name = any(${pathArray(paths)}::text[])`,
       )

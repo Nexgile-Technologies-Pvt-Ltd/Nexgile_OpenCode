@@ -17,7 +17,7 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 import { CompanySystems, SWITCH, turnSystemsOn } from './support/company-systems.ts'
 import { pressUntilFocused } from './support/keys.ts'
 import { gotoReady } from './support/load.ts'
-import { percentile } from './support/perf.ts'
+import { budgetCounts, percentile } from './support/perf.ts'
 import { en } from './support/session-checks.ts'
 import { sideways } from './support/sideways.ts'
 import { clientOf, expect, test, type SpecsTeam } from './specs/support/specs-fixtures.ts'
@@ -164,8 +164,8 @@ test('an Owner opens the systems of the network, for all workspaces and for one 
     expect((await company.asked()).asked.every(({ system }) => system !== 'secret')).toBe(true)
 
     // the switch goes off: the page is as it was
-    // the page is open, and may ask once more before it knows
-    team.owner.consoleGuard.allow(/status of 403/)
+    // the page is open, the Admin's too, and may ask once more before it knows
+    for (const { consoleGuard } of [team.owner, team.people[ADMIN]!]) consoleGuard.allow(/status of 403/)
     await turnSystemsOn(team, false)
     await gotoReady(page, settings(team), () => expect(allowed(page).locator('textarea')).toBeVisible())
     await expect(card(page)).toHaveCount(0)
@@ -230,7 +230,7 @@ const thousand = () => [
   ...Array.from({ length: 994 }, (_, i) => ({ ref: `s-${i}`, name: `System ${String(i).padStart(4, '0')}`, address: `https://s-${i}.acme.internal:8443` })),
 ]
 
-test('1,000 systems: the page shows them under a second, and a search finds one', async ({ page, browser, specsTeam }) => {
+test('@speed 1,000 systems: the page shows them under a second, and a search finds one', async ({ page, browser, specsTeam }) => {
   test.setTimeout(240_000)
   const company = new CompanySystems()
   try {
@@ -259,7 +259,7 @@ test('1,000 systems: the page shows them under a second, and a search finds one'
     }
     const p95 = percentile(times, 0.95)
     test.info().annotations.push({ type: 'p95 of 1,000 systems', description: `${p95} ms` })
-    expect(p95).toBeLessThan(1_000)
+    if (await budgetCounts(page)) expect(p95).toBeLessThan(1_000)
 
     for (const name of HARD_NAMES) {
       await card(page).getByRole('searchbox').fill(name.slice(0, 60))

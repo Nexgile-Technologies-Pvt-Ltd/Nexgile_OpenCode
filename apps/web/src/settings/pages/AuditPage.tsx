@@ -25,6 +25,7 @@ import { AUDIT_KINDS, AUDIT_OUTCOMES, type AuditEventSummary, type Member } from
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { useCurrentOrg } from '../../shell/OrgRoute'
+import { useOwnTranslation } from '../../shell/own-installation'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../specs/components/parts'
@@ -68,7 +69,7 @@ const ACTOR_KINDS = ['api_token', 'runner', 'system', 'webhook', 'operator'] as 
 type ExportState = { status: 'idle' } | { status: 'running'; lines: number } | { status: 'done'; rows: number } | { status: 'failed'; problem: SettingsProblem }
 
 export default function AuditPage() {
-  const { t, i18n } = useTranslation()
+  const { t, i18n } = useOwnTranslation()
   const org = useCurrentOrg()
   const locale = i18n.language || 'en'
   const id = useId()
@@ -125,7 +126,8 @@ export default function AuditPage() {
   const names = useMemo(() => new Map(members.map(m => [m.userId, m.displayName || m.email || m.userId])), [members])
   const actorOf = useCallback((event: AuditEventSummary) => {
     const name = event.actor.displayName?.trim()
-    if (name) return name
+    // What an agent, a terminal or a schedule of a workspace did for somebody (LST-3)
+    if (name) return event.actor.type === 'runner' ? t('web.settings.audit.inWorkspace', { name }) : name
     // A program: what its token is called, and whose it is (OPN-1)
     const { token } = event.actor
     if (token) {

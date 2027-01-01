@@ -24,6 +24,7 @@ import { KNOWLEDGE_OBJECT_CLASS } from '../../knowledge/object-class.ts'
 import { KNOWLEDGE_RECORDING_OBJECT_CLASS } from '../../knowledge/recordings/object-class.ts'
 import { FEEDBACK_ATTACHMENT_OBJECT_CLASS } from '../../feedback/object-class.ts'
 import { SKILL_BUNDLE_OBJECT_CLASS } from '../../skills-library/object-class.ts'
+import { PLUGIN_BUNDLE_OBJECT_CLASS } from '../org-plugins/object-class.ts'
 import { AGENT_CHAT_ATTACHMENT_OBJECT_CLASS } from '../../specs/agent-chat/attachment-class.ts'
 import { CODE_INDEX_OBJECT_CLASS } from '../../code-index/hosted/object-class.ts'
 import { CHAT_MOVE_OBJECT_CLASS } from '../chat-moves/object-class.ts'
@@ -65,6 +66,7 @@ export const OBJECT_CLASS_NAMES = [
   'spec_attachment',
   'feedback_attachment',
   'skill_bundle',
+  'plugin_bundle',
   'agent_chat_attachment',
   'spec_document_file',
   'word_template',
@@ -117,6 +119,8 @@ export interface ObjectRow {
   createdAt: Date
   readyAt: Date | null
   expiresAt: Date | null
+  /** The platform encrypted it itself (CTL-9, sealed.ts). */
+  isSealed?: boolean
 }
 
 export interface ObjectClassSpec {
@@ -295,6 +299,9 @@ export const OBJECT_CLASSES: Record<ObjectClass, ObjectClassSpec> = {
   // SAG-03: the tar of a Skills Library version, written by the server, read by any member once approved (before that,
   // its publisher and Admins; src/skills-library/object-class.ts); kept until the version is deleted.
   skill_bundle: SKILL_BUNDLE_OBJECT_CLASS,
+  // CTL-14: the tar of a version of a plugin of the organisation, written by the server and read by runners and the desktop app through their own routes
+  // (src/modules/org-plugins/object-class.ts); kept until the version is deleted.
+  plugin_bundle: PLUGIN_BUNDLE_OBJECT_CLASS,
   // AGT-4.2: a file a person attached to an Ask the agent question, read by the chat's owner only
   // (src/specs/agent-chat/attachment-class.ts); uploaded by their browser, kept as long as the chat.
   agent_chat_attachment: AGENT_CHAT_ATTACHMENT_OBJECT_CLASS,

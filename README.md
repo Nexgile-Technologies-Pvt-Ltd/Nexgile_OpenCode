@@ -382,6 +382,7 @@ Nexgile_OpenCode/
 │   ├── spec-model/            # Pure spec types and grammar (scaffold)
 │   ├── agent-spec/            # The agent package: files, schemas, checks, signature; pure (scaffold)
 │   ├── agent-ontology/        # The business map: objects, links, rules and actions; pure (scaffold)
+│   ├── data-across/           # One question over several sources: its plan, the closed process, and the match of records
 │   ├── agent-connectors/      # Ready connections: one description for each outside system; pure
 │   ├── agent-picture/         # A workflow as a picture, for the pages of Studio and of the Console
 │   ├── agent-runtime/         # The Runtime's library: engine, gateway, ledger, approvals (scaffold)

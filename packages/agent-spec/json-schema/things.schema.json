@@ -1,0 +1,509 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "ontology/things/<id>.yaml of the format nexgile.agents/v1. Made by packages/agent-spec/scripts/json-schema.ts, do not edit.",
+  "$ref": "#/$defs/MapThing",
+  "$defs": {
+    "MapThing": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "The same as the name of the file."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "A short name for people, in any language."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "What it is for, in a few sentences."
+        },
+        "in": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/ThingPart"
+          },
+          "description": "Where it lies, by the name of the connection: { crm: { object: account, key: account_no }, erp: { object: kna1, key: kunnr, zeros: none } }."
+        },
+        "leading": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "The part that leads. It says which ones there are. Without this field it is the only part."
+        },
+        "leads": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "maxLength": 64
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64
+          },
+          "description": "Which part counts for a field that several have: { name: crm, country: erp }. As long as nobody decided, an answer shows both values and says so."
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "draft",
+            "tested",
+            "approved",
+            "outdated"
+          ],
+          "description": "Only an approved entry may lead to an action."
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Source"
+            },
+            {
+              "minItems": 1,
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Source"
+              }
+            }
+          ],
+          "description": "Where this comes from."
+        },
+        "owner": {
+          "type": "string",
+          "pattern": "^(role:[a-z0-9][a-z0-9-]*|person:.+)$",
+          "description": "Who is responsible for it, such as \"role:finance-head\" or \"person:mia@acme.test\"."
+        },
+        "valid": {
+          "description": "From which day it holds, and until when.",
+          "$ref": "#/$defs/Validity"
+        },
+        "approved": {
+          "description": "Who approved it. Written by the program, not by hand.",
+          "$ref": "#/$defs/Approved"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "in",
+        "state",
+        "source",
+        "owner",
+        "valid"
+      ],
+      "additionalProperties": false,
+      "title": "Thing that lies in several sources"
+    },
+    "ThingPart": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "The connection in which it lies. Only needed when the name of the part is another one, such as for two parts that lie in one source."
+        },
+        "object": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "What it is there: a file in ontology/objects/."
+        },
+        "key": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "maxLength": 64
+            },
+            {
+              "minItems": 2,
+              "maxItems": 10,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              }
+            }
+          ],
+          "description": "Its field that holds the number or the code by which the other sources know it too. A list, when it takes several fields."
+        },
+        "capitals": {
+          "type": "boolean",
+          "const": true,
+          "description": "Small letters count as capital ones: \"c-4711\" is \"C-4711\". Only a to z and the letters à to þ of Western Europe. \"ß\" stays as it is."
+        },
+        "strip": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50,
+          "description": "What is taken off the beginning, where it stands there: \"C-\" makes \"004711\" of \"C-004711\"."
+        },
+        "strip_end": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50,
+          "description": "What is taken off the end, where it stands there: \".0\" makes \"4711\" of \"4711.0\"."
+        },
+        "after": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1,
+          "description": "Only what stands behind the first of these signs: \"-\" makes \"4711\" of \"DE-4711\". A key without the sign stays as it is."
+        },
+        "before": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1,
+          "description": "Only what stands before the first of these signs: \"/\" makes \"4711\" of \"4711/01\". A key without the sign stays as it is."
+        },
+        "only": {
+          "type": "string",
+          "enum": [
+            "digits",
+            "letters_and_digits"
+          ],
+          "description": "\"digits\": everything but 0 to 9 goes, so \"c 4711\" is \"4711\". \"letters_and_digits\": blanks and signs go, so \"AB 47.11\" is \"AB4711\"."
+        },
+        "zeros": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "none"
+            },
+            {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 40
+            }
+          ],
+          "description": "\"none\": the zeros in front go, so \"0000004711\" is \"4711\", and a key of zeros alone is \"0\". A number: zeros are put in front until the key is so long, so with 10 \"4711\" is \"0000004711\"."
+        },
+        "values": {
+          "minItems": 1,
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 50,
+                "description": "The key as it is after all that stands above."
+              },
+              "to": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 50,
+                "description": "What it counts as."
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ],
+            "additionalProperties": false
+          },
+          "description": "A fixed table, for sources that name the same thing differently: [{ from: \"D\", to: \"DE\" }]. A key that is not in it stays as it is."
+        },
+        "join": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50,
+          "description": "For a key of several fields: what stands between them in the common key: \"-\" makes \"4711-10\" of the order \"4711\" and the position \"10\". The rule here holds for each of the fields, before they are put together."
+        },
+        "by_field": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "maxLength": 64
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/KeyRule"
+          },
+          "description": "For a key of several fields: a rule for one of them alone, in place of the one here."
+        },
+        "match": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "In place of a rule, where this source has no number of the others: the match of the company map that finds the same ones by name, address and phone. It goes from this object to the object of another part."
+        },
+        "fields": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "maxLength": 64
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "maxLength": 64
+          },
+          "description": "Fields that have another name here than in the thing: { name: account_name }. A field that is not in this list has the name of its object."
+        }
+      },
+      "required": [
+        "object",
+        "key"
+      ],
+      "additionalProperties": false
+    },
+    "KeyRule": {
+      "type": "object",
+      "properties": {
+        "capitals": {
+          "type": "boolean",
+          "const": true,
+          "description": "Small letters count as capital ones: \"c-4711\" is \"C-4711\". Only a to z and the letters à to þ of Western Europe. \"ß\" stays as it is."
+        },
+        "strip": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50,
+          "description": "What is taken off the beginning, where it stands there: \"C-\" makes \"004711\" of \"C-004711\"."
+        },
+        "strip_end": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50,
+          "description": "What is taken off the end, where it stands there: \".0\" makes \"4711\" of \"4711.0\"."
+        },
+        "after": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1,
+          "description": "Only what stands behind the first of these signs: \"-\" makes \"4711\" of \"DE-4711\". A key without the sign stays as it is."
+        },
+        "before": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1,
+          "description": "Only what stands before the first of these signs: \"/\" makes \"4711\" of \"4711/01\". A key without the sign stays as it is."
+        },
+        "only": {
+          "type": "string",
+          "enum": [
+            "digits",
+            "letters_and_digits"
+          ],
+          "description": "\"digits\": everything but 0 to 9 goes, so \"c 4711\" is \"4711\". \"letters_and_digits\": blanks and signs go, so \"AB 47.11\" is \"AB4711\"."
+        },
+        "zeros": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "none"
+            },
+            {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 40
+            }
+          ],
+          "description": "\"none\": the zeros in front go, so \"0000004711\" is \"4711\", and a key of zeros alone is \"0\". A number: zeros are put in front until the key is so long, so with 10 \"4711\" is \"0000004711\"."
+        },
+        "values": {
+          "minItems": 1,
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 50,
+                "description": "The key as it is after all that stands above."
+              },
+              "to": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 50,
+                "description": "What it counts as."
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ],
+            "additionalProperties": false
+          },
+          "description": "A fixed table, for sources that name the same thing differently: [{ from: \"D\", to: \"DE\" }]. A key that is not in it stays as it is."
+        }
+      },
+      "additionalProperties": false
+    },
+    "Source": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "document",
+            "database",
+            "service",
+            "tool",
+            "code",
+            "person"
+          ],
+          "description": "Where it was found: a document, a database, a described service, a tool server, code, or a person who said it."
+        },
+        "ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "Which one: the name of the file, the table, the service or the person."
+        },
+        "place": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "Where in it: \"page 4\", \"invoices.status\", \"POST /refunds\"."
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "description": "The words of the source, copied exactly."
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "The digest of the text of the source. When it changes, the entry is looked at again."
+        },
+        "read_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the source was read."
+        },
+        "found_by": {
+          "type": "object",
+          "properties": {
+            "method": {
+              "type": "string",
+              "enum": [
+                "key",
+                "match",
+                "description",
+                "model",
+                "person"
+              ],
+              "description": "How it was found: a key of the database, matching values, a description of a service, a model, or a person."
+            },
+            "share": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100,
+              "description": "For \"match\": the values that match, in percent."
+            },
+            "model": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "For \"model\": its exact name."
+            },
+            "prompt": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "For \"model\": the version of the instructions it got."
+            }
+          },
+          "required": [
+            "method"
+          ],
+          "additionalProperties": false,
+          "description": "How a machine found it."
+        }
+      },
+      "required": [
+        "kind",
+        "ref"
+      ],
+      "additionalProperties": false
+    },
+    "Validity": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string",
+          "format": "date",
+          "description": "The first day on which it holds, in the time zone of the area."
+        },
+        "until": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date",
+              "description": "The last day on which it holds, or null."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "from",
+        "until"
+      ],
+      "additionalProperties": false
+    },
+    "Approved": {
+      "type": "object",
+      "properties": {
+        "by": {
+          "type": "string",
+          "pattern": "^person:[A-Za-z0-9][A-Za-z0-9._%+@-]{0,253}$",
+          "description": "The person who approved exactly this content."
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When that person approved."
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "The digest of the content that was approved. Another content is not approved."
+        },
+        "tested": {
+          "type": "boolean",
+          "description": "Whether the automatic checks had passed at that moment."
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "What that person wrote about it."
+        }
+      },
+      "required": [
+        "by",
+        "at",
+        "digest",
+        "tested"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

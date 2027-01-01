@@ -81,8 +81,10 @@ import { spawnedSessionOptions, spawnRequestError } from '../spawn-options'
 import { answerCodeGraph, getCodeGraphAccess } from '../../services/code-graph'
 import { answerCodeHistory, getCodeHistoryAccess } from '../../services/code-history'
 import { answerRepositoryWiki } from './repository-wiki'
+import { answerComputers, sayInChat } from './computers'
 import { answerDatabases } from './databases'
 import { lookAt3dModel } from '../../services/model-pictures'
+import { usePhone } from './phone-tool'
 import { runGit } from '../../services/git'
 import { settleSpecApprovalAnswer, settleSpecWorkflowChoice } from './spec-request'
 import { delegateMessageTask, delegateNewParallelTasks, delegateNewTask, isBackgroundSubtask, threadBranchesOf, threadWaitsOn, waitForBackgroundSubtasks } from './delegation'
@@ -106,6 +108,7 @@ import { sourceIsOn, toolsAvailable } from './source-activation'
 import { worksForOf } from './turn-persons'
 import { moveNoteOf, moveNoteTold } from './moves'
 import { agentCloudEnv } from './cloud-sign-in'
+import { agentSecretsEnv } from './own-secrets'
 import { agentGitEnv } from './person-git'
 import { agentShellEnv } from './shell-env'
 
@@ -273,7 +276,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       // use the correct model for summarization (instead of hardcoded Haiku)
       ...(miniModel ? { ANTHROPIC_DEFAULT_HAIKU_MODEL: miniModel } : {}),
     }
-    Object.assign(envOverrides, agentGitEnv.call(this, managed, envOverrides), agentCloudEnv.call(this, managed))
+    Object.assign(envOverrides, agentGitEnv.call(this, managed, envOverrides), agentCloudEnv.call(this, managed), agentSecretsEnv.call(this, managed))
     managed.envOverrides = envOverrides
 
     // ============================================================
@@ -1415,8 +1418,10 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       },
       // read_repository_wiki (WIS-3): the pages about the workspace's repository, for the person the turn works for
       repositoryWikiFn: (args) => answerRepositoryWiki(this.repositoryWikiHost, managed, args),
+      // computer_* (CLI-7): folders of the own computer of the person whose chat it is, and who writes in it now
+      computersFn: (tool, args) => answerComputers(this.computersHost, managed, tool, args, { of: id => this.sessions.get(id), say: (words, notice) => sayInChat.call(this, managed, words, notice), keep: async () => { this.persistSession(managed); await this.flushSession(managed.id) } }),
       // database_* (WIS-4): the organisation's databases, asked by the platform for the person the turn works for
-      databasesFn: (tool, args) => answerDatabases(this.databasesHost, managed, tool, args),
+      databasesFn: (tool, args) => answerDatabases(this.databasesHost, managed, tool, args, id => this.sessions.get(id)),
       // fetch_large_file (RPO-11): the content of a file kept in Git LFS, from the repository's own host
       fetchLargeFileFn: async (path) => {
         const host = largeFileHost()
@@ -1430,6 +1435,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         workspaceRootPath: managed.workspace.rootPath,
         seesImages: getSessionScopedToolCallbacks(managed.id)?.browserModelVision?.()?.seesImages,
       }),
+      // phone_tool (MCH-8): the phones of this cloud workspace
+      phoneToolFn: args => usePhone(this.phoneToolHost, managed, args),
       // run_journeys (BRW-09): the project's own Playwright Test in this session's folder; the run's
       // reports and traces go in the session's folder, never the project
       runJourneysFn: async (args) => {
@@ -1541,8 +1548,13 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         const { formatProjectMemoryHeading } = await import('@nexgile/shared/memory')
         const project = loadProjectById(managed.workspace.rootPath, managed.projectId)
         if (!project) throw new Error(`Project ${managed.projectId} not found.`)
-        const heading = formatProjectMemoryHeading(new Date(), managed.name || managed.id, input.type)
-        return appendProjectMemoryEntry(managed.workspace.rootPath, project.config.slug, heading, input.note)
+        // AUT-8: what somebody said in a channel is kept with their name
+        const { getThreadsService, threadsServiceStarted } = await import('../../threads/service')
+        const asked = threadsServiceStarted() ? getThreadsService().coordinatorIfStarted?.channelWords(managed.id) : undefined
+        const heading = formatProjectMemoryHeading(new Date(), `${managed.name || managed.id}${asked ? `, from ${asked.name}` : ''}`, input.type)
+        const kept = appendProjectMemoryEntry(managed.workspace.rootPath, project.config.slug, heading, input.note)
+        asked?.kept()
+        return kept
       },
       // project_library_save (PRJ-05) — a file the session made, copied into its project's
       // Library with the session's name. Only from where the session works or its own folder.
@@ -1675,6 +1687,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         // THR-08: Suggested threads, the Plan for a big ask, and Decision cards.
         proposeThreads: async (input) => (await coordinatorToolsFor(managed.id)).proposeThreads!(input),
         planThreads: async (input) => (await coordinatorToolsFor(managed.id)).planThreads!(input),
+        // PRQ-10: a stack of pull requests.
+        stackThreads: async (input) => (await coordinatorToolsFor(managed.id)).stackThreads!(input),
         askPerson: async (input) => (await coordinatorToolsFor(managed.id)).askPerson!(input),
         // THR-17: several attempts at one task.
         startAttempts: async (input) => (await coordinatorToolsFor(managed.id)).startAttempts!(input),

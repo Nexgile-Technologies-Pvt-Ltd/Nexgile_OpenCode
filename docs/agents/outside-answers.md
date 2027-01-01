@@ -58,7 +58,7 @@ The whole example is the package [`offer`](../../packages/agent-spec/fixtures/v1
 ### An email in your own words
 
 - **The Runtime writes around your words:** the greeting with the name, the button, until when the link is good and for whom, and that a program has sent it. So write neither a greeting nor a link.
-- **`${deadline.day}` and `${deadline.time}`** say until when, in the language and in the time zone of the area. The day alone has the weekday.
+- **`${deadline.day}` and `${deadline.time}`** say until when, in the language and in the time zone of the area. The day alone has the weekday. To somebody outside whose time ends sooner (`outside.end`), they say their own end.
 - **Languages** are English and German. Somebody outside gets the language that `language` says, and the first one when it says nothing. People of the area get the first one.
 - **`page`** stands above the answer on the page. Every value may stand there, because a code opens it. Without it, the question stands there, or the text of the email for an approval.
 - **`fields`** has the words of the form in this language: the label, the help and the choices.
@@ -216,4 +216,4 @@ Everything is in `packages/agent-runtime/src/people/outside`:
 - **Locks:** always the question or the approval first, then the invitation.
 - `sampleMail` of `@nexgile/agent-spec/mails` makes a preview out of a package and a test, without a server.
 
-Measured on 28 December 2026 on a virtual machine with 4 processors, with 1,000 people asked in one area: the page behind the code opens in 0.2 s, the page of the question in the inbox in 0.2 s, and 1,000 allowed domains show in 0.4 s.
+Measured on 28 December 2026 on a virtual machine with 4 processors, with 1,000 people asked in one area: the page behind the code opens in 0.2 s, the page of the question in the inbox in 0.2 s, and the page of 1,000 allowed domains in 0.2 s, in Firefox too. It shows the first 50 of them, a button shows 50 more, and the search looks through all.

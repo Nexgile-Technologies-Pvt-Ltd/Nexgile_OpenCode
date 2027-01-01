@@ -1,13 +1,13 @@
 /** The knowledge bases of an area, one of them in its parts, and one document in one of its versions (docs/agents/knowledge-bases.md). */
 import { withLateTexts } from '../i18n/index.ts'
 import { AS_ONE, documentOf, FACT_PARTS } from '../knowledge/address.ts'
-import { BaseList } from '../knowledge/pages/BaseList.tsx'
 import { BasePage } from '../knowledge/pages/BasePage.tsx'
 import { NoSuchPage } from '../shell/NoSuchPage.tsx'
 import { OpenPage } from '../shell/OpenPage.tsx'
 import { useConsole, usePlace } from '../state/console.tsx'
 import { type ConsolePageProps, isHere } from './index.ts'
 
+const LIST = { path: 'knowledge-bases/list', load: async () => (await withLateTexts(import('../knowledge/pages/BaseList.tsx'), 'bases', 'inside', 'sending')).BaseList }
 const DOCUMENT = { path: 'knowledge-bases/document', load: async () => (await withLateTexts(import('../knowledge/pages/BaseDocumentPage.tsx'), 'bases', 'documents', 'inbox.problem', 'inside', 'onPaper', 'sending')).BaseDocumentPage }
 
 const AS_ONE_TEST = { path: 'knowledge-bases/as-one', load: async () => (await withLateTexts(import('../knowledge/pages/TestAsOne.tsx'), 'bases', 'bases.age', 'bases.known', 'bases.test', 'bases.together', 'inside', 'sending')).TestAsOne }
@@ -22,7 +22,7 @@ export function KnowledgeBases({ area, me: { id: me }, rest }: ConsolePageProps)
   const { address } = useConsole()
   usePlace()
   const [base, tab = '', ...more] = rest
-  if (base === undefined) return <BaseList area={area} me={me} />
+  if (base === undefined) return <OpenPage page={LIST} area={area} me={me} />
   if (base === AS_ONE) return rest.length === 1 ? <OpenPage page={AS_ONE_TEST} area={area} me={me} /> : rest.length === 2 && /^[0-9a-f-]{36}$/.test(tab) ? <OpenPage page={AS_ONE_MEASURED} key={tab} area={area} id={tab} /> : <NoSuchPage />
   if (more.length > 1 || (more[0] !== undefined && !PARTS[tab]?.test(more[0]))) return <NoSuchPage />
   if (tab === 'facts' && !isHere({ feature: 'knowledge_facts' }, area)) return <NoSuchPage />

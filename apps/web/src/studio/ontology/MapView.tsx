@@ -2,14 +2,15 @@
  * The business map of a project (ONT-6, docs/agents/map-review.md): the list on one side, and on the other the entry that is open. After a
  * decision the next entry opens. On a phone the entry takes the place of the list. The address keeps the filters and the entry.
  */
+import { lazyCode } from '@nexgile/ui/lazy-part'
 import { LoadingRows } from '../../shell/LoadingState'
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { EmptyState } from '../EmptyState'
 import { Map as MapIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { written } from '@nexgile/agent-spec/signs'
 import { partOfId } from '@nexgile/agent-spec/tables'
-import type { StudioMapDecide, StudioMapEntry, StudioMapItem, StudioMapKey } from '@nexgile/platform-client'
+import type { StudioMapEntry } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { PrimaryButton } from '../../pages/page-parts'
 import { useGap } from '../gaps'
@@ -19,7 +20,6 @@ import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { mayInProject } from '../access/access-words'
 import type { StudioClient } from '../home-store'
-import { focusLater, tellElsewhere, useShown, useStillAt, type TakeFocus } from '../meanwhile'
 import { AddTablesButton } from '../own-tables/TablesCard'
 import { studioProjectPath } from '../paths'
 import { keptCount, useKeepPlace } from '../kept-place'
@@ -27,14 +27,16 @@ import { useNameInTitle } from '../project/title'
 import type { ProjectViewProps } from '../project/views'
 import { queryOf as triedAt, queryOfAgent } from '../try/place'
 import { AnswersNotRight } from './AnswersNotRight'
-import { Decisions, type DecisionsHandle } from './Decisions'
+import { Decisions } from './Decisions'
 import { EntryStore } from './entry-store'
 import { entryName } from './entry-words'
 import { EntryView } from './EntryView'
 import { FilePage } from './FilePage'
+import { InFile, Uses } from './InPackage'
+import { projectMap } from './map-calls'
+import type { MapKey } from './map-entry'
 import { MapList } from './MapList'
-import { mapProblem } from './map-words'
-import { MapStore } from './map-store'
+import { MapStore, waitingOf } from './map-store'
 import { LINK, Problem } from './parts'
 import { PeoplePage } from './PeoplePage'
 import { keyText, MAP_VIEWS, NO_FILTERS, placeOf, queryOf, sameKey, type MapFilters, type MapPlace } from './place'
@@ -45,18 +47,16 @@ import { isAsked } from './questions/asked-words'
 import { CheckNow } from './questions/CheckNow'
 import { NumberPage } from './questions/NumberPage'
 import { TogetherPage } from './TogetherPage'
+import { useReview } from './use-review'
 
 /** Read when somebody opens it: most people never take in a service. */
-const ServicePage = lazy(() => import('./service/ServicePage').then(({ ServicePage: page }) => ({ default: page })))
+const ServicePage = lazyCode(() => import('./service/ServicePage').then(({ ServicePage: page }) => ({ default: page })))
 
-const TextsPage = lazy(() => import('./texts/TextsPage').then(({ TextsPage: page }) => ({ default: page })))
+const TextsPage = lazyCode(() => import('./texts/TextsPage').then(({ TextsPage: page }) => ({ default: page })))
 
-const ContentPage = lazy(() => import('./content/ContentPage').then(({ ContentPage: page }) => ({ default: page })))
+const ContentPage = lazyCode(() => import('./content/ContentPage').then(({ ContentPage: page }) => ({ default: page })))
 
-const DatabasePage = lazy(() => import('./questions/DatabasePage').then(({ DatabasePage: page }) => ({ default: page })))
-
-/** After these the person is done with the entry. After the others they look at the same one again. */
-const GOES_ON: ReadonlySet<StudioMapDecide['decision']> = new Set(['approve', 'reject', 'change', 'give', 'stop'])
+const DatabasePage = lazyCode(() => import('./questions/DatabasePage').then(({ DatabasePage: page }) => ({ default: page })))
 
 const BUTTON_LINK = 'inline-flex min-h-8 items-center rounded-lg border border-border bg-background px-3 py-1.5 text-label-sm font-medium text-foreground shadow-lift-1 hover:bg-fill-hover'
 
@@ -77,22 +77,19 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
   const hasQuestions = useGap('dat', org.orgId)
   const hasContent = useGap('saf', org.orgId)
 
-  const list = useMemo(() => new MapStore(client, params.orgId, params.projectId, keptCount('map')), [client, params])
-  const one = useMemo(() => new EntryStore(client, params.orgId, params.projectId), [client, params])
+  const calls = useMemo(() => projectMap(client, params), [client, params])
+  const list = useMemo(() => new MapStore(calls, keptCount('map')), [calls])
+  const one = useMemo(() => new EntryStore(calls), [calls])
   const tables = useMemo(() => new AskedStore(client, params), [client, params])
   const askedNow = useSyncExternalStore(tables.subscribe, tables.getSnapshot, tables.getSnapshot)
   const { asked, error: askedError } = askedNow
   const listed = useSyncExternalStore(list.subscribe, list.getSnapshot, list.getSnapshot)
   useKeepPlace('map', listed.about ? listed.entries.length : keptCount('map'))
-  const shown = useSyncExternalStore(one.subscribe, one.getSnapshot, one.getSnapshot)
-  const [chosen, setChosen] = useState<ReadonlyMap<string, StudioMapItem>>(new Map())
-  /** What the person just did, for them to read and for a screen reader to say. */
-  const [done, setDone] = useState<{ words: string; key: StudioMapKey | null } | null>(null)
 
   const path = useCallback((to: Partial<MapPlace>) => studioProjectPath(org.slug, project.id, 'map', queryOf({ ...place, entry: null, page: null, work: null, ...to })), [org.slug, project.id, place])
-  const hrefOf = useCallback(({ kind, id }: StudioMapKey) => path({ entry: { kind, id } }), [path])
+  const hrefOf = useCallback(({ kind, id }: MapKey) => path({ entry: { kind, id } }), [path])
   const { rules } = read.package.model
-  const tableHrefOf = ({ kind, id: name }: StudioMapKey) => {
+  const tableHrefOf = ({ kind, id: name }: MapKey) => {
     const { rule: id, variant = null } = (kind === 'variant' ? partOfId(name) : null) ?? { rule: name }
     return (kind === 'rule' || kind === 'variant') && Object.hasOwn(rules, id) && rules[id]!.table ? studioProjectPath(org.slug, project.id, 'tables', { rule: id, variant }) : undefined
   }
@@ -124,101 +121,24 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
     void one.read()
   }, [version, list, one, tables, hasQuestions])
   const openText = openKey && keyText(openKey)
-  // When the person leaves the page, no entry is shown any more: what fails from then on is told elsewhere
-  useShown(() => {
-    void one.open(placeOf(`?entry=${encodeURIComponent(openText ?? '')}`).entry)
-    return () => void one.open(null)
-  }, [one, openText])
-
-  // --- The focus follows what the person does, and stays where it is when a page opens by its address ---------------------------------------
-
-  const heading = useRef<HTMLHeadingElement>(null)
-  const decisions = useRef<DecisionsHandle>(null)
-  /** Of the last press, until the page shows what it was for. */
-  const moving = useRef<TakeFocus | null>(null)
-  const move = (focus = focusLater()) => { moving.current = focus }
-  /** `focus`: for what nobody here pressed for. */
-  const arrive = useCallback((place: HTMLElement | null, focus: TakeFocus | null = null) => {
-    (moving.current ?? focus)?.(place)
-    moving.current = null
-  }, [])
-  const isShown = shown.entry !== null && openKey !== null && shown.entry.kind === openKey.kind && shown.entry.id === openKey.id
+  const review = useReview({
+    list, one, openKey, hasPage: page !== null, hrefOf,
+    inAddress: () => placeOf(window.location.search).entry,
+    onOpen: (next) => navigateShell(path({ filters: placeOf(window.location.search).filters, entry: next }), { replace: true }),
+    ...(view === 'questions' && asked && { nextAfter: (key: MapKey) => nextAsked(asked, key) }),
+    // Whoever corrects or approves a table or a number sees it as it is now. The next one looks much the same, and has the same button at the same place
+    staysAfter: (decision) => view === 'questions' && (decision === 'change' || decision === 'approve'),
+    onDecided: (_entry, made) => {
+      if (hasQuestions) void tables.read()
+      if (made === null) return
+      own.current.add(made)
+      void onReload()
+    },
+  })
+  const { shown, isShown, done, say: setDone, isFinished, heading, finished, decisions, move, chosen, choose, decide, change, later, isOpen } = review
   /** Whoever answers for one variant of a table decides about it, and about nothing else in the map (STP-2). */
   const decidesHere = shown.entry === null ? mayDecide : shown.entry.decides !== 'nothing'
   useNameInTitle(isShown ? entryName(shown.entry!) : openKey === null || shown.error !== null ? null : undefined)
-  useEffect(() => {
-    if (isShown) arrive(heading.current)
-  }, [arrive, isShown, openText])
-  const news = shown.was !== null || shown.refused !== null
-  useEffect(() => { if (news) arrive(heading.current, focusLater(null)) }, [arrive, news])
-  const finished = useRef<HTMLHeadingElement>(null)
-  const isFinished = done !== null && openKey === null && page === null
-  useEffect(() => { if (isFinished) arrive(finished.current, focusLater(null)) }, [arrive, isFinished])
-
-  // --- Decisions -----------------------------------------------------------------------------------------------------------------------
-
-  const isOpen = useStillAt('')
-  const isAt = (key: StudioMapKey) => isOpen() && sameKey(placeOf(window.location.search).entry, key)
-  const goOn = async (from: StudioMapKey, focus: TakeFocus) => {
-    const next = view === 'questions' && asked ? nextAsked(asked, from) : await list.nextAfter(from)
-    // The person may have gone on by themselves meanwhile, or changed what the list shows
-    if (!isAt(from)) return
-    move(focus)
-    navigateShell(path({ filters: placeOf(window.location.search).filters, entry: next }), { replace: true })
-  }
-  const took = (entry: StudioMapEntry, newVersion: number | null, waitsForOthers = false) => {
-    list.changed(entry, waitsForOthers)
-    if (hasQuestions) void tables.read()
-    setChosen((all) => { const next = new Map(all); next.delete(keyText(entry)); return next })
-    if (newVersion !== null) {
-      own.current.add(newVersion)
-      void onReload()
-    }
-  }
-  /** The person may be at another entry by the time of the answer, so what is decided about is said with it. */
-  const send = (about: StudioMapEntry, body: StudioMapDecide) =>
-    one.decide({ kind: about.kind, id: about.id }, body, (error) => tellElsewhere(t, error, { what: about.title.trim() || about.id, to: hrefOf(about), problemOf: mapProblem }))
-  const decide = async (about: StudioMapEntry, body: StudioMapDecide, focus = focusLater()) => {
-    move(focus)
-    const decided = await send(about, body)
-    if (!decided) return
-    const { entry } = decided
-    const isWaiting = body.decision === 'approve' && entry.state !== 'approved'
-    setDone({ words: t(isWaiting ? 'studio.map.done.needsMore' : `studio.map.done.${body.decision}`, { title: entry.title.trim() || entry.id }), key: { kind: entry.kind, id: entry.id } })
-    // Whoever corrects or approves a table or a number sees it as it is now. The next one looks much the same, and has the same button at the same place
-    const goesOn = GOES_ON.has(body.decision) && !(view === 'questions' && (body.decision === 'change' || body.decision === 'approve'))
-    if (goesOn) await goOn(entry, focus)
-    took(entry, decided.version, isWaiting)
-    if (!goesOn && isAt(entry)) arrive(heading.current)
-  }
-  const change = async (content: Record<string, unknown>, approve: boolean) => {
-    const { entry } = shown
-    if (!entry) return
-    if (!approve) return decide(entry, { decision: 'change', revision: entry.revision, content })
-    const focus = focusLater()
-    move(focus)
-    const changed = await send(entry, { decision: 'change', revision: entry.revision, content })
-    if (!changed) return
-    const { blocks, digest, revision, title, id } = changed.entry
-    if (blocks.length === 0 && digest) return decide(changed.entry, { decision: 'approve', seen: digest, revision }, focus)
-    // It is saved, and the page says what is still in the way
-    setDone({ words: t('studio.map.done.change', { title: title.trim() || id }), key: null })
-    took(changed.entry, changed.version)
-    if (isAt(entry)) arrive(heading.current)
-  }
-  const choose = (items: readonly StudioMapItem[], isChosen: boolean) => setChosen((all) => {
-    const next = new Map(all)
-    for (const item of items) {
-      if (isChosen) next.set(keyText(item), item)
-      else next.delete(keyText(item))
-    }
-    return next
-  })
-  const later = () => {
-    if (!shown.entry) return
-    setDone(null)
-    void goOn(shown.entry, focusLater())
-  }
 
   // --- The page ------------------------------------------------------------------------------------------------------------------------
 
@@ -226,7 +146,7 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
   const services = useMemo(() => (listed.about?.facets.sources ?? []).flatMap(({ value }) => (value.startsWith(SERVICE) ? [value.slice(SERVICE.length)] : [])), [listed.about])
   const hasCalls = takesInServices && (listed.about?.facets.sources ?? []).some(({ value }) => HAS_CALLS.test(value))
   const isAboutQuestions = view === 'questions' && asked !== null
-  const waiting = isAboutQuestions ? waitingIn(asked).length : listed.about ? listed.about.states.draft + listed.about.states.tested + listed.about.states.outdated : 0
+  const waiting = isAboutQuestions ? waitingIn(asked).length : listed.about ? waitingOf(listed.about) : 0
   /** Of these, the person has approved so many already: somebody else has to decide about them (#2087). */
   const others = isAboutQuestions || !mayDecide || !listed.about ? { total: 0, keys: [] } : listed.about.approvedByYou
   const isForOthers = waiting > 0 && others.total >= waiting
@@ -337,24 +257,25 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
             )}
             {isShown && (
               <EntryView
-                ref={heading} client={client} params={params} entry={shown.entry!} was={shown.was} refused={shown.refused} busy={shown.sending !== null} mayDecide={decidesHere} model={read.package.model} hrefOf={hrefOf}
+                ref={heading} calls={calls} entry={shown.entry!} was={shown.was} refused={shown.refused} busy={shown.sending !== null} mayDecide={decidesHere} hrefOf={hrefOf}
+                uses={<Uses model={read.package.model} entry={shown.entry!} />} keptIn={<InFile entry={shown.entry!} />}
                 tableHref={tableHrefOf(shown.entry!)} textsHref={textsHrefOf(shown.entry!)} {...(hasQuestions && { asked })}
                 {...(hasQuestions && isAsked(shown.entry!) && { notRight: <AnswersNotRight key={`not right ${openText}`} client={client} params={params} entry={shown.entry!} chatHref={(chat) => studioProjectPath(org.slug, project.id, 'try', triedAt({ chat }))} /> })}
                 {...(mayEdit && hasQuestions && isAsked(shown.entry!) && { checkNow: <CheckNow key={`check ${openText}`} client={client} params={params} entry={shown.entry!} asked={asked} databaseHref={path({ page: 'database' })} onChecked={() => { void one.read(); void list.read(filters); void tables.read() }} /> })}
                 onDecide={(body) => void decide(shown.entry!, body)} onSeen={() => { one.seen(); heading.current?.focus() }}
                 {...(decidesHere && shown.entry!.state !== 'removed' && { onAnswer: (field: string | null) => decisions.current?.change(field) })}
               >
-                {decidesHere && <Decisions ref={decisions} key={`${openText} ${shown.entry!.revision}`} entry={shown.entry!} sending={shown.sending} client={client} orgId={params.orgId} projectId={params.projectId} roles={roles} {...(hasQuestions && { asked, hasApprove: isAsked(shown.entry!) })} onDecide={(body) => void decide(shown.entry!, body)} onChange={(content, approve) => void change(content, approve)} onLater={later} />}
+                {decidesHere && <Decisions ref={decisions} key={`${openText} ${shown.entry!.revision}`} entry={shown.entry!} sending={shown.sending} calls={calls} client={client} orgId={params.orgId} roles={roles} {...(hasQuestions && { asked, hasApprove: isAsked(shown.entry!) })} onDecide={(body) => void decide(shown.entry!, body)} onChange={(content, approve) => void change(content, approve)} onLater={later} />}
               </EntryView>
             )}
           </>
         )}
         {page === 'together' && (
           <TogetherPage
-            items={[...chosen.values()]} client={client} params={params} hrefOf={hrefOf} onTakeOut={(some) => choose(some, false)}
+            items={[...chosen.values()]} calls={calls} hrefOf={hrefOf} onTakeOut={(some) => choose(some, false)}
             onApproved={({ approved, version: made }) => {
-              own.current.add(made)
-              setChosen((all) => { const next = new Map(all); for (const one of approved) next.delete(keyText(one)); return next })
+              if (made !== null) own.current.add(made)
+              choose([...chosen.values()].filter((item) => approved.some((key) => sameKey(key, item))), false)
               setDone({ words: t('studio.map.done.together', { count: approved.length }), key: null })
               void list.read(list.getSnapshot().filters)
               void onReload()

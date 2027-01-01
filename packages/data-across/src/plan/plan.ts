@@ -1,0 +1,168 @@
+/** Makes the plan of a question (`types.ts` says what a plan is, and docs/agents/questions-across.md how it is made). */
+import { type CheckedQuestion, everyTableOf } from '@nexgile/agent-spec/asked'
+import { columnsIn } from '@nexgile/agent-spec/meanings'
+import { expand, type Expanded, isAlone, listed } from './expand.ts'
+import { type Group, type Grouped, groupsOf } from './groups.ts'
+import { divide, type Divided, type Part } from './parts.ts'
+import { about, dayOf, type Size, sizeOf } from './size.ts'
+import { fieldOf, formulasOf, functionsIn, pathsOfKey, tableOf, takes } from './trees.ts'
+import { type KeysFrom, NoPlan, type Plan, PLAN_LIMITS, type PlanLimits, type PlanPart, type PlanResult, type PlanTable, type ToPlan } from './types.ts'
+
+export function planQuestion(given: ToPlan): PlanResult {
+  try {
+    return { ok: true, plan: planned(given) }
+  } catch (error) {
+    if (error instanceof NoPlan) return { ok: false, why: error.why, message: error.message }
+    throw error
+  }
+}
+
+function planned({ question, tables, rowsOf = () => null, isOnce = () => false, canChoose = () => true, limits: changed = {} }: ToPlan): Plan {
+  const limits: PlanLimits = { ...PLAN_LIMITS, ...changed }
+  const expanded = expand(question, tables, isOnce)
+  const notes = [...question.notes, ...expanded.notes]
+  const grouped = groupsOf(expanded.tables, expanded.question, canChoose)
+  const { groups } = grouped
+  // a thing of which its source may have two rows is made one here, also when nobody else is asked
+  if (groups.length === 1 && !isAlone(groups[0]!.tables[0]!)) return { parts: [alone(question, expanded, groups[0]!, rowsOf)], steps: [['p0']], needs: [], last: null, columns: question.columns, limits, notes }
+
+  const { last, parts, once, needs } = divided(expanded.question, grouped)
+  const sizes = new Map(groups.map((group) => [group.id, sizeOf(group, rowsOf)]))
+  const first = firstLines(expanded.question, grouped, last)
+  const { keys, steps } = ordered(groups, sizes, limits, first !== null)
+  tooLarge(parts, keys, sizes, limits)
+  const pairsOf = (id: string) => everyTableOf(last).find((one) => one.id === id)!.on!.pairs
+  return {
+    parts: parts.map((part): PlanPart => {
+      const { group } = part
+      const from = keys.get(group.id)
+      // whoever gives the keys is the one by which this part is found, or the other way round
+      const given = from === undefined ? null : from === group.other ? pairsOf(group.id).map(([own, other]) => [own, other] as const) : pairsOf(from).map(([own, other]) => [other, own] as const)
+      const size = sizes.get(group.id)!
+      return {
+        id: group.id, connection: group.connection, title: titleOf(group), tables: tablesOf(group),
+        asks: part.asks(question, limits.rows, first?.part === group.id ? { order: first.order(part), limit: question.limit + 1 } : undefined),
+        keys: given === null ? null : lookedFor(part, from!, given, size.rows, limits),
+        fields: { ...part.fields, ...Object.fromEntries(part.made.map(({ field }) => [field, { type: 'string' as const }])) }, made: part.made,
+        once: once.filter((path) => tableOf(path) === group.id).map(fieldOf)[0] ?? null, isFirstLines: first?.part === group.id, expected: first?.part === group.id ? question.limit + 1 : size.rows,
+      }
+    }),
+    steps, needs: needs.map(({ own, other }) => ({ part: tableOf(own), field: fieldOf(own), other: { part: tableOf(other), field: fieldOf(other) } })), last, columns: question.columns, limits, notes,
+  }
+}
+
+/** Everything lies in one source. Its database is asked as it always was, and a question without a thing stays the very same one. */
+function alone(question: CheckedQuestion, { question: made, tables }: Expanded, group: Group, rowsOf: (object: string) => number | null): PlanPart {
+  const every = everyTableOf(question)
+  const isSame = every.length === tables.length && every.every(({ id }, at) => tables[at]!.table.id === id)
+  const asks: CheckedQuestion = isSame ? question : { ...made, tables: tables.map(({ as, table, isOptional }) => ({ as, id: table.id, isOptional, on: null })) }
+  return { id: 'p0', connection: group.connection, title: titleOf(group), asks, tables: tablesOf(group), keys: null, fields: {}, made: [], once: null, isFirstLines: false, expected: sizeOf(group, rowsOf).rows }
+}
+
+const titleOf = ({ tables }: Group): string => listed([...new Set(tables.map(({ table }) => table.title))])
+const tablesOf = ({ tables, chosen }: Group): PlanTable[] => {
+  const all = new Map([tables, ...chosen.map((one) => one.tables)].flat().map(({ table: { connection: _connection, ...table } }) => [table.id, table]))
+  return [...all.values()]
+}
+
+/** One part can give sums in place of rows. Which one changes the work, and never the answer. */
+function divided(question: CheckedQuestion, grouped: Grouped): Divided {
+  const plain = divide(question, grouped, null)
+  if (!question.isGrouped) return plain
+  const functions = formulasOf(question).flatMap(functionsIn)
+  const added = functions.filter(({ name }) => name === 'sum' || name === 'average' || name === 'count')
+  // without a sum or a count each part gives each of its different rows once already
+  if (added.length === 0 || added.some((one) => one.name === 'average' && divides(one))) return plain
+  const canSum = grouped.groups.filter(({ tables, choice }) => choice === null && !tables.some(isAlone))
+  const ofGroup = ({ id }: Group): number => added.reduce((sum, one) => {
+    const { value, when } = takes(one)
+    const paths = [...(value ? columnsIn(value) : []), ...(when ? columnsIn(when) : [])]
+    return sum + (paths.length > 0 && paths.every((path) => grouped.groupOf.get(tableOf(path))!.id === id) ? 1 : 0)
+  }, 0)
+  const [best] = canSum.map((group) => ({ group, count: ofGroup(group) })).sort((a, b) => b.count - a.count)
+  if (best === undefined || best.count === 0) return plain
+  const sums = divide(question, grouped, best.group)
+  const part = sums.parts.find(({ group }) => group === best.group)!
+  // each row is a group of its own, so nothing would become less
+  return hasOwnKey(part) ? plain : sums
+}
+const divides = (one: ReturnType<typeof functionsIn>[number]): boolean => {
+  const value = takes(one).value
+  const inside = (expr: NonNullable<typeof value>): boolean => (expr.kind === 'math' ? expr.op === '/' || inside(expr.left) || inside(expr.right) : expr.kind === 'minus' && inside(expr.of))
+  return value !== null && inside(value)
+}
+function hasOwnKey({ group, keyPaths }: Part): boolean {
+  const [only, ...others] = group.tables
+  return others.length === 0 && only!.table.key.length > 0 && only!.table.key.every((name) => keyPaths.has(`${only!.as}.${name}`))
+}
+
+/** The list begins with the rows of one part, no other part takes a line away, and nothing is left to look at: so its source can say which rows are the first ones. */
+function firstLines(question: CheckedQuestion, { groups, groupOf, where }: Grouped, last: CheckedQuestion): { part: string; order(part: Part): CheckedQuestion['order'] } | null {
+  const [lead, ...others] = groups as [Group, ...Group[]]
+  if (question.isGrouped || where.length > 0 || others.some(({ isOptional, choice }) => !isOptional || choice !== null) || isAlone(lead.tables[0]!) || last.limit !== question.limit) return null
+  const keys = question.order.map(({ by }) => ('key' in by ? question.keys[by.key]! : null))
+  // which letters come first is another matter in each database
+  const isText = (path: string): boolean => { const field = lead.tables.find(({ as }) => as === tableOf(path))!.table.fields[path.slice(path.indexOf('.') + 1)]!; return field.type === 'string' && field.format === undefined }
+  if (keys.some((key) => key === null || key.kind === 'choice' || pathsOfKey(key).some((path) => groupOf.get(tableOf(path)) !== lead) || (key.kind === 'field' && isText(key.field)))) return null
+  return { part: lead.id, order: (part) => question.order.map(({ isDescending }, at) => ({ by: { key: part.keyAt(keys[at]!) }, isDescending })) }
+}
+
+/** So many orders a customer may have, where nobody knows it. */
+const ROWS_OF_A_KEY = 10
+/**
+ * Who is asked first, and who waits for whose keys. The smallest part begins, and each one that hangs on it gets its keys: so a table with millions of rows is asked for those that belong to a
+ * few. A part that only adds something to a line (LEFT JOIN) never takes rows away from the others, so its keys are not used. Who has too many keys gives none, and then both are asked at once.
+ */
+function ordered(groups: readonly Group[], sizes: ReadonlyMap<string, Size>, limits: PlanLimits, isFirstLines: boolean): { keys: Map<string, string>; steps: string[][] } {
+  const rows = ({ id }: Group): number => sizes.get(id)!.rows ?? Number.POSITIVE_INFINITY
+  const byId = new Map(groups.map((group) => [group.id, group]))
+  const mayGive = (from: Group, to: Group): boolean => to.other === from.id || (from.other === to.id && !from.isOptional)
+  // those that every line has
+  const core = new Set<Group>([groups[0]!])
+  for (const group of groups) if (group.other !== null && !group.isOptional && core.has(byId.get(group.other)!)) core.add(group)
+  const start = isFirstLines ? groups[0]! : [...core].sort((a, b) => rows(a) - rows(b) || groups.indexOf(a) - groups.indexOf(b))[0]!
+  const level = new Map<Group, number>([[start, 0]])
+  const keys = new Map<string, string>()
+  /** Who is asked for a few keys gives a few rows. */
+  const expected = (group: Group): number => (keys.has(group.id) ? Math.min(rows(group), ROWS_OF_A_KEY * expected(byId.get(keys.get(group.id)!)!)) : rows(group))
+  for (const from of level.keys()) {
+    const hasFew = isFirstLines && from === start ? true : rows(from) === Number.POSITIVE_INFINITY || expected(from) <= limits.keys
+    for (const to of groups) {
+      if (level.has(to) || !mayGive(from, to)) continue
+      if (hasFew) keys.set(to.id, from.id)
+      level.set(to, hasFew ? level.get(from)! + 1 : 0)
+    }
+  }
+  const steps: string[][] = []
+  for (const group of groups) (steps[level.get(group)!] ??= []).push(group.id)
+  return { keys, steps: steps.filter((step) => step !== undefined) }
+}
+
+/** Looking for a quarter of all rows, one portion of keys after the other, is more work for a source than giving all of them at once. */
+const SHARE_OF_KEYS = 0.25
+function lookedFor(part: Part, from: string, pairs: ReadonlyArray<readonly [own: string, other: string]>, rows: number | null, limits: PlanLimits): KeysFrom {
+  const canBeAll = rows === null ? part.mode !== 'rows' : rows <= limits.rows
+  return {
+    part: from, atMost: canBeAll && rows !== null ? Math.min(limits.keys, Math.ceil(rows * SHARE_OF_KEYS)) : limits.keys, tooMany: canBeAll ? 'all' : 'refuse',
+    pairs: pairs.map(([own, other]) => {
+      const made = part.made.find(({ field }) => field === fieldOf(own))
+      return { field: fieldOf(other), columns: (made?.of ?? [fieldOf(own)]).map((name) => part.pathOfField(name)), rule: made?.rule ?? null }
+    }),
+  }
+}
+
+/** What is certainly too large is not asked at all. */
+function tooLarge(parts: readonly Part[], keys: ReadonlyMap<string, string>, sizes: ReadonlyMap<string, Size>, limits: PlanLimits): void {
+  const whole = parts.flatMap(({ group, mode }) => {
+    const surely = sizes.get(group.id)!.surely
+    return mode === 'rows' && !keys.has(group.id) && surely !== null ? [{ group, surely }] : []
+  })
+  if (whole.reduce((sum, { surely }) => sum + surely, 0) <= limits.rows) return
+  const [largest] = [...whole].sort((a, b) => b.surely - a.surely)
+  const day = dayOf(largest!.group)
+  const said = listed(whole.map(({ group, surely }) => `"${titleOf(group)}" has about ${about(surely)} rows`))
+  throw new NoPlan('too_many_rows', [
+    `${said}, and nothing in this question chooses among them. A question over several sources puts at most ${about(limits.rows)} rows together.`,
+    `Ask for a part of "${titleOf(largest!.group)}"${day === null ? ', such as one customer or one product' : `, such as the last month by "${day}"`}, or for totals.`,
+  ].join(' '))
+}

@@ -29,6 +29,8 @@ export interface SourceLookRow extends SourceName {
   unseenSince: Date
   failures: number
   why: string | null
+  /** Nobody has said where to look: that is no failure. */
+  isNotSetUp: boolean
   messageId: string | null
 }
 
@@ -47,15 +49,15 @@ export async function claimSourceLook(tx: AreaTx, look: SourceName & { entries: 
  * The end of a look. With `why` it saw nothing. `unclear` names the entries of which it could tell nothing; `isUnclearNew` says that the look
  * before did not name the same ones.
  */
-export async function endSourceLook(tx: AreaTx, { kind, source }: SourceName, end: { at: Date; nextAt: Date; why?: string; unclear?: string | null }): Promise<SourceLookRow & { isUnclearNew: boolean }> {
+export async function endSourceLook(tx: AreaTx, { kind, source }: SourceName, end: { at: Date; nextAt: Date; why?: string; isNotSetUp?: boolean; unclear?: string | null }): Promise<SourceLookRow & { isUnclearNew: boolean }> {
   const [why, unclear] = [end.why ?? null, end.unclear ?? null]
   const isOk = why === null
   const [row] = await sqlOf(tx)<SourceLookRow & { isUnclearNew: boolean }>`
     with old as (select unclear from source_looks where area_id = ${tx.area} and kind = ${kind} and source = ${source} for update)
-    update source_looks s set next_at = ${end.nextAt}, why = ${why}, failures = case when ${isOk} then 0 else failures + 1 end, unclear = case when ${isOk} then ${unclear} else s.unclear end,
+    update source_looks s set next_at = ${end.nextAt}, why = ${why}, not_set_up = ${end.isNotSetUp === true}, failures = case when ${isOk} then 0 else failures + 1 end, unclear = case when ${isOk} then ${unclear} else s.unclear end,
       unseen_since = case when ${isOk} then ${end.at}::timestamptz else unseen_since end, message_id = case when ${isOk} then null else message_id end
     from old where s.area_id = ${tx.area} and s.kind = ${kind} and s.source = ${source}
-    returning s.kind, s.source, s.started_at as "startedAt", s.next_at as "nextAt", s.unseen_since as "unseenSince", s.failures, s.why, s.message_id as "messageId", ${unclear}::text is not null and ${unclear}::text is distinct from old.unclear as "isUnclearNew"`
+    returning s.kind, s.source, s.started_at as "startedAt", s.next_at as "nextAt", s.unseen_since as "unseenSince", s.failures, s.why, s.not_set_up as "isNotSetUp", s.message_id as "messageId", ${unclear}::text is not null and ${unclear}::text is distinct from old.unclear as "isUnclearNew"`
   return row!
 }
 
@@ -71,7 +73,7 @@ export async function setLookMessage(tx: AreaTx, { kind, source }: SourceName, m
 export async function listSourceLooks(tx: AreaTx, filter: { messageId?: string } = {}): Promise<SourceLookRow[]> {
   return all(
     await sqlOf(tx)<SourceLookRow>`
-      select kind, source, started_at as "startedAt", next_at as "nextAt", unseen_since as "unseenSince", failures, why, message_id as "messageId" from source_looks
+      select kind, source, started_at as "startedAt", next_at as "nextAt", unseen_since as "unseenSince", failures, why, not_set_up as "isNotSetUp", message_id as "messageId" from source_looks
       where area_id = ${tx.area} and (${filter.messageId ?? null}::text is null or message_id = ${filter.messageId ?? null}) order by kind, source`,
   )
 }

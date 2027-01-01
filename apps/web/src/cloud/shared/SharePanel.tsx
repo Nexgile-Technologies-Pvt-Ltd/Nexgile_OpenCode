@@ -38,6 +38,7 @@ function shareProblem(error: unknown): AgentsProblem {
   if (reason === 'workspace_outdated') return { key: 'cloud.sharedChat.share.problem.outdated' }
   if (reason === 'workspace_starting') return { key: 'cloud.sharedChat.share.problem.starting' }
   if (reason === 'shared_chat_rule') return { key: 'cloud.sharedChat.share.problem.rule' }
+  if (reason === 'own_rows') return { key: 'cloud.sharedChat.share.problem.ownRows' }
   const problem = sharedProblem(error)
   return problem.key === 'cloud.sharedChat.problem.over' ? { key: 'cloud.sharedChat.share.problem.gone' } : problem
 }

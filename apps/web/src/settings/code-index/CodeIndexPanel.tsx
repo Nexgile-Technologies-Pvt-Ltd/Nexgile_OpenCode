@@ -17,6 +17,7 @@ import { apart } from '../../shell/display'
 import { someOf } from '../../specs/some-of'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { ProblemNotice } from '../components/ProblemNotice'
+import { KnowledgeGuide } from '../../cloud/KnowledgeGuide'
 import { SettingsCard } from '../components/SettingsCard'
 import { ListEmpty, ListSearch } from '../components/SettingsList'
 import { SettingsTable } from '../components/SettingsTable'
@@ -210,6 +211,7 @@ export function CodeIndexPanel() {
         )}
         {notice && <Notice tone="info"><span data-code-index-notice="">{notice}</span></Notice>}
         <ProblemNotice problem={problem} inline />
+        <KnowledgeGuide part="code" />
       </SettingsCard>
 
       {removing && (

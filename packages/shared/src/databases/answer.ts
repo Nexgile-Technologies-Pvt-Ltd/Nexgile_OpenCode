@@ -44,6 +44,10 @@ export interface AnswerLook {
   /** Why the two ways differ, or why there is no second one. */
   because: string | null;
 }
+/** With these words begins the note beside rows that are only those of whoever asks (ACR-5): the card says it too. */
+export const OWN_ROWS = 'Only the rows that you may see';
+const hasOwnRows = (...sources: ReadonlyArray<AnswerSource | null>): { ownRows?: true } => (sources.some((one) => one?.rows.notes?.some((note) => note.startsWith(OWN_ROWS))) ? { ownRows: true } : {});
+
 export interface AnswerSource {
   id: string;
   connection: string;
@@ -52,7 +56,7 @@ export interface AnswerSource {
   tables: readonly string[];
   bytes: number | null;
   usd: number | null;
-  rows: { columns: ReadonlyArray<{ name: string; kind: string }>; rows: ReadonlyArray<ReadonlyArray<string | null>>; isCut: boolean };
+  rows: { columns: ReadonlyArray<{ name: string; kind: string }>; rows: ReadonlyArray<ReadonlyArray<string | null>>; isCut: boolean; notes?: readonly string[] };
 }
 export interface AnswerNote {
   /** Of the note at the connection, for a page that shows its words of today. */
@@ -60,6 +64,8 @@ export interface AnswerNote {
   about: string;
   note: string;
   by: string | null;
+  /** It is no note but what the company map says, by the name of its entry: `word/active-customer`. */
+  entry?: string | undefined;
 }
 export interface AnswerPoints {
   labels: string[];
@@ -95,6 +101,8 @@ export interface AnswerCard {
   checked: string | null;
   /** What was said about the rows, for a page that asks again. */
   look: AnswerLook | null;
+  /** There can be rows that whoever asked may not see, and nothing here counts them. */
+  ownRows?: true;
 }
 
 const NUMBER = /^-?\d+(?:\.\d+)?(?:[eE][+-]?\d{1,3})?$/;
@@ -179,7 +187,8 @@ function read(source: AnswerSource, look: Pick<AnswerLook, 'valueColumn' | 'labe
 
   const points = label === null ? null : pointsOf(source.rows, label, value, series);
   if (points && 'problem' in points) return points;
-  if (look.row === 'all') return { value: null, points, change: null };
+  // one row that no label names is the number, also when a model calls it "all"
+  if (look.row === 'all' && label !== null) return { value: null, points, change: null };
   const at = look.row === 'first' ? 0 : rows.length - 1;
   const number = rows[at]![value]!;
   if (number === null) return { problem: 'The number is NULL, so the database has none: for example there is nothing to divide by, or nothing to add up. Ask in another way, or say with does_not_say what is missing.', code: 'no_value' };
@@ -275,6 +284,7 @@ export function makeAnswer({ look, asked, checked, notes, isAgain = false }: { l
       check: { state, statement: checked?.statement ?? null, value: check?.value ?? null, how: look.checkedHow, because: state === 'same' ? null : look.because }, notes: notes.slice(0, ANSWER_LIMITS.notes), asked: asked.id, checked: checked?.id ?? null,
       // by its name from now on: a page that finds NULL there says so
       look: { ...look, valueColumn: asked.rows.columns[columnAt(asked, look)]?.name ?? look.valueColumn },
+      ...hasOwnRows(asked, checked),
     },
     words: `${check?.words ?? 'it was counted in one way only'}${value === null ? '. It has rows and no number of its own: when the person asked for one number, such as that of a whole year, ask for that one and make the card of it' : ''}`,
   };
@@ -283,7 +293,7 @@ export function makeAnswer({ look, asked, checked, notes, isAgain = false }: { l
 /** The card for a question that the data cannot answer. */
 export const nothingSaid = ({ question, connection, why, asked, notes }: { question: string; connection: string; why: string; asked: AnswerSource | null; notes: readonly AnswerNote[] }): AnswerCard => ({
   version: 1, kind: 'nothing', question, connection, value: null, unit: null, period: null, dataUntil: null, askedAt: asked?.at ?? null, change: null, points: null, why, statement: asked?.statement ?? null, tables: [...(asked?.tables ?? [])],
-  bytes: asked?.bytes ?? null, usd: asked?.usd ?? null, check: { state: 'none', statement: null, value: null, how: null, because: null }, notes: notes.slice(0, ANSWER_LIMITS.notes), asked: asked?.id ?? null, checked: null, look: null,
+  bytes: asked?.bytes ?? null, usd: asked?.usd ?? null, check: { state: 'none', statement: null, value: null, how: null, because: null }, notes: notes.slice(0, ANSWER_LIMITS.notes), asked: asked?.id ?? null, checked: null, look: null, ...hasOwnRows(asked),
 });
 
 const isText = (value: unknown): value is string => typeof value === 'string';
@@ -303,6 +313,7 @@ export function cardOf(value: unknown): AnswerCard | null {
     && points.series.every((one) => isObject(one) && isText(one.name) && Array.isArray(one.values) && one.values.length === (points.labels as string[]).length && one.values.every((number) => number === null || isNumberText(number as string))))) return null;
   if (!isObject(check) || !['same', 'differs', 'none'].includes(check.state as string) || ![check.statement, check.value, check.how, check.because].every(isTextOrNull)) return null;
   if (value.look !== null && !isLook(value.look)) return null;
-  if (!Array.isArray(tables) || !tables.every(isText) || !Array.isArray(notes) || !notes.every((one) => isObject(one) && isText(one.about) && isText(one.note) && isTextOrNull(one.by) && (one.id === undefined || isText(one.id)))) return null;
+  if (value.ownRows !== undefined && value.ownRows !== true) return null;
+  if (!Array.isArray(tables) || !tables.every(isText) || !Array.isArray(notes) || !notes.every((one) => isObject(one) && isText(one.about) && isText(one.note) && isTextOrNull(one.by) && (one.id === undefined || isText(one.id)) && (one.entry === undefined || isText(one.entry)))) return null;
   return value as unknown as AnswerCard;
 }

@@ -2,6 +2,7 @@
 import { type ConsolePageProps, isHere, maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Link, LinkButton } from '../../ui/Link.tsx'
 import { ListField, ListForm, useIsLong } from '../../ui/ListForm.tsx'
@@ -94,6 +95,7 @@ export function Rounds({ area }: ConsolePageProps) {
             back={before !== '' ? { text: t('rounds.newest'), go: () => address.go(pathOf(kept)) } : null}
             on={data?.next ? { text: t('rounds.older'), go: () => address.go(pathOf({ ...kept, before: data.next! })) } : null}
           />
+          {rounds.length > 0 && <AreaClock timeZone={zone} />}
         </KnownPart>
       </section>
     </Page>

@@ -6,6 +6,7 @@ import { useSettings } from '../../settings/pages/state.ts'
 import { personName, type Setting } from '../../settings/words.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Link, LinkButton } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -145,6 +146,7 @@ function Shown({ area, name, settings }: { area: AreaOfMe; name: string; setting
                 </Row>
               ))}
             </Table>
+            <AreaClock timeZone={use?.timeZone} />
           </section>
           <p className="text-label">
             <Link to={guardPath(area.id, 'calls') + searchFor({ policy: data.name })} className="text-link underline underline-offset-2 hover:no-underline">

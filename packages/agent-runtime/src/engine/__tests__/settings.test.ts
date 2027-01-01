@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { FolderObjects, StoreError } from '../../store/index.ts'
-import { awayCode, awayCodeIn } from '../outage.ts'
+import { asStoreError, awayCode, awayCodeIn, fromOwnLine } from '../outage.ts'
 import { completeSettings } from '../settings.ts'
 import { notUsual } from '../postgres-engine.ts'
 
@@ -34,6 +34,7 @@ describe('a database that is away', () => {
     ['role "engine" is not permitted to log in', '28000'],
     ['the database system is in recovery mode', '57P03'],
     ['terminating connection due to administrator command', '57P03'],
+    ['database "runtime" is not currently accepting connections', '57P03'],
     ['connect ECONNREFUSED 127.0.0.1:5432', 'ECONNREFUSED'],
     ['getaddrinfo ENOTFOUND db.example.test', 'ENOTFOUND'],
     ['Connection terminated unexpectedly', 'connection_lost'],
@@ -48,6 +49,9 @@ describe('a database that is away', () => {
     expect(awayCode(Object.assign(new Error('x'), { code: '53300' }))).toBe('53300')
     expect(awayCode(Object.assign(new Error('x'), { code: 'ECONNREFUSED' }))).toBe('ECONNREFUSED')
     expect(awayCode(new Error('Connection terminated unexpectedly'))).toBe('connection_lost')
+    // at the door of the database, and as the answer to a statement
+    expect(awayCode(Object.assign(new Error('x'), { code: '55000', severity: 'FATAL' }))).toBe('55000')
+    expect(awayCode(Object.assign(new Error('x'), { code: '55000', severity: 'ERROR' }))).toBeNull()
     expect(awayCode(new AggregateError([Object.assign(new Error('x'), { code: 'ECONNREFUSED' })]))).toBe('ECONNREFUSED')
     expect(awayCode(new Error('x', { cause: Object.assign(new Error('y'), { code: 'ECONNRESET' }) }))).toBe('ECONNRESET')
     for (const code of ['25006', '28P01', '3D000', '53100', '53200', '58030', '40P01', '40001', '55P03']) expect(awayCode(Object.assign(new Error('x'), { code }))).toBe(code)
@@ -56,6 +60,28 @@ describe('a database that is away', () => {
     expect(awayCode(new StoreError('value_lost', 'x'))).toBeNull()
     expect(awayCode('text')).toBeNull()
     expect(awayCode(null)).toBeNull()
+  })
+})
+
+describe('whoever has asked the engine hears that the database is away', () => {
+  const network = (): Error => Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:5432'), { code: 'ECONNREFUSED' })
+
+  test('when a connection ends in the middle of a question, where the driver gives no code', () => {
+    expect(asStoreError(new Error('Connection terminated unexpectedly'))).toMatchObject({ name: 'StoreError', code: 'unreachable' })
+  })
+
+  test('when the network says so, for a connection of the engine. Another system that is away is not the database', () => {
+    const ours = network()
+    fromOwnLine(ours)
+    expect(asStoreError(ours)).toMatchObject({ name: 'StoreError', code: 'unreachable', cause: ours })
+    const other = network()
+    expect(asStoreError(other)).toBe(other)
+  })
+
+  test('a full disk is said as one, and a mistake stays what it is', () => {
+    expect(asStoreError(Object.assign(new Error('x'), { code: '53100', severity: 'ERROR' }))).toMatchObject({ name: 'StoreError', code: 'full' })
+    const mistake = new Error('x')
+    expect(asStoreError(mistake)).toBe(mistake)
   })
 })
 

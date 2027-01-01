@@ -44,7 +44,7 @@ resource "nexgile_data_connection" "sales" {
 
 - `name` (String) What people read as its name.
 - `settings` (Any) Where it is, by the words of the system, such as `host`, `port` and `database`.
-- `system` (String) Which database it is. One of `snowflake`, `bigquery`, `databricks`, `redshift`, `postgresql` or `sqlserver`. Another one makes a new one and deletes the old one.
+- `system` (String) Which database it is. One of `snowflake`, `bigquery`, `databricks`, `redshift`, `postgresql`, `sqlserver`, `salesforce`, `sap`, `servicenow` or `dynamics`. Another one makes a new one and deletes the old one.
 - `way` (String) How the platform signs in. One of `password`, `key_pair`, `key`, `oauth`, `access_key` or `certificate`.
 
 ### Optional

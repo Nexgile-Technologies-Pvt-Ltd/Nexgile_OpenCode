@@ -432,7 +432,7 @@ test('a personal space and an organisation: one at a time, with their own words 
   }
 })
 
-test('1,000 chats are shown in under a second; more of them on a press; one is found by its name', async ({ page, org }) => {
+test('@speed 1,000 chats are shown in under a second; more of them on a press; one is found by its name', async ({ page, org }) => {
   test.setTimeout(240_000)
   await budgetsOn(org)
   const { user } = await platformClient(page.request).call('me.get', {})

@@ -17,7 +17,7 @@ import { spawn } from 'child_process';
 import { realpathSync } from 'fs';
 import { posix } from 'path';
 import { bunStartFlags } from '../utils/bun-start-flags.ts';
-import { SANDBOX_DATABASE_ENV, SANDBOX_DOCKER_PORTS_ENV, SANDBOX_SERVICES_ENV } from './settings.ts';
+import { SANDBOX_DATABASE_ENV, SANDBOX_DOCKER_PORTS_ENV, SANDBOX_PHONE_PORTS_ENV, SANDBOX_SERVICES_ENV } from './settings.ts';
 import { SANDBOX_SYSTEMS_BRIDGE_ENV } from './systems.ts';
 import { systemTreeArgs, type SystemTree } from './system-tree.ts';
 
@@ -72,6 +72,13 @@ export function bridgeAsideScript(names: readonly string[]): string {
   return [...steps, 'exec "$@"'].join('; ');
 }
 
+/** `isReadOnly`: also for a single file, such as another `/etc/passwd`. */
+export interface SandboxMount {
+  source: string;
+  target: string;
+  isReadOnly?: boolean;
+}
+
 export interface SandboxPlanInput {
   backend: SandboxBackendKind;
   /** The program to run inside, and its arguments. */
@@ -107,14 +114,16 @@ export interface SandboxPlanInput {
    */
   systems?: { overlays: { source: string; target: string }[]; bridge: string };
   /** SHW-6: folders that stand in place of others (`target` exists), writable: a person's own state for a program that keeps it in the home folder. */
-  mounts?: readonly { source: string; target: string }[];
+  mounts?: readonly SandboxMount[];
   /** MCH-5: the folder with the open ports of the workspace's containers, for the bridge; with the same network only. */
   dockerPorts?: string;
+  /** MCH-8: the same for the workspace's phones. */
+  phonePorts?: string;
   /** MCH-6: the folder of the workspace's databases and the one that this command works with, for the bridge; with the same network only. */
   services?: { folder: string; database: string };
   /** MCH-5: the workspace's own system folders in place of the image's (`system-tree.ts`). */
   system?: SystemTree;
-  /** MCH-10: the devices of the workspace's graphics card (`graphics.ts`), as they are. */
+  /** Devices of the machine, as they are: the workspace's graphics card (MCH-10, `graphics.ts`), or the processor's virtualisation for a phone (MCH-8). */
   devices?: readonly string[];
 }
 
@@ -221,7 +230,7 @@ function buildBwrapArgs(input: SandboxPlanInput, mapPath: (p: string) => string 
   for (const p of new Set(input.writable.map(mapPath))) mounts.push({ path: p, rank: 2, args: ['--bind', p, p] });
   mounts.sort((a, b) => depth(a.path) - depth(b.path) || a.rank - b.rank || a.path.localeCompare(b.path));
   for (const mount of mounts) args.push(...mount.args);
-  for (const { source, target } of input.mounts ?? []) args.push('--bind', mapPath(source), mapPath(target));
+  for (const { source, target, isReadOnly } of input.mounts ?? []) args.push(isReadOnly ? '--ro-bind' : '--bind', mapPath(source), mapPath(target));
   for (const { source, target } of input.systems?.overlays ?? []) args.push('--ro-bind', mapPath(source), target);
 
   const env: Record<string, string> = { TMPDIR: '/tmp', NEXGILE_SANDBOX: 'bwrap', NEXGILE_SANDBOX_NETWORK: input.network };
@@ -246,6 +255,7 @@ function buildBwrapArgs(input: SandboxPlanInput, mapPath: (p: string) => string 
     Object.assign(env, runtimeEnv, proxyEnv(`http://127.0.0.1:${SANDBOX_PROXY_PORT}`));
     if (input.systems) args.push('--setenv', SANDBOX_SYSTEMS_BRIDGE_ENV, input.systems.bridge);
     if (input.dockerPorts) args.push('--setenv', SANDBOX_DOCKER_PORTS_ENV, mapPath(input.dockerPorts));
+    if (input.phonePorts) args.push('--setenv', SANDBOX_PHONE_PORTS_ENV, mapPath(input.phonePorts));
     if (input.services) args.push('--setenv', SANDBOX_SERVICES_ENV, mapPath(input.services.folder), '--setenv', SANDBOX_DATABASE_ENV, input.services.database);
   }
   // RUN-17: only a dev server's sandbox gets an inbound socket, in a folder no other sandbox binds; the

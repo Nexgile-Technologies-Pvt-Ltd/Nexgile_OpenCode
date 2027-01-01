@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { RunnerHeartbeat, type RunnerHeartbeatResponse } from '@nexgile/platform-client/internal'
 import { startHeartbeat, type HeartbeatOptions } from '../heartbeat.ts'
 import { setLogWriters } from '../log.ts'
-import type { PlatformApi, PlatformRequest } from '../platform-api.ts'
+import { PlatformApiError, type PlatformApi, type PlatformRequest } from '../platform-api.ts'
 
 let restore = () => {}
 beforeAll(() => { restore = setLogWriters({ info: () => {}, warn: () => {}, error: () => {} }) })
@@ -78,6 +78,53 @@ describe('heartbeat diskFull (RUN-09)', () => {
     try {
       await beat.beat()
       expect(bodies[0]).toMatchObject({ state: 'ready', busy: false, diskFull: true, credentialKeyId: 'key-7', version: '1.2.3' })
+    } finally {
+      beat.stop()
+    }
+  })
+})
+
+describe('a workspace in which many small things begin and end (LST-4)', () => {
+  it('tells three changes at once, and the next beat of the clock carries the others', async () => {
+    const { api, bodies } = recordingApi()
+    let busySessions = 0
+    const beat = start(api, {
+      intervalMs: 1_500,
+      report: () => ({ busy: busySessions > 0, busyReasons: [], idleSince: null, activeClients: 0, busySessions, lastActivityAt: null, nextWakeAt: null, watchedPullRequests: [], githubTriggers: [] }),
+    })
+    try {
+      // the first is told after a tenth of a second
+      for (let n = 1; n <= 8; n++) {
+        busySessions = n
+        beat.beatSoon()
+        await Bun.sleep(130)
+      }
+      expect(bodies.map(body => body.busySessions)).toEqual([1, 2, 3])
+      await Bun.sleep(1_000)
+      expect(bodies.map(body => body.busySessions)).toEqual([1, 2, 3, 8])
+    } finally {
+      beat.stop()
+    }
+  })
+
+  it('one that the platform has no room for is no failure: the clock sends the next one', async () => {
+    const times: number[] = []
+    const api: PlatformApi = {
+      baseUrl: 'http://platform.test',
+      async call<T>(): Promise<T> {
+        times.push(performance.now())
+        if (times.length === 1) throw new PlatformApiError('POST /internal/v1/runner/heartbeat', 429, 'rate_limited', '429')
+        return ANSWER as T
+      },
+    }
+    const beat = start(api, { intervalMs: 400, retryBaseMs: 10 })
+    try {
+      expect(await beat.beat()).toBeNull()
+      expect(beat.failures()).toBe(0)
+      await Bun.sleep(300)
+      expect(times).toHaveLength(1)
+      await Bun.sleep(250)
+      expect(times).toHaveLength(2)
     } finally {
       beat.stop()
     }

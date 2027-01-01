@@ -152,7 +152,7 @@ module "secrets" {
   # backup jobs' secrets are read by ECS for them (their secret_reader). The
   # collector reads its own token and two of platform-api's (OPS-04).
   readers = merge(
-    { for name in concat(keys(local.api_secrets), values(local.internal_tls_secrets)) : name => concat([module.object_storage.platform_api_identity], contains(local.collector_reads, name) ? [module.otel_collector.identity] : []) },
+    { for name in concat(keys(local.api_secrets), values(local.internal_tls_secrets)) : name => concat([module.object_storage.platform_api_principal], contains(local.collector_reads, name) ? [module.otel_collector.identity] : []) },
     { for name in local.collector_secrets : name => [module.otel_collector.identity] },
     { for name in local.backup_secrets : name => concat([for d in module.backup_dump : d.secret_reader], [for d in module.dr_drill : d.secret_reader]) },
   )
@@ -223,7 +223,11 @@ module "api" {
     OBJECT_STORAGE_PUBLIC_ENDPOINT = module.object_storage.public_endpoint
     GITHUB_API_URL                 = "https://api.github.com"
     PLATFORM_MAX_RUNNING_RUNNERS   = tostring(var.api.max_running_runners)
-    }, var.telemetry ? tomap({
+    }, var.cloud == "aws" ? tomap({
+      # A database at AWS is certified by AWS's own authority, which no program
+      # trusts by itself (sslmode=verify-full refuses it without this).
+      NODE_EXTRA_CA_CERTS = "/app/infra/db/aws-database-authorities.pem"
+    }) : tomap({}), var.telemetry ? tomap({
       # OPS-04: request spans to the environment's collector, and the address
       # PLT-07 gives runners for theirs (RUN-12).
       NEXGILE_OTEL_ENABLED        = "1"
@@ -291,6 +295,7 @@ module "dns_frames" {
   zone_name             = var.frames_domain
   certificate_names     = [local.frames_host]
   cdn_certificate_names = [local.frames_host]
+  cdn_shared_with       = [module.dns.certificate_ids[local.app_host]]
   records               = [for r in module.cdn_frames.dns_records : { name = "frames", type = r.type, values = r.values }]
   tags                  = local.tags
 }

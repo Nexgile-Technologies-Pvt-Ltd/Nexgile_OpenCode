@@ -98,6 +98,7 @@ import { readingNoteTexts } from '../../knowledge/reading-report.ts'
 import { ticketExportField } from '../../trackers/exports.ts'
 import { ApiError } from '../../http/errors.ts'
 import { INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, issueInternalAgentToken, revokeInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
+import { isClosed } from '../../modules/installation/gate.ts'
 import { MAX_STARTING_MS, RunnerCallError, type RunnerCallDeps, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
 import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
 import { WorkspaceUnavailableError } from '../../modules/runners/errors.ts'
@@ -556,7 +557,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
   // IMP-10: reporting a security weakness while its kill switch is on (a turn that only reads reports too)
   const securityFindings = tools && deps.toolFlag('specs.security_findings', { orgId: turn.orgId, userId: turn.userId })
   // AGT-8: the web while its kill switch is on (and the organisation's setting, read below)
-  const webFlag = tools && deps.toolFlag('specs.agent_web_search', { orgId: turn.orgId, userId: turn.userId })
+  const webFlag = tools && !isClosed('web_search') && deps.toolFlag('specs.agent_web_search', { orgId: turn.orgId, userId: turn.userId })
   // LIV-3: helpers while their kill switch is on (and as many as the organisation set, read below)
   const helpersOn = tools && deps.toolFlag('specs.agent_helpers', { orgId: turn.orgId, userId: turn.userId })
   // the organisation's other systems, while their kill switch is on

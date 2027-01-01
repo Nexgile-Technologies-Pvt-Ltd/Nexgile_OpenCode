@@ -6,7 +6,7 @@ import { FIELD } from '../../ui/field.ts'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
-import { Waiting } from '../../ui/Page.tsx'
+import { Failed, Waiting } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
 import { useHeard } from '../../ui/Voice.tsx'
 import { calledIn, type Around, type Fact, type FactsView, kindName, type Linked, linkWords } from '../facts.ts'
@@ -39,7 +39,7 @@ export function AroundThing({ area, base, view, thing, way, onPress }: AroundPro
   const isGone = error !== null && ['not_found', 'bad_request'].includes(error.code)
   const act = useAct<Pick<Around, 'facts'>>({ ...known, data: isGone ? { facts: [] } : data, at: known.heardAt })
   const missing = useMemo(() => (data ? data.counts.map((one) => ({ ...one, rest: one.count - data.facts.filter(({ link, from }) => link === one.link && (from.id !== data.thing.id) === one.isBack).length })).filter(({ rest }) => rest > 0) : []), [data])
-  if (!data && !isGone) return error ? <ErrorNotice error={error} /> : <Waiting />
+  if (!data && !isGone) return error ? <Failed error={error} /> : <Waiting />
   const number = (value: number): string => new Intl.NumberFormat(language).format(value)
   const decide = (fact: Fact, was: 'approved' | 'refused', is: 'approved' | 'refused'): void =>
     void act.run(() => client('knowledge_facts.decide', { params, body: { facts: [fact.id], was, is } }), {
@@ -83,7 +83,7 @@ export function AroundThing({ area, base, view, thing, way, onPress }: AroundPro
             {data.facts.map((fact) => (
               <li key={fact.id} data-fact={fact.id} className="flex flex-col items-start gap-x-4 gap-y-2 px-4 py-3 text-label sm:flex-row sm:justify-between">
                 <div className="min-w-0 space-y-1">
-                  <p className="wrap-anywhere">
+                  <p id={`around-${fact.id}`} className="wrap-anywhere">
                     <Sentence map={view} fact={fact} onPress={(other) => other !== data.thing.id && onPress(other)} /> {fact.contradicts && <Pill tone="bad">{t('bases.facts.contradicts')}</Pill>}
                   </p>
                   <p dir="auto" className="text-secondary wrap-anywhere">
@@ -95,7 +95,7 @@ export function AroundThing({ area, base, view, thing, way, onPress }: AroundPro
                   </p>
                 </div>
                 {view.may.decide && (
-                  <Button className="shrink-0" disabled={act.isBusy} onClick={() => decide(fact, 'approved', 'refused')}>
+                  <Button className="shrink-0" disabled={act.isBusy} aria-describedby={`around-${fact.id}`} onClick={() => decide(fact, 'approved', 'refused')}>
                     {t('bases.facts.takeOut')}
                   </Button>
                 )}

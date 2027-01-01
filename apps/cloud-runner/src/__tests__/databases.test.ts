@@ -119,6 +119,22 @@ describe('the databases of a workspace', () => {
     }
   })
 
+  it('says for which chat and from where a question comes, and a platform of before ACR-5 is asked without that', async () => {
+    const question = { ...QUESTION, chatId: 'above', from: ['door:slack'] }
+    answer = () => streams([json(ANSWER)])
+    expect(await databases.ask(question, new AbortController().signal)).toHaveProperty('answer')
+    expect(asked.map(({ body }) => body)).toEqual([question])
+    asked = []
+    answer = (body) => ('chatId' in body || 'from' in body ? Response.json({ error: { code: 'invalid_request', message: 'Unknown keys.' } }, { status: 400 }) : streams([json(ANSWER)]))
+    expect(await databases.ask(question, new AbortController().signal)).toHaveProperty('answer')
+    expect(asked.map(({ body }) => body)).toEqual([question, QUESTION])
+    // one that is wrong in another way is not asked for ever
+    asked = []
+    answer = () => Response.json({ error: { code: 'invalid_request', message: 'No.' } }, { status: 400 })
+    expect(await databases.ask(question, new AbortController().signal)).toBe('failed')
+    expect(asked).toHaveLength(2)
+  })
+
   it('a line that breaks, that ends early or that falls silent gives nothing, and is not asked again', async () => {
     make({ silenceMs: 150 })
     const half = json(ANSWER).slice(0, 80)

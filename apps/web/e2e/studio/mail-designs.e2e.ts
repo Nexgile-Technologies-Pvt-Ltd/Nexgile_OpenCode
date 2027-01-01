@@ -232,6 +232,23 @@ const BAD_HTML = `<table width="600">
   <tr><td>{{who}}</td></tr>
 </table>`
 
+test('with the keyboard alone one sees when the focus is in the email that is shown', async ({ page, org }) => {
+  const id = await make(page.request, org, 'suppliers', 'For suppliers')
+  await saved(page.request, org, id, PLAIN)
+  await open(page, org, id)
+  const frame = page.getByTitle('The email in this design')
+  const now = () => frame.evaluate((one) => ({ isIn: document.activeElement === one, outline: getComputedStyle(one.closest('[data-mail-screen]')!).outlineStyle }))
+  await frame.scrollIntoViewIfNeeded()
+  // the last thing in front of it that takes the focus
+  await frame.evaluate((one) => [...document.querySelectorAll<HTMLElement>('button:enabled, a[href], input:enabled')]
+    .filter((other) => other.offsetParent !== null && (one.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_PRECEDING) !== 0).at(-1)!.focus())
+  for (let i = 0; i < 12 && !(await now()).isIn; i++) await page.keyboard.press('Tab')
+  expect(await now()).toEqual({ isIn: true, outline: 'solid' })
+  await shot(page, 'focus-in-the-email')
+  await page.keyboard.press('Shift+Tab')
+  expect(await now()).toEqual({ isIn: false, outline: 'none' })
+})
+
 test('an own HTML: what is taken out stands there with its line, and a place that is missing stops it', async ({ page, org }) => {
   test.slow()
   await makeKey(page.request, org, 'Release key 2026')

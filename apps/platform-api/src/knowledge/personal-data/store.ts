@@ -165,7 +165,7 @@ export async function hideInQuotes(tx: OrgTx, fileId: string, choice: Pick<Perso
   }
   let changed = 0
   const sources = await tx.named('knowledge.personal_data.quotes')<{ id: string; quote: string }>`
-    select id, quote from requirement_sources where file_id = ${fileId} and org_id = ${tx.orgId} and quote is not null for update`
+    select id, quote from requirement_sources where file_id = ${fileId} and org_id = ${tx.orgId} and quote is not null for no key update`
   for (const r of sources) {
     const to = hidden(r.quote)
     if (!to) continue

@@ -23,6 +23,8 @@ export const PAGE_EDITS_FEATURE = 'cloud.page_edits'
 export const CODE_COMPLETION_FEATURE = 'cloud.code_completion'
 /** The look through the notes of a memory (WIS-7). */
 export const MEMORY_TIDY_FEATURE = 'cloud.memory_tidy'
+/** Environments that are built ahead (MCH-3): where a folder can say what its workspace needs. */
+export const ENVIRONMENTS_FEATURE = 'cloud.environments'
 
 let disabled: ReadonlySet<string> = new Set()
 const listeners = new Set<(disabled: ReadonlySet<string>) => void>()

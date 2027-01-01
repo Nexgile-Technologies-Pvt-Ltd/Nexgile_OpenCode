@@ -25,6 +25,7 @@ import {
   type OpenPoint,
 } from '@nexgile/platform-client'
 import { guestRows } from '../../../test/helpers/guests.ts'
+import { answeredOrWaiting, whileHeld } from '../../../test/helpers/at-once.ts'
 import { addKnowledgeFile } from '../../../test/helpers/knowledge-file.ts'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
@@ -824,6 +825,45 @@ describe('an expert who says that the code is wrong', () => {
 })
 
 // ── the switch ──────────────────────────────────────────────────────────────
+
+// ── at the same moment as somebody else ─────────────────────────────────────
+
+describe('whoever writes the page of the rule at the same moment', () => {
+  /** The rules of the page are read anew with the next change that needs them. */
+  const unread = (f: Feature) => w.t.admin`update spec_documents set rules_revision = null where id = ${f.id}`
+
+  test('and then gives a point its number, as an expert’s answer does, does not wait for whoever names a rule', async () => {
+    const f = await aFeature()
+    const res = await whileHeld(w, f.id, () => create(P.editor, { ruleId: f.rules.get(REF) }), (theirs) => theirs`select pg_advisory_xact_lock(hashtextextended(${`open_points:${project.id}`}, 0))`)
+    expect(answer(res)).toEqual([201, null])
+  })
+
+  test('and then writes the rule’s new words into its point does not wait for whoever decides it', async () => {
+    const f = await aFeature()
+    const p = await raised(f)
+    await unread(f)
+    const res = await whileHeld(w, f.id, () => decide(P.editor, p, { outcome: 'keep', reason: 'As it is' }), (theirs) => theirs`update open_points set rule_text = rule_text where id = ${p.id}`)
+    expect(answer(res)).toEqual([200, null])
+  })
+
+  test('does not wait for whoever links the point to the page either', async () => {
+    const [f, other] = [await aFeature(), await aFeature()]
+    const p = await raised(f)
+    const res = await whileHeld(w, other.id, () => w.call(P.editor, 'POST', `${base()}/${p.number}/links`, { documentId: other.id, anchor: REF }), (theirs) => theirs`update open_points set rule_text = rule_text where id = ${p.id}`)
+    expect([res.status, res.body.links?.length ?? res.body.point?.links.length]).toEqual([200, 2])
+  })
+
+  test('what only names a point does not keep a decision waiting', async () => {
+    const f = await aFeature()
+    const p = await raised(f)
+    await w.t.admin.begin(async (theirs) => {
+      await theirs`select 1 from open_points where id = ${p.id} for key share`
+      const sent = decide(P.editor, p, { outcome: 'keep', reason: 'As it is' })
+      expect(await answeredOrWaiting(w, sent)).toBe('answered')
+      expect(answer(await sent)).toEqual([200, null])
+    })
+  })
+})
 
 test('while the switch is off nothing is raised or decided and there are no marks; the points stay and can be dismissed', async () => {
   const f = await aFeature()

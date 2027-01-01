@@ -8,6 +8,7 @@ import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
 import { BothFiles } from '../files/NoText'
+import { useFindInAddress } from '../find-in-address'
 import { useFirstNew } from '../first-new'
 import type { StudioClient } from '../home-store'
 import { cutLine, filePairs, holdsLine, hunksOf, type FilePair, type Hunk, type Pair, type Place, type Side } from './comparison'
@@ -127,9 +128,14 @@ export function InFiles({ client, orgId, projectId, pair, file, wanted, pathOf }
 }
 
 /** The names of the files, and what `children` make of the open one: the one that the address names, or the first. */
-export function FileChooser({ files, file, pathOf, children }: Pick<FilesProps, 'file' | 'pathOf'> & { files: readonly FilePair[]; children(open: FilePair): ReactNode }) {
+export function FileChooser({ files, file, pathOf, noteOf, children }: Pick<FilesProps, 'file' | 'pathOf'> & {
+  files: readonly FilePair[]
+  /** What somebody still has to do in a file, or has done. */
+  noteOf?(path: string): string | null
+  children(open: FilePair): ReactNode
+}) {
   const { t } = useTranslation()
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useFindInAddress('find')
   const shown = useMemo(() => files.filter(({ path }) => path.toLowerCase().includes(query.trim().toLowerCase())), [files, query])
   const open = files.find(({ path }) => path === file) ?? (file === null ? files[0]! : null)
   return (
@@ -143,6 +149,7 @@ export function FileChooser({ files, file, pathOf, children }: Pick<FilesProps, 
               <ShellLink href={pathOf({ form: 'files', file: path })} aria-current={path === open?.path ? 'true' : undefined} className={`flex min-w-0 flex-col rounded-md px-2 py-1 text-label-sm hover:bg-fill-hover focus-visible:ring-inset ${path === open?.path ? 'bg-accent-tint text-accent' : ''}`} data-changed-file={path}>
                 <span dir="ltr" className="font-mono text-[0.75rem] wrap-anywhere">{path}</span>
                 <span className="text-secondary">{t(WHAT[what])}</span>
+                {noteOf?.(path) && <span className="font-medium text-foreground" data-file-note="">{noteOf(path)}</span>}
               </ShellLink>
             </li>
           ))}

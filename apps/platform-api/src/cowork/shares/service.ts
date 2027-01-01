@@ -16,14 +16,17 @@ import type { OrgTx } from '@nexgile/db'
 import {
   mayThere, SHARED_CHAT_LIMITS, type SharedChat, type SharedChatAnswerRequest, SharedChatAnswerResult, type SharedChatCan, type SharedChatEntries, type SharedChatEntriesQuery,
   type SharedChatGiveRequest, type SharedChatHides, type SharedChatList, type SharedChatLook, type SharedChatOfChat, type SharedChatOpened, type SharedChatPerson, type SharedChatRule, type SharedChatRules, type SharedChatRulesRequest,
-  type SharedChatSayRequest, type SharedChatSayResult, type SharedChatWhich, type SharedChatWhom,
+  type SharedChatSayRequest, type SharedChatSayResult, type SharedChatWhich, type SharedChatWhom, type SharedChatWorksThere,
 } from '@nexgile/platform-client'
 import { type SharedChatAskedLook, SharedChatLooked, type SharedChatRunnerAnswer, SharedChatTaken, type SharedChatWords } from '@nexgile/platform-client/internal'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import { AuthzRefusal } from '../../authz/authorize.ts'
+import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { onPurpose } from '../../http/waited.ts'
 import { isOutdated, isStillStarting, type Mover } from '../../modules/chat-moves/service.ts'
+import { ownAnswerIn } from '../../data-connections/rows-of-person.ts'
 import { decodeCursor, encodeCursor } from '../../modules/orgs/store.ts'
 import { refusedByRules, rulesFor, within } from '../../modules/rule-sets/hold.ts'
 import { ruleSetsOn } from '../../modules/rule-sets/switch.ts'
@@ -44,7 +47,7 @@ const STARTING_MS = 60_000
 /** A page that waits looks at the rights of its person again at least so often: it is closed within five seconds of the end. */
 const LOOK_AGAIN_MS = 4_000
 
-export type SharesDeps = Pick<AppDeps, 'auditSink' | 'db' | 'flags' | 'keys' | 'logger' | 'notifier' | 'now' | 'objects' | 'runnerCalls' | 'sharedChatFollowers'>
+export type SharesDeps = Pick<AppDeps, 'auditSink' | 'db' | 'flags' | 'keys' | 'logger' | 'notifier' | 'now' | 'objects' | 'rights' | 'runnerCalls' | 'sharedChatFollowers'>
 export interface Person extends Mover {
   /** They may change the organisation: they see and end what others share. */
   isAdmin: boolean
@@ -56,7 +59,7 @@ export const SWEEP: Mover = { userId: '', actor: { type: 'system', id: 'shared_c
 
 const conflict = (reason: string, message: string, details: Record<string, unknown> = {}) => new ApiError('conflict', message, { details: { reason, ...details } })
 const changedMeanwhile = () => conflict('changed_meanwhile', 'Somebody else changed this meanwhile. Look at it as it is now, then change it.')
-const notThere = () => new ApiError('not_found', 'This chat is not shared with you, or not any more.')
+const notThere = (worksThere?: SharedChatWorksThere) => new ApiError('not_found', 'This chat is not shared with you, or not any more.', { details: worksThere })
 
 type Action = 'shared_chat.given' | 'shared_chat.changed' | 'shared_chat.taken' | 'shared_chat.ended' | 'shared_chat.hidden' | 'shared_chat.opened' | 'shared_chat.said' | 'shared_chat.answered'
 const record = <A extends Action>(deps: Pick<SharesDeps, 'auditSink'>, tx: OrgTx, by: Mover, action: A, sharedChatId: string, details: AuditDetailsOf<A>) =>
@@ -182,8 +185,9 @@ export async function give(deps: SharesDeps, at: OfChat, by: Mover, request: Sha
     const most = await mostFor(tx, at.workspaceId, by.userId)
     if (!isWithin(can, most)) {
       const held = await rulesFor(tx, { workspaceId: at.workspaceId, people: [by.userId] })
-      if (held && within('people', held) !== 'people') throw refusedByRules('sharing', 'The rules do not let you share this chat with somebody outside of the workspace', held)
-      throw new ApiError('forbidden', most === 'nobody' ? 'Your organisation does not let its people share a chat.' : 'In your organisation a chat is shared for reading only.', { details: { reason: 'shared_chat_rule', most } })
+      if (held && within('people', held) !== 'people') throw refusedByRules('sharing', 'The rules do not let you share this chat with somebody outside of the workspace', held, {}, { workspace_id: at.workspaceId })
+      const message = most === 'nobody' ? 'Your organisation does not let its people share a chat.' : 'In your organisation a chat is shared for reading only.'
+      throw new AuthzRefusal('shared_chat.give', 'shared_chat_rule', 'forbidden', { target: { workspace_id: at.workspaceId }, message, details: { reason: 'shared_chat_rule', most } })
     }
     await lockWorkspace(tx, at.workspaceId)
     let chat = await findOfChat(tx, at.workspaceId, at.chatId, true)
@@ -202,6 +206,9 @@ export async function give(deps: SharesDeps, at: OfChat, by: Mover, request: Sha
     if ((was === null) !== (before === undefined) || (was && before && (was.can !== before.can || !sameMoment(was.until, before.until)))) throw changedMeanwhile()
     if (!(await isInOrg(tx, to))) throw 'userId' in to ? new ApiError('not_org_member') : new ApiError('not_found', 'There is no such group.')
     if (!before && people.length >= SHARED_CHAT_LIMITS.people) throw new ApiError('limit_reached', `A chat is shared with at most ${SHARED_CHAT_LIMITS.people} people and groups.`, { details: { limitKey: 'shared_chats.people', limit: SHARED_CHAT_LIMITS.people } })
+    // ACR-5: an answer that is there would go to somebody who may see none of its rows
+    const table = before ? null : await ownAnswerIn(tx, { workspaceId: at.workspaceId, chatId: at.chatId })
+    if (table !== null) throw new ApiError('conflict', `In this chat are answers about rows of "${table}" that only the person who asked may see, so it is not shared. Start a new chat for what others can read.`, { details: { reason: 'own_rows', table } })
     await putPerson(tx, chat.id, to, { can, until: end, by: by.userId, at: now })
     if (!isNew) await countChange(tx, chat.id)
     const details = { workspace_id: at.workspaceId, chat_id: at.chatId, to: kindOf(to), to_id: idOf(to), can, until: end?.toISOString() ?? null }
@@ -278,11 +285,17 @@ export async function end(deps: SharesDeps, { orgId, sharedChatId }: One, by: Pe
 
 // ── whoever reads ───────────────────────────────────────────────────────────
 
-/** What the reader may do there; `not_found` for one that was never shared with them, and for one that is over: the answer says no more than that. */
-async function opened(tx: OrgTx, by: Person, chat: SharedChatRow | null, now: Date): Promise<{ chat: SharedChatRow; place: SharedPlace; json: SharedChatOpened }> {
+/** What the reader may do there; `not_found` for one that was never shared with them, and for one that is over. Only who works in its workspace is told more: which chat it is. */
+async function opened({ rights }: Pick<SharesDeps, 'rights'>, tx: OrgTx, by: Person, chat: SharedChatRow | null, now: Date): Promise<{ chat: SharedChatRow; place: SharedPlace; json: SharedChatOpened }> {
   const place = chat && (await placeOf(tx, chat.id, by.userId, now))
-  if (!chat || !place || (await isRuledOut(tx, chat.workspaceId, place.givenBy))) throw notThere()
-  const inWorkspace = await placeFor(tx, chat.workspaceId, by.userId)
+  const isGiven = place !== null && chat !== null && !(await isRuledOut(tx, chat.workspaceId, place.givenBy))
+  const inWorkspace = chat && (await placeFor(tx, chat.workspaceId, by.userId))
+  if (!chat || (!isGiven && !inWorkspace)) throw notThere()
+  // CTL-5: an agent's work tells of the code that it read
+  const closed = await rights.whyNotIn(tx, chat.workspaceId, by.userId)
+  if (closed) throw isGiven ? closed : notThere()
+  // Whoever shared it and tries their own link, for example: they have the chat itself
+  if (!place || !isGiven) throw notThere({ chat: { workspaceId: chat.workspaceId, chatId: chat.chatId } })
   return {
     chat, place,
     json: {
@@ -293,9 +306,9 @@ async function opened(tx: OrgTx, by: Person, chat: SharedChatRow | null, now: Da
 }
 
 /** The person may read this chat now. */
-export const mayRead = async (deps: Pick<SharesDeps, 'now'>, tx: OrgTx, by: Person, id: string): Promise<void> => void (await opened(tx, by, await findOne(tx, id), new Date(deps.now())))
+export const mayRead = async (deps: Pick<SharesDeps, 'now' | 'rights'>, tx: OrgTx, by: Person, id: string): Promise<void> => void (await opened(deps, tx, by, await findOne(tx, id), new Date(deps.now())))
 
-export const open = async (deps: SharesDeps, tx: OrgTx, by: Person, id: string): Promise<SharedChatOpened> => (await opened(tx, by, await findOne(tx, id), new Date(deps.now()))).json
+export const open = async (deps: SharesDeps, tx: OrgTx, by: Person, id: string): Promise<SharedChatOpened> => (await opened(deps, tx, by, await findOne(tx, id), new Date(deps.now()))).json
 
 const markOf = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('base64url').slice(0, 22)
 
@@ -303,7 +316,7 @@ const markOf = (value: unknown): string => createHash('sha256').update(JSON.stri
 async function entriesNow(deps: SharesDeps, { orgId, sharedChatId }: One, by: Person, query: SharedChatEntriesQuery, isAtOnce: boolean): Promise<SharedChatEntries | null> {
   return deps.db.withOrg(orgId, async (tx) => {
     const now = new Date(deps.now())
-    const { chat, place, json: share } = await opened(tx, by, await findOne(tx, sharedChatId), now)
+    const { chat, place, json: share } = await opened(deps, tx, by, await findOne(tx, sharedChatId), now)
     if (await noteReading(tx, chat.id, by.userId, now)) await record(deps, tx, by, 'shared_chat.opened', chat.id, { workspace_id: chat.workspaceId, chat_id: chat.chatId })
     const part = query.before !== undefined ? { before: query.before } : query.after !== undefined ? { after: query.after } : 'last' as const
     const copy = await readCopy(tx, deps.keys, chat.id, part)
@@ -311,7 +324,8 @@ async function entriesNow(deps: SharesDeps, { orgId, sharedChatId }: One, by: Pe
     const waiting = place.can === 'write' ? await waitingWords(tx, deps.keys, { chatId: chat.id, userId: by.userId }) : []
     const { n, total, isAwake, isWhole, entries } = copy
     const rest = {
-      share, isAwake,
+      // read together with `n`: the title of before with the messages of now would be told once more, as a change
+      share: { ...share, title: copy.title }, isAwake,
       waiting: waiting.map(({ id, text, at }) => ({ id, text, at: at.toISOString() })),
       wakers: waiting.length > 0 && !isAwake ? await wakersOf(tx, chat.workspaceId) : [],
     }
@@ -322,16 +336,16 @@ async function entriesNow(deps: SharesDeps, { orgId, sharedChatId }: One, by: Pe
 }
 
 /** With `waitFor` the answer comes with the next change, at the end of the share (404), or after `waitSeconds` with nothing. */
-export async function entries(deps: SharesDeps, at: One, by: Person, query: SharedChatEntriesQuery, signal: AbortSignal): Promise<SharedChatEntries> {
+export async function entries(deps: SharesDeps, at: One, by: Person, query: SharedChatEntriesQuery, ctx: Pick<RequestContext, 'signal' | 'waited'>): Promise<SharedChatEntries> {
   if (query.waitFor === undefined || query.after === undefined) return (await entriesNow(deps, at, by, query, true))!
-  const until = Date.now() + SHARED_CHAT_LIMITS.waitSeconds * 1_000
+  const until = performance.now() + SHARED_CHAT_LIMITS.waitSeconds * 1_000
   const follower = await deps.sharedChatFollowers.join(by.userId, at.sharedChatId.toLowerCase())
   try {
     for (;;) {
-      const isLast = Date.now() >= until || signal.aborted
+      const isLast = performance.now() >= until || ctx.signal.aborted
       const found = await entriesNow(deps, at, by, query, isLast)
       if (found) return found
-      await follower.next(Math.min(LOOK_AGAIN_MS, until - Date.now()), signal)
+      await onPurpose(ctx, () => follower.next(Math.min(LOOK_AGAIN_MS, until - performance.now()), ctx.signal))
     }
   } finally {
     follower.leave()
@@ -346,8 +360,14 @@ const nameOf = async (tx: OrgTx, userId: string): Promise<string> => {
 }
 
 async function writer(deps: SharesDeps, tx: OrgTx, by: Person, id: string): Promise<{ chat: SharedChatRow; place: SharedPlace }> {
-  const { chat, place } = await opened(tx, by, await findOne(tx, id, true), new Date(deps.now()))
-  if (place.can !== 'write') throw new ApiError('forbidden', 'This chat was shared with you for reading only.', { details: { reason: 'read_only' } })
+  const { chat, place } = await opened(deps, tx, by, await findOne(tx, id, true), new Date(deps.now()))
+  if (place.can !== 'write') {
+    throw new AuthzRefusal('shared_chat.say', place.isKeptByRole ? 'role' : 'read_only', 'forbidden', {
+      target: { workspace_id: chat.workspaceId },
+      message: place.isKeptByRole ? 'Your roles in the organisation do not have the right "Start threads", so you only read along in this chat.' : 'This chat was shared with you for reading only.',
+      details: { reason: 'read_only' },
+    })
+  }
   return { chat, place }
 }
 
@@ -415,7 +435,7 @@ export async function answer(deps: SharesDeps, at: One, by: Person, request: Sha
 export async function list(deps: SharesDeps, tx: OrgTx, by: Person, query: { which: SharedChatWhich; words?: string | undefined; cursor?: string | undefined }): Promise<SharedChatList> {
   if (query.which === 'all' && !by.isAdmin) throw new AuthzRefusal('org.update', 'role', 'forbidden', { message: 'Only the administrators of the organisation see everything that is shared.' })
   const at = new Date(deps.now())
-  const { rows, total } = await listChats(tx, query.which, by.userId, { at, words: query.words, after: decodeCursor(query.cursor), limit: SHARED_CHAT_LIMITS.listed + 1 })
+  const { rows, total } = await listChats(tx, query.which, by.userId, { at, readsAllOf: await deps.rights.readsAllOf(tx, by.userId), words: query.words, after: decodeCursor(query.cursor), limit: SHARED_CHAT_LIMITS.listed + 1 })
   const shown = rows.slice(0, SHARED_CHAT_LIMITS.listed)
   const people = query.which === 'with_me' ? new Map<string, SharedChatPerson[]>() : await peopleOf(tx, shown.map(({ id }) => id), at)
   const chats: SharedChatList['chats'] = []

@@ -14,7 +14,8 @@
  * - **Workspace.** Under the workspace's lock: `suspended_*`, and a stop (reason `suspended`) when it should run; its
  *   start and wake answer 403 `workspace_suspended` (the gateway closes 4102 `workspace_suspended`).
  * - **Person.** `suspended_*` and every open session revoked (identity/store.ts `setSuspended`); the next sign-in ends
- *   at `account_suspended` without a session.
+ *   at `account_suspended` without a session. No door starts a thread for them (chat, comment, ticket, token), and the
+ *   threads from outside that work for them stop with the next job of the worker.
  *
  * Asking for the state a target is already in changes and writes nothing (`changed: false`; the CLI prints "already
  * suspended" or "not suspended" and exits 0). Unsuspending clears the columns: the organisation's routes answer again
@@ -26,6 +27,7 @@ import type { AuditSink } from '../audit/sink.ts'
 import { orgOwners } from '../authz/own-roles.ts'
 import { orgIdForSlug } from '../beta/allowlist.ts'
 import type { IdentityConfig } from '../config.ts'
+import { endThreadsOfPerson } from '../cowork/threads/person-off.ts'
 import { cut, IdentityStore } from '../modules/identity/store.ts'
 import { MEMBERSHIP_CHANGED_CHANNEL } from '../modules/orgs/store.ts'
 import { RECONCILE_JOB } from '../modules/runners/reconciler.ts'
@@ -242,6 +244,8 @@ async function setUser(deps: SuspensionDeps, userId: string, change: SuspensionC
   const store = new IdentityStore(deps.db, deps.identity, now, deps.logger, deps.audit)
   const r = await store.setSuspended(userId, change, (tx, sessionsEnded) => deps.audit.record(auditRow(change, 'user', userId, null, { runnersStopped: 0, sessionsEnded }), tx))
   if (!r) throw new SuspensionTargetNotFound('no such person')
+  // also for somebody who was suspended before, so that the same command again does what a stop in between left
+  if (change.suspend) await endThreadsOfPerson(deps.db, userId)
   return { changed: r.changed, targetKind: 'user', targetId: userId, orgId: null, runnersStopped: 0, sessionsEnded: r.sessionsEnded }
 }
 

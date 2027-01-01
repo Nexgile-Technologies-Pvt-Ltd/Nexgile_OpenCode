@@ -144,9 +144,9 @@ export function AsPeople({ client, params, orgSlug, judge, scale, mayEdit, onSay
           <tbody>
             {shown.slice(0, most).map((answer) => (
               <tr key={answer.id} className="border-b border-border align-top last:border-0" data-answer={answer.name}>
-                <td className="min-w-0 py-2 pe-2">
+                <th scope="row" className="min-w-0 py-2 pe-2 text-start font-normal">
                   <button type="button" onClick={() => setDialog({ answer: answer.id, isRow: true })} dir="auto" className={`${LINK} text-start wrap-anywhere`} data-open-answer={answer.id}>{written(answer.name)}</button>
-                </td>
+                </th>
                 <td className="py-2 pe-2 tabular-nums" data-answer-mark="">{markWords(answer)}</td>
                 <td className="py-2 tabular-nums" data-answer-judged=""><Judged answer={answer} /></td>
               </tr>

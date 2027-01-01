@@ -1,0 +1,41 @@
+table 'Paid Orders'
+	lineageTag: 0
+
+	column id
+		dataType: int64
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: id
+
+		annotation SummarizationSetBy = Automatic
+
+	column net
+		dataType: decimal
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: net
+
+		annotation SummarizationSetBy = Automatic
+
+	column paid
+		dataType: dateTime
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: paid
+
+		annotation SummarizationSetBy = Automatic
+
+	partition 'Paid Orders' = m
+		mode: import
+		source =
+				let
+				    Source = Shop,
+				    public_orders = Source{[Schema="public",Item="orders"]}[Data],
+				    // only what was paid
+				    #"Filtered Rows" = Table.SelectRows(public_orders, each ([state] = "paid") and [net] > 100 and [country] <> null and not ([discount] > 20)),
+				    #"Renamed Columns" = Table.RenameColumns(#"Filtered Rows", {{"paid_on", "paid"}}),
+				    #"Removed Other Columns" = Table.SelectColumns(#"Renamed Columns",{"id", "net", "paid"})
+				in
+				    #"Removed Other Columns"
+
+	annotation PBI_ResultType = Table

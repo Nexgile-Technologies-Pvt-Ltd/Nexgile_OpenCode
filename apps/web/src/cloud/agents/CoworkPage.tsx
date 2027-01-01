@@ -18,11 +18,12 @@ import { PersonalComposer } from './PersonalComposer'
 import { addDirectChat } from './DirectChatMenu'
 import { HomeChat, useHomeChatEntry } from './HomeChat'
 import { CoworkFallback } from './HomeChatFrame'
-import { useHomeChat } from './chat-launch'
+import { useHomeChat } from './home-chat-state'
 import type { ChatStartState } from './chat-start'
 import { openPersonalWorkspace } from './personal-workspace'
 import { createWorkspaceMenu } from './workspace-menu'
 import { workspacesStoreFor } from './workspaces-store'
+import { closedWorkspaceOf } from '../repository-rights/my-rights'
 
 type Entry = { workspace: Workspace | null } | { problem: AgentsProblem }
 const WorkspaceAppPage = lazy(() => import('../../pages/WorkspaceAppPage'))
@@ -59,7 +60,11 @@ export default function CoworkPage() {
       }
       setEntry({ workspace })
     }, error => {
-      if (!controller.signal.aborted) setEntry({ problem: agentsProblem(error) })
+      if (controller.signal.aborted) return
+      // CTL-5: the page of that workspace says why it is closed for them, and what opens it
+      const closed = closedWorkspaceOf(error)
+      if (closed) navigateShell(workspacePath(slug, closed), { replace: true })
+      else setEntry({ problem: agentsProblem(error) })
     })
     return () => controller.abort()
   }, [userId, orgId, slug, mayCreate, creationOn, fromHome, direct, useDirect, usesAi])

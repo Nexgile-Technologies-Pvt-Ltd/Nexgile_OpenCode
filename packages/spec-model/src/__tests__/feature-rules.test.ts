@@ -148,6 +148,7 @@ test('an id in bold together with a title: the words have no stars left over (#1
 test('plainRuleText: names with underscores and stars that are no marks stay', () => {
   expect(plainRuleText('The flag `max_refunds_day` and snake_case_name are 2 * 3')).toBe('The flag max_refunds_day and snake_case_name are 2 * 3');
   expect(plainRuleText('__Bold__ and ~~gone~~ and *soft* \\*star')).toBe('Bold and gone and soft *star');
+  expect(plainRuleText('See [the wheel](https://en.example.org/wiki/Wheel_(bike)) first')).toBe('See the wheel first');
 });
 
 describe('two wordings', () => {

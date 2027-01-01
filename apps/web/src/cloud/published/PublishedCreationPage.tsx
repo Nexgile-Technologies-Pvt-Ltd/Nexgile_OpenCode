@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PUBLICATION_NAME, type PublishedPage } from '@nexgile/platform-client'
+import { ContinueWithAccount } from '../../pages/ContinueWithAccount'
 import { loadSignInMethods } from '../../pages/email-sign-in'
 import { otherAccountUrl } from '../../pages/invitation-link'
 import { PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
@@ -137,7 +138,7 @@ function NoPage({ look, isSignedOut, email, isBusy, onSignIn, onAgain, onOtherAc
               </>
             )}
         {(look.status === 'failed' || look.status === 'refused') && <PrimaryButton onClick={onAgain}>{t('web.shell.retry')}</PrimaryButton>}
-        {isSignedOut && look.status === 'gone' && <PrimaryButton onClick={onSignIn}>{t('web.signIn.continue')}</PrimaryButton>}
+        {isSignedOut && look.status === 'gone' && <PrimaryButton onClick={onSignIn}><ContinueWithAccount /></PrimaryButton>}
         {!isSignedOut && look.status !== 'failed' && (
           <>
             <p className="max-w-md text-label-sm text-foreground/65 wrap-anywhere">{t('web.invite.signedInAs', { email })}</p>

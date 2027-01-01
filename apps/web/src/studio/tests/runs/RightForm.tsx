@@ -104,7 +104,7 @@ export function RightForm({ client, params, one, choices, place, describedBy, fo
   const notNamed = choices?.actions ?? []
   return (
     <form ref={form} noValidate onSubmit={(event) => { event.preventDefault(); void save() }} onKeyDown={keys} aria-describedby={describedBy} aria-label={t('studio.tests.runs.right.title')} className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-3" data-right-form="">
-      <h4 className="font-semibold">{t('studio.tests.runs.right.title')}</h4>
+      <h3 className="font-semibold">{t('studio.tests.runs.right.title')}</h3>
       {written.revision !== one.revision && <Notice tone="info"><span data-written-before="">{t('studio.tests.decide.older')}</span></Notice>}
       <div className="flex min-w-0 flex-col gap-1 sm:max-w-80">
         <label htmlFor={`${id}-result`} className={LABEL}>{t('studio.tests.runs.right.result')}</label>

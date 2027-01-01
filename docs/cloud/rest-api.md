@@ -92,7 +92,8 @@ API tokens have their own limits on top:
 
 ## Idempotency
 
-A `POST` that creates (201 or 202) takes `Idempotency-Key: <1 to 255 visible characters>` (PLT-13). The same key
+A `POST` that creates (201 or 202) takes `Idempotency-Key: <1 to 255 visible characters>` (PLT-13), and so does
+`PATCH /test-executions/:executionId`, which can file a bug with the result. The same key
 with the same body answers the first answer again, with `Idempotent-Replayed: true`. The same key with another body
 answers 409 (`idempotency_key_reused`). The same key while the first request still runs answers 409
 (`idempotency_in_progress`).

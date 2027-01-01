@@ -87,7 +87,9 @@ export async function loadDocumentInTx(tx: OrgTx, documentId: string): Promise<L
     // (and its text as it is then: a document that nobody opened yet may be given a newer one without its live state, builtin-skills-all.ts)
     const [held] = await tx.named('specs.collab.seed.document')<{ markdown: string; revision: string }>`
       select markdown, revision::text as revision from spec_documents where id = ${documentId} and org_id = ${tx.orgId} for key share`
-    if (held) Object.assign(doc, held)
+    // somebody took the page back in this moment, and it is gone for good
+    if (!held) return null
+    Object.assign(doc, held)
     await tx.named('specs.collab.seed.lock')`select pg_advisory_xact_lock(hashtextextended(${lockKey('seed', documentId)}, 0))`
     snapshot = await latestSnapshot(tx, documentId)
     if (!snapshot) {

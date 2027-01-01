@@ -212,6 +212,7 @@ export function useProductFlags(orgId: string) {
     pending: flagsStore.readOffByDefault(orgId, 'studio.enabled') === 'wait',
     specsOn: flagsStore.isOn(orgId, 'specs.enabled'),
     studioOn: flagsStore.isSetOn(orgId, 'studio.enabled'),
+    mapOn: flagsStore.isSetOn(orgId, 'cloud.company_map'),
     /** False for an organisation that uses no AI (Settings > AI): Cowork is nothing but an agent. */
     aiOn: flagsStore.isOn(orgId, 'cloud.ai'),
   }
@@ -289,6 +290,15 @@ export function useFlagOffByDefault(key: FlagKey, orgId: string | null, store: F
   useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
   useEffect(() => store.watch(scope), [store, scope])
   return store.readOffByDefault(scope, key)
+}
+
+/** `useFlagOffByDefault` for a page that several parts share: on as soon as one of them is, and off once all of them are. */
+export function useAnyFlagOffByDefault(keys: readonly FlagKey[], orgId: string | null, store: FlagsStore = flagsStore): 'wait' | 'on' | 'off' {
+  const scope: FlagScope = orgId ?? 'me'
+  useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
+  useEffect(() => store.watch(scope), [store, scope])
+  const states = keys.map((key) => store.readOffByDefault(scope, key))
+  return states.includes('on') ? 'on' : states.includes('wait') ? 'wait' : 'off'
 }
 
 /**

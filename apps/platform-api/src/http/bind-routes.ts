@@ -26,7 +26,7 @@
  * organisation, a resource of another organisation) or 403 (the role or token scope), logs `authz_denied` and
  * writes the audit event `authz.denied` (action, reason).
  */
-import { asReader, isDbUnavailable, wholeJson, wholeText, type OrgTx } from '@nexgile/db'
+import { asOneRequest, asReader, isDbUnavailable, wholeJson, wholeText, type OrgTx } from '@nexgile/db'
 import {
   type FlagKey,
   UNSAFE_METHODS,
@@ -48,7 +48,7 @@ import { timeout } from 'hono/timeout'
 import { z } from 'zod'
 import { AUDIT_ACTION_PATTERN, type AuditAction, type AuditEvent } from '../audit.ts'
 import { isAuditAction } from '../audit/catalogue.ts'
-import { routeGates, tokenRouteGates } from '../flags/registry.ts'
+import { routeGates, switchedOff, tokenRouteGates } from '../flags/registry.ts'
 import { isAction, type Action } from '../authz/actions.ts'
 import { AREA_ROUTES } from '../authz/area-routes.ts'
 import { GUEST_PROJECT_ROUTES } from '../authz/guest-project-routes.ts'
@@ -57,7 +57,7 @@ import { AuthzRefusal, bindAuthorizer, deniedError, isServiceToken, memberIdOf, 
 import { isOAuthScope, isScope, scopesCover } from '../authz/scopes.ts'
 import { studioProjectOf } from '../authz/studio-project.ts'
 import { ReadersToCheck } from '../knowledge/readers/fresh.ts'
-import { untilOutside } from '../modules/address-lists/streams.ts'
+import { onceOutside, untilEnded } from '../modules/address-lists/streams.ts'
 import { recordBreakGlass } from '../modules/sso/break-glass.ts'
 import type { PlatformConfig } from '../config.ts'
 import type { AppEnv, RequestContext } from './context.ts'
@@ -487,6 +487,12 @@ export function deprecationHeaders(d: { since: string; sunset: string; link: str
   ]
 }
 
+/** Of a route's scopes those that a caller of this kind can have, by the names that it knows them by; all of them when it can have none. */
+function scopesFor(principal: RequestContext['principal'], scopes: readonly string[]): readonly string[] {
+  const own = scopes.filter(principal.kind === 'oauth' ? isOAuthScope : isScope)
+  return own.length > 0 ? own : scopes
+}
+
 /** 403 for an API token without the scopes a route needs (PLT-14 step 6). */
 export function insufficientScope(requiredScopes: readonly string[]): ApiError {
   return new ApiError('forbidden', 'This token does not have the scope this route needs.', {
@@ -809,10 +815,10 @@ async function recordAudit(deps: AppDeps, event: AuditEvent, ctx: RequestContext
   }
 }
 
-/** 403 `feature_disabled` when one of `keys` is off for the organisation and person (OPS-16). */
-export function checkFlags(keys: readonly FlagKey[], deps: AppDeps, ctx: RequestContext, orgId: string | null): void {
+/** 403 `feature_disabled` when one of `keys` is off for the organisation and person (OPS-16), unless another part that is on opens the route too (`openedBy`). */
+export function checkFlags(keys: readonly FlagKey[], deps: AppDeps, ctx: RequestContext, orgId: string | null, routeId: string = ctx.route.id): void {
   if (keys.length === 0) return
-  const off = deps.flags.firstDisabled(keys, { orgId, userId: memberIdOf(ctx.principal) })
+  const off = switchedOff(deps.flags, routeId, keys, { orgId, userId: memberIdOf(ctx.principal) })
   if (!off) return
   ctx.log.info('Route refused: a feature flag is off', { event: 'feature_disabled', route: ctx.route.id, flag: off, org_id: orgId ?? undefined })
   throw new ApiError('feature_disabled', undefined, { details: { flag: off } })
@@ -835,6 +841,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
       config,
       log: c.get('log'),
       signal: c.get('signal'),
+      waited: c.get('waited'),
       headers: c.req.raw.headers,
       responseHeaders: c.get('responseHeaders'),
       traceId: c.get('traceId'),
@@ -850,7 +857,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
     // An OAuth token (HND-06) too: its scopes are OAuth names, which reach a route only once the route lists them.
     const tokenScopes = ctx.principal.kind === 'api_token' || ctx.principal.kind === 'oauth' ? ctx.principal.scopes : null
     if (tokenScopes && !(route.scopes ?? []).some((s) => tokenScopes.includes(s))) {
-      throw insufficientScope(route.scopes ?? [])
+      throw insufficientScope(scopesFor(ctx.principal, route.scopes ?? []))
     }
     // OPS-14: a person who has not accepted the current legal documents reaches only the routes of the acceptance
     // screen and sign-out (403 legal_not_accepted). Public routes answer everyone alike and are not checked.
@@ -1005,9 +1012,9 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
     }
 
     let handle = async (): Promise<unknown> => handler.handle(ctx, input)
-    // CTL-4: a stream of an organisation ends once its list keeps the caller out
+    // CTL-4, LST-3: a stream of an organisation ends once its list keeps the caller out, or its own sign-in is a must that they did not use
     const streamOf = orgRule && (input.params as { orgId: string }).orgId
-    const until = streamOf ? (body: ReadableStream) => untilOutside(body, deps.addressLists, ctx.principal, streamOf) : undefined
+    const until = streamOf ? (body: ReadableStream) => untilEnded(body, [onceOutside(deps.addressLists, ctx.principal, streamOf), deps.openStreams.onceToSignIn(ctx.principal, streamOf)]) : undefined
     if (orgRule) {
       const action = typeof orgRule.action === 'function' ? orgRule.action(input as never, ctx) : orgRule.action
       if (!isAction(action)) {
@@ -1026,20 +1033,36 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
       const projectGuests = GUEST_PROJECT_ROUTES.has(route.id)
       const steps = HANDOVER_ROUTES.get(route.id)
       const handover = steps ? { handover: steps } : {}
-      handle = () => (readerId ? asReader({ userId: readerId, areas: areas || ctx.org?.projectGuest !== undefined }, () => handler.handle(ctx, input)) : handler.handle(ctx, input))
+      const door = await deps.rights.door(ctx.principal, orgId, route, action, input)
+      const run = () => (door ? door.around(() => handler.handle(ctx, input)) : handler.handle(ctx, input))
+      handle = () => (readerId ? asReader({ userId: readerId, areas: areas || ctx.org?.projectGuest !== undefined }, run) : run())
       const refuse = async (decision: Denied): Promise<never> => {
         // A caller outside the organisation gets a platform row (the organisation may not exist); members get theirs.
         const auditTarget: Record<string, string> =
           decision.reason === 'not_member' ? { organization_id: orgId } : resource ? { org_id: orgId, [`${resource.type}_id`]: resource.id } : { org_id: orgId }
-        await writeDenied({ action, reason: decision.reason, status: decision.status, orgId, target: auditTarget, isRepeat: decision.isRepeat === true })
-        if (decision.reason === 'scope') throw insufficientScope(route.scopes ?? [])
+        // CTL-5: their place in the workspace is closed, and they are told why
+        const closed = decision.reason === 'not_member' ? null : await deps.rights.whyClosed(ctx.principal, orgId, input)
+        await writeDenied({ action, reason: closed ? 'repository_rights' : decision.reason, status: decision.status, orgId, target: auditTarget, isRepeat: decision.isRepeat === true })
+        if (decision.reason === 'scope') throw insufficientScope(scopesFor(ctx.principal, route.scopes ?? []))
         if (decision.reason === 'sso_required') deps.sso.metrics.enforcementRefusals.inc()
-        throw deniedError(decision)
+        throw closed ?? deniedError(decision)
       }
-      // PLT-18: an owner let in without the organisation's enforced provider is recorded once per session or token.
-      const breakGlass = async (scope: OrgScope & { tx: OrgTx }) => {
+      // CTL-5: what it names and takes of the organisation's repositories. PLT-18: an owner let in without the organisation's enforced provider is recorded once per session or token.
+      let atDoor: ApiError | null = null
+      const letIn = async (scope: OrgScope & { tx: OrgTx }) => {
+        atDoor = null
+        await door?.check(scope.tx, scope.standing).catch((err: unknown) => {
+          if (err instanceof ApiError) atDoor = err
+          throw err
+        })
         if (!scope.breakGlass) return
         await recordBreakGlass(deps, scope.tx, ctx.principal, scope.breakGlass, { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent'), log: ctx.log })
+      }
+
+      /** What a door refused is in the audit log as every other refusal, and not in the transaction that it ended. */
+      const refusedAtDoor = async (err: unknown): Promise<never> => {
+        if (door && atDoor && err === atDoor) await writeDenied({ action, reason: 'repository_rights', status: atDoor.status, orgId, target: { org_id: orgId, ...door.about }, isRepeat: door.isRepeat() })
+        throw err
       }
 
       if (orgRule.transaction === 'authz-only') {
@@ -1048,11 +1071,11 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
           action,
           target,
           async (scope) => {
-            await breakGlass(scope)
+            await letIn(scope)
             return { orgId: scope.orgId, standing: scope.standing, ...(scope.studioProject && { studioProject: scope.studioProject }), ...(scope.guest ? { guest: scope.guest } : {}), ...(scope.projectGuest ? { projectGuest: scope.projectGuest } : {}), ...(scope.handover ? { handover: scope.handover } : {}) }
           },
           { name: `authz.${route.id}`, ...guests, areas, projectGuests, ...handover },
-        )
+        ).catch(refusedAtDoor)
         if (!decided.allowed) return refuse(decided.decision)
         ctx.org = decided.value
         checkFlags(gates, deps, ctx, orgId)
@@ -1061,7 +1084,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
         let auditedInTx = false
         let result: Awaited<ReturnType<typeof deps.authorizer.inOrg<{ res: Response; replayed: boolean }>>>
         const inOrg: typeof deps.authorizer.inOrg = (...asked) => {
-          const transaction = () => deps.authorizer.inOrg(...asked)
+          const transaction = () => (door ? door.around(() => deps.authorizer.inOrg(...asked)) : deps.authorizer.inOrg(...asked))
           return handler.aroundTransaction ? handler.aroundTransaction(ctx, input, transaction) : transaction()
         }
         try {
@@ -1073,7 +1096,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
               started = false
               ctx.org = scope
               checkFlags(gates, deps, ctx, orgId)
-              await breakGlass(scope)
+              await letIn(scope)
               const replay = await begin()
               if (replay) return { res: replay, replayed: true }
               started = true
@@ -1101,7 +1124,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
             await release()
             await handlerFailed(err, orgId)
           }
-          throw err
+          return refusedAtDoor(err)
         }
         if (!result.allowed) return refuse(result.decision)
         if (result.value.replayed) return result.value.res
@@ -1202,7 +1225,8 @@ export function bindRoutes(app: Hono<AppEnv>, routes: RouteTable, handlers: Reco
         c.set('abort', abort)
         c.set('signal', AbortSignal.any([abort.signal, c.req.raw.signal]))
         c.set('responseHeaders', new Headers())
-        await next()
+        // half of its time at most is waiting for connections of the database: so it answers before whoever asked gives up
+        await asOneRequest(timeoutMs / 2, next)
         if (deprecation) {
           // every answer of a deprecated route, an error too
           for (const [name, value] of deprecation) c.res.headers.set(name, value)
