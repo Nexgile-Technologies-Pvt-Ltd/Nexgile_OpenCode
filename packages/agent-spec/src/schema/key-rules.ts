@@ -88,7 +88,9 @@ function keyRuleProblems(rule: KeyRule, ctx: Report, before: Path = []): void {
   const { capitals, only, zeros } = rule
   const leaves = keyMaker({ capitals, only, zeros })
   const seen = new Set<string>()
-  rule.values?.forEach(({ from }, index) => {
+  rule.values?.forEach(({ from, to }, index) => {
+    // in some databases "DE " is "DE", and in others it is not
+    if (readKey(to) !== to) say(NEVER_READ, 'values', index, 'to')
     if (seen.has(from)) say(`"${from}" stands here twice.`, 'values', index, 'from')
     seen.add(from)
     if (!aPiece.safeParse(from).success) return
@@ -105,6 +107,10 @@ export function keyReadingProblems(names: readonly string[], reading: KeyReading
   const say = (message: string, ...path: Path) => ctx.addIssue({ code: 'custom', message, path: [...before, ...path], input: undefined })
   keyRuleProblems(reading, ctx, before)
   if (names.length > 1 && reading.join === undefined) say('The key has several fields, and nothing says what stands between them in the common key: "1" and "11" would be the same as "11" and "1". Write "join", such as join: "-".', 'join')
+  const { join } = reading
+  if (join !== undefined && /^[0-9]+$/.test(join)) say(`Nobody can tell "${join}" from the digits of the keys: "1" and "${join}1" would be the same as "1${join}" and "1". Write a sign that stands in none of them, such as join: "-".`, 'join')
+  // a blank is a sign too, and both sides of it are read
+  else if (join !== undefined && readKey(`|${join}|`) !== `|${join}|`) say('This holds a sign that no key has, or a blank that nobody sees as one. Write a sign of the keyboard, such as join: "-".', 'join')
   if (names.length === 1) {
     if (reading.join !== undefined) say('The key has one field, so there is nothing to put together. Take "join" out.', 'join')
     if (reading.by_field !== undefined) say('The key has one field, and its rule stands beside it. Take "by_field" out.', 'by_field')

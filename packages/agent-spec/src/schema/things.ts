@@ -92,8 +92,14 @@ export const sourceOfPart = (name: string, part: Pick<ThingPart, 'source'>): str
 /** How a part calls a field of the thing. */
 export const ownField = (part: Pick<ThingPart, 'fields'>, field: string): string => (part.fields !== undefined && Object.hasOwn(part.fields, field) ? part.fields[field]! : field)
 
-/** How the thing calls a field of a part. A field whose name the thing uses for another one of this part has none. */
-export function commonField(part: Pick<ThingPart, 'fields'>, own: string): string | undefined {
-  for (const [name, other] of Object.entries(part.fields ?? {})) if (other === own) return name
-  return part.fields !== undefined && Object.hasOwn(part.fields, own) ? undefined : own
+/**
+ * How the thing calls the fields of a part. A field whose name the thing uses for another one of this part has none. To be made once for a part, and
+ * called for each of its fields: a part can have hundreds, and a thing twenty parts.
+ */
+export function commonNames(part: Pick<ThingPart, 'fields'>): (own: string) => string | undefined {
+  const { fields } = part
+  if (fields === undefined) return (own) => own
+  const given = new Map<string, string>()
+  for (const [name, own] of Object.entries(fields)) if (!given.has(own)) given.set(own, name)
+  return (own) => given.get(own) ?? (Object.hasOwn(fields, own) ? undefined : own)
 }
