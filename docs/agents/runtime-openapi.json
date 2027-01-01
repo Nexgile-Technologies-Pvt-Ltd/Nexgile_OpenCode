@@ -95202,6 +95202,9 @@
                               "string",
                               "null"
                             ]
+                          },
+                          "isNotSetUp": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -95209,7 +95212,8 @@
                           "name",
                           "since",
                           "tries",
-                          "why"
+                          "why",
+                          "isNotSetUp"
                         ],
                         "additionalProperties": false
                       }

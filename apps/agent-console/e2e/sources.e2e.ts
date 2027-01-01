@@ -137,6 +137,31 @@ test('what a source writes is only text, and what it hides is seen; a source tha
   await expect(main(page).getByText('Some sources could not be read')).toHaveCount(0)
 })
 
+test('a source that nobody has set up is no failure: the page says what is missing, and the way to the connection', async ({ context, bench }) => {
+  await bench.tell('unseenSource', { area: 'glade', kind: 'service', name: 'shop', since: '2026-12-20T10:00:00Z', tries: 7, isNotSetUp: true })
+  await bench.tell('unseenSource', { area: 'glade', kind: 'document', name: 'help.md', since: '2026-12-20T10:00:00Z', tries: 7, isNotSetUp: true })
+  await bench.signInAs(context, 'Lena', { glade: ['operator', 'administrator'] })
+  const page = await context.newPage()
+  await page.goto(`${bench.address}/areas/glade/problems`)
+  // it is said there, and is no problem that counts
+  await expect(main(page).getByText('Nobody watches 2 sources yet, because they are not set up.')).toBeVisible()
+  await expect(main(page).getByText('could not be read')).toHaveCount(0)
+  await page.getByRole('link', { name: 'To the changed sources' }).click()
+  const notice = main(page).locator('[data-not-set-up]')
+  await expect(notice).toContainText('Nothing is broken, and agents work as they did.')
+  await expect(notice.getByRole('listitem')).toHaveText([/^The document “help\.md”: whoever looks after the Runtime/, /^The service “shop”: its connection does not say yet where the service describes itself/])
+  await expect(main(page).getByText('Some sources could not be read')).toHaveCount(0)
+  await expect(main(page).getByText('Of the other sources, none has changed.')).toBeVisible()
+  await expectAccessible(page)
+  await expect(notice.getByRole('link')).toHaveAttribute('href', /\/areas\/glade\/connections\/all\/shop$/)
+
+  // somebody has said where, and there is no answer: that is a failure
+  await bench.tell('unseenSource', { area: 'glade', kind: 'service', name: 'shop', since: '2026-12-20T10:00:00Z', tries: 8 })
+  await page.reload()
+  await expect(main(page).getByText(/The service “shop”: not seen since 20 December 2026.*, 8 tries/)).toBeVisible()
+  await expect(notice.getByRole('listitem')).toHaveCount(1)
+})
+
 test('no answer to the click: the page says that nobody knows, and shows what holds when the Runtime is back', async ({ context, bench }) => {
   await bench.tell('changedSource', { id: 'bill-7' })
   const page = await open(bench, context, 'sources/refunds/object/bill-7')

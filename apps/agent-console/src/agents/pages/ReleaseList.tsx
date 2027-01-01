@@ -114,7 +114,7 @@ export function ReleaseList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>)
           </KnownPart>
         </Section>
         {mayChange && <Install area={area.id} me={me} refresh={refresh} />}
-        <FromStudio area={area.id} mayInstall={mayChange} refresh={refresh} />
+        <FromStudio area={area.id} mayInstall={mayChange} mayGiveRoles={area.roles.includes('administrator')} refresh={refresh} />
       </div>
     </Page>
   )
@@ -277,7 +277,7 @@ function Install({ area, me, refresh }: { area: string; me: { id: string }; refr
 }
 
 /** Nothing stands here while this Runtime is not connected with Studio. */
-function FromStudio({ area, mayInstall, refresh }: { area: string; mayInstall: boolean; refresh(): void }) {
+function FromStudio({ area, mayInstall, mayGiveRoles, refresh }: { area: string; mayInstall: boolean; mayGiveRoles: boolean; refresh(): void }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const known = useAnswer('studio.releases', { params: { area } })
@@ -334,7 +334,20 @@ function FromStudio({ area, mayInstall, refresh }: { area: string; mayInstall: b
           ))}
         </ul>
       )}
-      {more.length > 0 && !mayInstall && <p className="text-label text-secondary">{t('agents.studio.whoInstalls')}</p>}
+      {more.length > 0 && !mayInstall && (
+        <p className="text-label text-secondary">
+          {t('agents.studio.whoInstalls')}
+          {/* an administrator who set up the area alone would else look for a button that only a role brings */}
+          {mayGiveRoles && (
+            <>
+              {' '}
+              <Link to={areaPath(area, 'access')} className="underline underline-offset-2">
+                {t('agents.studio.whoInstalls.give')}
+              </Link>
+            </>
+          )}
+        </p>
+      )}
       <Outcome area={area} outcome={outcome} />
     </Section>
   )

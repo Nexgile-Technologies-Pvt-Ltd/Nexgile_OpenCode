@@ -109,6 +109,8 @@ export async function connects(walk: Walk, release: string): Promise<void> {
     await expect(actions.getByRole('checkbox')).toHaveCount(1)
     await expect(actions.getByText(/^\d+ more that the release does not need$/)).toBeVisible()
     await saves()
+    // it is made, and does nothing yet
+    await expect(main(page)).toContainText('No account is connected yet, and without one this connection does nothing.')
     await main(page).getByRole('link', { name: 'Connect an account' }).click()
     await page.getByRole('button', { name: 'Choose the account' }).click()
     const asked = page.locator('body')
@@ -116,6 +118,7 @@ export async function connects(walk: Walk, release: string): Promise<void> {
     await expect(asked).not.toContainText('Mail.')
     await page.getByRole('link', { name: 'Adam Admin' }).click()
     await expect(page).toHaveURL(new RegExp(`${AREA}/connections/all/microsoft-365`))
+    await expect(main(page)).not.toContainText('without one this connection does nothing')
     await goesBack()
   })
   await step('Adam, administrator', 'connects Google Docs, where each person works with their own account', async () => {
@@ -143,17 +146,24 @@ export async function fillsBases(walk: Walk, release: string): Promise<void> {
   const { page } = adam
   const { signIns: { wiki } } = company.world.lampShop!
   const makes = async (name: string): Promise<string> => {
-    await page.goto(release)
     await main(page).getByRole('link', { name: `Make the knowledge base “${name}”` }).click()
     await settled(page)
     // the head of the desk answers for what the documents say, and has not signed in here before
     await dialog(page).getByLabel('Owner', { exact: true }).selectOption('service-head')
     await dialog(page).getByRole('button', { name: 'Make it' }).click()
     await page.waitForURL(at(walk, `${AREA}/knowledge-bases/${name}`))
+    await expect(main(page)).toContainText('A release waits for this knowledge base.')
     return `${AREA}/knowledge-bases/${name}`
+  }
+  const goesBack = async (path: string): Promise<void> => {
+    await page.goto(at(walk, path))
+    await expect(main(page)).toContainText('The documents are here.')
+    await main(page).getByRole('link', { name: 'Go on with the release' }).click()
+    await expect(page).toHaveURL(release)
   }
   const isRead = (path: string): Promise<void> => expect.poll(async () => (await adam.call('GET', `${path}/sources`)).sources.map((one: any) => one.last?.state), { timeout: 90_000 }).toEqual(['done'])
   await step('Adam, administrator', 'lets the first knowledge base read the help pages of the website', async () => {
+    await page.goto(release)
     const path = await makes('help-site')
     await main(page).getByRole('link', { name: 'Add a source' }).click()
     await main(page).getByRole('radio', { name: /^A website/ }).check()
@@ -163,6 +173,7 @@ export async function fillsBases(walk: Walk, release: string): Promise<void> {
     await button(page, 'Add and read it').click()
     await said(page, 'The website is added and is being read now.')
     await isRead(path)
+    await goesBack(path)
   })
   await step('Adam, administrator', 'lets the second one read the handbook, for whoever may read it in Confluence', async () => {
     const path = await makes('handbook')
@@ -178,12 +189,14 @@ export async function fillsBases(walk: Walk, release: string): Promise<void> {
     await page.goto(at(walk, path))
     await expect(main(page).getByRole('row').nth(1)).toBeVisible()
     await guidePicture(page, 'week-4-base')
+    await goesBack(path)
   })
   await step('Adam, administrator', 'drops a file into the third one', async () => {
-    await makes('goodwill')
+    const path = await makes('goodwill')
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'), button(page, 'Add files').click()])
     await chooser.setFiles(GOODWILL)
     await expect(main(page).getByRole('row').filter({ hasText: 'goodwill.md' })).toContainText('Version 1', { timeout: 60_000 })
+    await goesBack(path)
   })
 }
 

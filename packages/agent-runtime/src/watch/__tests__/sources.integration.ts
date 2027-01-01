@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { deleteOldNotices, endToolChange, noteTrouble, putIdentity, putToolChange, setEntryState } from '../../store/index.ts'
 import { confirmEntry, SourceWatch, type Confirmation } from '../index.ts'
 import { settleEntry } from '../states.ts'
+import { connected } from '../../connectors/http/__tests__/world.ts'
 import { openShop, SECRET } from '../../connectors/sql/__tests__/world.ts'
 import { DAY, financePackage, HOUR, MINUTE, openapiOf, POLICY, sourcesWorld, withEntries, type SourcesWorld } from './sources-world.ts'
 
@@ -606,11 +607,27 @@ describe('a source that cannot be read is no change', () => {
     expect(w.mails[3]!.text).toContain('not seen since Saturday, 9 January 2027')
   })
   test('nobody has written where the documents are, or the database shows nothing', async () => {
+    const folder = w.settings.documentsFolder
     w.settings.documentsFolder = null
     const watch = new SourceWatch({ ...w.deps, lookAtDatabase: async () => ({ ok: true, now: { engine: 'sqlserver', tables: [], described: new Map() }, queries: new Map() }) })
     expect(await watch.round('finance')).toEqual({ ...NOTHING, failed: 2 })
-    expect((await w.looks()).map(({ why }) => why)).toEqual(['The account of the connection "erp" sees no table at all.', 'The settings of the area name no folder with documents.', null])
+    expect((await w.looks()).map(({ why, isNotSetUp }) => [why, isNotSetUp])).toEqual([['The account of the connection "erp" sees no table at all.', false], ['The settings of the area name no folder with documents.', true], [null, false]])
     expect([await w.findings(), await w.states()]).toEqual([[], []])
+    // somebody writes it, and it is the wrong folder: now it is a failure. With the right one it is none
+    const documents = async () => { w.clock.forward(HOUR); await w.round(); return (await w.looks()).filter(({ kind }) => kind === 'document').map(({ failures, isNotSetUp }) => [failures, isNotSetUp]) }
+    w.settings.documentsFolder = '/nowhere'
+    expect(await documents()).toEqual([[2, false]])
+    w.settings.documentsFolder = null
+    expect(await documents()).toEqual([[3, true]])
+    w.settings.documentsFolder = folder
+    expect(await documents()).toEqual([[0, false]])
+  })
+  test('the connection of a service does not say where the service describes itself', async () => {
+    const { connector } = connected({ url: 'http://127.0.0.1:1' })
+    const watch = new SourceWatch({ ...w.deps, descriptionOf: (_, __, signal) => connector.description('finance', 'ledger', signal) })
+    expect(await watch.round('finance')).toEqual({ ...NOTHING, failed: 1 })
+    expect((await w.looks()).filter(({ failures }) => failures > 0)).toMatchObject([{ kind: 'service', source: 'ledgerly', isNotSetUp: true, why: expect.stringContaining('"openapi"') }])
+    expect([await w.findings(), await w.states(), await w.troubles()]).toEqual([[], [], []])
   })
   test('an entry of which the source says nothing is one trouble, and its state stays', async () => {
     await w.round()

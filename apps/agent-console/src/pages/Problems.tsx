@@ -88,7 +88,9 @@ function AllProblems({ area, me }: ConsolePageProps) {
   // the last end first: one that began a month ago can have failed just now
   const failed = (over.data?.runs ?? []).toSorted((a, b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? ''))
   const unknown = inbox.data?.unknown ?? 0
-  const unseen = sources.data?.unseen.length ?? 0
+  const unseen = sources.data?.unseen.filter(({ isNotSetUp }) => !isNotSetUp).length ?? 0
+  // nothing is wrong with them, so they are no problem that counts
+  const notSetUp = (sources.data?.unseen.length ?? 0) - unseen
   const changes = (sources.data?.changes.length ?? 0) + unseen
   const count = (runs.data?.runs.length ?? 0) + failed.length + unknown + (agents.data?.found ?? 0) + (troubles.data?.troubles.filter(({ notedAt }) => notedAt === null).length ?? 0) + (tools.data?.changes.length ?? 0) + changes
   return (
@@ -151,9 +153,9 @@ function AllProblems({ area, me }: ConsolePageProps) {
             {t('problems.tools', { count: tools.data?.changes.length ?? 0 })} <Go to={areaPath(area.id, 'tools')}>{t('problems.to.tools')}</Go>
           </p>
         </Part>
-        <Part title={t('sources.title')} known={sources} count={changes}>
+        <Part title={t('sources.title')} known={sources} count={changes + notSetUp}>
           <p>
-            {changes > unseen && t('problems.sources', { count: changes - unseen })} {unseen > 0 && t('problems.sources.unseen', { count: unseen })} <Go to={areaPath(area.id, 'sources')}>{t('problems.to.sources')}</Go>
+            {changes > unseen && t('problems.sources', { count: changes - unseen })} {unseen > 0 && t('problems.sources.unseen', { count: unseen })} {notSetUp > 0 && t('problems.sources.notSetUp', { count: notSetUp })} <Go to={areaPath(area.id, 'sources')}>{t('problems.to.sources')}</Go>
           </p>
         </Part>
         <p className="border-t border-subtle pt-4 text-label">

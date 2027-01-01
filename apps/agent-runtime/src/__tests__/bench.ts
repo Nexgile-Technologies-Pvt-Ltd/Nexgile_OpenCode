@@ -2323,10 +2323,10 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async changedSource({ until = null, ...options }) {
     await changedSource(program!, { ...options, until: until && new Date(until) })
   },
-  /** A source that could not be read so many times, or that was read again with 0. */
-  async unseenSource({ kind, name, since, tries }) {
-    await installation.owner`insert into source_looks (area_id, kind, source, entries, started_at, next_at, unseen_since, failures, why) values ('finance', ${kind}, ${name}, 'x', now(), now(), ${new Date(since)}, ${tries}, 'No answer.')
-      on conflict (area_id, kind, source) do update set failures = excluded.failures`
+  /** A source that could not be read so many times, or that was read again with 0. With `isNotSetUp`, nobody has said where to look. */
+  async unseenSource({ area = 'finance', kind, name, since, tries, isNotSetUp = false }) {
+    await installation.owner`insert into source_looks (area_id, kind, source, entries, started_at, next_at, unseen_since, failures, why, not_set_up) values (${area}, ${kind}, ${name}, 'x', now(), now(), ${new Date(since)}, ${tries}, 'No answer.', ${isNotSetUp})
+      on conflict (area_id, kind, source) do update set failures = excluded.failures, not_set_up = excluded.not_set_up`
   },
   /** So many runs that are over, in one statement. */
   async manyRuns({ area, count }) {

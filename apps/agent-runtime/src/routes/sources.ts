@@ -76,7 +76,7 @@ export const sourceRoutes = [
     path: '/api/v1/areas/:area/source-changes',
     who: { kind: 'any_role' },
     summary: `The entries of the business map whose source is not as it was: those of the caller first, then the newest, ${MOST} at most. And the sources that could not be read at the last look.`,
-    answer: z.object({ changes: z.array(Changed), more: z.boolean(), unseen: z.array(Source.extend({ /** The last look that saw it, or the first try. */ since: Time, tries: z.int(), /** Why, in the Runtime's own words. Null for whoever has no role of the Runtime here. */ why: z.string().nullable() })) }),
+    answer: z.object({ changes: z.array(Changed), more: z.boolean(), unseen: z.array(Source.extend({ /** The last look that saw it, or the first try. */ since: Time, tries: z.int(), /** Why, in the Runtime's own words. Null for whoever has no role of the Runtime here. */ why: z.string().nullable(), /** Nobody has said where it can be looked at, such as the address of the OpenAPI file of a service. That is no failure. */ isNotSetUp: z.boolean() })) }),
     handle: ({ runtime, area, caller }) =>
       runtime.store.inArea(area, async (tx) => {
         const names = await namesNow(tx, caller)
@@ -90,7 +90,7 @@ export const sourceRoutes = [
             return { package: name, entry: entryOf(entry), title, owner, source: sourceOf(finding), state, why: reasonOfFinding(finding), foundAt, until, mayConfirm: mayConfirm(finding, names) }
           }),
           more: findings.length > MOST,
-          unseen: unseen.map(({ kind, source, unseenSince, failures, why }) => ({ kind, name: source, since: unseenSince, tries: failures, why: looksAfterIt ? why : null })),
+          unseen: unseen.map(({ kind, source, unseenSince, failures, why, isNotSetUp }) => ({ kind, name: source, since: unseenSince, tries: failures, why: looksAfterIt ? why : null, isNotSetUp })),
         }
       }, 'sources.list_changes'),
   }),

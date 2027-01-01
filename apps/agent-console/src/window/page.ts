@@ -556,15 +556,20 @@ function openPerson(): void {
     event.stopPropagation()
     closePerson()
   }
-  personForm = form
-  below.prepend(form)
-  settle()
-  contact.focus()
+  // the form takes the room of what was said last, and whoever read that reads it still
+  keepAtEnd(() => {
+    personForm = form
+    below.prepend(form)
+    settle()
+  })
+  contact.focus({ preventScroll: true })
 }
 function closePerson(): void {
-  personForm?.remove()
-  personForm = null
-  settle()
+  keepAtEnd(() => {
+    personForm?.remove()
+    personForm = null
+    settle()
+  })
   if (writing.hidden) title.focus()
   else field.focus()
 }

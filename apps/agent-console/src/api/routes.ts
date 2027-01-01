@@ -11271,6 +11271,7 @@ export interface ApiRoutes {
         since: string
         tries: number
         why: string | null
+        isNotSetUp: boolean
       }>
     }
   }
