@@ -126,6 +126,8 @@ export const StudioWay = z.strictObject({
   changed: z.strictObject({ by: StudioPerson.nullable(), at: Timestamp }),
   /** Projects that go this way and that the person sees. */
   projects: Count,
+  /** And those that the person does not see, because they are only for their own people. Only for who may delete the way, else 0. */
+  unseen: Count,
 })
 export type StudioWay = z.infer<typeof StudioWay>
 

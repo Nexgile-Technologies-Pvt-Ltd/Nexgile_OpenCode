@@ -59,7 +59,7 @@ export const OF_THE_ORGANISATION = idsOf(`
   contentRules.refuse contentRules.statement contentRules.sign contentRules.try contentRules.tryFile contentRules.tryInRuntime contentRules.compare contentRules.examples contentRules.addExample contentRules.changeExample
   contentRules.deleteExample contentRules.runExamples contentRules.begin contentRules.measures contentRules.measure contentRules.setsSeen contentRules.setReport contentRules.timeReport contentRules.timeFile
   rulePapers.page rulePapers.setState rulePapers.addFile rulePapers.file rulePapers.setPoints rulePapers.delete rulePapers.archive
-  runtimes.list runtimes.create runtimes.get runtimes.rename runtimes.delete runtimes.newCode runtimes.takeBack runtimes.numbers signing.get signing.setKey signing.update
+  runtimes.list runtimes.create runtimes.get runtimes.rename runtimes.lookAtDelete runtimes.delete runtimes.newCode runtimes.takeBack runtimes.numbers signing.get signing.setKey signing.update
   allRuntimes.get allRuntimes.csv findings.list findings.agents findings.lookAtMany findings.report findings.reportFile findings.audit findings.auditFile findings.told findings.setTold
   findings.fixTold findings.addChat findings.changeChat findings.deleteChat findings.tryChat allRuntimes.use allRuntimes.useFile builders.get builders.file builders.setPeople tours.list tours.keep trial.get trial.create trial.wake trial.end trial.enter
   parts.list parts.stops parts.turn parts.ask ways.list ways.create ways.change ways.delete companyMap.projects

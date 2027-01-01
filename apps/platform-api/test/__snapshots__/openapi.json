@@ -176446,6 +176446,11 @@
                         "additionalProperties": false
                       }
                     },
+                    "unseen": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
                     "mayChange": {
                       "type": "boolean"
                     }
@@ -176455,6 +176460,7 @@
                     "shown",
                     "versions",
                     "uses",
+                    "unseen",
                     "mayChange"
                   ],
                   "additionalProperties": false
@@ -176533,6 +176539,7 @@
                       "version": 13
                     }
                   ],
+                  "unseen": 1,
                   "mayChange": false
                 }
               }
@@ -177270,6 +177277,11 @@
                         "additionalProperties": false
                       }
                     },
+                    "unseen": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
                     "mayChange": {
                       "type": "boolean"
                     }
@@ -177279,6 +177291,7 @@
                     "shown",
                     "versions",
                     "uses",
+                    "unseen",
                     "mayChange"
                   ],
                   "additionalProperties": false
@@ -177357,6 +177370,7 @@
                       "version": 13
                     }
                   ],
+                  "unseen": 1,
                   "mayChange": false
                 }
               }
@@ -177953,6 +177967,11 @@
                         "additionalProperties": false
                       }
                     },
+                    "unseen": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
                     "mayChange": {
                       "type": "boolean"
                     }
@@ -177962,6 +177981,7 @@
                     "shown",
                     "versions",
                     "uses",
+                    "unseen",
                     "mayChange"
                   ],
                   "additionalProperties": false
@@ -178040,6 +178060,7 @@
                       "version": 13
                     }
                   ],
+                  "unseen": 1,
                   "mayChange": false
                 }
               }
@@ -178747,6 +178768,11 @@
                         "additionalProperties": false
                       }
                     },
+                    "unseen": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
                     "mayChange": {
                       "type": "boolean"
                     }
@@ -178756,6 +178782,7 @@
                     "shown",
                     "versions",
                     "uses",
+                    "unseen",
                     "mayChange"
                   ],
                   "additionalProperties": false
@@ -178834,6 +178861,7 @@
                       "version": 13
                     }
                   ],
+                  "unseen": 1,
                   "mayChange": false
                 }
               }
@@ -192409,6 +192437,11 @@
                         "additionalProperties": false
                       }
                     },
+                    "unseen": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
                     "severity": {
                       "type": "object",
                       "properties": {
@@ -192548,6 +192581,7 @@
                     "waits",
                     "versions",
                     "uses",
+                    "unseen",
                     "severity"
                   ],
                   "additionalProperties": false
@@ -192648,6 +192682,7 @@
                       "version": 13
                     }
                   ],
+                  "unseen": 1,
                   "severity": {
                     "now": {},
                     "ready": {},
@@ -193514,6 +193549,11 @@
                         "additionalProperties": false
                       }
                     },
+                    "unseen": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
                     "severity": {
                       "type": "object",
                       "properties": {
@@ -193653,6 +193693,7 @@
                     "waits",
                     "versions",
                     "uses",
+                    "unseen",
                     "severity"
                   ],
                   "additionalProperties": false
@@ -193753,6 +193794,7 @@
                       "version": 13
                     }
                   ],
+                  "unseen": 1,
                   "severity": {
                     "now": {},
                     "ready": {},
@@ -196204,6 +196246,11 @@
                         "additionalProperties": false
                       }
                     },
+                    "unseen": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
                     "severity": {
                       "type": "object",
                       "properties": {
@@ -196343,6 +196390,7 @@
                     "waits",
                     "versions",
                     "uses",
+                    "unseen",
                     "severity"
                   ],
                   "additionalProperties": false
@@ -196443,6 +196491,7 @@
                       "version": 13
                     }
                   ],
+                  "unseen": 1,
                   "severity": {
                     "now": {},
                     "ready": {},
@@ -224460,6 +224509,11 @@
                         "additionalProperties": false
                       }
                     },
+                    "unseen": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
                     "severity": {
                       "type": "object",
                       "properties": {
@@ -224599,6 +224653,7 @@
                     "waits",
                     "versions",
                     "uses",
+                    "unseen",
                     "severity"
                   ],
                   "additionalProperties": false
@@ -224699,6 +224754,7 @@
                       "version": 13
                     }
                   ],
+                  "unseen": 1,
                   "severity": {
                     "now": {},
                     "ready": {},
@@ -280184,6 +280240,11 @@
                         "additionalProperties": false
                       }
                     },
+                    "unseen": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
                     "shares": {
                       "type": "array",
                       "items": {
@@ -280214,6 +280275,7 @@
                     "shown",
                     "versions",
                     "uses",
+                    "unseen",
                     "shares",
                     "mayChange"
                   ],
@@ -280317,6 +280379,7 @@
                       "changed": false
                     }
                   ],
+                  "unseen": 1,
                   "shares": [
                     {
                       "id": "01a2b3c4-7a10-7ca2-84ac-74ca24ac7400",
@@ -297826,6 +297889,11 @@
                         "additionalProperties": false
                       }
                     },
+                    "unseen": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
                     "shares": {
                       "type": "array",
                       "items": {
@@ -297856,6 +297924,7 @@
                     "shown",
                     "versions",
                     "uses",
+                    "unseen",
                     "shares",
                     "mayChange"
                   ],
@@ -297959,6 +298028,7 @@
                       "changed": false
                     }
                   ],
+                  "unseen": 1,
                   "shares": [
                     {
                       "id": "01a2b3c4-7a10-7ca2-84ac-74ca24ac7400",
@@ -299499,6 +299569,11 @@
                         "additionalProperties": false
                       }
                     },
+                    "unseen": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
                     "shares": {
                       "type": "array",
                       "items": {
@@ -299529,6 +299604,7 @@
                     "shown",
                     "versions",
                     "uses",
+                    "unseen",
                     "shares",
                     "mayChange"
                   ],
@@ -299632,6 +299708,7 @@
                       "changed": false
                     }
                   ],
+                  "unseen": 1,
                   "shares": [
                     {
                       "id": "01a2b3c4-7a10-7ca2-84ac-74ca24ac7400",
@@ -300919,6 +300996,11 @@
                         "additionalProperties": false
                       }
                     },
+                    "unseen": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
                     "shares": {
                       "type": "array",
                       "items": {
@@ -300949,6 +301031,7 @@
                     "shown",
                     "versions",
                     "uses",
+                    "unseen",
                     "shares",
                     "mayChange"
                   ],
@@ -301052,6 +301135,7 @@
                       "changed": false
                     }
                   ],
+                  "unseen": 1,
                   "shares": [
                     {
                       "id": "01a2b3c4-7a10-7ca2-84ac-74ca24ac7400",
@@ -302478,6 +302562,11 @@
                         "additionalProperties": false
                       }
                     },
+                    "unseen": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
                     "shares": {
                       "type": "array",
                       "items": {
@@ -302508,6 +302597,7 @@
                     "shown",
                     "versions",
                     "uses",
+                    "unseen",
                     "shares",
                     "mayChange"
                   ],
@@ -302611,6 +302701,7 @@
                       "changed": false
                     }
                   ],
+                  "unseen": 1,
                   "shares": [
                     {
                       "id": "01a2b3c4-7a10-7ca2-84ac-74ca24ac7400",
@@ -304288,6 +304379,11 @@
                         "additionalProperties": false
                       }
                     },
+                    "unseen": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
                     "shares": {
                       "type": "array",
                       "items": {
@@ -304318,6 +304414,7 @@
                     "shown",
                     "versions",
                     "uses",
+                    "unseen",
                     "shares",
                     "mayChange"
                   ],
@@ -304421,6 +304518,7 @@
                       "changed": false
                     }
                   ],
+                  "unseen": 1,
                   "shares": [
                     {
                       "id": "01a2b3c4-7a10-7ca2-84ac-74ca24ac7400",
@@ -306014,6 +306112,11 @@
                         "additionalProperties": false
                       }
                     },
+                    "unseen": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
                     "shares": {
                       "type": "array",
                       "items": {
@@ -306044,6 +306147,7 @@
                     "shown",
                     "versions",
                     "uses",
+                    "unseen",
                     "shares",
                     "mayChange"
                   ],
@@ -306147,6 +306251,7 @@
                       "changed": false
                     }
                   ],
+                  "unseen": 1,
                   "shares": [
                     {
                       "id": "01a2b3c4-7a10-7ca2-84ac-74ca24ac7400",
@@ -307854,6 +307959,11 @@
                         "additionalProperties": false
                       }
                     },
+                    "unseen": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
                     "shares": {
                       "type": "array",
                       "items": {
@@ -307884,6 +307994,7 @@
                     "shown",
                     "versions",
                     "uses",
+                    "unseen",
                     "shares",
                     "mayChange"
                   ],
@@ -307987,6 +308098,7 @@
                       "changed": false
                     }
                   ],
+                  "unseen": 1,
                   "shares": [
                     {
                       "id": "01a2b3c4-7a10-7ca2-84ac-74ca24ac7400",
@@ -313779,13 +313891,19 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "unseen": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
                     "text",
                     "body",
                     "versions",
-                    "uses"
+                    "uses",
+                    "unseen"
                   ],
                   "additionalProperties": false
                 },
@@ -313829,7 +313947,8 @@
                       "version": 13,
                       "changed": false
                     }
-                  ]
+                  ],
+                  "unseen": 1
                 }
               }
             }
@@ -314278,13 +314397,19 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "unseen": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
                     "text",
                     "body",
                     "versions",
-                    "uses"
+                    "uses",
+                    "unseen"
                   ],
                   "additionalProperties": false
                 },
@@ -314328,7 +314453,8 @@
                       "version": 13,
                       "changed": false
                     }
-                  ]
+                  ],
+                  "unseen": 1
                 }
               }
             }
@@ -314657,13 +314783,19 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "unseen": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
                     "text",
                     "body",
                     "versions",
-                    "uses"
+                    "uses",
+                    "unseen"
                   ],
                   "additionalProperties": false
                 },
@@ -314707,7 +314839,8 @@
                       "version": 13,
                       "changed": false
                     }
-                  ]
+                  ],
+                  "unseen": 1
                 }
               }
             }
@@ -316516,6 +316649,11 @@
                             "type": "integer",
                             "minimum": 0,
                             "maximum": 9007199254740991
+                          },
+                          "unseen": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
                           }
                         },
                         "required": [
@@ -316525,7 +316663,8 @@
                           "version",
                           "steps",
                           "changed",
-                          "projects"
+                          "projects",
+                          "unseen"
                         ],
                         "additionalProperties": false
                       }
@@ -316701,7 +316840,8 @@
                         },
                         "at": "2026-12-28T09:30:00.000Z"
                       },
-                      "projects": 1
+                      "projects": 1,
+                      "unseen": 1
                     }
                   ],
                   "may": {

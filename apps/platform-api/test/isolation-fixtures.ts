@@ -11908,6 +11908,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.runtimes.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { name: 'Made by B' } }, ids: [] }) },
   'studio.runtimes.get': studioRuntimeFixture(),
   'studio.runtimes.rename': studioRuntimeFixture({ name: 'Renamed by B' }),
+  'studio.runtimes.lookAtDelete': studioRuntimeFixture(),
   'studio.runtimes.delete': studioRuntimeFixture(),
   'studio.runtimes.newCode': studioRuntimeFixture(),
   'studio.runtimes.takeBack': studioRuntimeFixture(),

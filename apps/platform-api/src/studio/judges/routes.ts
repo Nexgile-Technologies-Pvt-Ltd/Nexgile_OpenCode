@@ -43,7 +43,7 @@ export function studioJudgeHandlers(deps: AppDeps): Handlers<typeof STUDIO_JUDGE
     ...studioEnv(deps),
     encryptForOrg: (tx, ctx, plain) => deps.keys.encryptForOrg(tx, ctx, plain), decryptForOrg: (tx, ctx, value) => deps.keys.decryptForOrg(tx, ctx, value),
   }
-  const caller = (ctx: RequestContext): Caller => ({ ...actorOf(ctx), approves: memberAllows(ctx.org!.standing, 'studio.entry.approve') })
+  const caller = (ctx: RequestContext): Caller => ({ ...actorOf(ctx), approves: memberAllows(ctx.org!.standing, 'studio.entry.approve'), writes: memberAllows(ctx.org!.standing, 'studio.package.edit') })
   const who = (ctx: RequestContext): JudgeActor => ({ ...caller(ctx), ...standingIn(ctx) })
   /** The organisation transaction, when a judge can be a program here. */
   const programs = (ctx: RequestContext) => {

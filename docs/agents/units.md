@@ -90,7 +90,7 @@ Before something moves, `GET …/units/sight`, `…/move` and `…/close` say wh
 - **A unit moves** with everything in it and below it. Its own people keep their rights. The rights that came from the unit above end, and those of the new one begin.
 - **A unit closes**: units below it, Runtimes, texts and entries move up to the unit above, or to the whole organisation. Its projects move up too, or are deleted, as the person chooses. A
   project with a published release, with a [lock](project-locks.md) in it, or one that the person does not see is never deleted: it moves up. A deleted project can be
-  [brought back](projects.md) for 30 days, and belongs to the unit above then.
+  [brought back](projects.md) for 30 days, and belongs to the unit above then. A chat that hears of the findings of this unit is taken away, and the page says so: it would else hear of all units.
 - Whoever moves or closes a unit manages it and the unit above. At the top that is an Owner or an Admin.
 - A change says what the person saw before (`was`, `saw`). When somebody else was faster, the answer is 409 `changed_meanwhile`.
 

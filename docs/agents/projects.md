@@ -270,6 +270,9 @@ A project with a published [release](studio-releases.md) stays until somebody ta
 who may edit, and brought back for 30 days. A project that only some people see is deleted and brought back by whoever manages it. A request to a deleted project answers 404 with `reason: project_deleted`, by whom and when, so
 an open page can offer to bring it back.
 
+What it has running in a Runtime is stopped: tries, test rounds and attempts at a better version. Nobody could see them any more, and they would go on costing money. The same happens when a branch is deleted. Judges of the library that are measured with a
+project go on, because they belong to the organisation.
+
 Then the daily job `studio.projects.purge` deletes it with all its versions, from an hour after the last moment at which somebody can bring it
 back. Years of work are too much for one statement, so it goes in parts, each in a transaction of its own
 (`apps/platform-api/src/studio/projects/purge.ts`). After a stop the next run goes on where it was. A project that cannot be deleted keeps no

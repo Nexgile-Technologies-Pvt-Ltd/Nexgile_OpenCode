@@ -408,14 +408,20 @@ describe('closing', () => {
   test('its projects, and the units below it, move up; its people lose their place', async () => {
     const europe = await s.unit('Europe', null, [[erik, 'manage']])
     const finance = await s.unit('Finance', europe, [[fiona, 'change']])
-    await s.unit('Paris', finance)
+    const paris = await s.unit('Paris', finance)
     const id = await s.project('Bills', fiona)
     await s.project('Secret', fiona, { access: 'people' })
+    for (const unit of [finance, paris]) {
+      await s.w.t.admin`insert into studio_finding_chats (org_id, id, kind, name, unit_id, host, address_encrypted, tells, at_hour, time_zone, set_at)
+        values (${s.A}, ${Bun.randomUUIDv7()}, 'slack', 'Night shift', ${unit}, 'hooks.slack.com', 'x', '{critical}', 8, 'Europe/Berlin', now())`
+    }
     const look = StudioUnitCloseLook.parse(await s.ok(erik, 'GET', `/units/${finance}/close`))
-    expect(look).toMatchObject({ has: { units: 1, projects: 1 }, unseen: 1, stay: { total: 0, names: [] }, sight: { before: 2, after: 1, lose: { total: 1, names: [nameOf(fiona)] } } })
+    expect(look).toMatchObject({ has: { units: 1, projects: 1 }, unseen: 1, stay: { total: 0, names: [] }, chats: 1, sight: { before: 2, after: 1, lose: { total: 1, names: [nameOf(fiona)] } } })
     expect(reasonOf(await s.call(erik, 'POST', `/units/${finance}/close`, { projects: 'up', saw: 1 }))).toEqual([409, 'changed_meanwhile'])
     expect((await s.call(erik, 'POST', `/units/${finance}/close`, { projects: 'up', saw: 2 })).status).toBe(204)
     expect(await s.tree(erik)).toEqual(['Europe', 'Europe / Paris'])
+    // the chat of the unit hears of nothing any more, and never of what is above it
+    expect((await s.w.t.admin`select unit_id from studio_finding_chats where org_id = ${s.A}`).map((row: { unit_id: string }) => row.unit_id)).toEqual([paris])
     expect((await projectOf(id, erik)).unit).toEqual({ id: europe, name: 'Europe' })
     // Fiona made both and stays the one who manages them
     expect(await titles(fiona)).toEqual(['Bills', 'Secret'])

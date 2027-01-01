@@ -128,6 +128,14 @@ describe('the way of a project', () => {
     expect((await s.of(id, adam)).may).toEqual({ choose: false, change: true })
     refused(await s.call(adam, 'PUT', `/projects/${id}/way`, { choice: 'own', wayId: own.id }), 403, 'forbidden')
     await admin`update studio_projects set access = 'everyone' where id = ${id}`
+    // and whoever does not see it is told that there is one more that goes this way
+    await s.choose(id, { choice: 'own', wayId: own.id })
+    await admin`update studio_projects set access = 'people' where id = ${id}`
+    const seen = async (who: Person) => (await s.list(who)).ways.filter((way) => way.id === own.id).map(({ projects, unseen }) => [projects, unseen])
+    expect([await seen(olivia), await seen(adam)]).toEqual([[[0, 1]], [[1, 0]]])
+    // who may not delete it hears nothing of that one
+    expect(await seen(victor)).toEqual([[0, 0]])
+    await admin`update studio_projects set access = 'everyone' where id = ${id}`
     // a way that is deleted is no choice any more
     await s.choose(id, { choice: 'own', wayId: own.id })
     expect((await s.call(olivia, 'DELETE', `/ways/${own.id}?version=1`)).status).toBe(204)

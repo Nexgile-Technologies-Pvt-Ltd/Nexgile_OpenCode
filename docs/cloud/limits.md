@@ -2864,6 +2864,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.runtimes.delete` (DELETE /api/v1/orgs/:orgId/studio/runtimes/:runtimeId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studio.runtimes.get` (GET /api/v1/orgs/:orgId/studio/runtimes/:runtimeId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studio.runtimes.list` (GET /api/v1/orgs/:orgId/studio/runtimes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
+| `studio.runtimes.lookAtDelete` (GET /api/v1/orgs/:orgId/studio/runtimes/:runtimeId/delete) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studio.runtimes.newCode` (POST /api/v1/orgs/:orgId/studio/runtimes/:runtimeId/code) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studio.runtimes.numbers` (GET /api/v1/orgs/:orgId/studio/runtimes/:runtimeId/numbers) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studio.runtimes.rename` (PATCH /api/v1/orgs/:orgId/studio/runtimes/:runtimeId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |

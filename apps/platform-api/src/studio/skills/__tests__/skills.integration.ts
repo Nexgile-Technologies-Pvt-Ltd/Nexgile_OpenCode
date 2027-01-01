@@ -7,6 +7,7 @@ import { wordsOf } from '@nexgile/agent-spec/files'
 import { READY_SKILLS } from '@nexgile/agent-spec/skills/ready'
 import { ORG_ROLES, STUDIO_SKILL_LIMITS as L, StudioSkill, StudioSkillFileContent, StudioSkillList, StudioText, StudioTextList, type STUDIO_SKILL_ROUTES } from '@nexgile/platform-client'
 import { auditRows } from '../../../../test/helpers/audit-rows.ts'
+import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { byHand, errorOf, type Folder, LETTERS, PICTURE, sent, skillsWorld, textOf, zipOf, type SkillsWorld } from './skills-world.ts'
 
 setDefaultTimeout(120_000)
@@ -340,6 +341,11 @@ describe('in a project', () => {
     await s.took(project, id)
     expect([await s.folderIn(project), await s.has(project, id), await s.has(second, id)]).toEqual([wordsIn(next), '2', '1'])
     expect((await s.get(id)).uses.map(({ version, changed }) => [version, changed])).toEqual([[1, false], [2, false]])
+    // one that not everybody sees is counted for whoever may delete the skill, and for nobody else
+    const { editor, admin, viewer } = s.c.members.A
+    expect((await s.w.call(editor, 'PUT', `${s.base}/projects/${second}/access`, { access: 'people', was: 'everyone' })).status).toBe(200)
+    const seen = async (who: Person) => { const { uses, unseen } = await s.get(id, undefined, who); return [uses.length, unseen] }
+    expect([await seen(editor), await seen(admin), await seen(viewer)]).toEqual([[2, 0], [1, 1], [1, 0]])
   })
 
   test('what the project changed stays, file by file; the same picture changed on both sides is a question', async () => {

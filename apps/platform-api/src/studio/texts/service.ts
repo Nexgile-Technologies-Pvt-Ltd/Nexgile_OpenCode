@@ -58,11 +58,13 @@ export async function listTexts(env: TextsEnv, tx: OrgTx, by: { userId: string }
   return { texts: (await db.listTexts(tx)).map(db.textJson), limit: mostTexts(env, tx, by.userId) }
 }
 
-export async function getText(tx: OrgTx, id: string): Promise<StudioText> {
+/** `countsAll`: for somebody who may delete it, it counts also the projects that they do not see. Whoever wrote it just now may. */
+export async function getText(tx: OrgTx, id: string, countsAll = true): Promise<StudioText> {
   const text = await db.findText(tx, id)
   if (!text) throw noText()
   const { file } = (await db.findVersion(tx, id, text.version))!
-  return { text: db.textJson(text), body: bodyOf(text.name, file), versions: await db.versionsOf(tx, id), uses: await db.usesOf(tx, id) }
+  const uses = await db.usesOf(tx, id)
+  return { text: db.textJson(text), body: bodyOf(text.name, file), versions: await db.versionsOf(tx, id), uses, unseen: countsAll ? await db.unseenUses(tx, id, uses.length) : 0 }
 }
 
 export async function getVersion(tx: OrgTx, id: string, version: number): Promise<StudioTextAt> {

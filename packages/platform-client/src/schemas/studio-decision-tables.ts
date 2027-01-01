@@ -111,6 +111,8 @@ export const StudioDecisionTable = z.strictObject({
   versions: z.array(StudioDecisionTableVersion),
   /** Those with an older version first. Only projects that the person sees are named. */
   uses: z.array(StudioDecisionTableUse),
+  /** More projects that have it and that the person does not see, because they are only for their own people. Only for who may delete it, else 0. */
+  unseen: Count,
   /** The person may write versions, and change who answers for it. */
   mayChange: z.boolean(),
 })

@@ -30,16 +30,16 @@ export function recordWay<A extends AuditAction>(env: BranchEnv, tx: OrgTx, acto
 }
 
 const wayJson = (way: WayRow, about: Awaited<ReturnType<typeof aboutSteps>>): StudioWay => ({
-  id: way.id, name: way.name, isDefault: way.isDefault, version: way.version, steps: way.steps.map(about), changed: { by: person(way.changedBy, way.changedByName), at: way.changedAt.toISOString() }, projects: way.projects,
+  id: way.id, name: way.name, isDefault: way.isDefault, version: way.version, steps: way.steps.map(about), changed: { by: person(way.changedBy, way.changedByName), at: way.changedAt.toISOString() }, projects: way.projects, unseen: way.unseen,
 })
 
 export async function viewWays(env: Pick<BranchEnv, 'now'>, tx: OrgTx, mayChange: boolean): Promise<StudioWays> {
-  const [ways, since] = [await listWays(tx), silentSince(env.now())]
+  const [ways, since] = [await listWays(tx, mayChange), silentSince(env.now())]
   const about = await aboutSteps(tx, ways.flatMap(({ steps }) => steps), since)
   return { ways: ways.map((way) => wayJson(way, about)), may: { change: mayChange }, places: mayChange ? await placesToChoose(tx, since) : [], people: mayChange ? await whoMayRelease(tx, PEOPLE) : [] }
 }
 async function oneWay(env: Pick<BranchEnv, 'now'>, tx: OrgTx, id: string): Promise<StudioWay> {
-  const way = (await listWays(tx)).find((one) => one.id === id)!
+  const way = (await listWays(tx, true)).find((one) => one.id === id)!
   return wayJson(way, await aboutSteps(tx, way.steps, silentSince(env.now())))
 }
 
