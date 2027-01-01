@@ -306,6 +306,15 @@ describe('linesOf', () => {
     expect(said('git.token_invalid', { ...connection, label: 'git.acme.test:8443', host: 'git.acme.test:8443' })).toEqual(['git.acme.test:8443', null, null])
   })
 
+  test('no answer at the time of a schedule names the source that was away, where it is known', () => {
+    const detail = (payload: Record<string, unknown>) => linesOf({ type: 'data.answer_missing', payload }, WORDS).detail
+    expect(detail({ title: 'Turnover', why: 'later', source: 'ERP' })).toEqual({ key: 'web.notifications.inbox.dataMissing.laterOf', values: { source: 'ERP' } })
+    expect(detail({ title: 'Turnover', why: 'left_out', source: 'ERP' })).toEqual({ key: 'web.notifications.inbox.dataMissing.leftOutOf', values: { source: 'ERP' } })
+    for (const source of [undefined, null, '', 7]) expect(detail({ title: 'Turnover', why: 'later', source })).toEqual({ key: 'web.notifications.inbox.dataMissing.later', values: {} })
+    expect(detail({ title: '', why: 'no_right', source: 'ERP' })).toEqual({ key: 'web.notifications.inbox.dataMissing.noRight', values: {} })
+    expect(detail({ title: 'Turnover', why: 'toString', source: 'ERP' })).toBeNull()
+  })
+
   test('an AI connection that stopped says its name and what the provider said', () => {
     const connection = { connectionId: 'x', name: 'Our Claude' }
     const words = (stop: string) => linesOf({ type: 'ai.connection_failing', payload: { ...connection, stop } }, { somebody: 'Somebody', locale: 'en', document: () => null, andMore: (subject) => subject })

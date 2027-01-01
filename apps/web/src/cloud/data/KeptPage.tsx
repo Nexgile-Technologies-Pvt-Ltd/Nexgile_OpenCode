@@ -215,7 +215,7 @@ export function OneKeptPage({ place, pageId, back, onOff }: { place: KeptPlace; 
           <p className="text-label text-secondary wrap-anywhere" data-page-about="">
             {t(createdBy.name === null ? 'web.data.page.aboutNobody' : 'web.data.page.about', { database: databasesOf(page), name: createdBy.name ?? '', time: formatDateTime(createdAt), ...words })} {t(`web.data.page.opens.${opensWith}`, words)}
           </p>
-          <WorkedOutWith slug={slug} version={page.mapVersion} />
+          <WorkedOutWith slug={slug} version={page.mapVersion} asksTheMap={page.connection === null} />
           {workspaceId !== null && sessionId !== null && <ShellLink href={chatPath(slug, { workspaceId, runnerProjectId: null, sessionId })} className={`${LINK} self-start`} data-to-chat="">{t('web.data.page.chat')}</ShellLink>}
         </div>
         {may.change && (

@@ -240,6 +240,8 @@ describe('an answer that was worked out with the map', () => {
     expect(textOf(long)).toBe('Worked out with version 31 of the company map, also when it is asked again. See what counted then')
     expect(versionsPlaceOf(/href="[^"?]*\/map\/versions\?([^"]*)"/.exec(long)![1]!).to).toBe(at(31))
     expect(textOf(show({ at: at(31), number: 31 }, true))).toBe('with version 31')
+    // a page over the company map asks it anew each time
+    expect(textOf(html(<WorkedOutWith slug="acme" version={{ at: at(31), number: 31 }} asksTheMap />))).toBe('Kept with version 31 of the company map. Each time it is asked again, it counts as the map says it on that day. See what counted then')
     // who is not told the number reads the moment
     expect(textOf(show({ at: at(31), number: null }))).toMatch(/^Worked out with the version of Dec 20, 2026.* of the company map/)
   })
