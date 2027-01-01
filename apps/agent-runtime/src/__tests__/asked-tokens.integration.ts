@@ -351,6 +351,32 @@ describe('in the name of a person', () => {
   })
 })
 
+test('the same sign-in service at another address: its programs and its people are known by the numbers of before', async () => {
+  const signIn = w.program.runtime.settings.signIn!
+  const { issuer } = signIn
+  const token = await service.personToken(sam.id, 'before')
+  expect(((await comesIn(token)) as unknown[])[0]).toBe(401)
+  // the program was added, and Sam was here last, while the service had its address of before
+  signIn.issuer = 'https://login.before.example.com'
+  expect((await addClient('before')).status).toBe(201)
+  await w.program.runtime.store.asAdministrator((tx) => putPerson(tx, { id: 'sara', issuer: signIn.issuer, subject: 'sara', email: null, name: 'Sara', at: new Date() }))
+  signIn.issuer = issuer
+  const sara = await service.personToken('sara', 'shop')
+  const ofSara = async () => (await call(w.program, as(sara), 'GET', '/a2a/finance/agents')).status
+  try {
+    expect([((await comesIn(token)) as unknown[])[0], await ofSara()]).toEqual([401, 403])
+    // found by the address, people have other numbers now, and so have programs
+    signIn.formerly = [{ issuer: 'https://login.before.example.com', people: 'address', until: new Date(Date.now() + 86_400_000) }]
+    expect(((await comesIn(token)) as unknown[])[0]).toBe(401)
+    signIn.formerly = [{ issuer: 'https://login.before.example.com', people: 'number' }]
+    // it is known, and no administrator has let it ask this agent
+    expect(await comesIn(token)).toEqual([403, 'This program may not ask this agent. An administrator of the area can allow it.'])
+    expect(await ofSara()).toBe(200)
+  } finally {
+    signIn.formerly = null
+  }
+})
+
 describe('the sign-in service', () => {
   test('a line ends with the token that opened it', async () => {
     // a minute is given to clocks that differ

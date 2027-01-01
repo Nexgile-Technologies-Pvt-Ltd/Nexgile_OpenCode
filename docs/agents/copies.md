@@ -91,7 +91,7 @@ Keep the old name for a while, and let it pass everything on to the new one. Lin
 
 | Who | What to enter there |
 | --- | --- |
-| Your sign-in service | `<address>/sign-in/callback` ([install.md](install.md#4-register-the-runtime-at-your-sign-in-service)). Without it, nobody can sign in. Do this first |
+| Your sign-in service | `<address>/sign-in/callback` ([install.md](install.md#4-register-the-runtime-at-your-sign-in-service)). Without it, nobody can sign in. Do this first. A service that is another one itself: [change-sign-in.md](change-sign-in.md) |
 | The business systems where people or an area have connected an account | `<address>/connect/callback`. Accounts that are connected already go on |
 | MCP servers that know the Runtime by [its own page](mcp.md) | `<address>/connect/client.json` is a new client for them: whoever had connected an account there connects it again |
 | Bots in [Slack](slack-channel.md) and [Microsoft Teams](teams-channel.md) | The addresses in the app, as the page **Chat programs** shows them now |

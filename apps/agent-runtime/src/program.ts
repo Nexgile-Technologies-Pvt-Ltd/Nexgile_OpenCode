@@ -47,7 +47,7 @@ import { WorkerConnector, WorkerFiles, type WorkerTimes } from '@nexgile/agent-r
 import { Installation, isNotOurs, OwnObjects, workedElsewhere } from '@nexgile/agent-runtime/recovery'
 import { MailDesigns } from '@nexgile/agent-runtime/mail-designs'
 import { whyNotThisCloud, whyNotThisMemory, whyNotThisModel, whyNotThisPlace } from '@nexgile/agent-runtime/organization-rules'
-import { closeArea, countTables, isDown, isFull, listAccessKeys, listAreas, listDeletedAreas, loadFile, migrateStore, openingError, openRunsByArea, openStore, putArea, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
+import { closeArea, countTables, isDown, isFull, listAccessKeys, listAreas, listDeletedAreas, loadFile, migrateStore, openingError, openRunsByArea, openStore, putArea, StoreError, usedBy, VISITORS, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import { partsFromStart } from '@nexgile/agent-spec/parts'
 import { LIBRARY_RELEASES } from '@nexgile/agent-spec/program-libraries'
 import { takeAwayLeft } from '@nexgile/file-readers/folders'
@@ -135,7 +135,7 @@ import { createPublicAgents, createVisitorProofs, OpenAgents, type PublicAgentsT
 import { placeOf } from './place.ts'
 import { createRecovery } from './recovery-part.ts'
 import { createReleases, releasesPart } from './releases-part.ts'
-import { DEVELOPMENT_ROUTES } from './routes/development.ts'
+import { DEVELOPMENT_ISSUER, DEVELOPMENT_ROUTES } from './routes/development.ts'
 import { readiness } from './routes/health.ts'
 import { labelsOfAgents } from './model-labels.ts'
 import { ROUTES } from './routes/index.ts'
@@ -143,6 +143,7 @@ import type { Runtime } from './runtime.ts'
 import { ReplayClock } from './recording/clock.ts'
 import { readRecording, Tape, tapeIn } from './recording/tape.ts'
 import { SessionChecks } from './sign-in/checks.ts'
+import { whyNotThisService } from './sign-in/former.ts'
 import { SignInService, type Fetch } from './sign-in/service.ts'
 import { sessionCaller, usedSince } from './sign-in/session.ts'
 import { settingsFilePart } from './settings-file-part.ts'
@@ -513,6 +514,14 @@ async function checkOwnAddress(settings: Settings, store: Store): Promise<void> 
 const sayWorkedElsewhere = ({ address, until }: { address: string; until: Date }): string =>
   `is not the address at which this Runtime has worked: that was ${address}, until ${until.toISOString().slice(0, 16).replace('T', ' ')} UTC. Nothing was changed. Is this the same Runtime at a new address, say so with the command "recovery moved". Is it a copy, for example to try something, say so with "recovery apart --from ${address}": it takes away every key and everything else with which a copy would do the work of the first one a second time (docs/agents/copies.md)`
 
+/** With another sign-in service everybody would be somebody new, so the program does not start before somebody has said whether they are the same people. */
+async function checkOwnPeople({ signIn }: Settings, store: Store, clock: Clock, log: Log, mayMove: boolean): Promise<void> {
+  const why = signIn && (await whyNotThisService({ store, clock }, signIn, [DEVELOPMENT_ISSUER, VISITORS, 'nexgile']))
+  if (!why) return
+  if (!mayMove) throw new SettingsError([{ field: 'signIn.issuer', message: why }])
+  log.warn('people_of_another_sign_in_service', { why })
+}
+
 /**
  * The areas as the settings name them. One that they no longer name is closed: nothing new starts there, and its record stays. While it has
  * open cases the program does not start: nobody could see them or answer for them, and what they need stood in the settings that are gone.
@@ -606,6 +615,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     await checkOwnObjects(settings, store, clock)
     // whoever gives it its address knows that it moves, and a developer has one of each
     if (!settings.development && !options.mayMove) await checkOwnAddress(settings, store)
+    await checkOwnPeople(settings, store, clock, log, Boolean(options.mayMove))
     const closedAreas = await putAreas(settings, options.partsFromStart ?? (() => partsFromStart()), store, log, clock)
     // what stands in for the way out in a test (`callsWith`) knows the made-up hosts, as a company's proxy does; what lies inside is refused all the same
     const rules = serverRules(settings, undefined, (host) => options.callsWith !== undefined || network.proxyOf(host) !== null)

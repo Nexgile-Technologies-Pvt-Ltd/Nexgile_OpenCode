@@ -88,7 +88,7 @@ describe('settings without a mistake', () => {
       listen: { host: '127.0.0.1', port: 0 },
       database: { url: ENV.DB_URL, ownerUrl: ENV.DB_OWNER_URL, connections: 10 },
       objects: { kind: 'folder', folder: join(folder, 'objects') },
-      signIn: { issuer: 'https://sign-in.example.com', clientId: 'agents', clientSecret: 'hidden-word', scopes: ['openid', 'profile', 'email', 'offline_access'], groupsClaim: 'groups', trustAddresses: false, sessionHours: 12, programs: null },
+      signIn: { issuer: 'https://sign-in.example.com', clientId: 'agents', clientSecret: 'hidden-word', scopes: ['openid', 'profile', 'email', 'offline_access'], groupsClaim: 'groups', trustAddresses: false, sessionHours: 12, programs: null, formerly: null },
       mail: { kind: 'folder', folder: join(folder, 'mail') },
       studio: { address: 'https://studio.example.com', orders: ['releases'] },
     })
@@ -105,6 +105,36 @@ describe('settings without a mistake', () => {
     expect(() => withPrograms('{ scopes: [ask] }')).toThrow('signIn.programs.audience')
     expect(() => withPrograms('{ audience: agents, scopes: ["two words"] }')).toThrow('signIn.programs.scopes.0')
     expect(() => withPrograms('{ audience: agents, secret: x }')).toThrow('signIn.programs')
+  })
+
+  test('the sign-in services of before stand there with the way in which their people are found again', () => {
+    const former = (text: string) => read(SOUND.replace('signIn:\n', `signIn:\n  formerly: ${text}\n`)).signIn!.formerly
+    expect(read(SOUND).signIn!.formerly).toBeNull()
+    expect(former('[]')).toEqual([])
+    // the last day counts to its end
+    expect(former('[{ issuer: "https://login.before.example.com/", people: address, until: 2027-05-31 }, { issuer: "https://first.example.com", people: number }]')).toEqual([
+      { issuer: 'https://login.before.example.com', people: 'address', until: new Date('2027-06-01T00:00:00Z') }, { issuer: 'https://first.example.com', people: 'number' },
+    ])
+    for (const [text, says] of [
+      ['[{ issuer: "https://sign-in.example.com/", people: number }]', 'signIn.formerly.0.issuer: is the sign-in service of today. Name the one of before'],
+      ['[{ issuer: "https://a.example.com", people: number }, { issuer: "https://a.example.com", people: number }]', 'signIn.formerly.1.issuer: stands here twice'],
+      ['[{ issuer: "https://a.example.com", people: address }]', 'signIn.formerly.0.until'],
+      ['[{ issuer: "https://a.example.com", people: address, until: 2027-02-30 }]', 'signIn.formerly.0.until: is no day, such as "2027-06-30"'],
+      ['[{ issuer: "https://a.example.com", people: number, until: 2027-02-03 }]', 'signIn.formerly.0'],
+      ['[{ issuer: "https://a.example.com" }]', 'signIn.formerly.0.people: says how somebody is found again: "number"'],
+      ['[{ issuer: "https://a.example.com", people: name }]', 'signIn.formerly.0.people: says how somebody is found again: "number"'],
+      ['[{ issuer: "a.example.com", people: number }]', 'signIn.formerly.0.issuer'],
+      ['"https://a.example.com"', 'signIn.formerly'],
+    ] as const) {
+      const said = () => {
+        try {
+          return JSON.stringify(former(text))
+        } catch (error) {
+          return (error as Error).message.replace(/ \(line \d+\)/g, '')
+        }
+      }
+      expect(said()).toContain(says)
+    }
   })
 
   test('a key that nobody has any more is named without its value', () => {

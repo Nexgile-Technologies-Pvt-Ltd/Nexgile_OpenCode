@@ -5,6 +5,7 @@ import { route } from '../http/routes.ts'
 import { errorWords } from '../log.ts'
 import { Attempts, challengeOf, type Context, pathAfter, random, redirect } from '../sign-in/attempts.ts'
 import { refreshPlace } from '../sign-in/checks.ts'
+import { findFormerPerson } from '../sign-in/former.ts'
 import { signInPage, type PageKind } from '../sign-in/pages.ts'
 import { giveSettingsRoles, rolesFromSettings } from '../sign-in/roles.ts'
 import { seal } from '../sign-in/sealed.ts'
@@ -41,6 +42,7 @@ export async function beginSession({ runtime, request }: Context, issuer: string
   const token = newSessionToken()
   const before = readCookie(request, cookieName(settings.address))
   const roles = rolesFromSettings(settings.areas, person)
+  if (settings.signIn) await findFormerPerson(runtime, settings.signIn, person)
   const found = await store.asAdministrator(async (tx) => {
     // whoever looks after the Runtime comes in at any time: they put it right
     if (whole && !(await whole.hasPlaceFor(tx, { issuer, subject: person.subject })) && !roles.some(({ role }) => role === 'administrator')) return 'full'

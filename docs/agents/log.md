@@ -260,6 +260,10 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `sign_in_service_down` | warn | The sign-in service does not say whether somebody may still work here | Look at the service. They go on with the roles of before until their session ends |
 | `sign_in_check_failed` | error | The look at who may still work here did not work | Nothing |
 | `address_of_who_left` | warn | Somebody signed in with the address of a person who has left, and did not get the role that the settings give to this address. `before`: who had it | Take the address out of the settings, or give the role by hand ([runtime.md](runtime.md#when-somebody-leaves)) |
+| `person_moved` | info | Somebody came for the first time through the sign-in service of today, and is the person whom the service of before knew. `by`: `directory`, `number` or `address` | Nothing ([change-sign-in.md](change-sign-in.md)) |
+| `person_not_moved` | warn | Somebody has the address of a person of the service before, and is a new person all the same. `reason`: `left`, `long_ago` or `several`. `people`: who has the address | Give them their roles by hand when they are the same one ([change-sign-in.md](change-sign-in.md#who-is-not-found-again)) |
+| `sessions_of_before_ended` | info | The settings name another sign-in service than before. So many sessions have ended, and these people sign in once more | Nothing |
+| `people_of_another_sign_in_service` | warn | As at the start of a program of your own ("is another sign-in service than the one …"), on a machine that gives the Runtime its settings by itself | [change-sign-in.md](change-sign-in.md) |
 | `groups_left_out` | warn | The service has left out the groups of a person because there are too many | [runtime.md](runtime.md#signing-in) |
 | `no_emails` | warn | The setting `mail` is missing, so nobody gets an email | Name your mail server ([runtime.md](runtime.md#settings)) |
 | `mail_server_does_not_take_emails` | warn | The mail server does not answer or refuses the login. `why`: what to repair, where the Runtime knows it | Go by the `code` ([approvals.md](approvals.md#when-an-email-does-not-go-out)) |

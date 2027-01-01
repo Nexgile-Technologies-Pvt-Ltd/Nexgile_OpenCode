@@ -140,6 +140,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `signIn.sessionHours` | no | How long a session lasts, up to a week (12) |
 | `signIn.idleMinutes` | no | After so many minutes in which somebody pressed no key and no button they sign in again, from 5 to 10080. Without it, only `sessionHours` ends a session. The pages say in each request how long nobody has done anything (`x-runtime-idle`, in seconds), because they ask for news by themselves, and that is no use of a session. The sign-in service may let the person in again without a question. With `parameters: { prompt: login }` it asks for the password, if it knows that word |
 | `signIn.parameters` | no | More parameters for the address of the sign-in page, such as `access_type: offline` for Google |
+| `signIn.formerly` | no | The sign-in services of before, and how their people are found again: `issuer`, `people` (`number` or `address`) and, with `address`, `until`. The program does not start with another `signIn.issuer` than before until it is there ([another sign-in service](change-sign-in.md)) |
 | `signIn.programs.audience` | no | Programs of your company, and programs in the name of a person, can [ask agents with a token](asked-by-others.md#switch-one-on) of the sign-in service that was made for this audience (`aud`). Without `signIn.programs` no route takes a token. With Microsoft Entra ID, the app registration of the audience needs `requestedAccessTokenVersion: 2` |
 | `signIn.programs.scopes` | no | What the card of an agent tells such a program to ask the service for (`[]`) |
 | `development` | no | For one person on their own machine, in place of `signIn` ([below](#development)). Never for an installation in which people work |
@@ -248,12 +249,13 @@ No line says what a secret is.
 
 ### When the settings change while cases are open
 
-The program reads the file at its start. Change it, look at it with `check`, and start each program again. Until then nothing of the change holds, and the log says so within a few seconds (`settings_file_changed`). Cases that wait for a person, a system or a time go on with the new settings. Five lines hold them up, or the start:
+The program reads the file at its start. Change it, look at it with `check`, and start each program again. Until then nothing of the change holds, and the log says so within a few seconds (`settings_file_changed`). Cases that wait for a person, a system or a time go on with the new settings. Six lines hold them up, or the start:
 
 | You change | What happens to the cases that are open |
 | --- | --- |
 | The object store, or its `folder`, `bucket`, `container` or `prefix` | The program does not start, and says so: their values and the packages lie in the one of before. The same words come when a disk is not mounted. [What to do](restore.md#the-object-store-is-another-one) |
 | The `address`, to another name, port or path | The program does not start before somebody has said whether this is the same Runtime at a new address or a copy of it: [copies.md](copies.md) |
+| The `signIn.issuer` | The program does not start before the settings say whether the people are the same ones: [another sign-in service](change-sign-in.md) |
 | An area is gone, or has another id | The program does not start while it has open cases, and says how many: nobody could see them any more. Put the area back. To close it for good, first end its cases with a [stop](stops.md) of the area that ends them. An area without open cases is closed at the start (`areas_closed` in the log): nothing new starts in it, and what it has goes after its days or at once: [close-an-area.md](close-an-area.md) |
 | A connection is gone, has another name or another `kind` | It is gone at the next start, with where its secret is (`connections_removed`). A case that comes to it waits there, before anybody is asked and before anything is sent, and goes on when it is back |
 | An area has no model for a role, or a model with a wrong name, key or no price, or `exchangeRates` lacks the currency of a budget | An agent that comes to it [waits](agent-step.md#a-model-that-is-away) and goes on by itself when it is right |
