@@ -361,7 +361,7 @@ Each agent has a **level**. **Native**: it runs in this Runtime. **Governed**: a
 
 **Let it go on** takes one stop away, with a reason. Two operators who stop the same thing set two stops, and it goes on when both are gone. A stop of the whole Runtime can only be taken away on the server.
 
-`ReasonDialog` in `src/ui` is the button with the question. Use it for everything that needs a reason and a confirmation.
+`ReasonDialog` in `src/ui` is the button with the question. Use it for everything that needs a reason and a confirmation. When it saves a form that stays open behind it, give it `stays`: then the dialog goes only when the page knows what holds now, or after three seconds. Without it the form shows for a moment what stood there before, and takes away what somebody writes into it meanwhile.
 
 ## Releases
 

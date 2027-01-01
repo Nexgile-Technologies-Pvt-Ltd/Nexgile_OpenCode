@@ -26,7 +26,7 @@ const folder = mkdtempSync(join(tmpdir(), 'writes-on-'))
 let files = 0
 
 /** A form with one field. `becomes` is what the page does with the field as soon as the answer to its question after the change is there. */
-const lostWith = async (becomes: string, { window: isWindow = false } = {}): Promise<LostWords[]> => {
+const lostWith = async (becomes: string, { window: isWindow = false, atOnce = '', first = '' } = {}): Promise<LostWords[]> => {
   const file = join(folder, `${++files}.jsonl`)
   const context = await withWritingOn(browser as Browser, file).newContext()
   // a browser opens its contexts as before for the next test
@@ -40,6 +40,7 @@ const lostWith = async (becomes: string, { window: isWindow = false } = {}): Pro
           ${isWindow ? "document.querySelector('dialog').showModal()" : ''}
           await fetch('/api/form', { method: 'PATCH' })
           document.querySelector('dialog').close()
+          ${atOnce}
           const { title: now } = await (await fetch('/api/form')).json()
           ${becomes}
           document.body.dataset.done = ''
@@ -47,9 +48,10 @@ const lostWith = async (becomes: string, { window: isWindow = false } = {}): Pro
       </script></body>` }),
     )
     await page.goto('http://form.test/form')
+    await page.evaluate(`{ ${first} }`)
     await page.evaluate('save()')
     await page.waitForSelector('[data-done]')
-    await page.waitForTimeout(1_200)
+    await page.waitForTimeout(900)
     // the letter is taken away again
     expect(await page.evaluate(`document.querySelector('input')?.value ?? ''`)).not.toContain('ʘ')
     return existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as LostWords) : []
@@ -72,6 +74,12 @@ describe.skipIf(typeof browser === 'string')('NEXGILE_E2E_WRITES_ON', () => {
   test('another field in its place is named too, and one that is there no more', async () => {
     expect(await lostWith('title.outerHTML = `<input value="${now}">`')).toEqual([{ ...LINE, when: 'after', how: 'new', shows: 'From the server' }])
     expect(await lostWith('title.parentElement.remove()')).toEqual([{ ...LINE, when: 'after', how: 'gone', shows: null }])
+  }, 30_000)
+
+  test('a field that shows for a moment what stood there before the change is named, when nobody wrote into it', async () => {
+    // the letter goes into the first one
+    const first = "document.body.prepend(Object.assign(document.createElement('textarea'), { ariaLabel: 'Note' }))"
+    expect(await lostWith("title.value = 'Mine'", { atOnce: "title.value = 'Old'", first, window: true })).toEqual([{ ...LINE, when: 'after', how: 'before', shows: 'Old' }])
   }, 30_000)
 
   test('a form that keeps the words says nothing, and behind a window nobody writes', async () => {

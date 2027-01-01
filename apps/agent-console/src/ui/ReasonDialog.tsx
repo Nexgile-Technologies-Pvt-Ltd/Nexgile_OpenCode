@@ -11,6 +11,9 @@ import { Button, type Look } from './Button.tsx'
 import { FIELD } from './field.ts'
 import { openDialog } from './open-dialog.ts'
 
+/** On a slow line nobody waits longer than that for what the page shows behind a dialog that has done its work. */
+const KNOWS_MS = 3_000
+
 /** `error` is null when no answer came: nobody knows whether it was done, until the page has heard what holds (`isHeard`). `since`: when that was. */
 export interface Failure {
   error: ApiError | null
@@ -67,6 +70,11 @@ export interface ReasonDialogProps {
   /** What a person hears then who does not see the page. Null: the page says something else itself. */
   said(): string | null
   onDone(): void
+  /**
+   * It saves a form that stays open behind it. The dialog goes only when the page knows what holds since then: until that moment the form would show what was there
+   * before, and what somebody wrote into it would be lost.
+   */
+  stays?: boolean
   /** The button is not there any more when it is done. Then the heading of the page gets the focus, or that of the part in which it stood. */
   goesAway?: boolean | (() => HTMLElement | null)
 }
@@ -107,8 +115,8 @@ export function ReasonDialog({ label, named, of, look, offBecause = null, confir
 }
 
 /** The dialog alone, for what opens it in another way than with a button that has a name on it. */
-export function Asking({ look, title, confirm, leave, reasonLabel, longest = 2_000, isForm = false, isReady, children, send, failed, refresh, at, hasArrived, said, onDone, goesAway, close }: Omit<ReasonDialogProps, 'label' | 'named' | 'offBecause' | 'confirmLook' | 'mayOpen' | 'onOpen' | 'onClose'> & { close(): void }) {
-  const { voice, address, texts: { t } } = useConsole()
+export function Asking({ look, title, confirm, leave, reasonLabel, longest = 2_000, isForm = false, isReady, children, send, failed, refresh, at, hasArrived, said, onDone, stays = false, goesAway, close }: Omit<ReasonDialogProps, 'label' | 'named' | 'offBecause' | 'confirmLook' | 'mayOpen' | 'onOpen' | 'onClose'> & { close(): void }) {
+  const { answers, voice, address, texts: { t } } = useConsole()
   const id = useId()
   const dialog = useRef<HTMLDialogElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
@@ -185,6 +193,10 @@ export function Asking({ look, title, confirm, leave, reasonLabel, longest = 2_0
     wasSent.current = true
     try {
       await send(why)
+      if (stays) {
+        refresh()
+        await answers.whatHolds(KNOWS_MS)
+      }
       done()
     } catch (error) {
       wasSent.current = !(error instanceof ApiError)

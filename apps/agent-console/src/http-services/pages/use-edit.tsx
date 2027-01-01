@@ -412,6 +412,7 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
               undo()
               onSaved(name, answer)
             }}
+            stays={held !== null}
             goesAway={held !== null || asks !== undefined}
           >
             <ul className="list-disc space-y-1 ps-5 text-label">

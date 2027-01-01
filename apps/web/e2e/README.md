@@ -193,8 +193,9 @@ Somebody presses "Save" and writes on in the next field. The page asks what hold
 the words of this moment away; on a fast computer nobody sees it (`@nexgile/ui/writes-on`). With this switch each page of the web app and of the
 Console writes a letter into one of its fields while a change is on its way, and another one right after it, before the next answers come. Where
 the letter is not there any more afterwards, a line of the file says so: the `request`, the `field`, and `how` it went (`back`: the field shows
-something else, `new`: another field stands in its place, `gone`: there is none). Then the letter is taken away. A field of a form that closes
-with the change is `gone` rightly. The pages are slower and a form counts as changed for that moment, so tests may be red with it.
+something else, `new`: another field stands in its place, `gone`: there is none). Then the letter is taken away. `before` is a field into which
+nobody wrote, and which showed for a moment what had stood there before the change. A field of a form that closes with the change is `gone`
+rightly. The pages are slower and a form counts as changed for that moment, so tests may be red with it.
 
 ### Wider spaces, a contrast theme, and what is too pale
 

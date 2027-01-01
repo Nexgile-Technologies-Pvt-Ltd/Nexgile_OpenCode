@@ -261,6 +261,7 @@ export function AlertForm({ area, all, one, changing, onSaved, onRemoved }: Aler
                 changing.refresh()
                 onSaved(done.current === 'waits' ? 'alerts.said.waits' : 'alerts.said.kept', sent.current.alert)
               }}
+              stays={one !== null}
               goesAway={() => document.getElementById(ALERT_HEADING)}
             >
               {rule && <Summary rule={rule} hasSecret={'value' in now && draft.ways.some((way) => way.isOn && way.kind === 'webhook' && way.secret !== '')} isTwo={one?.twoPeople ?? all.twoPeople} />}
