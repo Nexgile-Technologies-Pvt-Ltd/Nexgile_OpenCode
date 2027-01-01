@@ -75,6 +75,17 @@ export function changeJson(change: StoredChange | undefined, nameOf: (fileId: st
 }
 
 /**
+ * The files of a source, before the source itself: the job that compares a file (job.ts) has the file and then asks for the sources that quote it. Whoever had the source
+ * already would wait for the job, and the job for them.
+ */
+export async function lockFilesOf(tx: OrgTx, sourceId: string): Promise<void> {
+  await tx.readFilesAs('platform', () => tx.named('specs.source_changes.lock_files_of')`
+    select 1 from knowledge_files where org_id = ${tx.orgId} and id = any(array(
+      select file_id from requirement_sources where org_id = ${tx.orgId} and id = ${sourceId}
+      union select now_file_id from requirement_source_files where org_id = ${tx.orgId} and source_id = ${sourceId})) order by id for no key update`)
+}
+
+/**
  * "Still right": the passage of today takes the place of the one the source quoted. `again`: it changed since the person
  * looked; `as_it_was`: there is nothing to say, or somebody said it already; `gone`: nothing stands in its place.
  */
