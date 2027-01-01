@@ -173,7 +173,9 @@ export function judgePlugins(workspaceRoot: string, all: readonly LyingPlugin[],
   }
   // Installed from the list, which does not have it any more
   for (const [name, record] of Object.entries(records)) {
-    if (rules && isAsked(name) && record.source.type === 'organization' && !rules.plugins.some((one) => one.name === name)) out.set(name, held({ name, path: '', record }, rules.which === 'none' ? (rules.unknown ? 'unknown' : 'none') : 'not_listed'));
+    if (!rules || !isAsked(name) || record.source.type !== 'organization' || rules.plugins.some((one) => one.name === name)) continue;
+    const why = rules.unknown ? 'unknown' : rules.which === 'none' ? 'none' : rules.forbidden.some((one) => one.name !== null && isPlugin(one.name, name)) ? 'forbidden' : 'taken';
+    out.set(name, held({ name, path: '', record }, why));
   }
   return [...out.values()].map((one) => {
     if (one.heldBack || !only || only.some((entry) => matchesGlob(entry, one.name))) return one;
@@ -212,6 +214,7 @@ export function heldBackSentence(name: string, { why, by }: PluginHeldBack): str
   switch (why) {
     case 'none': return `${by} does not allow plugins.`;
     case 'not_listed': return `${by} allows only the plugins on its list, and "${name}" is not on it.`;
+    case 'taken': return `${by} has taken the plugin "${name}" off its list.`;
     case 'forbidden': return `${by} has forbidden the plugin "${name}".`;
     case 'forbidden_marketplace': return `${by} has forbidden the marketplace that "${name}" comes from.`;
     case 'changed': return `A file of "${name}" is not the one that ${by} looked at, so it is not used.`;

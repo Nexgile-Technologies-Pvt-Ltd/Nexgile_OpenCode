@@ -6,6 +6,7 @@ export const heldBackText = ({ why, by }: PluginHeldBack, t: (key: string, optio
   switch (why) {
     case 'none': return t('settings.plugins.heldBack.none', { organization: by })
     case 'not_listed': return t('settings.plugins.heldBack.notListed', { organization: by })
+    case 'taken': return t('settings.plugins.heldBack.taken', { organization: by })
     case 'forbidden': return t('settings.plugins.heldBack.forbidden', { organization: by })
     case 'forbidden_marketplace': return t('settings.plugins.heldBack.forbiddenMarketplace', { organization: by })
     case 'changed': return t('settings.plugins.heldBack.changed', { organization: by })

@@ -87,7 +87,7 @@ it('a change reaches the pages and the sources of the chats that run, of the wor
   rules = acme('list', [])
   await sm.pluginsChanged()
   expect([heard, reloaded]).toEqual([[RPC_CHANNELS.plugins.CHANGED, RPC_CHANNELS.skills.CHANGED, RPC_CHANNELS.sources.CHANGED], [workspaceRoot]])
-  expect(loadInstalledPlugins(workspaceRoot).map(({ enabled, heldBack }) => [enabled, heldBack?.why])).toEqual([[false, 'not_listed']])
+  expect(loadInstalledPlugins(workspaceRoot).map(({ enabled, heldBack }) => [enabled, heldBack?.why])).toEqual([[false, 'taken']])
   await sm.pluginsChanged(['/elsewhere'])
   expect(reloaded).toHaveLength(1)
 })

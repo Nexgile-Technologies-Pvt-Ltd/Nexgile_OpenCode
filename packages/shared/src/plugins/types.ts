@@ -142,11 +142,11 @@ export type PluginStanding = 'everybody' | 'recommended' | 'allowed';
 /** Why a plugin is not used although it is here (CTL-14), and who says so */
 export interface PluginHeldBack {
   /**
-   * - `none`: nobody uses plugins; `not_listed`: it is not on the list; `forbidden`, `forbidden_marketplace`: it, or where it comes from, is forbidden
+   * - `none`: nobody uses plugins; `not_listed`: it is not on the list; `taken`: it came from the list, which does not have it any more; `forbidden`, `forbidden_marketplace`: it, or where it comes from, is forbidden
    * - `changed`: its files are not those that an administrator took over; `missing`: the organisation's copy is not here yet
    * - `set`: a set of rules of this chat; `unknown`: what the organisation says is not known yet
    */
-  why: 'none' | 'not_listed' | 'forbidden' | 'forbidden_marketplace' | 'changed' | 'missing' | 'set' | 'unknown';
+  why: 'none' | 'not_listed' | 'taken' | 'forbidden' | 'forbidden_marketplace' | 'changed' | 'missing' | 'set' | 'unknown';
   by: string;
 }
 

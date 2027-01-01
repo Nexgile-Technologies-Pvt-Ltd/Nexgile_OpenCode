@@ -11979,6 +11979,8 @@
   "settings.plugins.heldBack.notListed": "{{organization}} allows only the plugins on its list, and this one is not on it.",
   "settings.plugins.heldBack.notListed_personalSpace": "Only the plugins on your list are allowed, and this one is not on it.",
   "settings.plugins.heldBack.set": "The rules for this work do not allow this plugin{{sets}}.",
+  "settings.plugins.heldBack.taken": "{{organization}} has taken this plugin off its list.",
+  "settings.plugins.heldBack.taken_personalSpace": "You have taken this plugin off your list.",
   "settings.plugins.heldBack.unknown": "It is not known yet which plugins are allowed here, so this one is off until then.",
   "settings.plugins.install": "Install",
   "settings.plugins.installAnyway": "Install anyway",

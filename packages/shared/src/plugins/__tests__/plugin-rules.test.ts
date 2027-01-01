@@ -311,7 +311,9 @@ describe('a plugin that is recommended or allowed', () => {
     expect(existsSync(seen)).toBe(false);
     for (const one of [call, agent]) expect(refusedByRules(one)).toContain('The plugin "tickets" may not be used');
     expect(met('tickets')).toEqual([]);
-    expect(loadInstalledPlugin(ws, 'tickets')?.heldBack?.why).toBe('not_listed');
+    expect(loadInstalledPlugin(ws, 'tickets')?.heldBack?.why).toBe('taken');
+    rules = acme('all', { forbidden: [forbid({ name: 'tickets' })] });
+    expect(loadInstalledPlugin(ws, 'tickets')?.heldBack?.why).toBe('forbidden');
     rules = acme('list', { plugins: [plugin] });
     await chat.emit('PreToolUse', { tool: { name: 'Bash', input: { command: 'ls' } } });
     expect(existsSync(seen)).toBe(true);
