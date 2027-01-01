@@ -24,6 +24,7 @@ import type { Part } from '../talk.ts'
 import { sourceTitle } from '../words.ts'
 import { BehindTool } from './BehindTool.tsx'
 import type { TalkPlace } from './Card.tsx'
+import type { OpenSource } from './use-source.ts'
 
 type Source = Extract<Opened, { kind: 'source' }>
 
@@ -31,6 +32,7 @@ export interface SourcePanelProps {
   place: TalkPlace
   conversation: string
   source: Opened
+  press: OpenSource['press']
   times: Times
   /** A source of the sentence that is open. */
   onOpen(source: Opened): void
@@ -47,7 +49,7 @@ function Beside({ onClose, ...rest }: Omit<SourcePanelProps, 'isBeside'>) {
   const id = useId()
   const heading = useRef<HTMLHeadingElement>(null)
   const texts = useTexts()
-  useEffect(() => heading.current?.focus({ preventScroll: true }), [rest.source])
+  useEffect(() => heading.current?.focus({ preventScroll: true }), [rest.press])
   return (
     <aside
       aria-labelledby={id}
@@ -57,7 +59,7 @@ function Beside({ onClose, ...rest }: Omit<SourcePanelProps, 'isBeside'>) {
       className="sticky top-16 flex max-h-[calc(100dvh-5rem)] min-w-0 flex-col self-start rounded-xl border border-subtle bg-paper"
     >
       <Head id={id} heading={heading} {...headOf(texts, rest.source)} onClose={onClose} />
-      <Body {...rest} />
+      <Body key={rest.press} {...rest} />
     </aside>
   )
 }
@@ -72,7 +74,7 @@ function Over({ onClose, ...rest }: Omit<SourcePanelProps, 'isBeside'>) {
     <dialog ref={dialog} aria-labelledby={id} onClose={onClose} className="m-auto w-[calc(100%-1rem)] max-w-2xl overflow-hidden rounded-xl border border-subtle bg-floating p-0 text-foreground shadow-elev-3">
       <div className="flex max-h-[calc(var(--seen,100dvh)-2rem)] flex-col">
         <Head id={id} {...headOf(texts, rest.source)} onClose={() => dialog.current?.close()} />
-        <Body {...rest} />
+        <Body key={rest.press} {...rest} />
       </div>
     </dialog>
   )
@@ -172,12 +174,17 @@ function Texts({ texts, places, marks, isExcerpt, below }: { below?(part: { inde
   // where the passage stands, else where the agent has read
   const passage = found.findIndex((all) => all.length > 0)
   const at = passage >= 0 ? passage : firstPlace(texts, places)
+  /** Where the panel stood after it has moved by itself. */
+  const stood = useRef<number | null>(null)
   useEffect(() => {
     const line = first.current?.querySelector('mark') ?? first.current
     const box = line?.closest('.overflow-y-auto')
+    // what says the sentence can come later than the source (`useSource`). Whoever has begun to read stays where they are
+    if (!line || !box || (stood.current !== null && box.scrollTop !== stood.current)) return
     // only the panel moves, and not the conversation beside it
-    if (line && box && (at > 0 || passage >= 0)) box.scrollTop += line.getBoundingClientRect().top - box.getBoundingClientRect().top - 12
-  }, [])
+    if (at > 0 || passage >= 0) box.scrollTop += line.getBoundingClientRect().top - box.getBoundingClientRect().top - 12
+    stood.current = box.scrollTop
+  }, [passage >= 0])
   const wasRead = new Set(places)
   return (
     <ul className="space-y-3">

@@ -16,7 +16,6 @@ import { useIsWide } from '../../ui/use-is-wide.ts'
 import { useKeptBar } from '../../ui/use-kept-bar.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { daysAbove, entriesOf } from '../entries.ts'
-import type { Opened } from '../held.ts'
 import { toldOf } from '../sheets.ts'
 import { type AnswerMessage, isOver, partsOf, type PersonMessage, Talk, type TalkState, textOf } from '../talk.ts'
 import { problemWords, standingOf } from '../words.ts'
@@ -26,6 +25,7 @@ import { Composer } from './Composer.tsx'
 import { NotTaken } from './NotTaken.tsx'
 import { DayAbove, OfOthers, Stop, TalkEntry } from './TalkEntry.tsx'
 import { useSheets } from './use-sheets.tsx'
+import { useSource } from './use-source.ts'
 
 type Conversation = Answer<'conversations.get'>
 /** Loaded with the first one that somebody opens. */
@@ -80,16 +80,7 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
   const [isSummaryOpen, setSummaryOpen] = useState(false)
   const bar = useKeptBar()
   const isBeside = useIsWide(BESIDE)
-  const [source, setSource] = useState<Opened | null>(null)
-  const mark = useRef<HTMLElement | null>(null)
-  const openSource = useCallback((one: Opened, button: HTMLElement): void => {
-    mark.current = button
-    setSource(one)
-  }, [])
-  const closeSource = (): void => {
-    setSource(null)
-    mark.current?.focus({ preventScroll: true })
-  }
+  const { open: source, show: openSource, close: closeSource } = useSource()
   const sheets = useSheets(params, messages, at, isBeside, isFirst)
   const { open: sheet, isShown: isSheetShown } = sheets
   const hasPane = isBeside && (source !== null || isSheetShown)
@@ -157,7 +148,7 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
         </div>
         <div ref={end} />
       </div>
-      {source && <OpenPage page={SOURCE} place={place} conversation={about.id} source={source} times={times} isBeside={isBeside} onOpen={setSource} onClose={closeSource} />}
+      {source && <OpenPage page={SOURCE} place={place} conversation={about.id} {...source} times={times} isBeside={isBeside} onOpen={(one) => openSource(one, null)} onClose={closeSource} />}
       {!source && sheet && isSheetShown && <OpenPage page={SHEET} area={place.area.id} conversation={about.id} open={sheet} known={sheets.cards.about?.find((one) => one.sheet === sheet.sheet)} onOpen={sheets.look} onClose={sheets.close} onHold={sheets.hold} onVersions={sheets.onVersions} isByPerson={sheets.isByPerson} isBeside={isBeside} cited={(turn, receipt) => messages.flatMap((one) => (one.role === 'agent' && one.turn === turn ? partsOf(one, 'source') : [])).find((one) => one.receipt === receipt)} notTaken={(error, at) => <NotTaken error={error} at={at} />} onSource={openSource} times={times} mayChange={about.state !== 'ended'} onChanged={() => void talk.refresh()} />}
       {sheets.known}
       {isSummaryOpen && <OpenPage page={SUMMARY} area={place.area.id} conversation={about.id} mayCorrect={about.state !== 'ended'} times={times} onClose={() => setSummaryOpen(false)} onChange={() => void talk.refresh()} />}

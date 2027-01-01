@@ -98,7 +98,8 @@ function Line({ name, values: [one, other], look = '' }: { name: string; values:
       </th>
       {[one, other].map((value, index) => (
         <td key={index} className={`${CELL} ${look} ${isSame ? '' : 'font-medium'}`}>
-          {value === null ? '–' : visible(shortened(value))}
+          {/* in a narrow column a unit stands below its number, and is not cut in two */}
+          {value === null ? '–' : visible(shortened(value)).replaceAll('\u00a0', ' ')}
         </td>
       ))}
     </tr>

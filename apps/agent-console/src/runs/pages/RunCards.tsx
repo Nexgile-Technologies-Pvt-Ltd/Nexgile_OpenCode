@@ -139,7 +139,7 @@ function OneCard({ card, filter, now, before, to }: { card: Card; filter: Filter
   const texts = useTexts()
   const { value, more, change, tone, says } = shownCard(texts, card, filter, now, before)
   return (
-    <Link to={to} data-card={card} className="flex min-w-0 flex-1 flex-col rounded-lg border bg-paper px-3 py-2.5 hover:bg-fill-hover sm:px-4">
+    <Link to={to} data-card={card} className="flex min-w-0 flex-1 flex-col rounded-lg border bg-paper px-3 py-2.5 @max-2xs:px-2 hover:bg-fill-hover sm:px-4">
       {/* one sentence for whoever hears it: a value, a sign and a number in brackets say nothing one after the other */}
       <span className="sr-only">{says}</span>
       <span aria-hidden className="text-label text-secondary">

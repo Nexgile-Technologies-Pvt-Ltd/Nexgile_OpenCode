@@ -1,11 +1,11 @@
 /** The questions that somebody has asked on this page, and the answers with how each was found. It is the conversation itself, only smaller. */
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useMemo } from 'react'
 import { daysAbove, entriesOf } from '../../chat/entries.ts'
-import type { Opened } from '../../chat/held.ts'
 import type { TalkPlace } from '../../chat/pages/Card.tsx'
 import { Composer } from '../../chat/pages/Composer.tsx'
 import { DayAbove, Stop, TalkEntry } from '../../chat/pages/TalkEntry.tsx'
 import { useNewsHeard, useTalk } from '../../chat/pages/TalkView.tsx'
+import { useSource } from '../../chat/pages/use-source.ts'
 import { isOver, partsOf, type PersonMessage, textOf } from '../../chat/talk.ts'
 import type { FileRules } from '../../files/FileField.tsx'
 import { withLateTexts } from '../../i18n/index.ts'
@@ -31,12 +31,7 @@ export function AnswersHere({ place, id, isBegun, files, onNew }: { place: TalkP
   const days = daysAbove(entries, times, useNow(60_000))
   const title = about.data ? visible(about.data.agentTitle) : ''
   useNewsHeard(messages, about.data?.agentTitle ?? '', place, isBegun)
-  const [source, setSource] = useState<Opened | null>(null)
-  const mark = useRef<HTMLElement | null>(null)
-  const openSource = useCallback((one: Opened, button: HTMLElement): void => {
-    mark.current = button
-    setSource(one)
-  }, [])
+  const { open: source, show: openSource, close: closeSource } = useSource()
   const whole = areaPath(place.area.id, 'conversations', id)
   // a chart or a document of its own needs more room than there is here
   const sheets = useMemo(() => ({ about: undefined, open: null, onOpen: () => address.go(whole) }), [address, whole])
@@ -83,13 +78,7 @@ export function AnswersHere({ place, id, isBegun, files, onNew }: { place: TalkP
         )}
       </KnownPart>
       {source && (
-        <OpenPage
-          page={SOURCE} place={place} conversation={id} source={source} times={times} isBeside={false} onOpen={setSource}
-          onClose={() => {
-            setSource(null)
-            mark.current?.focus({ preventScroll: true })
-          }}
-        />
+        <OpenPage page={SOURCE} place={place} conversation={id} {...source} times={times} isBeside={false} onOpen={(one) => openSource(one, null)} onClose={closeSource} />
       )}
     </div>
   )
