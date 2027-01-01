@@ -1,6 +1,8 @@
 /** The page that the walk with many at once writes (LST-4): what was tried, the number, and whether it is good. One file, for every browser, light and dark. */
 import type { CoworkRun, Step } from './walk.ts'
 
+const WORDS: Record<Step['part'], string> = { all: 'everything', people: 'people', messages: 'messages', threads: 'threads', pullRequests: 'pull requests', previews: 'previews', waitingCalls: 'calls that wait' }
+
 export interface Line { what: string; number: string; isOk: boolean }
 
 const n = (value: number): string => value.toLocaleString('en-US')
@@ -36,6 +38,8 @@ const table = (head: readonly string[], rows: ReadonlyArray<readonly string[]>):
   `<div class="scroll"><table><thead><tr>${head.map(one => `<th scope="col">${safe(one)}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${row.map(cell => `<td>${safe(cell)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
 const part = (title: string, body: string): string => `<section><h2>${safe(title)}</h2>${body}</section>`
 
+const wide = (title: string, body: string): string => part(title, body).replace('<section>', '<section class="wide">')
+
 const STYLE = `
 :root{color-scheme:light dark;--page:light-dark(#eef2f3,#101415);--card:light-dark(#fff,#181d1f);--line:light-dark(#dfe5e7,#2b3336);--text:light-dark(#14191b,#e9eef0);--quiet:light-dark(#566165,#a3afb3);
 --good:light-dark(#0b6b4a,#7fd6b1);--good-back:light-dark(#e3f5ec,#143528);--bad:light-dark(#9a4a00,#ffc48a);--bad-back:light-dark(#fdeedd,#3b2512)}
@@ -53,7 +57,9 @@ export function pageOf(run: CoworkRun, at: Date): string {
   const share = (step: Step) => `${(step.failedShare * 100).toFixed(2)} %`
   const parts = [
     part('Many at once', many),
-    part('More and more', run.steps.length === 0 ? '<p>This run made no steps.</p>' : table(['Load', 'Requests a second', '95 of 100 within', 'Failed', 'Processors: platform, database, whole machine', 'Waited for the database', 'What gave way'], run.steps.map(step => [`${step.factor} times`, n(step.requestsPerSecond), `${n(step.p95)} ms`, share(step), processorsOf(step.processors), n(step.waited), step.gaveWay ?? 'nothing']))),
+    wide('More and more', run.steps.length === 0 ? '<p>This run made no steps.</p>' : table(['Part', 'Load', 'Requests a second', '95 of 100 within', 'Failed', 'Message to its run', 'Thread at work', 'Review begins', 'Processors: platform, database, whole machine', 'Waited for the database', 'What gave way'], run.steps.map(step => [
+      WORDS[step.part], `${step.factor} times`, n(step.requestsPerSecond), `${n(step.p95)} ms`, share(step), seconds(step.toTheRunP95), seconds(step.toWorkP95), seconds(step.toReviewP95), processorsOf(step.processors), n(step.waited), step.gaveWay ?? 'nothing',
+    ]))),
     part('What each program used', table(['Program', 'Processors', 'Memory'], Object.entries(run.quiet.programs).map(([name, one]) => [name, String(one.processors), one.memoryMb === null ? '' : `${n(one.memoryMb)} MB`]))),
     part('Alarms', run.alarms.length === 0 ? '<p>None rang.</p>' : table(['Alarm', 'State', 'For'], run.alarms.map(one => [one.name, one.state === 'firing' ? `rang (${one.severity})` : 'watched, and did not ring', seconds(one.to - one.from)]))),
     part('Limits that were met, and what they say', run.limits.length === 0 ? '<p>None.</p>' : table(['Times', 'Sentence'], run.limits.map(({ sentence, count }) => [n(count), sentence]))),

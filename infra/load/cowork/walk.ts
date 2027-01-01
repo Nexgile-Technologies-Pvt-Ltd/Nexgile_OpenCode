@@ -6,7 +6,7 @@ import { cpus } from 'node:os'
 import { slowQueries, timesOf, type Query, type Times } from '../specs/measure.ts'
 import type { Usage } from '../agents/measure.ts'
 import { compare, type Comparison } from './compare.ts'
-import { Load } from './load.ts'
+import { Load, type Part } from './load.ts'
 import type { Rang } from './alarms.ts'
 import { fullTables, tableReads, type FullTable } from './plans.ts'
 import { happen, ORDER, TROUBLES, type TroubleId } from './troubles.ts'
@@ -36,7 +36,24 @@ export interface Quiet {
   comparison: Comparison
 }
 export interface After { ids: TroubleId[]; what: string; comparison: Comparison; hung: number; failed: number; wordless: string[]; alarms: Rang[] }
-export interface Step { factor: number; requestsPerSecond: number; p95: number; failedShare: number; toTheRunP95: number; processors: Record<string, number>; waited: number; gaveWay: string | null }
+export interface Step {
+  part: Part | 'all'
+  factor: number
+  requestsPerSecond: number
+  p95: number
+  failedShare: number
+  /** From a message at an address to its run, from the start of a thread until it works, from a pull request until somebody reads it. */
+  toTheRunP95: number
+  toWorkP95: number
+  toReviewP95: number
+  processors: Record<string, number>
+  waited: number
+  gaveWay: string | null
+  /** Until both sides said the same again after the load came down; null: not in time. */
+  afterMs?: number | null
+}
+/** One part, and by what it is raised, one after the other. */
+export interface Steps { part: Part | 'all'; factors: readonly number[] }
 export interface CoworkRun {
   size: Size
   quiet: Quiet
@@ -62,8 +79,8 @@ export interface WalkOptions {
   quietMs: number
   /** Which troubles; `ORDER` for all. */
   troubles?: ReadonlyArray<readonly TroubleId[]>
-  /** The load is made larger by these factors, one after the other. None: no steps. */
-  steps?: readonly number[]
+  /** The load is made larger in these steps, until something gives way. None: no steps. */
+  steps?: readonly Steps[]
   stepMs?: number
   log?: (line: string) => void
   /** Between the load and the end, for a look by hand. */
@@ -80,12 +97,28 @@ const usedSoFar = async (world: CoworkWorld): Promise<Record<string, number>> =>
 /** Processors that each part used between two looks. */
 const processors = (from: Record<string, number>, to: Record<string, number>, ms: number): Record<string, number> =>
   Object.fromEntries(Object.keys(to).map(name => [name, Math.round(((to[name] ?? 0) - (from[name] ?? 0)) / (ms / 100_000)) / 100]))
+/** What gave way in this step, in words; null: nothing. */
+export function wentWrong(step: Omit<Step, 'gaveWay'>, mistake = 'a request'): string | null {
+  const late = (what: string, ms: number) => `${what} after ${Math.round(ms / 1000)} s`
+  if (step.failedShare > 0.001) return `${(step.failedShare * 100).toFixed(2)} % of the requests failed, such as ${mistake}`
+  if (step.p95 > 2_000) return `95 of 100 answers took up to ${step.p95} ms`
+  if (step.toTheRunP95 > 30_000) return late('a message came to its run', step.toTheRunP95)
+  if (step.toWorkP95 > 30_000) return late('a thread began to work', step.toWorkP95)
+  return step.toReviewP95 > 60_000 ? late('a review began', step.toReviewP95) : null
+}
 const waitedFor = async (world: CoworkWorld, since: number): Promise<number> => (await world.alarms.number(`max(max_over_time(db_pool_waiting[${Math.max(10, Math.ceil((Date.now() - since) / 1000))}s]))`)) ?? 0
 
 /** From the message to its run, of those that came after `since`. */
 async function toTheRun(world: CoworkWorld, since: number): Promise<Times> {
   const rows = await world.sql<Array<{ ms: number }>>`
     select (extract(epoch from taken_at - received_at) * 1000)::float as ms from cowork_task_messages where taken_at is not null and received_at > ${new Date(since)} order by received_at desc limit 50000`
+  return timesOf(rows.map(({ ms }) => ms))
+}
+
+/** From when a thread was asked for until it worked, and from when a pull request was heard of until its review began. What still waits counts with the time so far. */
+async function toBegin(world: CoworkWorld, table: 'cowork_threads' | 'pull_request_reviews', since: number): Promise<Times> {
+  const rows = await world.sql<Array<{ ms: number }>>`
+    select (extract(epoch from coalesce(started_at, clock_timestamp()) - created_at) * 1000)::float as ms from ${world.sql(table)} where created_at > ${new Date(since)} order by created_at desc limit 50000`
   return timesOf(rows.map(({ ms }) => ms))
 }
 
@@ -150,21 +183,35 @@ export async function walk({ size, quietMs, troubles = ORDER, steps = [], stepMs
 
     // ── more and more ───────────────────────────────────────────────────────
     const stepped: Step[] = []
-    for (const factor of steps) {
-      load.factor = factor
-      await Bun.sleep(15_000)
-      book.startAgain()
-      const [used, at] = [await usedSoFar(world), Date.now()]
-      await Bun.sleep(stepMs)
-      const ms = Date.now() - at
-      const [own, run] = [timesOf(all(book.routes, () => true)), await toTheRun(world, at)]
-      const step: Step = { factor, requestsPerSecond: Math.round(book.requests / (ms / 1000)), p95: own.p95, failedShare: book.failed() / Math.max(1, book.requests), toTheRunP95: run.p95, processors: processors(used, await usedSoFar(world), ms), waited: await waitedFor(world, at), gaveWay: null }
-      step.gaveWay = step.failedShare > 0.001 ? `${(step.failedShare * 100).toFixed(2)} % of the requests failed: ${examples(book.failures)[0]?.what}` : step.p95 > 2_000 ? `95 of 100 answers took up to ${step.p95} ms` : step.toTheRunP95 > 30_000 || run.count === 0 ? `a message came to its run after ${Math.round(step.toTheRunP95 / 1000)} s` : null
-      stepped.push(step)
-      log(`${factor} times the load: ${step.requestsPerSecond} requests a second, 95 of 100 within ${step.p95} ms, to the run ${step.toTheRunP95} ms, processors ${JSON.stringify(step.processors)}, ${step.waited} waited for a connection${step.gaveWay ? `; it gave way: ${step.gaveWay}` : ''}`)
-      if (step.gaveWay) break
+    for (const { part, factors } of steps) {
+      let gaveWay = false
+      for (const factor of factors) {
+        load.raise(part, factor)
+        // the ones that begin are on their way, and what was slow before is over
+        await Bun.sleep(20_000)
+        book.startAgain()
+        const [used, at] = [await usedSoFar(world), Date.now()]
+        await Bun.sleep(stepMs)
+        const ms = Date.now() - at
+        const own = timesOf(all(book.routes, () => true))
+        const [run, work, review] = [await toTheRun(world, at), await toBegin(world, 'cowork_threads', at), await toBegin(world, 'pull_request_reviews', at)]
+        const step: Step = {
+          part, factor, requestsPerSecond: Math.round(book.requests / (ms / 1000)), p95: own.p95, failedShare: book.failed() / Math.max(1, book.requests), // none at all is as late as it can be
+          toTheRunP95: run.count === 0 ? ms : run.p95, toWorkP95: work.p95, toReviewP95: review.p95,
+          processors: processors(used, await usedSoFar(world), ms), waited: await waitedFor(world, at), gaveWay: null,
+        }
+        step.gaveWay = wentWrong(step, examples(book.failures)[0]?.what)
+        gaveWay = step.gaveWay !== null
+        stepped.push(step)
+        log(`${part}, ${factor} times: ${step.requestsPerSecond} requests a second, 95 of 100 within ${step.p95} ms, a message to its run ${step.toTheRunP95} ms, a thread at work after ${step.toWorkP95} ms, a review after ${step.toReviewP95} ms, processors ${JSON.stringify(step.processors)}, ${step.waited} waited for a connection${step.gaveWay ? `; it gave way: ${step.gaveWay}` : ''}`)
+        if (gaveWay) break
+      }
+      load.raise('all', 1)
+      // the next part begins when this one is over, and too much loses nothing either
+      const { afterMs, differences } = await compare(world, load, log)
+      log(afterMs === null ? `too much of ${part} is NOT right again: ${differences.map(one => `${one.count} ${one.kind}: ${one.what} (${one.example})`).join('; ')}` : `both sides say the same ${Math.round(afterMs / 1000)} s after that`)
+      if (gaveWay) stepped.at(-1)!.afterMs = afterMs
     }
-    load.factor = 1
     if (inspect) await inspect(world, load)
     await load.stop()
     return {

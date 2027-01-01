@@ -16,6 +16,8 @@ export interface Asker {
   side: Side
   person?: Person
   token?: string
+  /** Which machine of whoever asks without a name: a tool sends its alarms from a few. */
+  machine?: number
 }
 export interface Answer {
   /** 0: there was none. */
@@ -57,7 +59,7 @@ export class Platform {
   /** An address in the internet for each person, so that each has its own allowance. */
   private static addressOf(asker: Asker): string {
     let n = 0
-    for (const char of asker.person?.userId ?? asker.token ?? asker.side.mark) n = (n * 31 + char.charCodeAt(0)) >>> 0
+    for (const char of asker.person?.userId ?? asker.token ?? `${asker.side.mark}${asker.machine ?? ''}`) n = (n * 31 + char.charCodeAt(0)) >>> 0
     return `10.${(n >>> 16) & 255}.${(n >>> 8) & 255}.${n & 255}`
   }
 

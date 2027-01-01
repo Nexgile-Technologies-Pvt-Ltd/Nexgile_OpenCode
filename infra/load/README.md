@@ -348,7 +348,7 @@ result shows it as "not checked locally".
   `BUN_CONFIG_MAX_HTTP_REQUESTS=16384 bun infra/load/run.ts --scenario C1 --env local --scale 1 --duration 30m`.
   After the quiet time and after each trouble (`cowork/troubles.ts`) it compares what the made-up outside knows with what the platform and the
   workspaces hold (`cowork/compare.ts`): every message that was taken, every thread, review, file and job, once and in the same state.
-  `COWORK_TROUBLES='clock;api,git'` picks troubles (`none`: only the quiet time), `COWORK_STEPS=2,3` the steps of the load at the end, and `COWORK_LOGS` names a
+  `COWORK_TROUBLES='clock;api,git'` picks troubles (`none`: only the quiet time), `COWORK_STEPS='threads:2,4;all:2'` by what each part of the load is raised at the end, and `COWORK_LOGS` names a
   folder for the logs of all programs. Beside the result lies a page with everything it found (`cowork/page.ts`). A small walk is part of the platform's
   integration tests (`cowork/walk.integration.ts`). What it found and what gives way first: [limits under load](../../docs/cloud/limits-under-load.md).
 

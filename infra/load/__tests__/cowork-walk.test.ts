@@ -1,13 +1,14 @@
 /** The parts of the walk with many at once (LST-4) that need no program: sizes, troubles, the way in front of a program, plans, and the page. */
 import { afterAll, describe, expect, test } from 'bun:test'
+import { PARTS } from '../cowork/load.ts'
 import { linesOf, pageOf } from '../cowork/page.ts'
 import { isSentence } from '../cowork/platform.ts'
 import { questionsOf } from '../cowork/plans.ts'
 import { ORDER, TROUBLES } from '../cowork/troubles.ts'
-import type { CoworkRun, Times } from '../cowork/walk.ts'
+import { wentWrong, type CoworkRun, type Times } from '../cowork/walk.ts'
 import { Way } from '../cowork/way.ts'
 import { FULL, sizeAt } from '../cowork/world.ts'
-import { troublesOf } from '../scenarios/C1-cowork-many-at-once.ts'
+import { stepsOf, troublesOf } from '../scenarios/C1-cowork-many-at-once.ts'
 
 const ends: Array<() => unknown> = []
 afterAll(async () => {
@@ -28,6 +29,18 @@ test('each trouble comes alone, and then two and three together', () => {
   expect(troublesOf('none')).toEqual([])
   expect(troublesOf('database;api,git')).toEqual([['database'], ['api', 'git']])
   expect(() => troublesOf('databse')).toThrow('COWORK_TROUBLES names databse')
+})
+
+test('the steps of a run are named by their part, and one says what gave way first', () => {
+  expect(stepsOf('none')).toEqual([])
+  expect(stepsOf('threads:2,4;all:1.5')).toEqual([{ part: 'threads', factors: [2, 4] }, { part: 'all', factors: [1.5] }])
+  // by itself each part alone, and then all of them
+  expect(stepsOf(undefined).map(({ part }) => part).sort()).toEqual([...PARTS, 'all'].sort())
+  for (const wrong of ['2,3', 'thread:2', 'threads', 'threads:2,x', 'threads:0']) expect(() => stepsOf(wrong)).toThrow('COWORK_STEPS says')
+  const fine = { part: 'all' as const, factor: 2, requestsPerSecond: 400, p95: 900, failedShare: 0.001, toTheRunP95: 9_000, toWorkP95: 2_000, toReviewP95: 20_000, processors: {}, waited: 0 }
+  expect(wentWrong(fine)).toBeNull()
+  expect(wentWrong({ ...fine, failedShare: 0.02 }, 'a page: 503')).toBe('2.00 % of the requests failed, such as a page: 503')
+  expect([{ p95: 2_100 }, { toTheRunP95: 31_000 }, { toWorkP95: 44_000 }, { toReviewP95: 61_000 }].map(some => wentWrong({ ...fine, ...some }))).toEqual(['95 of 100 answers took up to 2100 ms', 'a message came to its run after 31 s', 'a thread began to work after 44 s', 'a review began after 61 s'])
 })
 
 test('a sentence is an answer with words in it', () => {
@@ -104,9 +117,9 @@ describe('the page', () => {
   })
 
   test('is one file, and shows as text what came from outside', () => {
-    const step = { factor: 3, requestsPerSecond: 588, p95: 2_261, failedShare: 0, toTheRunP95: 42_174, processors: { 'api-1': 0.44, 'api-2': 0.44, worker: 0.14, database: 1.2, machine: 3.91 }, waited: 31, gaveWay: '95 of 100 answers took up to 2261 ms' }
+    const step = { part: 'waitingCalls' as const, factor: 3, requestsPerSecond: 588, p95: 2_261, failedShare: 0, toTheRunP95: 42_174, toWorkP95: 900, toReviewP95: 0, processors: { 'api-1': 0.44, 'api-2': 0.44, worker: 0.14, database: 1.2, machine: 3.91 }, waited: 31, gaveWay: '95 of 100 answers took up to 2261 ms' }
     const page = pageOf({ ...run(), steps: [step] }, new Date('2026-12-31T21:00:00Z'))
-    expect(page).toContain('<td>1.0, 1.2, 3.9</td><td>31</td>')
+    expect(page).toContain('<tr><td>calls that wait</td><td>3 times</td><td>588</td><td>2,261 ms</td><td>0.00 %</td><td>42.2 s</td><td>900 ms</td><td>0 ms</td><td>1.0, 1.2, 3.9</td><td>31</td><td>95 of 100')
     expect(page).toContain('run of 2026-12-31, 21:00 UTC')
     expect(page).toContain('&lt;b&gt;Too many&lt;/b&gt;')
     expect(page).not.toMatch(/<script|https?:\/\//)
