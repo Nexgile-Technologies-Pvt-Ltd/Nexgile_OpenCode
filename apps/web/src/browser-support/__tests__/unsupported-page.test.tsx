@@ -15,7 +15,8 @@ import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { browserBreadcrumb, browserFamily, CONTINUE_ANYWAY_KEY, continuedAnyway, rememberContinueAnyway, showsUnsupportedPage } from '../gate'
 import { SUPPORTED_BROWSERS } from '../policy'
-import { BrowserSupportGate, UnsupportedBrowserPage } from '../UnsupportedBrowserPage'
+import { BrowserSupportGate } from '../BrowserSupportGate'
+import UnsupportedBrowserPage from '../UnsupportedBrowserPage'
 
 // As ai-settings-roles.test.tsx: the renderer of the React build another file may have loaded first
 const reactInternals = (React as unknown as { __SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED?: { ReactDebugCurrentFrame?: unknown } })
@@ -79,10 +80,13 @@ describe('the unsupported page', () => {
     expect(markup).not.toMatch(/\bweb\.[A-Za-z]+\.[A-Za-z.]+\b/)
   })
 
-  test('the gate shows the shell when nothing required is missing, else the page', () => {
+  test('the gate shows the shell when nothing required is missing, else the page, which it fetches then', async () => {
     const shell = <p>the shell</p>
     expect(render(<BrowserSupportGate missing={[]}>{shell}</BrowserSupportGate>)).toBe('<p>the shell</p>')
-    const page = render(<BrowserSupportGate missing={['css-has']}>{shell}</BrowserSupportGate>)
+    const gate = <BrowserSupportGate missing={['css-has']}>{shell}</BrowserSupportGate>
+    expect(render(gate)).not.toContain('the shell')
+    while (!render(gate).includes('<main')) await new Promise(resolve => setTimeout(resolve, 5))
+    const page = render(gate)
     expect(page).toContain('data-testid="unsupported-browser"')
     expect(page).not.toContain('the shell')
   })

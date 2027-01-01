@@ -27,6 +27,7 @@ import { webSecurity } from './build/csp-plugin'
 import { webFeedbackButton } from './build/feedback-button'
 import { webFontNotices } from './build/font-notices'
 import { devRunnerProxyEntry, sharedFlyProxyEntry, viteProxyEntries } from './build/dev-proxy'
+import { shortPreloadLists } from './build/preload-lists'
 import { webRouteParts } from './build/route-parts'
 import { SHELL_SCHEMAS_GROUP } from './build/schema-chunk'
 import { webThirdPartyLicenses } from './vite-plugins/third-party-licenses'
@@ -51,6 +52,8 @@ export default defineConfig(({ command, mode }): UserConfig => ({
     testModules(),
     // PRF: a page of Specs loads the schemas of the routes it calls, not of all
     webRouteParts(),
+    // PRF: no `import()` names the files that the start of the app has already
+    shortPreloadLists(),
     watchPackages(ROOT),
     keepDiffStyles(),
     react({
