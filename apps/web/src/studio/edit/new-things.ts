@@ -9,6 +9,7 @@ import { filePath, isScriptLanguage, PACKAGE_PARTS, PART_NAMES, partOfPath, type
 import { newFile } from '@nexgile/agent-spec/starters'
 import { dateTimeFormat } from '../../format'
 import { serverNow } from '../../server-clock'
+import { ownerOf } from './owner'
 
 /** Steps with others inside have a place for them from the beginning. */
 const INSIDE: Partial<Record<StepKind, Record<string, Json>>> = {
@@ -77,12 +78,6 @@ export interface NewThing {
   /** The workflow on the page, for a test. */
   workflow?: string
   timeZone?: string
-}
-
-/** Who is responsible for the project, as its head says. */
-export function ownerOf(files: PackageFiles): string | undefined {
-  const { owner } = (lookAt(files, filePath('manifest'))?.value ?? {}) as { owner?: unknown }
-  return typeof owner === 'string' ? owner : undefined
 }
 
 /** The value of a new thing for `addThing`. */
