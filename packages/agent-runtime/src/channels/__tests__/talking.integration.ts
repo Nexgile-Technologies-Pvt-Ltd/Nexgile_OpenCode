@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { holdArea, listWhoIsWho, setChannel } from '../../store/index.ts'
 import { OFFER_MS } from '../links.ts'
-import type { Turn } from '../talks.ts'
+import type { TalkAnswer, Turn } from '../talks.ts'
 import { saying } from '../testing/index.ts'
 import { channelWorld, type ChannelWorld } from './world.ts'
 
@@ -668,5 +668,26 @@ test('a question that cannot be worked on is told to the person in the end', asy
     await broken.round()
     w.clock.forward(5 * MINUTE)
   }
-  expect(here()).toEqual(['Something went wrong here, so there is no answer. Ask your question once more.'])
+  // the line in the log has the number that the person can send along
+  const event = w.logged.findLast((line) => line.event === 'channels.event_failed')!.details.event
+  // a chat program takes the signs in front of the dashes away
+  expect(here().map((text) => text.replaceAll('\\', ''))).toEqual([`Something went wrong here, so there is no answer. Ask your question once more. Number for the people who run this: ${event}`])
+})
+
+test('an answer that has failed is said in the language of the person, with the number of its run where others have to look', async () => {
+  await w.link('ada')
+  const run = '0199d2c4-86f2-72d7-a570-02086e4cc8fe'
+  const fails = (code: NonNullable<TalkAnswer['failed']>['code'], of: string | null = run) => { w.talks.answer = () => ({ kind: 'done', answer: saying('In English', { failed: { code, run: of } }) }) }
+  fails('failed')
+  await w.write({ text: 'One', language: 'de' })
+  expect(here().at(-1)).toBe(`Etwas ist schiefgegangen, und es gibt keine Antwort. Versuchen Sie es noch einmal. Wenn es wieder geschieht, sagen Sie es den Leuten, die sich um diesen Agenten kümmern. Nummer für die Leute, die das hier betreiben: ${run}`)
+  await w.write({ text: 'Two' })
+  expect(here().at(-1)).toEndWith(`Number for the people who run this: ${run}`)
+  // a person who says it in other words helps themselves
+  fails('no_sense')
+  await w.write({ text: 'Three' })
+  expect(here().at(-1)).toBe('Your message was not understood. Write it again in a few words.')
+  fails('model_away', null)
+  await w.write({ text: 'Four', language: 'de' })
+  expect(here().at(-1)).toBe('Das Modell hat nicht geantwortet. Ihre Nachricht bleibt erhalten. Versuchen Sie es noch einmal.')
 })

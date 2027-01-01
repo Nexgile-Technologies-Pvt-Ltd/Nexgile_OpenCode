@@ -28258,6 +28258,21 @@ export interface ApiRoutes {
     }
     answer: null
   }
+  /** Says that a page of the Console broke in your browser. The log gets it without any words of the page, and the answer has the number under which it stands there. */
+  'broken_pages.tell': {
+    params: undefined
+    query: undefined
+    body: {
+      page: string
+      error: string
+      at: string | null
+      build: string | null
+      isGone: boolean
+    }
+    answer: {
+      number: string
+    }
+  }
   /** The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run. `own=cases` gives the cases of the caller alone. */
   'runs.list': {
     params: {
@@ -36488,7 +36503,8 @@ conversations.agents 1chat-agents
 work.get 1work
 my_tours.list 1my-tours
 .keep =2{tour}
-runs.list 1runs
+broken_pages.tell +0/api/v1/broken-pages -
+runs.list 0~/runs
 .get 2{run}
 .events 3*
 .agents 3*

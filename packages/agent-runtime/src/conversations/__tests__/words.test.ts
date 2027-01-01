@@ -1,7 +1,7 @@
 /** The words that a program finds for a conversation: its title, why there is no answer, and the file that a person takes along. */
 import { describe, expect, test } from 'bun:test'
 import { conversationAsMarkdown } from '../markdown.ts'
-import { problemOfAnswer } from '../sentences.ts'
+import { problemOfAnswer, saidProblem } from '../sentences.ts'
 import { signsOnly, titleOf } from '../title.ts'
 import type { ConversationView, MessagePart, MessageView } from '../types.ts'
 
@@ -50,6 +50,15 @@ describe('the title', () => {
 })
 
 describe('why there is no answer', () => {
+  test('is said in two languages, and names the run only where other words of the person do not help', () => {
+    const codes = ['costs_too_much', 'limit_reached', 'model_away', 'model_not_ready', 'too_much', 'model_refused', 'content_refused', 'off_topic', 'no_sense', 'not_sourced', 'result_unknown', 'overdue', 'failed'] as const
+    for (const code of codes) {
+      const [en, de] = (['en', 'de'] as const).map((language) => saidProblem(language, { code, run: null }))
+      expect([code, en !== de, /\b(?:the|is|Your)\b/.test(de!)]).toEqual([code, true, false])
+    }
+    expect(codes.filter((code) => saidProblem('de', { code, run: 'run-1' }).endsWith(': run-1'))).toEqual(['model_away', 'model_not_ready', 'result_unknown', 'overdue', 'failed'])
+  })
+
   test('is one of a few sentences, and an unknown reason says no more than that something went wrong', () => {
     expect(problemOfAnswer('budget_reached').code).toBe('costs_too_much')
     expect(problemOfAnswer('budget_over').code).toBe('limit_reached')

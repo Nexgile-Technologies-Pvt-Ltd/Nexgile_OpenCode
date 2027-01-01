@@ -460,8 +460,8 @@ test('the last ninety days by cost centre and then by agent: what adds up does, 
 })
 
 test('any two days, a year ago, by week: what is asked for is said in words, and what is not kept any more too', async ({ context, bench }) => {
-  await bench.asWritten('farthing')
-  const area = 'farthing'
+  await bench.asWritten('kreuzer')
+  const area = 'kreuzer'
   const mia = await newPerson(bench, area, 'Mia Member')
   for (const [day, runs] of [['2025-12-24', 2], ['2026-12-23', 3], ['2026-12-28', 1]] as const) await bench.tell('worked', { area, day, lines: [{ payers: [mia], runs, usd: String(runs) }] })
   const { page } = await open(bench, context, area, { asked: '?time=days&from=2026-12-28&to=2026-12-21&beside=year_ago&by=week&then=day' })
@@ -491,7 +491,7 @@ test('any two days, a year ago, by week: what is asked for is said in words, and
   await expect(main(page).getByText(`The report begins on ${begins}. This area keeps no sums from before.`, { exact: true })).toBeVisible()
   await expect(cell(page, 'December 2025', 'runs')).toHaveText('2')
   await expect(main(page).getByText(/^Nothing stands beside it: this area has not kept or not counted /)).toBeVisible()
-  expect((await saved(page)).name).toBe(`use-farthing-${kept}-2026-12-28-by-month.csv`)
+  expect((await saved(page)).name).toBe(`use-kreuzer-${kept}-2026-12-28-by-month.csv`)
   // this month has work of its own, whichever month it is
   await bench.tell('worked', { area, day: dayAgo(0), lines: [{ payers: [mia], runs: 1, usd: '1' }] })
   await page.goto(`${bench.address}/areas/${area}/cost?month=2020-01`)

@@ -36,6 +36,14 @@ const NO_ROLE = { path: 'no-role', load: async () => (await withLateTexts(import
 const homeOf = (area: AreaOfMe): string => (beginsAtWork(area) ? workPath(area.id) : areaPath(area.id))
 
 export function ConsoleApp() {
+  return (
+    <PageGuard isAll>
+      <AtItsAddress />
+    </PageGuard>
+  )
+}
+
+function AtItsAddress() {
   const place = usePlace()
   // Outside of the first question who somebody is: one tab only says that the other one goes on, and somebody outside the company has no account
   return (
@@ -178,7 +186,7 @@ function ForPerson({ me }: { me: Me }) {
   else content = other && area ? <OpenPage key={`${area.id} ${other.path} other`} page={OTHER_ROLE} area={area} me={me} wanted={other} /> : <NoSuchPage />
   return (
     <Frame me={me} area={area} page={page?.path ?? ''}>
-      <PageGuard fallback={null}>{content}</PageGuard>
+      <PageGuard>{content}</PageGuard>
     </Frame>
   )
 }

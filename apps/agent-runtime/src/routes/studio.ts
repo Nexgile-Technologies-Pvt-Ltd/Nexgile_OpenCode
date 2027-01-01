@@ -85,7 +85,7 @@ export const studioRoutes = [
       if (release.areas && !release.areas.includes(area)) throw new HttpError('conflict', `${release.package} ${release.version} is for other areas, as its way in Studio says.`, { reason: 'other_area' })
       if (release.state === 'taken_back') throw new HttpError('conflict', `${release.package} ${release.version} was taken back in Studio. Install another version.`, { reason: 'taken_back' })
       const archive = await runtime.studio!.fileOf(release).catch((err: unknown) => {
-        if (err instanceof StudioAway) throw new HttpError('unavailable', `The file did not arrive from Studio (${err.code}). Try again, or install the release as a file.`, { reason: 'studio_away', headers: { 'retry-after': '30' } })
+        if (err instanceof StudioAway) throw new HttpError('unavailable', `The file did not arrive from Studio (${err.saidCode}). Try again, or install the release as a file.`, { reason: 'studio_away', headers: { 'retry-after': '30' } })
         if (err instanceof StudioRefused) throw new HttpError('conflict', err.code === 'not_found' ? 'Studio does not have this release any more.' : `Studio does not hear this Runtime (${err.code}).`, { reason: err.code })
         throw err
       })

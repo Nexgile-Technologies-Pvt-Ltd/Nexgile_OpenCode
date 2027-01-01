@@ -115,13 +115,29 @@ test('the model is away: the turn says so, and the same goes once more', async (
   try {
     await write(page, 'Is somebody there?')
     await expect(page.locator('.turns').getByRole('button', { name: 'Try again' })).toBeVisible({ timeout: 45_000 })
+    await expect(page.locator('.turns').getByText(/^If you tell the company about it, this number helps: [0-9a-f-]{36}$/)).toBeVisible()
   } finally {
     await bench.tell('model', { isDown: false })
   }
   await page.locator('.turns').getByRole('button', { name: 'Try again' }).click()
   await expect(answer(page)).toHaveText('You said: Is somebody there?')
   await expect(page.getByText('This answer did not come.')).toHaveCount(0)
+  await expect(page.getByText('this number helps')).toHaveCount(0)
   await expect(page.locator('.said')).toHaveCount(1)
+})
+
+test('the Runtime answers with a mistake of its own: the window has the number that its log has, and a page of something in between has none', async ({ page, bench }) => {
+  await page.goto(`${bench.address}/talk/finance/help`)
+  const number = '0199d2c4-86f2-72d7-a570-02086e4cc8fe'
+  await page.route('**/messages?*', (route) => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'Something went wrong in the Runtime.', requestId: number } } }))
+  await write(page, 'Is somebody there?')
+  await expect(page.getByRole('alert')).toContainText(`If you tell the company about it, this number helps: ${number}`)
+  await expectAccessible(page)
+  await page.unroute('**/messages?*')
+  await page.route('**/messages?*', (route) => route.fulfill({ status: 502, contentType: 'text/html', body: '<title>Bad gateway</title>' }))
+  await page.getByRole('alert').getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('alert')).toContainText('There is no connection at the moment.')
+  await expect(page.getByText('this number helps')).toHaveCount(0)
 })
 
 test('at the limit of the day: no new talk, with the sentence of the company', async ({ page, bench }) => {

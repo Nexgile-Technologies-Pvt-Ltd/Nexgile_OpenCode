@@ -12,6 +12,7 @@ import { areaSettingRoutes } from './area-settings.ts'
 import { changesOverviewRoutes } from './changes-overview.ts'
 import { askedRoutes } from './asked.ts'
 import { boxRoutes } from './box.ts'
+import { brokenPageRoutes } from './broken-pages.ts'
 import { calculationRoutes } from './calculations.ts'
 import { budgetRoutes } from './budgets.ts'
 import { channelSettingRoutes } from './channel-settings.ts'
@@ -221,6 +222,7 @@ export const ROUTES: readonly Route[] = [
   ...sheetRoutes,
   ...workRoutes,
   ...toursRoutes,
+  ...brokenPageRoutes,
   ...runRoutes,
   ...findRunRoutes,
   ...runRowRoutes, ...runFileRoutes,

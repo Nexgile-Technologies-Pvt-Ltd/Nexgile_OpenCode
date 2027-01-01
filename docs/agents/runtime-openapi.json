@@ -235326,6 +235326,170 @@
         "x-feature": "tours"
       }
     },
+    "/api/v1/broken-pages": {
+      "post": {
+        "operationId": "broken_pages.tell",
+        "summary": "Says that a page of the Console broke in your browser. The log gets it without any words of the page, and the answer has the number under which it stands there.",
+        "description": "For everybody who is signed in, and for every access key.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "page": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9/_-]{0,79}$"
+                  },
+                  "error": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z]{1,60}$"
+                  },
+                  "at": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 400,
+                        "pattern": "^[\\w.-]+\\.js:\\d{1,7}:\\d{1,9}(?: < [\\w.-]+\\.js:\\d{1,7}:\\d{1,9}){0,2}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "build": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[\\w.+-]{1,80}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "isGone": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "page",
+                  "error",
+                  "at",
+                  "build",
+                  "isGone"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "page": "runs",
+                "error": "TypeError",
+                "at": "RunPage-BxK2.js:1:20345",
+                "build": "1.4.0",
+                "isGone": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "number": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "number"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/v1/areas/{area}/runs": {
       "get": {
         "operationId": "runs.list",

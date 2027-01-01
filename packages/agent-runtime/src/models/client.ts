@@ -14,6 +14,7 @@ import type { ClassDesk } from '../classes/index.ts'
 import { pause } from '../clock/index.ts'
 import type { Clock, Decimal, LeftOutValue, ModelAnswer, ModelClient, ModelFailure, ModelRequest, ModelTry, ModelUsage, ModelWatch, OfTexts, PassedOverReason, Stops } from '../contracts/index.ts'
 import type { Network } from '../http/index.ts'
+import { numberThere, saidNumberThere } from '../http/number-there.ts'
 import { azureTokens, type AzureTokens } from './azure.ts'
 import { alwaysThinks } from './by-maker.ts'
 import { chancesOf } from './chances.ts'
@@ -473,11 +474,13 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   async function send(request: ModelRequest, chosen: Chosen, values: ModelValues, tries: ModelTry[], about: AboutCall, { signal, reader, slowAfter, isBlind, withChances }: Asking, begun: Date, watch: RequestWatch | null): Promise<ModelAnswer> {
     const ended = new AbortController()
     const both = AbortSignal.any([ended.signal, ...(signal ? [signal] : []), ...(reader ? [reader.enough] : [])])
-    const seen: { status: number | null; retryAfterMs: number | null; networkError: string | null; tooLarge: string | null } = { status: null, retryAfterMs: null, networkError: null, tooLarge: null }
+    const seen: { status: number | null; retryAfterMs: number | null; networkError: string | null; tooLarge: string | null; /** What the vendor calls this request: its people ask for it. */ number: string | null } = { status: null, retryAfterMs: null, networkError: null, tooLarge: null, number: null }
     /** `why`: a sentence that says more than the usual one for this code. */
     const fail = async (code: ModelFailure, said: string, usage: ModelUsage | null = null, repeatsQuestion = false, why: string | null = null): Promise<Failed> => {
-      const answer = { ...failed(code, chosen, said, tries, usage, seen.retryAfterMs), costUsd: usage === null ? '0' : costNow(usage), ...(why !== null && { message: withAnswer(why, said) }) }
-      about.forOperators = repeatsQuestion ? `${why ?? sentenceFor(code, placeOf(chosen), '')} Its answer repeats a part of the question, so it is not shown here.` : answer.message
+      const number = saidNumberThere(seen.number, said)
+      const answer = { ...failed(code, chosen, said, tries, usage, seen.retryAfterMs), costUsd: usage === null ? '0' : costNow(usage) }
+      answer.message = `${why === null ? answer.message : withAnswer(why, said)}${number}`
+      about.forOperators = repeatsQuestion ? `${why ?? sentenceFor(code, placeOf(chosen), '')} Its answer repeats a part of the question, so it is not shown here.${number}` : answer.message
       // a vendor that does not allow this question may allow the next one, without it
       if (code === 'model_gone' || (code === 'not_allowed' && !withChances) || code === 'not_set_up') {
         await tell({ areaId: request.areaId, code, about: placeOf(chosen), message: about.forOperators })
@@ -507,6 +510,9 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
             const response = await parts.network.fetch(input, stays ? { ...init, redirect: 'manual' } : init)
             seen.status = response.status
             seen.retryAfterMs = retryAfterOf(response.headers, parts.clock.now())
+            const number = numberThere(response.headers)
+            // a server can send back what it got, such as the key
+            seen.number = number !== null && [...new Headers(init?.headers).values()].some((sent) => sent.includes(number)) ? null : number
             const most = LEAST_ANSWER_BYTES + mostOf(request, chosen).outputTokens * BYTES_FOR_A_TOKEN
             return cutAfter(response, most, () => (seen.tooLarge = `It has more than ${Math.floor(most / 1_000_000)} MB.`))
           } catch (error) {
@@ -646,6 +652,8 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     const own = withoutQuestion(text, request)
     const bedrock = answer.diagnostics?.find(one => one.type === 'bedrock_response_failure')?.details
     if (typeof bedrock?.status === 'number' && pieces === 0) seen.status = bedrock.status
+    // the library of Amazon reads its headers itself
+    if (typeof bedrock?.requestId === 'string') seen.number ??= numberThere(new Headers({ 'x-amzn-requestid': bedrock.requestId }))
     heard?.ends(seen.status)
     const code: ModelFailure =
       seen.tooLarge !== null || late === 'next' || (late === 'first' && seen.status !== null)

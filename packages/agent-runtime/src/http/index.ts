@@ -14,6 +14,7 @@ import { isNamed, overHttpsProxy, overProxy, plainHost } from './addresses.ts'
 export { isNamed, type Judgement, judge, type Known, overHttpsProxy, overProxy, type Place, placeOf, placeOfName, plainHost } from './addresses.ts'
 export { encodedPath, encodedQuery, signedForAws } from './aws.ts'
 export * from './inside.ts'
+export { NUMBER_THERE_IN_TEXT, numberThere, saidNumberThere } from './number-there.ts'
 
 export const networkSettings = z.strictObject({
   /** Without it, the variables HTTPS_PROXY, HTTP_PROXY and NO_PROXY of the environment hold. */

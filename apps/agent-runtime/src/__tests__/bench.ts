@@ -348,6 +348,8 @@ for (const id of ['florin', 'batzen', 'guinea', 'shilling', 'crown', 'sestertius
 for (const id of ['drachma', 'obol']) BUDGET_AREAS[id] = { parts: ['alerts', 'budgets', 'programs', 'settings'] }
 BUDGET_AREAS.farthing = { parts: ['usage'] }
 BUDGET_AREAS.centime = { parts: ['usage'] }
+// in which nobody wrote a sum of this month: on the second day of a month, its first is yesterday
+BUDGET_AREAS.kreuzer = { parts: ['usage'] }
 // the numbers of these open the runs behind them
 for (const id of ['florin', 'batzen']) BUDGET_AREAS[id]!.parts!.push('runs')
 // and those of the short tours (LIB-5): with a help desk and every part that has a tour. Two have a budget, and the last ones begin with nothing. No other area has the tours, so that no card lies on the pages of other tests
@@ -1247,6 +1249,10 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /** Whether somebody has tested a database under this name before it was kept. */
   async tried({ connection }) {
     return { isTried: installation.lines.some(({ event, connection: name }) => event === 'connection_tried' && name === connection) }
+  },
+  /** What the log has about pages that broke in a browser. */
+  async brokenPages() {
+    return { lines: installation.lines.filter(({ event }) => event === 'page_broke') }
   },
   /** An index of the company, with what somebody types to connect it (KBS-7). */
   async index(given: GivenIndex) {

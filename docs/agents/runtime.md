@@ -557,7 +557,7 @@ Both can be asked without a sign-in, and name nothing but the parts. The parts a
 
 ### The log
 
-The log is one JSON object a line on the standard output. It has ids, routes, times and codes, and never the text of a request, an answer or an error. An answer with an error has a `requestId`, which the log has too. **[What each warning and each error means, and what you do](log.md)** stands on a page of its own.
+The log is one JSON object a line on the standard output. It has ids, routes, times and codes, and never the text of a request, an answer or an error. An answer with an error has a `requestId`, which the log has too ([from a number to the line](log.md#from-a-number-to-the-line)). **[What each warning and each error means, and what you do](log.md)** stands on a page of its own.
 
 A download can also break in its middle, when the database or the object store goes away while it is on its way. The connection ends then, so that nobody takes half a file for the whole one. The browser says that the download failed, and the log says why with `answer_broke_off`, under the number of the request (`x-request-id` of the answer).
 

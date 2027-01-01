@@ -494,6 +494,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `me.apiTokens.create` (POST /api/v1/orgs/:orgId/me/api-tokens) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-14 |
 | `me.apiTokens.list` (GET /api/v1/me/api-tokens) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |
 | `me.apiTokens.revoke` (DELETE /api/v1/orgs/:orgId/me/api-tokens/:tokenId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |
+| `me.broken_page` (POST /api/v1/me/broken-page) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | END-5 |
 | `me.company.ask` (POST /api/v1/me/company/ask) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `me.company.get` (GET /api/v1/me/company) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `me.company.join` (POST /api/v1/me/company/join) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |

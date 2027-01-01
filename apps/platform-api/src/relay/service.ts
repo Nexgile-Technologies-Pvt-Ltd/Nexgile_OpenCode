@@ -491,6 +491,8 @@ export class RelayService implements RelayPort {
       },
       { name: 'relay.answer' },
     )
+    // the relay's own log says more under the same number: the error there, which never leaves the customer's network
+    if ('failed' in body) this.deps.logger.info('A relay could not do an order', { event: 'relay.order_failed', org_id: me.orgId, connection_id: me.connectionId, order_id: orderId, reason: body.failed })
   }
 
   /** Written on the relay for its page, and into the audit log: the same again within an hour is one refusal. */
@@ -517,7 +519,7 @@ export class RelayService implements RelayPort {
       },
       tx,
     )
-    this.deps.logger.info('A relay refused an order', { event: 'relay.order_refused', org_id: tx.orgId, connection_id: me.connectionId, reason, kind: order.do })
+    this.deps.logger.info('A relay refused an order', { event: 'relay.order_refused', org_id: tx.orgId, connection_id: me.connectionId, order_id: orderId, reason, kind: order.do })
   }
 
   /** RPO-9: the Git servers it names, and what that means for the connections that go through it. */

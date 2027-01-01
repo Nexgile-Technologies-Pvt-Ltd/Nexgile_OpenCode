@@ -327,6 +327,8 @@ describe('orders', () => {
     expect((await other.relay.orders({ busy: [order!.id], free: 0 }))).toEqual([])
     await relay.answer(order!.id, { failed: 'unavailable' })
     expect(await asked).toBe('unavailable')
+    // the relay's own log has the error under the same number
+    expect(log.entries().filter(({ event }) => event === 'relay.order_failed').at(-1)).toMatchObject({ org_id: A, order_id: order!.id, reason: 'unavailable' })
   })
 
   test('one that the relay does not speak of any more is given again, and given up after three times', async () => {

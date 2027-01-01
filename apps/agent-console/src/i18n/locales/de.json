@@ -19252,6 +19252,7 @@
   "shell.notDone": "Es kam keine Antwort, und es wurde nicht getan. Sie können es noch einmal senden.",
   "shell.nothingYet": "Es ist noch nichts gekommen. Es geht weiter, wenn die Runtime antwortet.",
   "shell.pageBroken": "Diese Seite hat einen Fehler",
+  "shell.pageBroken.all": "Laden Sie sie neu. Wenn es wiederkommt, sagen Sie es den Leuten, die das hier betreiben.",
   "shell.pageBroken.more": "Die anderen Seiten gehen weiter. Laden Sie sie neu, und sagen Sie es den Leuten, die das hier betreiben, wenn es wiederkommt.",
   "shell.pageNotLoaded": "Diese Seite konnte nicht geladen werden",
   "shell.pageNotLoaded.away": "Die Runtime antwortet nicht. Die Seite öffnet sich, wenn sie zurück ist.",

@@ -581,6 +581,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'sign_in.begin': { who: 'anyone', status: 302, request: at('/sign-in') },
   // a page that says so: this browser has not begun a sign-in
   'sign_in.complete': { who: 'anyone', status: 400, request: at('/sign-in/callback?state=x&code=x') },
+  'broken_pages.tell': { who: 'signed_in', keys: false, status: 200, request: async () => ({ path: '/api/v1/broken-pages', body: { page: 'runs', error: 'TypeError', at: 'RunPage-BxK2.js:1:20345', build: '1.4.0', isGone: true } }) },
   'sign_in.end': { who: 'signed_in', keys: false, status: 204, endsSession: true, request: at('/sign-out') },
   'area.get': { who: EVERY_ROLE, status: 200, request: at('/api/v1/areas/finance') },
   'people.list': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/people') },
