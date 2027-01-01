@@ -14,7 +14,7 @@ import { columnOf as columnIn, type TableDescription } from '../from-sql/describ
 import { UNKNOWN_SORT, type ColumnSort } from '../from-sql/plain.ts'
 import { beginOf, dayAfter, shiftsOf, shiftsWithin, type Clocks, type Shift } from './clock.ts'
 import { EVERY, type DaysLeft } from './days-left.ts'
-import { commonKeySql, type KeyEngine, keyIsOneOf } from './key-sql.ts'
+import { commonKeySql, type KeyEngine, keyIsNear, keyIsOneOf } from './key-sql.ts'
 import { exactOf, written } from './exact.ts'
 import type { QuestionSql } from './sql.ts'
 
@@ -152,7 +152,13 @@ export class RowsWriter {
     const own = columns.map((path) => this.column(path))
     const keyAt = ({ id, name, sort }: (typeof own)[number]) => ({ field: id.slice(id.indexOf('.') + 1), name, sort })
     const put = (value: string): string => this.place(value)
-    if (rule !== null) return keyIsOneOf(engine, commonKeySql(engine, own.map(keyAt), rule, put, moved === undefined ? undefined : keyAt(this.column(moved))), keys, put)
+    if (rule !== null) {
+      const [of, newOne] = [own.map(keyAt), moved === undefined ? undefined : keyAt(this.column(moved))]
+      // it stands first, and some systems count their places from the beginning
+      const near = keyIsNear(engine, of, rule, keys, put, newOne)
+      const isOne = keyIsOneOf(engine, commonKeySql(engine, of, rule, put, newOne), keys, put)
+      return near === null ? isOne : `${near} and ${isOne}`
+    }
     const [column, ...others] = own
     if (column === undefined || others.length > 0) throw new Error('Several columns are one key only with a rule.')
     const { field, name, sort } = column

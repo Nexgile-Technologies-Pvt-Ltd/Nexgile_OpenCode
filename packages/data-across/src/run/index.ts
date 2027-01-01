@@ -154,7 +154,9 @@ export async function runPlan(plan: Plan, source: Source, { asker, signal: outsi
   const gone = new Set<string>()
   const lateEnds = new AbortController()
   const late = AbortSignal.any([signal, lateEnds.signal])
-  let open = parts.filter(({ isExtra, isForPairs }) => !isExtra && !isForPairs).length
+  /** What none of the rows is of that are put together. */
+  const isBefore = ({ isForPairs, isForKeys }: PlanPart): boolean => (isForPairs ?? isForKeys) === true
+  let open = parts.filter((part) => !part.isExtra && !isBefore(part)).length
   let timer: ReturnType<typeof setTimeout> | undefined
   const arrived = (): void => { if (--open === 0) timer = setTimeout(() => lateEnds.abort(), EXTRA_MS) }
   async function* extraOf(part: PlanPart): AsyncGenerator<readonly Row[]> {
@@ -219,6 +221,7 @@ export async function runPlan(plan: Plan, source: Source, { asker, signal: outsi
       return { columns, rule, ...(moved !== undefined && { moved }), keys: first.values!, ...(records.size > 0 && { records: { column: paired!.column, at: Object.keys(part.fields).indexOf(made!.paired!.own), keys: records } }) }
     }
     if (keys.tooMany === 'all') return null
+    if (byId.get(keys.part)!.isForKeys) throw new Ended('too_many_keys', `More than ${keys.atMost.toLocaleString('en-US')} rows of "${part.title}" fit, and it is too large to be asked for everything. Ask for fewer of them, such as one customer or one product.`, part.id)
     throw new Ended('too_many_keys', `"${byId.get(keys.part)!.title}" gives more than ${Math.min(...keys.pairs.map(({ rule }) => most(rule))).toLocaleString('en-US')} keys, and "${part.title}" is too large to be asked for everything. Ask for a shorter time, for fewer customers or products, or for totals.`, part.id)
   }
 
@@ -255,8 +258,9 @@ export async function runPlan(plan: Plan, source: Source, { asker, signal: outsi
           if (records && !isByRecord) for (const row of piece) if (records.keys.has(row[records.at] ?? '')) isThere.add(row[records.at]!)
           use.rows += piece.length
           if (part.isExtra) extraRows += piece.length
-          else rows += piece.length
+          else if (!part.isForKeys) rows += piece.length
           if (extraRows > EXTRA_ROWS) throw new Error(`"${part.title}" has too many rows to look for those without a partner.`)
+          if (part.isForKeys && use.rows > part.asks.limit) { use.ms = performance.now() - began; gives!.resolve(null); return }
           if (rows > limits.rows || (!part.isFirstLines && use.rows > part.asks.limit)) throw new Ended('too_many_rows', `The sources gave more than ${limits.rows.toLocaleString('en-US')} rows, and "${part.title}" ${use.rows.toLocaleString('en-US')} of them. Ask for a shorter time, for fewer customers or products, or for totals.`, part.id)
           for (const { read, values } of collects) for (const row of piece) { const key = fits === null || fits(row) === GIVES_KEY ? read(row) : null; if (key !== null) values.add(key) }
           // nobody keeps more of them than one question may have
@@ -267,7 +271,7 @@ export async function runPlan(plan: Plan, source: Source, { asker, signal: outsi
       }
       use.ms = performance.now() - began
       gives?.resolve(new Map(collects.map(({ field, values }) => [field, [...values]])))
-      if (!part.isExtra) arrived()
+      if (!part.isExtra && !part.isForKeys) arrived()
     } catch (error) {
       gives?.reject(error)
       if (!part.isExtra) ends.abort(error)
@@ -283,9 +287,11 @@ export async function runPlan(plan: Plan, source: Source, { asker, signal: outsi
   const say = (): PartUse[] => parts.map(({ id }) => uses.get(id)!)
   try {
     await Promise.all((plan.pairs ?? []).map(partnersOf))
+    // what goes wrong here ends the whole question, and whoever waits for these keys says why
+    for (const part of parts) if (part.isForKeys) void (async () => { for await (const _ of rowsOf(part)); })().catch(() => {})
     const answer = await putTogether({
       // which rows of a part the one who asks may see, its source has looked at already
-      parts: parts.filter(({ isForPairs }) => !isForPairs).map((part) => ({
+      parts: parts.filter((part) => !isBefore(part)).map((part) => ({
         id: part.id, name: `"${part.title}"`, zone: 'UTC', seen: null, rows: part.isExtra ? extraOf(part) : rowsOf(part), fields: { ...part.fields, ...Object.fromEntries(part.made.flatMap(({ paired }) => (paired ? [[paired.with, { type: 'string' as const }]] : []))) },
         keys: part.made.map(({ paired, ...one }) => ({ ...one, ...(paired && { known: paired.with }) })), ...anyCapitals(part), ...(part.once !== null && { once: part.once }), ...(part.first && { first: part.first }),
       })),

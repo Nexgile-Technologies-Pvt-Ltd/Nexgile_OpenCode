@@ -17,8 +17,9 @@ export function tellPlan({ parts, steps, last, pairs = [] }: Plan, nameOf: (conn
     const part = byId.get(id)!
     const begin = place > 0 ? 'At the same time' : at === 0 ? 'First' : 'Then'
     const match = part.isForPairs && pairs.find(({ partner }) => partner.part === id)
+    if (part.isForKeys) return `${begin} ${named(part)}, for the keys of those that fit.`
     if (match) return `${begin} ${named(part)}, for ${match.partner.isMovedOnly ? 'who has another number by now' : 'the numbers that the others know'}.`
-    const only = part.keys === null ? (part.isFirstLines ? ', only the first lines' : '') : `, only what belongs to ${byId.get(part.keys.part)!.title}`
+    const only = part.keys === null ? (part.isFirstLines ? ', only the first lines' : '') : `, ${byId.get(part.keys.part)!.isForKeys ? 'every row of these and no other one' : `only what belongs to ${byId.get(part.keys.part)!.title}`}`
     return `${begin} ${named(part)}${part.asks.isGrouped ? ', already added up' : ''}${only}.`
   }))
   const byMatch = pairs.map(({ title }) => `The match "${title}" says which records are the same where a number is missing or wrong.`)

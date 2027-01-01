@@ -122,6 +122,8 @@ export interface PlanPart {
   expected: number | null
   /** It only says which number the partners of a match have (`PlanPairs.partner`), and none of its rows is in the answer. */
   isForPairs?: true
+  /** It only says which things of the next part have a row that fits, and none of its rows is in the answer: "the customer with this number", out of millions of which some have got a new one. */
+  isForKeys?: true
   /** It is asked only to see which rows have a partner (`Partners`). When its source gives nothing, the answer stays, and it is said that nobody counted them. */
   isExtra?: true
 }

@@ -242,7 +242,7 @@ export const pairsIn = (mine: Part, as: string, theirs: Part, on: NonNullable<Us
     ? [[commonIn(mine, as, on.keys.own), commonIn(theirs, on.other, on.keys.other)]]
     // a number in one source and a text in the other: both are read as keys are
     : on.pairs.map(([own, one]) => (sortOf(mine.fieldAt(own)) === sortOf(theirs.fieldAt(one)) ? [mine.column(own), theirs.column(one)] : [mine.common([own], {}), theirs.common([one], {})]))
-const commonIn = (part: Part, as: string, { fields, rule, moved, paired }: CommonKey): string =>
+export const commonIn = (part: Part, as: string, { fields, rule, moved, paired }: CommonKey): string =>
   part.common(fields.map((field) => `${as}.${field}`), rule, moved === undefined ? undefined : `${as}.${moved}`, paired && { by: paired, own: `${as}.${paired.own}` })
 /** The key of which each value counts once in this part, if there is one. */
 export function onceOf(part: Part): Divided['once'][number] | null {

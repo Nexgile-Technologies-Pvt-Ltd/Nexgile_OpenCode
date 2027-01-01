@@ -242,6 +242,39 @@ describe('a part of a thing of which the map says which row counts', () => {
     expect(accounts.fields.entered_time).toMatchObject({ format: 'date-time' })
     expect(made.last!.tables.map(({ on }) => on?.pairs)).toEqual([undefined, [['p1.kunnr_key', 'p0.kunnr_key']], [['p2.number_key', 'p1.kunnr_key']]])
   })
+  describe('and that has many rows', () => {
+    const of = (debtors: number | null) => (sql: string, more: Partial<ToPlan> = {}) => ask(sql, { question: checked(sql, MOVED), tables: MOVED.tables, rowsOf: (id) => (id === 'debtor' ? debtors : ROWS[id]!), ...more })
+    const planOf = (made: PlanResult): Plan => { if (!made.ok) throw new Error(made.message); return made.plan }
+    const one = "select kunnr, country from customer where country = 'DE'"
+    test('says first which things have a row that fits, and then gives every row of these', () => {
+      const made = planOf(of(5_200_000)(one))
+      expect(short(made)).toEqual({ steps: ['p1', 'p0'], parts: ['p0 erp.debtor, rows, kunnr new_no country, for p1.kunnr_key', 'p1 erp.debtor, rows, kunnr new_no, where country'] })
+      const [whole, first] = made.parts as [Plan['parts'][number], Plan['parts'][number]]
+      expect(first).toMatchObject({ isForKeys: true, keys: null, once: null, asks: { limit: 50_000 } })
+      // the table is too large to come as a whole, whatever the first question says
+      expect(whole.keys).toEqual({ part: 'p1', atMost: 50_000, tooMany: 'refuse', pairs: [{ field: 'kunnr_key', columns: ['t0.kunnr'], rule: { zeros: 'none' }, moved: 't0.new_no' }] })
+      expect([whole.once, columnsIn(made.last!.where!)]).toEqual(['kunnr_key', ['p0.country']])
+      expect(tellPlan(made)).toEqual(['First erp: Debtor, for the keys of those that fit.', 'Then erp: Debtor, every row of these and no other one.', 'At the end the rows of erp are put together, and nothing of them is kept.'])
+    })
+    test('all of its rows may come where they are not too many, or where nobody knows how many there are', () => {
+      for (const rows of [2_000_000, null]) expect(planOf(of(rows)(one)).parts[0]!.keys).toMatchObject({ part: 'p1', tooMany: 'all' })
+    })
+    test('is asked at once where it is small, and where a condition takes only a few rows away', () => {
+      expect(planOf(of(100_000)(one)).parts).toHaveLength(1)
+      expect(planOf(of(2_000_000)(one.replace('=', '<>'))).parts).toHaveLength(1)
+      // the other way would be no answer at all
+      expect(planOf(of(5_200_000)(one.replace('=', '<>'))).parts).toHaveLength(2)
+      expect(of(5_200_000)('select kunnr, country from customer')).toMatchObject({ ok: false, why: 'too_many_rows' })
+    })
+    test('who waits for its keys waits one step longer, and who has keys of another part is not asked for its own', () => {
+      const long = planOf(of(5_200_000)("select c.country, count(*) from customer c join ticket t on t.client_no = c.kunnr where c.kunnr = '10002' group by 1"))
+      expect(long.steps.length).toBe(3)
+      const [first] = long.parts.filter(({ isForKeys }) => isForKeys)
+      expect(long.steps[0]).toEqual([first!.id])
+      const short = planOf(of(5_200_000)("select c.country from ticket t join customer c on c.kunnr = t.client_no where t.id = 4711 and c.country = 'DE'"))
+      expect(short.parts.some(({ isForKeys }) => isForKeys)).toBe(false)
+    })
+  })
   test('is asked once, also when it is only the way to the part that leads', () => {
     const askable = askableOf(pairedMap('crm', false).map, THREE_OBJECTS, () => true, ['boss'], THREE_ACROSS)
     const found = checkQuestion("select sum(i.amount) from invoice i join customer c on c.kunnr = i.kunnr where c.region = 'North'", askable, { today: THREE_TODAY, limit: 100 })

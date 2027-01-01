@@ -335,3 +335,48 @@ export function keyIsOneOf(engine: KeyEngine, name: string, keys: readonly strin
   const places = keys.map(put)
   return engine === 'sqlserver' ? `${name} in (select w.one from (values ${places.map((place) => `(${place})`).join(', ')}) as w(one))` : `${name} in (${places.join(', ')})`
 }
+
+/** What a keyboard has, but for its last sign. In a text of a statement "'" is written twice. */
+const KEYBOARD = Array.from({ length: 94 }, (_, at) => String.fromCharCode(32 + at)).join('').replace("'", "''")
+/** How a system finds a few letters in a text, and a sign that is not on a keyboard. Only those with a real server to try it on are here. The others work the key out for each row. */
+const LOOKS: Partial<Record<KeyEngine, { has(text: string, part: string): string; isOdd(text: string): string }>> = {
+  postgresql: { has: (text, part) => `strpos(${text}, ${part}) > 0`, isOdd: (text) => `${text} ~ '[^ -~]'` },
+  mysql: { has: (text, part) => `locate(${part}, ${text}) > 0`, isOdd: (text) => `${text} regexp '[^ -~]'` },
+  mariadb: { has: (text, part) => `locate(${part}, ${text}) > 0`, isOdd: (text) => `${text} regexp '[^ -~]'` },
+  // by another order of letters, "Ä" would lie between two signs of a keyboard
+  sqlserver: { has: (text, part) => `charindex(${part}, ${text}) > 0`, isOdd: (text) => `(${text}) collate Latin1_General_BIN2 like N'%[^ -~]%'` },
+  oracle: { has: (text, part) => `instr(${text}, ${part}) > 0`, isOdd: (text) => `translate(${text}, '~${KEYBOARD}', '~') is not null` },
+}
+/** With more of them it is as much work as the keys themselves. */
+const FEW_KEYS = 20
+/** A shorter piece stands in nearly each key. */
+const SHORTEST_PIECE = 3
+
+/**
+ * The longest piece of a key that its column has to hold letter by letter, when the column has nothing but the signs of a keyboard. A rule takes something away at the ends, writes zeros in front and
+ * makes letters large, and all of that leaves this piece as it was. Null: with `only` and `values` nobody can say what stood there, or the piece is too short to choose anything.
+ */
+function pieceOf(key: string, { capitals, only, zeros, values }: KeyRule): string | null {
+  if (only !== undefined || values !== undefined) return null
+  const pieces = (zeros === undefined ? key : key.replace(/^0+/, '')).match(capitals ? /[!-@[-`{-~]+/g : /[!-~]+/g) ?? []
+  const longest = pieces.reduce((best, one) => (one.length > best.length ? one : best), '')
+  return longest.length < SHORTEST_PIECE ? null : longest
+}
+
+/**
+ * A condition that each row with one of these keys fulfils and hardly another one, for a fraction of the work of `commonKeySql`. It stands in front of `keyIsOneOf` and never in its place: among 5 million
+ * customers, the key is then worked out for one of them (#2502). A row with any sign that no keyboard has goes on, because such a sign may be read as another one. Null: nothing like it can be said.
+ */
+export function keyIsNear(engine: KeyEngine, columns: readonly KeyColumn[], reading: KeyReading, keys: readonly string[], put: (value: string) => string, moved?: KeyColumn): string | null {
+  const looks = LOOKS[engine]
+  if (looks === undefined || columns.length !== 1 || keys.length === 0 || keys.length > FEW_KEYS) return null
+  const sql = DIALECTS[engine]
+  const conditions: Array<() => string> = []
+  for (const { field, name, sort } of moved === undefined ? columns : [moved, ...columns]) {
+    const pieces = keys.map((key) => pieceOf(key, ruleOfField(reading, field)))
+    if (!canBeKey(sort) || pieces.includes(null)) return null
+    const text = sql.column(name, sort)
+    conditions.push(...[...new Set(pieces as string[])].map((piece) => () => looks.has(text, sql.value(put(piece)))), ...(sort.kind === 'text' ? [() => looks.isOdd(text)] : []))
+  }
+  return `(${conditions.map((write) => write()).join(' or ')})`
+}

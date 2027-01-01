@@ -28,6 +28,8 @@ export interface Extra {
 export interface Found { partners: Partners[]; also: CheckedQuestion[]; extra: Extra[] }
 export interface ToFind {
   extraParts: number
+  /** How many parts there are already. */
+  parts: number
   /** The names of the tables that stand in the question as it was asked. */
   named: ReadonlySet<string>
   groups: readonly Group[]
@@ -47,7 +49,7 @@ const NO_TIME: ReadonlySet<string> = new Set()
 type Pairs = ReadonlyArray<readonly [partner: string, many: string]>
 const turned = (pairs: Pairs): Pairs => pairs.map(([own, other]) => [other, own] as const)
 
-export function partnersOf({ named, groups, divided: { last, parts }, keys, rowsOf, canChoose, seesSome, extraParts }: ToFind): Found {
+export function partnersOf({ named, groups, divided: { last, parts }, keys, rowsOf, canChoose, seesSome, extraParts, parts: known }: ToFind): Found {
   const found: Found = { partners: [], also: [], extra: [] }
   const [groupAt, partAt] = [new Map(groups.map((one) => [one.id, one])), new Map(parts.map((one) => [one.group.id, one]))]
   const inLast = new Map(everyTableOf(last).map((table) => [table.as, table]))
@@ -100,7 +102,7 @@ export function partnersOf({ named, groups, divided: { last, parts }, keys, rows
 
     const extra: string[] = []
     const add = (group: Group, mode: Part['mode'], from: (part: Part) => Extra['from']): Part => {
-      const part = new Part({ ...group, id: `p${groups.length + found.extra.length}`, other: null, isOptional: false, choice: null, isNot: false, only: [] }, mode, NO_TIME)
+      const part = new Part({ ...group, id: `p${known + found.extra.length}`, other: null, isOptional: false, choice: null, isNot: false, only: [] }, mode, NO_TIME)
       extra.push(part.group.id)
       found.extra.push({ part, from: from(part), once: onceOf(part) })
       return part
