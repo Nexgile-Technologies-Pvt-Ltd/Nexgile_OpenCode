@@ -63,6 +63,7 @@ All of them live under `/api/v1/orgs/:orgId/config`. `:kind` is a name of [the l
   or has no version of its own (`git`), the last of two changes within that instant stands, as it does for two people on the page.
 - **The same request again** is no change: where the setting stands as asked for already, the answer is the setting, nothing is written
   and the audit log gets no row, also with the tag of before. So a program that lost an answer sends its request again.
+  A `value` without any field, which only says that the setting is kept in code from now on, needs the tag of today.
 - **A field that is only written**, such as the value of a secret, is in no answer. Sent again it is written again, because nobody can
   tell whether it is the same.
 - **A field that is set once** (`fixed` in the list of kinds) cannot change: 400 names it. Delete the setting and make another one.

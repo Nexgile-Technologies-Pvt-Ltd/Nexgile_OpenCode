@@ -247,8 +247,9 @@ export class Settings {
       const { value, changed } = changedValue(kind, was, body.value)
       // what is asked for is there already: it may be this very request, whose answer did not arrive
       let found = was
+      // and who asks for no change says that it is as they read it
+      if (changed.size > 0 || Object.keys(body.value).length === 0) sameTag(ifMatch, was)
       if (changed.size > 0) {
-        sameTag(ifMatch, was)
         await this.drivers[kind].change!(c, was, value, changed)
         found = await this.again(kind, c, id)
       }
