@@ -369,17 +369,17 @@ test('an answer that gets lost: the next press makes no second group, and who is
   const mia = await addMember(org, 'member@acme.test', 'editor')
   await open(page, org, undefined, page.locator('[data-group-new]'))
   /** The service does it, and the browser never hears of it. */
-  const loses = (method: string, path: RegExp, times = 1) => page.route(url => path.test(url.pathname), async route => {
+  // three times: the browser asks twice more by itself before it tells the person
+  const loses = (method: string, path: RegExp) => page.route(url => path.test(url.pathname), async route => {
     if (route.request().method() !== method) return route.fallback()
     await route.fetch()
     await route.abort()
-  }, { times })
+  }, { times: 3 })
 
   await page.locator('[data-group-new]').click()
   const form = dialog(page, 'group-form')
   await form.locator('[data-group-name]').fill('Apps')
-  // the browser asks twice more by itself
-  await loses('POST', /\/studio\/groups$/, 3)
+  await loses('POST', /\/studio\/groups$/)
   await form.locator('[data-group-save]').click()
   await expect(form.getByRole('alert')).toBeVisible({ timeout: 20_000 })
   await form.locator('[data-group-save]').click()
