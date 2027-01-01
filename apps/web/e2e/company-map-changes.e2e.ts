@@ -7,7 +7,7 @@
  * - 120 changes at once; answers that fail; by the keyboard alone; narrow pages, both themes, 200 %, German, a personal space.
  */
 import { randomUUID } from 'node:crypto'
-import type { Browser, Page } from '@playwright/test'
+import type { Browser, Page, Route } from '@playwright/test'
 import { COMPANY_MAP_LIMITS as L } from '@nexgile/platform-client'
 import { closeShop, setDatabases } from './support/databases.ts'
 import { inBothThemes, recordOf, shot, WIDE } from './support/databases-page.ts'
@@ -263,7 +263,7 @@ test('the agent is asked for a repair: what it found is chosen with its reason, 
   for (const key of ['object/customer', 'number/customers-abroad']) expect(await stateOf(page, org, key), key).toBe('approved')
 })
 
-test('odd names as they were typed, an answer that takes its time, pressed twice, reloaded, two tabs, and a zoom of 200 %', async ({ page, org, addMember, context }) => {
+test('odd names as they were typed, an answer that takes its time, pressed twice, reloaded, two tabs, and a zoom of 200 %', async ({ page, org, addMember, context, consoleGuard }) => {
   await addMember(org, 'admin@acme.test', 'admin')
   const odd = '<b>L\u00e4nd</b> \u{1F642} "a.b" \u05d0\u05d1'
   const quoted = `"${odd.replaceAll('"', '""')}"`
@@ -304,6 +304,20 @@ test('odd names as they were typed, an answer that takes its time, pressed twice
   await page.goForward()
   await page.goBack()
 
+  // the server answers 500, then the line is gone: a sentence each time, the change is still there, and the same button is the way to try again
+  const same = change.locator('[data-answer="same"]')
+  consoleGuard.allow(/status of 500|ERR_FAILED/)
+  for (const fails of [(route: Route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":{"code":"internal","message":"x","requestId":"r"}}' }), (route: Route) => route.abort()]) {
+    await page.route(ROUTE, (route) => (route.request().method() === 'POST' ? fails(route) : route.fallback()))
+    await same.click()
+    // what may pass is told at the edge of the page
+    await expect(page.locator('.web-request-error')).toBeVisible({ timeout: 30_000 })
+    await expect(page.locator('.web-request-error')).toHaveText(/\S/)
+    await expect(change).toContainText(odd)
+    await expect(same).toBeEnabled()
+    await page.unroute(ROUTE)
+  }
+
   let presses = 0
   await page.route(`${ROUTE}`, async (route) => {
     if (route.request().method() !== 'POST') return route.fallback()
@@ -311,7 +325,6 @@ test('odd names as they were typed, an answer that takes its time, pressed twice
     await new Promise((resolve) => setTimeout(resolve, 5_000))
     return route.continue()
   })
-  const same = change.locator('[data-answer="same"]')
   await same.focus()
   await page.keyboard.press('Enter')
   await expect(same).toBeDisabled()
