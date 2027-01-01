@@ -3,6 +3,7 @@
  * (`packages/server-core/src/local-folders/__tests__/folders-program.ts`), so that a test can end it as a computer ends that loses its power.
  */
 import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -28,7 +29,7 @@ export async function letComputers(request: APIRequestContext, org: TestOrg, on:
 /** Signed in as `email`. `files`: what is on its disk, by the path in its home folder. */
 export async function ownComputer(org: TestOrg, email: string, files: Record<string, string | Buffer>) {
   const { request } = await signedInRequestContext(email)
-  const { token } = await platformClient(request).call('me.apiTokens.create', { params: { orgId: org.id }, body: { name: 'desktop', scopes: ['workspaces:write'], expiresInDays: 1 } })
+  const { token } = await platformClient(request).call('me.apiTokens.create', { params: { orgId: org.id }, body: { name: `desktop ${randomUUID()}`, scopes: ['workspaces:write'], expiresInDays: 1 } })
   await request.dispose()
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'nexgile-e2e-own-computer-')))
   const at = (path: string) => join(home, path)

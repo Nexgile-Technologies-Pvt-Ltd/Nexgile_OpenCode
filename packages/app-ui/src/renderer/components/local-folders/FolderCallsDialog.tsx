@@ -19,10 +19,23 @@ export const callsWith = (calls: readonly FolderCall[], words: string): readonly
   return wanted.length === 0 ? calls : calls.filter(one => { const text = `${one.about} ${one.chat} ${one.workspace}`.toLocaleLowerCase(); return wanted.every(word => text.includes(word)) })
 }
 
+/** All of them, with the newest as they are now: those come with each call. */
+export const withNewest = (newest: readonly FolderCall[], all: readonly FolderCall[]): readonly FolderCall[] => {
+  const ids = new Set(newest.map(one => one.id))
+  return [...newest, ...all.filter(one => !ids.has(one.id))]
+}
+
 export default function FolderCallsDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation()
   useRegisterModal(true, onClose)
-  const { calls } = useAtomValue(localFoldersAtom)
+  const { calls: newest } = useAtomValue(localFoldersAtom)
+  const [all, setAll] = React.useState<readonly FolderCall[]>([])
+  React.useEffect(() => {
+    let isHere = true
+    void window.electronAPI.getLocalFolderCalls().then(read => { if (isHere) setAll(read) }, () => {})
+    return () => { isHere = false }
+  }, [])
+  const calls = React.useMemo(() => withNewest(newest, all), [newest, all])
   const [words, setWords] = React.useState('')
   const [most, setMost] = React.useState(SHOWN)
   const found = React.useMemo(() => callsWith(calls, words), [calls, words])

@@ -1433,8 +1433,9 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'setupImport:letRun': { host: 'runner', status: 'available', minRole: 'owner', rights: ['cowork.settings', 'cowork.terminal'], kind: 'invoke', note: 'The commands inside a command or a skill that was taken over may run, as the owner read them; each still asks as before. Paths only inside the workspace\'s folders (runner override).' },
   'setupImport:collectHome': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app picks up the setup of its computer for a cloud workspace that is open in it; in the web app a person picks the folders.' },
 
-  // localFolders (7): folders of the own computer for chats in the cloud (CLI-7).
+  // localFolders (8): folders of the own computer for chats in the cloud (CLI-7).
   'localFolders:getState': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat.' },
+  'localFolders:getCalls': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat.' },
   'localFolders:getPlaces': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat.' },
   'localFolders:look': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat.' },
   'localFolders:share': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat.' },

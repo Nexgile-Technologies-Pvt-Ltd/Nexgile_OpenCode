@@ -17,16 +17,19 @@ const HOUR_WORDS: Record<number, string> = { 1: 'chat.localFolders.hours.one', 8
 
 interface Picked { path: string; write: boolean }
 
+/** What was picked when the sign-in turned out to be over: it is there again after signing in. */
+let unsent: { orgId: string; folders: Picked[]; mayRun: boolean; asksBeforeWrite: boolean; hours: number } | null = null
+
 export default function ShareFoldersDialog({ offers, share, onClose }: { offers: FolderOffer[]; share: FolderShare | null; onClose: () => void }) {
   const { t } = useTranslation()
   useRegisterModal(true, onClose)
   const home = useHomeFolder()
   const open = offers.filter(one => one.reach !== 'off')
-  const [orgId, setOrgId] = React.useState(() => (open.find(one => one.id === share?.organisation.id) ?? open[0])?.id ?? '')
-  const [folders, setFolders] = React.useState<Picked[]>(() => share?.folders.map(({ path, write }) => ({ path, write })) ?? [])
-  const [mayRun, setMayRun] = React.useState(share?.mayRun ?? false)
-  const [asksBeforeWrite, setAsks] = React.useState(share?.asksBeforeWrite ?? false)
-  const [hours, setHours] = React.useState<number>(SHARE_HOURS_AT_FIRST)
+  const [orgId, setOrgId] = React.useState(() => (open.find(one => one.id === (unsent?.orgId ?? share?.organisation.id)) ?? open[0])?.id ?? '')
+  const [folders, setFolders] = React.useState<Picked[]>(() => unsent?.folders ?? share?.folders.map(({ path, write }) => ({ path, write })) ?? [])
+  const [mayRun, setMayRun] = React.useState(unsent?.mayRun ?? share?.mayRun ?? false)
+  const [asksBeforeWrite, setAsks] = React.useState(unsent?.asksBeforeWrite ?? share?.asksBeforeWrite ?? false)
+  const [hours, setHours] = React.useState<number>(unsent?.hours ?? SHARE_HOURS_AT_FIRST)
   const [isBusy, setBusy] = React.useState(false)
   const [problem, setProblem] = React.useState<{ words: string; path?: string } | null>(null)
   const id = React.useId()
@@ -55,6 +58,7 @@ export default function ShareFoldersDialog({ offers, share, onClose }: { offers:
         organisation: { id: offer.id, name: offer.name }, folders: folders.map(({ path, write }) => ({ path, write: write && mayWrite })), mayRun: mayRun && mayCommand,
         asksBeforeWrite: asksBeforeWrite && mayWrite, hours,
       })
+      unsent = !result.ok && result.why === 'signed_out' ? { orgId, folders, mayRun, asksBeforeWrite, hours } : null
       if (result.ok) return onClose()
       no(result.why, result.path)
     } catch (error) {

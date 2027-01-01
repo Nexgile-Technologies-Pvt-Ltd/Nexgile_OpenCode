@@ -1417,9 +1417,9 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       },
       // read_repository_wiki (WIS-3): the pages about the workspace's repository, for the person the turn works for
       repositoryWikiFn: (args) => answerRepositoryWiki(this.repositoryWikiHost, managed, args),
-      // database_* (WIS-4): the organisation's databases, asked by the platform for the person the turn works for
       // computer_* (CLI-7): folders of the own computer of the person whose chat it is, and who writes in it now
-      computersFn: (tool, args) => answerComputers(this.computersHost, managed, tool, args, { of: id => this.sessions.get(id), say: (words, notice) => sayInChat.call(this, managed, words, notice) }),
+      computersFn: (tool, args) => answerComputers(this.computersHost, managed, tool, args, { of: id => this.sessions.get(id), say: (words, notice) => sayInChat.call(this, managed, words, notice), keep: async () => { this.persistSession(managed); await this.flushSession(managed.id) } }),
+      // database_* (WIS-4): the organisation's databases, asked by the platform for the person the turn works for
       databasesFn: (tool, args) => answerDatabases(this.databasesHost, managed, tool, args),
       // fetch_large_file (RPO-11): the content of a file kept in Git LFS, from the repository's own host
       fetchLargeFileFn: async (path) => {

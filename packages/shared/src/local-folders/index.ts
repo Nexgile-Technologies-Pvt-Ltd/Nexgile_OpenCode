@@ -77,7 +77,7 @@ export interface LocalFoldersState {
   share: FolderShare | null
   ended: { why: FolderShareEnd; at: number } | null
   questions: FolderQuestion[]
-  /** The newest first. */
+  /** Only the newest, the newest first: `localFolders:getCalls` has all of them. */
   calls: FolderCall[]
 }
 

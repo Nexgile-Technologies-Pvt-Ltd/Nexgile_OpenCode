@@ -8,7 +8,7 @@ of your computer. This page lists what is different, and what is only in the des
 ## What works the same
 
 Chats, sessions, projects, creations, skills, sources, labels, modes and the workspace's settings work as on the desktop: they
-run on the cloud runner (752 of the app's 1012 client methods go to it). Another 79 are answered by the browser tab itself:
+run on the cloud runner (752 of the app's 1013 client methods go to it). Another 79 are answered by the browser tab itself:
 links, confirmations, notifications, the colour theme, copy and paste, downloads and the unread count in the tab's title.
 
 ## What is different
@@ -64,7 +64,7 @@ links, confirmations, notifications, the colour theme, copy and paste, downloads
   allows it; ChatGPT's sign-in then asks you to paste the address its last page ended on (see `docs/cloud/ai-connections.md`).
 - **Crash reports** are sent only after you agree, and the choice is kept in this browser.
 
-## What is not in the browser (181 methods)
+## What is not in the browser (182 methods)
 
 The controls for these are not shown in the web app.
 
@@ -143,6 +143,7 @@ These need your own computer: its windows, menus and tray, its files and apps, i
 | keybindings | `resetAllKeybindings` | Shortcuts are read-only in the web app. |  |
 | keybindings | `updateKeybinding` | Shortcuts are read-only in the web app. |  |
 | localFolders | `answerLocalFolders` | The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat. |  |
+| localFolders | `getLocalFolderCalls` | The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat. |  |
 | localFolders | `getLocalFolders` | The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat. |  |
 | localFolders | `getPlacesForLocalFolders` | The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat. |  |
 | localFolders | `lookAtLocalFolder` | The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat. |  |

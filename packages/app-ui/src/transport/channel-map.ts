@@ -270,6 +270,7 @@ export const CHANNEL_MAP = {
   stopChatToCloud: invoke(RPC_CHANNELS.chatToCloud.STOP),
   onChatsToCloudChanged: listener(RPC_CHANNELS.chatToCloud.CHANGED),
   getLocalFolders: invoke(RPC_CHANNELS.localFolders.GET_STATE),
+  getLocalFolderCalls: invoke(RPC_CHANNELS.localFolders.GET_CALLS),
   getPlacesForLocalFolders: invoke(RPC_CHANNELS.localFolders.GET_PLACES),
   lookAtLocalFolder: invoke(RPC_CHANNELS.localFolders.LOOK),
   shareLocalFolders: invoke(RPC_CHANNELS.localFolders.SHARE),

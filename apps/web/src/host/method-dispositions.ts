@@ -134,6 +134,7 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   onChatsToCloudChanged: DESKTOP_ONLY,
   // localFolders (7): folders of the own computer for chats in the cloud (CLI-7); the web app has the list of computers with Stop (cloud/computers)
   getLocalFolders: DESKTOP_ONLY,
+  getLocalFolderCalls: DESKTOP_ONLY,
   getPlacesForLocalFolders: DESKTOP_ONLY,
   lookAtLocalFolder: DESKTOP_ONLY,
   shareLocalFolders: DESKTOP_ONLY,

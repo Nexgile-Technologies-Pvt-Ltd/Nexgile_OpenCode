@@ -27,13 +27,15 @@ describe('the computers of a person in a chat', () => {
   let calls: ComputerAsk[]
   let answers: (what: ComputerDo, call: ComputerAsk, o: { signal: AbortSignal; waits(isAsked: boolean): void }) => ComputerAnswer | Promise<ComputerAnswer>
   let said: string[]
+  /** How many calls had gone out when the chat was written. */
+  let kept: number[]
   let chats: Map<string, ManagedSession>
   const host: ComputersHost = {
     see: async (person, { isQuick = false } = {}) => { looks.push({ person, isQuick }); return computers },
     ask: async (call, o) => { calls.push(call); return answers(call.what, call, o) },
   }
   const of = (id: string) => chats.get(id)
-  const use = (managed: ManagedSession, tool: string, args: Record<string, unknown> = {}) => answerComputers(host, managed, tool, args, { of, say: (words, notice) => said.push(`${notice}: ${words}`) })
+  const use = (managed: ManagedSession, tool: string, args: Record<string, unknown> = {}) => answerComputers(host, managed, tool, args, { of, say: (words, notice) => said.push(`${notice}: ${words}`), keep: async () => { kept.push(calls.length) } })
 
   beforeEach(() => {
     root = realpathSync(mkdtempSync(join(tmpdir(), 'computers-')))
@@ -41,6 +43,7 @@ describe('the computers of a person in a chat', () => {
     looks = []
     calls = []
     said = []
+    kept = []
     chats = new Map()
     answers = () => ({ said: read(), content: Buffer.from('a;1200') })
   })
@@ -137,10 +140,10 @@ describe('the computers of a person in a chat', () => {
     })
     it('the folders of all of them, with one that sleeps', async () => {
       computers = [LAPTOP, { ...DESK, isThere: false }]
-      answers = () => ({ said: { did: 'folders', folders: [{ path: '/Users/ana/Reports', write: true }, { path: '/Users/ana/Notes', write: false }], mayRun: false, system: 'macos', until: LAPTOP.until }, content: null })
+      answers = () => ({ said: { did: 'folders', folders: [{ path: '/Users/ana/Reports', write: true }, { path: '/Users/ana/Notes', write: false }, { path: '/Volumes/Old', write: true, isGone: true }], mayRun: false, system: 'macos', until: LAPTOP.until }, content: null })
       const words = await use(chat(), 'computer_folders')
       expect(words).toContain('"Laptop" (macOS)')
-      expect(words).toContain('- /Users/ana/Reports (read and write)\n- /Users/ana/Notes (read only)\nCommands: not allowed.')
+      expect(words).toContain('- /Users/ana/Reports (read and write)\n- /Users/ana/Notes (read only)\n- /Volumes/Old (not there now: moved, or its drive is not connected)\nCommands: not allowed.')
       expect(words).toContain('"Desk" (Windows)')
       expect(words).toContain('does not answer')
       expect(calls).toHaveLength(1)
@@ -213,6 +216,8 @@ describe('the computers of a person in a chat', () => {
   it('a command that waits for the person says so in the chat, once', async () => {
     answers = (_what, _call, { waits }) => { waits(false); waits(true); waits(true); waits(false); waits(false); return { said: { did: 'run', exitCode: 1, output: '1 test failed\n', isCut: false, ms: 1_250, isSandboxed: true, isTimedOut: false }, content: null } }
     const words = await use(chat(), 'computer_run', { command: 'npm test', folder: '/Users/ana/Reports', seconds: 9_999 })
+    // the chat is on the disk before the computer begins: a killed runner knows afterwards that it began
+    expect(kept).toEqual([0])
     expect(calls[0]!.what).toEqual({ do: 'run', command: 'npm test', folder: '/Users/ana/Reports', seconds: 600 })
     expect(words).toBe('It ended with 1. (1.3 s, kept to the folders)\n1 test failed')
     expect(said).toEqual(['computer_waits: A command waits for a yes at the computer “Laptop”', 'computer_answered: Answered at the computer “Laptop”'])

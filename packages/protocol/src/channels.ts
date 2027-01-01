@@ -1823,6 +1823,8 @@ export const RPC_CHANNELS = {
   localFolders: {
     /** () → LocalFoldersState */
     GET_STATE: 'localFolders:getState',
+    /** () → FolderCall[]: all that is kept of what chats did, the newest first. The state holds only the newest */
+    GET_CALLS: 'localFolders:getCalls',
     /** () → FolderPlaces: the organisations it can be allowed for, and how far each one goes */
     GET_PLACES: 'localFolders:getPlaces',
     /** (path) → { real } | { why }: whether a folder can be picked */

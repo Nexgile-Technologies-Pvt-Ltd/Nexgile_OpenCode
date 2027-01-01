@@ -131,9 +131,11 @@ describe('what breaks', () => {
       const tried = async (what: ComputerDo, more: Parameters<Ask>[1]) => {
         for (;;) {
           const came = await ask(what, { ...more, computer: id }).catch(() => null)
+          // a runner may ask 600 times a minute, and no more
+          if (came) expect(came.status).toBe(200)
           if (came && !['platform: away', 'platform: lost', 'stopped'].includes(came.no ?? '')) return came
           again++
-          await Bun.sleep(40)
+          await Bun.sleep(150)
         }
       }
       const both = Promise.all([tried(writes('report.txt', version), { id: write, content: next }), tried(runs(`printf x >> ran-${turn}`), { id: command })])

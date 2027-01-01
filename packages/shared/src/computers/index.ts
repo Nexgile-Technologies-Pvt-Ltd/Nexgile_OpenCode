@@ -90,7 +90,7 @@ export function foldersText(all: readonly ComputerWithFolders[], now: number): s
     if (!folders) return `${head}: ${why ?? NOT_ASKED.away}`
     return [
       `${head}:`,
-      ...folders.folders.map(({ path, write }) => `- ${line(path)} (${write ? 'read and write' : 'read only'})`),
+      ...folders.folders.map(({ path, write, isGone }) => `- ${line(path)} (${isGone ? 'not there now: moved, or its drive is not connected' : write ? 'read and write' : 'read only'})`),
       folders.mayRun ? 'Commands: the person is asked at the computer before each one.' : 'Commands: not allowed.',
     ].join('\n')
   }).join('\n\n')

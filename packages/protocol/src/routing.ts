@@ -524,6 +524,7 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
 
   // localFolders — folders of this computer for the person's own chats in the cloud (CLI-7)
   RPC_CHANNELS.localFolders.GET_STATE,
+  RPC_CHANNELS.localFolders.GET_CALLS,
   RPC_CHANNELS.localFolders.GET_PLACES,
   RPC_CHANNELS.localFolders.LOOK,
   RPC_CHANNELS.localFolders.SHARE,

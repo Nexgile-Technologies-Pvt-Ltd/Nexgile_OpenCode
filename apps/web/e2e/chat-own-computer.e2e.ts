@@ -6,16 +6,17 @@
  *   yes at the computer. A no in the chat and a no at the computer change nothing. What lies outside the folder is refused. After Stop on its page nothing gets there.
  * - Another member who writes in the chat is refused with the name of its owner, and hears nothing of the folders.
  * - The computer dies while a chat reads: the chat hears it and goes on. The runner is killed while a command runs: it runs once.
+ * - Two computers of one person, a folder that was moved, a file of 2 GB, a minute without a network in the workspace, and a workspace that slept.
  * - With the switch off a new chat has no such tool, no such row and no such page.
  */
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync, truncateSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import type { Workspace } from '@nexgile/platform-client'
 import { autoModeVerdict, isAutoModeReview, messageText, offeredToolName, type FakeTurn } from '../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
-import { killAndStart } from './support/killed-runner.ts'
+import { killAndStart, withoutNetwork } from './support/killed-runner.ts'
 import { letComputers, ownComputer, type OwnComputer } from './support/own-computer.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
@@ -23,7 +24,7 @@ import { en } from './support/session-checks.ts'
 import { sideways } from './support/sideways.ts'
 import { engineWorkspace, grant, openRpc } from './support/sources.ts'
 import { openAs, tooLowForAThumb, writes } from './support/ticket-desk.ts'
-import { allowFakeGithubFavicon, createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
+import { allowFakeGithubFavicon, asOwner, createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
 
 const words = (key: string, values?: Record<string, string | number>) => en(`cloud.computers.${key}`, values)
 const at = (org: TestOrg, workspace: Pick<Workspace, 'id'>, chat: string) => `/o/${org.slug}/agents/w/${workspace.id}?route=${encodeURIComponent(`allSessions/session/${chat}`)}`
@@ -35,7 +36,8 @@ const BUDGET = 'What;Euro\nRent;1200\nPrint;340\n'
 
 const COMPUTER_TOOLS = ['computer_folders', 'computer_list', 'computer_read', 'computer_search', 'computer_write', 'computer_run']
 interface ModelRequest { messages: Array<{ role: string }>; tools?: unknown[] }
-type Step = [tool: string, input: Record<string, unknown>]
+/** `input`: with what the tools said before it, when it depends on that. */
+type Step = [tool: string, input: Record<string, unknown> | ((said: string[]) => Record<string, unknown>)]
 /**
  * What the agent does when somebody writes `Task <name>`: one step after the other, and then it answers `Task <name> is done.` `heard` has what the tools said,
  * `offered` the tools of a computer that the chat has.
@@ -46,15 +48,17 @@ function agent(tasks: Record<string, Step[]>) {
   const respond = (body: ModelRequest): FakeTurn | undefined => {
     if (isAutoModeReview(body)) return { content: autoModeVerdict('allow') }
     if (!body.tools?.length) return undefined
-    const from = body.messages.findLastIndex((one) => one.role === 'user' && /Task \w+/.test(messageText(one)))
+    // what the app adds to a message (after a killed runner: the message that the model may not have read) is no task
+    const wrote = (one: { role: string }) => messageText(one).replace(/<(system-reminder|earlier_message)>[\s\S]*?<\/\1>/g, '')
+    const from = body.messages.findLastIndex((one) => one.role === 'user' && /Task \w+/.test(wrote(one)))
     if (from < 0) return undefined
-    const name = [...messageText(body.messages[from]).matchAll(/Task (\w+)/g)].at(-1)![1]!
+    const name = [...wrote(body.messages[from]!).matchAll(/Task (\w+)/g)].at(-1)![1]!
     offered[name] = COMPUTER_TOOLS.filter((tool) => offeredToolName(body, new RegExp(`${tool}$`)) !== undefined)
     const said = body.messages.slice(from).filter((one) => one.role === 'tool').map(messageText)
     heard[name] = said
     const step = tasks[name]?.[said.length]
     if (!step) return { content: `Task ${name} is done.` }
-    return { toolCalls: [{ name: offeredToolName(body, new RegExp(`${step[0]}$`)) ?? step[0], arguments: step[1] }] }
+    return { toolCalls: [{ name: offeredToolName(body, new RegExp(`${step[0]}$`)) ?? step[0], arguments: typeof step[1] === 'function' ? step[1](said) : step[1] }] }
   }
   return { heard, offered, respond }
 }
@@ -286,6 +290,8 @@ test.describe('a chat works with a folder of the own computer', () => {
     await isDone(page, 'later')
     await expect.poll(() => computer.state().calls.filter(({ kind, state }) => kind === 'run' && state === 'running')).toEqual([])
     expect(computer.read('Numbers/times.txt').split('\n').filter((one) => one === 'begun')).toHaveLength(1)
+    // the chat shows that the agent had begun with it, and that it did not end
+    await expect(page.getByText(en('chat.unfinishedTurn.cloud'))).toBeVisible()
 
     // Off again: a new chat has none of it
     expect(offered.later).toEqual([...COMPUTER_TOOLS])
@@ -298,5 +304,78 @@ test.describe('a chat works with a folder of the own computer', () => {
     await page.locator('[data-composer-sources] button').first().click()
     await expect(page.getByText(en('selectors.sources.noSourcesConfigured')).first()).toBeVisible()
     await expect(page.locator('[data-source-computer]')).toHaveCount(0)
+  })
+
+  test('@slow two computers, a folder that was moved, a file of 2 GB, a minute without a network in the workspace, and a workspace that sleeps', async ({ page, org, fakeGithub, scriptedModel, consoleGuard }) => {
+    test.setTimeout(480_000)
+    const desk = await ownComputer(org, org.owner.email, { 'Numbers/budget.csv': BUDGET, 'Films/readme.txt': 'the word is heron\n' })
+    const laptop = await ownComputer(org, org.owner.email, { 'Travel/plan.txt': 'Lisbon\n' })
+    computers.push(desk, laptop)
+    const film = join(desk.home, 'Films/film.raw')
+    writeFileSync(film, 'start\n')
+    truncateSync(film, 2 * 1024 ** 3)
+    const on = (computer: OwnComputer, path: string) => join(computer.home, path)
+    /** Both have the name of this machine: what `computer_folders` calls the one with this folder. */
+    const named = (computer: OwnComputer, path: string) => (said: string[]) => ({
+      path: on(computer, path), computer: /^"(.*)" \(/.exec(said.find((one) => one.includes('Commands: '))!.split('\n\n').find((one) => one.includes(computer.home))!)![1]!,
+    })
+    const { heard, workspace, newChat } = await prepare(page, org, {
+      both: [
+        ['computer_read', { path: on(desk, 'Numbers/budget.csv') }], ['computer_folders', {}], ['computer_read', named(desk, 'Numbers/budget.csv')], ['computer_read', named(laptop, 'Travel/plan.txt')],
+        ['computer_read', (said) => ({ ...named(laptop, '')(said), path: on(desk, 'Numbers/budget.csv') })],
+      ],
+      big: [['computer_folders', {}], ['computer_read', named(desk, 'Films/film.raw')], ['computer_search', (said) => ({ words: 'heron', computer: named(desk, '')(said).computer })], ['computer_list', named(desk, 'Films')]],
+      moved: [['computer_folders', {}], ['computer_read', named(desk, 'Numbers/budget.csv')], ['computer_read', named(desk, 'Elsewhere/budget.csv')]],
+      cut: [['computer_folders', {}], ['computer_run', (said) => ({ command: 'echo begun >> times.txt; sleep 15; echo ended >> times.txt; echo all done', folder: on(laptop, 'Travel'), computer: named(laptop, '')(said).computer })]],
+      slept: [['computer_folders', {}], ['computer_read', named(laptop, 'Travel/plan.txt')]],
+    }, { fakeGithub, scriptedModel, consoleGuard })
+    await desk.share([{ path: 'Numbers', write: false }, { path: 'Films', write: false }])
+    await laptop.share([{ path: 'Travel', write: true }], { mayRun: true })
+    await laptop.answers('yes')
+    const chat = await newChat()
+    await page.goto(at(org, workspace, chat))
+    await writes(page, 'Task both')
+    await isDone(page, 'both')
+    const [which, folders, first, second, mixed] = heard.both!
+    expect(which).toContain('Say which computer')
+    for (const one of [on(desk, 'Numbers'), on(desk, 'Films'), on(laptop, 'Travel')]) expect(folders).toContain(one)
+    expect([first, second]).toEqual([expect.stringContaining(BUDGET), expect.stringContaining('Lisbon')])
+    expect(mixed).not.toContain('1200')
+    await page.locator('[data-composer-sources] button').first().click()
+    await expect(page.locator('[data-source-computer]')).toHaveCount(2)
+    await page.keyboard.press('Escape')
+
+    await writes(page, 'Task big')
+    await isDone(page, 'big')
+    expect(heard.big![1]).toContain('The file has 2147483648 bytes')
+    expect(heard.big![2]).toContain('Films/readme.txt:1  the word is heron')
+    expect(heard.big![3]).toMatch(/film\.raw \(2(\.0)? GB/)
+
+    renameSync(on(desk, 'Numbers'), on(desk, 'Elsewhere'))
+    await writes(page, 'Task moved')
+    await isDone(page, 'moved')
+    expect(heard.moved![0]).toContain(`${on(desk, 'Numbers')} (not there now: moved, or its drive is not connected)`)
+    expect(heard.moved![1]).toContain('is not there any more')
+    expect(heard.moved![2]).toContain('Refused')
+
+    // The workspace has no network while the command runs: it ran once, and the chat hears how it ended, or that the line broke
+    await writes(page, 'Task cut')
+    await expect.poll(() => existsSync(on(laptop, 'Travel/times.txt')), { timeout: 90_000 }).toBe(true)
+    await page.goto('about:blank')
+    await withoutNetwork(workspace.id, () => new Promise((resolve) => setTimeout(resolve, 60_000)))
+    await page.goto(at(org, workspace, chat))
+    await isDone(page, 'cut')
+    expect(heard.cut![1]).toMatch(/all done|The line to the computer broke/)
+    expect(readFileSync(on(laptop, 'Travel/times.txt'), 'utf8')).toBe('begun\nended\n')
+
+    const params = { orgId: org.id, workspaceId: workspace.id }
+    for (const [does, state] of [['workspaces.stop', 'stopped'], ['workspaces.start', 'running']] as const) {
+      await asOwner(org, (c) => c.call(does, { params }))
+      await expect.poll(async () => (await asOwner(org, (c) => c.call('workspaces.get', { params }))).workspace.state, { timeout: 120_000 }).toBe(state)
+    }
+    await page.goto(at(org, workspace, chat))
+    await writes(page, 'Task slept')
+    await isDone(page, 'slept')
+    expect(heard.slept!.join()).toContain('Lisbon')
   })
 })

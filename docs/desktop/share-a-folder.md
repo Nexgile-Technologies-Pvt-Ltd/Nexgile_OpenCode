@@ -24,8 +24,8 @@ While it is open, the sign of the app in the bar of the system has a dot, and it
 | To change a file | in the chat, as for any change; a rule of the chat can allow it for longer |
 | To run a command | at the computer, each time. The words of the command, the folder and the chat stand there. After five minutes without an answer it counts as a No |
 
-What a chat did stands under **What was done** in the same place, also what was refused. The list stays on the computer (the last 500
-entries, 30 days at most).
+What a chat did stands under **What was done** in the same place, also what was refused. The list stays on the computer (the last
+5,000 entries, 30 days at most) and can be searched.
 
 **Stop** is in the menu of the bar, in the settings, and in the web app under **Own computers**, also from a phone. What is under way ends
 at once: a command with everything that it started, and a file is the old one or the new one, never half. The folders are closed as well

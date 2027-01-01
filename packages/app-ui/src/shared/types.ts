@@ -1294,6 +1294,7 @@ export interface ElectronAPI {
   onChatsToCloudChanged(callback: (overview: import('@nexgile/shared/chat-moves/to-cloud').MoveOverview) => void): () => void
   /** CLI-7: folders of this computer that the person's own chats in the cloud may use. The desktop app only */
   getLocalFolders(): Promise<import('@nexgile/shared/local-folders').LocalFoldersState>
+  getLocalFolderCalls(): Promise<import('@nexgile/shared/local-folders').FolderCall[]>
   getPlacesForLocalFolders(): Promise<import('@nexgile/shared/local-folders').FolderPlaces>
   lookAtLocalFolder(path: string): Promise<{ real: string } | { why: import('@nexgile/shared/local-folders').ShareFoldersNo }>
   shareLocalFolders(request: import('@nexgile/shared/local-folders').ShareFoldersRequest): Promise<import('@nexgile/shared/local-folders').ShareFoldersResult>

@@ -9,7 +9,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
-import type { ElectronApplication, Page } from '@playwright/test'
+import type { ElectronApplication, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe'
 import { fakeBrowser } from './support/fake-browser'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
@@ -211,4 +211,99 @@ test('after a kill of the app the folders are open again, and Stop in the web ap
   await second.window.getByTestId('cloud-sign-out-account').click()
   await expect.poll(() => cloud.isThere, { timeout: 30_000 }).toBe(false)
   await expect(card(second.window)).toHaveCount(0)
+})
+
+test('1,000 calls from before, names as people type them, a window at 200 %, and only the keyboard', async ({ launch, profile }) => {
+  test.setTimeout(240_000)
+  const at = disk(profile.home)
+  const { cloud } = served
+  const name = `Zahlen für Montag 📊 <b>רשימה</b> ${'sehr lang '.repeat(20)}`.slice(0, 200).trim()
+  const old = Date.now() - 86_400_000
+  put(profile.configDir, 'local-folders/calls.jsonl', Array.from({ length: 1_000 }, (_, n) => `${JSON.stringify({ id: `old-${n}`, at: old + n, kind: 'read', about: n === 3 ? `${name}.txt` : `report ${n}.txt`, chat: n === 3 ? name : 'Older chat', workspace: 'office', of: 'x', no: { why: 'outside' } })}\n`).join(''))
+  put(at(name), 'plan.txt', 'Plan\n')
+  const { window, app } = await launch({ env: { ...fakeBrowser(profile.home).env, NEXGILE_CLOUD_URL: served.address } })
+  await completeOnboardingWithFakeLlm(window, llm)
+  await signIn(window)
+  await openSettingsPage(window, 'Account')
+
+  // Only the keyboard, from the button to Allow
+  const choose = card(window).getByTestId('local-folders-choose')
+  await choose.focus()
+  await window.keyboard.press('Enter')
+  await picks(app, at(name))
+  const press = async (button: Locator, key = 'Enter') => {
+    for (let tabs = 0; tabs < 25 && !(await button.evaluate((one) => one === document.activeElement)); tabs++) await window.keyboard.press('Tab')
+    await expect(button).toBeFocused()
+    await window.keyboard.press(key)
+  }
+  await press(window.getByTestId('share-folders-add'))
+  const row = window.getByTestId('share-folders-folder')
+  await expect(row).toContainText(name)
+  await press(row.getByRole('combobox'))
+  await expect(window.getByRole('option', { name: 'read only' })).toBeVisible()
+  await window.keyboard.press('Escape')
+  await expect(form(window)).toBeVisible()
+  await press(form(window).getByRole('switch', { name: 'Chats may ask for commands' }), 'Space')
+  // The sign-in is over just then: what was picked is there again when the form is opened after signing in
+  cloud.isSignInOver = true
+  await press(form(window).getByRole('button', { name: 'Allow', exact: true }))
+  await expect(window.getByTestId('share-folders-problem')).toHaveText('Sign in to Nexgile Cloud first.')
+  cloud.isSignInOver = false
+  await window.keyboard.press('Escape')
+  await choose.click()
+  await expect(row).toContainText(name)
+  await expect(form(window).getByRole('switch', { name: 'Chats may ask for commands' })).toBeChecked()
+  await press(form(window).getByRole('button', { name: 'Allow', exact: true }))
+  await expect(card(window).getByTestId('local-folders-dot')).toHaveAttribute('data-line', 'open')
+  expect((await cloud.ask({ do: 'read', path: join(at(name), 'plan.txt') }, { chat: name })).content).toBe('Plan\n')
+  await expect(card(window).getByTestId('local-folders-last')).toHaveText(`Read plan.txt for “${name}”, just now. Only your own chats.`)
+
+  // The list with what was done before, searched and read to its end
+  const list = window.getByTestId('folder-calls')
+  const took: number[] = []
+  for (let i = 0; i < 10; i++) {
+    const from = performance.now()
+    await window.getByTestId('local-folders-calls').click()
+    await expect(list.getByRole('status')).toHaveText('1,001 entries')
+    took.push(performance.now() - from)
+    await window.keyboard.press('Escape')
+    await expect(list).toHaveCount(0)
+  }
+  test.info().annotations.push({ type: 'the list of 1,001 entries, ms', description: took.map(Math.round).join(' ') })
+  expect(Math.max(...took)).toBeLessThan(1_000)
+  await window.getByTestId('local-folders-calls').click()
+  await list.getByRole('searchbox').fill('<b>רשימה</b> montag')
+  await expect(list.getByRole('status')).toHaveText('2 entries')
+  await expect(list.getByRole('listitem').nth(1)).toContainText(`Wanted to read ${name}.txt`)
+  await picture(window, 'names')
+
+  // At 200 % a window of 1400 by 900 has the room of 700 by 450: nothing is cut, and nothing has to be pushed sideways
+  await window.keyboard.press('Escape')
+  await expect(window.getByTestId('local-folders-calls')).toBeFocused()
+  await closeSettings(window)
+  await app.evaluate(({ BrowserWindow }) => {
+    const [one] = BrowserWindow.getAllWindows()
+    one!.setMinimumSize(100, 100)
+    one!.setContentSize(700, 450)
+  })
+  const isWide = (selector: string) => window.locator(selector).evaluate((one) => one.scrollWidth - one.clientWidth)
+  // the app shows one column now, and the settings are a page of it
+  await expect(window.getByRole('button', { name: 'Select Workspace' })).toBeVisible()
+  await window.keyboard.press('Control+,')
+  await expect(window.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible()
+  await window.getByText('Account', { exact: true }).first().click()
+  await window.getByTestId('local-folders-calls').click()
+  await expect(list.getByRole('status')).toHaveText('1,001 entries')
+  await list.getByRole('searchbox').fill('montag')
+  expect(await isWide('[data-testid="folder-calls"]')).toBeLessThanOrEqual(1)
+  await picture(window, 'names-200')
+  await window.keyboard.press('Escape')
+  await card(window).scrollIntoViewIfNeeded()
+  expect(await isWide('[data-testid="local-folders"]')).toBeLessThanOrEqual(1)
+  const asks = cloud.ask({ do: 'run', command: `echo "${name}"`, folder: at(name), seconds: 30 }, { chat: name })
+  await expect(question(window)).toContainText(`echo "${name}"`)
+  expect(await isWide('[data-testid="folder-question"]')).toBeLessThanOrEqual(1)
+  await picture(window, 'question-200')
+  await press(window.getByTestId('folder-question-no'))
+  expect((await asks).no?.why).toBe('refused')
 })

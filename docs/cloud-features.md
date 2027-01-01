@@ -17,14 +17,14 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1112 channels.
+1113 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
 | Served by runner | 869 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 178 | |
+| Not offered | 179 | |
 
 ### Planned, by issue
 
@@ -2272,13 +2272,14 @@ Not offered:
 
 ### localFolders
 
-7 channels: 0 work, 7 not offered.
+8 channels: 0 work, 8 not offered.
 
 Not offered:
 
 | Channel | Why |
 | --- | --- |
 | `localFolders:getState` | The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat. |
+| `localFolders:getCalls` | The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat. |
 | `localFolders:getPlaces` | The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat. |
 | `localFolders:look` | The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat. |
 | `localFolders:share` | The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat. |

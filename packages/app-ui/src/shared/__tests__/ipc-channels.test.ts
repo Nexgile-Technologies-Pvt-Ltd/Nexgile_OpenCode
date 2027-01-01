@@ -429,6 +429,7 @@ const EXPECTED_CHANNELS: string[] = [
   'labels:list',
   'localFolders:answer',
   'localFolders:changed',
+  'localFolders:getCalls',
   'localFolders:getPlaces',
   'localFolders:getState',
   'localFolders:look',

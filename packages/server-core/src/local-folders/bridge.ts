@@ -20,7 +20,7 @@ import {
 import { PlatformApiError } from '@nexgile/platform-client/errors'
 import { COMPUTER_LIMITS, type ComputerSystem } from '@nexgile/platform-client/schemas/computers'
 import type {
-  FolderOffer, FolderPlaces, FolderQuestion, FolderShareEnd, LocalFoldersState, ShareFoldersNo, ShareFoldersRequest, ShareFoldersResult,
+  FolderCall, FolderOffer, FolderPlaces, FolderQuestion, FolderShareEnd, LocalFoldersState, ShareFoldersNo, ShareFoldersRequest, ShareFoldersResult,
 } from '@nexgile/shared/local-folders'
 import { z } from 'zod'
 import { CloudNotSignedInError, isCloudUnreachable } from '../cloud/cloud-account'
@@ -158,6 +158,11 @@ export class LocalFolders {
       questions: [...this.questions.values()].map(({ question }) => question),
       calls: this.calls.shown(),
     }
+  }
+
+  /** All that is kept of what chats did here; the state, which goes to each window with each call, holds the newest. */
+  allCalls(): FolderCall[] {
+    return this.calls.shown(Infinity)
   }
 
   private changed(): void {
@@ -602,7 +607,7 @@ export class LocalFolders {
     switch (what.do) {
       case 'folders': {
         live.isThere = await files.there()
-        return { said: { did: 'folders', folders: share.folders.map(({ path, write }) => ({ path, write })), mayRun: share.mayRun, system: systemOf(process.platform), until: new Date(share.until).toISOString() } }
+        return { said: { did: 'folders', folders: share.folders.map(({ path, write }, at) => ({ path, write, ...(live.isThere[at] ? {} : { isGone: true }) })), mayRun: share.mayRun, system: systemOf(process.platform), until: new Date(share.until).toISOString() } }
       }
       case 'list': return { said: await files.list(what, signal) }
       case 'search': return { said: await files.search(what, signal) }

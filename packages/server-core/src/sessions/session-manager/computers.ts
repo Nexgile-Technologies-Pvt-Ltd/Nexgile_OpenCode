@@ -105,7 +105,12 @@ const text = (value: unknown, max: number): string | undefined => (typeof value 
 const count = (value: unknown, max: number): number | undefined => (typeof value === 'number' && Number.isFinite(value) && value >= 1 ? Math.min(Math.floor(value), max) : undefined)
 
 /** The answer of a tool. What it cannot give it says in words. */
-export async function answerComputers(host: ComputersHost | null, managed: ManagedSession, tool: string, args: Record<string, unknown>, { of, say }: { of: Of; say(words: string, notice: ComputerNotice): void }): Promise<string> {
+export async function answerComputers(host: ComputersHost | null, managed: ManagedSession, tool: string, args: Record<string, unknown>, { of, say, keep }: {
+  of: Of
+  say(words: string, notice: ComputerNotice): void
+  /** The chat as it is now is on the disk. */
+  keep(): Promise<void>
+}): Promise<string> {
   if (!host) return NO_COMPUTER
   const by = whose(managed, of)
   if (!('person' in by)) return notTheirChat(by.owner && areComputersOffered(managed.id) ? nameOf(managed, by.owner) : null)
@@ -116,7 +121,9 @@ export async function answerComputers(host: ComputersHost | null, managed: Manag
   const stop = new AbortController()
   const mine = running.get(managed.id) ?? new Set()
   running.set(managed.id, mine.add(stop))
-  const ask = (computer: RunnerComputer, what: ComputerDo, content?: Buffer): Promise<ComputerAnswer> => {
+  const ask = async (computer: RunnerComputer, what: ComputerDo, content?: Buffer): Promise<ComputerAnswer> => {
+    // When the runner is killed while the computer does it, the chat still knows that it began, and the agent does not take the message for an unread one and ask again
+    if (what.do === 'write' || what.do === 'run') await keep().catch((error: unknown) => sessionLog.warn(`Session ${managed.id}: could not be written before a computer was asked: ${error instanceof Error ? error.message : String(error)}`))
     let isAsking = false
     return host.ask({
       id: randomUUID(), personId: by.person, chatOwnerId: by.person, computerId: computer.id, sessionId: managed.id, chat: (managed.name ?? '').slice(0, 300), what, ...(content ? { content } : {}),

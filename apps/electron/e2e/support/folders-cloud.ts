@@ -15,6 +15,8 @@ export class FoldersCloud extends FakeSpecsCloud {
   reach: ComputerReach = 'commands'
   /** What the app shared, the newest last. */
   readonly shares: Array<{ id: string; secret: string; request: ShareComputerRequest; until: string; isStopped: boolean }> = []
+  /** The sign-in is over at the next share. */
+  isSignInOver = false
   /** What did not fit. */
   readonly wrong: string[] = []
   private computerLine: { socket: WebSocket; id: string } | null = null
@@ -36,6 +38,7 @@ export class FoldersCloud extends FakeSpecsCloud {
       return Response.json({ stopped: true })
     }
     if (request.method !== 'POST' || id) return Response.json({ error: { code: 'not_found', message: 'Not found.' } }, { status: 404 })
+    if (this.isSignInOver) return Response.json({ error: { code: 'unauthenticated', message: 'Sign in.' } }, { status: 401 })
     const body = ShareComputerRequest.safeParse(await request.json())
     if (!body.success) {
       this.wrong.push(`share: ${body.error.message}`)
