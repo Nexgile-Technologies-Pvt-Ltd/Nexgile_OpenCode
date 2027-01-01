@@ -277,11 +277,11 @@ describe('the fields by which tables are brought together', () => {
     const may = mayBy(finds.flatMap(({ find }) => (find.kind === 'object' ? [find] : [])))
     for (const { find: { kind, content } } of finds) {
       const ends = kind === 'link' ? [content.from, content.to] as Array<{ object: string; fields: string[] }> : kind === 'thing' ? Object.values(content.in as Record<string, { object: string; key: string | string[] }>).map(({ object, key }) => ({ object, fields: [key].flat() })) : []
-      for (const { object, fields } of ends) for (const name of fields) expect([content.id, object, name, may[object]?.[name]]).toEqual([content.id, object, name, ['show', 'join']])
+      for (const { object, fields } of ends) for (const name of fields) expect([content.id, object, name, may[object]?.[name]]).toEqual([content.id, object, name, ['show', 'group', 'join']])
     }
     expect([...new Set(finds.map(({ find }) => find.kind))].sort()).toEqual([...kinds])
     // the orders lead to one of two tables, whatever a person says to it
-    expect(may.vbak?.KUNNR).toEqual(['show', 'join'])
+    expect(may.vbak?.KUNNR).toEqual(['show', 'group', 'join'])
   })
 
   test('get it when the link or the thing comes after the table, and only those', async () => {

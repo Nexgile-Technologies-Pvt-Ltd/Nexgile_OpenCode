@@ -54,6 +54,17 @@ describe('what the programs find in one source', () => {
     // nobody asked about the values of a table that was left out
     for (const { about, method } of source.asked) if (method !== 'list' && method !== 'find') expect(about).not.toMatch(/UMSATZ_MONAT|BERECHTIGUNG|ETL_RUNS/)
   })
+  test('"our five largest customers": a text that agents may show gives a line for each value too, an amount and what is closed do not', async () => {
+    const source = sourceOf([...erp(), table('dbo.PLANTS', { PLANT: 'text(10)', TITLE: 'text(80)', EMAIL: 'text(120)', REMARKS: 'text(900)', AREA: 'decimal' }, { data: [], primaryKey: ['PLANT'] })])
+    const { drafts } = await look(source, { also: new Set(['dbo.PLANTS']) })
+    const finds = findsInside(drafts, { connection: 'erp', map: EMPTY_MAP, at: AT })
+    const may = (place: string) => Object.fromEntries(Object.entries(finds.objects.find(({ table: one }) => one === place)!.find.content.fields as Record<string, { column?: string; agents_may?: unknown }>).map(([name, field]) => [field.column ?? name, field.agents_may]))
+    expect(may('dbo.KNA1')).toMatchObject({ KUNNR: ['show', 'group', 'join'], NAME1: 'never' })
+    expect(may('dbo.VBAK')).toMatchObject({ NETWR: ['show', 'add_up'], ERDAT: ['show', 'group'] })
+    const { REMARKS, ...plants } = may('dbo.PLANTS')
+    expect(REMARKS).toBeUndefined()
+    expect(plants).toEqual({ PLANT: ['show', 'group', 'join'], TITLE: ['show', 'group'], EMAIL: 'never', AREA: ['show', 'add_up'] })
+  })
   test('more tables than it may look at: those to which others lead first, and the rest is said', async () => {
     const source = sourceOf(erp({ VBAK: { foreignKeys: [{ name: 'fk', columns: ['KUNNR'], to: { schema: 'dbo', name: 'KNA1' }, toColumns: ['KUNNR'] }] } }))
     const inside = await look(source, { most: 1 })

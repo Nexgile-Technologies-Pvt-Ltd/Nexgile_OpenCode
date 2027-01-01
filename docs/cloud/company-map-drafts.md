@@ -26,6 +26,8 @@ It belongs to the company map (#2424) and stands behind its switch, `cloud.compa
 6. It looks for [the numbers that the company counts today](#numbers), and proposes them with the place where it found them.
 7. It lists what it could not find out.
 
+**What agents may do with a column** stands in each draft, and you decide it with the entry. A column that looks personal is closed. An amount may be added up. A text that may be shown may also be counted by, so that "our five largest customers" and "turnover by branch" have an answer: whoever may see each value sees nothing more in a line for each of them. A text in which people may write anything stays open until you say what may be done with it.
+
 **What it asks you.** A question has two to four answers to press, and "I do not know". The most common one: a source has two tables of the same things, such as `KNA1` and `CUST_ALL`. Which one counts? It goes on with everything that does not hang on your answer, and with the rest when you have answered. Nobody has to hurry: after 14 days without an answer it is "I do not know", and the table that looks better is taken.
 
 **When you come back** you see what it did, step by step in numbers, what it cost, and what it wrote, in groups that belong together: a thing with its objects and links, then each area, then the rest of each source. **Decide on 5 entries** opens the entries of one group, one after the other, in the order in which none has to wait for a later one. The line above that list leads back to the draft. Below the groups stand what it could not find out, and each table that it left out, with the reason.
