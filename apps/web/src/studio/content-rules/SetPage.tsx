@@ -13,7 +13,7 @@ import type { PlatformClient, StudioContentRulesPage, StudioRuleSetArea, StudioR
 import { browserTimeZone, formatDate, formatDateTime, formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { saveBlobAs } from '../../settings/audit-export'
-import { fileNameOf } from '../../specs/demands/model'
+import { fileNameOf } from '../../specs/file-name'
 import { consolePath } from '../all-runtimes/words'
 import { LINK, Problem } from '../changes/parts'
 import { Switch } from '../judges/parts'

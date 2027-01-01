@@ -23,14 +23,13 @@ import { navigateShell, useShellSearch } from '../../../shell/router'
 import { ShellLink } from '../../../shell/ShellLink'
 import { useShellTitle } from '../../../shell/titles'
 import { useTypedSearch } from '../../../shell/use-typed-search'
-import { fileNameOf } from '../../../specs/demands/model'
+import { fileNameOf } from '../../../specs/file-name'
 import { spreadsheetQuery } from '../../../specs/spreadsheet'
 import { FieldMissing, LINK, MoreButton, Problem, SaidHere } from '../../changes/parts'
 import { useRead } from '../../changes/use-read'
 import type { StudioClient } from '../../home-store'
 import { useKeptBar } from '../../kept-bar'
-import { STUDIO_PAGE } from '../../layout'
-import { FIELD } from '../../ontology/parts'
+import { FILTER_FIELD, STUDIO_PAGE } from '../../layout'
 import { studioNewOutsideAgentPath, studioPath, studioStorePath } from '../../paths'
 import { useStep } from '../../release/parts'
 import { useWhileOn } from '../../while-on'
@@ -234,11 +233,11 @@ function Tools({ id, said, filters, words, onWords, onFilters, onColumns }: { id
     <div role="search" aria-label={t('studio.agents.find')} className="flex min-w-0 flex-wrap items-center gap-2" data-registry-tools="">
       <div className="relative flex min-w-0 flex-1 basis-60 items-center">
         <Search aria-hidden="true" className="pointer-events-none absolute start-2.5 size-4 text-secondary" />
-        <input id={`${id}-words`} type="search" dir="auto" aria-label={t('studio.registry.words')} placeholder={t('studio.registry.words')} maxLength={STUDIO_AGENTS_LIMITS.search} value={words} onChange={(event) => onWords(event.target.value)} className={`${FIELD} h-9 w-full ps-8 text-label-sm max-sm:h-11`} data-find-agent="" />
+        <input id={`${id}-words`} type="search" dir="auto" aria-label={t('studio.registry.words')} placeholder={t('studio.registry.words')} maxLength={STUDIO_AGENTS_LIMITS.search} value={words} onChange={(event) => onWords(event.target.value)} className={`${FILTER_FIELD} h-9 w-full ps-8 text-label-sm max-sm:h-11`} data-find-agent="" />
       </div>
       <label className="flex min-w-0 max-w-full items-center gap-2 text-label-sm lg:order-1">
         <span className="shrink-0 text-secondary">{t('studio.registry.sort.label')}</span>
-        <select value={filters.sort} onChange={(event) => onFilters(withFilters(filters, { sort: event.target.value as StudioRegistrySort }))} className={`${FIELD} h-9 min-w-0 text-label-sm max-sm:h-11`} data-registry-sort="">
+        <select value={filters.sort} onChange={(event) => onFilters(withFilters(filters, { sort: event.target.value as StudioRegistrySort }))} className={`${FILTER_FIELD} h-9 min-w-0 text-label-sm max-sm:h-11`} data-registry-sort="">
           {STUDIO_REGISTRY_SORTS.map((sort) => <option key={sort} value={sort}>{t(SORT_WORDS[sort])}</option>)}
           {filters.sort.startsWith('note:') && !said.choices.notes.some(({ note }) => `note:${note}` === filters.sort) && <option value={filters.sort}>{t('studio.registry.filter.note', { name: columnWords(t, filters.sort as `note:${string}`, said) })}</option>}
           {said.choices.notes.length > 0 && <optgroup label={t('studio.registry.notes.group')}>{said.choices.notes.map(({ note, name }) => <option key={note} value={`note:${note}`}>{name}</option>)}</optgroup>}

@@ -3,7 +3,8 @@ import { PlatformApiError, type PlatformErrorCode, type StudioUnit } from '@nexg
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { matchStudioRoute, studioNewTextPath, studioTextPath, studioTextsPath } from '../../paths'
 import { EMPTY, isSame, missingIn } from '../fields'
-import { firstCalls, fitsHere, isTaken, newReaders, readersOf, startOf, whatNext, type Reader } from '../taking'
+import { readersOf } from '../readers'
+import { firstCalls, fitsHere, isTaken, newReaders, startOf, whatNext, type Reader } from '../taking'
 import { textProblem } from '../text-words'
 
 const text = { version: 3 }

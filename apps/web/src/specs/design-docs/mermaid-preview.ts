@@ -4,7 +4,7 @@
  * the time that a drawing has (`diagram-drawer.ts`). The block's text is only read, never changed.
  */
 import { unreadMermaidStatement } from '@nexgile/shared/utils/mermaid-source'
-import { utf8Length } from '@nexgile/spec-editor/kinds'
+import { utf8Length } from '@nexgile/spec-editor/utf8-length'
 import { shortText } from '../../short-text'
 
 export const MERMAID_PREVIEW_MAX_BYTES = 50 * 1024

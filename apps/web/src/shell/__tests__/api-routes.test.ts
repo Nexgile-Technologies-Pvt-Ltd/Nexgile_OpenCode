@@ -78,6 +78,26 @@ describe('the routes the shell starts with', () => {
     }
   })
 
+  test('the one window that finds an action has the list of all ready connections, and it comes when somebody opens it: the systems by name have 22 of its 810 KB', () => {
+    const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' }).map((name) => name.replace(/\\/g, '/')).filter((name) => /\.tsx?$/.test(name) && !name.includes('__tests__/'))
+    const bringing = (source: string) => files.filter((name) => new RegExp(`^import\\s+(?!type\\b)(?!\\{(?:\\s*type [^,}]*,?)*\\})[^'";]*\\sfrom\\s+'${source}'`, 'm').test(readFileSync(resolve(SRC, name), 'utf8')))
+    expect(bringing('@nexgile/agent-connectors/(?:catalogue|all)')).toEqual(['studio/ready/ReadyDialog.tsx'])
+    expect(bringing('[./]*/ReadyDialog')).toEqual([])
+  })
+
+  test('Studio starts without the checker of its projects: 1.8 MB, which one small function brought before every page', () => {
+    const brought = [...loadedWith('studio/routes.tsx')].flatMap(([name, text]) => [...text.matchAll(/^import\s+(?!type\b)[^'";]*\sfrom\s+'@nexgile\/agent-spec(?:\/([\w-]+))?'/gm)].map(([, part = 'all of it']) => `${part} in ${name}`))
+    // the marks around a word that somebody wrote, and nothing that reads a file
+    expect(brought.filter((one) => !one.startsWith('signs in '))).toEqual([])
+    expect(brought).not.toEqual([])
+  })
+
+  test('a note shows its text without the templates of Specs, which bring a reader of YAML: 240 KB to count the bytes of a drawing', () => {
+    const brought = [...loadedWith('studio/notes/NoteText.tsx')].flatMap(([, text]) => [...text.matchAll(/^import\s+(?!type\b)[^'";]*\sfrom\s+'(@nexgile\/spec-[^']+)'/gm)].map(([, source]) => source))
+    expect(brought).toContain('@nexgile/spec-editor/utf8-length')
+    expect(brought.filter((one) => /^@nexgile\/spec-(?:editor(?:\/kinds)?|model(?:\/project-docs)?)$/.test(one!))).toEqual([])
+  })
+
   test('their schemas bring few others: one import between two areas put those of everything a requirement is connected with before every page', () => {
     const groups = [...modules.get('shell/api-routes.ts')!.matchAll(/\b[A-Z_]+_ROUTES\b(?=[^']*from '@nexgile\/platform-client')/g)].map(([name]) => name)
     expect(groups).toContain('GUEST_ORGS_ROUTES')

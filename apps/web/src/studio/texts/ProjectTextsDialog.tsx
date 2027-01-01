@@ -27,7 +27,8 @@ import { useKept } from '../tests/use-kept'
 import { useLibraryWords } from './library-words'
 import { Refused, VersionMark } from './parts'
 import { useGap } from '../gaps'
-import { firstCalls, isTaken, newReaders, readersOf, startOf, whatNext, type Reader, type Reading } from './taking'
+import { readersOf } from './readers'
+import { firstCalls, isTaken, newReaders, startOf, whatNext, type Reader, type Reading } from './taking'
 import { textProblem } from './text-words'
 
 export interface ProjectTextsProps {

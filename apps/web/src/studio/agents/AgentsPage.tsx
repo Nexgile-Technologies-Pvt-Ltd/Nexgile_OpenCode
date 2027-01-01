@@ -21,8 +21,7 @@ import { useShellTitle } from '../../shell/titles'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { MoreButton, Problem } from '../changes/parts'
 import type { StudioClient } from '../home-store'
-import { STUDIO_PAGE } from '../layout'
-import { FIELD } from '../ontology/parts'
+import { FILTER_FIELD, STUDIO_PAGE } from '../layout'
 import { studioPath, studioProjectPath, studioStorePath } from '../paths'
 import { useWhileOn } from '../while-on'
 import type { RegistryClient } from './register/RegistryPage'
@@ -161,7 +160,7 @@ export function AgentsView({ list: { said, items: agents, error, reading, readin
               <label htmlFor={id} className="text-label-sm font-medium">{t('studio.agents.words')}</label>
               <div className="relative flex min-w-0 flex-1 basis-48 items-center">
                 <Search aria-hidden="true" className="pointer-events-none absolute start-2.5 size-4 text-secondary" />
-                <input id={id} type="search" dir="auto" maxLength={L.search} value={words} onChange={(event) => setWords(event.target.value)} className={`${FIELD} h-9 w-full ps-8 text-label-sm`} data-find-agent="" />
+                <input id={id} type="search" dir="auto" maxLength={L.search} value={words} onChange={(event) => setWords(event.target.value)} className={`${FILTER_FIELD} h-9 w-full ps-8 text-label-sm`} data-find-agent="" />
               </div>
               <p role="status" className="text-label-sm text-secondary" data-found={reading ? undefined : said.total}>
                 {said.waiting > 0 ? t('studio.agents.waiting', { count: said.waiting, number: formatNumber(said.waiting) })
