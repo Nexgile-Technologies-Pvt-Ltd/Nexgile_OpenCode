@@ -36,6 +36,9 @@ import { asOwner, createReadyWorkspace, deleteWorkspaces } from './support/works
 test.use({ orgOwner: freshOwner('own-machine') })
 
 const FLAG = 'cloud.thread_machines'
+// It makes a machine of its own for each organisation with a repository, and the tests here count the machines
+test.use({ partsOff: ['cloud.platform_code_index'] })
+
 const docker = (...args: string[]): string => execFileSync('docker', args, { encoding: 'utf8' }).trim()
 const inside = (container: string, script: string): string => docker('exec', '--user', '10001:10001', container, 'bash', '-c', script)
 
