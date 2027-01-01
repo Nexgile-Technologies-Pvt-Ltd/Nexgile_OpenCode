@@ -2,6 +2,7 @@
 import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { newerIn } from '../../scripts/older-browsers.ts'
 import { isTooOld, type Supports, TOO_OLD } from '../older-browser.ts'
 
 const read = (file: string): string => readFileSync(resolve(import.meta.dirname, file), 'utf8')
@@ -20,4 +21,9 @@ test('what somebody reads says the versions of the guide, in both languages', ()
   const told = [...read('../index.html').matchAll(/<p(?: lang="(\w+)")?>(.*?)<\/p>/g)].map(([, language = 'en', text]) => [language, text!])
   expect(told.map(([language]) => language)).toEqual(['en', 'de'])
   for (const [language, text] of [...told, ...Object.entries(TOO_OLD)]) expect(text).toContain(language === 'en' ? versions! : versions!.replace(' or ', ' oder '))
+})
+
+test('the build finds what an older browser does not have, and nothing that it has', () => {
+  for (const code of ['a=Promise.try(b)', 'x.values().map(f)', 'text.matchAll(/a/g).toArray()', 'new Intl.DurationFormat(l)', 'one.isSubsetOf(two)', 'element.checkVisibility()', 'scheduler.yield()']) expect(newerIn(code)).toHaveLength(1)
+  for (const code of ['Object.values(a).map(f)', '[...x.values()].map(f)', 'x.values().next()', 'Map.groupBy(a,f)', 'element.checkVisibility?.()', 'notice.showPopover?.()', '[...text.matchAll(/a/g)].map(f)', 'Iterator.prototype']) expect(newerIn(code)).toEqual([])
 })

@@ -56,7 +56,7 @@ The address says which area and which page are open, `<address>/areas/<area>/<pa
 
 - **Whoever has an older one reads so**, in English and German, and no empty page: at once when the browser runs our code (`src/older-browser.ts` says what it has to know; only a browser of before the summer of 2024 loads it), and after 15 seconds when it does not even understand it. The same sentence comes when the files do not arrive.
 - **On a website** an older browser shows no button, and its console says why. The website itself stays as it is.
-- **What is only a small function** of a newer browser, such as `Map.groupBy`, is filled in by `@nexgile/ui/older-browsers`. When a page needs another one, add it there. When it needs more than that, such as a new kind of style, the page has to work without it, or the table above changes, with the two documents (`src/index.html`, `src/talk.html`) and `src/older-browser.ts`.
+- **What is only a small function** of a newer browser, such as `Map.groupBy`, is filled in by `@nexgile/ui/older-browsers`. When a page needs another one, add it there: the build stops at what it knows to be too new (`scripts/older-browsers.ts`). When it needs more than that, such as a new kind of style, the page has to work without it, or the table above changes, with the two documents (`src/index.html`, `src/talk.html`) and `src/older-browser.ts`.
 - **To try an older one:** every browser test also runs in an older Chromium. Each image of Playwright holds the one of its time, and version 1.33 has Chromium 113:
 
   ```sh
