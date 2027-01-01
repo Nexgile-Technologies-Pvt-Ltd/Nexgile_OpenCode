@@ -6919,6 +6919,7 @@
   "companyMap.did.want_out": "propuesta para sacar",
   "companyMap.did.write": "escrita",
   "companyMap.done.area": "«{{title}}» tiene otra área ahora.",
+  "companyMap.done.give": "«{{title}}» se asigna a otra persona. Como cualquier cambio, cuenta cuando se aprueba.",
   "companyMap.done.keep": "«{{title}}» se queda en el mapa.",
   "companyMap.done.take_out": "Sacaste «{{title}}». Se puede recuperar.",
   "companyMap.done.want_out": "Propusiste sacar «{{title}}». Cuenta hasta que decida alguien que puede aprobar.",

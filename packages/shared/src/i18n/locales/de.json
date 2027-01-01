@@ -6653,6 +6653,7 @@
   "companyMap.did.want_out": "soll heraus",
   "companyMap.did.write": "geschrieben",
   "companyMap.done.area": "„{{title}}“ hat jetzt einen anderen Bereich.",
+  "companyMap.done.give": "„{{title}}“ wird an jemand anderen übergeben. Wie jede Änderung zählt das, sobald sie freigegeben ist.",
   "companyMap.done.keep": "„{{title}}“ bleibt in der Karte.",
   "companyMap.done.take_out": "Du hast „{{title}}“ herausgenommen. Es kann zurückgeholt werden.",
   "companyMap.done.want_out": "Du hast vorgeschlagen, „{{title}}“ herauszunehmen. Der Eintrag gilt, bis jemand entscheidet, der freigeben darf.",

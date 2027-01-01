@@ -6691,6 +6691,7 @@
   "companyMap.did.want_out": "wanted out",
   "companyMap.did.write": "written",
   "companyMap.done.area": "“{{title}}” has another area now.",
+  "companyMap.done.give": "“{{title}}” is given to somebody else. As every change, that counts when it is approved.",
   "companyMap.done.keep": "“{{title}}” stays in the map.",
   "companyMap.done.take_out": "You took “{{title}}” out. It can be brought back.",
   "companyMap.done.want_out": "You proposed to take “{{title}}” out. It counts until somebody who may approve decides.",

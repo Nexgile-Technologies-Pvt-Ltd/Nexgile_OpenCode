@@ -6919,6 +6919,7 @@
   "companyMap.did.want_out": "da togliere",
   "companyMap.did.write": "scritta",
   "companyMap.done.area": "«{{title}}» ora è in un'altra area.",
+  "companyMap.done.give": "«{{title}}» è assegnato a qualcun altro. Come ogni modifica, vale quando viene approvata.",
   "companyMap.done.keep": "«{{title}}» resta nella mappa.",
   "companyMap.done.take_out": "Hai tolto «{{title}}». Si può rimettere.",
   "companyMap.done.want_out": "Hai proposto di togliere «{{title}}». Vale finché qualcuno che può approvare non decide.",

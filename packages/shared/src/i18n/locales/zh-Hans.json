@@ -6387,6 +6387,7 @@
   "companyMap.did.want_out": "已提议移出",
   "companyMap.did.write": "已撰写",
   "companyMap.done.area": "“{{title}}”现在属于另一个区域。",
+  "companyMap.done.give": "“{{title}}”已交给其他人。与所有更改一样，批准后才会生效。",
   "companyMap.done.keep": "“{{title}}”保留在地图中。",
   "companyMap.done.take_out": "你已将“{{title}}”移出。它可以恢复。",
   "companyMap.done.want_out": "你已提议将“{{title}}”移出。在可以批准的人决定之前，它仍然生效。",

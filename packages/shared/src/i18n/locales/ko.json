@@ -6387,6 +6387,7 @@
   "companyMap.did.want_out": "빼기 제안",
   "companyMap.did.write": "작성",
   "companyMap.done.area": "“{{title}}”의 영역이 바뀌었습니다.",
+  "companyMap.done.give": "“{{title}}”이(가) 다른 사람에게 넘어갔습니다. 모든 변경과 마찬가지로 승인되면 반영됩니다.",
   "companyMap.done.keep": "“{{title}}”이(가) 맵에 유지됩니다.",
   "companyMap.done.take_out": "“{{title}}”을(를) 뺐습니다. 다시 되돌릴 수 있습니다.",
   "companyMap.done.want_out": "“{{title}}”을(를) 빼자고 제안했습니다. 승인 권한이 있는 사람이 결정할 때까지 유효합니다.",

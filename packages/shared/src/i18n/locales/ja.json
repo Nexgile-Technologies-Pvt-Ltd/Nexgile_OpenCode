@@ -6387,6 +6387,7 @@
   "companyMap.did.want_out": "外すことを提案",
   "companyMap.did.write": "作成",
   "companyMap.done.area": "「{{title}}」は別のエリアになりました。",
+  "companyMap.done.give": "「{{title}}」は他の人に引き継がれました。すべての変更と同様、承認された時点で有効になります。",
   "companyMap.done.keep": "「{{title}}」はマップに残ります。",
   "companyMap.done.take_out": "「{{title}}」を外しました。元に戻せます。",
   "companyMap.done.want_out": "「{{title}}」を外すことを提案しました。承認できる人が判断するまで有効です。",

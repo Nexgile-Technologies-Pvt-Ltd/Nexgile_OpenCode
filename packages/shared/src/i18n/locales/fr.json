@@ -6919,6 +6919,7 @@
   "companyMap.did.want_out": "retrait demandé",
   "companyMap.did.write": "écrit",
   "companyMap.done.area": "« {{title}} » a désormais un autre domaine.",
+  "companyMap.done.give": "« {{title}} » est attribué à quelqu’un d’autre. Comme toute modification, cela compte une fois approuvée.",
   "companyMap.done.keep": "« {{title}} » reste dans la carte.",
   "companyMap.done.take_out": "Vous avez retiré « {{title}} ». Il peut être rétabli.",
   "companyMap.done.want_out": "Vous avez proposé de retirer « {{title}} ». Elle compte jusqu’à ce qu’une personne habilitée à approuver décide.",
