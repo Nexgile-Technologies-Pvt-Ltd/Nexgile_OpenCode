@@ -120,7 +120,7 @@ async function refuseTurn(this: SessionManager, managed: ManagedSession, content
   managed.unheard = undefined
   this.persistSession(managed)
   await this.flushSession(managed.id)
-  this.sendEvent({ type: 'error', sessionId: managed.id, error: content }, managed.workspace.id)
+  this.sendEvent({ type: 'error', sessionId: managed.id, error: content, title: errorTitle }, managed.workspace.id)
   this.sendEvent({ type: 'complete', sessionId: managed.id }, managed.workspace.id)
   this.emitSessionComplete({ sessionId: managed.id, workspaceId: managed.workspace.id, reason: 'error', finalText: content, refused: true, tokenUsage: managed.tokenUsage })
 }

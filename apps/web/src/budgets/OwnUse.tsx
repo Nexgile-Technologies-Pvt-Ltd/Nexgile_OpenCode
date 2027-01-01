@@ -57,7 +57,8 @@ function Sign({ orgId, slug, works, isCompact = false, isWorking = false, classN
   const words = sign.isEnd
     ? t('web.budgets.sign.end', { renew: renewWords(sign.resetsAt, sign.timeZone, locale, t, serverNow()) })
     : t(LEFT_KEYS[sign.isShared ? 'shared' : 'own'][sign.period], { left, amount: budgetAmount(sign.amountUsd!, locale) })
-  const shown = sign.isEnd ? t('web.budgets.sign.none') : isCompact ? left : t('web.budgets.sign.short', { left })
+  // on a phone it stands between the buttons of the field: there is room for an amount, not for two words
+  const shown = isCompact ? left : sign.isEnd ? t('web.budgets.sign.none') : t('web.budgets.sign.short', { left })
   // the name of a link holds the words that are seen on it, so that it can be pressed by saying them
   const name = words.includes(shown) ? words : t('web.budgets.sign.named', { shown, words })
   return (

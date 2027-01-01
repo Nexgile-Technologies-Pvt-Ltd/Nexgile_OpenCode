@@ -161,6 +161,7 @@ export function handleError(
     role: 'error',
     content: event.error,
     timestamp: event.timestamp ?? timestampAtEnd(session.messages),
+    ...(event.title ? { errorTitle: event.title } : {}),
   }
 
   return {
