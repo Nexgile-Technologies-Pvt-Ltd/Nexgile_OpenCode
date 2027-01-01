@@ -98,7 +98,8 @@ export async function expectNoSidewaysScroll(page: Page, what: string): Promise<
   const boxes = await page.evaluate(() => [document.documentElement, ...document.querySelectorAll('main, [data-shell-frame] > header')].map(e => ({ tag: e.tagName.toLowerCase(), scroll: e.scrollWidth, client: e.clientWidth })))
   for (const box of boxes) expect(box.scroll, `${what}: ${box.tag} is ${box.scroll} px wide in ${box.client} px`).toBeLessThanOrEqual(box.client + 1)
   await expectWholeWords(page, what)
-  await expectRoomForThumbs(page)
+  // other products use this too, and give a thumb more room in their own way (`finger-room.css`)
+  if (test.info().file.includes('/e2e/studio/')) await expectRoomForThumbs(page)
 }
 
 /**

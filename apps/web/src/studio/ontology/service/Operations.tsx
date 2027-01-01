@@ -111,10 +111,12 @@ export function Operations({ operations, chosen, busy, onChoose, heading, childr
             <tr>
               <td>
                 {possible.length > 1 && (
-                  <input
-                    type="checkbox" ref={(box) => { if (box) box.indeterminate = chosenHere > 0 && chosenHere < possible.length }} checked={chosenHere === possible.length} aria-disabled={busy || undefined} aria-label={t('studio.map.service.choose.all', { count: possible.length, number: formatNumber(possible.length) })}
-                    onChange={({ target }) => { if (!busy) onChoose(possible.map(({ place }) => place), target.checked) }} className="size-4 accent-[var(--accent-solid)]" data-choose-all={possible.length}
-                  />
+                  <label className="inline-flex items-center justify-center pointer-coarse:min-w-6">
+                    <input
+                      type="checkbox" ref={(box) => { if (box) box.indeterminate = chosenHere > 0 && chosenHere < possible.length }} checked={chosenHere === possible.length} aria-disabled={busy || undefined} aria-label={t('studio.map.service.choose.all', { count: possible.length, number: formatNumber(possible.length) })}
+                      onChange={({ target }) => { if (!busy) onChoose(possible.map(({ place }) => place), target.checked) }} className="size-4 accent-[var(--accent-solid)]" data-choose-all={possible.length}
+                    />
+                  </label>
                 )}
               </td>
               <th scope="col">{t('studio.map.service.choose.operation')}</th>
