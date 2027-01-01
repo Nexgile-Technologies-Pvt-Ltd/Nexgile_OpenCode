@@ -1,5 +1,6 @@
 /** WRK-1: what a person begins in an item beside a list is there again when they come back to it, and nothing of it is lost in silence. */
 import { describe, expect, test } from 'bun:test'
+import { workItemPath } from '../../paths'
 import { ItemMemories, ItemMemory } from '../item-memory'
 
 const refused = { key: 'specs.workItems.errors.unavailable' }
@@ -76,7 +77,7 @@ describe('the items of a list', () => {
     const org = { orgId: 'org-1', slug: 'acme' }
     function page(of = org) {
       const said: string[] = []
-      const memories = new ItemMemories(of, ({ slug }, key, problem) => said.push(`${slug} ${key} ${problem.key}`), (key) => said.push(`open again: ${key}`))
+      const memories = new ItemMemories(of, ({ path, name, problem }) => said.push(`${path} ${name} ${problem.key}`), (key) => said.push(`open again: ${key}`))
       memories.arrive()
       return { memories, said }
     }
@@ -89,7 +90,7 @@ describe('the items of a list', () => {
       one.turns.refused({ title: 'Table for every shop' }, 3, refused)
       one.set({ problem: refused })
       one.set({ isSaving: false })
-      expect(list.said).toEqual(['acme SHOP-1 specs.workItems.errors.unavailable'])
+      expect(list.said).toEqual([`${workItemPath('acme', 'SHOP', 'SHOP-1')} SHOP-1 specs.workItems.errors.unavailable`])
 
       // another organisation has a SHOP-1 too, and another item is another item
       expect(page({ orgId: 'org-2', slug: 'globex' }).memories.of('SHOP-1').now().problem).toBeNull()

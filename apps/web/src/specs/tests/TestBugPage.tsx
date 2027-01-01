@@ -60,6 +60,7 @@ import type { OwnInBar } from '../components/FrameBar'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { sendWithKeys } from '../components/send-with-keys'
+import { tellRefused } from '../components/unsaved-elsewhere'
 import { SPECS_AREA as AREA, SPECS_CONTROL, SPECS_FIELD, SPECS_HEADING, SPECS_HEADING_ICON, SPECS_LABEL as label, SPECS_LIST, SPECS_SECTION } from '../components/specs-styles'
 import { useHeldRights } from '../hooks/use-own-rights'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
@@ -845,7 +846,11 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
         setProblem(toAnswer(turns.reasons))
         return true
       } catch (error) {
-        if (!alive.current) return false
+        if (!alive.current) {
+          const again = () => client.call('specs.testBugs.update', { params: { orgId: org.orgId, bugId }, body: { ...change, version: turns.version(version) } })
+          tellRefused({ orgId: org.orgId, name: key, path: testBugPath(org.slug, project.key, number) }, error, testsProblem, again)
+          return false
+        }
         // a conflict before it is still to be answered, and its answer sends this one too
         const isSecond = turns.unstored !== null
         const reasons: TestsProblem[] = []

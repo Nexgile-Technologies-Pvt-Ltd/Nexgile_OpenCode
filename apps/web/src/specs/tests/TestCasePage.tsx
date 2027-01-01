@@ -61,6 +61,7 @@ import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { sendWithKeys } from '../components/send-with-keys'
 import { SPECS_PANEL } from '../components/SpecsScreen'
+import { tellRefused } from '../components/unsaved-elsewhere'
 import { useHeldRights } from '../hooks/use-own-rights'
 import { useProjectEvents, useSpecsByName, type SpecsClient } from '../hooks/useSpecsProject'
 import { useAnswerOrder } from '../hooks/answer-order'
@@ -933,7 +934,11 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
         void eventList.refresh()
         return true
       } catch (error) {
-        if (!alive.current) return false
+        if (!alive.current) {
+          const again = () => client.call('specs.testCases.update', { params: { orgId: org.orgId, caseId }, body: { ...change, version: turns.version(version) } })
+          tellRefused({ orgId: org.orgId, name: key, path: testCasePath(org.slug, project.key, number) }, error, testsProblem, again)
+          return false
+        }
         const p = testsProblem(error)
         if (p.gone) {
           setState((s) => ({ ...s, status: 'notFound' }))

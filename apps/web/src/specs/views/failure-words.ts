@@ -1,9 +1,9 @@
 /** What a list says of a change that was not stored: above its rows, or in the corner when its person is on another page by then. */
 import i18n from 'i18next'
-import { toast } from 'sonner'
 import { detailString } from '../../shell/errors'
 import { sessionStore } from '../../shell/session'
 import { wordingOfSpace } from '../../shell/space-wording'
+import { sayUnsaved, tellUnsaved } from '../components/unsaved-elsewhere'
 import { workItemProblem } from '../items/errors'
 import type { WriteFailure } from './model/table-store'
 
@@ -23,13 +23,12 @@ export function failureWords(failure: WriteFailure, isBulk: boolean, t: Words): 
   return refusalWords(failure.error, t)
 }
 
-/** It stays until the person closes it, because it is their work that is missing. Try again sends the same change, also from another page. */
+/** For a list that is not open any more. Try again sends the same change, also from another page. */
 export function tellUnheard(orgId: string, failure: WriteFailure): void {
-  const [key, ...others] = failure.keys
+  const { keys, retry, error } = failure
+  const again = retry && (() => retry())
+  const [name] = keys
+  if (keys.length === 1 && name) return tellUnsaved({ orgId, name, problem: workItemProblem(error), again })
   const wording = wordingOfSpace(sessionStore.snapshot().session?.memberships, orgId)
-  const t: Words = (name, values) => i18n.t(name, { ...values, ...wording })
-  const isOne = key !== undefined && others.length === 0 && failure.kind !== 'conflict'
-  const words = `${isOne ? t('specs.workItems.sheet.leftBehind', { key }) : ''} ${isOne && failure.kind === 'notSaved' ? '' : failureWords(failure, others.length > 0, t)}`.trim()
-  const { retry } = failure
-  toast.error(words, { id: `list-left-behind-${failure.keys.join(' ')}`, duration: Number.POSITIVE_INFINITY, closeButton: true, action: retry ? { label: t('specs.views.tryAgain'), onClick: () => retry() } : undefined })
+  sayUnsaved(`items-${keys.join(' ')}`, failureWords(failure, true, (key, values) => i18n.t(key, { ...values, ...wording })), again)
 }

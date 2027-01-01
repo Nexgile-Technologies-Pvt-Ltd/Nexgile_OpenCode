@@ -11,8 +11,9 @@
  *   its memory waits for the person: the item has their words again, with Retry, wherever they open it next (`waiting`).
  */
 import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore } from 'react'
-import { takeBackSaid, tellLeftBehind } from './told-elsewhere'
+import { takeBackUnsaved, tellUnsaved } from '../components/unsaved-elsewhere'
 import { SaveTurns } from '../hooks/save-turns'
+import { workItemPath } from '../paths'
 import type { WorkItemProblem } from './errors'
 import type { ItemChange } from './model'
 
@@ -132,8 +133,8 @@ export class ItemMemories {
   /** `org`: whose items they are, for what is refused after the page has gone. */
   constructor(
     private readonly org: { orgId: string; slug: string } | null = null,
-    private readonly tell = tellLeftBehind,
-    private readonly takeBack = takeBackSaid,
+    private readonly tell = tellUnsaved,
+    private readonly takeBack = takeBackUnsaved,
   ) {}
 
   now = (): MemoriesState => this.state
@@ -191,7 +192,8 @@ export class ItemMemories {
     for (const { key, problem } of this.state.refused) {
       if (before.some((one) => one.key === key && one.problem === problem)) continue
       waiting.set(this.nameOf(key), this.of(key))
-      this.tell(this.org, key, problem)
+      // the key of an item begins with the key of its project
+      this.tell({ orgId: this.org.orgId, name: key, problem, path: workItemPath(this.org.slug, key.slice(0, key.lastIndexOf('-')), key) })
     }
   }
 }

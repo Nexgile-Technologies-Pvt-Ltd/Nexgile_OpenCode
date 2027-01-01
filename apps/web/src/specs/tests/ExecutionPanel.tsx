@@ -37,6 +37,7 @@ import { CommentMarkdown } from '../comments/markdown'
 import { pasteMarkdown } from '../markdown-paste'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { ShellLink, SkeletonRows } from '../components/parts'
+import { tellRefused } from '../components/unsaved-elsewhere'
 import { evidenceFailureKey } from '../editor/attachments/upload'
 import { useHeldRights } from '../hooks/use-own-rights'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -551,12 +552,13 @@ export function ExecutionPanel({
     setBusy(true)
     setProblem(null)
     const e = answer.execution
+    const first = body.result !== undefined && body.result !== 'untested' && e.result === 'untested'
+    const record = () => client.call('specs.testExecutions.update', {
+      params: { orgId, executionId },
+      body: { version: e.version, ...body, ...(first ? { startedAt: opened.current } : {}) },
+    })
     try {
-      const first = body.result !== undefined && body.result !== 'untested' && e.result === 'untested'
-      const next = await client.call('specs.testExecutions.update', {
-        params: { orgId, executionId },
-        body: { version: e.version, ...body, ...(first ? { startedAt: opened.current } : {}) },
-      })
+      const next = await record()
       if (!alive.current) return true
       order.changed()
       setAnswer(next)
@@ -566,7 +568,11 @@ export function ExecutionPanel({
       if (next.filedBug) bugList.reload()
       return true
     } catch (error) {
-      if (!alive.current) return false
+      if (!alive.current) {
+        // the tester went on to the next case: the result of this one is missing
+        tellRefused({ orgId, name: e.caseKey }, error, testsProblem, record)
+        return false
+      }
       const p = testsProblem(error)
       if (p.gone) {
         onGone()
