@@ -1112,6 +1112,9 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.tables.variants.wrongValues.*': 'apps/web/src/studio/tables/variants/VariantDialog.tsx',
   'studio.tables.written.*': 'apps/web/src/studio/tables/Findings.tsx',
   'studio.tables.ways.*': 'apps/web/src/studio/tables/ways.ts',
+  // RDY-2: a line of what was measured with every part on, by its name.
+  'studio.parts.cost.line.*': 'apps/web/src/studio/parts/Measured.tsx',
+  'studio.parts.tests.suite.*': 'apps/web/src/studio/parts/Measured.tsx',
   'studio.tests.wrong.*': 'apps/web/src/studio/tests/parts.tsx',
   // EVA-6: sets out of real runs, and a set as a file.
   'studio.tests.runs.list.*': 'apps/web/src/studio/tests/SetPage.tsx',
