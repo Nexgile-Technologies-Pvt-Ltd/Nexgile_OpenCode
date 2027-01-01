@@ -44,7 +44,8 @@ test('the free room of the tables that all databases of the server share is not 
 test('what was deleted counts no more as soon as its room can be used again, also of long texts, and nothing of the look stays', async () => {
   const measure = () => databaseMeter(adminUrl, name)()
   const empty = await measure()
-  await owner`create table letters (id int primary key, words text)`
+  // PostgreSQL's own look at a new table would keep what is deleted meanwhile, for as long as it takes
+  await owner`create table letters (id int primary key, words text) with (autovacuum_enabled = false, toast.autovacuum_enabled = false)`
   // long ones lie beside the table, and this one cannot be made shorter
   await owner`insert into letters select n, case when n % 100 = 0 then (select string_agg(md5(m::text || random()::text), '') from generate_series(1, 2000) m) else repeat(md5(n::text), 10) end from generate_series(1, 20000) n`
   await owner`vacuum letters`
