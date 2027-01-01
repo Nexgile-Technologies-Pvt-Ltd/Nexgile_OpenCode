@@ -2,7 +2,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SecondaryButton } from '../pages/page-parts'
-import { platform } from './platform'
 import { currentReturnTo, signInPathFor } from './return-to'
 import { sessionStore, useSession } from './session'
 
@@ -17,9 +16,7 @@ export function OtherAccount({ path, isInPage = false }: { path: string; /** Bel
     setLeaving(true)
     const returnTo = currentReturnTo()
     // The place behind `#` waits as in every sign-in (`SignedInRoute`). The ways to sign in are no part of the page that everybody loads
-    const next = await Promise.all([import('../pages/invitation-link'), import('../pages/email-sign-in')])
-      .then(async ([link, ways]) => link.otherAccountUrl(returnTo, await ways.loadSignInMethods(platform)))
-      .catch(() => signInPathFor(returnTo))
+    const next = await import('./other-account-url').then(({ urlForOtherAccount }) => urlForOtherAccount(returnTo)).catch(() => signInPathFor(returnTo))
     await sessionStore.signOut({ next })
   }
   return (
