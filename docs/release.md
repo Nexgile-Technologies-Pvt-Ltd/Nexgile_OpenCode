@@ -1516,6 +1516,10 @@ file that a person can replace instead of inside `main.cjs`: libheif is copied u
 to `dist/resources/libheif/` and loaded from there (`scripts/build/libheif.ts`), and the
 asset copy fails a build whose `main.cjs` contains it again.
 
+The same `overrides` leave out what a package asks for and never uses: `incr-regex-package` names `eslint_d`, a program for
+editors that brings the whole of ESLint 7 along. It gets a small package that is there anyway (`"eslint_d": "npm:once@1.4.0"`), so
+more than 80 packages fewer are in each image of Studio.
+
 ### The web app, the images and the site (OPS-14)
 
 | Deployable | Notices | The list's packages |
