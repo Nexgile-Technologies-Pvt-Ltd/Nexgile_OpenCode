@@ -201,6 +201,8 @@ export interface IdentityConfig {
   sessionMaxDays: number
   /** PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS, lower case; empty allows every domain. */
   allowedEmailDomains: readonly string[]
+  /** With PLATFORM_SINGLE_ORG=1 the sign-in is the company's own, and speaks for the addresses of its people (`modules/identity/own-sign-in.ts`). Absent: the account server of the product. */
+  ownSignIn?: { issuer: string; clientId: string }
   /**
    * PLATFORM_STAFF_EMAIL_DOMAINS, lower case: the company's own email domains. OPS-10's launch status counts an
    * organisation whose owners all have an email on one of them as internal, not external, and people with such an
@@ -3041,6 +3043,7 @@ function parseIdentity(e: z.infer<typeof EnvSchema>, problems: string[]): Identi
     sessionMaxDays: e.PLATFORM_SESSION_MAX_DAYS,
     allowedEmailDomains: emailDomains('PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS', e.PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS, problems),
     staffEmailDomains: emailDomains('PLATFORM_STAFF_EMAIL_DOMAINS', e.PLATFORM_STAFF_EMAIL_DOMAINS, problems),
+    ...(e.PLATFORM_SINGLE_ORG === '1' && clientId && { ownSignIn: { issuer, clientId } }),
   }
 }
 

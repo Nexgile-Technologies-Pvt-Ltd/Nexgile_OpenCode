@@ -928,6 +928,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       logger.info('Single-organisation mode is on: PLATFORM_SINGLE_ORG=1 (no second organisation, no personal space, sign-in by invitation only)', {
         event: 'single_org_mode',
       })
+      await sessionAuth.store.noteOwnSignIn().catch((err: unknown) => logger.warn('Nobody could write down from which sign-in the accounts are: it is tried again at the next start', { event: 'own_sign_in_not_noted', err }))
     }
   }
 

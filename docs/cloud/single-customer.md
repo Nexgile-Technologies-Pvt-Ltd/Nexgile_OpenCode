@@ -9,7 +9,7 @@ from the same images, for one organisation alone.
 | deciding whether you want one | [What an installation is](#what-an-installation-is), [What it costs in a month](#what-it-costs-in-a-month), [Who does what](#who-does-what) |
 | building one | [Before you begin](#before-you-begin), then [Building one](#building-one), step by step |
 | trying one without a cloud account | [On one machine](#on-one-machine) |
-| running one | [Nothing goes home](#nothing-goes-home), [The network of the company](#the-network-of-the-company), [Versions](#versions), [Watching](#watching), [Backup and restore](#backup-and-restore) |
+| running one | [Nothing goes home](#nothing-goes-home), [The network of the company](#the-network-of-the-company), [Another sign-in service](#another-sign-in-service), [Versions](#versions), [Watching](#watching), [Backup and restore](#backup-and-restore) |
 
 > **Tried with made-up services.** Every part runs in tests: the plan for both clouds against made-up providers, the
 > platform with the settings that OpenTofu gives it, the secrets against a made-up `aws` and `az`, the first set-up of
@@ -575,6 +575,39 @@ Fill it as in [step 6](#6-the-secrets), from a file `COMPANY_AUTHORITIES` in tha
 
 A machine of yours has the same in its own settings (`proxy`, `noProxy`, `certificates`; [your own machines](own-machines.md#through-a-proxy-with-certificates-of-your-own)). Platform-api stops at
 its start, and says why, when the proxy has a name and a password or the file holds no certificate.
+
+## Another sign-in service
+
+Your company takes another sign-in service, the same one gets another address, or the installation gets another client there. Everybody has another
+number at the new one then, and a number is how the platform knows a person. So it finds an account by its address once more: whoever comes with an
+address that the new service calls verified, and that the one of before had called verified too, is the person they were, with their sessions of agents,
+their API tokens, their roles and what waits for them. From then on the new number counts, also with another address.
+
+1. At the new service, register the installation with the redirect address `https://app.<domain>/api/v1/auth/callback`, as in
+   [Before you begin](#before-you-begin). It has to send `email` and `email_verified: true`. Without that, nobody is found.
+2. Give platform-api the new `PLATFORM_OIDC_ISSUER`, `PLATFORM_OIDC_CLIENT_ID` and `PLATFORM_OIDC_CLIENT_SECRET`, and start it again. The line
+   `own_sign_in` in its log says how many people are known only through the service of before (`people_from_before`). Whoever is signed in stays
+   signed in.
+3. Sign in yourself in another browser before you close the service of before. The way back is the same: the values of before find everybody again.
+
+| Who comes through the new service | What happens |
+|---|---|
+| Somebody whose address nobody had here | As with every first sign-in: an account, when somebody has invited them |
+| Somebody with the address of a person who was taken out of the organisation | A new colleague: an account of their own, when somebody has invited them, and the one of before goes on without the address |
+| Somebody with a number that a person of the service before had, and another address | Somebody else, when two services can give the number by chance, such as `12` or `j.miller`. With a long number at random it is the same person |
+| Somebody whose account was disabled | Stays outside |
+
+**Change it after this version has started once with the service of before**, not together with the update to it. Only then does the platform know from
+where the numbers of people are who were not here since. Otherwise they read that another person has their address (`account_exists`), and the log has
+`sign_in_number_unknown` with the account.
+
+**When a new colleague gets the address of somebody who has left,** and the service is the same one, they get an account of their own, and the account of
+the one before goes on without the address, as [with single sign-on](single-sign-on.md#when-an-address-goes-to-somebody-else). Take whoever leaves out
+of the organisation all the same.
+
+[Single sign-on](single-sign-on.md) of the organisation is something else: a second provider beside this one. With another provider there, an account is found by its address as well.
+
+A Runtime has a sign-in of its own, and wants to hear whether the people are the same: [another sign-in service](../agents/change-sign-in.md).
 
 ## Versions
 
