@@ -2,6 +2,7 @@
  * The reports of the use that go out by themselves, each Monday or on the first of a month (SEE-4, #2197): what the settings of an area say about one,
  * `reports.<name>`, and when it is due. docs/agents/usage.md says it in words.
  */
+import { isSeenLine } from '@nexgile/agent-spec/signs'
 import { z } from 'zod'
 import { namedPlace } from '../secrets/places.ts'
 import { USE_BY } from '../store/use.ts'
@@ -51,7 +52,7 @@ const toSchema = z.discriminatedUnion('by', [
 export const plannedSchema = z
   .strictObject({
     /** What people call it. Left out: what it is by. */
-    title: z.string().trim().min(1).max(100).regex(/^[^\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]*$/u, 'has signs in it that nobody can see').optional(),
+    title: z.string().trim().min(1).max(100).refine(isSeenLine, 'has signs in it that nobody can see').optional(),
     what: whatSchema,
     each: z.enum(['monday', 'month']),
     /** In the time zone of the area. */

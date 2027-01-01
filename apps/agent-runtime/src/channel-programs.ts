@@ -3,6 +3,7 @@
  * become a `Channel`. Whoever adds one writes an entry of `PROGRAMS` here and its form in the Console. docs/agents/channels.md is the page.
  */
 import { CurrencySchema, IdSchema, PositiveDecimalSchema } from '@nexgile/agent-spec/schema'
+import { isSeenLine } from '@nexgile/agent-spec/signs'
 import type { Channel, RawEvent } from '@nexgile/agent-runtime/channels'
 import { appFile as slackAppFile, greets, makeAppAddress, RIGHTS, SlackChannel, type SlackApp } from '@nexgile/agent-runtime/channels/slack'
 import { appFile, readCertificate, TeamsChannel } from '@nexgile/agent-runtime/channels/teams'
@@ -47,7 +48,7 @@ const place = secretPlace.optional()
 const isForSomething = (settings: Partial<AnswersThere> & { agents: string[] }): boolean => settings.agents.length > 0 || asksThere({ ...NOTHING_THERE, ...settings })
 const FOR_NOTHING = { path: ['agents'], message: 'names no agent, and people may answer no approval and no question there either' }
 const colour = z.string().toLowerCase().regex(/^#[0-9a-f]{6}$/, 'is no colour such as "#00857a"').optional()
-const line = (most: number) => z.string().trim().min(1, 'is empty').max(most).refine((text) => !/[\p{Cc}\p{Cf}]/u.test(text), 'has a sign in it that nobody can see')
+const line = (most: number) => z.string().trim().min(1, 'is empty').max(most).refine(isSeenLine, 'has a sign in it that nobody can see')
 
 /** What every program has, whatever stands beside it. */
 export type ChannelSettings = { agents: string[]; inChannels?: boolean; madeUp?: string | undefined } & Partial<AnswersThere> & Record<string, unknown>

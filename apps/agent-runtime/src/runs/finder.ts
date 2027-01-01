@@ -3,6 +3,7 @@
  * charts. The list, the numbers above it and a view that somebody keeps all read it here, so they never mean different runs.
  */
 import { PROOFS, PROOFS_OF_RUNS, SEVERITIES, type Severity } from '@nexgile/agent-spec/content-rules'
+import { isSeenLine } from '@nexgile/agent-spec/signs'
 import { startOfDay, endOfDay, windowOf, dayAfter, dayOf } from '@nexgile/agent-runtime/ledger'
 import { type AreaTx, LONGEST_TAG, oldestRunAt, type PartOfPackage, RUN_HAS, type RunAsk, type RunChoice, type RunFinder, type RunHas, type RunState, type StarterKind } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
@@ -31,7 +32,7 @@ export const NONE = '-'
 export const MOST_VALUES = 50
 
 /** A text of one line that can be read. */
-export const Tag = z.string().trim().min(1).max(LONGEST_TAG).regex(/^[^\p{Cc}\p{Cf}\p{Cs}]*$/u, 'has signs in it that nobody can see')
+export const Tag = z.string().trim().min(1).max(LONGEST_TAG).refine(isSeenLine, 'has signs in it that nobody can see')
 /** `2026-12-24`, a day of the area, or a moment in UTC such as `2026-12-24T09:00:00.000Z`. */
 const Moment = z.union([Day, z.iso.datetime()], { error: 'is not a day such as 2026-12-24 and not a moment such as 2026-12-24T09:00:00.000Z' })
 const NoMore = z.string().regex(/^\d{1,9}(?:\.\d{1,9})?$/, 'is not an amount such as 0.50')

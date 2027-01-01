@@ -23,7 +23,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, isOneLine, noBidiControls, ONE_LINE_MESSAGE, Page, PageQuery, Timestamp } from './common.ts'
+import { Id, isOneLine, noBidiControls, noUnseenSigns, ONE_LINE_MESSAGE, Page, PageQuery, Timestamp } from './common.ts'
 import { DATA_LIMITS, DATA_SHOWN, DataTableEntry } from './data-connections.ts'
 
 export const COMPANY_SOURCE_LIMITS = {
@@ -48,7 +48,7 @@ const Name = z.string().max(300)
 const Person = z.strictObject({ id: Id.nullable(), name: z.string().max(200).nullable() })
 const Words = z.string().trim().refine(isOneLine, { message: ONE_LINE_MESSAGE }).refine(noBidiControls, { message: 'must not contain bidirectional control characters' })
 /** Two names that look the same are one: a sign that nobody can see makes no second source. */
-const SourceName = Words.refine((text) => !/\p{Cf}/u.test(text), { message: 'has signs in it that nobody can see' }).pipe(z.string().min(1).max(L.nameChars))
+const SourceName = Words.refine(noUnseenSigns, { message: 'has signs in it that nobody can see' }).pipe(z.string().min(1).max(L.nameChars))
 const About = Words.pipe(z.string().max(L.aboutChars))
 const Version = z.number().int().min(1).max(2_147_483_647)
 

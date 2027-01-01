@@ -11720,8 +11720,7 @@
                   "title": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 200,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                    "maxLength": 200
                   },
                   "about": {
                     "type": "string",
@@ -12241,8 +12240,7 @@
                   "title": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 200,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                    "maxLength": 200
                   },
                   "about": {
                     "type": "string",
@@ -13150,8 +13148,7 @@
                   "title": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 200,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                    "maxLength": 200
                   },
                   "about": {
                     "type": "string",
@@ -34257,8 +34254,7 @@
                   "name": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 200,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                    "maxLength": 200
                   },
                   "role": {
                     "type": "string",
@@ -52135,8 +52131,7 @@
                   "name": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 200,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                    "maxLength": 200
                   },
                   "judges": {
                     "minItems": 1,
@@ -54662,8 +54657,7 @@
                   "name": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 200,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                    "maxLength": 200
                   },
                   "was": {
                     "type": "string",
@@ -62925,8 +62919,7 @@
                   "name": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 200,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                    "maxLength": 200
                   },
                   "plan": {
                     "default": "lot",
@@ -65358,8 +65351,7 @@
                   "name": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 200,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                    "maxLength": 200
                   },
                   "was": {
                     "type": "string",
@@ -87787,8 +87779,7 @@
                   "name": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 200,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                    "maxLength": 200
                   },
                   "contact": {
                     "anyOf": [
@@ -92055,8 +92046,7 @@
                   "name": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 200,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                    "maxLength": 200
                   },
                   "publicKey": {
                     "type": "string",
@@ -98806,8 +98796,7 @@
                   "title": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 200,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                    "maxLength": 200
                   },
                   "about": {
                     "default": "",
@@ -100005,8 +99994,7 @@
                   "title": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 200,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                    "maxLength": 200
                   },
                   "about": {
                     "type": "string",
@@ -101534,8 +101522,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 200,
-              "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+              "maxLength": 200
             }
           },
           {
@@ -104336,8 +104323,7 @@
                         "title": {
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 200,
-                          "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                          "maxLength": 200
                         },
                         "address": {
                           "anyOf": [
@@ -140699,8 +140685,7 @@
                   "title": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 200,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                    "maxLength": 200
                   },
                   "repeats": {
                     "anyOf": [
@@ -143581,8 +143566,7 @@
                   "title": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 200,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                    "maxLength": 200
                   },
                   "repeats": {
                     "anyOf": [
@@ -237788,8 +237772,7 @@
                     "items": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 50,
-                      "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                      "maxLength": 50
                     }
                   },
                   "remove": {
@@ -237799,8 +237782,7 @@
                     "items": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 50,
-                      "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                      "maxLength": 50
                     }
                   }
                 },
@@ -238269,8 +238251,7 @@
                   "name": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 100,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                    "maxLength": 100
                   },
                   "isShared": {
                     "default": false,
@@ -238792,8 +238773,7 @@
                   "name": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 100,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                    "maxLength": 100
                   },
                   "isShared": {
                     "type": "boolean"
@@ -282922,8 +282902,7 @@
                   "worker": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 100,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                    "maxLength": 100
                   },
                   "connection": {
                     "type": "string",
