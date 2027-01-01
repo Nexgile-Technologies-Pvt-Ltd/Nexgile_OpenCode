@@ -4,6 +4,7 @@
  * The model proposes the cases. Here each number is looked up in the sentence, with its unit and the side of the limit that the words name.
  * What does not fit the words is not computed: the rule keeps its sentence, and a person decides.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { FieldNameSchema, type Cell, type DataSchema, type Json, type ObjectData, type Range, type Row, type Rule } from '@nexgile/agent-spec/schema'
 import { checkRule, sayCell } from '@nexgile/agent-spec/tables'
 import type { OpenPoint } from '../entry/open.ts'
@@ -170,7 +171,7 @@ class Reader {
     if (known.kind === 'yes_no') return { ask: known.name, is, values: values.map(yesNo) }
     if (known.kind === 'date') return { ask: known.name, is, values: values.map((value) => this.#day(value, says)) }
     for (const value of values) this.#numbersOf(value, known.title)
-    return { ask: known.name, is, values: values.map((value) => inOneLine(value).slice(0, 200)) }
+    return { ask: known.name, is, values: values.map((value) => startOf(inOneLine(value), 200)) }
   }
 
   /** Looks up a number in the sentence of its case, and then in the other ones of the rule. */
@@ -215,14 +216,14 @@ class Reader {
 
   #day(value: string, says: number): string {
     if (this.#words.some(({ days }) => days.has(value))) return value
-    throw new Wrong({ code: 'number_not_in_text', text: `It was read as the day ${value}, and the sentence “${this.#words[says]!.text.slice(0, 100)}” does not name it.` })
+    throw new Wrong({ code: 'number_not_in_text', text: `It was read as the day ${value}, and the sentence “${startOf(this.#words[says]!.text, 100)}” does not name it.` })
   }
 
   #given(known: Known, value: string, says: number | null): string | boolean {
     if (known.kind === 'yes_no') return yesNo(value)
     if (known.kind === 'amount' || known.kind === 'number') return this.#number(known, value, says ?? 0, null)
     if (known.kind === 'date') return this.#day(value, says ?? 0)
-    const words = inOneLine(value).slice(0, 200)
+    const words = startOf(inOneLine(value), 200)
     if (words === '') throw new Wrong({ code: 'no_form', text: `A case has no value for “${known.title}”.` })
     if (known.kind === 'role' && !this.#documents.some((document) => namesRole(document, words))) throw new Wrong({ code: 'not_in_text', text: `It was read as decided by “${words}”, and the document does not name this role.` })
     this.#numbersOf(words, known.title)
@@ -283,7 +284,7 @@ function freeName(wanted: string, taken: Set<string>): string {
 const UNIT_WORDS: Record<string, string> = { percent: 'In percent.', working_days: 'In working days.' }
 
 function shapeOf(known: Known, choices?: readonly string[]): DataSchema {
-  const title = known.title.slice(0, 200)
+  const title = startOf(known.title, 200)
   const description = known.unit !== null && known.kind === 'number' ? { description: UNIT_WORDS[known.unit] ?? `In ${known.unit.replaceAll('_', ' ')}.` } : {}
   switch (known.kind) {
     case 'amount': return { type: 'string', format: 'decimal', title, ...(known.unit === null ? {} : { currency: known.unit }) }
@@ -360,7 +361,7 @@ export function ruleForm(reading: Reading, sentences: readonly string[]): RuleFo
         id: `case-${index + 1}`,
         when: Object.fromEntries(inputs.map((name) => [name, cellOf(byName.get(name)!, one.when.filter(({ ask }) => ask === name))])),
         then: { [gives.name]: jsonOf(gives, one.gives) },
-        ...(sentences[one.says] ? { note: sentences[one.says]!.slice(0, 1_000) } : {}),
+        ...(sentences[one.says] ? { note: startOf(sentences[one.says]!, 1_000) } : {}),
       }
     })
     form = { input, output, table: { fits: 'one', rows, ...(otherwise === null ? {} : { otherwise: { [gives.name]: jsonOf(gives, otherwise) } }) } }

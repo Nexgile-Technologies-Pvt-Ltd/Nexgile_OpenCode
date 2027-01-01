@@ -80,6 +80,8 @@ export interface FindingsInput {
   isChosen?: boolean
   /** Suggestions that wait already and say the same, by the rule's id (earlier.ts). */
   waiting?: ReadonlyMap<string, WaitingSuggestion>
+  /** The ids that the suggestions get, by the rule's id, for whoever must find them again should this process end before it says what it made. */
+  ids?: ReadonlyMap<string, string>
 }
 
 export interface FindingsEnv {
@@ -211,7 +213,8 @@ export async function writeFindings(env: FindingsEnv, input: FindingsInput): Pro
       continue
     }
     const sources = sourceFor(i, ref)
-    const more = { ...(note ? { note } : {}), ...(sources ? { sources } : {}) }
+    const id = rule && input.ids?.get(rule.ruleId)
+    const more = { ...(id ? { id } : {}), ...(note ? { note } : {}), ...(sources ? { sources } : {}) }
     try {
       let result
       if (f.verdict === 'new') {

@@ -169,12 +169,15 @@ export async function forgetYes(tx: OrgTx, projectId: string): Promise<void> {
   await tx.named('specs.publishing.forget_yes')`update spec_publications set accepted_sources = null where org_id = ${tx.orgId} and project_id = ${projectId} and accepted_sources is not null`
 }
 
-/** A target works again: what failed because of it, or waits for it (`targetWaits`), is tried again. */
+/**
+ * A target works again: what failed because of it, or waits for it (`targetWaits`), is tried again. So is what is being published now: it may have
+ * begun with what did not work, and would end as failed with nobody to try it again. One that gets through all the same is found as it is.
+ */
 export async function targetMended(tx: OrgTx, targetId: string, at: Date): Promise<void> {
   await tx.named('specs.publishing.mended')`
     update spec_publications u set state = 'waiting', problem = null, target_problem = null, failures = 0, due_at = ${at}, updated_at = ${at}
     from publish_projects p where p.org_id = u.org_id and p.project_id = u.project_id and p.target_id = ${targetId} and u.org_id = ${tx.orgId}
-      and (u.problem in ('target_failing', 'place_closed', 'unreachable') or (u.state = 'waiting' and u.due_at > ${at}))`
+      and (u.problem in ('target_failing', 'place_closed', 'unreachable') or (u.state = 'waiting' and u.due_at > ${at}) or (u.due_at <= ${at} and u.lease_until > ${at}))`
 }
 
 // ── a run ────────────────────────────────────────────────────────────────────

@@ -7,6 +7,7 @@
  *   say which sources are trusted.
  * - No name of a thing and no word of a document goes into the record, which nobody can delete.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { Clock } from '../contracts/index.ts'
 import { baseFor, BaseRefused, editionFor, standsOutside } from '../knowledge-bases/allowed.ts'
 import { actorOf, madeByOf } from '../knowledge-bases/of-version.ts'
@@ -286,7 +287,7 @@ export class KnowledgeFacts {
   /** A person asks: over what they may read, in the version that answers. */
   async ask(areaId: string, asker: Asker, id: string, question: string, { limit, signal }: { limit?: number; signal?: AbortSignal } = {}): Promise<FactAnswer & { version: number }> {
     const { base, day } = await this.parts.store.inArea(areaId, async (tx) => ({ ...(await this.open(tx, areaId, asker, id, 'search')), day: dayOf(this.parts.clock.now(), (await getArea(tx))!.timeZone) }), 'facts.may_ask')
-    const answer = await this.questions.ask({ areaId, base, version: base.inUse, reader: readerOf(asker), question: question.slice(0, FACT_LIMITS.question), day, ...(limit !== undefined && { limit }), ...(signal && { signal }) })
+    const answer = await this.questions.ask({ areaId, base, version: base.inUse, reader: readerOf(asker), question: startOf(question, FACT_LIMITS.question), day, ...(limit !== undefined && { limit }), ...(signal && { signal }) })
     return { ...answer, version: base.inUse }
   }
 }

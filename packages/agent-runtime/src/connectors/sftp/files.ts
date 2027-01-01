@@ -1,4 +1,5 @@
 /** The files of one folder on a server and below it, over SFTP (docs/agents/file-places.md#sftp). */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { randomBytes } from 'node:crypto'
 import { posix } from 'node:path'
 import type { SentFile } from '../../contracts/index.ts'
@@ -253,6 +254,6 @@ const thereOf = ({ name, size, changedAt }: Entry, folder: readonly string[]): T
 export function saidNo({ status, message, isMissing }: Refusal, system: string): CallFailure {
   if (isMissing) return refused('not_found', `${system} does not have this file or folder.`)
   if (status === 3) return refused('not_allowed', `The account of the connection may not do this in ${system}.`)
-  const words = message.trim() === '' || /^failure\.?$/i.test(message.trim()) ? ' It does not say why. Often its disk is full, or a rule of the server refuses the name.' : ` It says: "${message.trim().slice(0, 200)}"`
+  const words = message.trim() === '' || /^failure\.?$/i.test(message.trim()) ? ' It does not say why. Often its disk is full, or a rule of the server refuses the name.' : ` It says: "${startOf(message.trim(), 200)}"`
   return refused('server_refused', `${system} refused the call.${words}`)
 }

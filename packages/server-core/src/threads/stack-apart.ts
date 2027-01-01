@@ -2,7 +2,7 @@
  * PRQ-10 (#2324): takes an existing large branch apart into commits that stand on each other. Git says which files the branch changed, and Git checks at the end
  * that the last commit holds the very tree of the branch. Everything is put together in an index of its own: no checkout is touched, and the branch stays as it is.
  */
-import { readFileSync, rmSync, statSync, writeFileSync } from 'fs'
+import { readFileSync, rmSync, statSync, writeFileSync } from '@nexgile/shared/utils/guarded-fs'
 import { join } from 'path'
 import { divideBranch, partFileName, type BranchChange, type BranchFile, type BranchPart } from '@nexgile/shared/threads/stack-parts'
 import type { StackSize } from '@nexgile/shared/threads/stacks'

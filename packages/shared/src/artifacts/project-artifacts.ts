@@ -15,7 +15,7 @@
  * (the coordinator builds its wake with it) and skips the version scan.
  */
 
-import { existsSync, readdirSync, readFileSync } from 'fs';
+import { existsSync, readdirSync, readFileSync } from '../utils/guarded-fs.ts';
 import { join } from 'path';
 import type { ArtifactConfig, ArtifactType } from '@nexgile/core/types';
 import { ARTIFACT_CONFIG_FILENAME, getWorkspaceArtifactsPath } from './store.ts';

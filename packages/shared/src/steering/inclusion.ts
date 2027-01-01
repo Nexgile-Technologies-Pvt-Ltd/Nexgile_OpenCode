@@ -27,7 +27,7 @@
  * not sent again (the caller keeps the `shown` map and clears it on compaction).
  */
 
-import { existsSync, readdirSync, statSync } from 'fs';
+import { existsSync, readdirSync, statSync } from '../utils/guarded-fs.ts';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'path';
 import { matchesAnyGlob, normalizeGlobPath } from '../utils/glob-match.ts';
 import { placeOutsideProject } from '../config/project-boundary.ts';

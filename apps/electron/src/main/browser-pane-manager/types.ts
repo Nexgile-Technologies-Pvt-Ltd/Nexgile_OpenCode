@@ -51,6 +51,8 @@ export interface BrowserInstance {
   boundSessionId: string | null
   ownerType: 'session' | 'manual'
   ownerSessionId: string | null
+  /** The files it was sent to by their address, as their real places (`file-pages.ts`). */
+  openedFiles: Set<string>
   /**
    * Which of the agent's browser sessions this is (BRW-02): "main" (the default, sharing the
    * persistent profile with the user's own browsing) or a name a call gave, with a profile of its own.

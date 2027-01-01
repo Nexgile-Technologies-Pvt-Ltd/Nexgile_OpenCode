@@ -4,6 +4,7 @@
  * to be ready. When Studio is away, it tries again, and what it did not tell is told later.
  */
 import { TOLD_REQUESTS_OF_A_DAY } from '@nexgile/agent-spec/content-rules'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { digestOfDesigns, readOrder, STUDIO_LINK_DAY_NUMBERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_PROOF_DAYS, STUDIO_LINK_PROOFS_MOST, STUDIO_LINK_VERSION, StudioLinkArea, type StudioLinkAreaNow, StudioLinkAsk, type StudioLinkJudge, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkAreaBudget, type StudioLinkCase, type StudioLinkCaseSet, type StudioLinkDay, type StudioLinkDayNumber, type StudioLinkNews, type StudioLinkNumber, type StudioLinkOrderKind, type StudioLinkProofDay, type StudioLinkProofs, type StudioLinkRelease, type StudioLinkTestsTaken, type StudioLinkTestsWanted, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkLimitNow, StudioLinkModelFacts, type StudioLinkTakes, type SystemWithFields, takesOrder, type OrderProgress, type StudioLinkPrograms } from '@nexgile/agent-spec/studio-link'
 import { AtOnce, pause } from '../clock/index.ts'
 import type { Clock, Json } from '../contracts/index.ts'
@@ -415,7 +416,7 @@ export class StudioLink {
     return {
       holds: held && { number: held.version.number, digest: held.version.digest },
       heard: row.contentRules?.digest ?? null, takes, problem: offered?.problem ?? null,
-      notHeld: [...everywhere, ...here].slice(0, 100).map(({ what, why, area }) => ({ what: what.slice(0, 300), why, ...(area !== undefined && { area }) })),
+      notHeld: [...everywhere, ...here].slice(0, 100).map(({ what, why, area }) => ({ what: startOf(what, 300), why, ...(area !== undefined && { area }) })),
     }
   }
 

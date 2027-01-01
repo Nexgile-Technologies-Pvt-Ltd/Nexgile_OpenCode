@@ -4,6 +4,7 @@
  * Every minute the folder is asked for the mails of this time. Microsoft can also tell it at once: then it wants to be asked for that again before three
  * days are over, and brings a secret with each event, which nobody has signed. So an event says only that there is something new.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, NotAllowed } from '../../calls/fill.ts'
 import type { JsonObject } from '../../json.ts'
 import { each, instant, isAddress, jsonIn, refusalIn, sent, timeIn } from '../asking.ts'
@@ -17,7 +18,7 @@ const MOST_TEXT = 20_000
 /** Whom a mail has to be from: this address, or everybody of this domain. */
 function isFrom(wanted: string): (mail: Mail) => boolean {
   const name = wanted.trim().toLowerCase().replace(/^@/, '')
-  if (name.includes('@') ? !isAddress(name) : !/^[^\s@.]+(\.[^\s@.]+)+$/.test(name)) throw new BadInput(`"${wanted.slice(0, 100)}" is no mail address and no domain, such as "acme.test".`)
+  if (name.includes('@') ? !isAddress(name) : !/^[^\s@.]+(\.[^\s@.]+)+$/.test(name)) throw new BadInput(`"${startOf(wanted, 100)}" is no mail address and no domain, such as "acme.test".`)
   return ({ from }) => {
     const address = (from?.emailAddress?.address ?? '').toLowerCase()
     return name.includes('@') ? address === name : address.endsWith(`@${name}`)

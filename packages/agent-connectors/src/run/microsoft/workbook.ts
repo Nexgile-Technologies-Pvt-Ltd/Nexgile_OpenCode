@@ -8,6 +8,7 @@
  * Excel takes one request after the other for a workbook, and `null` in a grid leaves a cell as it is. So two runs that write into other cells of the
  * same sheet lose nothing.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, ChangedThere, NotAllowed } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import type { AppRequest } from '../../schema/index.ts'
@@ -209,7 +210,7 @@ export const isShown = ({ visibility = 'Visible' }: Sheet): boolean => visibilit
 
 export function sheetNamed(all: readonly Sheet[], name: Json | undefined): Sheet {
   const found = all.find((one) => sameName(one.name, String(name)))
-  if (!found) throw new BadInput(`This workbook has no sheet "${String(name).slice(0, 100)}". It has ${named(all.map((one) => one.name))}.`)
+  if (!found) throw new BadInput(`This workbook has no sheet "${startOf(String(name), 100)}". It has ${named(all.map((one) => one.name))}.`)
   return found
 }
 /** The sheet when nobody names one: the only one that can be seen. With several, nobody guesses where to write. */
@@ -221,7 +222,7 @@ export async function onlySheet(book: Book, all?: readonly Sheet[]): Promise<str
 export function tableNamed(all: readonly Table[], name: Json | undefined): Table {
   if (all.length === 0) throw new BadInput('This workbook has no table. In Excel, "Insert" and then "Table" makes one out of a list.')
   const found = isText(name) ? all.find((one) => sameName(one.name, name)) : all[0]
-  if (!found) throw new BadInput(`This workbook has no table "${String(name).slice(0, 100)}". It has ${named(all.map((one) => one.name))}.`)
+  if (!found) throw new BadInput(`This workbook has no table "${startOf(String(name), 100)}". It has ${named(all.map((one) => one.name))}.`)
   return found
 }
 export const areaOfTable = async (book: Pick<Book, 'ask' | 'place'>, table: string): Promise<Area> => areaOf((await asked<{ address: string }>(book, '/tables/{table}/range', { table: inAnswer(table, 'the name of a table') }, 'address')).address)
@@ -280,7 +281,7 @@ export async function areaIn(book: Book, text: Json | undefined, { isWritten = f
   const wanted = isText(text) ? text.trim() : ''
   const found = placeAt(wanted)
   if (found !== null) return whole ? { sheet: found.sheet, ...found.cells } : inUse(book, { sheet: found.sheet, ...found.cells })
-  if (wanted.includes('!')) throw new BadInput(`"${wanted.slice(0, 100)}" is no place in a workbook. Write the sheet and its cells, such as "April!C5:C7", with '…' around a name that has blanks in it.`)
+  if (wanted.includes('!')) throw new BadInput(`"${startOf(wanted, 100)}" is no place in a workbook. Write the sheet and its cells, such as "April!C5:C7", with '…' around a name that has blanks in it.`)
   const sheets = await sheetsOf(book)
   // "Q1" is the name of a sheet more often than a cell
   const sheet = wanted === '' ? undefined : sheets.find((one) => sameName(one.name, wanted))
@@ -292,9 +293,9 @@ export async function areaIn(book: Book, text: Json | undefined, { isWritten = f
     return cells === null ? areaOfSheet(book, of) : whole ? { sheet: of, ...cells } : inUse(book, { sheet: of, ...cells })
   }
   const range = await askedFor<{ address?: string }>(book, '/names/{name}/range', { name: inAnswer(wanted, 'the name of a range') }, 'address')
-  if (!isText(range?.address)) throw new BadInput(`This workbook has no sheet and no named range "${wanted.slice(0, 100)}". Its sheets are ${named(sheets.map((one) => one.name))}. Cells are written such as "April!C5:C7".`)
+  if (!isText(range?.address)) throw new BadInput(`This workbook has no sheet and no named range "${startOf(wanted, 100)}". Its sheets are ${named(sheets.map((one) => one.name))}. Cells are written such as "April!C5:C7".`)
   const its = placeAt(range.address)
-  if (its === null) throw new BadInput(`"${wanted.slice(0, 100)}" names several places at once. Name one of them, such as "April!C5:C7".`)
+  if (its === null) throw new BadInput(`"${startOf(wanted, 100)}" names several places at once. Name one of them, such as "April!C5:C7".`)
   return whole ? { sheet: its.sheet, ...its.cells } : inUse(book, { sheet: its.sheet, ...its.cells })
 }
 /** A whole column has more than a million cells, and most of them are empty. So only the part in use is asked for. */
@@ -467,7 +468,7 @@ export function seenIn(area: Cells, { values, numberFormat, formulas, valueTypes
 /** Everything that is needed to put cells back. Null: there is no such sheet. */
 export async function seenAt(book: Pick<Book, 'ask' | 'place'>, area: Area): Promise<Seen[][]> {
   const grid = await askedFor<Grid>(book, RANGE, { sheet: area.sheet, cells: cellsOf(area) }, 'values,formulas,numberFormat,valueTypes')
-  if (grid === null) return Promise.reject(new BadInput(`This workbook has no sheet "${area.sheet.slice(0, 100)}". It has ${named((await sheetsOf(book)).map(({ name }) => name))}.`))
+  if (grid === null) return Promise.reject(new BadInput(`This workbook has no sheet "${startOf(area.sheet, 100)}". It has ${named((await sheetsOf(book)).map(({ name }) => name))}.`))
   return seenIn(area, grid)
 }
 /** The same for a large area, some rows after the others. */

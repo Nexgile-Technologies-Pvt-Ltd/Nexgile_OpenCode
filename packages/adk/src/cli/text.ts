@@ -1,3 +1,5 @@
+import { startOf } from '@nexgile/agent-spec/cut'
+
 /** The same order on every machine, whatever its language is. */
 export const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 
@@ -12,7 +14,7 @@ export function columns(rows: string[][]): string[] {
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
-const cut = (text: string, most: number): string => (text.length <= most ? text : `${text.slice(0, most - 3).trimEnd()}...`)
+const cut = (text: string, most: number): string => (text.length <= most ? text : `${startOf(text, most - 3).trimEnd()}...`)
 const valueText = (value: unknown, most: number): string => (value === undefined ? 'nothing' : cut(JSON.stringify(value), most))
 
 /** The words around the place where two texts part, so that one word in a long text can be found. */

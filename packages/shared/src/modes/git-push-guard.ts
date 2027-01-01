@@ -14,7 +14,7 @@
  * as a sandbox: a script or an alias that pushes is not seen.
  */
 
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from '../utils/guarded-fs.ts';
 import { dirname, join, resolve } from 'node:path';
 
 /** Branches the Shipper never pushes to. */

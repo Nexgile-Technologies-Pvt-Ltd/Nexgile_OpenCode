@@ -2,6 +2,7 @@
  * The numbers of a chart or a table, taken out of what the run has read (docs/agents/sheets.md#where-the-numbers-come-from). The agent says which fields it
  * wants, and a program takes them: no model writes a number down. Sums and averages are exact, and a missing value stays a missing one.
  */
+import { startOf } from '../cut/index.ts'
 import { csvRows, SEPARATORS } from '../expr/csv-text.ts'
 import { dayIn, parseDay, parseMoment, writeDay } from '../expr/dates.ts'
 import { add, compare, divide, type Exact, parseExact, round, TooLarge, wholeNumber, writeExact } from '../expr/number.ts'
@@ -203,7 +204,7 @@ function readField(entries: readonly Entry[], field: string, about: Pick<SheetCo
       cells.push(String(value))
       isNumber = false
     } else if (typeof value === 'string') {
-      cells.push(value.length > SHEET_LIMITS.cell ? `${value.slice(0, SHEET_LIMITS.cell - 1)}…` : value)
+      cells.push(value.length > SHEET_LIMITS.cell ? `${startOf(value, SHEET_LIMITS.cell - 1)}…` : value)
       ;[isNumber, isFlag] = [isNumber && /\d/.test(value), false]
     } else return no(`The field "${field}" is ${Array.isArray(value) ? 'a list' : 'a group of fields'}. Name a field with one value in it, such as "${field}.${isGroup(value) ? (Object.keys(value)[0] ?? 'name') : 'name'}".`)
   }
@@ -337,7 +338,7 @@ function taken(answer: unknown, order: DataOrder, timeZone: string): Taken {
 type Table = Pick<SheetData, 'columns' | 'rows'>
 const columnOf = ({ order: { unit, how }, title, kind, unit: found }: Pick<Read, 'kind' | 'unit'> & { order: ColumnOrder; title: string }): SheetColumn => {
   const own = unit?.trim() || found
-  return { title, kind, ...(kind === 'number' && own && { unit: own.slice(0, 40) }), ...(how && { how }) }
+  return { title, kind, ...(kind === 'number' && own && { unit: startOf(own, 40) }), ...(how && { how }) }
 }
 const asTheyAre = (read: ReadonlyArray<Read & { order: ColumnOrder; title: string }>, length: number): Table => ({ columns: read.map(columnOf), rows: Array.from({ length }, (_, line) => read.map(({ cells }) => cells[line]!)) })
 
@@ -379,8 +380,8 @@ function grouped(read: ReadonlyArray<Read & { order: ColumnOrder; title: string 
 }
 /** A title that no other column has. */
 function unlike(taken: Set<string>, wanted: string): string {
-  let title = wanted.slice(0, SHEET_LIMITS.title - 8).trim() || '–'
-  for (let number = 2; taken.has(title); number++) title = `${wanted.slice(0, SHEET_LIMITS.title - 8).trim() || '–'} (${number})`
+  let title = startOf(wanted, SHEET_LIMITS.title - 8).trim() || '–'
+  for (let number = 2; taken.has(title); number++) title = `${startOf(wanted, SHEET_LIMITS.title - 8).trim() || '–'} (${number})`
   taken.add(title)
   return title
 }

@@ -2,6 +2,7 @@
  * Tells Studio of the use of agents (SEE-4, docs/agents/all-runtimes.md), of the areas whose administrators have said so. Each day that changed goes out as a
  * whole and takes the place of what Studio had, so a message that came twice, or that got lost, leaves no wrong number.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { STUDIO_LINK_USE_LIMITS as L, type StudioLinkNumber, type StudioLinkSteps, type StudioLinkUseDay, type StudioLinkUseLine, type TellsUse } from '@nexgile/agent-spec/studio-link'
 import { listUntoldUse, markUseTold, readToldUse, type SavedTime, setToldUse, type Store, type ToldTimes, type ToldUse, type UntoldDay } from '../store/index.ts'
 import type { StudioClient } from './client.ts'
@@ -12,7 +13,7 @@ export interface UseOfArea {
   saves: readonly SavedTime[]
 }
 
-const label = (text: string): string => text.slice(0, 300)
+const label = (text: string): string => startOf(text, 300)
 const times = ({ sum, steps }: ToldTimes): StudioLinkSteps => ({ sum, steps })
 
 /** The words of `studio.keepsBack` hold for these numbers too: whoever keeps back the cost keeps back the tokens, from which anybody could work it out. */

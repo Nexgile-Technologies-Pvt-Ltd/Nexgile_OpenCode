@@ -11,7 +11,7 @@
 import { isProjectMcpApproved } from '../mcp-config/project-files.ts';
 import { withMarketplaceSecrets } from '../mcp-config/marketplace.ts';
 import { getCredentialManager } from '../credentials/index.ts';
-import { existsSync, writeFileSync, readdirSync, statSync, mkdirSync } from 'fs';
+import { existsSync, writeFileSync, readdirSync, statSync, mkdirSync } from '../utils/guarded-fs.ts';
 import { join, basename } from 'path';
 import { CONFIG_DIR } from '../config/paths.ts';
 import type {

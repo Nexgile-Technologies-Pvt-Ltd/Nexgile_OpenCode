@@ -10,7 +10,7 @@
  * repository's, whatever a `.gitignore` says, and platform-api counts the same files from the host's list.
  */
 
-import { readdir, readFile, stat } from 'node:fs/promises'
+import { readdir, readFile, stat } from '../utils/guarded-fs-promises.ts'
 import { join } from 'node:path'
 import ignore from 'ignore'
 import { byArea } from './areas.ts'

@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, watch, writeFileSync, type FSWatcher } from 'fs'
+import { existsSync, readdirSync, watch, writeFileSync, type FSWatcher } from '@nexgile/shared/utils/guarded-fs'
 import { dirname, join, resolve } from 'path'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'

@@ -533,6 +533,37 @@ describe('a program whose clock is wrong', () => {
       }
     }
   })
+
+  test('a worker that is behind by a second takes no job before the time at which the job itself finds that its time has come', async () => {
+    const queue = createJobQueue(t.db)
+    const kind = 'test.behind'
+    const claimed = async (behindByMs: number) => {
+      setSystemTime(new Date(Date.now() - behindByMs))
+      try {
+        const due = (await queue.dueKinds()).has(kind)
+        const jobs = (await queue.claim('behind-worker', [kind], 10, 60)).map((job) => job.id)
+        expect(due).toBe(jobs.length > 0)
+        return { jobs, at: Date.now() }
+      } finally {
+        setSystemTime()
+      }
+    }
+    // for 0.3 seconds ago, as a program with the right time says it, and one that waits for no time
+    const time = Date.now() - 300
+    const timed = await queue.enqueue({ kind, payload: {}, runAt: new Date(time) })
+    await t.admin`update jobs set created_at = now() - interval '1 hour' where id = ${timed}`
+    const atOnce = await queue.enqueue({ kind, payload: {} })
+    expect((await claimed(2_000)).jobs).toEqual([atOnce])
+    const then = await claimed(0)
+    expect(then.jobs).toEqual([timed])
+    expect(then.at).toBeGreaterThanOrEqual(time)
+    // a retry for a time waits for it too, and a clock that is wrong altogether keeps nothing back
+    await queue.fail(timed, 'behind-worker', new Error('later'), { retryAt: new Date(Date.now() - 300) })
+    await t.admin`update jobs set run_at = ${new Date(Date.now() - 300)} where id = ${timed}`
+    expect((await claimed(2_000)).jobs).toEqual([])
+    expect((await claimed(60_000)).jobs).toEqual([timed])
+    await t.admin`delete from jobs where kind = ${kind}`
+  })
 })
 
 describe('several events that one job works through', () => {

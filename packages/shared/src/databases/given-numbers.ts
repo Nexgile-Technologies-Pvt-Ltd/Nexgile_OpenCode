@@ -372,7 +372,7 @@ export class GivenNumbers {
     const marks = new ListMarks();
     const text = written.replace(/^([ \t>]*)(\d{1,3})([.)])(?=[ \t])/gm, (whole, before: string, number: string) => (marks.isNext(before, Number(number)) ? before : whole));
     // a picture that an agent names can show any number
-    for (const [whole, address = ''] of text.matchAll(/!\[[^\]]*\]\(([^)\s]*)[^)]*\)|<(?:img|svg|picture|object|embed|iframe)\b[^>]*>/gi)) if (!this.hasName(address)) wrong.push(whole.slice(0, 40));
+    for (const [whole, address = ''] of text.matchAll(/!\[[^\]]*\]\(([^)\s]*)(?:\s[^)]*)?\)|<(?:img|svg|picture|object|embed|iframe)\b[^>]*>/gi)) if (!this.hasName(address)) wrong.push(whole.slice(0, 40));
     let line = asItLooks(text.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')).replace(ZONE, ' \u0000 ').replace(NAMES_WITH_DIGITS, ' \u0000 ').replace(/\[\^\w+\]/g, ' ');
     // names of the sources first: "C-004711", "Hall 42", "A4 paper"
     line = line.replace(/(?<![\p{L}\p{N}])(?=[\p{L}\p{N}_/.#&-]*\d)(?=[\p{L}\p{N}_/.#&-]*\p{L})[\p{L}\p{N}][\p{L}\p{N}_/.#&-]*[\p{L}\p{N}]/gu, (name) => (this.hasName(name) ? ' \u0000 ' : name));

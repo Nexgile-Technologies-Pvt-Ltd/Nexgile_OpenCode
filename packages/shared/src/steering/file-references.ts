@@ -29,7 +29,7 @@
  * file is there and is read like any other.
  */
 
-import { existsSync, readFileSync, readdirSync, statSync } from 'fs';
+import { existsSync, readFileSync, readdirSync, statSync } from '../utils/guarded-fs.ts';
 import { homedir } from 'os';
 import { isAbsolute, join, relative, resolve } from 'path';
 import { CODE_REFERENCE_PATTERN, codeReferenceTarget } from '@nexgile/spec-model/code-reference';

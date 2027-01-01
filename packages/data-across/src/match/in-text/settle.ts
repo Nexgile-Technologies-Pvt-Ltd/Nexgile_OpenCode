@@ -8,6 +8,7 @@
  *
  * Pure: a document gives orders to nobody, and every key that comes out of here stood in the list.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { commonKeyMaker, type KeyValue } from '@nexgile/agent-spec/key-rules'
 import type { KeyReading } from '@nexgile/agent-spec/schema'
 import { isGivenName } from '../clean/given-names.ts'
@@ -231,7 +232,7 @@ export class ListOfRecords {
     const numbered = new Set([...first.keys()].filter((key) => isNamed(key)))
     /** Names of the document that no number of it belongs to. */
     let names = all.filter(({ keys }) => !keys.some((key) => numbered.has(key)))
-    const say = ({ part, said }: NumberHere | NameHere, how: HowFound, keys: string[], isSure = true): FoundRecord => ({ isSure, how, keys: keys.slice(0, MOST_CANDIDATES), part, said: said.replace(/\s+/gu, ' ').slice(0, LONGEST_SAID) })
+    const say = ({ part, said }: NumberHere | NameHere, how: HowFound, keys: string[], isSure = true): FoundRecord => ({ isSure, how, keys: keys.slice(0, MOST_CANDIDATES), part, said: startOf(said.replace(/\s+/gu, ' '), LONGEST_SAID) })
     for (const [key, number] of first) {
       const name = isNamed(key)
       const hasName = this.rows.get(key)!.some((at) => this.records[at]!.name !== null)

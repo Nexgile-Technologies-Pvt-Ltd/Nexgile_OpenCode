@@ -1,4 +1,5 @@
 /** What every Git server is asked beside the repository itself. Each has its own words for it, and one file here. */
+import { endOf } from '@nexgile/agent-spec/cut'
 import type { CheckOfServer, CommentOfServer, PullRequest } from '../../../contracts/index.ts'
 import type { Api } from './api.ts'
 
@@ -59,7 +60,7 @@ const TIME = /^\d{4}-\d{2}-\d{2}T[\d:.]+Z ?/gm
 export function endOfLog(log: string | null, most = MOST_WORDS): string {
   const plain = (log ?? '').replace(SIGNS, '').replace(TIME, '').trimEnd()
   if (plain.length <= most) return plain
-  const end = plain.slice(-most)
+  const end = endOf(plain, most)
   return `…${end.slice(end.indexOf('\n') + 1)}`
 }
 /** Only of so many red checks somebody reads why. Of the others the agent hears that nobody has. */

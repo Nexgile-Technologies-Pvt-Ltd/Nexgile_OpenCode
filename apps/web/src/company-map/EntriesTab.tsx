@@ -237,7 +237,7 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, watche
               const { kind, id, revision, state, counts } = shown.entry!
               if (kind === 'match' && matches) return <MatchOfEntry key={openText} entry={shown.entry!} client={matches} orgId={org.orgId} calls={calls} card={card} />
               if (kind === 'thing' && leads && state !== 'removed') {
-                return <>{card()}<LeadingFields key={openText} entry={shown.entry!} client={leads} orgId={org.orgId} busy={shown.sending !== null} mayApprove={isAlone && may.approve} onDecide={change} /></>
+                return <>{card()}<LeadingFields key={openText} entry={shown.entry!} client={leads} orgId={org.orgId} busy={shown.sending !== null} mayApprove={isAlone && may.approve} onDecide={(content, approve) => change(content, approve, true)} /></>
               }
               return <>{card(null, kind === 'number' && counts && numbers && memberAllows(org, 'data.ask') && <SplitBy key={openText} id={id} revision={revision} orgId={org.orgId} client={numbers} />)}{kind === 'number' && versions && mayAsk && state !== 'removed' && <WhatItChanges key={`${openText} ${revision}`} entry={shown.entry!} client={versions} orgId={org.orgId} isOpen onSeen={setSeen} />}{kind === 'number' && counts && watches && memberAllows(org, 'data.ask') && <NumberAtWork key={`${openText} watched`} place={{ orgId: org.orgId, slug: org.slug, client: watches, isPersonal: org.personal }} id={id} title={shown.entry!.title} revision={revision} hasRows={typeof shown.entry!.content.object === 'string'} />}</>
             }}

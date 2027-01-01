@@ -1,6 +1,6 @@
 /** Reading a folder that somebody else filled (CLI-9): a repository, a home folder. Only plain files, only inside it, only up to a size. */
 import { createHash } from 'node:crypto';
-import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from '../utils/guarded-fs.ts';
 import { join, relative, sep, isAbsolute } from 'node:path';
 import { SETUP_FILE_BYTES, type SetupNote } from './types.ts';
 

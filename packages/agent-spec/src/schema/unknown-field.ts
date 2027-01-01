@@ -1,4 +1,5 @@
 /** What is said about a field that is not there: which one was probably meant, or which ones are possible at this place. */
+import { startOf } from '../cut/index.ts'
 import { editDistance } from '../expr/problem.ts'
 import { nameWritten } from '../signs/index.ts'
 
@@ -25,7 +26,7 @@ export function kindMeant(input: unknown, kinds: readonly string[]): string {
   return typeof kind === 'string' ? didYouMean(kind, kinds) : ''
 }
 
-export const shorten = (value: string) => (value.length > 60 ? `${value.slice(0, 57)}...` : value)
+export const shorten = (value: string) => (value.length > 60 ? `${startOf(value, 57)}...` : value)
 
 /** `known` are the fields that are possible here. A `hint` says more than their list. */
 export function unknownField(name: string, known: readonly string[], hint?: string): string {

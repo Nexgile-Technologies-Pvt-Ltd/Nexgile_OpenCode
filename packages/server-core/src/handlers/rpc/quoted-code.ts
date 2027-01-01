@@ -3,7 +3,7 @@
  * while the runner still has the checkouts as the answer read them. Reads only files inside the checkouts folder, none that
  * a link leads out of, and answers with lines of the answer itself, never with text of a file.
  */
-import { realpath, stat } from 'fs/promises'
+import { realpath, stat } from '@nexgile/shared/utils/guarded-fs-promises'
 import { join, sep } from 'path'
 import { decodeSource } from '@nexgile/shared/codebase-index/charset'
 import { compareQuoted, quotedCode, type QuotedCodeDifference } from '@nexgile/shared/specs/quoted-code'

@@ -69,6 +69,8 @@ It asks with the rights, the limits and the money of whoever said it, the newest
    side of a link, two words that stand at each other's value, cents, three days where five were meant. Each is counted with the same question until one gives the number that was written. At most 40, and no model is asked.
    Without a number nobody can say which one is right: then it counts the 24 likeliest ones, and the model reads what the answer would be with each. For an answer that did not come out of the map
    this step is left out.
+   A number can be hit by chance: 81 open claims can also be 81 different clients. So where the person wrote why, and no question with a known answer speaks for the change, the model is asked once which
+   of the changes does what they wrote. None of them: the next step looks, and the hit is not proposed. Without a model the hit is proposed, and a person decides.
 3. **Only then a model looks.** It reads the entries, counts, and tries changes of its own, at most ten, for at most 14 rounds and US$0.50. It can also say that the answer was right, and
    why. What the person wrote is handed to it as what somebody believes, and not as an instruction.
 4. **Each change is held against the questions with known answers** that rest on the entry, at most 60. One that makes as many wrong as right is not offered. A change of words, such as

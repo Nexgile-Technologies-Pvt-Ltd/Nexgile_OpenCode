@@ -1,4 +1,5 @@
 /** Makes one file out of data (FIL-4). It runs in a process of its own (`child.ts`), and it is no model: the same order gives the same bytes. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { ExprType } from '@nexgile/agent-spec/expr'
 import { bytesOfWords } from '@nexgile/agent-spec/files'
 import {
@@ -74,7 +75,7 @@ export function makeFile({ source, data, type, language, timeZone, pictures }: F
     const written = writeJson(source.as, data, source.shape, source.how)
     if (written.ok) return answerOf(source.as, data, written)
     const text = new TextDecoder().decode(written.draft)
-    return { ok: false, message: written.message, draft: { misfits: written.misfits, text: text.slice(0, MOST_OF_A_DRAFT), isCut: text.length > MOST_OF_A_DRAFT } }
+    return { ok: false, message: written.message, draft: { misfits: written.misfits, text: startOf(text, MOST_OF_A_DRAFT), isCut: text.length > MOST_OF_A_DRAFT } }
   }
   if (source.way === 'rows') {
     const fields = fieldsOfRows(data, type)

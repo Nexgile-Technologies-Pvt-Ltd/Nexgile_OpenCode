@@ -13,6 +13,7 @@
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'fs';
 import { join } from 'path';
+import { StringDecoder } from 'node:string_decoder';
 import { CONFIG_DIR } from '../config/paths.ts';
 import { redactSecretsInText } from '../utils/redaction.ts';
 import {
@@ -287,10 +288,12 @@ export function getOutputLogFilePaths(): string[] {
  */
 export function createLineSplitter(onLine: (line: string) => void): { write: (chunk: Buffer | string) => void; end: () => void } {
   let partial = '';
+  // an umlaut can lie on the border of two chunks
+  const decoder = new StringDecoder('utf8');
   const MAX_PARTIAL = OUTPUT_LOG_MAX_MESSAGE_LENGTH * 2;
   return {
     write(chunk) {
-      partial += typeof chunk === 'string' ? chunk : chunk.toString('utf-8');
+      partial += typeof chunk === 'string' ? chunk : decoder.write(chunk);
       const parts = partial.split(/\r?\n/);
       partial = parts.pop() ?? '';
       if (partial.length > MAX_PARTIAL) {

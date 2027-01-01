@@ -5,6 +5,7 @@
  * right before a change, each new record has a number that is known before it leaves, and whatever goes out twice is there once. What an agent looks
  * for does not count among the searches of people (`analytics: false`).
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, ChangedThere } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { type Asks, each, got, isSameJson, sent, textsIn } from './asking.ts'
@@ -46,7 +47,7 @@ const writtenOf = (row: Row): Written[] => Object.entries(row).flatMap(([field, 
 const recordOf = (row: Row): JsonObject => ({ record: row.objectID, values: writtenOf(row) as unknown as Json })
 /** "Chair with arms (chair-17)" */
 function calledOf(row: JsonObject, id: string | null): string {
-  const name = NAMES.map((one) => row[one]).find(isText)?.trim().slice(0, 200)
+  const name = startOf(NAMES.map((one) => row[one]).find(isText)?.trim(), 200)
   return name === undefined ? (id ?? '') : id === null ? name : `${name} (${id})`
 }
 const linesOf = (row: JsonObject): string => Object.entries(row).filter(([field]) => field !== 'objectID').map(([field, value]) => `${field}: ${textOf(value)}`).join('\n')
@@ -57,7 +58,7 @@ function valueIn({ field, value: given, as }: { field: string; value?: Json; as?
   const text = typeof given === 'string' ? given : ''
   const usual = there === undefined ? 'text' : kindOf(there)
   const kind = (isText(as) ? as : usual === 'empty' ? 'text' : usual) as As
-  const wrong = () => new BadInput(as === undefined || as === null ? `"${field}" has ${KINDS[kind]} there, and "${text.slice(0, 100)}" is none. Say in "as" what it is when this is meant.` : `"${text.slice(0, 100)}" in "${field}" is not ${KINDS[kind]}.`)
+  const wrong = () => new BadInput(as === undefined || as === null ? `"${field}" has ${KINDS[kind]} there, and "${startOf(text, 100)}" is none. Say in "as" what it is when this is meant.` : `"${startOf(text, 100)}" in "${field}" is not ${KINDS[kind]}.`)
   switch (kind) {
     case 'text': return text
     case 'empty': return null
@@ -149,14 +150,14 @@ const conditionsIn = ({ where }: JsonObject): Condition[] => ((Array.isArray(whe
 function filterOf(all: readonly Condition[], asNumbers: ReadonlySet<string>): string {
   return all.map(({ field, is, values }) => {
     if (is === 'at_least' || is === 'at_most') {
-      if (values.length !== 1 || !isNumber(values[0]!)) throw new BadInput(`"${is}" takes one number, and "${field}" has "${values.join('", "').slice(0, 200)}". A time stands in Algolia mostly as seconds since 1970, such as 1798761600.`)
+      if (values.length !== 1 || !isNumber(values[0]!)) throw new BadInput(`"${is}" takes one number, and "${field}" has "${startOf(values.join('", "'), 200)}". A time stands in Algolia mostly as seconds since 1970, such as 1798761600.`)
       return `${quoted(field)} ${is === 'at_least' ? '>=' : '<='} ${values[0]!.trim()}`
     }
     const ones = values.map((value) => (asNumbers.has(field) ? `${quoted(field)} ${is === 'none_of' ? '!=' : '='} ${value.trim()}` : `${is === 'none_of' ? 'NOT ' : ''}${quoted(field)}:${quoted(value)}`))
     return is === 'none_of' ? ones.join(' AND ') : ones.length === 1 ? ones[0]! : `(${ones.join(' OR ')})`
   }).join(' AND ')
 }
-const inList = (row: Row): JsonObject => ({ record: row.objectID, values: writtenOf(row).map((one) => (one.value.length > LONGEST_IN_LIST ? { ...one, value: `${one.value.slice(0, LONGEST_IN_LIST)}…` } : one)) as unknown as Json })
+const inList = (row: Row): JsonObject => ({ record: row.objectID, values: writtenOf(row).map((one) => (one.value.length > LONGEST_IN_LIST ? { ...one, value: `${startOf(one.value, LONGEST_IN_LIST)}…` } : one)) as unknown as Json })
 
 const find: AppFunction = async (parts) => {
   const { input, note } = parts

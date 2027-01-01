@@ -168,8 +168,10 @@ export class ChatProblem extends Error {
   }
 }
 
+/** `byMap`: the company map answered it with a card, and `answer` is what is known of the card. */
+export type ChatTurn = { question: string; answer: string; byMap?: true }
 export interface ChatQuestion {
-  turns: readonly { question: string; answer: string }[]
+  turns: readonly ChatTurn[]
   message: string
 }
 
@@ -193,7 +195,7 @@ export const OFFER: Tool = {
 /** What the databases of the organisation hold (USE-10, docs/cloud/company-map-ask.md). It has no arguments: the question is asked in the person's own words. */
 export const COMPANY_DATA: Tool = {
   name: 'ask_company_data',
-  description: 'Hand the last message of the user over to the company map, which asks the databases of their organisation, counts, and shows them the answer. You do not see that answer.',
+  description: 'Hand the last message of the user over to the company map, which asks the databases of their organisation, counts, and shows them the answer on a card.',
   parameters: { type: 'object', properties: {} },
 }
 export const ABOUT_COMPANY_DATA = [
@@ -201,25 +203,40 @@ export const ABOUT_COMPANY_DATA = [
   'When the last message asks for a number, a total, a ranking or a comparison out of the data of their own organisation, such as customers, orders, turnover or returns, also when it only goes on from such a question before it, call ask_company_data and write nothing beside it. Never guess such a number.',
   'Do not call it for general knowledge, for numbers that stand in this conversation, or for a task.',
 ].join(' ')
+/** What stands in a chat after an answer of the company map, in the place of words of a model. */
+const ON_THE_CARD = 'The answer stands on a card that the app shows.'
+const OF_THE_CARD = 'The app answered this with a card, which it counted in the sources of the organisation. You cannot ask them, and nobody counted any other number. What stands on the card:'
 
 export const NOTHING_USED: AssistantMessage['usage'] = {
   input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
 }
 
-/** What was said in a chat, as a model gets it. */
-export function messagesOf(model: ChatModel, { turns, message }: ChatQuestion): Message[] {
+/**
+ * What was said in a chat, as a model gets it. What the company map answered stands there as what it was: the model handed the question over, and the app said what is on the card. A model that
+ * finds such an answer among its own words writes the next one like it, with a number that nobody counted and a source under it.
+ */
+export function messagesOf(model: ChatModel, { turns, message }: ChatQuestion, offersData = false): Message[] {
   const timestamp = Date.now()
-  const messages = turns.flatMap((turn): Message[] => [
-    { role: 'user', content: turn.question, timestamp },
-    {
-      role: 'assistant', content: [{ type: 'text', text: turn.answer }], api: model.api, provider: model.provider, model: model.id,
-      usage: NOTHING_USED, stopReason: 'stop', timestamp,
-    },
-  ])
-  return [...messages, { role: 'user', content: message, timestamp }]
+  const asks = (content: string): Message => ({ role: 'user', content, timestamp })
+  const says = (content: AssistantMessage['content'], stopReason: 'stop' | 'toolUse' = 'stop'): Message => ({
+    role: 'assistant', content, api: model.api, provider: model.provider, model: model.id, usage: NOTHING_USED, stopReason, timestamp,
+  })
+  const messages = turns.flatMap(({ question, answer, byMap }, at): Message[] => {
+    if (!byMap) return [asks(question), says([{ type: 'text', text: answer }])]
+    const text = { type: 'text', text: ON_THE_CARD } as const
+    // no tool stands there that nobody offers
+    if (!offersData) return [asks(`${question}\n\n[${OF_THE_CARD} ${answer}]`), says([text])]
+    const call = { id: `card${String(at).padStart(5, '0')}`, name: COMPANY_DATA.name }
+    return [
+      asks(question), says([{ type: 'toolCall', ...call, arguments: {} }], 'toolUse'),
+      { role: 'toolResult', toolCallId: call.id, toolName: call.name, content: [{ type: 'text', text: answer }], isError: false, timestamp }, says([text]),
+    ]
+  })
+  return [...messages, asks(message)]
 }
 
-export const contextOf = (model: ChatModel, instructions: string, question: ChatQuestion, tools: Tool[] = [OFFER]) => talkOf(instructions, messagesOf(model, question), tools)
+export const contextOf = (model: ChatModel, instructions: string, question: ChatQuestion, tools: Tool[] = [OFFER]) =>
+  talkOf(instructions, messagesOf(model, question, tools.includes(COMPANY_DATA)), tools)
 
 export const talkOf = (instructions: string, messages: readonly Message[], tools: readonly Tool[]) =>
   normalizeContext({ systemPrompt: instructions, messages: [...messages], ...(tools.length > 0 && { tools: [...tools] }) })

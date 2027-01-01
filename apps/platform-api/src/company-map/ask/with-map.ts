@@ -147,7 +147,7 @@ async function beginsLater(env: DataEnv, asking: AskingMap, { title, ...counted 
  * when somebody said that the rows are to be counted.
  */
 export function countedIn(query: string, isOfRows: boolean): { query: string; isCount: boolean } {
-  const inside = /^\s*select\s+count\s*\(\s*\*\s*\)(?:\s+(?:as\s+)?[\w"]+)?\s+from\s*\(\s*(select\b[\s\S]*)\)\s*(?:(?:as\s+)?[\w"]+)?\s*;?\s*$/i.exec(query)?.[1]
+  const inside = /^\s*select\s+count\s*\(\s*\*\s*\)(?:\s+(?:as\s+)?[\w"]+)?\s+from\s*\(\s*(select\b[\s\S]*)\)\s*(?:(?:as\s+)?[\w"]+\s*)?(?:;\s*)?$/i.exec(query)?.[1]
   if (inside !== undefined) return { query: inside.trim(), isCount: true }
   return { query, isCount: isOfRows && !(/^\s*select\s+(?:round\s*\(\s*)?count\s*\(/i.test(query) && !/\bgroup\s+by\b/i.test(query)) }
 }
@@ -263,7 +263,9 @@ function withNames(look: DataAnswerLook, { answer: given, question: { question }
   const amounts = answer.columns.filter(({ kind }) => kind === 'number')
   const numbers = !isList ? [] : amounts.length > 0 ? amounts : answer.columns.filter(({ kind }, at) => kind === 'whole' && (at > 0 || answer.columns.length === 1))
   const groups = answer.columns.filter((column) => 'key' in column.from && column.title !== value && !numbers.includes(column)).map(({ title }) => title)
-  const label = nameIn(answer, look.labelColumn, question) ?? (groups.length > 0 && (answer.rows.length > 1 || look.row === 'all') ? groups[0]! : null)
+  // one row that says who or what it is was asked for with that, unless the query itself names it: "in France" is no news
+  const isNews = answer.rows.length === 1 && answer.rows[0]!.some((text, at) => text !== null && groups.includes(answer.columns[at]!.title) && !question.includes(text))
+  const label = nameIn(answer, look.labelColumn, question) ?? (groups.length > 0 && (answer.rows.length > 1 || look.row === 'all' || isNews) ? groups[0]! : null)
   const series = nameIn(answer, look.seriesColumn, question) ?? (look.row === 'all' && groups.length === 2 ? (groups.find((one) => one !== label) ?? null) : null)
   // ten customers with the city of each: the cities are no colours, they stand beside the names
   const values = (name: string): Set<string | null> => { const at = answer.columns.findIndex(({ title }) => title === name); return new Set(answer.rows.map((row) => row[at]!)) }

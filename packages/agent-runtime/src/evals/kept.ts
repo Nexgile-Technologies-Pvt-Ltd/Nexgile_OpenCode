@@ -1,4 +1,5 @@
 /** What a test says about the values that workflows keep between runs (#2084): what stands there at the start, and what has to at the end. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { type AgentPackage, durationMs, type KeptValue, type PackageTest } from '@nexgile/agent-spec/schema'
 import type { Json } from '../contracts/index.ts'
 import { isSameKept } from '../kept-values/change.ts'
@@ -52,5 +53,5 @@ export function checkKept(test: PackageTest, { asked, others }: KeptAtTheEnd): F
 const MOST_SHOWN = 200
 const short = (value: Json): string => {
   const text = JSON.stringify(value)
-  return text.length <= MOST_SHOWN ? text : `${text.slice(0, MOST_SHOWN)}…`
+  return text.length <= MOST_SHOWN ? text : `${startOf(text, MOST_SHOWN)}…`
 }

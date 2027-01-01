@@ -7,7 +7,7 @@
  * each other by, in a folder whose own `.gitignore` leaves all of it out of git, so they are never part of the thread's
  * changes. Nothing is written through a link a repository put there.
  */
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from '@nexgile/shared/utils/guarded-fs'
 import { dirname, join } from 'node:path'
 import { getProjectThreadsPath } from '@nexgile/shared/threads/storage'
 import { isWorkItemContractPath, WORK_ITEM_CONTRACTS_FOLDER, WORK_ITEM_CONTRACTS_MAX, WORK_ITEM_CONTRACTS_MAX_BYTES, type WorkItemContract } from '@nexgile/shared/threads/work-items'

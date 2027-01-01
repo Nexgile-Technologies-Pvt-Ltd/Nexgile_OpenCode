@@ -189,7 +189,7 @@ const COUNTED = new RegExp(String.raw`^(?:${MONTH}|quartal|halbjahr|platz|rang|s
 
 /** Where the first sentence ends, with the room behind it. 0: nobody knows yet. */
 function endOfSentence(text: string, isWhole: boolean): number {
-  for (const found of text.matchAll(/[.!?…。！？]+[)\]"'”’»*_`]*(\s+|(?<=[。！？][)\]"'”’»*_`]*))(?=\S)/gu)) {
+  for (const found of text.matchAll(/(?<![.!?…。！？])[.!?…。！？]+[)\]"'”’»*_`]{0,20}(\s+|(?<=[。！？][)\]"'”’»*_`]{0,20}))(?=\S)/gu)) {
     const before = text.slice(0, found.index + 1);
     const end = found.index + found[0].length;
     const next = text.slice(end);

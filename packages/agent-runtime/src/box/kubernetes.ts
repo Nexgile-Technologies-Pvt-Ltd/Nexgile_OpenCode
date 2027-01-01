@@ -7,6 +7,7 @@
  * is ready (`network` in infra/agent-runtime/box/inside.py). The service has the right to make, see and delete pods in its own name space, and
  * to speak to them, and no other.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { readFile } from 'node:fs/promises'
 import { type BoxMaker, BOX_USER, type MadeFor, type MakerOptions, memoryOf, NoBox, type OpenBox, SHARED, TEMPORARY } from './maker.ts'
 
@@ -139,12 +140,12 @@ export class KubernetesBoxes implements BoxMaker {
       if (status.phase === 'Running') return
       const waiting = status.containerStatuses?.[0]?.state?.waiting
       // the cluster tries these again and again, and they do not get better by themselves
-      if (/^(?:ErrImagePull|ImagePullBackOff|InvalidImageName|CreateContainerConfigError|CreateContainerError)$/.test(waiting?.reason ?? '')) throw new NoBox(`The cluster cannot start a box: ${waiting!.reason}. ${waiting!.message?.slice(0, 300) ?? ''}`.trim())
+      if (/^(?:ErrImagePull|ImagePullBackOff|InvalidImageName|CreateContainerConfigError|CreateContainerError)$/.test(waiting?.reason ?? '')) throw new NoBox(`The cluster cannot start a box: ${waiting!.reason}. ${startOf(waiting!.message, 300) ?? ''}`.trim())
       if (status.phase === 'Failed' || status.phase === 'Succeeded') throw new NoBox(`A new box ended before it began: ${status.message ?? status.containerStatuses?.[0]?.state?.terminated?.reason ?? 'without a reason'}.`)
       why = status.conditions?.find(({ type, status: is }) => type === 'PodScheduled' && is === 'False')?.message ?? waiting?.message ?? why
       await Bun.sleep(LOOK_MS)
     }
-    throw new NoBox(`The cluster does not start a box: ${why.slice(0, 300)}.`)
+    throw new NoBox(`The cluster does not start a box: ${startOf(why, 300)}.`)
   }
 
   private async attach(name: string, signal: AbortSignal): Promise<PodLine> {
@@ -238,7 +239,7 @@ class Refused extends NoBox {
     } catch {
       // it said nothing that can be read
     }
-    super(`The cluster refused it (${status}): ${message.slice(0, 300)}`)
+    super(`The cluster refused it (${status}): ${startOf(message, 300)}`)
   }
 }
 

@@ -4,7 +4,7 @@
  * workspace's `tasks/<id>/task.yaml`, where it is an ordinary workflow (editable, runnable with
  * /workflow-run).
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync } from 'fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync } from '../utils/guarded-fs.ts';
 import { join } from 'path';
 import { getBundledAssetsDir } from '../utils/paths.ts';
 import { atomicWriteFileSync } from '../utils/files.ts';

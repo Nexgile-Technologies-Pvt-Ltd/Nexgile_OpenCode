@@ -276,7 +276,7 @@ export async function packageBehind(tx: AreaTx, runId: string): Promise<string> 
 /** Whether this is the address of somebody with a role in the area, or of one of `others`. Of an account elsewhere in the installation the area learns nothing. */
 export async function isOfArea(tx: AreaTx, address: string, others: readonly string[]): Promise<boolean> {
   return (await sqlOf(tx)`
-    select 1 from people p where lower(p.email) = lower(${address}) and p.deactivated_at is null
+    select 1 from people p where lower(p.email) = lower(${address}) and p.deactivated_at is null and address_taken_at(p) is null
       and (exists (select 1 from area_roles r where r.area_id = ${tx.area} and r.person_id = p.id) or p.id in (select jsonb_array_elements_text(${JSON.stringify(others)}::text::jsonb))) limit 1`).length > 0
 }
 

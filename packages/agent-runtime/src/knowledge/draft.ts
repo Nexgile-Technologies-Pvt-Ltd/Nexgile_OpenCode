@@ -2,6 +2,7 @@
  * What the owners of two sources have said becomes a draft of a rule for the business map (KDL-5): a file for `ontology/rules`, with the
  * sentence that it comes from. It is only a draft. Somebody puts it into the package and approves it there, and until then it decides nothing.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { writeFile } from '@nexgile/agent-spec/files'
 import { DECIMAL_PATTERN } from '@nexgile/agent-spec/schema'
 import type { Json } from '../contracts/index.ts'
@@ -39,8 +40,8 @@ export function draftOf({ field, between, right, said, at }: SourceAnswerRow): R
   return written.ok ? { path: `ontology/rules/${id}.yaml`, text: written.text } : null
 }
 
-const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim().slice(0, 500)
-const titleOf = (field: string, title: string): string => oneLine(`${field}, as "${title}" says`).slice(0, 100)
+const oneLine = (text: string): string => startOf(text.replace(/\s+/g, ' ').trim(), 500)
+const titleOf = (field: string, title: string): string => startOf(oneLine(`${field}, as "${title}" says`), 100)
 const idOf = (field: string): string =>
   field.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+|-+$/g, '').slice(0, 60).replace(/-+$/, '') || 'answer'
 

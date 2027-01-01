@@ -14,7 +14,7 @@
  *   Rejecting a whole file restores it (or deletes it if the turn created it).
  */
 
-import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, unlink, writeFile } from '../utils/guarded-fs-promises.ts'
 import { dirname, join } from 'node:path'
 import { isInRemovedWorktree } from '../config/worktree-checkout.ts'
 import { missingCharacters, readTextBytes, UTF8, writeTextBytes, type TextForm } from '../utils/text-file.ts'

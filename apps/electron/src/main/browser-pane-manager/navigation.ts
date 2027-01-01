@@ -12,6 +12,7 @@ import { mainLog } from '../logger'
 import type { BrowserPaneManager } from '../browser-pane-manager'
 import { ERR_BLOCKED_BY_CLIENT, SitePolicyBlockedError } from './site-policy'
 import { noteUnloadRetry } from './page-cards'
+import { noteOpenedFile } from './file-pages'
 import { prepareEnvironmentNetwork } from './environment-network'
 
 export async function navigate(this: BrowserPaneManager, id: string, url: string): Promise<{ url: string; title: string; notes?: string[] }> {
@@ -38,6 +39,7 @@ export async function navigate(this: BrowserPaneManager, id: string, url: string
     throw new SitePolicyBlockedError(normalizedUrl, decision)
   }
 
+  noteOpenedFile(instance, normalizedUrl)
   const timeoutMs = 30_000
   let timeoutHandle: ReturnType<typeof setTimeout> | null = null
 

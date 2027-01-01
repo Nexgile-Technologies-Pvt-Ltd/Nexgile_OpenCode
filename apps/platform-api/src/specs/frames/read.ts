@@ -32,7 +32,7 @@ import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { tellOfChanges, type TellEnv } from '../source-changes/tell.ts'
 import type { FrameContent } from './content.ts'
 import { askFile, FigmaError, pictureAddresses, readFrames, readPicture, type FrameAnswer } from './figma.ts'
-import { ASK_EVERY_MS, namedFrames, picturesToMake, storeFrame, storePicture, uuidArray, type FrameRow } from './store.ts'
+import { askAgain, ASK_EVERY_MS, namedFrames, picturesToMake, readLater, storeFrame, storePicture, uuidArray, type FrameRow } from './store.ts'
 import { ensureWebhook, type HookDeps } from './webhook.ts'
 
 export const FIGMA_FRAMES_FLAG = 'specs.figma_frames'
@@ -150,7 +150,13 @@ async function hold(tx: OrgTx, due: Due, now: Date): Promise<Held | null> {
       order by m.id for update of m skip locked)
     returning id, file_version as "fileVersion", failures`
   if (files.length === 0) return null
-  return { until, files, frames: await namedFrames(tx, files.map((f) => f.id)), policy: await policyOf(tx) }
+  const ids = files.map((f) => f.id)
+  const frames = await namedFrames(tx, ids)
+  if (frames.length > 0) return { until, files, frames, policy: await policyOf(tx) }
+  // the last source that named a frame of it was taken away. In this transaction, so that whoever names one from here on finds that nobody asks for the file
+  await tx.named('specs.figma.nothing_named')`
+    update figma_files set lease_until = null, due_at = null, problem = null, failures = 0, updated_at = ${now} where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[])`
+  return null
 }
 
 export function createFileReader(deps: FrameReadDeps) {
@@ -164,15 +170,10 @@ export function createFileReader(deps: FrameReadDeps) {
     if (!held) return 'skipped'
     const ids = held.files.map((f) => f.id)
     // one that was asked for since stays due: what changed, or was named, may not be in what was read
-    const letGo = (set: { dueAt: Date | null; problem: string | null; failures: number }) =>
+    const letGo = (set: { dueAt: Date; problem: string | null; failures: number }) =>
       inTx('let_go', (tx) => tx.named('specs.figma.let_go')`
         update figma_files set lease_until = null, due_at = case when due_at = ${held.until} then ${set.dueAt}::timestamptz else least(due_at, ${set.dueAt}::timestamptz) end, problem = ${set.problem}, failures = ${set.failures}, updated_at = ${ctx.now()}
         where org_id = ${orgId} and id = any(${uuidArray(ids)}::uuid[]) and connection_id = ${connectionId}`)
-    if (held.frames.length === 0) {
-      // the last source that named a frame of it was taken away
-      await letGo({ dueAt: null, problem: null, failures: 0 })
-      return 'skipped'
-    }
     const failures = Math.max(...held.files.map((f) => f.failures))
     const later = (ms: number) => new Date(ctx.now().getTime() + ms)
     try {
@@ -225,6 +226,7 @@ export function createFileReader(deps: FrameReadDeps) {
           deps.metrics?.frames.inc({ result: gone > 0 ? 'gone' : isNew && frame.version > 0 ? 'changed' : 'same' })
         }
         await tellOfChanges(tx, deps.tell ?? {}, { figmaFileId: file.id })
+        if (moved.has(file.id)) await readLater(tx, file.id, (frames.get(file.id) ?? []).map((f) => f.id), askedAt)
         await tx.named('specs.figma.asked')`
           update figma_files set name = ${facts.name}, file_version = ${facts.version}, asked_at = ${askedAt}, wait_until = null, updated_at = ${askedAt} where org_id = ${tx.orgId} and id = ${file.id}`
       })
@@ -315,11 +317,13 @@ const KEPT_WITHOUT_USE_MS = 24 * 3_600_000
 
 /**
  * Once a day: frames that no source names any more, files that were taken off a project and hold none, and pictures
- * whose version is gone (a newer one came, or the project, the file or the copy was deleted).
+ * whose version is gone (a newer one came, or the project, the file or the copy was deleted). A file that a source names again is
+ * asked for again (`askAgain`).
  */
 export async function sweepFrames(deps: Pick<FrameReadDeps, 'objects'>, ctx: Pick<RunContext, 'db' | 'log' | 'signal'> & { now(): Date }): Promise<{ frames: number; pictures: number }> {
   const before = new Date(ctx.now().getTime() - KEPT_WITHOUT_USE_MS)
   const out = { frames: 0, pictures: 0 }
+  await ctx.db.system('specs.figma_due', (tx) => askAgain(tx, ctx.now()), { name: 'specs.figma.ask_again' })
   const { orgs, pictures } = await ctx.db.system(
     'retention.sweep',
     async (tx) => ({

@@ -266,6 +266,17 @@ const StudioReleasePayload = z.strictObject({
 })
 /** BLD-9 (#2208): a branch that somebody brings into another one, by the project's title and the names of both. Never what changes, or what somebody wrote. */
 const StudioPromotionPayload = z.strictObject({ projectId: Id, promotionId: Id, name: Display, from: Display, into: Display, actorName: Display.nullable() })
+/** What is kept for all projects and counts only after a second person has looked at it: a skill, a decision table, a project for the app store. */
+export const STUDIO_KEPT = ['skill', 'table', 'app'] as const
+/** `more`: so many others came in together with it. */
+const StudioLibraryPayload = z.strictObject({ what: z.enum(STUDIO_KEPT), id: Id, name: Display, version: z.number().int().positive(), more: z.number().int().min(0), actorName: Display.nullable() })
+/** What somebody proposes inside a project: cases of a set out of real runs as its tests, or one of its judges for the library. */
+export const STUDIO_PROPOSED = ['set', 'judge'] as const
+const StudioProposedPayload = z.strictObject({
+  projectId: Id, name: Display, what: z.enum(STUDIO_PROPOSED),
+  /** What its address says: the id of the set, or the name of the judge. */
+  at: z.string().min(1).max(100), title: Display, actorName: Display.nullable(),
+})
 /** SAF-1 (#2033): a version of the organisation's content rules, by its number. */
 const StudioRulesPayload = z.strictObject({ number: z.number().int().positive(), actorName: Display.nullable() })
 /** EVA-8 (#2193): a finding of the work of an agent, by its project and its agent, with what it is and how often. Never its sentence, which comes out of cases, and never a word of one. */
@@ -2284,12 +2295,49 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     batch: true,
   },
+  // #2215: a version of a skill, a decision table or a project for the app store waits for a second person: to everybody who may approve it and wrote
+  // nothing in it. Once a day for each, however often it is changed, and once for all that came in together.
+  'studio.library.waits': {
+    push: 'waits',
+    category: 'agents',
+    owner: 'LIB-2',
+    payload: StudioLibraryPayload,
+    defaults: { inApp: true, email: true },
+  },
+  // #2215: what became of it: to everybody who wrote in it. The reason of a no is read on its page. Batched: several are often decided at one sitting.
+  'studio.library.decided': {
+    category: 'agents',
+    owner: 'LIB-2',
+    payload: StudioLibraryPayload.extend({ decision: z.enum(['approved', 'refused']) }),
+    defaults: { inApp: true, email: true },
+    batch: true,
+  },
+  // #2215: somebody proposes cases of a set as tests of the project, or a judge of it for the library: to everybody who may decide that and sees the project.
+  'studio.proposal.waits': {
+    push: 'waits',
+    category: 'agents',
+    owner: 'EVA-4',
+    payload: StudioProposedPayload,
+    defaults: { inApp: true, email: true },
+    resource: ofStudioProject,
+  },
+  // #2215: what became of it: to whoever proposed it, as long as they see the project.
+  'studio.proposal.decided': {
+    category: 'agents',
+    owner: 'EVA-4',
+    payload: StudioProposedPayload.extend({ decision: z.enum(['approved', 'refused']) }),
+    defaults: { inApp: true, email: true },
+    batch: true,
+    resource: ofStudioProject,
+  },
   // LIB-1 (#2076): somebody who answered for agents left: to the Owners and Admins, once. How many agents, never which ones.
   'studio.agents.nobody': {
     category: 'agents',
     owner: 'LIB-1',
     payload: z.strictObject({ personName: Display.nullable(), count: z.number().int().positive() }),
     defaults: { inApp: true, email: true },
+    // the company's directory takes many people out at once (#2215)
+    batch: true,
   },
   // ORG-3 (#2055): the last administrator of a unit left or gave it up: to those who look after what is above it, once.
   'studio.unit.no_administrator': {
@@ -2297,6 +2345,7 @@ export const NOTIFICATION_TYPES = {
     owner: 'ORG-3',
     payload: z.strictObject({ unitId: Id, name: Display, personName: Display.nullable() }),
     defaults: { inApp: true, email: true },
+    batch: true,
   },
   // RDY-1 (#2127): Nexgile opened a new part of Studio for which somebody had asked: to them, or to the Owners and Admins when they are gone, once.
   'studio.part.opened': {

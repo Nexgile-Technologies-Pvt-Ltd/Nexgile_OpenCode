@@ -4,6 +4,7 @@
  * Microsoft tells the title, the legend, the axes and the series of a chart, and neither its kind nor the cells that it shows. So another kind is a new
  * chart that gets everything else of the old one, and whoever wants to take that back has to say which kind it was.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, NotYet } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { each } from '../asking.ts'
@@ -46,7 +47,7 @@ async function chartIn(book: Asking, { sheet, chart }: JsonObject): Promise<Ther
   const where = isText(sheet) ? `The sheet "${sheet}"` : 'This workbook'
   if (all.length === 0) throw new BadInput(`${where} has no chart.`)
   const found = isText(chart) ? all.filter((one) => sameName(one.chart.name, chart)) : all
-  if (found.length === 0) throw new BadInput(`${where} has no chart "${String(chart).slice(0, 100)}". It has ${named(all.map((one) => one.chart.name))}.`)
+  if (found.length === 0) throw new BadInput(`${where} has no chart "${startOf(String(chart), 100)}". It has ${named(all.map((one) => one.chart.name))}.`)
   if (found.length > 1) throw new BadInput(isText(chart) ? `Several sheets have a chart "${chart}", so say in "sheet" which one is meant: ${named(found.map((one) => one.sheet))}.` : `There are several charts, so say which one is meant: ${named(all.map((one) => one.chart.name))}.`)
   return found[0]!
 }
@@ -90,7 +91,7 @@ interface Box { start: string; end: string }
 function placeIn(value: Json | undefined): Box | null {
   if (!isText(value)) return null
   const cells = cellsAt(value.trim())
-  if (cells === null || cells.top === cells.bottom || cells.left === cells.right) throw new BadInput(`"${value.slice(0, 100)}" is no place for a chart. Write the cells that it covers, such as "E2:L18".`)
+  if (cells === null || cells.top === cells.bottom || cells.left === cells.right) throw new BadInput(`"${startOf(value, 100)}" is no place for a chart. Write the cells that it covers, such as "E2:L18".`)
   return { start: nameOfCell(cells.top, cells.left), end: nameOfCell(cells.bottom, cells.right) }
 }
 /** What is wrong in the input is said before anything is changed. */
@@ -127,7 +128,7 @@ function seriesIn(wish: JsonObject, names: readonly string[]): Map<number, strin
   const wanted = new Map<number, string>()
   for (const { series, name } of objects(wish.series)) {
     const index = names.findIndex((one) => sameName(one, String(series)))
-    if (index < 0) throw new BadInput(`This chart has no series "${String(series).slice(0, 100)}". It has ${named(names)}.`)
+    if (index < 0) throw new BadInput(`This chart has no series "${startOf(String(series), 100)}". It has ${named(names)}.`)
     if (wanted.has(index)) throw new BadInput(`The series "${names[index]}" is there twice.`)
     wanted.set(index, String(name))
   }

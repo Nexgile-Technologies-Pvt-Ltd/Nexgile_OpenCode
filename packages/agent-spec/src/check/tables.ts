@@ -1,4 +1,5 @@
 /** What the rows of a decision table forget together: two for one case, none for another, and one that never decides (docs/agents/checks.md). */
+import { startOf } from '../cut/index.ts'
 import { filePath, type ProblemPath } from '../schema/index.ts'
 import type { Fits } from '../schema/fits.ts'
 import type { Cell, Rule, Table } from '../schema/rules.ts'
@@ -127,7 +128,7 @@ function problemsOf({ rule, pathOf }: Part, work: number): Problem[] {
 function when({ when: conditions, example }: Cases): string {
   const said = sayWhen(conditions)
   if (said === '') return 'every case'
-  return said.length > LONGEST ? `some cases, such as ${JSON.stringify(example).slice(0, LONGEST)}` : `when ${said}`
+  return said.length > LONGEST ? `some cases, such as ${startOf(JSON.stringify(example), LONGEST)}` : `when ${said}`
 }
 
 /** `"when": { amount: { more: "500.00" } }`, as it is written into the file. Null when it is long. */

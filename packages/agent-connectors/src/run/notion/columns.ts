@@ -7,6 +7,7 @@
  * "Changing a type can make existing values unreadable in the new type", and Notion does not say which. So a change of the kind reads every value before
  * it, says which of them the new kind cannot hold, and writes back those that Notion has lost on the way.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../../calls/fill.ts'
 import { type Json, type JsonObject, isObject } from '../../json.ts'
 import { fieldNameOf } from '../../names.ts'
@@ -161,7 +162,7 @@ export async function heldBy({ from, to, everybody, choices }: Move, raw: Json, 
       return ids.length === 0 ? null : [...new Set(ids)].map((id) => ({ object: 'user', id }))
     }
     case 'relation': { const ids = piecesOf(words).map(numberIn); return ids.length === 0 || ids.length > 100 || ids.includes(null) ? null : (ids as string[]).map((id) => ({ id })) }
-    case 'files': return isLinkAt(words) ? [{ name: words.slice(0, 100), type: 'external', external: { url: words } }] : null
+    case 'files': return isLinkAt(words) ? [{ name: startOf(words, 100), type: 'external', external: { url: words } }] : null
     default: return null
   }
 }

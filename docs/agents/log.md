@@ -87,6 +87,8 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `part_not_followed` | warn | A change of a switch or a setting was not carried out everywhere yet: `what` | Nothing |
 | `page_broke` | error | A page of the Console broke in somebody's browser, or with `stands` something in it did nothing: `page`, the kind of the `error`, and the place in our files (`at`, `build`) | The person loads the page again. Happens it again, then tell us, with the line |
 | `no_console` | warn | The pages of the Console are not in this program | Only when you build it yourself: build the Console first |
+| `console_not_kept` | warn | The files of this version's Console could not be written into the object store. Until they are, pages of this version can wait for a file while an update [replaces one copy after the other](install.md#updates) | Nothing: it is tried again when somebody asks for one. Look at the object store when it stays so |
+| `console_not_read` | warn | The files of another version's Console could not be read from the object store. `why` says so when somebody else has written them: they are not used | Nothing. With `why`, find out who writes into the object store |
 | `names_not_possible_here` | error | Areas look for names in texts, and there is not enough memory for it. These areas take nothing in | Give the machine 200 MB more free memory ([personal-data.md](personal-data.md#when-they-cannot-run)) |
 | `setting_hardly_meant` | warn | A `field` of the settings file can be read, and is hardly what you mean. `says` tells why | Look at the `line` of the file ([runtime.md](runtime.md#what-can-be-read-and-is-hardly-meant)) |
 | `settings_file_changed` | warn | The settings file is another one than at the start. Nothing of the change holds yet | Start the program again, or put the file back |
@@ -255,6 +257,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `sign_in_failed` | warn | Somebody could not sign in. `kind` and `reason` say why: `down` is the service, `wrong` its settings | [runtime.md](runtime.md#signing-in), [change-secrets.md](change-secrets.md#the-secret-of-the-sign-in-service) |
 | `sign_in_service_down` | warn | The sign-in service does not say whether somebody may still work here | Look at the service. They go on with the roles of before until their session ends |
 | `sign_in_check_failed` | error | The look at who may still work here did not work | Nothing |
+| `address_of_who_left` | warn | Somebody signed in with the address of a person who has left, and did not get the role that the settings give to this address. `before`: who had it | Take the address out of the settings, or give the role by hand ([runtime.md](runtime.md#when-somebody-leaves)) |
 | `groups_left_out` | warn | The service has left out the groups of a person because there are too many | [runtime.md](runtime.md#signing-in) |
 | `no_emails` | warn | The setting `mail` is missing, so nobody gets an email | Name your mail server ([runtime.md](runtime.md#settings)) |
 | `mail_server_does_not_take_emails` | warn | The mail server does not answer or refuses the login. `why`: what to repair, where the Runtime knows it | Go by the `code` ([approvals.md](approvals.md#when-an-email-does-not-go-out)) |

@@ -1,4 +1,5 @@
 /** A picture that somebody chooses, as an email can hold it: a PNG, a JPEG or a GIF, not wider than it is shown on a sharp screen, and small enough. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { bytesOfBase64, type DesignPicture, MAIL_DESIGN_LIMITS, pictureTypeOf } from '@nexgile/agent-spec/mail-designs'
 
 /** What a browser can draw, and so be turned into one that mail programs show. */
@@ -52,7 +53,7 @@ export async function pictureOf(file: File, { alt, isLogo, room }: { alt: string
   const image = await drawn(file.type === '' && /\.svg$/i.test(file.name) ? new Blob([file], { type: 'image/svg+xml' }) : file)
   if (image === null) return 'no_picture'
   const shown = Math.max(16, Math.min(isLogo ? LOGO_WIDTH : WIDTH, Math.round(image.naturalWidth || (isLogo ? LOGO_WIDTH : WIDTH))))
-  const words = { alt: alt.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').trim().slice(0, MAIL_DESIGN_LIMITS.header), width: shown }
+  const words = { alt: startOf(alt.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').trim(), MAIL_DESIGN_LIMITS.header), width: shown }
   const data = base64Of(new Uint8Array(await file.arrayBuffer()))
   const type = pictureTypeOf(data)
   if (type !== null && bytesOfBase64(data) <= room) return { type, data, ...words }

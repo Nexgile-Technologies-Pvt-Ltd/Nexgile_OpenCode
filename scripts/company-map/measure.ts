@@ -97,11 +97,11 @@ export async function measure({ way, model, runs, people, only, seed = FIXED_NUM
       right.set(mail, ways.get(mail)!.map((match) => answersOf(world.company, questions, mail, match)))
     }
     const rowsOf = (mail: (typeof ASKERS)[number], question: Question): Row[][] =>
-      right.get(mail)!.flatMap((by) => { const answer = by.get(question.id)!; return 'rows' in answer ? [answer.rows] : [] }).slice(0, needsNumbers(question) ? 3 : 1).concat(alsoRight(world.company, question, mail, ways.get(mail)!))
+      right.get(mail)!.flatMap((by) => { const answer = by.get(question.id)!; return 'rows' in answer ? [answer.rows] : [] }).slice(0, needsNumbers(question) ? 3 : 1).concat(question.when_said ? [] : alsoRight(world.company, question, mail, ways.get(mail)!))
     const expected = (mail: (typeof ASKERS)[number], question: Question): Expected | null => {
       const answer = right.get(mail)![0]!.get(question.id)!
       // what somebody who sees a part cannot know is no question to them
-      return 'refused' in answer ? { closed: answer.refused, instead: standsIn(world.company, question, mail, ways.get(mail)!) } : 'partly' in answer ? null : { rows: rowsOf(mail, question), ranked: question.ranked === true }
+      return 'refused' in answer ? { closed: answer.refused, instead: standsIn(world.company, question, mail, ways.get(mail)!) } : 'partly' in answer ? null : { rows: rowsOf(mail, question), ...(question.when_said && { whenSaid: alsoRight(world.company, question, mail, ways.get(mail)!) }), ranked: question.ranked === true }
     }
     const list = asking.flatMap((mail) => [
       ...questions.flatMap((question) => { const should = expected(mail, question); return should ? [{ mail, question, should }] : [] }),

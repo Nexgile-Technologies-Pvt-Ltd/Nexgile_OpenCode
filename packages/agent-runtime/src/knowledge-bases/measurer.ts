@@ -8,6 +8,7 @@
  * - Restart: what was measured stays measured, and whoever goes on asks the rest. Each question has one row for each way, so none is there twice.
  * - Stop for the area: nothing is asked while it holds.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { ALL_IS_OPEN, OF_NO_CASE, type OpenOnly, withTextsOf } from '../classes/index.ts'
 import { Ones, pause } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
@@ -299,7 +300,7 @@ export class Measurer {
     if (end || isFull) return this.endDrafts(areaId, wish, 'no_text')
     let question: string | null = null
     if (part) {
-      const got = await drafts.write({ areaId, base: id, day, mostUsd: base.settings?.draftUsd ?? 1 }, { instructions: INSTRUCTIONS, text: `# ${part.title}\n${part.place}\n\n${part.text}`.slice(0, LONGEST_TEXT), maxOutputTokens: 200, withinMs: DRAFT_WITHIN_MS })
+      const got = await drafts.write({ areaId, base: id, day, mostUsd: base.settings?.draftUsd ?? 1 }, { instructions: INSTRUCTIONS, text: startOf(`# ${part.title}\n${part.place}\n\n${part.text}`, LONGEST_TEXT), maxOutputTokens: 200, withinMs: DRAFT_WITHIN_MS })
       if (got instanceof NoDraft) {
         if (got.why !== 'kept' && !got.isOfText) return this.endDrafts(areaId, wish, WHY[got.why])
       } else question = questionIn(got)

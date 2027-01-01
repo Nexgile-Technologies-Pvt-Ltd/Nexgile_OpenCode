@@ -5,8 +5,8 @@
  * Before it runs, the database says how it would find the documents. Without an index these are all of them, and then their number is known without a look at one. With an
  * index they are counted, and the count stops at the limit. So a question that would go through too much is not asked.
  */
-import { Beside, onlyAsks, type Part, type Stage } from '@nexgile/agent-ontology/questions'
-import { type AggregateOptions, type Db, Decimal128, type Document, Double, MongoServerError, ObjectId, UUID } from 'mongodb'
+import { beginningsOf, Beside, onlyAsks, type Part, type Stage } from '@nexgile/agent-ontology/questions'
+import { type AggregateOptions, BSONRegExp, type Db, Decimal128, type Document, Double, MongoServerError, ObjectId, UUID } from 'mongodb'
 import type { PipelineQuestion, PipelineRequest, RawAnswer } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
 import { Rows } from '../guard.ts'
@@ -21,6 +21,7 @@ const valueOf = ({ kind, text }: Beside): unknown => {
     case 'moment': return new Date(text)
     case 'id': return ObjectId.createFromHexString(text)
     case 'uuid': return new UUID(text)
+    case 'begins': return beginningsOf(text).map((pattern) => new BSONRegExp(pattern))
     default: return text
   }
 }

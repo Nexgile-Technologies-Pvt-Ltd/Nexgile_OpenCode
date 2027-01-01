@@ -631,8 +631,11 @@ export async function runTreeRead(deps: TreeReadJobDeps, k: TreeKey, job: { atte
   const at = env.now()
   const from = await env.db.withOrg(k.orgId, (tx) => claim(tx, k, new Date(at), new Date(at + limits.leaseMs)), { name: 'specs.trees.claim' })
   if (!from) {
+    const now = await env.db.withOrg(k.orgId, (tx) => rowOf(tx, k), { name: 'specs.trees.job_again' })
+    // completed in this moment by a request, which has nobody else's links checked
+    if (now?.state === 'ready') return void (await queueChecks('read'))
     // somebody else reads it, or the host asked to wait: look again then
-    if (found.row.busyUntil && found.row.busyUntil.getTime() > at) throw new RetryJobAt(new Date(found.row.busyUntil.getTime() + 1000), 'The list is being read')
+    if (now?.busyUntil && now.busyUntil.getTime() > at) throw new RetryJobAt(new Date(now.busyUntil.getTime() + 1000), 'The list is being read')
     return
   }
   const host = deps.host(k.orgId, repo)

@@ -23,7 +23,7 @@ type ToolResult = {
   content: Array<{ type: 'text'; text: string }>;
   isError?: boolean;
 };
-import { existsSync, statSync } from 'fs';
+import { existsSync, statSync } from '../utils/guarded-fs.ts';
 import path from 'node:path';
 import { getModelById, getDefaultSummarizationModel, MODEL_REGISTRY } from '../config/models.ts';
 

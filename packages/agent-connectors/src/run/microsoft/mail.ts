@@ -5,6 +5,7 @@
  * when it is sent, as every request here asks for numbers that stay (https://learn.microsoft.com/en-us/graph/outlook-immutable-id): a second try reads
  * by it whether the mail has gone out. A mark that only programs see says which draft is ours.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { addressesIn, type Asks, got, instant, jsonIn, refusalIn, sent, textsIn, timeIn } from '../asking.ts'
@@ -98,7 +99,7 @@ export async function folderNamed(parts: Pick<FunctionParts, 'ask' | 'note'>, bo
   if (found.length === 0) found.push(...all.filter((one) => sameName(one.displayName ?? '', name)))
   if (found.length === 1) return inAnswer(found[0]!.id, 'the number of the folder')
   const names = (found.length === 0 ? all : found).slice(0, 50).flatMap(({ path }) => (path === null ? [] : [`"${path}"`])).join(', ')
-  throw new BadInput(found.length === 0 ? `This mailbox has no folder "${name.slice(0, 100)}". It has ${names}.` : `This mailbox has more than one folder "${name.slice(0, 100)}": ${names}. Say the whole name, or its number.`)
+  throw new BadInput(found.length === 0 ? `This mailbox has no folder "${startOf(name, 100)}". It has ${names}.` : `This mailbox has more than one folder "${startOf(name, 100)}": ${names}. Say the whole name, or its number.`)
 }
 
 const findFolders: AppFunction = async (parts) => ({
@@ -218,7 +219,7 @@ const readMail: AppFunction = async (parts) => {
   const only = textsIn(input.onlyFiles).map((name) => name.trim().toLowerCase())
   const wanted = files.filter(({ about }) => !about.isLink && input.withFiles !== false && (only.length === 0 || only.includes(about.name.toLowerCase())))
   const missing = textsIn(input.onlyFiles).find((name) => !files.some(({ about }) => sameName(about.name, name.trim())))
-  if (missing !== undefined) throw new BadInput(`This mail has no file "${missing.slice(0, 100)}". ${files.length === 0 ? 'It has none at all.' : `It has ${files.slice(0, 50).map(({ about }) => `"${about.name}"`).join(', ')}.`}`)
+  if (missing !== undefined) throw new BadInput(`This mail has no file "${startOf(missing, 100)}". ${files.length === 0 ? 'It has none at all.' : `It has ${files.slice(0, 50).map(({ about }) => `"${about.name}"`).join(', ')}.`}`)
   const kept: Json[] = []
   let count = 0
   let size = 0
@@ -365,7 +366,7 @@ const deleteDraft: AppFunction = async (parts) => {
   const box = boxOf(input)
   const draft = String(input.draft)
   const mail = await mailWith(parts, box, draft, 'id,isDraft,parentFolderId')
-  if (mail === null && known === null) throw new BadInput(`There is no draft "${draft.slice(0, 40)}".`)
+  if (mail === null && known === null) throw new BadInput(`There is no draft "${startOf(draft, 40)}".`)
   if (mail?.isDraft === false) throw new BadInput('This mail is no draft: it was sent, or it came from somebody.')
   if (known === null) await writeDown({ begun: true, folder: mail!.parentFolderId ?? '' })
   // the first try has thrown it away already, so it lies in another folder now

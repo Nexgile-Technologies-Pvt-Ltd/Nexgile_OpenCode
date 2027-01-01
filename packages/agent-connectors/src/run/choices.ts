@@ -2,6 +2,7 @@
  * What a company has set up in a system, for whoever builds an agent and chooses instead of typing (`choices` of a description): its projects, the
  * states of one of them, its labels. Only to read, and nothing of a record and nobody's name stands in it.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../calls/fill.ts'
 import { inAnswer, isText, withId } from './common.ts'
 import type { Choice, ChoiceReader } from './index.ts'
@@ -56,9 +57,9 @@ export function meant<T extends { id: string | null; name: string }>(all: readon
   const byNumber = all.find(({ id }) => id === text) ?? all.find(({ id }) => id?.toLowerCase() === text.toLowerCase())
   const named = all.filter(({ name }) => isText(name))
   const found = byNumber ? [byNumber] : named.filter(({ name }) => folded(name) === folded(text))
-  if (found.length === 1) return withId(found[0]!, `the number of "${text.slice(0, 100)}"`)
-  if (found.length > 1) throw new BadInput(`${system} has ${found.length} ${what} with the name "${text.slice(0, 100)}". Name one by its number.`)
-  throw new BadInput(`There is no "${text.slice(0, 100)}" among the ${what}. There ${named.length === 0 ? 'are none' : `is ${named.slice(0, 20).map(({ name }) => `"${name}"`).join(', ')}`}.`)
+  if (found.length === 1) return withId(found[0]!, `the number of "${startOf(text, 100)}"`)
+  if (found.length > 1) throw new BadInput(`${system} has ${found.length} ${what} with the name "${startOf(text, 100)}". Name one by its number.`)
+  throw new BadInput(`There is no "${startOf(text, 100)}" among the ${what}. There ${named.length === 0 ? 'are none' : `is ${named.slice(0, 20).map(({ name }) => `"${name}"`).join(', ')}`}.`)
 }
 
 export type { Readers as ChoicesOf }

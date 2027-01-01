@@ -14,6 +14,7 @@
 
 import { isApiEndpointAllowed, shouldAllowToolInMode } from './mode-manager.ts';
 import type { PermissionsContext } from './permissions-config.ts';
+import { readsByMethod } from '../sources/api-call.ts';
 
 export type SourceActionPolicyDecision =
   | { decision: 'allow'; reason: 'read-only' | 'endpoint-allowlisted' }
@@ -25,19 +26,22 @@ export type SourceActionPolicyDecision =
  * - mutations are allowed when they match an allowedApiEndpoints rule from
  *   the merged permissions.json config
  * - everything else requires approval
+ *
+ * @param source - The source the call goes to: a rule of another source's permissions.json says nothing about it
  */
 export function evaluateApiEndpointPolicy(
   method: string,
   path: string | undefined,
   permissionsContext?: PermissionsContext,
+  source?: string,
 ): SourceActionPolicyDecision {
-  const upperMethod = (method || 'GET').toUpperCase();
+  const upperMethod = method.toUpperCase();
 
-  if (upperMethod === 'GET') {
+  if (readsByMethod(upperMethod)) {
     return { decision: 'allow', reason: 'read-only' };
   }
 
-  if (isApiEndpointAllowed(upperMethod, path, permissionsContext)) {
+  if (isApiEndpointAllowed(upperMethod, path, permissionsContext, source)) {
     return { decision: 'allow', reason: 'endpoint-allowlisted' };
   }
 

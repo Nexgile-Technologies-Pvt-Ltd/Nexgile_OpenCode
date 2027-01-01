@@ -14,7 +14,7 @@ import {
   getPendingPlanExecution as getStoredPendingPlanExecution,
 } from '@nexgile/shared/sessions'
 import { createHash } from 'node:crypto'
-import { readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { readFileSync, realpathSync, writeFileSync } from '@nexgile/shared/utils/guarded-fs'
 import { Marked } from 'marked'
 import { parse as parseHtml } from 'node-html-parser'
 import { resolve as resolvePath } from 'node:path'

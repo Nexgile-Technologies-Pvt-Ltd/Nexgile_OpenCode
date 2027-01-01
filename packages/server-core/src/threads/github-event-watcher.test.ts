@@ -48,6 +48,7 @@ function setup(trigger: GitHubTrigger, options: { threads?: Partial<ThreadRecord
     workflowRuns: async () => [],
     pushes: async () => answer(data.pushes),
     releases: async () => [],
+    mayOnlyRead: async (_cwd, login) => login === 'reader',
   }
   const runs: GitHubEvent[] = []
   const notes: Array<{ skipped: string; event: ScheduleRunEvent }> = []
@@ -167,6 +168,14 @@ describe('runs on a GitHub event (THR-20)', () => {
     t.advance(3)
     await watcher.tick()
     expect(t.runs.map(e => e.key)).toEqual(t.data.pulls.map(p => `pr_updated:${p.number}:${p.headSha}`))
+  })
+
+  it('somebody of the organisation who may only read starts nothing, and the history says so', async () => {
+    const t = setup({ event: 'pr_opened', filters: [], requireWriteAccess: true })
+    t.data.pulls = [pull(1, { createdAt: '2026-11-11T09:10:00Z', author: 'reader' }), pull(2, { createdAt: '2026-11-11T09:11:00Z' }), pull(3, { createdAt: '2026-11-11T09:12:00Z', author: 'reader', association: 'OWNER' })]
+    await t.make().tick()
+    expect(t.runs.map(e => e.key)).toEqual(['pr_opened:2', 'pr_opened:3'])
+    expect(t.notes.map(n => [n.skipped, n.event.ref])).toEqual([['no write access', '#1']])
   })
 
   it('reads with gh api in the folder', async () => {

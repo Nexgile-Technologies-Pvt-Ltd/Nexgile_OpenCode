@@ -2,6 +2,7 @@
  * The test of a real case with made-up data in it (QUA-3): how far its dates move, what belongs to a person of the case, and the file that comes
  * out of it. What stands between the two is the draft that a person looks through: the shape, the data with its marks, and what is behind each mark.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { writeFile } from '@nexgile/agent-spec/files'
 import { languageOf } from '@nexgile/agent-spec/judges'
 import { type AgentPackage, PACKAGE_LIMITS, type PackageTest, type RecordedKind } from '@nexgile/agent-spec/schema'
@@ -184,7 +185,7 @@ function testOf(id: string, title: string, { shape, data }: Pick<MadeUpCase, 'sh
   const files = (value: Json): Json => {
     if (Array.isArray(value)) return value.map(files)
     if (typeof value !== 'object' || value === null) return value
-    if (typeof value[FILE] === 'string') return { name: `${value[FILE].replace(/\s+/g, ' ').slice(0, PACKAGE_LIMITS.title - 20)}${String(value.ending)}`, ...(typeof value.text === 'string' && value.text.trim() !== '' && { text: value.text }) }
+    if (typeof value[FILE] === 'string') return { name: `${startOf(value[FILE].replace(/\s+/g, ' '), PACKAGE_LIMITS.title - 20)}${String(value.ending)}`, ...(typeof value.text === 'string' && value.text.trim() !== '' && { text: value.text }) }
     return Object.fromEntries(Object.entries(value).map(([name, one]) => [name, files(one)]))
   }
   const start = Object.fromEntries(shape.start.map(({ connection, documents }, at) => [connection, documents.map(({ version, owner }, index) => {
@@ -202,7 +203,7 @@ function testOf(id: string, title: string, { shape, data }: Pick<MadeUpCase, 'sh
   const result = right.isAsItWas ? shape.expect.result : right.result
   const state = result === undefined ? (right.isAsItWas ? shape.expect.state : undefined) : 'done'
   const value = {
-    id, title: title.slice(0, PACKAGE_LIMITS.title), ...(right.text !== '' && { description: right.text.slice(0, PACKAGE_LIMITS.description) }), workflow: shape.workflow, at: shape.at.replace(/\.\d+Z$/, 'Z'),
+    id, title: startOf(title, PACKAGE_LIMITS.title), ...(right.text !== '' && { description: startOf(right.text, PACKAGE_LIMITS.description) }), workflow: shape.workflow, at: shape.at.replace(/\.\d+Z$/, 'Z'),
     person: shape.person ? { account: 'person', roles: list(shape.person.roles) } : undefined,
     start: Object.keys(start).length > 0 ? start : undefined,
     memory: list(shape.memory.map(({ agent }, at) => ({ agent, ...data.memory[at]! }))),
@@ -228,7 +229,7 @@ function testOf(id: string, title: string, { shape, data }: Pick<MadeUpCase, 'sh
       result, state, actions: list(actions),
       // whatever a test does not name may not change, so it says what this case has kept
       kept: list(shape.expect.kept.map((one, at) => ({ ...one, ...keptAs(data.expect.kept[at]!) }))),
-      judge: isSaid ? undefined : [`A person has said what would have been right in this case: “${right.text}” Is that what came out of it?`.slice(0, PACKAGE_LIMITS.reason)],
+      judge: isSaid ? undefined : [startOf(`A person has said what would have been right in this case: “${right.text}” Is that what came out of it?`, PACKAGE_LIMITS.reason)],
       judges: list([...(right.judge === undefined ? [] : [{ judge: right.judge, of: judgedAt }]), ...(shape.expect.judges ?? []).filter(({ judge }) => judge !== right.judge)]),
     },
   }

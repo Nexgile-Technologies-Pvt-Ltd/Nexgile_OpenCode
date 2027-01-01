@@ -1,4 +1,5 @@
 /** The models of an area that do not answer now, and how the last test of each one ended (MDL-2). */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { madeSaveable } from './saveable.ts'
 
@@ -136,13 +137,13 @@ export async function leaveModelTest(tx: AreaTx, what: string, nextAt: Date): Pr
 }
 
 const savedLines = (lines: ModelTestRow['lines']): ModelTestRow['lines'] =>
-  Object.fromEntries(Object.entries(lines).map(([question, line]) => [question, { ...line, message: line.message && madeSaveable(line.message.slice(0, 2000)) }]))
+  Object.fromEntries(Object.entries(lines).map(([question, line]) => [question, { ...line, message: line.message && madeSaveable(startOf(line.message, 2000)) }]))
 
 /** The newest test of the same thing takes the place of the one before. The one before can have the name of another connection to the same place. Answers what is known of it now. */
 export async function putModelTest(tx: AreaTx, test: ModelTestRow): Promise<ModelTestRow> {
   const rows = await sqlOf(tx)<{ lines: string }>`
     insert into model_tests (area_id, what, connection, model, problem_code, problem, ms, version, left_out, cost_usd, by_id, at, next_at, lines)
-    values (${tx.area}, ${test.what}, ${test.connection}, ${test.model}, ${test.problem?.code ?? null}, ${test.problem && madeSaveable(test.problem.message.slice(0, 2000))}, ${test.ms}, ${test.version},
+    values (${tx.area}, ${test.what}, ${test.connection}, ${test.model}, ${test.problem?.code ?? null}, ${test.problem && madeSaveable(startOf(test.problem.message, 2000))}, ${test.ms}, ${test.version},
       (select coalesce(array_agg(value), '{}') from jsonb_array_elements_text(${JSON.stringify(test.leftOut)}::text::jsonb)), ${test.costUsd}::text::numeric, ${test.byId}, ${test.at}, ${test.nextAt}, ${JSON.stringify(savedLines(test.lines))}::text::jsonb)
     on conflict (area_id, what) do update set
       connection = excluded.connection, problem_code = excluded.problem_code, problem = excluded.problem, ms = excluded.ms, version = excluded.version, left_out = excluded.left_out,

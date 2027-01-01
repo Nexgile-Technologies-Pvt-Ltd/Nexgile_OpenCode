@@ -14,6 +14,8 @@ export interface OfficeSettings {
   listen: { host: string; port: number }
   /** The Runtime sends it with each file. */
   key: string
+  /** The one before, which counts as well while the programs of the Runtime get the new one. Null: there is none. */
+  oldKey: string | null
   /** So many files it opens at the same time. Each takes a processor and up to a gigabyte. */
   atOnce: number
   /** It stops when its standard input ends. For whoever starts it from another program, so that none is left over when that one is killed. */
@@ -23,6 +25,7 @@ export interface OfficeSettings {
 const schemas = (source: SettingsSource) => ({
   listen: listenAt(OFFICE_PORT),
   key: serviceKey(secretsFrom(source)),
+  oldKey: serviceKey(secretsFrom(source)).optional().transform((v) => v ?? null),
   atOnce: z.int().min(1).max(32).default(2),
   endsWithInput: z.boolean().default(false),
 })

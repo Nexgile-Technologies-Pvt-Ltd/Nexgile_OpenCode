@@ -5,6 +5,7 @@
  * record hold for it here.
  */
 import { figuresNotIn } from '@nexgile/agent-spec/claims'
+import { startOf } from '@nexgile/agent-spec/cut'
 import {
   CHART_FORMS, type Chart, type ChartForm, coloursOf, type DataOrder, hasText, linesOf, PERIODS, SHEET_COLOURS, SHEET_LIMITS, type SheetColour, type SheetContent, type SheetData, type SheetKind, takeData, textOfSheet, together, type TypedTable, typedData, viewOf, WAYS_OF_COUNTING,
 } from '@nexgile/agent-spec/sheets'
@@ -353,8 +354,8 @@ function newText({ text, edits }: ShowInput, before: string | null, kind: SheetK
   let now = before
   for (const [at, { find, replace }] of (edits ?? []).entries()) {
     const first = now.indexOf(find)
-    if (first < 0) return { why: `The text of edit ${at + 1} does not stand in the sheet: ${JSON.stringify(find.slice(0, 120))}. Read the sheet, and copy the part letter by letter.` }
-    if (now.indexOf(find, first + 1) >= 0) return { why: `The text of edit ${at + 1} stands in the sheet several times: ${JSON.stringify(find.slice(0, 120))}. Take a longer part.` }
+    if (first < 0) return { why: `The text of edit ${at + 1} does not stand in the sheet: ${JSON.stringify(startOf(find, 120))}. Read the sheet, and copy the part letter by letter.` }
+    if (now.indexOf(find, first + 1) >= 0) return { why: `The text of edit ${at + 1} stands in the sheet several times: ${JSON.stringify(startOf(find, 120))}. Take a longer part.` }
     now = now.slice(0, first) + replace + now.slice(first + find.length)
   }
   return now.trim() === '' ? { why: 'Nothing would be left of the text.' } : now

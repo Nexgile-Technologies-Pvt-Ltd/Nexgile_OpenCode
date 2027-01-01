@@ -2,6 +2,7 @@
  * The beginning of an answer, for the people who look after a schedule (STP-6, #2174): enough to see what the service said. A token, a password or a key in
  * it is hidden, whatever the service calls it, and also where the answer is cut in the middle of it.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { REDACTED_VALUE } from '@nexgile/redaction'
 import { atOnce } from '../../clock/index.ts'
 import type { Json } from '../../contracts/index.ts'
@@ -79,9 +80,9 @@ function hiddenIn(text: string): string {
 
 /** `text`: without the secrets of the connection. Null: the answer has none. */
 export function beginningOf(text: string | null, isCut: boolean): { begins: string | null; isCut: boolean } {
-  const read = text?.slice(0, MOST_READ).trim() ?? ''
+  const read = startOf(text, MOST_READ)?.trim() ?? ''
   if (read === '') return { begins: null, isCut }
   const shown = hiddenIn(read)
   const isLonger = shown.length > MOST_SHOWN
-  return { begins: (isLonger ? shown.slice(0, MOST_SHOWN) : shown).toWellFormed(), isCut: isCut || isLonger || text!.length > MOST_READ }
+  return { begins: startOf(shown, MOST_SHOWN).toWellFormed(), isCut: isCut || isLonger || text!.length > MOST_READ }
 }

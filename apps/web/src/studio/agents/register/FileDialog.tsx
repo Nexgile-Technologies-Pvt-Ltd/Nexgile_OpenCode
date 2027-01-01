@@ -2,6 +2,7 @@
  * Takes notes about agents in from a file (BLD-3). First the service looks at it and says what it found: which rows are right, what is wrong with the
  * others, and what would be different. Nothing is written before the person presses "Take in", and then nothing else than what they saw.
  */
+import { endOf } from '@nexgile/agent-spec/cut'
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
@@ -70,7 +71,7 @@ export function FileDialog({ client, orgId, onRead, onDone, onClose }: { client:
     setRefused(one.size > V.fileBytes ? t('studio.registry.file.why.too_large', { max: formatBytes(V.fileBytes) }) : one.size === 0 ? t('studio.registry.file.why.empty') : null)
     if (one.size > V.fileBytes || one.size === 0) return
     void base64Of(one).then(
-      (content) => { const chosen = { fileName: one.name.slice(-255), content }; setFile(chosen); return look(chosen) },
+      (content) => { const chosen = { fileName: endOf(one.name, 255), content }; setFile(chosen); return look(chosen) },
       () => setRefused(t('studio.registry.file.why.unreadable')),
     )
   }

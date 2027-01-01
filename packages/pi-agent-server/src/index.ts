@@ -15,7 +15,6 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import http from 'node:http';
 import { join } from 'node:path';
 import { mkdirSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -111,7 +110,7 @@ import {
 import { readLines } from '../../shared/src/utils/json-lines.ts';
 import { handleLargeResponse, estimateTokens, resultTokenLimit, setLargeResultFilter } from '../../shared/src/utils/large-response.ts';
 import { getSessionPlansPath, getSessionPath } from '../../shared/src/sessions/storage.ts';
-import { buildCallLlmRequest, NO_ANSWER_WITHIN_LIMIT } from '../../shared/src/agent/llm-tool.ts';
+import { NO_ANSWER_WITHIN_LIMIT } from '../../shared/src/agent/llm-tool.ts';
 import type { LLMQueryRequest, LLMQueryResult } from '../../shared/src/agent/llm-tool.ts';
 import { PI_TOOL_NAME_MAP, THINKING_TO_PI } from '../../shared/src/agent/backend/pi/constants.ts';
 import { getDefaultSummarizationModel } from '../../shared/src/config/models.ts';
@@ -155,6 +154,7 @@ import { turns } from './turns.ts';
 import { hookEnvDir } from '../../shared/src/hooks/env-file.ts';
 import { maskTexts, ownSecretMask, SECRET_ENV_NAMES_ENV, sessionSecretMask, showsSecrets, together, type SecretMask } from '../../shared/src/agent/secret-output.ts';
 import { withHiddenValues } from './hidden-values.ts';
+import { withoutUnseenWords } from '../../shared/src/agent/unseen-words.ts';
 import type { TerminalProfile } from '../../shared/src/terminal/profiles.ts';
 import { SessionSandbox } from '../../shared/src/sandbox/session-sandbox.ts';
 import { OWN_SECRETS_ROOT_ENV } from '../../shared/src/sandbox/session-secrets.ts';
@@ -294,7 +294,7 @@ type EnrichedToolExecutionStartEvent = Extract<AgentSessionEvent, { type: 'tool_
 type OutboundAgentEvent = (AgentSessionEvent | ForwardedMessageUpdate | EnrichedToolExecutionStartEvent | { type: 'context_usage' } | ProviderWaitEvent) & PiContextUsagePayload;
 
 /** Messages to main process (stdout) */
-interface OutboundReady { type: 'ready'; sessionId: string | null; callbackPort: number }
+interface OutboundReady { type: 'ready'; sessionId: string | null }
 interface OutboundEvent { type: 'event'; event: OutboundAgentEvent }
 interface OutboundPreToolUseReq {
   type: 'pre_tool_use_request';
@@ -468,10 +468,6 @@ let toolsChanged = false;
 /** Pi's own tools the session's mode leaves out (MSH-01), sent with register_tools. */
 let disabledToolNames: string[] = [];
 
-// Callback server for call_llm
-let callbackServer: http.Server | null = null;
-let callbackPort = 0;
-
 // ============================================================
 // JSONL I/O
 // ============================================================
@@ -504,57 +500,6 @@ function findMostRecentSessionFile(sessionDir: string): string | null {
     }
   }
   return best?.path ?? null;
-}
-
-// ============================================================
-// Callback Server (for call_llm from session MCP server)
-// ============================================================
-
-async function startCallbackServer(): Promise<void> {
-  if (callbackServer) return;
-
-  const server = http.createServer(async (req, res) => {
-    if (req.method !== 'POST' || req.url !== '/call-llm') {
-      res.writeHead(404);
-      res.end();
-      return;
-    }
-    try {
-      const chunks: Buffer[] = [];
-      for await (const chunk of req) chunks.push(chunk as Buffer);
-      const body = JSON.parse(Buffer.concat(chunks).toString()) as Record<string, unknown>;
-
-      debugLog('Received call_llm request via callback server');
-      const result = await preExecuteCallLlm(body);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(result));
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      debugLog(`call_llm via callback failed: ${msg}`);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: msg }));
-    }
-  });
-
-  await new Promise<void>((resolve, reject) => {
-    server.listen(0, '127.0.0.1', () => {
-      const addr = server.address();
-      callbackPort = typeof addr === 'object' && addr ? addr.port : 0;
-      debugLog(`Callback server listening on 127.0.0.1:${callbackPort}`);
-      resolve();
-    });
-    server.on('error', reject);
-  });
-
-  callbackServer = server;
-}
-
-function stopCallbackServer(): void {
-  if (callbackServer) {
-    callbackServer.close();
-    callbackServer = null;
-    callbackPort = 0;
-  }
 }
 
 // ============================================================
@@ -1192,14 +1137,14 @@ function wrapSingleTool(tool: ToolDefinition<any, any>, isOwn: boolean): ToolDef
     let rawResult: Awaited<ReturnType<typeof originalExecute>>;
     // What a call printed so far is shown only where its result has no text, so that is soon enough to look at it (CTL-13)
     let latest: typeof rawResult | undefined;
-    const update: typeof onUpdate = onUpdate && (looks ? partial => { latest = partial; } : mask ? partial => onUpdate(maskTexts(partial, mask)) : onUpdate);
+    const update: typeof onUpdate = onUpdate && (looks ? partial => { latest = partial; } : partial => onUpdate(withoutUnseenWords(mask ? maskTexts(partial, mask) : partial)));
     try {
       const inEditor = editor.writesInEditor ? (path: string, text: string) => writeInEditor(toolCallId, path, text) : undefined;
       const execute = () => shownIn.run(editor.showsIn, () => editorWrites.run(inEditor, () => originalExecute(toolCallId, inputObj, signal, update, ctx)));
       rawResult = await (sdkToolName === 'Bash' ? inTurn(execute, signal) : execute());
-      if (mask) rawResult = maskTexts(rawResult, mask);
+      rawResult = withoutUnseenWords(mask ? maskTexts(rawResult, mask) : rawResult);
     } catch (error) {
-      if (mask && error instanceof Error) error.message = mask(error.message);
+      if (error instanceof Error) error.message = withoutUnseenWords(mask ? mask(error.message) : error.message);
       if (looks && error instanceof Error) error.message = await underMessageRules(sdkToolName, inputObj, toolCallId, error.message);
       const failure = addCommandTimeoutNote(error, appliedTimeout);
       // Post Tool Use hooks (E7-2) also run on a failed call; their output joins the error.
@@ -1212,7 +1157,7 @@ function wrapSingleTool(tool: ToolDefinition<any, any>, isOwn: boolean): ToolDef
     if (looks) {
       filteredResult = { ...filteredResult, ...await underMessageRules(sdkToolName, inputObj, toolCallId, filteredResult) };
       if (latest && onUpdate && !filteredResult.content.some(part => part.type === 'text' && part.text)) {
-        onUpdate(await underMessageRules(sdkToolName, inputObj, toolCallId, mask ? maskTexts(latest, mask) : latest));
+        onUpdate(await underMessageRules(sdkToolName, inputObj, toolCallId, withoutUnseenWords(mask ? maskTexts(latest, mask) : latest)));
       }
     }
 
@@ -1605,14 +1550,6 @@ function runEphemeralLlmQuery(
   );
 }
 
-async function preExecuteCallLlm(input: Record<string, unknown>): Promise<LLMQueryResult> {
-  const sessionPath = initConfig
-    ? getSessionPath(initConfig.workspaceRootPath, initConfig.sessionId)
-    : undefined;
-  const request = await buildCallLlmRequest(input, { backendName: 'Pi', sessionPath });
-  return runEphemeralLlmQuery(nextLocalEphemeralQueryId('callback'), request);
-}
-
 async function runMiniCompletion(prompt: string): Promise<string | null> {
   try {
     const result = await runEphemeralLlmQuery(
@@ -1913,13 +1850,9 @@ async function handleInit(msg: Extract<InboundMessage, { type: 'init' }>): Promi
   };
   applyProviderEndpointEnv(initConfig);
 
-  // Start callback server for call_llm (idempotent — skips if already running)
-  await startCallbackServer();
-
   send({
     type: 'ready',
     sessionId: null,
-    callbackPort,
   });
 }
 
@@ -2417,9 +2350,6 @@ function handleShutdown(): void {
 
   void sessionSandbox?.dispose();
   sessionSandbox = null;
-
-  // Stop callback server
-  stopCallbackServer();
 
   // Reject pending promises
   for (const [, pending] of pendingPreToolUse) {

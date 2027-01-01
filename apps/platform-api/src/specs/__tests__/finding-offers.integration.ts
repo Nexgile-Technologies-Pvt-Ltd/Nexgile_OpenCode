@@ -1040,6 +1040,22 @@ describe('what contradicts a file of the project', () => {
     expect((await sourcesOf(doc)).map((s) => [s.anchor, s.id, s.anchorGone]).sort()).toEqual([['1.1', older, false], ['1.2', other, false]])
   })
 
+  test('... and its file is looked at again: what it says since was not held against a source that did not count', async () => {
+    const doc = await newSpec({ requirements: SHOP })
+    const file = await meeting()
+    const res = await w.call(P.owner, 'POST', `/api/v1/orgs/${A}/documents/${doc.id}/sources`, { anchor: '1.1', target: { kind: 'knowledge', fileId: file, quote: 'The rest stays.' } })
+    expect(res.status).toBe(201)
+    await w.t.admin`insert into requirement_source_files (source_id, org_id, project_id, file_id, state, was, now_file_id, now_version, now_heading_path, now_passage, now_quote, now_key, changed_at)
+      values (${res.body.id}, ${A}, ${projectId}, ${file}, 'changed', 'The rest stays.', ${file}, 1, '{}', ${SAID}, ${SAID}, ${'0'.repeat(64)}, now())`
+    const [taken] = await take(P.editor, doc, await against(doc, file), { accept: true })
+    const due = async () => ((await w.t.admin`select sources_due_at is not null as due from knowledge_files where id = ${file}`) as Array<{ due: boolean }>)[0]!.due
+    // the job has followed the file meanwhile
+    await w.t.admin`update knowledge_files set sources_due_at = null where id = ${file}`
+    expect(await takeBack(P.editor, doc, [taken!.suggestionId])).toEqual(['taken_back'])
+    expect((await sourcesOf(doc)).map((s) => s.id)).toEqual([res.body.id])
+    expect(await due()).toBe(true)
+  })
+
   test('rejected, nothing rests on it; the change that is taken again names it again', async () => {
     const doc = await newSpec({ requirements: SHOP })
     const id = await against(doc, await meeting())

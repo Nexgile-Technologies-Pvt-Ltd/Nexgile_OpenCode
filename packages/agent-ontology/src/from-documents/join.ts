@@ -5,6 +5,7 @@
  * one procedure. For everything else a model names the numbers of the rules, and code decides what follows. Nothing here chooses between
  * two rules.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { OpenPoint } from '../entry/open.ts'
 import { speaksToModel } from '../orders.ts'
 import type { FoundRule } from './answer.ts'
@@ -158,7 +159,7 @@ export function sameWordsOtherNumber(rules: readonly FoundRule[]): Pair[] {
 }
 
 /** The list that a model compares. The numbers begin at 1. */
-export const listed = (rules: readonly FoundRule[]): ListedRule[] => rules.map((rule, index) => ({ number: index + 1, document: rule.statements[0]!.document.name, title: rule.title, sentences: rule.statements.slice(0, 6).map((statement) => wordsOf(statement).slice(0, 600)) }))
+export const listed = (rules: readonly FoundRule[]): ListedRule[] => rules.map((rule, index) => ({ number: index + 1, document: rule.statements[0]!.document.name, title: rule.title, sentences: rule.statements.slice(0, 6).map((statement) => startOf(wordsOf(statement), 600)) }))
 
 /** Reads an answer to the comparison. A number that no rule has is thrown away and counted. */
 export function readComparison(answer: Record<string, unknown>, count: number): Compared & { invented: number } {
@@ -176,7 +177,7 @@ export function readComparison(answer: Record<string, unknown>, count: number): 
 }
 
 const nameOfPlace = ({ document, found }: Statement): string => `“${document.name}”, ${found.place}`
-const shortly = (statement: Statement): string => { const words = wordsOf(statement); return words.length <= 400 ? words : `${words.slice(0, 398)} …` }
+const shortly = (statement: Statement): string => { const words = wordsOf(statement); return words.length <= 400 ? words : `${startOf(words, 398)} …` }
 
 /** The rules after the comparison, each with the questions that it brought. */
 export function join(rules: readonly FoundRule[], compared: readonly Compared[], versions: readonly Versions[]): { rule: FoundRule; points: OpenPoint[] }[] {

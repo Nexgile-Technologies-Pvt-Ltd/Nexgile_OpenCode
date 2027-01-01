@@ -5,6 +5,7 @@
 import type { RequirementSource, SourceCheckAction, SourcesToCheck, SourceToCheck, SpecCommentThread, SpecsProjectEvent } from '@nexgile/platform-client'
 import type { ChatPlace } from '../agent/chat/answer'
 import { documentPath } from '../agent/chat/answer-changes'
+import { nameInWhole } from '../by-name'
 import { placeHref, suggestionHref, threadHref } from '../paths'
 import { askedOf, placeName, placeOfSource, type Asked } from '../sources/model'
 
@@ -72,7 +73,7 @@ export function askedOfWords({ question }: Pick<SpecCommentThread, 'question'>, 
 export function placeOfItem({ source, document }: SourceToCheck, at: ChatPlace, t: Translate): { document: string; place: string; href: string | null } {
   const href = hrefOfItem({ document }, at)
   return {
-    document: document.specTitle ? `${document.specTitle}: ${document.title}` : document.title,
+    document: nameInWhole(document.specTitle, document.title),
     place: placeName(placeOfSource(source), t),
     href: href && placeHref(href, source.anchor),
   }

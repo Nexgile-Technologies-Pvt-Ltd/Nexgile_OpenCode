@@ -1785,14 +1785,14 @@ export const AUDIT_ACTIONS = {
   // PRQ-6: what an agent does in the name of the person who works in its session (never a branch, a title or an access)
   'git.person_push': {
     targetType: 'repository',
-    details: z.strictObject({ provider: z.enum(PULL_REQUEST_HOSTS), workspace_id: Uuid, refs: Count, reason: z.literal('right_missing').optional() }),
-    description: 'A push from a session was passed on to the Git server in the name of the person who works there: from which workspace, and how many branches and tags it asked to change (PRQ-6). Denied with a reason: it was for the main branch, and the person may not merge (LST-3).',
+    details: z.strictObject({ provider: z.enum(PULL_REQUEST_HOSTS), workspace_id: Uuid, refs: Count, reason: z.enum(['right_missing', 'push_option']).optional() }),
+    description: 'A push from a session was passed on to the Git server in the name of the person who works there: from which workspace, and how many branches and tags it asked to change (PRQ-6). Denied with a reason: it was for the main branch, and the person may not merge (`right_missing`), or it had an option with which the Git server does more than a push, such as merging by itself (`push_option`).',
     sample: { provider: 'github', workspace_id: '01a2273d-97a2-7000-9e62-918f72541c84', refs: 1 },
   },
   'git.bot_push': {
     targetType: 'repository',
-    details: z.strictObject({ provider: z.enum(PULL_REQUEST_HOSTS), workspace_id: Uuid, refs: Count, people: Count, reason: z.enum(['right_missing', 'no_write']).optional() }),
-    description: 'A push from a session was passed on to the Git server in the name of our bot, in an organisation where everybody does only what they may do at the Git host: from which workspace, for how many people, and how many branches and tags it asked to change. Refused (`denied`): one of them has no right to merge here and it was for the main branch (`right_missing`), or may not push to the repository there or has no account linked (`no_write`).',
+    details: z.strictObject({ provider: z.enum(PULL_REQUEST_HOSTS), workspace_id: Uuid, refs: Count, people: Count, reason: z.enum(['right_missing', 'no_write', 'push_option']).optional() }),
+    description: 'A push from a session was passed on to the Git server in the name of our bot, in an organisation where everybody does only what they may do at the Git host: from which workspace, for how many people, and how many branches and tags it asked to change. Refused (`denied`): one of them has no right to merge here and it was for the main branch (`right_missing`), or may not push to the repository there or has no account linked (`no_write`), or the push had an option with which the Git server does more than that (`push_option`).',
     sample: { provider: 'github', workspace_id: '01a2273d-97a2-7000-9e62-918f72541c84', refs: 1, people: 1 },
   },
   'git.person_pull_request': {

@@ -165,6 +165,18 @@ export function isClosedInCloud(path: string, env: NodeJS.ProcessEnv = process.e
   return isSandboxForced(env) && classifyCloudSearchRoot(path, [...getCloudDenyList(env), engineChats(env.HOME || homedir())]) !== null;
 }
 
+/**
+ * Whether a path of a project leads over a link to something on the deny list. The app itself reads and writes there (`utils/guarded-fs.ts`), and what it names
+ * by itself, its own settings among them, it may: so a path that is on the list as it is written is not one of these. `real` is where the file is, when it is open.
+ */
+export function leadsToClosed(path: string, env: NodeJS.ProcessEnv = process.env, real: string = realPlace(resolve(path))): boolean {
+  if (!isSandboxForced(env)) return false;
+  const named = resolve(path);
+  if (named === real) return false;
+  const closed = withRealPlaces([...getCloudDenyList(env), engineChats(env.HOME || homedir())]);
+  return classOf(named, closed) === null && classOf(real, closed) !== null;
+}
+
 /** File tools and the field that holds their path (Pi's tools name it `path`). */
 const FILE_TOOLS: Record<string, { field: 'file_path' | 'notebook_path' | 'path'; search: boolean }> = {
   Read: { field: 'file_path', search: false },

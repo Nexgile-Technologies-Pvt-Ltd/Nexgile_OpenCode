@@ -6,7 +6,7 @@
  * language most of the project's own code is written in, else the first manifest found.
  */
 
-import { existsSync, readdirSync, type Dirent } from 'fs';
+import { existsSync, readdirSync, type Dirent } from '../utils/guarded-fs.ts';
 import { dirname, join } from 'path';
 import { readProjectText } from '../agent/core/project-files.ts';
 

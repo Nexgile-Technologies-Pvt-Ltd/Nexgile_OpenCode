@@ -16,7 +16,7 @@
  * criteria become properties.
  */
 
-import { existsSync, writeFileSync } from 'fs';
+import { existsSync, writeFileSync } from '../utils/guarded-fs.ts';
 import { isAbsolute, join, relative, sep } from 'path';
 import { parseEarsStatement } from '@nexgile/spec-model/ears';
 import { criterionLanguage, englishRequirementHeading, isTranslatedCriteriaLabel, isTranslatedHeading, translatedUserStory, type SpecHeadingId } from '@nexgile/spec-model/ears-languages';

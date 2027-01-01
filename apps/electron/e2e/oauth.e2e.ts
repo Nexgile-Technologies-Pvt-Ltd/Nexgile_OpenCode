@@ -21,6 +21,7 @@ interface FakeOAuthServer {
   url: string
   registeredRedirectUris: string[][]
   authorizeRedirectUris: string[]
+  answersToOthers: number[]
   tokenRequests: URLSearchParams[]
   close(): Promise<void>
 }
@@ -32,7 +33,7 @@ async function readBody(req: IncomingMessage): Promise<string> {
 }
 
 async function startFakeOAuthServer(): Promise<FakeOAuthServer> {
-  const state = { registeredRedirectUris: [] as string[][], authorizeRedirectUris: [] as string[], tokenRequests: [] as URLSearchParams[] }
+  const state = { registeredRedirectUris: [] as string[][], authorizeRedirectUris: [] as string[], answersToOthers: [] as number[], tokenRequests: [] as URLSearchParams[] }
   let base = ''
   const server: Server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', base)
@@ -59,6 +60,10 @@ async function startFakeOAuthServer(): Promise<FakeOAuthServer> {
       const redirectUri = url.searchParams.get('redirect_uri')!
       state.authorizeRedirectUris.push(redirectUri)
       const target = new URL(redirectUri)
+      // Another page that the person has open tries to end the sign-in with an account of its own
+      for (const query of ['code=theirs', 'code=theirs&state=guessed', 'error=access_denied&state=guessed']) {
+        state.answersToOthers.push((await fetch(`${redirectUri}?${query}`)).status)
+      }
       target.searchParams.set('code', 'fake-auth-code')
       target.searchParams.set('state', url.searchParams.get('state')!)
       res.statusCode = 302
@@ -119,6 +124,7 @@ test('MCP source sign-in redirects straight to the loopback callback, with no ho
     // Registration, authorize and token exchange all used that same loopback redirect.
     expect(provider.registeredRedirectUris).toEqual([[redirectUri]])
     expect(provider.authorizeRedirectUris).toEqual([redirectUri])
+    expect(provider.answersToOthers).toEqual([400, 400, 400])
     expect(provider.tokenRequests).toHaveLength(1)
     expect(provider.tokenRequests[0]!.get('redirect_uri')).toBe(redirectUri)
     expect(provider.tokenRequests[0]!.get('code')).toBe('fake-auth-code')

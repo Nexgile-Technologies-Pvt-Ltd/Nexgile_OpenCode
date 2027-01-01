@@ -161,7 +161,7 @@ test('a link between two sources, one of a thing to itself, a second one, and on
   await tried(page, /^0\.[5-9]/)
   await link(page).locator('[data-link-word]').fill('asked for help as')
   await link(page).locator('[data-draw-link]').click()
-  await expect(box(page, 'thing/client')).toBeVisible()
+  await expect(box(page, 'thing/client-2')).toBeVisible()
   await steps(page, 1)
 
   // to itself: nothing looks like it, and it can be drawn all the same
@@ -178,7 +178,7 @@ test('a link between two sources, one of a thing to itself, a second one, and on
   await save(page).click()
   await saved(page)
   expect((await readEntry(page, org, 'link/was-brought-by')).content).toMatchObject({ from: { object: 'buyer', fields: ['country'] }, to: { object: 'buyer', fields: ['id'] } })
-  const thing = (await readEntry(page, org, 'thing/client')).content as { in: Record<string, { object: string; strip?: string }> }
+  const thing = (await readEntry(page, org, 'thing/client-2')).content as { in: Record<string, { object: string; strip?: string }> }
   expect(Object.values(thing.in)).toMatchObject([{ object: 'client', strip: expect.stringContaining('C') }])
 
   // whoever knows more than the picture takes the whole form, with both ends in it

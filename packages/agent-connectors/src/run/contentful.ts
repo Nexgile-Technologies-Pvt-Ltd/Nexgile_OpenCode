@@ -4,6 +4,7 @@
  * What somebody writes is a draft until it is published, and each change makes the next version. A change goes over with the version that it was made
  * from, and Contentful refuses it when somebody was faster. A new entry gets a number of ours, so sent twice it is there once.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { SEEN_BY } from '@nexgile/agent-spec/shown-before'
 import { BadInput, ChangedThere, NotYet } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
@@ -77,7 +78,7 @@ function idIn(named: Json | undefined, what: What, place: Place): string {
   if (/^[\w.-]{1,64}$/.test(text)) return text
   const found = linkIn(text)
   const { word } = WHERE[what]
-  if (found === null || found.what !== what) throw new BadInput(`"${text.slice(0, 200)}" is neither the number of an ${word} nor the address of its page.`)
+  if (found === null || found.what !== what) throw new BadInput(`"${startOf(text, 200)}" is neither the number of an ${word} nor the address of its page.`)
   if (found.space !== place.space) throw new BadInput(`This ${word} lies in the space "${found.space}", and the connection uses "${place.space}".`)
   if (found.environment !== place.environment) throw new BadInput(`This address leads to the environment "${found.environment}". Say it in "environment" too.`)
   return found.id
@@ -107,7 +108,7 @@ async function kindIn(asks: Asks, place: Place, named: string): Promise<Kind> {
     if (status !== 404) return value as unknown as Kind
   }
   const found = (await listOf<Kind>(asks, place, 'content_types', { order: 'name' })).items.filter(({ name }) => same(name, named))
-  if (found.length === 0) throw new BadInput(`This space has no kind of content with the name or the number "${named.slice(0, 200)}". "list-kinds-of-content" shows those that there are.`)
+  if (found.length === 0) throw new BadInput(`This space has no kind of content with the name or the number "${startOf(named, 200)}". "list-kinds-of-content" shows those that there are.`)
   if (found.length > 1) throw new BadInput(`${found.length} kinds of content have this name. Take the number of one: ${found.map(({ sys }) => sys.id).join(', ')}.`)
   return found[0]!
 }
@@ -249,7 +250,7 @@ const linkTo = (what: What, named: string, place: Place): JsonObject => ({ sys: 
 function checkChoice(field: Field, all: readonly string[]): void {
   const choices = choicesOf(field)
   const wrong = choices.length === 0 ? undefined : all.find((one) => !choices.includes(one))
-  if (wrong !== undefined) throw new BadInput(`"${field.name}" does not take "${wrong.slice(0, 100)}". It takes ${choices.slice(0, 50).map((one) => `"${one}"`).join(', ')}.`)
+  if (wrong !== undefined) throw new BadInput(`"${field.name}" does not take "${startOf(wrong, 100)}". It takes ${choices.slice(0, 50).map((one) => `"${one}"`).join(', ')}.`)
 }
 
 interface Change { field: Field; language: Language; value: Json | null }

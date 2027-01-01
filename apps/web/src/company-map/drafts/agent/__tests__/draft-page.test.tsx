@@ -91,10 +91,12 @@ describe('one draft of the agent', () => {
     expect(midnight).toContain(formatDateTime('2027-01-02T00:00:00.000Z'))
     // the agent ended before its first question: it says so, and nothing that it did not do
     const early = draft({ state: 'done', why: 'money', seconds: 0, usd: 0, mostUsd: 0.02, sources: [], groups: [], drafts: 0, openDrafts: 0, questions: [], paperCount: 1, papers: [{ file: '019c2b0a-0000-7000-8000-0000000000f1', name: 'sales-handbook.md', state: 'later', from: null, dated: null, used: 0, dropped: 0, newer: 0, quotes: [] }], steps: [{ do: 'papers', isDone: true, papers: 0, of: 1, sentences: 0, dropped: 0 }, { do: 'rest', isDone: true, points: 0 }] })
-    expect([stateWords(t, early), linesOf(early)]).toEqual([{ text: 'ended early, 0 sec', tone: 'warn' }, []])
+    expect([stateWords(t, early), linesOf(early)]).toEqual([{ text: 'ended early, 0 sec', tone: 'warn' }, ['not: Read none of the documents']])
     const earlyPage = textOf(page(early))
     for (const words of ['The agent has not read 1 document', 'The agent has not read these documents', 'It wrote nothing.', 'The next question to the model could have cost more than its limit leaves, so the agent ended before.']) expect(earlyPage).toContain(words)
     for (const words of ['finished', 'The agent read', 'It read', 'Read 0', 'Nothing stayed open', 'It found no sentence']) expect(earlyPage).not.toContain(words)
+    // beside databases it goes on without them, and says so at once
+    expect(linesOf(draft({ paperCount: 2, steps: [{ do: 'papers', isDone: true, papers: 0, of: 2, sentences: 0, dropped: 0 }, ...draft().steps] }))[0]).toBe('not: Read none of the documents')
     expect(linesOf(draft({ state: 'stopped' })).at(-1)).toBe('later: Gave names and meanings to 10 tables')
     expect(linesOf(draft({ state: 'stopped', steps: [] }))).toEqual([])
     expect(textOf(page(draft({ state: 'stopped', groups: [], drafts: 0, openDrafts: 0, questions: [], may: { stop: false, answer: false } })))).toMatch(/Somebody stopped it\..*It wrote nothing\./)

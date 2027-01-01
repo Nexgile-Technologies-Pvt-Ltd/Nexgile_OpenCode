@@ -201,8 +201,9 @@ enough.
 
 - The document has the text of before, with the marks of the suggestions, and they wait for a decision again. So do those that an accepted
   one had taken along because they wrote other words for the same text.
-- The sources that a suggestion named wait with it again, and those whose place they had taken count again. A comment that an accepted
-  suggestion had settled is open again.
+- The sources that a suggestion named wait with it again, and those whose place they had taken count again. What changed at a source
+  meanwhile (its file, its frame, its lines of code, its table, its measurement or its shared requirement) is found as at every other
+  source. A comment that an accepted suggestion had settled is open again.
 - What somebody changed since stays as it is: a suggestion whose place has other words now stays decided (`changed`), and the rest of the
   same decision comes back. Text elsewhere in the document does not matter.
 - Only you can undo your decision (`not_yours`), and only for 24 hours (`not_kept`). A decision that changes more than 2 MB of text

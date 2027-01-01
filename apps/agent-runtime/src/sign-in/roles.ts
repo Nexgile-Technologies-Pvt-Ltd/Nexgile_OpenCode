@@ -1,6 +1,6 @@
 import { addAreaEventIn } from '@nexgile/agent-runtime/record'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
-import { type AdminTx, type ChangedRole, deleteOldGroupRoles, type RoleOfSettings, setGroupRoles } from '@nexgile/agent-runtime/store'
+import { type AdminTx, type ChangedRole, deleteOldGroupRoles, type RoleOfSettings, rolesOfWhoLeft, setGroupRoles } from '@nexgile/agent-runtime/store'
 import type { AreaSettings } from '../settings.ts'
 
 /** The roles that the settings give to somebody with these groups and this address, and through what. Groups count as written; addresses in any case. */
@@ -16,9 +16,15 @@ export function rolesFromSettings(areas: readonly AreaSettings[], who: { groups:
   )
 }
 
-/** Gives a person what the settings say now, takes what they do not say any more, and writes both into the record of each area. */
-export async function giveSettingsRoles(tx: AdminTx, clock: Pick<Clock, 'now'>, personId: string, roles: readonly RoleOfSettings[], at: Date): Promise<void> {
-  await noteRoles(tx, clock, await setGroupRoles(tx, personId, roles, at))
+/**
+ * Gives a person what the settings say now, takes what they do not say any more, and writes both into the record of each area. An address in the settings is
+ * the one of a person: a new colleague with the address of somebody who has left does not get their roles (`kept`: which, and of whom).
+ */
+export async function giveSettingsRoles(tx: AdminTx, clock: Pick<Clock, 'now'>, personId: string, roles: readonly RoleOfSettings[], at: Date): Promise<{ kept: Array<{ area: string; role: string; before: string }> }> {
+  const kept = await rolesOfWhoLeft(tx, personId, roles)
+  const own = roles.filter(({ area, role }) => !kept.some((one) => one.area === area && one.role === role))
+  await noteRoles(tx, clock, await setGroupRoles(tx, personId, own, at))
+  return { kept }
 }
 
 /** Takes the roles of the settings from people who were not here since `before`. */

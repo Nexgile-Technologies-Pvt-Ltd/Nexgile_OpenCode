@@ -6,6 +6,7 @@ import type { Expr } from '@nexgile/agent-spec/expr'
 import { checkAcross, type AcrossNumber, type MapForNumbers, type NumberPart, type Reach } from '@nexgile/agent-spec/meanings'
 import type { PackageNumber } from '@nexgile/agent-spec/schema'
 import type { SaidNumber } from '../../from-queries/index.ts'
+import { daysBack } from './back.ts'
 
 /** How a number is counted, as its columns in the tables say it. */
 export interface Measure {
@@ -39,6 +40,8 @@ function plain(expr: Expr): string {
       return of.kind === 'compare' && (of.op === '==' || of.op === '!=') ? plain({ ...of, op: of.op === '==' ? '!=' : '==' }) : `not(${plain(of)})`
     }
     case 'compare': {
+      const whole = ofWholeDays(expr)
+      if (whole) return plain(whole)
       const [left, right] = [plain(expr.left), plain(expr.right)]
       for (const [one, other] of [[left, expr.right], [right, expr.left]] as const) if (other.kind === 'literal' && other.type === 'boolean') return (other.value === true) === (expr.op === '==') ? one : `not(${one})`
       return left <= right ? `(${left}${expr.op}${right})` : `(${right}${TURNED[expr.op]}${left})`
@@ -50,6 +53,14 @@ function plain(expr: Expr): string {
     case 'reference': return JSON.stringify(expr.reference.root === 'row' ? expr.reference.path : expr.reference)
     default: return JSON.stringify(expr)
   }
+}
+/** Of whole days "at most 89" is "less than 90". */
+function ofWholeDays(expr: Expr & { kind: 'compare' }): Expr | null {
+  const isTurned = expr.left.kind === 'literal'
+  const [left, right] = isTurned ? [expr.right, expr.left] : [expr.left, expr.right]
+  const op = isTurned && (expr.op === '<=' || expr.op === '>=') ? TURNED[expr.op] : expr.op
+  if ((op !== '<=' && op !== '>=') || left.kind !== 'call' || left.name !== 'days_between' || right.kind !== 'literal' || right.type !== 'whole') return null
+  return { ...expr, left, op: op === '<=' ? '<' : '>', right: { ...right, value: String(Number(right.value) + (op === '<=' ? 1 : -1)) } }
 }
 const partsOf = (expr: Expr, op: string): Expr[] => ((expr.kind === 'logic' || expr.kind === 'math') && expr.op === op ? [...partsOf(expr.left, op), ...partsOf(expr.right, op)] : [expr])
 
@@ -64,16 +75,26 @@ function needs(expr: Expr): string[] | null {
 }
 const LEAVES_EMPTY: ReadonlySet<string> = new Set(['sum', 'average', 'min', 'max'])
 /** Which rows count, without the words "where it is there" about a column that each of its sums needs anyway: "the days until it was paid, of what was paid". */
-function rowsOf({ where, calls }: Pick<NumberPart, 'where' | 'calls'>): string | null {
-  if (!where) return null
+function rowsOf({ where: own, calls, day, looksBack }: Pick<NumberPart, 'where' | 'calls' | 'day' | 'looksBack'>): string | null {
+  const days = looksBack === undefined ? null : daysBack(looksBack)
+  const back = days === null || day === null ? null : lately([day.object, day.field], days)
+  const where = own && back ? { kind: 'logic', op: 'and', left: own, right: back } as Expr : own ?? back
+  // months are not all as long, and no number of days says the same
+  const more = looksBack !== undefined && back === null ? `back ${looksBack}` : null
+  if (!where) return more
   const needed = calls.map((call) => (call.kind === 'call' && LEAVES_EMPTY.has(call.name) && call.args.length === 1 ? needs(call.args[0]!) ?? [] : []))
   const isNeeded = (one: Expr): boolean => {
     const of = one.kind === 'not' && one.of.kind === 'call' && one.of.name === 'is_missing' ? one.of.args[0] : undefined
     return of !== undefined && needed.every((columns) => columns.includes(plain(of)))
   }
   const says = partsOf(where, 'and').filter((one) => !isNeeded(one))
-  return says.length === 0 ? null : plain(says.reduce((left, right) => ({ kind: 'logic', op: 'and', left, right }) as Expr))
+  return [...(says.length === 0 ? [] : [plain(says.reduce((left, right) => ({ kind: 'logic', op: 'and', left, right }) as Expr))]), ...(more === null ? [] : [more])].join(' ') || null
 }
+/** A number that looks back 90 days counts what a condition of today counts that says "less than 90 days ago". */
+const lately = (path: readonly string[], days: number): Expr => ({
+  kind: 'compare', op: '<', right: { kind: 'literal', type: 'whole', value: String(days) },
+  left: { kind: 'call', name: 'days_between', args: [{ kind: 'reference', reference: { root: 'row', path } }, { kind: 'call', name: 'today', args: [] }] },
+}) as unknown as Expr
 
 /** `objects`: the map, for the keys. To count the different values of a key is to count the rows. */
 export function measureOf({ parts, values }: AcrossNumber, objects: MapForNumbers['objects'] = {}): Measure {

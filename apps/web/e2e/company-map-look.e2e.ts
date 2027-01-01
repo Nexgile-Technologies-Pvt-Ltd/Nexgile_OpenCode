@@ -97,6 +97,17 @@ test('somebody looks at the pairs: the same, two things, later, taken back, what
   await isStored(page, org, yes + no + 1)
   await expect(page.locator('[data-match-later]')).toHaveCount(0)
 
+  // all of them are looked at. One that is taken back in the list of what people said waits again, and stands here at once
+  const said = page.locator('[data-match-said] summary')
+  await said.click()
+  await page.locator('[data-match-said] tbody tr').first().getByRole('button').click()
+  await expect(beside(page)).toBeVisible()
+  await isStored(page, org, yes + no)
+  await isReadable(page)
+  await page.locator(`[data-match-say="${await truthOf(page) === 'y' ? 'same' : 'other'}"]`).click()
+  await isStored(page, org, yes + no + 1)
+  await said.click()
+
   // what people said, and one of them is taken back there
   await page.locator('[data-match-close]').click()
   await expect(card(page)).toHaveAttribute('data-match-look', 'closed')

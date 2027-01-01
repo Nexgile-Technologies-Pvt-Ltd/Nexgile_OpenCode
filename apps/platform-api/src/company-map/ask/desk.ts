@@ -281,7 +281,7 @@ export class Desk {
       about(map !== null), ...(hasSigns ? [hasSigns] : []), ...(map ? [`WHAT THE COMPANY MAP SAYS\n${ofMap}`, 'THE SOURCES BY THEMSELVES, for what the company map does not have'] : []), ...told,
       `WHAT CAN BE ANSWERED, for cannot_answer:\n${nearest || 'nothing is listed'}`,
       `It is ${today} in the time zone of the person, ${timeZone}.`,
-      ...(before.length > 0 ? [`The person has asked before, the oldest first:\n${before.join('\n')}\nThe new question may go on from number ${before.length} ("and in France?", "by month"). Then keep everything that was meant in number ${before.length}, also its conditions and its time, and change only what the new one says.${before.length > 1 ? ' Do not add the times or the conditions of those before it.' : ''} When it stands for itself, it has nothing to do with the earlier ones.`] : []),
+      ...(before.length > 0 ? [`The person has asked before, the oldest first:\n${before.join('\n')}\nThe new question may go on from number ${before.length} ("and in France?", "by month"). Then keep everything that was meant in number ${before.length}, also its conditions and its time, and change only what the new one says.${before.length > 1 ? ' Do not add the times or the conditions of those before it.' : ''} When it stands for itself, it has nothing to do with the earlier ones.\nYou do not see what came out. When the new question speaks of it ("this customer", "these ten", "the second one"), get it first: ask the same as before once more with a tool that shows you the rows, also with its time, and then count for exactly what it names. What is the largest at another time can be another one.`] : []),
     ].join('\n\n')
   }
 

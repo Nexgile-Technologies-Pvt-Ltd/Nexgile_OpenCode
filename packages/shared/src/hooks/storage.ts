@@ -19,7 +19,7 @@
 
 import { appendOutputLog } from '../output-logs/store.ts';
 import { areHooksEnabled, areProjectHooksAllowedByPolicy, HOOK_OUTPUT_NOT_LOGGED_NOTE, isHookVerboseLogging } from './settings.ts';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from '../utils/guarded-fs.ts';
 import { dirname, join } from 'node:path';
 import { appendLinesSync } from '../utils/append-lines.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';

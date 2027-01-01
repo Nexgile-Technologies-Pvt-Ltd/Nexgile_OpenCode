@@ -15,6 +15,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import type { DoneSince } from '@nexgile/agent-runtime/recovery'
 import type { ObjectStore } from '@nexgile/agent-runtime/store'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { SQL } from 'bun'
 import { z } from 'zod'
 import { HelpDoors, ToldDoors } from '../help-doors.ts'
@@ -161,7 +162,7 @@ const ASK_AGAIN_MS = 30_000
 /** The longest time between two tries to begin while a service of ours does not answer. */
 const WAIT_MS = 15_000
 const problemsOf = (err: unknown): Problem[] =>
-  err instanceof SettingsError ? err.problems.slice(0, 50).map(({ field, message }) => ({ field: field.slice(0, 300), message: message.slice(0, 1_000) })) : [{ field: '', message: 'The Runtime did not start with these settings. Its log says why.' }]
+  err instanceof SettingsError ? err.problems.slice(0, 50).map(({ field, message }) => ({ field: startOf(field, 300), message: startOf(message, 1_000) })) : [{ field: '', message: 'The Runtime did not start with these settings. Its log says why.' }]
 
 /** Whether the Runtime works with it: not while it is paused, and not before anybody can sign in. */
 const runs = (spec: Spec): boolean => spec.signIn !== null && !spec.isPaused

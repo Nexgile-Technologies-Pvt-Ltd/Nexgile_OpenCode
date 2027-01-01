@@ -385,7 +385,7 @@ test.describe('signing a source in from the browser (WEB-16)', () => {
     }
   })
 
-  test('a sign-in that fails shows its words on the page, and Start over begins again', async ({ page, browser, org, fakeGithub, fakeModel, addMember }) => {
+  test('a sign-in that fails shows its words on the page, and Start over begins again', async ({ page, browser, browserName, org, fakeGithub, fakeModel, addMember }) => {
     test.setTimeout(420_000)
     const { workspace, slug } = await workspaceWithSource(page, org, { fakeGithub, model: fakeModel }, addMember)
     const { context, page: editor } = await personPage(() => browser.newContext(), 'editor@acme.test', workspaceAddress(org, workspace, sourceRoute(slug)))
@@ -408,9 +408,12 @@ test.describe('signing a source in from the browser (WEB-16)', () => {
       const kept = await openedAgain
       await kept.waitForURL(url => url.pathname === '/authorize', { timeout: 60_000 })
       const firstAddress = kept.url()
+      // Safari's engine cuts a window off from its tab once it shows another site: there Start over opens a new one
+      const startedOver = browserName === 'webkit' ? editor.waitForEvent('popup') : Promise.resolve(kept)
       await panel.getByTestId('source-sign-in-restart').click()
-      await kept.waitForURL(url => url.pathname === '/authorize' && url.href !== firstAddress, { timeout: 30_000 })
-      await kept.getByRole('button', { name: 'Deny' }).click()
+      const again = await startedOver
+      await again.waitForURL(url => url.pathname === '/authorize' && url.href !== firstAddress, { timeout: 30_000 })
+      await again.getByRole('button', { name: 'Deny' }).click()
       await expect(panel.getByTestId('source-sign-in-error')).toBeVisible({ timeout: 30_000 })
 
       // Sign in again, close the window, Start over: a new window, and this one connects

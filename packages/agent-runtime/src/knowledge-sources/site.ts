@@ -6,6 +6,7 @@
  * - Before each call it looks at where the name of the host leads (`wayTo`): into the own network only where the settings allow it.
  * - What signs in goes only to the addresses below the one of its connection.
  */
+import { startOf as textStart } from '@nexgile/agent-spec/cut'
 import { pause } from '../clock/index.ts'
 import type { Clock, PartGiven, PartWanted } from '../contracts/index.ts'
 import { byWay, type Fetch, type InsideRules, wayTo } from '../http/index.ts'
@@ -356,7 +357,7 @@ function nameOf({ pathname }: URL, type: string): string {
   } catch {
     // as it is written, then
   }
-  name = name.replace(/[\p{Cc}/\\]+/gu, ' ').trim().slice(0, 150) || 'page'
+  name = textStart(name.replace(/[\p{Cc}/\\]+/gu, ' ').trim(), 150) || 'page'
   return name.toLowerCase().endsWith(FILES[type]!) ? name : name + FILES[type]!
 }
 

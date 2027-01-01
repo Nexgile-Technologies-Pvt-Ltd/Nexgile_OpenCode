@@ -205,12 +205,12 @@ async function runCommand(command: string, cwd: string, env: Record<string, stri
         else child.kill('SIGKILL')
       } catch { /* already gone */ }
     }
-    const keep = (what: 'stdout' | 'stderr') => (chunk: Buffer) => {
-      ran[what] += chunk.toString()
+    const keep = (what: 'stdout' | 'stderr') => (text: string) => {
+      ran[what] += text
       if (ran[what].length > 2 * KEPT_CHARS) ran[what] = ran[what].slice(-KEPT_CHARS)
     }
-    child.stdout.on('data', keep('stdout'))
-    child.stderr.on('data', keep('stderr'))
+    child.stdout.setEncoding('utf8').on('data', keep('stdout'))
+    child.stderr.setEncoding('utf8').on('data', keep('stderr'))
     const timer = setTimeout(() => {
       ran.timedOut = true
       end()

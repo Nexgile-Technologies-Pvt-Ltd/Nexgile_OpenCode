@@ -105,6 +105,8 @@ export interface CloudCredentialStore {
 export interface CloudCallbackServer {
   url: string
   promise: Promise<{ query: Record<string, string> }>
+  /** The state of the sign-in whose answer is awaited; anything else that arrives is not taken */
+  expectState(state: string): void
   close(): void | Promise<void>
 }
 
@@ -344,6 +346,7 @@ export class NexgileCloudAccount {
       const redirectUri = `${callback.url}/callback`
       const pkce = generatePKCE()
       const state = generateState()
+      callback.expectState(state)
       const open = this.opts.openUrl ?? (async (url: string) => (await import('@nexgile/shared/utils')).openUrl(url))
       this.log('info', `sign-in to ${address} opened in the browser`)
       await open(buildCloudAuthorizationUrl({ metadata, address, redirectUri, state, codeChallenge: pkce.codeChallenge, parts }))

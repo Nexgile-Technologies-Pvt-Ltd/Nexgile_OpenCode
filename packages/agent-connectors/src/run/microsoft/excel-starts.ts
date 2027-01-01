@@ -7,6 +7,7 @@
  * A row has no number and no time (https://learn.microsoft.com/en-us/graph/api/resources/tablerow has its place alone). So a look keeps a mark of every
  * row, and the next one tells the rows whose mark was not there. No contents are kept.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { instant, timeIn } from '../asking.ts'
@@ -40,7 +41,7 @@ async function booksIn(parts: FunctionParts): Promise<DriveItem[]> {
   if (isText(input.file) === isText(input.folder)) throw new BadInput('Name one workbook in "file", or a folder in "folder", and not both.')
   if (isText(input.file)) {
     const item = await itemIn(parts, input, input.file)
-    if (!isBook(item.name)) throw new BadInput(`"${item.name.slice(0, 200)}" is no workbook of Excel.`)
+    if (!isBook(item.name)) throw new BadInput(`"${startOf(item.name, 200)}" is no workbook of Excel.`)
     return [item]
   }
   const folder = await folderIn(parts, input)

@@ -328,6 +328,48 @@ describe('interrupted', () => {
     expect(once(list)).toBe(true)
   })
 
+  /** Runs the job of the list, and does something just before it takes the list. */
+  async function runWhile(m: Made, commit: string, what: () => Promise<unknown>): Promise<void> {
+    let todo = true
+    const withOrg = (async (...args: Parameters<Db['withOrg']>) => {
+      if (todo && args[2]?.name === 'specs.trees.claim') {
+        todo = false
+        await what()
+      }
+      return w.t.db.withOrg(...args)
+    }) as Db['withOrg']
+    try {
+      await run(m, commit, { env: { ...m.env, db: { ...w.t.db, withOrg } } })
+    } finally {
+      expect(todo).toBe(false)
+    }
+  }
+
+  test('#2506: a request reads the last pages just before the job takes the list: the job has the links of the documents checked', async () => {
+    const m = await made()
+    const commit = m.host.commit(many(3000))
+    expect(await caught(m.ready())).toBeInstanceOf(TreeReadingError)
+    await runWhile(m, commit, async () => expect(await m.ready()).toBe(commit))
+    expect(await row(m, commit)).toMatchObject({ state: 'ready', busyUntil: null })
+    expect(once(m.host.pages)).toBe(true)
+    expect(m.checks).toEqual([`read ${commit.slice(0, 8)} here`])
+  })
+
+  test('#2506: another one takes the list just before the job does: the job looks again once that one must have ended', async () => {
+    const m = await made()
+    const commit = m.host.commit(many(3000))
+    expect(await caught(m.ready())).toBeInstanceOf(TreeReadingError)
+    const until = new Date(w.clock.now + 90_000)
+    const err = await caught(runWhile(m, commit, () => w.t.admin`update repository_trees set busy_until = ${until} where org_id = ${A} and repository_id = ${m.repo.gitRepositoryId} and commit_sha = ${commit}`))
+    expect(err).toBeInstanceOf(RetryJobAt)
+    expect((err as RetryJobAt).retryAt.getTime()).toBe(until.getTime() + 1000)
+    // that one has died: the job reads the rest
+    w.clock.now += 91_000
+    await run(m, commit)
+    expect(await row(m, commit)).toMatchObject({ state: 'ready' })
+    expect(m.checks).toEqual([`read ${commit.slice(0, 8)} here`])
+  })
+
   test('two readers at once: no page twice', async () => {
     const m = await made({ inlinePages: 3 })
     const commit = m.host.commit(many(1500))

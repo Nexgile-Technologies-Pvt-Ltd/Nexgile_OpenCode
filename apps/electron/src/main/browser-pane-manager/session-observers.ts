@@ -168,7 +168,7 @@ export function setupSessionObservers(this: BrowserPaneManager, ses: ElectronSes
       const instance = typeof wcId === 'number' && wcId > 0 ? this.findInstanceByPageWebContentsId(wcId) : undefined
       if (instance) {
         this.sitePolicyCancelledRequestIds.add(details.id)
-        const decision = this.checkSitePolicy(details.url, instance)
+        const decision = this.decisionForRequest(details)
         this.recordDiagnostic(instance, {
           level: 'blocked',
           kind: 'blocked',

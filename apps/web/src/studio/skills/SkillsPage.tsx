@@ -2,6 +2,7 @@
  * The library of skills, `/o/:orgSlug/studio/skills` (LIB-2, docs/agents/skills.md): how something is done in the company, written once. The
  * list stands beside the skill that is open. On a narrow page, each of them has the page for itself.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { Suspense, useCallback, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, ArrowUpFromLine, GitBranch, Plus, Search, Sparkles } from 'lucide-react'
@@ -85,7 +86,7 @@ function OpenSkills({ client, textId }: { client: StudioClient; textId: string |
   const { orgId, slug } = org
   const heading = usePageHeadingFocus()
   const query = new URLSearchParams(useShellSearch())
-  const [search, waits, newer] = [query.get('search')?.slice(0, STUDIO_PROJECT_LIMITS.title) ?? '', query.get('waits') === '1', query.get('newer') === '1']
+  const [search, waits, newer] = [startOf(query.get('search'), STUDIO_PROJECT_LIMITS.title) ?? '', query.get('waits') === '1', query.get('newer') === '1']
   const isWide = useMedia(WIDE)
   const read = useCallback((signal: AbortSignal) => client.call('studio.skills.list', { params: { orgId } }, { signal }), [client, orgId])
   const { value, error, reading, again } = useRead(read)

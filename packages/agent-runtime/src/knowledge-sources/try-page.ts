@@ -2,6 +2,7 @@
  * "Try it with one page" (KNW-3): reads one page of a website as the source would, and says what it takes and what a person sees there. Nothing of it comes
  * into the knowledge base. It goes through the same rules as a reading (robots.txt, the pace, the sign-in, the hosts), so it can be no way around them.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { type Clock } from '../contracts/index.ts'
 import type { Fetch, InsideRules } from '../http/index.ts'
 import type { HowRead } from '../store/index.ts'
@@ -80,7 +81,7 @@ export async function tryPage({ clock, fetch, gates, reader, browsers }: PageTri
         if (end.kind === 'moved') to = end.to
         else {
           const { title, text, links, marks } = end.read
-          return { ...found, status: 200, title, text: text.slice(0, LONGEST_TEXT), words: wordsIn(text), isCut: text.length > LONGEST_TEXT, links: seen?.links.length ?? links.length, marks }
+          return { ...found, status: 200, title, text: startOf(text, LONGEST_TEXT), words: wordsIn(text), isCut: text.length > LONGEST_TEXT, links: seen?.links.length ?? links.length, marks }
         }
       }
       found.led.push(at)

@@ -12,6 +12,7 @@ import { SIGN_FORMS } from '@nexgile/agent-runtime/event-addresses'
 import { CALL_PACKAGE } from '@nexgile/agent-runtime/schedules'
 import { type EventFromSender, listStarts, noSuchStart, noSuchWorkflow, type StartRefusal, type StartRefused, type StartToSee } from '@nexgile/agent-runtime/triggers'
 import { INFORMATION_CLASSES, type InformationClass } from '@nexgile/agent-spec/classes'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { z } from 'zod'
 import { addressOfEvents } from '../event-secrets.ts'
 import { MAX_BODY, MOST_OF_ANY_BODY } from '../http/body.ts'
@@ -243,7 +244,7 @@ async function formOf(pieces: AsyncIterable<Uint8Array>, contentType: string | n
       continue
     }
     const field = FORM_FIELDS.find((one) => one === name)
-    if (!field) throw wrong(name.slice(0, 100), 'is no file and no part of this form. The fields of the input stand in "input", as JSON')
+    if (!field) throw wrong(startOf(name, 100), 'is no file and no part of this form. The fields of the input stand in "input", as JSON')
     if (texts.has(field)) throw wrong(field, 'is there twice')
     texts.set(field, await textOf(field, bytes))
   }

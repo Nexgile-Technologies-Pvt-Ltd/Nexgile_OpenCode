@@ -3,6 +3,7 @@
  * names one or more ways, each as edits that a program lays over the package. What it says about the cases, what a text in a case told it to do, what
  * people have refused before and what a proposal may not do is taken out here, whatever the model was told.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { applyEdits, CHANGE_LIMITS, EditSchema, type ImproveOrder, isRefused, isSameEdit, type LaterWord, type Missing, MISSING, MissingSchema, type ProposedEdit, STEP_LIMITS, type Way } from '@nexgile/agent-spec/improve'
 import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
@@ -101,7 +102,7 @@ class Guard {
   }
 
   async look({ why: said, edits: given, missing: lacks }: Written, others: readonly Way[]): Promise<Way> {
-    const why = said.replace(/\s+/g, ' ').trim().slice(0, CHANGE_LIMITS.why)
+    const why = startOf(said.replace(/\s+/g, ' ').trim(), CHANGE_LIMITS.why)
     const no = (left: NonNullable<Way['left']>, more: Partial<Way> = {}): Way => ({ edits: null, missing: null, why: '', left, runs: [], ...more })
     const missing = MissingSchema.safeParse(this.withRealPlace(lacks))
     const edits = Array.isArray(given) && given.length > 0 ? given.map((one) => EditSchema.safeParse(one)) : []

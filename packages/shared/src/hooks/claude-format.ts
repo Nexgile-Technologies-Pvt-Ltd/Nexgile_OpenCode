@@ -13,7 +13,7 @@
  * project file's hooks wait for the folder's trust and the user's approval.
  */
 
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, statSync } from '../utils/guarded-fs.ts';
 import { join } from 'node:path';
 import { getClaudeUserSettingsFile } from '../claude-code-sync/paths.ts';
 import type { HookEventName } from './events.ts';

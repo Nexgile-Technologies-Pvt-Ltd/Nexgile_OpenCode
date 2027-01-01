@@ -14,7 +14,7 @@
  */
 
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '../utils/guarded-fs.ts'
 import { dirname, join } from 'node:path'
 import { readProjectText } from '../agent/core/project-files.ts'
 import { resolveConfigDir } from '../config/paths.ts'

@@ -22,7 +22,7 @@ const RIGHT: Record<string, readonly [count: number, why: string]> = {
   'pages/first-run/FirstRunPage.tsx': [2, 'the first page of somebody without an organisation'],
   'pages/WayBackPage.tsx': [1, 'the way back from the sign-in of a company'],
   'privacy/RestoreOrgPage.tsx': [1, 'an organisation that is deleted has no other page'],
-  'oauth/ConsentPage.tsx': [2, 'a program asks for access'],
+  'oauth/ConsentPage.tsx': [1, 'a program asks for access'],
   'oauth/DevicePage.tsx': [1, 'a program asks for access'],
   'setup-step/FinishStep.tsx': [1, 'somebody from outside who does one step sees nothing else'],
   'setup-step/SetupStepPage.tsx': [2, 'somebody from outside who does one step sees nothing else'],

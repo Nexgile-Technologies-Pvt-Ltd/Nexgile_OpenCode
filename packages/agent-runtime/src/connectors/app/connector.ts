@@ -15,6 +15,7 @@ import { type ActionDescription, type AppAnswer, type AppDescription, type AppRe
 import { APPS } from '@nexgile/agent-connectors/all'
 import { isProgram, unsaidFor } from '@nexgile/agent-connectors/settings'
 import { ownIn, withOwn } from '@nexgile/agent-spec/apps'
+import { startOf as textStart } from '@nexgile/agent-spec/cut'
 import { AppActionCallSchema, AppReadCallSchema, type DataSchema, durationMs, IdSchema, KeySentAsSchema, type ObjectData, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { Turns } from '../../clock/index.ts'
 import { type AppEntry, type AskedForStart, type AskForStart, type CameAlong, type ConnectionTest, DAY_USED_UP, type FoundWrite, isBusy, type Json, type JsonObject, type LeavesRecord, type ShownBefore, type TestAsked, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
@@ -654,7 +655,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     // some systems tell nobody whose account it is: an answer proves that the one of the settings is let in
     const [name, id] = account.is_setting !== undefined && isThere ? Array<Json>(2).fill(system.settings.fields[account.is_setting]!) : said
     if (id === undefined || id === null || typeof id === 'object') throw new CallFailure('unusable', 'bad_answer', ways.none ? `This is no answer of ${ofSystem}.` : `${system.name} does not say whose account this is.`)
-    return { name: (typeof name === 'string' && name !== '' ? name : String(id)).slice(0, MOST_SIGNS_OF_NAME), id: String(id).slice(0, MOST_SIGNS_OF_NAME), at, granted: signsIn === 'key' ? toldOfKey(app, value ?? null) : null }
+    return { name: textStart(typeof name === 'string' && name !== '' ? name : String(id), MOST_SIGNS_OF_NAME), id: textStart(String(id), MOST_SIGNS_OF_NAME), at, granted: signsIn === 'key' ? toldOfKey(app, value ?? null) : null }
   }
 
   /**

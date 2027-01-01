@@ -3,6 +3,7 @@
  * the day of the last order. So the numbers are read once more, each by what its formula does and not by what its title promises. One that is not what its sentences say goes back with the reason, and
  * is left out when it stays so.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { idOfName, nameOfId } from '@nexgile/agent-spec/meanings'
 import { listOf, type DraftModelRequest } from '../../from-sql/model.ts'
 import type { ModelNumber, NumberProblem } from './said.ts'
@@ -62,7 +63,7 @@ export function readCheck(json: Record<string, unknown>, numbers: readonly Model
   return new Map(listOf(json.numbers).flatMap((said) => {
     const id = typeof said.name === 'string' ? idOfName(said.name.trim()) : ''
     if (!ids.has(id) || said.is_right !== false) return []
-    const mistake = typeof said.mistake === 'string' ? said.mistake.trim().slice(0, 300) : ''
+    const mistake = typeof said.mistake === 'string' ? startOf(said.mistake.trim(), 300) : ''
     return [[id, { name: nameOfId(id), problem: mistake === '' ? 'It does not count what its title and its sentences say.' : `It does not count what its title and its sentences say. ${mistake}` }] as const]
   }))
 }

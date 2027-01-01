@@ -1,4 +1,5 @@
 /** Which people of the chat programs somebody wants to see. It stands in the address, so that "back" and a link come to the same list. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { CallInput } from '../api/client.ts'
 
 export interface AskedLinks {
@@ -22,7 +23,7 @@ const isState = (state: string): state is (typeof STATES)[number] => (STATES as 
 /** What somebody writes into the address and nobody knows counts as nothing. */
 export function askedOf(address: URLSearchParams): AskedLinks {
   const read = (name: string): string => address.get(name)?.trim() ?? ''
-  return { who: read('who'), state: isState(read('state')) ? read('state') : '', channel: read('channel').slice(0, 40), after: read('after') }
+  return { who: read('who'), state: isState(read('state')) ? read('state') : '', channel: startOf(read('channel'), 40), after: read('after') }
 }
 
 /** In the address: the channel whose settings are open. */

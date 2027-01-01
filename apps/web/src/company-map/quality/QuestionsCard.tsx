@@ -1,4 +1,5 @@
 /** The questions whose answer somebody knows, with what came out of each one last (PRV-2): found, narrowed, written down and taken away here, and why one is not right opens below it. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus } from 'lucide-react'
@@ -29,7 +30,7 @@ export function QuestionsCard({ client, org, value, stamp, only, onOnly, onChang
   const id = useId()
   const { orgId } = org
   const [text, setText] = useState('')
-  const query = useSettled(text.trim().slice(0, MAP_QUALITY_LIMITS.searchChars), 250)
+  const query = useSettled(startOf(text.trim(), MAP_QUALITY_LIMITS.searchChars), 250)
   const rows = useRows<MapQuestion>(JSON.stringify([orgId, query, only]), (page, signal) => client.call('companyMap.quality.questions', { params: { orgId }, query: { ...page, ...(query && { query }), ...(only && { only }) } }, { signal }), ({ id }) => id)
   // what came out changes while somebody looks
   const { again } = rows

@@ -5,7 +5,7 @@
  * nothing runs them.
  */
 
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from '../utils/guarded-fs.ts';
 import { basename, join } from 'node:path';
 import { getGlobalHooksDir, getProjectHooksDir } from '../nexgile-project/paths.ts';
 import { isValidHookId, parseHookDefinition } from './schema.ts';

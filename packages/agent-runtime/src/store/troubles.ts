@@ -1,5 +1,6 @@
 /** What an operator has to see and act on, beside the runs (RTM-5): one row for each thing that is wrong. */
 import { SEVERITIES, type Severity } from '@nexgile/agent-spec/content-rules'
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { Json } from '../contracts/json.ts'
 import { NUMBER_THERE_IN_TEXT } from '../http/number-there.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
@@ -35,7 +36,7 @@ export async function addTrouble(tx: AreaTx, trouble: NewTrouble): Promise<{ id:
   const row = one(
     await sqlOf(tx)<{ id: string; times: number }>`
       insert into troubles (area_id, id, code, about, severity, message, first_at, last_at)
-      values (${tx.area}, ${idOf(trouble.code, trouble.about)}, ${trouble.code}, ${JSON.stringify(trouble.about satisfies Json)}::text::jsonb, ${trouble.severity ?? null}, ${madeSaveable(trouble.message.slice(0, 2000))}, ${trouble.at}, ${trouble.at})
+      values (${tx.area}, ${idOf(trouble.code, trouble.about)}, ${trouble.code}, ${JSON.stringify(trouble.about satisfies Json)}::text::jsonb, ${trouble.severity ?? null}, ${madeSaveable(startOf(trouble.message, 2000))}, ${trouble.at}, ${trouble.at})
       on conflict (area_id, id) do update set
         times = troubles.times + 1, message = excluded.message, last_at = greatest(troubles.last_at, excluded.last_at), noted_by = null, noted_at = null,
         severity = case when troubles.noted_at is null and array_position(${SEVERITIES_IN_ORDER}::text[], troubles.severity) > coalesce(array_position(${SEVERITIES_IN_ORDER}::text[], excluded.severity), 0) then troubles.severity else excluded.severity end
@@ -51,7 +52,7 @@ export async function addTrouble(tx: AreaTx, trouble: NewTrouble): Promise<{ id:
  * `notLookedAt`: what cannot be looked at now, by a part of `about`. What was said of it stays.
  */
 export async function settleTroubles(tx: AreaTx, code: string, now: ReadonlyArray<Omit<NewTrouble, 'code' | 'at'>>, at: Date, { firstWordsStay = false, notLookedAt = [] }: { firstWordsStay?: boolean; notLookedAt?: ReadonlyArray<TroubleRow['about']> } = {}): Promise<void> {
-  const rows = now.map(({ about, message }) => ({ id: idOf(code, about), about, message: madeSaveable(message.slice(0, 2000)) }))
+  const rows = now.map(({ about, message }) => ({ id: idOf(code, about), about, message: madeSaveable(startOf(message, 2000)) }))
   await sqlOf(tx)`delete from troubles where area_id = ${tx.area} and code = ${code} and id not in (select jsonb_array_elements_text(${JSON.stringify(rows.map(({ id }) => id))}::text::jsonb))
     and not exists (select 1 from jsonb_array_elements(${JSON.stringify(notLookedAt)}::text::jsonb) as one (about) where troubles.about @> one.about)`
   if (rows.length === 0) return

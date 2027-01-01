@@ -20,7 +20,7 @@ import { ApiErrorBodySchema, isNonJsonResponse, OpenApiDocumentSchema, ROUTES, t
 import { z } from 'zod'
 import { ofKind, settingsPaths } from '../modules/settings-api/openapi.ts'
 import { STUDIO_ROUTE_WORDS } from '../studio/programs/words.ts'
-import type { HandlerDef } from './bind-routes.ts'
+import { KeptJson, type HandlerDef } from './bind-routes.ts'
 import { exampleFor } from './examples.ts'
 
 type JsonSchema = Record<string, unknown>
@@ -135,6 +135,14 @@ export function servedOpenApiDocument(area: OpenApiArea | 'all' = 'all'): OpenAp
   return document
 }
 
+/** Five million characters that anybody may ask for: written out once per process, or a few callers without an account keep it busy. */
+const written = new Map<OpenApiArea | 'all', KeptJson<z.infer<typeof OpenApiDocumentSchema>>>()
+function writtenDocument(area: OpenApiArea | 'all' = 'all') {
+  const known = written.get(area) ?? new KeptJson<z.infer<typeof OpenApiDocumentSchema>>(JSON.stringify(servedOpenApiDocument(area)))
+  written.set(area, known)
+  return known
+}
+
 /** `openapi.get`. */
 export function openApiHandlers(): { 'openapi.get': HandlerDef<(typeof ROUTES)['openapi.get']> } {
   return {
@@ -144,7 +152,7 @@ export function openApiHandlers(): { 'openapi.get': HandlerDef<(typeof ROUTES)['
       audit: null,
       async handle(ctx, { query }) {
         ctx.responseHeaders.set('Cache-Control', 'public, max-age=300')
-        return servedOpenApiDocument(query.area) as unknown as z.infer<typeof OpenApiDocumentSchema>
+        return writtenDocument(query.area)
       },
     },
   }

@@ -534,6 +534,27 @@ describe('what may pass by itself', () => {
     await run()
     expect((await publication(spec)).documents[0]).toMatchObject({ version: later, newerVersion: false })
   })
+
+  test('a new credential while a spec is published with the old one: the run fails with the old one, and the next one publishes', async () => {
+    const target = await publishing()
+    const spec = await newSpec()
+    await approve(spec)
+    const next = `another-${TOKEN}`
+    mayWrite('confluence_cloud', ['SPECS'], next)
+    // the first page is being written when somebody takes the old credential back there and gives the new one here
+    server.fail({ method: 'POST', times: 1 }, { kind: 'slow', ms: 1500 })
+    const asked = server.seen.length
+    const running = run()
+    while (!server.seen.slice(asked).some((r) => r.method === 'POST')) await Bun.sleep(20)
+    wikis.confluence_cloud.revoke(TOKEN)
+    good(await call(P.owner, 'PUT', targetsPath(`/${target.id}/credential`), { credential: { token: next } }))
+    expect(await running).toEqual({ failed: 1 })
+    expect(await publication(spec)).toMatchObject({ state: 'waiting', problem: null, target: { state: 'ok' } })
+    // nobody has to approve it or to press anything once more
+    expect(await run()).toEqual({ published: 1 })
+    expect(await publication(spec)).toMatchObject({ state: 'published', problem: null })
+    expect(await run()).toEqual({})
+  })
 })
 
 describe('what a project publishes', () => {

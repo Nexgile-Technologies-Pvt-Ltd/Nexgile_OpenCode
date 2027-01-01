@@ -10,6 +10,7 @@
  */
 import { z } from 'zod'
 import { redactSecretsInText } from '../utils/redaction.ts'
+import { writtenOut } from '../utils/written-out.ts'
 import { threadAskLine, threadAskReason, askCoveredByAllowForThread, THREAD_ASK_ANSWERS } from './approvals.ts'
 import type { ThreadAsk } from './types.ts'
 
@@ -62,27 +63,29 @@ function wholeOf(ask: ThreadAsk): string | null {
 
 /** The lines of an edit, all of them as they will stand in the file; undefined: a part is missing, or something in them looks like a secret. */
 function editOf({ change }: ThreadAsk): OutsideAsk['edit'] {
-  if (!change || change.more || change.lines.some(({ text }) => text.length > EDIT_LINE_MAX)) return undefined
-  const all = change.lines.map(({ text }) => text).join('\n')
+  const lines = change?.lines.map((line) => ({ ...line, text: writtenOut(line.text) })) ?? []
+  if (!change || change.more || lines.some(({ text }) => text.length > EDIT_LINE_MAX)) return undefined
+  const all = lines.map(({ text }) => text).join('\n')
   if (all.length > OUTSIDE_ASK_EDIT_MAX || redactSecretsInText(all) !== all || all.toWellFormed() !== all) return undefined
-  return { lines: change.lines, ...(change.replaces ? { replaces: change.replaces } : {}) }
+  return { lines, ...(change.replaces ? { replaces: change.replaces } : {}) }
 }
 
 /** `isNever`: whether a command does what no standing approval covers, such as a merge. `edits`: the door shows the lines of an edit. */
 export function outsideAsks(asks: readonly ThreadAsk[], isNever: (command: string) => boolean, { edits = false }: { edits?: boolean } = {}): OutsideAsk[] {
   return asks.slice(0, OUTSIDE_ASKS_MAX).map((ask) => {
     const action = ACTIONS[ask.kind] ?? 'other'
-    const whole = wholeOf(ask)
+    const asked = wholeOf(ask)
+    const whole = asked && writtenOut(asked)
     const reason = threadAskReason(ask)
     const edit = edits && action === 'edit' ? editOf(ask) : undefined
     const isShown =
       whole !== null && (action === 'run' || action === 'use' || !!edit) && askCoveredByAllowForThread(ask) && whole.length <= OUTSIDE_ASK_MAX && redactSecretsInText(whole) === whole
-      && (action === 'run' ? !isNever(whole) : action === 'edit' || !/merge/i.test(ask.tool))
+      && (action === 'run' ? !isNever(asked!) : action === 'edit' || !/merge/i.test(ask.tool))
     return {
       id: ask.id,
       action,
-      what: isShown ? whole.toWellFormed() : cut(redactSecretsInText(threadAskLine(ask).detail), TOOL_MAX),
-      ...(reason ? { reason: cut(redactSecretsInText(reason), REASON_MAX) } : {}),
+      what: isShown ? whole.toWellFormed() : cut(redactSecretsInText(writtenOut(threadAskLine(ask).detail)), TOOL_MAX),
+      ...(reason ? { reason: cut(redactSecretsInText(writtenOut(reason)), REASON_MAX) } : {}),
       ...(isShown ? (edit ? { edit } : {}) : { inApp: true as const }),
     }
   })

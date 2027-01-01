@@ -13,6 +13,7 @@
  * wait. So each transaction changes them last, after the attempt and the record of the run. With the same order everywhere, no two wait for
  * each other.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { type Actor, type Claim, type ClaimResult, type Json, type JsonObject, type Ledger, LedgerRefused, type LimitUse, type Problem, type Settlement, type Turn } from '../contracts/index.ts'
 import {
   addAttempt,
@@ -522,7 +523,7 @@ const later = (time: Date, ms: number): Date => new Date(time.getTime() + ms)
 
 const MAX_MESSAGE = 4_000
 /** A text of a business system or a person for a row: PostgreSQL takes no null byte and no half of a character of two. */
-const cut = (text: string): string => (text.length > MAX_MESSAGE ? `${text.slice(0, MAX_MESSAGE - 1)}…` : text).replaceAll('\0', '\uFFFD').toWellFormed()
+const cut = (text: string): string => (text.length > MAX_MESSAGE ? `${startOf(text, MAX_MESSAGE - 1)}…` : text).replaceAll('\0', '\uFFFD').toWellFormed()
 const problemOf = (p: Problem): Problem => ({ code: cut(p.code), message: cut(p.message), ...(p.details === undefined ? {} : { details: p.details }) })
 
 /** The limits with their windows, in the one order in which counters are locked. Refuses an amount that is none. */

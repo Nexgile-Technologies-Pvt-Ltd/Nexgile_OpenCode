@@ -11,6 +11,7 @@
  *
  * One field that the account may not see would make Salesforce refuse the whole question. So each question names only those that are there for it.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { mediaTypeOf } from '@nexgile/agent-spec/schema'
 import { BadInput } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
@@ -160,7 +161,7 @@ const addFile: AppFunction = async ({ input, ask, file }) => {
   const title = isText(input.title) ? input.title.trim() : given.name.replace(/\.[^.]{1,10}$/, '')
   const { value } = await ask(
     { method: 'POST', path: '/ui-api/records', headers: { 'Idempotency-Key': '${run.uuid4}' }, body: { apiName: 'ContentVersion', fields: { Title: '${input.title}', PathOnClient: '${input.name}', VersionData: '${input.data}', FirstPublishLocationId: '${input.record}' } } },
-    { record, title: title.slice(0, 255), name: given.name, data },
+    { record, title: startOf(title, 255), name: given.name, data },
   )
   return value as JsonObject
 }

@@ -168,6 +168,7 @@
   "a2a.way.no": "Nicht verwendet",
   "a2a.way.reads": "Liest nur",
   "a2a.what": "Agenten, die unsere fragen dürfen, und unsere, die andere fragen dürfen, über das offene Protokoll A2A. Was von außen kommt, ist ein Text: Er ändert hier nie ein Recht, ein Limit oder eine Genehmigung.",
+  "access.addressTaken": "Mit dieser Adresse meldet sich seit dem {{at}} jemand anderes an, und {{name}} war seitdem nicht hier. Darum bekommt dieses Konto keine E-Mails. Ist {{name}} ausgeschieden, sagt es ein Administrator hier mit „Ist ausgeschieden“.",
   "access.day": "An diesem Tag",
   "access.find": "Suchen",
   "access.find.email": "E-Mail-Adresse der Person",

@@ -33,6 +33,9 @@ Somebody who wants a number types a question and gets an answer with what it res
 **Go on in Cowork** on a card begins a chat that knows the question, the answer, what is missing in it, how it was counted and which source it is from. What no source can answer, such as a reason or a list, can go
 to Cowork too: **Ask it in Cowork** puts the question into its box. Both are there for whoever may start a workspace.
 
+The chat begins with the card itself, and the next question for a number goes on from it in Ask. The model of the chat gets the words of the card as an answer that the app gave, never as words of
+its own (`byMap` of a turn, `messagesOf` in `cowork-models.ts`): a model that finds such an answer among its own words writes the next one like it, with a number that nobody counted.
+
 With [dictation](dictation.md) on, a question can be spoken: the microphone stands in the line, as in every long field. Enter asks, Shift+Enter begins a new line.
 
 The question stands in the address as a number that means nothing outside (`?question=…`), never with its words. Whoever opens the address of somebody else reads that it is not there.
@@ -111,6 +114,8 @@ one of its other words. The model hears the same of every other question. When i
 | A number for each sales office, though the question wants one by the person in charge | The model is told once that nothing in its question to the sources is called so, and that it can say that nobody has decided it |
 | A number that says how things are today, for a question about a year that is over | The model is told once that nobody kept it, and that it can say so. Who stays with it gets the number with a sentence beside it: it is not of that time |
 | 0 in a time, with a number that says how things are today, such as the contracts that run | The model is told once to leave the time out |
+| A statement of one source, past the map that has this source | The model is told once, before anything is counted: what people approved does not hold there, and a table that the map does not name can be an old copy. When the map has nothing for it, it counts all the same, and the card says that it is not out of the map |
+| Something else for a word of several words that the company has written down, such as "quiet customer" | The model is told once what the word means. It is not told when its question says the word, or uses a number whose sentence has it |
 | Two ways of counting that differ, and one of them counts the test accounts, which most numbers of the company leave out | There is no number yet, and the model reads which conditions these numbers have |
 | "There is no number for this", before it tried to count | The model is told once that a column or a condition is often enough. Not when it says that a meaning is missing, or asks back |
 

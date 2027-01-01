@@ -1,5 +1,6 @@
 /** Fields that several routes have. */
 import { BUDGET_FOR_ALL, BUDGET_PER } from '@nexgile/agent-runtime/budgets'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { isSeenLine } from '@nexgile/agent-spec/signs'
 import { z } from 'zod'
 import { ROLE } from '../settings.ts'
@@ -42,10 +43,10 @@ export const NamePlace = z.string().max(1_000).transform((text, ctx): { id: stri
 })
 /** So much of a name decides about its place. */
 const ORDERED_BY = 500
-export const placeOfName = ({ id }: Named, name: string): string => `${id}~${name.slice(0, ORDERED_BY)}`
+export const placeOfName = ({ id }: Named, name: string): string => `${id}~${startOf(name, ORDERED_BY)}`
 /** A list in the order of its names, or what stands in it behind the place where somebody has stopped reading. */
 export function byName<T extends Named>(rows: readonly T[], nameOf: (row: T) => string, after?: z.output<typeof NamePlace>): T[] {
-  const all = rows.map((row) => ({ row, id: row.id, name: nameOf(row).slice(0, ORDERED_BY) }))
+  const all = rows.map((row) => ({ row, id: row.id, name: startOf(nameOf(row), ORDERED_BY) }))
   const inOrder = (a: { id: string; name: string }, b: { id: string; name: string }): number => a.name.localeCompare(b.name, 'en') || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
   // an id alone is of a page that was opened before the names stood in it
   const name = after && (after.name ?? all.find(({ id }) => id === after.id)?.name)

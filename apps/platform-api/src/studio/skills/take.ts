@@ -8,6 +8,7 @@ import type { FoundSkill, SkillNotice } from '@nexgile/agent-spec/skills'
 import { noBidiControls, STUDIO_SKILL_LIMITS as L, type StudioSkillFound, type StudioSkillLookFor, type StudioSkillRef, type StudioSkillsFound, type StudioSkillsTake, type StudioSkillsTaken } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
+import { tellKeptWaits } from '../second-person.ts'
 import { noText, type Writer } from '../texts/service.ts'
 import * as texts from '../texts/store.ts'
 import { requireIn, unitForNew } from '../units/rights.ts'
@@ -129,7 +130,7 @@ export async function takeSkills(env: SkillsEnv, orgId: string, by: Writer, { fr
           if (!isSame && version.base !== text.newest) throw conflict('newer_version', 'Somebody wrote a newer version of this skill.', { base: version.base, currentVersion: text.newest, id: version.id })
           // the same files are no new version, and from now on it is known where they come from
           if (isSame) await texts.setOrigin(tx, version.id, text.newest, came.sum)
-          const number = isSame ? text.newest : await insertNext(once, tx, by, version.id, text, own, { title: now.title, note, from: text.newest, source, came })
+          const number = isSame ? text.newest : await insertNext(once, tx, by, version.id, text, own, { title: now.title, note, from: text.newest, source, came, tellsLater: true })
           out.push({ folder, id: version.id, name: text.name, version: number, wasThere: isSame })
           followed.push({ id: version.id, came })
           return
@@ -141,12 +142,14 @@ export async function takeSkills(env: SkillsEnv, orgId: string, by: Writer, { fr
           out.push({ folder, id: other.id, name: wish, version: other.newest, wasThere: true })
           return
         }
-        const { id, name } = await insertNew(once, tx, by, taken, { title, note, unitId, owner: answers, name: wish, named, source, came })
+        const { id, name } = await insertNew(once, tx, by, taken, { title, note, unitId, owner: answers, name: wish, named, source, came, tellsLater: true })
         out.push({ folder, id, name, version: 1, wasThere: false })
         followed.push({ id, came })
       })
     }
     await followThem(once, tx, followed)
+    // in the order in which they were asked for
+    await tellKeptWaits(once, tx, by.userId, 'skill', out.filter(({ wasThere }) => !wasThere).map(({ id }) => id))
     return { skills: out }
   }, { userId: by.userId, name: 'studio.skills.take' })
 }

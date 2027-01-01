@@ -333,7 +333,7 @@ The page **Overview** of the area shows in the Console what is on. How a new par
 
 ### The object store
 
-Values that are too big for a row and the files of releases lie in it. The program checks at its start and for `/health/ready` that it can write and read there. Every call goes through the company's proxy, as set in `network`. A bucket with a lock on its objects asks for the MD5 of what is written: from its first refusal on, every call to it carries that.
+Values that are too big for a row, the files of releases, and the code of the last four versions of the Console (about 4 MB each, for pages that are open [during an update](install.md#updates)) lie in it. The program checks at its start and for `/health/ready` that it can write and read there. Every call goes through the company's proxy, as set in `network`. A bucket with a lock on its objects asks for the MD5 of what is written: from its first refusal on, every call to it carries that.
 
 ```yaml
 objects:
@@ -412,6 +412,15 @@ Whoever has no role any more, or a closed account:
 - looks after no [alert](alerts.md) any more: one that they took and that still lasts is told again at once, and the record says so (`alert.given_back` with `hasLeft`). An alert that goes to addresses leaves theirs out.
 
 What was told to the owner of something, and still waits, is told once more to whoever follows them in this role: entries of the [business map](map-watch.md) and answers that were not right within a minute, [approved documents](knowledge.md) and [knowledge bases](knowledge-bases.md) within an hour, and a source of a knowledge base that cannot be read when it is tried the next time. While nobody has the role, the operators read it on the page [Problems](console.md#problems).
+
+**When a new colleague gets the address of somebody who has left**, the Runtime tells the two apart by the number that the sign-in service gives each of them. So the new one has an account of their own, without the roles, the runs, the chats and the access of the one before. What goes by the address is the new one's from their first sign-in on:
+
+- An email to the one before would reach the new one now, so none is sent to them any more. The page **People** says it beside them, because their roles may still be there.
+- Somebody whom a package, an alert or a document names by this address is the new one.
+- The settings give a role to an address too. When the one before has left (their account is closed, or an administrator has said it), the new one does not get that role, and the log says `address_of_who_left`. Take the address out of `roles`, or give the new one the role by hand if it is meant for them. While nobody has said that the one before has left, nobody can know it, and the new one gets the role: one more reason to say it.
+- Where both have the same name, pages, emails and the record have the address behind it, and the day on which each of them was here first.
+
+When both have been here since, they are two accounts with one mailbox, such as one for the work of an administrator. Then emails go to both as before.
 
 What they have decided before counts, and the record names them. [Access keys](#access-keys) that they made go on, because programs use them: look at the list, and end those that only they used.
 

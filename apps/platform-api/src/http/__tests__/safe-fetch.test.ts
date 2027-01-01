@@ -2,11 +2,12 @@
  * safeFetch (PLT-06 step 2): every refused range (IPv4, IPv6, IPv4-mapped and NAT64 forms), the allowed CIDRs, a host
  * name with one bad address among good ones, schemes and user info, redirects (refused by default; followed and
  * checked hop by hop when the caller allows them, HND-06), the size cap and the timeout; SAG-04's PUT,
- * `sensitiveHeaders` and `readBody: false`; DOR-2's `pinned`: the address that was looked at is the one that is called.
+ * `sensitiveHeaders` and `readBody: false`; DOR-2's `pinned`: the address that was looked at is the one that is called, by itself
+ * since LST-5, where a look-up that never ends holds nobody up either.
  */
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { setAllowedInside, setProxyResolves } from '../../modules/installation/gate.ts'
-import { blockedRange, checkTarget, embeddedIpv4, parseCidr, safeFetch as callOut, type SafeFetchOptions, SafeFetchError } from '../safe-fetch.ts'
+import { blockedRange, checkTarget, embeddedIpv4, fetchAt, fetchChecked, parseCidr, safeFetch as callOut, type SafeFetchOptions, SafeFetchError } from '../safe-fetch.ts'
 
 /** A call as the product makes it; to whom it goes changes nothing but whether the installation lets it out. */
 const safeFetch = (url: string | URL, options: Partial<SafeFetchOptions> = {}) => callOut(url, { out: 'addresses', ...options })
@@ -388,6 +389,50 @@ describe('pinned (DOR-2)', () => {
     expect(called).toEqual([])
     expect(await reason(safeFetch('https://93.184.216.34/', { pinned: true, fetch: net({ '93.184.216.34': 200 }) }))).toBe('ok')
     expect(called).toEqual([{ url: 'https://93.184.216.34/', host: undefined, name: undefined }])
+  })
+
+  test('is so without being asked for, and `fetch` itself never looks a name up', async () => {
+    const real = spyOn(globalThis, 'fetch').mockImplementation(net({ '93.184.216.34': 200 }) as unknown as typeof fetch)
+    try {
+      const resolve = resolveTo('93.184.216.34')
+      expect(await reason(safeFetch('https://ci.example.com/a', { resolve }))).toBe('ok')
+      expect((await fetchChecked('https://git.example.com./b', { headers: new Headers({ 'x-a': '1' }) }, { resolve })).status).toBe(200)
+      expect(called).toEqual([
+        { url: 'https://93.184.216.34/a', host: 'ci.example.com', name: 'ci.example.com' },
+        { url: 'https://93.184.216.34/b', host: 'git.example.com.', name: 'git.example.com' },
+      ])
+      const asked = real.mock.calls.at(-1)![1]!
+      expect([(asked.headers as Record<string, string>)['x-a'], asked.redirect]).toEqual(['1', 'manual'])
+      expect(await reason(fetchChecked('https://git.example.com/', {}, { resolve: resolveTo('93.184.216.34', '10.0.0.1') }))).toBe('address_blocked:private')
+      expect(await reason(fetchChecked('http://git.example.com/', {}, { resolve }))).toBe('scheme')
+      expect(called.length).toBe(2)
+      // and a `fetch` of the caller's own gets the name, as a made-up network has names only
+      expect(await reason(safeFetch('https://ci.example.com/', { resolve, fetch: net({ 'ci.example.com': 200 }) }))).toBe('ok')
+      expect((await fetchChecked('https://ci.example.com/', {}, { resolve, fetch: net({ 'ci.example.com': 204 }) })).status).toBe(204)
+    } finally {
+      real.mockRestore()
+    }
+  })
+
+  test('keeps the authority that the caller trusts for this server', async () => {
+    const tls: unknown[] = []
+    await fetchAt(['93.184.216.34'], new URL('https://db.example.com/'), { tls: { ca: 'theirs', serverName: 'other' } } as RequestInit, async (_url, init) => { tls.push((init as { tls?: unknown }).tls); return new Response() })
+    expect(tls).toEqual([{ ca: 'theirs', serverName: 'db.example.com' }])
+  })
+
+  test('a name whose server never answers takes no longer than the call may, on each hop, and ends with its caller', async () => {
+    const silent = () => new Promise<never>(() => {})
+    expect(await reason(safeFetch('https://silent.example.com/', { resolve: silent, timeoutMs: 20 }))).toBe('timeout')
+    expect(await reason(safeFetch('https://silent.example.com/', { resolve: silent, timeoutMs: 20, stream: true }))).toBe('timeout')
+    const hop = (host: string) => (host === 'first.example.com' ? Promise.resolve(['93.184.216.34']) : silent())
+    const fetch = async () => new Response(null, { status: 302, headers: { location: 'https://silent.example.com/' } })
+    expect(await reason(safeFetch('https://first.example.com/', { resolve: hop, fetch, maxRedirects: 1, timeoutMs: 20 }))).toBe('timeout')
+    const ends = new AbortController()
+    const call = reason(safeFetch('https://silent.example.com/', { resolve: silent, signal: ends.signal }))
+    ends.abort()
+    expect(await call).toBe('network')
+    await expect(fetchChecked('https://silent.example.com/', { signal: AbortSignal.timeout(20) }, { resolve: silent })).rejects.toThrow('timed out')
+    await expect(fetchChecked('https://silent.example.com/', { signal: AbortSignal.abort(new Error('gone')) }, { resolve: silent })).rejects.toThrow('gone')
   })
 
   test('behind a proxy the call goes by its name: the proxy looks it up', async () => {

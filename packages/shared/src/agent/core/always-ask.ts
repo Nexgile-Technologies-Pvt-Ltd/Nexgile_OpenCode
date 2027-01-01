@@ -26,7 +26,7 @@
  * offered, and earlier "Always Allow" answers or allow rules do not skip it).
  */
 
-import { readFileSync } from 'node:fs';
+import { readFileSync } from '../../utils/guarded-fs.ts';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { resolveConfigDir } from '../../config/paths.ts';

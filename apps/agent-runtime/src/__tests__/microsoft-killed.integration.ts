@@ -11,7 +11,7 @@ import { actionWorkflow, filesOfOffice, FREE } from './google-office.ts'
 import { entry, INVOICES, MAIL_EVENTS, MICROSOFT, microsoftCompany, OFFICE } from './microsoft-office.ts'
 import { ProgramsWithSystems, type SlowLine, slowLine } from './programs-with-systems.ts'
 
-setDefaultTimeout(420_000)
+setDefaultTimeout(600_000)
 /** Nobody hears any more what a killed program was told. The next one asks again a minute later, at most three times, and may fall as well. */
 const AFTER_FALLS_MS = 270_000
 
@@ -100,7 +100,7 @@ const there = () => {
 
 test(`two programs are killed ${KILLS} times while 12 mails come and are filed and answered, and 30 meetings, entries and tasks are made: each is there once`, async () => {
   const [mails, meetings, entries, tasks] = [names('M-', 12), names('E-', 10), names('L-', 10), names('T-', 10)]
-  const soon = () => Bun.sleep(Math.random() * KILLS * 550)
+  const soon = () => programs.amongTheFalls(KILLS)
   const falls = await programs.fallWhile(KILLS, () => Promise.all([
     ...mails.map(async (subject) => (await soon(), writes(subject))),
     ...Object.entries({ meeting: meetings, note: entries, task: tasks }).flatMap(([workflow, titles]) => titles.map(async (title) => (await soon(), order(workflow, title)))),

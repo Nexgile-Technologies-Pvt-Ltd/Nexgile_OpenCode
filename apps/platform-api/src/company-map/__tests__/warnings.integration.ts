@@ -210,3 +210,53 @@ test('a thing or a link whose field may not bring tables together says which fie
   expect((await m.entry('thing/customer')).open).toEqual([])
   expect(outcome(await attempt('link', link('client')), 'joins')).toBeNull()
 })
+
+test('a system that leads for a field which it keeps out of every answer says so, when another system has the field open (#2427)', async () => {
+  const field = (may: unknown): Content => ({ type: 'string', title: 'Town', agents_may: may })
+  const fields = (town: Content): Content => ({ ...(WORDS.object('x').fields as Content), number: { type: 'string', title: 'Number', agents_may: ['show', 'join'] }, ...town })
+  await m.add('object/buyer', { title: 'Buyer', fields: fields({ city: field(['show', 'group']), street: field('never'), phone: field(['join']) }), ...asks('crm') })
+  await m.add('object/debtor', { title: 'Debtor', fields: fields({ ort01: field(['join']), street: field('never'), phone: field('never') }), ...asks('crm') })
+  const thing = (leads: Content, more: Content = {}): Content => ({
+    ...WORDS.thing('purchaser'), title: 'Purchaser', in: { crm: { object: 'buyer', key: 'number' }, second: { source: 'crm', object: 'debtor', key: 'number', fields: { city: 'ort01' } } }, leading: 'crm', leads, source: from('crm'), ...more,
+  })
+  const note = 'For "city" the value of "second" counts, and "Debtor" keeps "ort01" out of every answer. So nobody gets an answer about "city" any more. Open "Debtor" and say what may be done with this field, or let another system lead.'
+  expect(outcome(await attempt('thing', thing({ city: 'second' })), 'leads')).toEqual(['failed', note])
+  // the other one leads, nobody does, or the field is closed in both, also where tables may be brought together by it: then nothing was lost by the decision
+  for (const leads of [{ city: 'crm' }, {}, { street: 'second' }, { phone: 'second' }]) expect(outcome(await attempt('thing', thing(leads)), 'leads')).toBeNull()
+  await m.add('thing/purchaser', thing({ city: 'second' }))
+  expect((await m.entry('thing/purchaser')).open).toMatchObject([{ kind: 'warning', code: 'leads_kept', field: 'leads.city', text: note }])
+
+  const { revision, content } = await m.entry('object/debtor', m.editor)
+  await m.decide('object/debtor', { decision: 'change', revision, content: { ...content, fields: fields({ ort01: field(['show']), street: field('never') }) } } as never, m.editor)
+  expect((await m.entry('thing/purchaser')).open).toEqual([])
+})
+
+test('a thing that is called like the table in it gets an id of its own, and one that has the id of the table all the same says that no question finds it (#2427)', async () => {
+  const shop = { title: 'Shop', in: { crm: { object: 'shop', key: 'number' } }, source: from('crm') }
+  await m.add('object/shop', { title: 'Shop', ...asks('crm') })
+  const made = async (kind: CompanyMapKind, content: Content) => { const answer = await m.w.call(m.editor, 'POST', m.url('/entries'), { kind, content }); return [answer.status, answer.body.entry?.id, answer.body.entry?.open] }
+  // by its title, as the form, an assistant and the graph make one. The title of the table may be the same
+  expect(await made('thing', { ...WORDS.thing('x'), ...shop })).toEqual([201, 'shop-2', []])
+  expect(await made('object', { ...WORDS.object('x'), title: 'Shop 2', source: from('crm', 'sales.other_shops') })).toEqual([201, 'shop-2-2', []])
+
+  // a file or a program says the id, and has it
+  const text = (entry: { open: Array<{ kind: string; code: string; text: string }>; keeps: unknown }) => [entry.open.map(({ kind, code, text: words }) => [kind, code, words.split('. ')[0]]), entry.keeps]
+  await m.add('thing/shop', { ...shop, title: 'Our shops' })
+  const same = await m.entry('thing/shop')
+  expect(text(same)).toEqual([[['warning', 'same_id', 'The table "Shop" has the id "shop" too']], 'against'])
+  expect(outcome(await attempt('thing', same.content, { id: 'shop' }), 'one name')).toEqual(['failed', same.open[0]!.text])
+  // of two that wait only the thing says it, and the list says the same as the page
+  expect(text(await m.entry('object/shop'))).toEqual([[], null])
+  expect(Object.fromEntries((await m.list('?limit=50', m.owner)).entries.map(({ kind, id, keeps }) => [`${kind}/${id}`, keeps]))).toMatchObject({ 'thing/shop': 'against', 'object/shop': null, 'thing/shop-2': null })
+
+  // of a table that nobody can ask no question is meant
+  const put = async (content: Content) => { const now = await m.entry('object/shop', m.editor); return m.decide('object/shop', { decision: 'change', revision: now.revision, content } as never, m.editor) }
+  const { questions: _questions, ...quiet } = (await m.entry('object/shop')).content
+  await put(quiet)
+  expect(text(await m.entry('thing/shop'))).toEqual([[], null])
+  for (const key of ['object/shop', 'thing/shop']) await m.approve(key)
+  // when somebody wants to have it asked, the table says what it would take away
+  await put({ ...quiet, ...asks('crm') })
+  expect(text(await m.entry('object/shop'))).toEqual([[['warning', 'same_id', 'The thing "Our shops" has the id "shop" too']], 'against'])
+  expect((await m.list('?kind=object', m.owner)).entries.find(({ id }) => id === 'shop')?.keeps).toBe('against')
+})

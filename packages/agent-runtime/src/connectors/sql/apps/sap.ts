@@ -8,6 +8,7 @@
  * - No address of an answer is followed. The next page is what stands behind the last key of the page before, so a list that grows while it is read has each record once.
  * - Version 4 adds up where a service says that it can. Version 2 never does: what one of its sets for reports gives for some of the fields is no record.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { AccountReport, Around } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
 import type { Said } from '../warehouse/caller.ts'
@@ -260,7 +261,7 @@ function tableOf(service: Service, set: ODataSet): SapTable {
     const about = [label !== null && label !== name ? `${label}.` : '', hint !== null && hint !== label ? `${hint}.` : '', unit !== null && named.has(unit) ? `Its unit or currency is in ${unit}.` : '', words !== null && named.has(words) ? `In words it is in ${words}.` : '', type === 'local' ? 'SAP says no zone with this time.' : ''].filter((part) => part !== '').join(' ')
     const to = (links.get(name) ?? []).map((link) => ({ table: link.set, field: link.to }))
     return [{
-      name, type, said, about: about === '' ? null : about.slice(0, 1_000), odata,
+      name, type, said, about: about === '' ? null : startOf(about, 1_000), odata,
       ...(type === 'decimal' && { digits: [all, behind] as const }),
       ...((!canBeNull && type !== 'text' && type !== 'day' && type !== 'moment' && type !== 'local') || (!service.isNew && (NUMBERS.has(type) || type === 'yes_no')) ? { isFilled: true as const } : {}),
       ...(to.length > 0 && { to }),
@@ -347,7 +348,7 @@ function roundTime({ field, is, value }: Leaf & { is: Comparison; value: string 
   const written = (fraction: string): string => `${before}${/[1-9]/.test(fraction) ? `.${fraction}` : ''}${zone}`
   if (behind.length <= most) return { field, is, value: written(behind) }
   if (is === '=') return 'never'
-  return is === '<>' ? { field, is: 'not_empty' } : { field, is: is.startsWith('<') ? '<=' : '>', value: written(behind.slice(0, most)) }
+  return is === '<>' ? { field, is: 'not_empty' } : { field, is: is.startsWith('<') ? '<=' : '>', value: written(startOf(behind, most)) }
 }
 
 function leaf(test: Leaf, isNew: boolean): { text: string; isExact: boolean } | null {

@@ -542,7 +542,7 @@ describe('equal small ones', () => {
     const [late, soon, middle] = [await small(role, { hours: 40 }), await small(role, { hours: 5 }), await small(role, { hours: 20 })]
     expect((await get(mia, `/approvals/${second}/alike`)).body.approvals.map(({ id }: { id: string }) => id)).toEqual([second, soon, middle, late, first])
     const alone = await askApproval(program, { role })
-    expect((await get(mia, `/approvals/${alone}/alike`)).body).toEqual({ reason: null, approvals: [] })
+    expect((await get(mia, `/approvals/${alone}/alike`)).body).toEqual({ reason: null, approvals: [], more: false })
   })
 
   test('each has the titles of its own release, and its values in the order of its fields', async () => {

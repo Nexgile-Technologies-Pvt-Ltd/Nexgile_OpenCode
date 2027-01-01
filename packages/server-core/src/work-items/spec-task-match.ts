@@ -6,7 +6,7 @@
  * The task's statuses move the item: `in_progress` sets In progress, `done` sets In review; `queued` and
  * `not_started` change nothing.
  */
-import { existsSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, statSync } from '@nexgile/shared/utils/guarded-fs'
 import { join } from 'node:path'
 import { getProjectSpecsDir } from '@nexgile/shared/nexgile-project'
 import { parseTasksMd, type SpecTask, type SpecTaskStatus } from '@nexgile/shared/specs'

@@ -1,4 +1,5 @@
 /** One test of a set, for whoever looks through it: what stands in it now, what is replaced once more in the whole set, and the way to the next one. That it was open is written down. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { caseInWords } from '../../runs/name.ts'
@@ -94,7 +95,7 @@ export function OneTest({ area, page: { set, look }, known, test, pathOf }: OneT
                 <>
                   {data.open.why !== null && data.open.why !== '' && <Notice title={t('caseSets.returned.here')}><bdi className="block whitespace-pre-wrap wrap-anywhere">{visible(data.open.why)}</bdi></Notice>}
                   {data.open.asks.length > 0 && <Asks asks={data.open.asks} />}
-                  <Look open={{ shown: data.open.shown, notes: row.notes }} isWhole={false} {...(mayChange && { onMark: (words: string) => setMark(words.slice(0, LONGEST_MARK)) })} />
+                  <Look open={{ shown: data.open.shown, notes: row.notes }} isWhole={false} {...(mayChange && { onMark: (words: string) => setMark(startOf(words, LONGEST_MARK)) })} />
                   {mayChange && (
                     <form onSubmit={replace}>
                       <Field field="mark" label={t('caseTests.replace')} hint={t('caseSets.replace.hint')} error={null}>

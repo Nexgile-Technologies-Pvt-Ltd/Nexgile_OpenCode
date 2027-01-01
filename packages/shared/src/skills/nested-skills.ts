@@ -18,7 +18,7 @@
  * turned into `-` (`apps/web` → `apps-web`), so two apps can each have a `release-notes`.
  */
 
-import { existsSync, readdirSync, realpathSync, statSync, type Dirent } from 'fs';
+import { existsSync, readdirSync, realpathSync, statSync, type Dirent } from '../utils/guarded-fs.ts';
 import { join, relative, isAbsolute, sep } from 'path';
 
 /** Skills folders are read at most this many folders below the folder. */

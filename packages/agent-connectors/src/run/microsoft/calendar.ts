@@ -4,6 +4,7 @@
  * Graph gives every time by the clock of UTC, because nothing else is asked for. It takes our number of an event (`transactionId`) and does not make a
  * second one for it. What it does with the number a while later nobody has written down, so a second try looks for the event first.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, ChangedThere } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { addressesIn, type Asks, each, got, instant, sent, timeIn } from '../asking.ts'
@@ -196,7 +197,7 @@ const ROOM_SAYS = 'A room says by itself whether it is free. Read the event agai
 function zoneFor(input: JsonObject): string {
   if (!isText(input.zone)) return 'UTC'
   const zone = placeOf(input.zone)
-  if (zone === null) throw new BadInput(`"${input.zone.slice(0, 60)}" is no time zone. Write one such as "Europe/Berlin".`)
+  if (zone === null) throw new BadInput(`"${startOf(input.zone, 60)}" is no time zone. Write one such as "Europe/Berlin".`)
   return zone
 }
 

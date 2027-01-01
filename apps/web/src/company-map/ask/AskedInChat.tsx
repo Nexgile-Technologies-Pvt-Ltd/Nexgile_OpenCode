@@ -5,16 +5,19 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CoworkRulesKnown } from '@nexgile/platform-client'
+import { AnswerMarkdown } from '../../specs/agent/chat/AnswerMarkdown'
 import { SecondaryButton } from '../../pages/page-parts'
 import { AskedAnswer } from './AskedAnswer'
 import { askBookFor } from './ask-books'
 
-export default function AskedInChat({ orgId, slug, userId, question, asked: { id, follows }, rules, isNew, isLast, onAsk }: {
+export default function AskedInChat({ orgId, slug, userId, question, asked: { id, follows }, kept, rules, isNew, isLast, onAsk }: {
   orgId: string
   slug: string
   userId: string
   question: string
   asked: { id: string; follows: string | null }
+  /** The answer in words, where the chat went on from it (`go-on.ts`): it stands here until it is counted again. */
+  kept: string
   /** What the rules for messages did in this chat: the words may hold signs in the place of what they hid. */
   rules?: Pick<CoworkRulesKnown, 'key' | 'through'>
   /** It was not asked before. */
@@ -36,6 +39,11 @@ export default function AskedInChat({ orgId, slug, userId, question, asked: { id
   const state = one?.state
   // the answer comes later than the turn of the chat, and is higher than what stood there
   useEffect(() => { if (isLast && state !== undefined) box.current?.scrollIntoView({ block: 'nearest' }) }, [isLast, state])
-  if (!one) return isNew || isLast ? null : <SecondaryButton className="self-start" onClick={() => book.open(id, question)} data-count-again="">{t('companyMap.ask.countAgain')}</SecondaryButton>
+  if (!one) return isNew || isLast ? null : (
+    <>
+      {kept && <div className="min-w-0 overflow-x-auto [overflow-wrap:anywhere]" data-answer-kept=""><AnswerMarkdown text={kept} citations={[]} place={null} /></div>}
+      <SecondaryButton className="self-start" onClick={() => book.open(id, question)} data-count-again="">{t('companyMap.ask.countAgain')}</SecondaryButton>
+    </>
+  )
   return <div ref={box} className="min-w-0 scroll-my-4" data-asked-in-chat=""><AskedAnswer book={book} asked={one} place={{ orgId, slug, goOn: null, inCowork: null }} onAsk={onAsk} hasQuestion={false} /></div>
 }

@@ -18,6 +18,7 @@ import { matchesGlob, mcpServerEntryMatches, type McpServerIdentity } from '../.
 import { isProductMcpServer } from '../../managed-settings/own-servers.ts'
 import { forChat, hostAllowedByRules, rulesOfSession, saidBySets } from '../../rule-sets/in-force.ts'
 import { noteRefusedWork } from '../../rule-sets/refused-work.ts'
+import { apiCallOf, apiSourceOf, plainAddress, readsByMethod, withoutPercentSigns, withPlainAddresses } from '../../sources/api-call.ts'
 import { mcpSourceIdentity } from '../../sources/managed-mcp.ts'
 import type { FolderSourceConfig } from '../../sources/types.ts'
 import { isBrowserToolNameOrAlias } from '../browser-tool-names.ts'
@@ -137,13 +138,20 @@ const OPENS = new Set(['create', 'new', 'new-for', 'for', 'ready', 'reopen'])
 /** A command that opens a pull request, or may do so through the API of the Git server (SCN-7). */
 export const opensPullRequest = (command: string): boolean => touchesPullRequest(command, OPENS)
 
+/** A call of a source that is the API of a Git server, which opens or changes a pull request: by its address, or by what it says to GraphQL. */
+export function apiTouchesPullRequest(toolName: string, input: Record<string, unknown>): boolean {
+  const api = apiCallOf(toolName, input)
+  if (!api || readsByMethod(api.method)) return false
+  return PULL_REQUESTS.test(plainAddress(api.path)) || (/graphql/i.test(api.path) && PULL_REQUESTS.test(JSON.stringify(input.params ?? '')))
+}
+
 /** A command that opens or changes a pull request (or a merge request) at the Git server. */
 function touchesPullRequest(command: string, how: ReadonlySet<string> = CHANGES): boolean {
-  return /\b(?:pr|mr)\b|pull[-_]?request|merge[-_]?request|\bpulls\b/i.test(withoutQuotes(command)) && wordsOf(command).some(([name, args]) => {
+  return /\b(?:pr|mr)\b|pull[-_]?request|merge[-_]?request|\bpulls\b/i.test(withoutPercentSigns(withoutQuotes(command))) && wordsOf(command).some(([name, args]) => {
     const isTool = name === 'gh' || name === 'glab'
     if ((isTool || name === 'az') && args.includes(name === 'glab' ? 'mr' : 'pr') && args.some((arg, i) => how.has(arg) || (isOpenWord(arg) && /^[pm]r$/.test(args[i - 1] ?? '')))) return true
-    if (isTool && args.includes('api')) return args.some((arg) => PULL_REQUESTS.test(arg)) && (writes(args) || args.some((arg) => /\bmutation\b/.test(arg)))
-    return (name === 'curl' || name === 'wget' || name === 'http') && args.some((arg) => PULL_REQUESTS.test(arg)) && (writes(args) || args.some((arg) => /^(?:post|put|patch)$/i.test(arg)))
+    if (isTool && args.includes('api')) return withPlainAddresses(args).some((arg) => PULL_REQUESTS.test(arg)) && (writes(args) || args.some((arg) => /\bmutation\b/.test(arg)))
+    return (name === 'curl' || name === 'wget' || name === 'http') && withPlainAddresses(args).some((arg) => PULL_REQUESTS.test(arg)) && (writes(args) || args.some((arg) => /^(?:post|put|patch)$/i.test(arg)))
   })
 }
 
@@ -172,8 +180,8 @@ export function approvalByRules({ toolName, input, sessionId, source }: RuledCal
     if (needs('web', () => goesOut(command))) return 'web'
     return needs('commands', asksInManual) ? 'commands' : null
   }
-  if (source || toolName.startsWith('api_')) {
-    if (source && needs('pull_request', () => PULL_REQUEST_TOOL.test(source.tool))) return 'pull_request'
+  if (source || apiSourceOf(toolName) !== null) {
+    if (source && needs('pull_request', () => PULL_REQUEST_TOOL.test(source.tool) || apiTouchesPullRequest(toolName, input))) return 'pull_request'
     return needs('sources', asksInManual) ? 'sources' : null
   }
   return needs('web', () => toolName === 'WebFetch' || toolName === 'WebSearch' || (isBrowserToolNameOrAlias(toolName) && namesAddress(JSON.stringify(input)))) ? 'web' : null

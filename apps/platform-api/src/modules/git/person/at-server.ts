@@ -3,7 +3,7 @@
  * and the organisation's own access to it, for what is not done as a person (fetches, and the files of Git LFS).
  */
 import type { AppDeps } from '../../../http/deps.ts'
-import { checkTarget, readBeginning, SafeFetchError } from '../../../http/safe-fetch.ts'
+import { fetchChecked, readBeginning, SafeFetchError } from '../../../http/safe-fetch.ts'
 import { leave } from '../../installation/gate.ts'
 import { azureRunnerTokens } from '../azure-devops/runner-token.ts'
 import { rulesOf } from '../connections.ts'
@@ -41,9 +41,7 @@ export async function askServer({ deps, repository, userAgent, signal }: Asking,
   try {
     leave('git_host')
     if (repository.provider === 'github') return await fetch(url, asked)
-    const rules = rulesOf(deps.gitTokens)
-    await checkTarget(url, rules)
-    return await (rules.fetch ?? fetch)(url, asked)
+    return await fetchChecked(url, asked, rulesOf(deps.gitTokens))
   } catch (err) {
     // its time was over: the server says nothing, and this is no failure of ours
     if (signal.aborted && (signal.reason as Error | undefined)?.name === 'TimeoutError') throw new HostAway('The Git server did not answer in time.')

@@ -1177,6 +1177,10 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'studio.release.decided': (data, ctx) => studioReleaseEmail(data.what, data, ctx),
   'studio.promotion.waits': (data, ctx) => studioPromotionEmail('waits', data, ctx),
   'studio.promotion.decided': (data, ctx) => studioPromotionEmail(data.what, data, ctx),
+  'studio.library.waits': (data, ctx) => studioLibraryEmail('waits', data, ctx),
+  'studio.library.decided': (data, ctx) => studioLibraryEmail(data.decision, data, ctx),
+  'studio.proposal.waits': (data, ctx) => studioProposalEmail('waits', data, ctx),
+  'studio.proposal.decided': (data, ctx) => studioProposalEmail(data.decision, data, ctx),
   'studio.rules.waits': (data, ctx) => studioRulesEmail('waits', data, ctx),
   'studio.rules.decided': (data, ctx) => studioRulesEmail(data.what, data, ctx),
   'studio.agents.nobody': agentsOfNobodyEmail,
@@ -2311,6 +2315,37 @@ function studioRulesEmail(kind: 'waits' | NotificationPayload<'studio.rules.deci
     heading: subject,
     paragraphs: [{ key: `${P}.studio.rules.${kind}.body`, params }],
     action: { label: { key: `${P}.studio.rules.action` }, href: `${orgPath(ctx)}/studio/content-rules` },
+    reason: reason(ctx),
+  }
+}
+
+const KEPT_AT = { skill: 'skills', table: 'decision-tables', app: 'store' } as const satisfies Record<NotificationPayload<'studio.library.waits'>['what'], string>
+/** #2215: what is kept for all projects waits for a second person, or that one decided. What is in it, and the reason of a no, are read on its page. */
+function studioLibraryEmail(kind: 'waits' | NotificationPayload<'studio.library.decided'>['decision'], data: NotificationPayload<'studio.library.waits'>, ctx: RenderContext): EmailBody {
+  const { what, id, name, version, more } = data
+  const params = { name, version, count: more, actorName: data.actorName ?? String(ctx.t(`${P}.specs.phase.someone`)) }
+  const at = `${P}.studio.library.${what}` as const
+  const subject: Msg = ctx.detail === 'full' ? { key: `${at}.${kind}.subject`, params } : { key: `${at}.${kind}.subjectMinimal` }
+  const isTogether = what === 'skill' && kind === 'waits' && more > 0
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${at}.${kind}.body`, params }, ...(what === 'skill' && more > 0 ? [{ key: `${P}.studio.library.skill.${kind}.more`, params }] : [])],
+    action: { label: { key: `${at}.action` }, href: `${orgPath(ctx)}/studio/${KEPT_AT[what]}/${enc(id)}${isTogether ? '/together' : ''}` },
+    reason: reason(ctx),
+  }
+}
+
+/** #2215: cases of real runs that would be tests of a project, or a judge that would come into the library: they wait, or somebody decided. Never a word of a case or a line of a program. */
+function studioProposalEmail(kind: 'waits' | NotificationPayload<'studio.proposal.decided'>['decision'], data: NotificationPayload<'studio.proposal.waits'>, ctx: RenderContext): EmailBody {
+  const params = { name: data.name, title: data.title, actorName: data.actorName ?? String(ctx.t(`${P}.specs.phase.someone`)) }
+  const at = `${P}.studio.proposal.${data.what}` as const
+  const subject: Msg = ctx.detail === 'full' ? { key: `${at}.${kind}.subject`, params } : { key: `${at}.${kind}.subjectMinimal` }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${at}.${kind}.body`, params }],
+    action: { label: { key: `${at}.action` }, href: `${orgPath(ctx)}/studio/projects/${enc(data.projectId)}/tests?${data.what === 'set' ? `set=${enc(data.at)}` : `page=judges&judge=${enc(data.at)}`}` },
     reason: reason(ctx),
   }
 }

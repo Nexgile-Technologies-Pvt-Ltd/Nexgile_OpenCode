@@ -3,7 +3,7 @@
  * the files named in `resources`.
  */
 
-import { existsSync, statSync } from 'fs';
+import { existsSync, statSync } from '../utils/guarded-fs.ts';
 import { homedir } from 'os';
 import { isAbsolute, relative, resolve } from 'path';
 import { globSync } from 'glob';

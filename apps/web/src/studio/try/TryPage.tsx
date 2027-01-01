@@ -1,4 +1,5 @@
 /** A try, or several that were started together (STU-10): what was tried, where, by whom and with which input, and each of them as it runs. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ReadResult } from '@nexgile/agent-spec/files'
@@ -132,7 +133,7 @@ export function TryPage({ client, params, tryId, read, version, mayEdit, heading
           <summary className={SUMMARY}>{t('studio.try.start.input')}</summary>
           <div className="mt-2">
             {typed.error !== null && <Problem error={typed.error} onRetry={typed.again} />}
-            {typed.value && <Shown label={t('studio.try.page.typed')} value={text.length > LONGEST_SHOWN ? { cut: text.slice(0, LONGEST_SHOWN), bytes: new Blob([text]).size } : { value: input }} fields={thing ? fieldPlaces(thing.input) : []} name="typed" />}
+            {typed.value && <Shown label={t('studio.try.page.typed')} value={text.length > LONGEST_SHOWN ? { cut: startOf(text, LONGEST_SHOWN), bytes: new Blob([text]).size } : { value: input }} fields={thing ? fieldPlaces(thing.input) : []} name="typed" />}
           </div>
         </details>
         <p className="text-label-sm text-secondary" data-try-gone="">{t('studio.try.page.gone', { count: STUDIO_TRY_LIMITS.days, time: goneOn(one) })}</p>

@@ -39,7 +39,7 @@ import {
   rmSync,
   writeFileSync,
   type Dirent,
-} from 'fs';
+} from '../utils/guarded-fs.ts';
 import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from 'path';
 import { copyProjectFile } from '../agent/core/project-files.ts';
 import { atomicWriteFileSync, getMimeType, readJsonFileSync } from '../utils/files.ts';

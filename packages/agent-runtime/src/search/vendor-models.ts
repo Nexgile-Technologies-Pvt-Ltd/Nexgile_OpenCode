@@ -11,6 +11,7 @@
  * - Amazon Bedrock: https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-titan-embed-text.html and
  *   https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-embed-v4.html
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { ModelChoice } from '../models/settings.ts'
 import { azureVectorsAddress, withAzureToken } from '../models/azure.ts'
 import { vertexPath, addressOf } from '../models/kinds.ts'
@@ -159,7 +160,7 @@ function bedrockWay(name: string, connection: Extract<VendorConnection, { kind: 
       atOnce: 96,
       sideBySide: 2,
       // version 3 takes 2,048 signs in one text
-      request: (kind, texts) => send({ texts: texts.map((one) => (isV3 ? passageText(one).slice(0, 2048) : passageText(one))), input_type: kind === 'question' ? 'search_query' : 'search_document', truncate: isV3 ? 'END' : 'RIGHT', ...(size !== undefined && !isV3 && { output_dimension: size }) }),
+      request: (kind, texts) => send({ texts: texts.map((one) => (isV3 ? startOf(passageText(one), 2048) : passageText(one))), input_type: kind === 'question' ? 'search_query' : 'search_document', truncate: isV3 ? 'END' : 'RIGHT', ...(size !== undefined && !isV3 && { output_dimension: size }) }),
       read(answer, headers) {
         const { embeddings } = loose(answer)
         return { vectors: Array.isArray(embeddings) ? (embeddings as unknown[]) : listOf(loose(embeddings).float), tokens: counted(headers) }

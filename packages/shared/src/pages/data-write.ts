@@ -334,8 +334,8 @@ export async function applyDataPatchAt(
       let stdout = '';
       let stderr = '';
       let timedOut = false;
-      child.stdout?.on('data', (chunk: Buffer) => { stdout += chunk.toString('utf-8'); });
-      child.stderr?.on('data', (chunk: Buffer) => { stderr += chunk.toString('utf-8'); });
+      child.stdout?.setEncoding('utf8').on('data', (text: string) => { stdout += text; });
+      child.stderr?.setEncoding('utf8').on('data', (text: string) => { stderr += text; });
 
       const termTimer = setTimeout(() => {
         timedOut = true;

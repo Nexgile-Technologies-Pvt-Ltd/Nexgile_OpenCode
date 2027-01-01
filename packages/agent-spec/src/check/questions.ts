@@ -1,5 +1,6 @@
 /** What the tables that agents are asked about say together: numbers without a table, words with two meanings, links by which nothing can be joined, examples that nobody can ask any more. */
 import { askableOf, checkQuestion, type Askable } from '../asked/index.ts'
+import { startOf } from '../cut/index.ts'
 import { rightsOf } from '../meanings/index.ts'
 import { connectionsOfRead, PACKAGE_PARTS, filePath, isObjectLink, leadingPart, sameWord, sourceOfPart, type BusinessObject, type ObjectField, type PackageNumber, type ProblemPath, type Read } from '../schema/index.ts'
 import { HERE, type Add } from './finding.ts'
@@ -297,7 +298,7 @@ function sameWords(all: readonly Said[], add: Add, isKnown: (first: Said, second
     const first = seen.get(key)
     if (!first) seen.set(key, one)
     if (!first || first.thing === one.thing || isKnown(first, one)) continue
-    const word = one.word.slice(0, 80)
+    const word = startOf(one.word, 80)
     add({
       code: 'SAME_WORD', file: one.file, path: one.path,
       message: `"${word}" means ${first.thing} and ${one.thing}. Whoever asks for "${word}" can get the wrong one.`,

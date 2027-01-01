@@ -9,7 +9,7 @@
  */
 
 import { execFile } from 'child_process'
-import { lstatSync } from 'fs'
+import { lstatSync } from '@nexgile/shared/utils/guarded-fs'
 import { join } from 'path'
 import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import {

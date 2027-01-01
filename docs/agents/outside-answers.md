@@ -155,6 +155,7 @@ The page of the question or of the approval in the inbox shows **Asked outside t
 With a rule it is called **Who has to say yes**, and shows the rule, how it stands, and of each person the group, what they said and why.
 
 - **Half of the time later** they get a reminder with the same link, and the people of the area are asked too. Whoever answers first counts. With a rule, people of the area are asked only when those outside are too few.
+- **One email for each thing that somebody is asked.** Each has a link of its own, so nothing is put together as in the emails to people of the area. When something starts a package again and again, the same person could get many: a [budget](budgets.md) with `runs` for an `hour` and `atEnd: wait` lets the other runs begin later, and a [stop](stops.md) holds every email that has not gone out.
 - **When nobody answers,** it goes on as with everybody else: the stand-in, and then the end ([Time](approvals.md#time)). The link is good until the deadline.
 - **Send a new link** when an email was lost or the link was closed. The one before opens nothing any more.
 - **Take back** what they do not need to answer any more. They hear it by email, when the first one went out. People of the area are asked in their place, with a rule only when too few others are left.

@@ -142,7 +142,7 @@ export interface PastVersionsViewProps {
 export function PastVersionsView({ orgId, data, problem, onRetry, onOpen, onRemove }: PastVersionsViewProps) {
   const { t } = useTranslation()
   if (problem) return <SpecsProblemNotice problem={problem} onRetry={onRetry} />
-  if (!data) return null
+  if (!data) return <div data-answer-waits="" />
   const { items, proposed, manage } = data
   const offers = manage?.enabled === true
   if (items.length === 0 && !offers) return null

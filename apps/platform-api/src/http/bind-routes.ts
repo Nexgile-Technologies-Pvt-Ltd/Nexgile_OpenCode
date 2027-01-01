@@ -134,6 +134,17 @@ export class JsonText<T> {
   constructor(readonly json: string) {}
 }
 
+/** An answer that is the same for everybody who asks: written and packed once, not for each request. Its route needs no `packed`. */
+export class KeptJson<T> extends JsonText<T> {
+  readonly plain: Buffer<ArrayBuffer>
+  readonly packed: Uint8Array<ArrayBuffer>
+  constructor(json: string) {
+    super(wholeJson(json))
+    this.plain = Buffer.from(this.json)
+    this.packed = Bun.gzipSync(this.plain)
+  }
+}
+
 export interface RedirectOutput {
   location: string
   /**
@@ -805,6 +816,13 @@ function buildResponse(
         }
       }
       if (status === 204) return sent(new Response(null, { status, headers }), null)
+      if (out instanceof KeptJson) {
+        const isPacked = takesGzip(takes)
+        headers.set('Content-Type', 'application/json; charset=utf-8')
+        headers.append('Vary', 'Accept-Encoding')
+        if (isPacked) headers.set('Content-Encoding', 'gzip')
+        return sent(new Response(isPacked ? out.packed : out.plain, { status, headers }), out.json)
+      }
       let json: string
       try {
         // a name that was cut to a length for this answer may end with half of an emoji

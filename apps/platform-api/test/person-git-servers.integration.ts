@@ -5,7 +5,7 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, spyOn, test } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { GitSignIns, GitSignInServer } from '@nexgile/platform-client'
@@ -647,6 +647,41 @@ describe('at a GitLab', () => {
       expect((await push(dir, at, await accessFor(olivia, at, 'push'), `refs/tags/try-${clones}`)).code).toBe(0)
     } finally {
       person.roles.set(70, 'developer')
+    }
+  })
+
+  test('a push has it merge nothing and open nothing: an option that does more than a push is refused, whoever pushes', async () => {
+    const at = s.all.GitLab
+    await register(at)
+    await link(olivia, at)
+    // what the server was told with a push, as its own programs hear it
+    const heard = join(work, 'heard')
+    const hook = join(at.gitDir(), 'hooks', 'post-receive')
+    writeFileSync(hook, `#!/bin/sh\nprintf '%s %s' "$GIT_PUSH_OPTION_COUNT" "$GIT_PUSH_OPTION_0" > '${heard}'\n`, { mode: 0o755 })
+    git(['config', 'receive.advertisePushOptions', 'true'], { cwd: at.gitDir() })
+    try {
+      const dir = await clone(olivia, at)
+      const withOptions = async (branch: string, ...args: string[]) => run(dir, ...args, addressOf(at, 'push', await accessFor(olivia, at, 'push')), `HEAD:refs/heads/${branch}`)
+      const asked = [
+        ['push', '-o', 'merge_request.create', '-o', 'merge_request.target=main', '-o', 'merge_request.auto_merge'],
+        ['push', '-o', 'ci.skip', '-o', 'merge_request.merge_when_pipeline_succeeds'],
+        ['push', '-o', 'secret_push_protection.skip_all'],
+        // from the settings of Git, where the line of the command shows nothing
+        ['-c', 'push.pushOption=merge_request.auto_merge', 'push'],
+      ]
+      for (const [n, args] of asked.entries()) {
+        const { code, said } = await withOptions(`work/option-${n}`, ...args)
+        expect([args, code === 0, said.replace(/\nremote: /g, ' ')]).toEqual([args, false, expect.stringMatching(/A push from here changes branches and tags and does nothing else at .*GitLab.*so its option "[a-z_.]+" is not passed on\. Nothing was pushed/)])
+        expect(branchAt(at, `work/option-${n}`)).toBeNull()
+      }
+      expect(existsSync(heard)).toBe(false)
+      expect(await audits('git.person_push')).toEqual(asked.map(() => ({ details: { provider: 'gitlab', workspace_id: expect.any(String), refs: 1, reason: 'push_option' }, actor_type: 'user', actor_id: olivia.userId, target_id: connected.GitLab.repositoryId })))
+      // one that only leaves out the checks goes on as it came
+      expect((await withOptions('work/quiet', 'push', '-o', 'ci.skip')).code).toBe(0)
+      expect([branchAt(at, 'work/quiet'), readFileSync(heard, 'utf8')]).toEqual([headOf(dir), '1 ci.skip'])
+    } finally {
+      rmSync(hook, { force: true })
+      git(['config', '--unset', 'receive.advertisePushOptions'], { cwd: at.gitDir() })
     }
   })
 

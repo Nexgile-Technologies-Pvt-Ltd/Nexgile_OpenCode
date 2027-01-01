@@ -35,7 +35,11 @@ const capture = createCapturingLogger({ level: 'debug' })
 
 beforeAll(async () => {
   w = await orgsWorld()
-  await upsertPlans(w.t.db, PlansFile.parse([...devPlans, { id: 'enterprise-x', name: 'Enterprise (test)', limits: {}, features: {} }]))
+  await upsertPlans(w.t.db, PlansFile.parse([
+    ...devPlans,
+    { id: 'enterprise-x', name: 'Enterprise (test)', limits: {}, features: {} },
+    { id: 'business-test', name: 'Business (test)', limits: {}, features: { billing: { priceRef: 'fake_price_business_test', displayPrice: { amountMinor: 5000, currency: 'USD', interval: 'month' } } } },
+  ]))
 })
 afterAll(async () => {
   await w?.close()
@@ -395,6 +399,47 @@ describe('grace, cancellation and downgrades', () => {
     expect((await subscription(c))?.status).toBe('canceled')
     expect((await planOf(c))?.plan_id).toBe('default')
     expect((await audits(c.org.id, 'billing.subscription_changed')).map((a) => a.details.to_status)).toEqual(['active', 'canceled'])
+  })
+
+  test('who cancelled and subscribed again in the time that was paid keeps the plan when the old one ends; without the new one it goes', async () => {
+    const s = await setup()
+    const t0 = w.clock.now
+    const [old, next] = ['old', 'new'].map((name) => `fake_sub_${s.org.slug}_${name}`)
+    await deliver(s, subscriptionEvent(s, { subscriptionRef: old }))
+    w.clock.now = t0 + 1000
+    await deliver(s, subscriptionEvent(s, { subscriptionRef: old, status: 'canceled', currentPeriodEnd: new Date(t0 + 10 * DAY).toISOString() }))
+    w.clock.now = t0 + 2 * DAY
+    await deliver(s, subscriptionEvent(s, { subscriptionRef: next }))
+    await applyQueued(s)
+    const ends = async (at: number) => {
+      w.clock.now = at
+      await s.billing.runGrace()
+      return (await planOf(s))?.plan_id
+    }
+    expect(await ends(t0 + 10 * DAY)).toBe('team-test')
+    expect(await audits(s.org.id, 'billing.plan_downgraded')).toEqual([])
+    // the new one is the last: when that is cancelled and over, the plan goes
+    await deliver(s, subscriptionEvent(s, { subscriptionRef: next, cancelAtPeriodEnd: true, currentPeriodEnd: new Date(t0 + 20 * DAY).toISOString() }))
+    await applyQueued(s)
+    expect(await ends(t0 + 20 * DAY - 1)).toBe('team-test')
+    expect(await ends(t0 + 20 * DAY)).toBe('default')
+  })
+
+  test('two subscriptions: when one is not paid the plan of the other counts, and a customer that is deleted has none', async () => {
+    const s = await setup()
+    const t0 = w.clock.now
+    const [one, two] = ['one', 'two'].map((name) => `fake_sub_${s.org.slug}_${name}`)
+    await deliver(s, subscriptionEvent(s, { subscriptionRef: two, priceRef: 'fake_price_business_test' }))
+    w.clock.now = t0 + 1000
+    await deliver(s, subscriptionEvent(s, { subscriptionRef: one }))
+    await applyQueued(s)
+    expect((await planOf(s))?.plan_id).toBe('team-test')
+    await deliver(s, subscriptionEvent(s, { subscriptionRef: one, status: 'canceled', currentPeriodEnd: new Date(t0).toISOString() }))
+    await applyQueued(s)
+    expect((await planOf(s))?.plan_id).toBe('business-test')
+    await deliver(s, { type: 'customer.deleted', eventId: `fake_evt_del_two_${k}`, occurredAt: new Date(w.clock.now + 5).toISOString(), customerRef: s.customerRef })
+    await applyQueued(s)
+    expect((await planOf(s))?.plan_id).toBe('default')
   })
 
   test('a plan an operator assigned since stays when the subscription ends', async () => {

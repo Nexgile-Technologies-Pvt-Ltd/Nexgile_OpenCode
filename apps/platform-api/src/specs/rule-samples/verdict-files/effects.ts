@@ -27,7 +27,7 @@ import { askOutside, checksById, checksOfRules, lockChecks, lockRule, lockRules,
 import { takeConfirmationBack, writeConfirmation } from '../../rule-confirmations.ts'
 import type { SpecsChangeActor } from '../../store.ts'
 import { answerOf, effectOf, isOutrun, type RuleSamplesEnv } from '../service.ts'
-import { countToWrite, holdFile, holdOn, readFileRow, rowsToTakeBack, rowsToWrite, verdictBefore, writeCheckOfRow, writeChecksOfGrades, writeDone, type FileRecord, type RowDone, type RowToWrite } from './store.ts'
+import { countToWrite, holdFile, holdOn, isHeldUntil, readFileRow, rowsToTakeBack, rowsToWrite, verdictBefore, writeCheckOfRow, writeChecksOfGrades, writeDone, type FileRecord, type RowDone, type RowToWrite } from './store.ts'
 
 export const FINISH_JOB = 'specs.verdict_files.finish'
 /** So long nobody else writes what a file does; longer than a server needs for one verdict. */
@@ -43,6 +43,13 @@ export interface Worker {
   /** Who took the file over, or takes it back. */
   actor: SpecsChangeActor
   orgId: string
+  /** The file, held until then by this worker; each of its transactions makes sure of that first. */
+  holds?: { fileId: string; until: Date }
+}
+
+/** This server stood still for so long that somebody else has the file by now, maybe to take it back: what is left of it is theirs. */
+class HeldByAnother extends Error {
+  override readonly name = 'HeldByAnother'
 }
 
 const IN_TX = createJobQueue(
@@ -58,20 +65,30 @@ export async function queueRest(tx: OrgTx, file: Pick<FileRecord, 'id' | 'sample
   await IN_TX.enqueue({ kind: FINISH_JOB, payload: { projectId: file.projectId, sampleId: file.sampleId, fileId: file.id }, dedupeKey: `specs.verdict_files:${file.id}:${way}${isNow ? ':now' : ''}`, runAt, maxAttempts: 20 }, tx)
 }
 
-const inOrg = <T>({ env, orgId, actor }: Worker, name: string, fn: (tx: OrgTx) => Promise<T>) => env.db.withOrg(orgId, fn, { userId: actor.userId, name: `specs.verdict_files.${name}` })
+const inOrg = <T>({ env, orgId, actor, holds }: Worker, name: string, fn: (tx: OrgTx) => Promise<T>) =>
+  env.db.withOrg(
+    orgId,
+    async (tx) => {
+      if (holds && !(await isHeldUntil(tx, holds.fileId, holds.until))) throw new HeldByAnother('Another server writes what the verdicts of this file do.')
+      return fn(tx)
+    },
+    { userId: actor.userId, name: `specs.verdict_files.${name}` },
+  )
 const nowOf = (w: Worker) => new Date(w.env.now())
 
 /** Where an expert said it, for whoever reads a suggestion or an open point that comes of it. */
 const sourceOf = (row: Pick<RowToWrite, 'expert' | 'row' | 'sheet' | 'remark'>, fileName: string): string => `${row.expert} says so in ${fileName}, row ${row.row}${row.remark ? `: “${row.remark}”` : '.'}`
 
 /** Writes what the verdicts of a file do, or takes it back, until all is done or the time is over. The caller holds the file. Answers whether all is done. */
-async function workOff(worker: Worker, file: FileRecord, until: number): Promise<boolean> {
+async function workOff(worker: Worker & Required<Pick<Worker, 'holds'>>, file: FileRecord, until: number): Promise<boolean> {
   let heldAt = worker.env.now()
   const goesOn = async () => {
     const now = worker.env.now()
     if (now >= until) return false
     if (now - heldAt >= HOLD_AGAIN_MS) {
-      await inOrg(worker, 'hold_on', (tx) => holdOn(tx, file.id, new Date(now + HOLD_MS)))
+      const longer = new Date(now + HOLD_MS)
+      await inOrg(worker, 'hold_on', (tx) => holdOn(tx, file.id, longer))
+      worker.holds.until = longer
       heldAt = now
     }
     return true
@@ -97,14 +114,20 @@ async function workOff(worker: Worker, file: FileRecord, until: number): Promise
   return true
 }
 
-/** Works on a file that the caller holds, and lets it go. What is left is queued. */
-export async function workFor(worker: Worker, file: FileRecord, milliseconds: number): Promise<boolean> {
-  const isDone = await workOff(worker, file, worker.env.now() + milliseconds)
-  await inOrg(worker, 'let_go', async (tx) => {
-    await holdFile(tx, file.id, null, nowOf(worker))
-    if (!isDone) await queueRest(tx, file, file.state === 'taken_back' ? 'back' : 'take', nowOf(worker), true)
-  })
-  return isDone
+/** Works on a file that the caller holds until `file.busyUntil`, and lets it go. What is left is queued, or with whoever has the file by now. */
+export async function workFor(by: Worker, file: FileRecord, milliseconds: number): Promise<boolean> {
+  const worker = { ...by, holds: { fileId: file.id, until: file.busyUntil! } }
+  try {
+    const isDone = await workOff(worker, file, worker.env.now() + milliseconds)
+    await inOrg(worker, 'let_go', async (tx) => {
+      await holdFile(tx, file.id, null, nowOf(worker))
+      if (!isDone) await queueRest(tx, file, file.state === 'taken_back' ? 'back' : 'take', nowOf(worker), true)
+    })
+    return isDone
+  } catch (err) {
+    if (err instanceof HeldByAnother) return false
+    throw err
+  }
 }
 
 // ── writing ─────────────────────────────────────────────────────────────────
@@ -324,8 +347,8 @@ export async function finishFile(env: RuleSamplesEnv, orgId: string, sampleId: s
     async (tx) => {
       const file = await readFileRow(tx, sampleId, fileId, { lock: true })
       if (!file || file.state === 'read' || (await countToWrite(tx, file)) === 0) return null
-      const isFree = await holdFile(tx, fileId, new Date(now.getTime() + HOLD_MS), now)
-      return isFree ? { file } : { busyUntil: file.busyUntil! }
+      const until = new Date(now.getTime() + HOLD_MS)
+      return (await holdFile(tx, fileId, until, now)) ? { file: { ...file, busyUntil: until } } : { busyUntil: file.busyUntil! }
     },
     { name: 'specs.verdict_files.job' },
   )

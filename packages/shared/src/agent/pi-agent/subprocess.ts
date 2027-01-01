@@ -333,8 +333,7 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
   // Always capture stderr into a bounded ring buffer so callers (e.g. the
   // connection-test timeout path in factory.ts) can surface it on failure.
   // Keep the NEXGILE_DEBUG-gated log for interactive dev work.
-  child.stderr?.on('data', (data: Buffer) => {
-    const text = data.toString();
+  child.stderr?.setEncoding('utf8').on('data', (text: string) => {
     this.recordStderr(text);
     const trimmed = text.trim();
     if (trimmed) {

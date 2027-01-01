@@ -16,6 +16,7 @@
  * What can mean two things is never guessed: `1.234` is a thousand in one country and one and a bit in another, and `03/04/2027` is a day
  * in April or in March. The answer is then a sentence that says how to write each of them.
  */
+import { startOf } from '../cut/index.ts'
 import { type Expr, type Json, parseExpression, writeReference } from '../expr/index.ts'
 import { quoted } from '../make-tests/expect.ts'
 import { plainDay, plainNumber, readCell, type Writing } from '../make-tests/past/read-cell.ts'
@@ -39,7 +40,7 @@ export interface ReadCellOptions {
 }
 
 const wrong = (message: string, code: Wrong['code'] = 'wrong'): Wrong => ({ ok: false, code, message })
-const shown = (text: string): string => `"${text.length > 40 ? `${text.slice(0, 40)}…` : text}"`
+const shown = (text: string): string => `"${text.length > 40 ? `${startOf(text, 40)}…` : text}"`
 
 type Scalar = string | number | boolean
 type Read<Value> = { ok: true; value: Value } | Wrong

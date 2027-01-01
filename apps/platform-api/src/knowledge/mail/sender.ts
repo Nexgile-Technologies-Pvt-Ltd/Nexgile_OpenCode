@@ -147,7 +147,7 @@ export function resultsOf(value: string): { by: string; checks: CheckResult[] } 
     if (!method || !result) continue
     const properties = new Map<string, string>()
     // a value may be quoted in part: `"ada@acme.test"@evil.test` is an address of evil.test, whatever its name says
-    for (const [, name, value] of (more ?? '').matchAll(/([a-z0-9-]+\.[a-z0-9._-]+)\s*=\s*((?:"(?:\\.|[^"\\])*"|[^\s;"])+)/gi)) properties.set(name!.toLowerCase(), value!.replace(/"((?:\\.|[^"\\])*)"/g, '$1').toLowerCase())
+    for (const [, name, value] of (more ?? '').matchAll(/(?<![a-z0-9-])([a-z0-9-]{1,60}\.[a-z0-9._-]{1,60})\s*=\s*((?:"(?:\\.|[^"\\])*"|[^\s;"])+)/gi)) properties.set(name!.toLowerCase(), value!.replace(/"((?:\\.|[^"\\])*)"/g, '$1').toLowerCase())
     checks.push({ method: method.toLowerCase(), result: result.toLowerCase(), properties })
   }
   return { by: first.split(/\s/)[0]!.toLowerCase(), checks }

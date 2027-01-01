@@ -2,6 +2,7 @@
  * NOT_FILLED_IN: a reference in a text in which nothing is filled in, such as a title or the instructions of an agent. A person who approves
  * reads "Pay ${input.amount} euros back" then, and a model gets "${input.letter}" and not the letter.
  */
+import { startOf } from '../cut/index.ts'
 import { otherNotations } from '../expr/notation.ts'
 import type { Place } from '../places/index.ts'
 import { filePath, pathText, type PartName, type ProblemPath } from '../schema/index.ts'
@@ -45,7 +46,7 @@ export class Unfilled {
           const place = pathText(path)
           this.add({
             code: 'NOT_FILLED_IN', file, path,
-            message: `Nothing is filled into "${place}": ${FOR_A_MODEL.has(part) ? 'the model' : 'everybody'} reads "${found.slice(0, 100)}" as it stands here.`,
+            message: `Nothing is filled into "${place}": ${FOR_A_MODEL.has(part) ? 'the model' : 'everybody'} reads "${startOf(found, 100)}" as it stands here.`,
             fix: FOR_A_MODEL.has(part)
               ? `Write the name of the field without the brackets ${HERE}. An agent gets its whole input beside the instructions.`
               : `Take it out ${HERE}. Values are filled into a "question", a "message", the "key" and the values of "with" and "call".`,

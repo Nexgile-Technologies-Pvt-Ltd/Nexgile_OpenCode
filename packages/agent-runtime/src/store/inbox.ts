@@ -38,6 +38,7 @@ export interface InboxTimes {
 export interface PersonInArea {
   id: string
   name: string
+  /** At which they are reached today. Null too when somebody else has their address by now (`address_of`). */
   email: string | null
   /** False once the account is turned off. */
   active: boolean
@@ -49,7 +50,7 @@ const toPerson = (row: RawPerson): PersonInArea => ({ ...row, roles: row.roles ?
 
 export async function getPersonInArea(tx: AreaTx, personId: string): Promise<PersonInArea | null> {
   const [row] = await sqlOf(tx)<RawPerson>`
-    select p.id, p.name, p.email, p.deactivated_at is null as active,
+    select p.id, p.name, address_of(p) as email, p.deactivated_at is null as active,
       (select array_agg(distinct r.role) from area_roles r where r.area_id = ${tx.area} and r.person_id = p.id) as roles
     from people p where p.id = ${personId}`
   return row ? toPerson(row) : null
@@ -66,7 +67,7 @@ export async function groupsOfPerson(tx: AreaTx, personId: string): Promise<stri
 /** How many of these groups, email addresses or roles somebody has who has a role in the area. */
 export async function countKnownReaders(tx: AreaTx, kind: 'groups' | 'emails' | 'roles', values: readonly string[]): Promise<number> {
   const [row] = await sqlOf(tx)<{ count: number }>`
-    with here as (select r.role, p.id, p.email from area_roles r join people p on p.id = r.person_id where r.area_id = ${tx.area} and p.deactivated_at is null),
+    with here as (select r.role, p.id, address_of(p) as email from area_roles r join people p on p.id = r.person_id where r.area_id = ${tx.area} and p.deactivated_at is null),
       asked as (select distinct value from jsonb_array_elements_text(${JSON.stringify(values)}::text::jsonb) value)
     select count(*)::int as count from asked where case ${kind}::text
       when 'roles' then exists (select from here where here.role = asked.value)
@@ -77,21 +78,22 @@ export async function countKnownReaders(tx: AreaTx, kind: 'groups' | 'emails' | 
 
 /**
  * Which of these addresses, all in small letters, are of somebody who has left: their account is closed, or somebody took the last role they had in
- * the area. Whoever was only not here for long, and lost the roles of their groups by that, still reads their emails.
+ * the area. Whoever was only not here for long, and lost the roles of their groups by that, still reads their emails. So does a new colleague who has the
+ * address now.
  */
 export async function addressesOfLeft(tx: AreaTx, addresses: readonly string[]): Promise<Set<string>> {
   const rows = await sqlOf(tx)<{ address: string }>`
-    select lower(p.email) as address from people p where lower(p.email) = any(array(select jsonb_array_elements_text(${JSON.stringify(addresses)}::text::jsonb)))
-      and (p.deactivated_at is not null or (not exists (select 1 from area_roles r where r.area_id = ${tx.area} and r.person_id = p.id)
-        and (select not e.details ? 'away' from area_events e where e.area_id = ${tx.area} and e.type = 'role.taken' and e.type in ('role.given', 'role.taken') and e.details ->> 'person' = p.id
-          order by e.number desc limit 1)))`
+    select lower(p.email) as address from people p where lower(p.email) = any(array(select jsonb_array_elements_text(${JSON.stringify(addresses)}::text::jsonb))) and address_taken_at(p) is null
+    group by lower(p.email) having bool_and(p.deactivated_at is not null or (not exists (select 1 from area_roles r where r.area_id = ${tx.area} and r.person_id = p.id)
+      and coalesce((select not e.details ? 'away' from area_events e where e.area_id = ${tx.area} and e.type = 'role.taken' and e.type in ('role.given', 'role.taken') and e.details ->> 'person' = p.id
+        order by e.number desc limit 1), false)))`
   return new Set(rows.map(({ address }) => address))
 }
 
 /** The one whom the directory of the company knows under this number (`people.directory_id`). Null: nobody, or several, whose accounts come from different sign-in services. */
 export async function findPersonOfDirectory(tx: AreaTx, directoryId: string): Promise<PersonInArea | null> {
   const rows = await sqlOf(tx)<RawPerson>`
-    select p.id, p.name, p.email, p.deactivated_at is null as active,
+    select p.id, p.name, address_of(p) as email, p.deactivated_at is null as active,
       (select array_agg(distinct r.role) from area_roles r where r.area_id = ${tx.area} and r.person_id = p.id) as roles
     from people p where p.directory_id = ${directoryId} limit 2`
   return rows.length === 1 ? toPerson(rows[0]!) : null
@@ -109,8 +111,8 @@ export async function listPeopleFor(tx: AreaTx, who: { roles: readonly string[];
         select h.id from (select distinct value from jsonb_array_elements_text(${JSON.stringify(who.roles)}::text::jsonb) value) n
           cross join lateral (select r.person_id as id from area_roles r where r.area_id = ${tx.area} and r.role = n.value offset 0) h
         union select h.id from named n cross join lateral (select p.id from people p where p.id = n.value offset 0) h
-        union select h.id from named n cross join lateral (select p.id from people p where lower(p.email) = lower(n.value) offset 0) h)
-    select p.id, p.name, p.email, true as active, r.roles
+        union select h.id from named n cross join lateral (select p.id from people p where lower(p.email) = lower(n.value) and address_taken_at(p) is null offset 0) h)
+    select p.id, p.name, address_of(p) as email, true as active, r.roles
     from found f
       cross join lateral (select * from people one where one.id = f.id and one.deactivated_at is null offset 0) p
       cross join lateral (select array_agg(distinct a.role) as roles from area_roles a where a.area_id = ${tx.area} and a.person_id = p.id) r

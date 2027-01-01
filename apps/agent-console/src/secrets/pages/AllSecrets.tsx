@@ -1,4 +1,5 @@
 /** All secrets of the area that have a name, with a search and three filters. The one that is open stands below the list, or alone where the window is narrow. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { type ReactNode, useEffect, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
 import { SettingsOff } from '../../new-parts/SettingsOff.tsx'
@@ -39,7 +40,7 @@ export function AllSecrets({ area, name }: { area: AreaOfMe; name: string | null
   const { address } = useConsole()
   const place = usePlace()
   const asked = askedOf(address.query())
-  const known = useAnswer('secrets.list', { params: { area: area.id }, query: { ...(asked.find && { search: asked.find.slice(0, 200) }), ...(asked.only && { only: asked.only }), ...(asked.after && { after: asked.after }), limit: PAGE } })
+  const known = useAnswer('secrets.list', { params: { area: area.id }, query: { ...(asked.find && { search: startOf(asked.find, 200) }), ...(asked.only && { only: asked.only }), ...(asked.after && { after: asked.after }), limit: PAGE } })
   // how many there are of each kind stays while the page looks for something else
   const last = useLastKnown<All>(known.data, area.id)
   const { counts, mayChange = false, leftBehind = [] } = last ?? {}

@@ -2,6 +2,7 @@
  * One reading of a website, from its first pages to the last one it may take. Each page is saved by itself with the addresses that it leads to, so another program goes on with
  * the next one where this one has ended. Few clicks come first: what is far away is left out when there are more pages than the source may take.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { createHash } from 'node:crypto'
 import type { Clock, JsonObject } from '../contracts/index.ts'
 import { type Files, nameOfPage } from '../files/index.ts'
@@ -353,7 +354,7 @@ function titleOf(url: URL): string {
   } catch {
     // as it is written, then
   }
-  return name.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[-_+\p{Cc}]+/gu, ' ').trim().slice(0, 200) || url.host
+  return startOf(name.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[-_+\p{Cc}]+/gu, ' ').trim(), 200) || url.host
 }
 
 /** What a site says about the day on which it has changed a page. One of tomorrow, or of before there were websites, says nothing. */

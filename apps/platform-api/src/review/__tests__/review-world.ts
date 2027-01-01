@@ -21,7 +21,7 @@ import { createRunnerServices, type RunnerServices } from '../../modules/runners
 import { FakeRunnerProvider } from '../../modules/runners/providers/fake.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { forgetRunnerWorkspace } from '../../specs/agent-jobs/runner-workspace.ts'
-import { APPROVAL_JOB } from '../approvals/store.ts'
+import { APPROVAL_JOB, TOGETHER_MS } from '../approvals/store.ts'
 import { APPROVE_FLAG, REVIEW_FLAG, REVIEW_LIMITS, reviewEnv, type ReviewEnv } from '../env.ts'
 import { registerReviewJobs, subscribeApprovalDeliveries, subscribeReviewDeliveries } from '../index.ts'
 import { PULL_REQUEST_JOB } from '../pull-request-job.ts'
@@ -291,6 +291,12 @@ export class ReviewWorld {
       quiet = ran === 0 ? quiet + 1 : 0
     }
     return errors
+  }
+
+  /** A whole window before the next look of a rule: none comes while a test opens its pull request and prepares what the look is to find. */
+  beforeALook(): void {
+    this.skew += TOGETHER_MS - (this.now() % TOGETHER_MS)
+    this.w.clock.now = Math.max(this.w.clock.now, this.now())
   }
 
   /** Time goes on until what waits for others to join it is due, such as a look of a rule at a pull request (PRQ-9). */

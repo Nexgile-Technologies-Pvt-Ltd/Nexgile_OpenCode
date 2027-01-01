@@ -57,7 +57,7 @@ const COBOL_HEAD_RE = /^(?:.{6})?\s*(?:IDENTIFICATION|ID)\s+DIVISION\s*\./i
 /** The first level of a record, in the columns that COBOL keeps for it, and a field with its picture. */
 const COPYBOOK_LEVEL_RE = /^[\s\w]{6} {1,5}0?1\s+[A-Z0-9][A-Z0-9-]*(?:\s*\.|\s+(?:REDEFINES|PIC|COPY|VALUE|IS|GLOBAL|EXTERNAL)\b)/i
 const COPYBOOK_FIELD_RE = /^[\s\w]{6}\s+(?:\d{1,2}\s+[A-Z0-9][A-Z0-9-]*\s+)?(?:.*\s)?PIC(?:TURE)?\s+(?:IS\s+)?[-+$*,.()\dASXZVPN9B/]+/i
-const ASSEMBLER_HEAD_RE = /^(?:[A-Z@#$][A-Z0-9@#$]{0,62})?\s+(?:CSECT|RSECT|DSECT|START(?:\s+\d+)?|USING\s+\S+,\S+)\s*(?:\s.*)?$/
+const ASSEMBLER_HEAD_RE = /^(?:[A-Z@#$][A-Z0-9@#$]{0,62})?\s+(?:CSECT|RSECT|DSECT|START(?:\s+\d+)?|USING\s+\S+,\S+)(?!\S)/
 const MACRO_RE = /^\s+MACRO\s*(?:\s.*)?$/
 const BMS_HEAD_RE = /^[A-Z@#$][A-Z0-9@#$]{0,6}\s+DFHMSD\s/
 /** A line of DDS has an A in its sixth column. */
@@ -98,7 +98,7 @@ function isDds(lines: readonly string[]): boolean {
 /** Whether an include file holds PL/I: declarations or procedures of it come first. The graph asks the same. */
 function isPliInclude(lines: readonly string[]): boolean {
   const code = withoutPliComments(lines.slice(0, INCLUDE_HEAD_LINES).join('\n').replace(/^\uFEFF/, '')).trimStart()
-  return /^%?(?:DCL|DECLARE)\s+(?:\(?\s*)?(?:1\s+[A-Z@#$_][\w@#$]*\b|[A-Z@#$_][\w@#$]*(?:\s*,\s*[A-Z@#$_][\w@#$]*)*\s*\)?\s*(?:\([^)]*\)\s*)?(?:FIXED|FLOAT|BIN|DEC|CHAR|BIT|PIC|PTR|POINTER|ENTRY|FILE|LABEL|BASED|STATIC|EXT|INIT|BUILTIN|AREA|OFFSET|GRAPHIC|WIDECHAR))/i.test(code)
+  return /^%?(?:DCL|DECLARE)\s+(?:\(\s*)?(?:1\s+[A-Z@#$_][\w@#$]*\b|[A-Z@#$_][\w@#$]*(?:\s*,\s*[A-Z@#$_][\w@#$]*)*\s*(?:\)\s*)?(?:\([^)]*\)\s*)?(?:FIXED|FLOAT|BIN|DEC|CHAR|BIT|PIC|PTR|POINTER|ENTRY|FILE|LABEL|BASED|STATIC|EXT|INIT|BUILTIN|AREA|OFFSET|GRAPHIC|WIDECHAR))/i.test(code)
     || /^[A-Z@#$_][\w@#$]*\s*:\s*PROC(?:EDURE)?\b[^;]*;/i.test(code)
 }
 

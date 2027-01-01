@@ -7,6 +7,7 @@ import type { GraphEntry } from '@nexgile/agent-ontology/graph'
 import { graphKey } from '@nexgile/agent-ontology/graph'
 import { written } from '@nexgile/agent-spec/signs'
 import type { CompanyMapEntry } from '@nexgile/platform-client'
+import { SecondaryButton } from '../../pages/page-parts'
 import { LoadingStatus } from '../../shell/LoadingState'
 import { useMapText } from '../../studio/ontology/map-text'
 import { PlainWords } from '../EntryCard'
@@ -25,6 +26,7 @@ export default function EntryMore({ entry, calls, hrefOf }: EntryMoreProps) {
   const t = useMapText()
   const key = graphKey(entry)
   const [read, setRead] = useState<{ key: string; entry: CompanyMapEntry | 'failed' } | null>(null)
+  const [tries, setTries] = useState(0)
   // the graph brings a new object when anything about the entry changed, and then its words may have changed too
   useEffect(() => {
     const stop = new AbortController()
@@ -33,11 +35,11 @@ export default function EntryMore({ entry, calls, hrefOf }: EntryMoreProps) {
       () => { if (!stop.signal.aborted) setRead((before) => (before?.key === key && before.entry !== 'failed' ? before : { key, entry: 'failed' })) },
     )
     return () => stop.abort()
-  }, [calls, entry, key])
+  }, [calls, entry, key, tries])
   const now = read?.key === key ? read.entry : null
   if (now === null) return <LoadingStatus>{t('companyMap.loading')}</LoadingStatus>
   // the page of the entry may still be read, and says what went wrong when it is not
-  if (now === 'failed') return <div className="flex flex-col gap-2 text-label-sm" data-entry-more="failed"><p className="text-secondary">{t('companyMap.graph.beside.notRead')}</p>{hrefOf && <WholeEntry entry={entry} mayDecide={false} hrefOf={hrefOf} />}</div>
+  if (now === 'failed') return <div className="flex flex-col gap-2 text-label-sm" data-entry-more="failed"><p role="status" className="text-secondary">{t('companyMap.graph.beside.notRead')}</p><SecondaryButton className="self-start" onClick={() => setTries((now) => now + 1)}>{t('common.retry')}</SecondaryButton>{hrefOf && <WholeEntry entry={entry} mayDecide={false} hrefOf={hrefOf} />}</div>
   return <div className="flex min-w-0 flex-col gap-2 text-label-sm" data-entry-more={key}><WhatItSays entry={now} calls={calls} />{hrefOf && <WholeEntry entry={entry} mayDecide={now.may.approve} hrefOf={hrefOf} />}</div>
 }
 

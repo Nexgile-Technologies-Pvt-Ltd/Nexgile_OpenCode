@@ -381,6 +381,7 @@
     "./utils/front-matter-safety": "./src/utils/front-matter-safety.ts",
     "./utils/redaction": "./src/utils/redaction.ts",
     "./utils/program-files": "./src/utils/program-files.ts",
+    "./utils/written-out": "./src/utils/written-out.ts",
     "./utils/redaction-in-markdown": "./src/utils/redaction-in-markdown.ts",
     "./utils/logo": "./src/utils/logo.ts",
     "./utils/mermaid-source": "./src/utils/mermaid-source.ts",
@@ -392,6 +393,9 @@
     "./utils/icon-constants": "./src/utils/icon-constants.ts",
     "./utils/url-safety": "./src/utils/url-safety.ts",
     "./utils/open-real": "./src/utils/open-real.ts",
+    "./utils/folder-name": "./src/utils/folder-name.ts",
+    "./utils/guarded-fs": "./src/utils/guarded-fs.ts",
+    "./utils/guarded-fs-promises": "./src/utils/guarded-fs-promises.ts",
     "./utils/open-url": "./src/utils/open-url.ts",
     "./utils/workspace": "./src/utils/workspace.ts",
     "./utils/slug": "./src/utils/slug.ts",
@@ -640,11 +644,10 @@
     "@nexgile/session-tools-core": "workspace:*",
     "@nexgile/sheet-cells": "workspace:*",
     "@nexgile/spec-model": "workspace:*",
-    "@isaacs/ttlcache": "^2.1.4",
     "@leeoniya/ufuzzy": "^1.0.19",
     "bash-parser": "^0.5.0",
     "croner": "^10.0.1",
-    "fflate": "^0.8.2",
+    "fflate": "^0.8.3",
     "filtrex": "^3.1.0",
     "glob": "^15.0.15",
     "date-fns": "^4.4.0",
@@ -659,7 +662,10 @@
     "@earendil-works/pi-ai": "1.12.0",
     "@earendil-works/pi-codemode": "1.12.0",
     "@earendil-works/pi-coding-agent": "1.12.0",
-    "beautiful-mermaid": "*"
+    "beautiful-mermaid": "*",
+    "marked": "^17.0.6",
+    "marked-cjk-friendly": "0.1.4",
+    "open": "^11.0.4"
   },
   "peerDependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.354",
@@ -668,7 +674,6 @@
   },
   "devDependencies": {
     "@nexgile/agent-resources": "workspace:*",
-    "@types/shell-quote": "^1.7.5",
-    "@types/uuid": "^11.0.0"
+    "@types/shell-quote": "^1.7.5"
   }
 }

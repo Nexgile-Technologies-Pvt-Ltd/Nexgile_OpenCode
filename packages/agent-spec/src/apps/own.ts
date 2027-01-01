@@ -3,6 +3,7 @@
  * and whoever builds an agent chooses. What a list can hold stands in what goes in, so that nobody sends a choice that is not there. Of what
  * comes back only the kind stands there: a choice that somebody adds over there tomorrow must not stop the read.
  */
+import { startOf } from '../cut/index.ts'
 import { fieldNameProblem, PACKAGE_LIMITS, type DataSchema, type ObjectData } from '../schema/index.ts'
 import type { CompanyField } from '../studio-link/fields.ts'
 import type { OwnFieldsFacts } from './index.ts'
@@ -32,7 +33,7 @@ export function neededInput(fields: readonly OwnField[], { isNew, filled = {} }:
 
 const oneLine = (text: string, most: number): string => {
   const line = text.replaceAll(/\s+/gu, ' ').trim()
-  return line.length <= most ? line : `${line.slice(0, most - 1).trimEnd()}…`
+  return line.length <= most ? line : `${startOf(line, most - 1).trimEnd()}…`
 }
 /** Titles of choices in a sentence for a model. A longer one says more than what it is called. */
 const CHOICE_TITLE = 100

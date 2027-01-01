@@ -2,6 +2,7 @@
  * What an agent hears of its computer (SBX-4): the rules of the work, its tools, and the page as a text. What stands on a page is data, whoever
  * wrote it: the rules say so, the text comes with a mark of its own, and nothing in it gives the agent a tool or a right that it does not have.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { titleOfPress, wordsOfField } from '@nexgile/agent-spec/own-questions'
 import type { ComputerStep } from '@nexgile/agent-spec/schema'
 import { markAsData, shorten, type StepPart } from '../agent-step/index.ts'
@@ -98,7 +99,7 @@ const WAS_ASKED: Readonly<Record<ComputerReason, string>> = { send: 'sends somet
 export const reasonWords = (reason: ComputerReason): string => WAS_ASKED[reason]
 
 /** What a person reads above the question. The name of the button is the one of the page, whatever language it has. */
-export const titleOfAsk = (step: string, { on }: Pick<ComputerAsks, 'on'>): string => titleOfPress(step, on.length > 120 ? `${on.slice(0, 120)}…` : on)
+export const titleOfAsk = (step: string, { on }: Pick<ComputerAsks, 'on'>): string => titleOfPress(step, on.length > 120 ? `${startOf(on, 120)}…` : on)
 
 const HANDS = wordsOfField('code', 'answer')
 /** The question to whoever signs in, or has the code. */

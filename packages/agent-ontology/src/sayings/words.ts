@@ -1,10 +1,12 @@
 /** Whether two texts use the same word: "customers" and "customer", "aktiver Kunde" and "aktive Kunden", `ordersOld` and `orders_old`. */
 
+import { startOf } from '@nexgile/agent-spec/cut'
+
 const segmenter = new Intl.Segmenter(undefined, { granularity: 'word' })
 const MARKS = /\p{M}+/gu
 /** The words of a text, small and without accents, `ordersOld` and `orders_old` as two. */
 export function wordsOf(text: string): string[] {
-  const apart = text.slice(0, 4_000).replace(/(\p{Ll}|\p{N})(\p{Lu})/gu, '$1 $2').replaceAll('_', ' ')
+  const apart = startOf(text, 4_000).replace(/(\p{Ll}|\p{N})(\p{Lu})/gu, '$1 $2').replaceAll('_', ' ')
   return [...segmenter.segment(apart)].filter(({ isWordLike }) => isWordLike).map(({ segment }) => segment.normalize('NFKD').replace(MARKS, '').toLowerCase()).filter(Boolean)
 }
 

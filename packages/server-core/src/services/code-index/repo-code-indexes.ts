@@ -314,8 +314,8 @@ export function spawnCodeIndexGit(options: { gitConfigArgs?: () => string[]; env
       }
       stdout += decoder.write(chunk)
     })
-    child.stderr!.on('data', (chunk: Buffer) => {
-      stderr = (stderr + chunk.toString('utf8')).slice(-8_192)
+    child.stderr!.setEncoding('utf8').on('data', (text: string) => {
+      stderr = (stderr + text).slice(-8_192)
     })
     child.on('error', error => {
       clearTimeout(timer)

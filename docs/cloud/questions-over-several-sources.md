@@ -17,8 +17,9 @@ person may see is not in the question.
 4. **Each part is asked the one way to a database** (`data-connections/ask.ts`), as a question of this person: their right, hidden columns, whose rows they see, the limits, the record
    and the audit log are those of a question that they typed. There is no second way.
 5. **Where two lists have no number in common, an approved [match](../agents/matching.md) of the map says which records are the same.** Both lists are read in the name of this person, with
-   their rights and limits, and each list is a question in the record. Only pairs that are surely the same count. The answer says for how many records the match was needed, and when it gave
-   no pairs, and why.
+   their rights and limits, and each list is a question in the record. Only pairs that are surely the same count. The answer says for how many records the match was needed. Where there can be
+   no pairs, such as for lists that are too long, the answer comes without them and says why. When there are none only at this moment, because a source broke or the machine has no room, there
+   is no answer: it would be another number than a minute before.
 6. **The parts are put together in a closed process**, which keeps nothing.
 7. **Before the answer is given, everything is looked at once more**: the right to each source, the rules for its rows, and whether the map still says what it said. When something changed
    in the meantime, there is no answer, and the sentence says so.

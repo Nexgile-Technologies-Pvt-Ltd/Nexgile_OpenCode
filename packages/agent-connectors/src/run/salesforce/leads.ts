@@ -5,6 +5,7 @@
  *
  * Salesforce makes a new company and a new contact unless somebody names those that are there. So we look first, and make no second ones by mistake.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, ChangedThere, NotAllowed, NotDone, NotYet } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { filled, inAnswer, isText, stillComing } from '../common.ts'
@@ -150,7 +151,7 @@ async function turnOf(parts: Parts, lead: JsonObject): Promise<{ turn: Turn; tak
     takes, makes, owner,
     turn: {
       leadId: String(inAnswer(lead.Id, 'the number of the lead')), convertedStatus: status, ...(firm && { accountId: String(inAnswer(firm.Id, 'the number of the company')) }), ...(contact && { contactId: String(inAnswer(contact.Id, 'the number of the contact')) }), ownerId, ...(input.tellOwner === true && { sendNotificationEmail: true }),
-      ...(deal ? { opportunityId: String(inAnswer(deal.Id, 'the number of the deal')) } : input.withoutOpportunity === true ? { doNotCreateOpportunity: true } : { opportunityName: opportunityName.slice(0, 80) }),
+      ...(deal ? { opportunityId: String(inAnswer(deal.Id, 'the number of the deal')) } : input.withoutOpportunity === true ? { doNotCreateOpportunity: true } : { opportunityName: startOf(opportunityName, 80) }),
     },
   }
 }

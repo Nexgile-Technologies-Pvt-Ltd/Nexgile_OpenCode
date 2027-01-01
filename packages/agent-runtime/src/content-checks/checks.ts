@@ -59,6 +59,7 @@ import { DEPTH_MAX } from './depth.ts'
 import { countOf, type HarmCounts } from './harm/find-harms.ts'
 import { classOfValue } from '@nexgile/agent-spec/classes'
 import type { HiddenAs } from '@nexgile/agent-spec/content-rules'
+import { startOf as textStart } from '@nexgile/agent-spec/cut'
 import { type HarmPolicy, holdsForHarm, looksForHarm, stricterHarm } from './harm/rules.ts'
 import type { CaseRef, HiddenValues, ValueToHide } from './hidden-values.ts'
 import { type MeaningFinder, MeaningsAway } from './meaning/finder.ts'
@@ -536,7 +537,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
       for (const [key, item] of Object.entries(node)) {
         // a name of a field that holds a value itself must not stand in a path, which the record keeps
         const clean = take(path)
-        yield* walk(item, pointer(path, clean ? key.slice(0, 80) : '*'), depth + 1)
+        yield* walk(item, pointer(path, clean ? textStart(key, 80) : '*'), depth + 1)
       }
     }
     await inTurns(walk(value, '', 0), turns)

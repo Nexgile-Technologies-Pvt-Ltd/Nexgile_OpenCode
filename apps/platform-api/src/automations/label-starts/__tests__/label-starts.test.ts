@@ -1,7 +1,7 @@
 /** CWK-6 without a database: which label starts, the hours, the money of a day, the words of a refusal, and who put a label on in a tracker. */
 import { describe, expect, test } from 'bun:test'
 import { LABEL_START_MISSING, LABEL_START_REFUSALS, type LabelStartRefusal } from '@nexgile/platform-client'
-import { labelsPutOn } from '../../../trackers/sync/labeled.ts'
+import { azureLabelsPut, labelsPutOn } from '../../../trackers/sync/labeled.ts'
 import { hasRoomFor, hoursBeginAt, startingLabels } from '../checks.ts'
 import { missingWords, refusalComment } from '../words.ts'
 
@@ -109,10 +109,11 @@ describe('who put a label on, in the message of each tracker', () => {
     for (const none of [{ ...message, data: { labels: [bug] } }, { ...message, updatedFrom: { title: 'x' } }, { ...message, actor: null }, { ...message, type: 'Comment' }, { ...message, updatedFrom: null }, null]) expect(labelsPutOn.linear(none)).toBeNull()
   })
 
-  test('Azure Boards: the tags of the message, when its webhook sends them', () => {
+  test('Azure Boards: the tags of the message, when its webhook sends them, and never whose account it names', () => {
     const body = { eventType: 'workitem.updated', resource: { revisedBy: { id: 'guid-1' }, fields: { 'System.Tags': { oldValue: 'law', newValue: 'build it; law' } } } }
-    expect(labelsPutOn.azure_devops(body)).toEqual({ account: 'guid-1', labels: ['build it'] })
-    expect(labelsPutOn.azure_devops({ ...body, resource: { ...body.resource, fields: { 'System.Tags': { newValue: 'build it' } } } })).toEqual({ account: 'guid-1', labels: ['build it'] })
+    expect(labelsPutOn.azure_devops(body)).toEqual({ account: null, labels: ['build it'] })
+    expect(labelsPutOn.azure_devops({ ...body, resource: { ...body.resource, fields: { 'System.Tags': { newValue: 'build it' } } } })).toEqual({ account: null, labels: ['build it'] })
+    expect(azureLabelsPut(body.resource)).toEqual({ account: 'guid-1', labels: ['build it'] })
     // a webhook of before sends which work item it is and no more
     expect(labelsPutOn.azure_devops({ eventType: 'workitem.updated', resource: { workItemId: 3 } })).toBeNull()
   })

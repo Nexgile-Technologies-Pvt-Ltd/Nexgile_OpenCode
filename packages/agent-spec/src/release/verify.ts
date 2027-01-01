@@ -1,4 +1,5 @@
 /** Whether a release may be installed, and if not, why. */
+import { startOf } from '../cut/index.ts'
 import { readPackage, type FileProblem, type OpenPackage } from '../files/index.ts'
 import { PACKAGE_FORMAT, pathText, readPart, type AgentPackage } from '../schema/index.ts'
 import { BESIDE, RELEASE_LIMITS, REPORT_PATH, STATEMENT_PATH, unpackPackage } from './archive.ts'
@@ -85,7 +86,7 @@ function refuseFiles(problems: FileProblem[]): never {
 
 /** The statement of a trusted signer. */
 function readStatement({ type, body }: Envelope): Statement {
-  if (type !== STATEMENT_TYPE) throw new Refused('not_a_release', `This is a signed file of the kind "${type.slice(0, 100)}", and no release of an agent package.`)
+  if (type !== STATEMENT_TYPE) throw new Refused('not_a_release', `This is a signed file of the kind "${startOf(type, 100)}", and no release of an agent package.`)
   let value: unknown
   try {
     value = JSON.parse(textOf(body) ?? '')

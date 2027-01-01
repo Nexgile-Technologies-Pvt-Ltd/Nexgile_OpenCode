@@ -23,7 +23,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from '../utils/guarded-fs.ts';
 import { basename, dirname, join } from 'node:path';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { appendOutputLog } from '../output-logs/store.ts';

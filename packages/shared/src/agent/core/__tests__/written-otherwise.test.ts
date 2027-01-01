@@ -1,7 +1,8 @@
 /** A command does the same however it is written: with quotes inside of a word, by an alias, or handed to another program. Rules that read commands see all of these. */
 import { describe, expect, test } from 'bun:test'
-import { approvesChange, mergesChange, mergesPullRequest } from '../person-rights.ts'
-import { opensPullRequest, pushes } from '../rule-checks.ts'
+import { approvesChange, mergesChange, mergesPullRequest, toolMerges, toolWritesToMain } from '../person-rights.ts'
+import { gatedCall } from '../pull-request-gate.ts'
+import { apiTouchesPullRequest, opensPullRequest, pushes } from '../rule-checks.ts'
 import { collectShellCommands, withPlainQuotes } from '../shell-commands.ts'
 
 describe('a push', () => {
@@ -51,4 +52,36 @@ test('what is handed to another program ends, also when it is handed on and on',
   const start = performance.now()
   for (const long of ["$'".repeat(20_000), `git ${'$'.repeat(3_000)}`, 'find . '.repeat(10_000), "git -c alias.a=b ".repeat(5_000)]) pushes(long)
   expect(performance.now() - start).toBeLessThan(4_000)
+})
+
+describe('an address that is written otherwise is the same one for the server', () => {
+  const MERGE = ['pulls/1/%6derge', 'pulls/1/%256derge', 'pulls//1/merge', 'pulls%2F1%2Fmerge', 'pulls/1/x/../merge', 'pulls/1/./merge', 'pulls/1/MERGE', '%6derges']
+  test.each(MERGE)('a merge: %s', (path) => {
+    expect([mergesPullRequest(`gh api -X PUT repos/a/b/${path}`), mergesChange(`curl -X PUT https://api.github.com/repos/a/b/${path}`)]).toEqual([true, true])
+    expect(toolMerges('api_github', { method: 'PUT', path: `/repos/a/b/${path}` })).toBe(true)
+  })
+  test.each(['git/refs/heads%2Fmain', 'git/refs/heads/m%61in', '/contents/a', '%63ontents/a'])('the main branch: %s', (path) => {
+    expect(mergesChange(`gh api -X PATCH repos/a/b/${path} -f sha=1`)).toBe(true)
+    expect(toolWritesToMain('api_github', { method: 'PUT', path: `/repos/a/b/${path}` })).toBe(true)
+  })
+  test('an approval and a pull request', () => {
+    expect(approvesChange('curl -X POST https://gitlab.test/api/v4/projects/1/merge_requests/2/%61pprove')).toBe(true)
+    expect(approvesChange('gh api repos/a/b/pulls/1/r%65views -f event=APPROVE')).toBe(true)
+    expect(opensPullRequest('curl -X POST https://api.github.com/repos/a/b/%70ulls -d {}')).toBe(true)
+  })
+  test('another address stays another one', () => {
+    for (const path of ['pulls/1/%6derged', 'pulls/1/files?x=%2Fmerge', 'pulls/1/mergeable', 'issues/1/comments']) {
+      expect([path, mergesPullRequest(`gh api -X PUT repos/a/b/${path}`), toolMerges('api_github', { method: 'PUT', path: `/repos/a/b/${path}` })]).toEqual([path, false, false])
+    }
+  })
+  test('the API of a Git server as a source opens and changes a pull request', () => {
+    const does = (tool: string, method: string, path: string, params?: unknown) => apiTouchesPullRequest(tool, { method, path, ...(params ? { params } : {}) })
+    for (const path of ['/repos/a/b/pulls', '/repos/a/b/%70ulls', '/projects/1/merge_requests', '/repositories/a/b/pullrequests', '/repos/a/b//pulls/1']) expect([path, does('mcp__hub__api_hub', 'POST', path)]).toEqual([path, true])
+    expect(does('mcp__hub__api_hub', 'POST', '/graphql', { query: 'mutation { createPullRequest(input: {}) { id } }' })).toBe(true)
+    expect(does('mcp__hub__api_hub', 'POST', '/graphql', { query: 'query { a }' })).toBe(false)
+    expect(does('mcp__hub__api_hub', 'GET', '/repos/a/b/pulls')).toBe(false)
+    expect(does('mcp__hub__api_hub', 'POST', '/repos/a/b/issues')).toBe(false)
+    expect(does('mcp__hub__api_other', 'POST', '/repos/a/b/pulls')).toBe(false)
+    expect(gatedCall('mcp__hub__api_hub', { method: 'POST', path: '/repos/a/b/pulls' })).toEqual({ what: 'opens', command: '' })
+  })
 })

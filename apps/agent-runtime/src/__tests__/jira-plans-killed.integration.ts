@@ -128,7 +128,7 @@ describe.each([...KINDS])('$app', ({ app, service, fields, isCloud }) => {
 
   test(`two programs are killed ${KILLS} times while they plan and end sprints, link, log work, release and make ${MANY} issues at once: everything is there once, and each run is done`, async () => {
     const work = await workOf('killed', EACH)
-    const falls = await programs.fallWhile(KILLS, () => Promise.all(work.map(async (one) => { await Bun.sleep(Math.random() * KILLS * 600); await order(one) })))
+    const falls = await programs.fallWhile(KILLS, () => Promise.all(work.map(async (one) => { await programs.amongTheFalls(KILLS); await order(one) })))
     await expectDone(work)
     // else nothing was tried
     console.log(`${app}: ${falls} falls, ${work.length} runs, ${line.cut.before} calls cut on their way, ${line.cut.after} answers cut on their way back`)

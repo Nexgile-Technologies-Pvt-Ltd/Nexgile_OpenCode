@@ -46,14 +46,20 @@ export const isSite = (path: string): boolean => !/\.map$|\/bundle-report\.json$
 
 const filesOf = (folder: string): string[] => readdirSync(folder, { recursive: true, withFileTypes: true }).filter((one) => one.isFile()).map((one) => join(one.parentPath, one.name)).filter(isSite)
 
+/** A file of a built site with the real names in their places; null when none stands in it. */
+export function placedText(file: string, names: SiteNames): string | null {
+  if (!TEXT.test(file)) return null
+  const text = readFileSync(file, 'utf8')
+  const real = placed(text, names)
+  return real === text ? null : real
+}
+
 /** The files of a built site in which a name stands, with the real one in its place, by their path. */
 export function placedTexts(folder: string, names: SiteNames): Map<string, string> {
   const texts = new Map<string, string>()
   for (const file of filesOf(resolve(folder))) {
-    if (!TEXT.test(file)) continue
-    const text = readFileSync(file, 'utf8')
-    const real = placed(text, names)
-    if (real !== text) texts.set(file, real)
+    const real = placedText(file, names)
+    if (real !== null) texts.set(file, real)
   }
   return texts
 }

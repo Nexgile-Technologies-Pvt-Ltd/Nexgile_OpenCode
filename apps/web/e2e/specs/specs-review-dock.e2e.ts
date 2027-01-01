@@ -734,8 +734,11 @@ test('LIV-5: one change, two on the same word, one over two criteria, a text tha
   await expect(ben.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'suggesting')
   await ben.keyboard.press('Delete')
   await expect(counter(ana)).toHaveText('1 of 1 change', { timeout: 15_000 })
+  // somebody else has made it, so the text has not moved; in a low window its card is below the edge, and the keys lead to it although it is the only one
+  await ana.setViewportSize({ width: 1280, height: 500 })
   await ana.keyboard.press('Alt+BracketRight')
   await isSeen(ana, 'one over two criteria')
+  await ana.setViewportSize({ width: 1280, height: 800 })
   const below = await card(ana).evaluate((el) => [...document.querySelectorAll('[data-spec-editor-content] .spec-review-current')].every((m) => m.getBoundingClientRect().bottom <= el.getBoundingClientRect().top + 1))
   expect(below, 'the card is after both').toBe(true)
   await accept(ana).click()

@@ -27,6 +27,7 @@ import NotFoundPage from '../shell/NotFoundPage'
 import { navigateShell } from '../shell/router'
 import type { ShellPageProps } from '../shell/routes'
 import { useShellTitle } from '../shell/titles'
+import { useFillsFromAbove } from '../shell/use-fills-from-above'
 
 /** The switches that tabs stand behind. */
 type TabFlag = 'cloud.person_budgets' | typeof PERSONAL_SECRETS_FLAG | typeof TERMINAL_PROGRAM_FLAG
@@ -110,6 +111,7 @@ export default function AccountLayout({ params }: ShellPageProps) {
   const heading = useRef<HTMLHeadingElement>(null)
   const tabRefs = useRef(new Map<string, HTMLButtonElement>())
   const mounted = useRef(false)
+  const area = useFillsFromAbove()
 
   // After each move to a tab: the tab the keyboard chose, else (first showing only) the heading
   useEffect(() => {
@@ -188,7 +190,7 @@ export default function AccountLayout({ params }: ShellPageProps) {
         </span>
       </label>
 
-      <div role="tabpanel" id="account-panel" aria-labelledby={`account-tab-${active.id}`} className="flex min-w-0 flex-col gap-4 sm:gap-5 [&_h2]:text-balance" data-account-panel={active.id}>
+      <div ref={area} role="tabpanel" id="account-panel" aria-labelledby={`account-tab-${active.id}`} className="flex min-w-0 flex-col gap-4 sm:gap-5 [&_h2]:text-balance" data-account-panel={active.id}>
         <Suspense fallback={
           <div className="flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-raised p-4 shadow-lift-1 sm:p-6" data-account-loading={active.id}>
             <div className="flex items-center gap-3">

@@ -2,6 +2,7 @@
  * Where the emails go. A mailer sends one message, and says with its error whether another try is worth it: `MailRefused` is a no for ever,
  * every other error is tried again. No error holds an address.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { mkdir, rename, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import nodemailer from 'nodemailer'
@@ -58,7 +59,7 @@ const BEGIN_MS = 60_000
 const QUIET_MS = 90_000
 /** All of it together. After five minutes another program tries (`outbox.ts`). */
 const MOST_MS = 240_000
-const withoutAddresses = (text: string): string => text.replace(/[^\s<>"'@]+@[^\s<>"'@]+/g, '(address)').slice(0, 300)
+const withoutAddresses = (text: string): string => startOf(text.replace(/[^\s<>"'@]+@[^\s<>"'@]+/g, '(address)'), 300)
 
 /** Why there was no answer. Of every such error, the library says only `ESOCKET`, and what it was stands in the words of the operating system or of TLS. */
 function withoutAnAnswer(message: string, code: string | undefined): string {

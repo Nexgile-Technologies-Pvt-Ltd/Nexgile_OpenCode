@@ -3,6 +3,7 @@
  * stricter, never looser. The fields are those of an area in the settings file, and what a version does not say is left to the areas.
  */
 import { z } from 'zod'
+import { startOf } from '../cut/index.ts'
 import { DATA_PLACES, MAKERS_OF_RULES } from '../model-makers/index.ts'
 import { OrganizationContentSchema } from './content.ts'
 import { AWAY_RULES, CONTENT_PLACES, FOUND_RULES } from './words.ts'
@@ -140,7 +141,7 @@ export function readKnownRules(written: unknown): HeldRules {
     const name = path[at - 1]!
     if (Array.isArray(holder)) {
       const [gone] = holder.splice(Number(name), 1) as unknown[]
-      notKnown.push(typeof gone === 'string' ? `${labels[at - 1]}: ${gone.slice(0, 60)}` : labels[at]!)
+      notKnown.push(typeof gone === 'string' ? `${labels[at - 1]}: ${startOf(gone, 60)}` : labels[at]!)
       // a rule that is left without a place holds nowhere, and not in the usual ones
       if (holder.length === 0 && path[at - 2] === 'places') leaveOut(path.slice(0, at - 2))
     } else if (isGroup(holder)) {

@@ -3,6 +3,7 @@
  * the walls that Docker and gVisor make at home, and `inside.py` is the first program of the box, the same one as there. So the keeper, the limits, the
  * trial from the inside and the way to the allowed sites are those of the own boxes.
  */
+import { endOf } from '@nexgile/agent-spec/cut'
 import { type BoxMaker, type MadeFor, memoryOf, NoBox, NoRoom, type OpenBox, OWN_PROCESSES, TEMPORARY } from '../../box/maker.ts'
 import type { BoxLimits } from '../../contracts/index.ts'
 import { PlaceProblem } from '../ask.ts'
@@ -92,7 +93,7 @@ async function* outputOf(said: AsyncIterable<MachineSaid>, end: { code: number |
         hasSpoken = true
         yield one.bytes
       }
-      else if (one.is === 'err') errors = (errors + Buffer.from(one.bytes).toString('utf8')).slice(-MOST_ERRORS)
+      else if (one.is === 'err') errors = endOf(errors + Buffer.from(one.bytes).toString('utf8'), MOST_ERRORS)
       else end.code = one.code
     }
   } catch {

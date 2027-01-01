@@ -173,13 +173,13 @@ test('a person takes over some of them, and what these name comes along', async 
 
 test('of a thing that somebody sees only a part of, a find changes nothing', async () => {
   await m.source('ERP', [])
-  const thing = find('customer', { in: { crm: { object: 'customer', key: 'number' }, erp: { object: 'kna1', key: 'number' } }, leading: 'crm' }, 'thing')
+  const thing = find('buyer', { in: { crm: { object: 'customer', key: 'number' }, erp: { object: 'kna1', key: 'number' } }, leading: 'crm' }, 'thing')
   await put([find('kna1', { source: from('erp', 'kna1') }), thing], {}, m.owner)
-  expect((await m.entry('thing/customer', m.editor)).more).toBe(true)
-  const smaller = find('customer', { in: { crm: { object: 'customer', key: 'number' } }, leading: 'crm' }, 'thing')
+  expect((await m.entry('thing/buyer', m.editor)).more).toBe(true)
+  const smaller = find('buyer', { in: { crm: { object: 'customer', key: 'number' } }, leading: 'crm' }, 'thing')
   expect(await put([smaller])).toEqual({ ...nothing, added: 1 })
-  expect(Object.keys((await m.entry('thing/customer')).content.in as object)).toEqual(['crm', 'erp'])
-  expect((await m.entry('thing/customer-2')).state).toBe('draft')
+  expect(Object.keys((await m.entry('thing/buyer')).content.in as object)).toEqual(['crm', 'erp'])
+  expect((await m.entry('thing/buyer-2')).state).toBe('draft')
 })
 
 test('two of the same name are said to whoever brings one of them in, and to nobody who brings in something else', async () => {

@@ -12,7 +12,7 @@
  */
 import {
   calledIn, type CountingPlace, type Days, daysBetween, groupNumbers, idOfPlace, isOfModel, isSame, type Measure, measureIn, measuresOf, type NumberGroup, NUMBERS_PROMPT_VERSION, numberToFind, type OpenRows, openRows, type PlaceLeft, placeOfModel, type PlaceNumber,
-  readPlaces, type ReadPlaces, rowsToFind, sayPlace, sayRows, shareOfAll, withAllRows, withLimit, withNeeds, withoutRows, type WithRows,
+  readPlaces, type ReadPlaces, rowsToFind, sayPlace, sayRows, shareOfAll, whereToday, withAllRows, withLimit, withNeeds, withoutRows, type WithRows,
 } from '@nexgile/agent-ontology/drafting/numbers'
 import { objectsIn } from '@nexgile/agent-ontology/drafting'
 import { entryKey, type EntryContent } from '@nexgile/agent-ontology/entry'
@@ -298,7 +298,7 @@ export class DraftNumbers {
     const of = all.find(({ source }) => source.connection === connection)!
     const others = [...new Set(group.places.flatMap(({ model }) => model?.tables ?? []))].flatMap((id) => all.flatMap(({ source, objects }) => (source.connection === connection ? [] : [...objects].flatMap(([table, entry]) => (entry.id === id ? [{ source: source.connection, table }] : [])))))
     const base: NumberRow = {
-      id: group.id, title: group.title, unit: group.unit, state: 'proposed', entry: null, formula: said.formula, where: said.where ?? null, day: said.day ?? null, source: connection, tables: [...new Set(group.places.flatMap(({ tables }) => tables))], ...(others.length > 0 && { others }),
+      id: group.id, title: group.title, unit: group.unit, state: 'proposed', entry: null, formula: said.formula, where: whereToday(said) ?? null, day: said.day ?? null, source: connection, tables: [...new Set(group.places.flatMap(({ tables }) => tables))], ...(others.length > 0 && { others }),
       places: group.places.slice(0, L.numberPlaces).map(({ place, column, model }) => ({ kind: place.kind, source: connection, name: place.kind === 'paper' ? null : place.name, column: model ? null : column, answer: place.answer ?? null, times: place.times ?? null, file: place.file ?? null })), tried: null, differs: null, notTried: null, why: null,
     }
     const left = (code: string, name: string | null = null, more: Partial<NumberRow> = {}): NumberRow => ({ ...base, state: 'left', why: { code, name }, ...more })

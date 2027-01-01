@@ -9,6 +9,7 @@
  * - A record that the account may not read is in no answer, and nothing says so. A column that it may not read comes empty, so such a column is not shown at all.
  * - A time has parts of a second that it does not show.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { AccountReport, Around } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
 import type { Said } from '../warehouse/caller.ts'
@@ -157,7 +158,7 @@ export class Dynamics implements App {
     const label = wordsOf(said.DisplayName)
     const about = [label !== null && label !== name ? `${label}.` : '', wordsOf(said.Description) ?? '', said.IsRetentionEnabled === true ? 'Old records that were moved to the store for long times are not in it.' : '', hidden > 0 ? `${hidden === 1 ? 'One secured column' : `${hidden} secured columns`} of it may not be read by this account.` : ''].filter((part) => part !== '').join(' ')
     return {
-      schema: this.schema, name, set: said.EntitySetName, about: about === '' ? null : about.slice(0, 1_000), fields, key: [said.PrimaryIdAttribute],
+      schema: this.schema, name, set: said.EntitySetName, about: about === '' ? null : startOf(about, 1_000), fields, key: [said.PrimaryIdAttribute],
       kind: said.TableType === 'Virtual' || said.TableType === 'Elastic' ? said.TableType : 'Standard',
       hasOneCurrency: fields.some(({ kind }) => kind === 'MoneyType') && (await this.hasOneCurrency(signal)),
     }
@@ -469,7 +470,7 @@ function fieldOf({ LogicalName: name, AttributeTypeName: of, DisplayName, Descri
   const short = kind.replace(/Type$/, '')
   return {
     name, kind, type, property: isLink ? `_${name}_value` : name,
-    said: isLink && leads.length > 0 ? `${short}(${leads.join(', ')})` : type === 'text' && most ? `${short}(${most})` : isTime ? `DateTime(${behavior?.Value ?? 'UserLocal'})` : short, about: about === '' ? null : about.slice(0, 1_000),
+    said: isLink && leads.length > 0 ? `${short}(${leads.join(', ')})` : type === 'text' && most ? `${short}(${most})` : isTime ? `DateTime(${behavior?.Value ?? 'UserLocal'})` : short, about: about === '' ? null : startOf(about, 1_000),
     ...(type === 'decimal' && { digits: DIGITS[kind]! }),
     ...(kind !== 'MultiSelectPicklistType' && choices.length > 0 && choices.length <= MOST_CHOICES && { choices: choices.map(({ Value: value }) => String(value)) }),
     ...(isLink && leads.length > 0 && { to: leads.map((table) => ({ table, field: `${table}id` })) }),

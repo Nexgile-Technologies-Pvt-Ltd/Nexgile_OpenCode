@@ -41,7 +41,7 @@ import { Desk, type EarlierQuestion, ENDS } from './desk.ts'
 import { exampleOf, inNamesOfMap, isReady, isWithout, notesMark, type Offer, offersFor, type Source, sourcesFor, stoppedIn } from './sources.ts'
 import { isOfSomeTime } from './its-time.ts'
 import { beginOf, dayIn as firstDayOf, notKnownBefore } from './since.ts'
-import { askedAbout, namedInMap, notChosen, otherLanguage } from './named-in-map.ts'
+import { askedAbout, explainedInMap, namedInMap, notChosen, otherLanguage } from './named-in-map.ts'
 import * as asked from './store.ts'
 import { askMapForAnswer, type AskingMap, countedIn, lookInMap, markOfMap, THE_MAP, toldOfMap } from './with-map.ts'
 import { asksForOne, asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, partOf, shown, splitNotIn, thisOneIn, timeIn, unseenIn, yearOverIn } from '@nexgile/shared/databases/model-words'
@@ -387,6 +387,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfSplit = false
     let isToldOfMore = false
     let isToldOfChosen = false
+    let isToldOfWord = false
+    let isToldOfMap = false
     let isToldOfLanguage = false
     let isToldOfMuch = false
     /** Once, when they give up before they have tried to count. */
@@ -512,7 +514,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (options.length < 2) return { tell: 'Give two to four options in options, each a few words, without numbers, tables or addresses that the person did not name.' }
         return { ending: { result: 'which', which: { question: shown(args.question, 400, 'said', known, may, chain), options } } }
       }
-      return tool === 'count_with_map' && map ? countWithMap(args, isLast) : countOf(args)
+      return tool === 'count_with_map' && map ? countWithMap(args, isLast) : countOf(args, isLast)
     }
 
     /** What no statement may bring along, with the sentence for the model. */
@@ -529,7 +531,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       return shown(args.whole_question, 300, 'said', time, chain) ?? `${earlier.at(-1)!.plan?.look.question ?? earlier.at(-1)!.question} ${question}`.slice(0, 300)
     }
 
-    async function countOf(args: Record<string, unknown>): Promise<{ ending: Ending } | { tell: string }> {
+    async function countOf(args: Record<string, unknown>, isLast: boolean): Promise<{ ending: Ending } | { tell: string }> {
       const said = saidIn(args)
       const source = desk.sourceNamed(said('source') ?? '')
       if (!source) return { tell: `There is no such source. There are: ${sources.map(({ row: of }) => `"${of.name}"`).join(', ')}.` }
@@ -544,14 +546,20 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       // the question goes on from an earlier one, and names what is stopped only together with it
       const stopped = stoppedIn(sources, wholeOf(args, time))
       if (stopped) return { ending: endingOf(stopped) }
+      const hints: string[] = []
+      if (map?.sources.includes(source.row.id) && !isToldOfMap && !isLast) {
+        isToldOfMap = true
+        hints.push('The company has a map of this source, and sql goes past it: what people approved there does not hold for sql, and a table that the map does not name can be an old copy, or a list that somebody made for one day. Count it with count_with_map, by the names that you were told, over several sources when it needs them. Only when the map has nothing for what is asked, count again as it is.')
+      }
       // "by month this year", on a day on which this year has nothing yet, came as every month that there ever was
       const [meant, thisOne] = [timeIn(wholeOf(args, time)), thisOneIn(wholeOf(args, time), dayIn(now(), q.timeZone))]
       const ofThisOne = thisOne === null ? '' : ` ${itIs(thisOne)} When there is nothing in it yet, 0 is the answer: count it as one number, with coalesce(…, 0).`
       if (meant !== null && !isToldOfTime && !choosesDays(statement)) {
         isToldOfTime = true
         const over = yearOverIn(wholeOf(args, time), dayIn(now(), q.timeZone))
-        return { tell: `The question names a time ("${meant}"), and nothing in sql chooses these days: it would count everything that there ever was. Put the days into WHERE, in check_sql too. ${over === null ? 'When what is counted has no day, or the number says how things are today, count again as it is.' : `When what is counted has no day, or the number says how things are today, then nobody kept how it was in ${over}: end with cannot_answer, and say that this is missing. Only when ${over} is a part of a name and no time, count again as it is.`}${ofThisOne}` }
+        hints.push(`The question names a time ("${meant}"), and nothing in sql chooses these days: it would count everything that there ever was. Put the days into WHERE, in check_sql too. ${over === null ? 'When what is counted has no day, or the number says how things are today, count again as it is.' : `When what is counted has no day, or the number says how things are today, then nobody kept how it was in ${over}: end with cannot_answer, and say that this is missing. Only when ${over} is a part of a name and no time, count again as it is.`}${ofThisOne}`)
       }
+      if (hints.length > 0) return { tell: hints.join('\n') }
       // told each time: the numbers of the year before under "this year" are worse than none
       if (thisOne !== null && missesThisOne(thisOne.is, statement)) {
         isUnsure = true
@@ -654,6 +662,11 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (chosen !== null) {
           isToldOfChosen = true
           hints.push(`The question chooses ${chosen.words}, and query never looks at them: it takes what has such a row itself, and leaves out everything else of the same ${chosen.words}. Write FROM ${chosen.name}, and let EXISTS look for what belongs to ${chosen.name}. When something else is meant after all, count again as it is.`)
+        }
+        const explained = isToldOfWord ? null : explainedInMap(map!, look.question, query, numbers)
+        if (explained !== null) {
+          isToldOfWord = true
+          hints.push(`The question says "${explained.term}", and the company has written down what it means: ${explained.note.slice(0, 400)} Does query count that, and nothing else in its place? When it does, count again as it is.`)
         }
         if (!isToldOfOne && isOne !== null) {
           isToldOfOne = true

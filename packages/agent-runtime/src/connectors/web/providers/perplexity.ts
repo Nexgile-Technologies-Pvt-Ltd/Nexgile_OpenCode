@@ -12,6 +12,7 @@
  *   https://docs.perplexity.ai/docs/agent-api/effort#customizing-effort-levels
  * - A wrong key is 401. An account without money is 401 too, with the type `insufficient_quota`, or 402: https://docs.perplexity.ai/docs/resources/faq
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { z } from 'zod'
 import { DAY_USED_UP } from '../../../contracts/index.ts'
 import { dateOf } from '../../../web-pages/index.ts'
@@ -84,7 +85,7 @@ export const perplexity: SearchProvider = {
       tools: [{ type: 'web_search', ...(Object.keys(filters).length > 0 && { filters }), ...(country && { user_location: { country } }) }], ...(language && { language_preference: language }),
     }), means)
     const whole = output.flatMap(({ type, content }) => (type === 'message' ? (content ?? []) : [])).map((part) => part.text ?? '').join('').trim()
-    if (status !== 'completed' && (status !== 'incomplete' || whole === '')) throw new CallFailure('unusable', 'bad_answer', `Perplexity wrote no answer${error?.message ? `: ${error.message.slice(0, 200)}` : '.'}`, true)
+    if (status !== 'completed' && (status !== 'incomplete' || whole === '')) throw new CallFailure('unusable', 'bad_answer', `Perplexity wrote no answer${error?.message ? `: ${startOf(error.message, 200)}` : '.'}`, true)
     const found = new Map<number, FoundPage>()
     for (const { type, results } of output) if (type === 'search_results') for (const one of results ?? []) if (!found.has(one.id)) found.set(one.id, pageOf(one))
     if (found.size === 0 && !output.some(({ type }) => type === 'search_results')) throw new CallFailure('unusable', 'bad_answer', 'Perplexity did not search, so its answer has no source.')

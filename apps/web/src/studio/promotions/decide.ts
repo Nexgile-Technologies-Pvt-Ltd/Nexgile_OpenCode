@@ -2,6 +2,7 @@
  * One place that both branches changed (BLD-9), so that a person can decide about it without the code: where it is, in the words of the project, and what is different between the
  * two, one line for each. A row of a decision table is shown as this row. Without React, so that a test goes through many of them.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { TFunction } from 'i18next'
 import type { Json } from '@nexgile/agent-spec/expr'
 import type { PackageModel } from '@nexgile/agent-spec/files'
@@ -55,7 +56,7 @@ const LINE = 80
 
 /** "max_model_calls" is "max model calls", and "letterId" stays as somebody wrote it. */
 export const fieldName = (name: string): string => (/^[a-z]+(?:_[a-z]+)*$/.test(name) ? name.replaceAll('_', ' ') : name)
-const cut = (text: string): string => (text.length > LINE ? `${text.slice(0, LINE).trimEnd()}…` : text)
+const cut = (text: string): string => (text.length > LINE ? `${startOf(text, LINE).trimEnd()}…` : text)
 
 const childOf = (value: unknown, key: string): unknown => (Array.isArray(value) ? value.find((one) => fieldsOf(one).id === key) : fieldsOf(value)[key])
 const titleOf = (value: unknown): string | null => textOf(fieldsOf(value).title) ?? textOf(fieldsOf(value).label) ?? textOf(fieldsOf(value).name)

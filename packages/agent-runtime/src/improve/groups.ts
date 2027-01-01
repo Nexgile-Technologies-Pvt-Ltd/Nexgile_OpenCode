@@ -3,6 +3,7 @@
  * says which of them have the same reason. What it has said stays, so the next look asks only about what is new, and a group keeps its number and
  * its name. Whoever goes on after a stop does the rest.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { alike, type Cause, CAUSES, FINDING_KINDS, type FindingKind, type GroupsOrder, type GroupsReport, IMPROVE_LIMITS as L, type MoreOfGroup } from '@nexgile/agent-spec/improve'
 import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
 import { compileSchema, readAnswer } from '../agent-step/answer.ts'
@@ -230,7 +231,7 @@ class Look {
       for (let at = next++; at < rows.length; at = next++) {
         const row = rows[at]!
         const test = row.testId === null ? undefined : this.why.get(row.testId)
-        const text = test ? `The test “${test.title}” failed: ${test.why}`.replace(/\s+/g, ' ').slice(0, 1_200) : (await wordsOfCase(this.options, this.areaId, row, this.signal))?.text
+        const text = test ? startOf(`The test “${test.title}” failed: ${test.why}`.replace(/\s+/g, ' '), 1_200) : (await wordsOfCase(this.options, this.areaId, row, this.signal))?.text
         if (text !== undefined) read[at] = { ...row, text }
       }
     }))

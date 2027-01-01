@@ -6,7 +6,7 @@
  */
 import type { CompanyMapGraphSave, CompanyMapGraphSaved, CompanyMapGraphText, CompanyMapLinkTried, CompanyMapLinkTry } from '@nexgile/platform-client'
 import { COMPANY_MAP_GRAPH_LIMITS as L, CompanyMapGraphSave as SaveBody, createIdempotencyKey } from '@nexgile/platform-client'
-import { freeId } from '@nexgile/agent-ontology/entry'
+import { freeId, sharedIds } from '@nexgile/agent-ontology/entry'
 import {
   afterSave, around, type Change, done, idIn, inForce, isFull, isWork, keyOf, kindOf, mapAfter, type MapText, type MapTexts, type Net, netOf, NO_WORK, redo, sentOf, type Step, isSameText, takenBack, undo, withIds, type Work,
 } from '@nexgile/agent-ontology/edit'
@@ -189,7 +189,7 @@ export class Desk {
     const ids = new Map<string, string>()
     for (const key of taken) {
       const kind = kindOf(key)
-      const id = freeId(idIn(key), new Set([...used].filter((one) => kindOf(one) === kind).map(idIn)))
+      const id = freeId(idIn(key), new Set([...used].filter((one) => sharedIds(kind).includes(kindOf(one))).map(idIn)))
       used.add(`${kind}/${id}`)
       ids.set(key, id)
     }

@@ -6,7 +6,7 @@
  * hold secrets. Each answer is capped, and so is a whole run.
  */
 
-import { existsSync, readdirSync, realpathSync, statSync, type Dirent } from 'node:fs';
+import { existsSync, readdirSync, realpathSync, statSync, type Dirent } from '../utils/guarded-fs.ts';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { matchesAnyGlob, normalizeGlobPath } from '../utils/glob-match.ts';
 import { getAgentIgnoreChecker } from '../ignore/loader.ts';

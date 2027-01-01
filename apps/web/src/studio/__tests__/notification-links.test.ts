@@ -16,6 +16,25 @@ test('content rules of the organisation: their page', () => {
   for (const type of ['studio.rules.waits', 'studio.rules.decided']) expect(linkFor({ type, payload: { number: 9, actorName: 'Ada' } } as unknown as InboxItem, ORG)).toBe('/o/acme-dev/studio/content-rules')
 })
 
+test('what waits for a second person (#2215): its own page, skills that came in together on one, and an id that is none to Studio', () => {
+  const to = (did: 'waits' | 'decided', payload: object) => linkFor({ type: `studio.library.${did}`, payload: { name: 'Refund letters', version: 2, more: 0, ...payload } } as unknown as InboxItem, ORG)
+  for (const did of ['waits', 'decided'] as const) {
+    expect(to(did, { what: 'skill', id: RELEASE })).toBe(`/o/acme-dev/studio/skills/${RELEASE}`)
+    expect(to(did, { what: 'table', id: RELEASE })).toBe(`/o/acme-dev/studio/decision-tables/${RELEASE}`)
+    expect(to(did, { what: 'app', id: RELEASE })).toBe(`/o/acme-dev/studio/store/${RELEASE}`)
+    for (const id of ['../../settings', '', 5, null]) for (const what of ['skill', 'table', 'app']) expect(to(did, { what, id })).toBe('/o/acme-dev/studio')
+  }
+  expect(to('waits', { what: 'skill', id: RELEASE, more: 39 })).toBe(`/o/acme-dev/studio/skills/${RELEASE}/together`)
+  // what is decided has no page any more on which all of it stands
+  expect(to('decided', { what: 'skill', id: RELEASE, more: 39 })).toBe(`/o/acme-dev/studio/skills/${RELEASE}`)
+  const inside = (payload: object) => linkFor({ type: 'studio.proposal.waits', payload: { projectId: PROJECT, name: 'Refunds', title: 'Runs', ...payload } } as unknown as InboxItem, ORG)
+  expect(inside({ what: 'set', at: RELEASE })).toBe(`/o/acme-dev/studio/projects/${PROJECT}/tests?set=${RELEASE}`)
+  expect(inside({ what: 'judge', at: 'sums' })).toBe(`/o/acme-dev/studio/projects/${PROJECT}/tests?page=judges&judge=sums`)
+  expect(inside({ what: 'judge', at: 'a&step=b#c' })).toBe(`/o/acme-dev/studio/projects/${PROJECT}/tests?page=judges`)
+  expect(inside({ what: 'set', at: '../../../account' })).toBe(`/o/acme-dev/studio/projects/${PROJECT}/tests`)
+  expect(inside({ projectId: '../../../account', what: 'set', at: RELEASE })).toBe('/o/acme-dev/studio')
+})
+
 test('a unit without an administrator (ORG-3): its page, and an id that is none to all units', () => {
   const to = (unitId: unknown) => linkFor({ type: 'studio.unit.no_administrator', payload: { unitId, name: 'Finance', personName: 'Kim' } } as unknown as InboxItem, ORG)
   expect(to(PROJECT)).toBe(`/o/acme-dev/studio/units/${PROJECT}`)

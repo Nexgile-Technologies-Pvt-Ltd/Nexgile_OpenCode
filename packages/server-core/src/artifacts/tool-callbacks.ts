@@ -10,8 +10,8 @@
  */
 
 import { checkDashboard, compileDataArtifact, dashboardCheckText } from '@nexgile/shared/artifacts/data'
-import { existsSync } from 'node:fs'
-import { readFile, realpath, stat } from 'node:fs/promises'
+import { existsSync } from '@nexgile/shared/utils/guarded-fs'
+import { readFile, realpath, stat } from '@nexgile/shared/utils/guarded-fs-promises'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import {
   ARTIFACT_LIMITS,

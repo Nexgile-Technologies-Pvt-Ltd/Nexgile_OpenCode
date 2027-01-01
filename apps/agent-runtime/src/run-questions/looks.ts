@@ -9,6 +9,7 @@ import { COMPARED, type Compared, type Compares, compareTimes, dayWords, type Fa
 import {
   type AreaTx, factsOfRuns, findRuns, groupsOfRuns, listRunChoices, listRuns, listWaitsFor, numbersOfRuns, oldestRunAt, rolesOf, RUN_GROUPS, type RunFinder, type RunGroup, type RunGroupBy, type RunNumbers, type RunSummary, type Store, stepsOfRun, topRuns, type UsedInRuns, usesOfRuns,
 } from '@nexgile/agent-runtime/store'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
 import { barsFor, FINDER, finderOf, timesOf } from '../runs/finder.ts'
@@ -442,7 +443,7 @@ class Looks {
     const { facts } = this
     const known = typeof mark === 'string' ? facts.get(mark.replaceAll(/[{}\s]/g, '')) : undefined
     if (mark !== undefined && mark !== null && mark !== '' && known?.kind !== 'run') return isError('"run" is the mark of a run that another tool gave, such as f7. Find runs first, or take "search".')
-    const text = typeof search === 'string' ? search.trim().slice(0, 200) : ''
+    const text = typeof search === 'string' ? startOf(search.trim(), 200) : ''
     if (!known && text === '') return isError('Say which run: "run" with its mark, or "search" with the beginning of its name.')
     return this.inArea(async (tx) => {
       const filter: FilterWords = known?.filter ?? { search: text, to: this.now.toISOString() }

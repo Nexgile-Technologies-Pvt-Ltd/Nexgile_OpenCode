@@ -275,9 +275,8 @@ export class NodeDebugAdapter implements DapTransport {
       let found = false
       let stderrHead = ''
       const timer = setTimeout(() => reject(new Error('Node.js did not start its debugger in time')), this.startTimeoutMs)
-      child.stdout?.on('data', (chunk: Buffer) => this.event('output', { category: 'stdout', output: chunk.toString('utf8') }))
-      child.stderr?.on('data', (chunk: Buffer) => {
-        const text = chunk.toString('utf8')
+      child.stdout?.setEncoding('utf8').on('data', (output: string) => this.event('output', { category: 'stdout', output }))
+      child.stderr?.setEncoding('utf8').on('data', (text: string) => {
         if (!found) {
           stderrHead += text
           const match = /Debugger listening on (ws:\/\/\S+)/.exec(stderrHead)

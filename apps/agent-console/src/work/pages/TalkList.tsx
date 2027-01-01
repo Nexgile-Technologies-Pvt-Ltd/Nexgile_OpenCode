@@ -1,4 +1,5 @@
 /** The own conversations, the one with the newest message first, with a search in everything that was said. Beside a conversation it has the agents above it. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import type { Answer } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
@@ -45,9 +46,9 @@ export function TalkList({ area, agents, open, chosen, isWide, changes }: TalkLi
   const { t } = useTexts()
   const id = useId()
   const [text, setText] = useOpened('find a talk', '')
-  const [search, setSearch] = useState(text.trim().slice(0, 200))
+  const [search, setSearch] = useState(startOf(text.trim(), 200))
   useEffect(() => {
-    const timer = setTimeout(() => setSearch(text.trim().slice(0, 200)), REST_MS)
+    const timer = setTimeout(() => setSearch(startOf(text.trim(), 200)), REST_MS)
     return () => clearTimeout(timer)
   }, [text])
   const talks = (
@@ -57,7 +58,7 @@ export function TalkList({ area, agents, open, chosen, isWide, changes }: TalkLi
         className="relative"
         onSubmit={(event) => {
           event.preventDefault()
-          setSearch(text.trim().slice(0, 200))
+          setSearch(startOf(text.trim(), 200))
         }}
       >
         <label htmlFor={`${id}-search`} className="sr-only">

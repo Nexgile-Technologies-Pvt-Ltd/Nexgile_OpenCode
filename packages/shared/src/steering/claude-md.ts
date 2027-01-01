@@ -6,7 +6,7 @@
  * As the program has it: the folders from the checkout down to the project, then those on the way to a file that the chat works on. A rule with `paths` counts
  * once the chat works on such a file. Every other rule, and every file named with an `@`, always comes with what names it.
  */
-import { readdirSync, realpathSync, statSync } from 'node:fs'
+import { readdirSync, realpathSync, statSync } from '../utils/guarded-fs.ts'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import matter from '@nexgile/session-tools-core/front-matter'
 import { checkoutOf, placeOutsideProject } from '../config/project-boundary.ts'

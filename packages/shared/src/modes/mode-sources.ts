@@ -11,7 +11,7 @@
  *   Coding Agent's `loadModeRuleFiles`.
  */
 
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from '../utils/guarded-fs.ts';
 import { join } from 'node:path';
 import { placeOutsideProject } from '../config/project-boundary.ts';
 import { readInside } from '../utils/read-inside.ts';

@@ -129,7 +129,7 @@ const SEARCH_WORDS = 10
 
 /** A piece of the text with one of the words in it. */
 export function snippetOf(body: string, words: readonly string[]): string {
-  const text = plainOf(body.replace(/\[\[[^\]\n]*\]\]/g, '').replace(/^[^\S\n]*#{1,6}[^\S\n]+/gm, '').replace(/^[^\S\n]*(?:```|\|?[^\S\n]*-{3})[^\n]*$/gm, ''))
+  const text = plainOf(body.replace(/\[\[[^\]\n]*\]\]/g, '').replace(/^[^\S\n]*#{1,6}[^\S\n]+/gm, '').replace(/^[^\S\n]*(?:```|(?:\|[^\S\n]*)?-{3})[^\n]*$/gm, ''))
   const lower = text.toLowerCase()
   const found = words.map((word) => lower.indexOf(word.toLowerCase())).filter((at) => at >= 0)
   const start = found.length === 0 ? 0 : Math.max(0, Math.min(...found) - 60)

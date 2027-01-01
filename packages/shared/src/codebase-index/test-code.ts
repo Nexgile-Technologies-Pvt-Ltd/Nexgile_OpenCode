@@ -44,7 +44,7 @@ const JVM: Marks = {
 }
 const DOTNET: Marks = {
   ...NONE,
-  above: [/^\[(?:[\w.]+(?:\([^\]]*\))?\s*,\s*)*(?:[\w.]+\.)?Ignore(?:Attribute)?\b/, /^\[.*\b(?:Fact|Theory)(?:Attribute)?\s*\(.*\bSkip\s*=/, /^<(?:[\w.]+(?:\([^>]*\))?\s*,\s*)*(?:[\w.]+\.)?Ignore\b/i],
+  above: [/^\[(?:[\w.]+(?:\((?:"(?:[^"\\\]]|\\.)*"|[^"()\]]|\((?:"(?:[^"\\\]]|\\.)*"|[^"()\]])*\))*\))?\s*,\s*)*(?:[\w.]+\.)?Ignore(?:Attribute)?\b/, /^\[.*\b(?:Fact|Theory)(?:Attribute)?\s*\(.*\bSkip\s*=/, /^<(?:[\w.]+(?:\((?:"[^">]*"|[^"()>]|\((?:"[^">]*"|[^"()>])*\))*\))?\s*,\s*)*(?:[\w.]+\.)?Ignore\b/i],
   inside: [/^Assert\.(?:Ignore|Inconclusive)\s*\(/],
 }
 const PYTHON: Marks = {

@@ -1,4 +1,5 @@
 /** What stands around the text: headers, footers, notes at the foot, the ends of pages, and places with a name. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../../../calls/fill.ts'
 import type { Json } from '../../../json.ts'
 import { isText } from '../../common.ts'
@@ -73,7 +74,7 @@ const addFootnote: AppFunction = (parts) => changeDocument(parts, (seen): Plan =
   if (isText(input.behind)) {
     const words = findOf(input.behind)
     const { hits } = hitsOf(seen, words, { spot })
-    if (hits.length !== 1) throw new BadInput(hits.length === 0 ? `"${words.slice(0, 100)}" does not stand in block ${spot.name}.` : `"${words.slice(0, 100)}" stands ${hits.length} times in block ${spot.name}. Give more of the words before the note.`)
+    if (hits.length !== 1) throw new BadInput(hits.length === 0 ? `"${startOf(words, 100)}" does not stand in block ${spot.name}.` : `"${startOf(words, 100)}" stands ${hits.length} times in block ${spot.name}. Give more of the words before the note.`)
     paragraph = hits[0]!.paragraph
     from = hits[0]!.to
   } else if (!paragraph) throw new BadInput('In a table, say with "behind" after which words the note stands.')
@@ -134,7 +135,7 @@ const nameAPlace: AppFunction = (parts) => changeDocument(parts, (seen): Plan =>
   if (isText(input.words)) {
     const words = findOf(input.words)
     const { hits } = hitsOf(seen, words, { spot })
-    if (hits.length !== 1) throw new BadInput(hits.length === 0 ? `"${words.slice(0, 100)}" does not stand in block ${spot.name}.` : `"${words.slice(0, 100)}" stands ${hits.length} times in block ${spot.name}. Give more of the words around it.`)
+    if (hits.length !== 1) throw new BadInput(hits.length === 0 ? `"${startOf(words, 100)}" does not stand in block ${spot.name}.` : `"${startOf(words, 100)}" stands ${hits.length} times in block ${spot.name}. Give more of the words around it.`)
     const units = unitsOf(hits[0]!.paragraph)
     range = [units[hits[0]!.from]!.at, units[hits[0]!.to - 1]!.end]
   } else range = [paragraphAt(seen, input.block).block.at, spot.block.end - 1]
@@ -148,7 +149,7 @@ const otherPlaces = (seen: Seen, parts: Pick<FunctionParts, 'input' | 'note'>): 
   const found = placesNamed(seen.doc, name)
   if (found.length === 0) {
     const all = [...new Set(placesNamed(seen.doc).map(({ place }) => `"${place.name}"`))]
-    throw new BadInput(`The document has no place with the name "${name.slice(0, 100)}". ${all.length === 0 ? 'It has none at all. "name-a-place" makes one.' : `It has ${all.slice(0, 30).join(', ')}.`}`)
+    throw new BadInput(`The document has no place with the name "${startOf(name, 100)}". ${all.length === 0 ? 'It has none at all. "name-a-place" makes one.' : `It has ${all.slice(0, 30).join(', ')}.`}`)
   }
   const text = typed(String(input.text ?? ''))
   const draft = new Draft()

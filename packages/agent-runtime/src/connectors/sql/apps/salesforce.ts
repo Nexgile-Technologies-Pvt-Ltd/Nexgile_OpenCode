@@ -7,6 +7,7 @@
  * - Every call counts against what the organisation may ask in 24 hours, and the answer says how much of it is used (`Sforce-Limit-Info`).
  * - A record that was deleted, and a task or an event that is archived after a year, is in no answer.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { AccountReport } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
 import type { Said } from '../warehouse/caller.ts'
@@ -202,7 +203,7 @@ function fieldOf({ name, label, type, length, precision = 18, scale = 0, digits,
     ...(may.aggregatable === false || (type === 'currency' && hasCurrencies) ? ['sum' as const] : []),
   ])
   return {
-    name, type: own, said, about: about === '' ? null : about.slice(0, 1_000),
+    name, type: own, said, about: about === '' ? null : startOf(about, 1_000),
     // the digits are what people see, and a program can have written an amount with more of them
     ...(own === 'decimal' && { digits: [Math.min(38, precision - scale + Math.max(scale, MORE_DIGITS)), Math.max(scale, MORE_DIGITS)] as const }),
     ...((type === 'id' || type === 'reference' || may.caseSensitive === true) && { keepsCase: true }),

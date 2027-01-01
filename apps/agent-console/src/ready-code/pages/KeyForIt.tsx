@@ -1,6 +1,7 @@
 /** "Make a key" (TLK-3): a key with exactly the rights that the example needs, for a while, shown once. The example names only the variable that holds it. */
 import { serverNow } from '@nexgile/ui/server-clock'
 import { useId, useState } from 'react'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { type Chosen, CODE_VARIABLES, type CodeRight } from '@nexgile/agent-spec/program-code'
 import { useSend } from '../../inbox/use-send.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
@@ -34,7 +35,7 @@ export function KeyForIt({ area, found, way, needs }: { area: AreaOfMe; found: F
   const [before, setBefore] = useState<readonly string[]>([])
   const { kind, package: pkg, name, title } = found
   const what = t(way === 'stream' ? `readyCode.way.stream.${kind}` : `readyCode.way.${way}`)
-  const called = `${title.slice(0, MOST_LETTERS - what.length - 2)}: ${what}`
+  const called = `${startOf(title, MOST_LETTERS - what.length - 2)}: ${what}`
   const wasMade = list.data?.keys.some((one) => one.name === called && !before.includes(one.id)) === true
   const make = (): void => {
     if (state.kind !== 'sends') setBefore(list.data?.keys.map((one) => one.id) ?? [])

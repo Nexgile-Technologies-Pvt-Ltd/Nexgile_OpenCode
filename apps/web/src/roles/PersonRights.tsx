@@ -16,9 +16,10 @@ import { useLoaded } from '../settings/components/use-loaded'
 import { usePeriodicRefresh } from '../settings/components/use-periodic-refresh'
 import { apart, nameProps } from '../shell/display'
 import { statusOf } from '../shell/errors'
+import { useSetFlag } from '../shell/flags'
 import { useRoleLabel } from '../shell/OrgSwitcher'
 import { platform } from '../shell/platform'
-import { GROUP_WORDS, rightsOf } from './model'
+import { GROUP_WORDS, MAP_FLAG, rightsOf } from './model'
 
 const REFRESH_MS = 30_000
 type Source = MemberRights['rights'][number]['from'][number]
@@ -37,20 +38,21 @@ export function sourceWords(from: readonly Source[], roleLabel: (role: MemberRig
 export function PersonRightsView({ orgId, userId, readAgain = 0 }: { orgId: string; userId: string; /** Another number reads again, after a change on the page. */ readAgain?: number }) {
   const { t } = useTranslation()
   const { state, reload, refresh } = useLoaded(`member-rights:${orgId}:${userId}`, () => platform.call('orgs.members.rights', { params: { orgId, userId } }))
+  const isMapOn = useSetFlag(MAP_FLAG, orgId)
   usePeriodicRefresh(refresh, REFRESH_MS)
   useEffect(() => {
     if (readAgain > 0) refresh()
   }, [readAgain, refresh])
   if (state.status === 'loading') return <SettingsLoading />
   if (state.status === 'error') return statusOf(state.error) === 404 ? <p className="text-label-sm text-secondary" data-person-gone="">{t('web.roles.person.gone')}</p> : <LoadFailed error={state.error} onRetry={reload} name="member-rights" />
-  return <RightsView answer={state.data} />
+  return <RightsView answer={state.data} isMapOn={isMapOn} />
 }
 
-export function RightsView({ answer }: { answer: MemberRights }) {
+export function RightsView({ answer, isMapOn }: { answer: MemberRights; isMapOn: boolean }) {
   const { t, i18n } = useTranslation()
   const roleLabel = useRoleLabel()
   const locale = i18n.language || 'en'
-  const groups = rightsOf(answer)
+  const groups = rightsOf(answer, isMapOn)
   const own = answer.roles.map(role => apart(role.name))
   return (
     <div className="flex min-w-0 flex-col gap-3" data-person-rights={answer.userId}>

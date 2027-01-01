@@ -149,6 +149,7 @@ const logged: string[] = []
 
 function makeAccount(onSignOut?: (address: string) => Promise<void>): NexgileCloudAccount {
   let answer!: (value: { query: Record<string, string> }) => void
+  let awaitedState: string | undefined
   return new NexgileCloudAccount({
     configDir: () => accountDir,
     credentials: {
@@ -159,11 +160,13 @@ function makeAccount(onSignOut?: (address: string) => Promise<void>): NexgileClo
     createCallbackServer: async (): Promise<CloudCallbackServer> => ({
       url: 'http://localhost:6123',
       promise: new Promise(resolve => { answer = resolve }),
+      expectState: (state) => { awaitedState = state },
       close: () => { callbacksClosed += 1 },
     }),
     openUrl: async (url) => {
       const authorize = new URL(url)
       cloud.authorizes.push(authorize)
+      expect(awaitedState).toBe(authorize.searchParams.get('state')!)
       answer({ query: browser(authorize) })
     },
     whoami: async (_address, token) => {

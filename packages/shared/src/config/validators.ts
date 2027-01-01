@@ -13,7 +13,7 @@
  */
 
 import { z } from 'zod';
-import { existsSync, readFileSync, readdirSync, statSync } from 'fs';
+import { existsSync, readFileSync, readdirSync, statSync } from '../utils/guarded-fs.ts';
 import { join } from 'path';
 import { CONFIG_DIR } from './paths.ts';
 import { safeJsonParse, readJsonFileSync } from '../utils/files.ts';
@@ -21,6 +21,7 @@ import { EntityColorSchema } from '../colors/validate.ts';
 import { THINKING_LEVEL_IDS } from '../agent/thinking-levels.ts';
 import { isValidProviderAuthCombination } from './llm-connections.ts';
 import { isParseableColor } from './theme-roles.ts';
+import { isNameOfOwnServer, ownServerNameRefusal } from '../mcp/own-server-names.ts';
 import { SUPPORTED_LANGUAGE_CODES } from '../i18n/languages.ts';
 import {
   MICROSOFT_CLIENT_ID_RULE,
@@ -634,7 +635,13 @@ export function validateSourceConfigContent(jsonString: string): ValidationResul
     };
   }
 
-  return validateSourceConfig(content);
+  return refuseOwnServerName(validateSourceConfig(content), (content as { slug?: unknown } | null)?.slug, 'config.json');
+}
+
+/** A source that has the name of the app's own server already is still saved and shown, but it does not run: whoever writes one is told. */
+function refuseOwnServerName(result: ValidationResult, slug: unknown, file: string): ValidationResult {
+  if (typeof slug !== 'string' || !isNameOfOwnServer(slug)) return result;
+  return { ...result, valid: false, errors: [...result.errors, { file, path: 'slug', message: ownServerNameRefusal(slug), severity: 'error' }] };
 }
 
 /**
@@ -689,7 +696,7 @@ export function validateSource(workspaceId: string, slug: string): ValidationRes
     };
   }
 
-  const result = validateSourceConfig(content);
+  const result = refuseOwnServerName(validateSourceConfig(content), slug, file);
 
   // Add warnings for missing guide.md
   const guidePath = join(sourcesDir, slug, 'guide.md');

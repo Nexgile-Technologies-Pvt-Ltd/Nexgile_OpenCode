@@ -23,7 +23,7 @@
  * never changed. A dry run never calls it.
  */
 
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from '../utils/guarded-fs.ts';
 import { basename, dirname, join, relative, sep } from 'path';
 import matter from '@nexgile/session-tools-core/front-matter';
 import { PROJECT_AGENT_SKILLS_DIR, PROJECT_NEXGILE_SKILLS_DIR } from '../skills/storage.ts';

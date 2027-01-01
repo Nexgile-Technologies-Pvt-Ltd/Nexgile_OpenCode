@@ -153,7 +153,7 @@ function AiSettings() {
   const atLimit = snapshot.status !== 'loading' && atConnectionLimit(connections.length, limit.current)
   const takenSlugs = useMemo(() => connections.map(c => c.slug), [connections])
 
-  const [readUsesAi, setUsesAi] = useUsesAi(org.orgId)
+  const [readUsesAi, setUsesAi, isAsked] = useUsesAi(org.orgId)
   // an organisation without AI sees its switch, and the connections that it may want to delete
   const usesAi = readUsesAi !== false
   const mayOpen = controls.manageConnections && snapshot.status === 'ready' && !atLimit && usesAi
@@ -281,6 +281,7 @@ function AiSettings() {
           </PrimaryButton>
         )}
       </div>
+      {isAsked && <div data-answer-waits="" />}
       {readUsesAi !== null && <UsesAiPanel key={org.orgId} canEdit={controls.editPolicy} usesAi={usesAi} onChanged={setUsesAi} />}
 
       {(usesAi || connections.length > 0) && <SettingsCard

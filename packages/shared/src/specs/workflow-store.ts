@@ -7,7 +7,7 @@
  * blocked with a reason telling the agent to stop and ask for approval.
  * Specs without a workflow.json (or Quick Specs) are never gated.
  */
-import { existsSync } from 'fs';
+import { existsSync } from '../utils/guarded-fs.ts';
 import { isAbsolute, resolve } from 'path';
 import { atomicWriteFileSync } from '../utils/files.ts';
 import { canWritePhase, docKindForFile, gateBlockReason, parseWorkflowState, type SpecWorkflowState } from '@nexgile/spec-model/flows';

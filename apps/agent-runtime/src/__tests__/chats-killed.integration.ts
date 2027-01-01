@@ -203,7 +203,7 @@ describe.each(KINDS)('$app', ({ app, key, only, reads, work, undone = {}, before
       if (round > 1) await programs.stopAll()
       const cases = await workOf(`killed${round}`, EACH)
       all.push(...cases)
-      falls += await programs.fallWhile(KILLS, () => Promise.all(cases.map(async (one) => { await Bun.sleep(Math.random() * KILLS * 600); await order(one) })), { patienceMs: 6_000 })
+      falls += await programs.fallWhile(KILLS, () => Promise.all(cases.map(async (one) => { await programs.amongTheFalls(KILLS); await order(one) })), { patienceMs: 6_000 })
     }
     await expectDone(all)
     // else nothing was tried

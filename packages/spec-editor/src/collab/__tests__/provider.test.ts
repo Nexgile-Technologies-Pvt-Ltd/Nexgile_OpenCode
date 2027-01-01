@@ -343,6 +343,27 @@ describe('sync', () => {
     expect(statuses.filter((s) => s === 'synced').length).toBe(2)
   })
 
+  it('who is here is said after a reconnect too when somebody wrote under the number of this page', async () => {
+    const server = new FakeServer()
+    const { provider, statuses } = start(server)
+    provider.awareness.setLocalState({ user: { name: 'Ana' } })
+    await until(() => provider.status() === 'synced', 'synced')
+    const mine = provider.doc().clientID
+    const other = new Y.Doc()
+    other.clientID = mine
+    Y.applyUpdate(other, Y.encodeStateAsUpdate(server.doc))
+    append(other, 'Under a number of somebody else.')
+    Y.applyUpdate(server.doc, Y.encodeStateAsUpdate(other))
+    await until(() => md(provider.doc()).includes('somebody else'), 'the text')
+    // Yjs gives this page another number, so its own words are never taken for theirs
+    expect(provider.doc().clientID).not.toBe(mine)
+    server.closeAll(1006)
+    await until(() => statuses.filter((status) => status === 'synced').length === 2, 'synced again')
+    expect(server.open()[0]!.heard).toContain('awareness')
+    append(provider.doc(), 'And my own.')
+    await until(() => md(server.doc).includes('And my own.'), 'the server has it')
+  })
+
   it('a read connection sends nothing and reports read-only', async () => {
     const server = new FakeServer()
     server.access = 'read'

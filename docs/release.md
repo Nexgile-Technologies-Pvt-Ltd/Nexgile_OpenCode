@@ -1516,6 +1516,16 @@ file that a person can replace instead of inside `main.cjs`: libheif is copied u
 to `dist/resources/libheif/` and loaded from there (`scripts/build/libheif.ts`), and the
 asset copy fails a build whose `main.cjs` contains it again.
 
+The same `overrides` leave out what a package asks for and never uses: `incr-regex-package` names `eslint_d`, a program for
+editors that brings the whole of ESLint 7 along. It gets a small package that is there anyway (`"eslint_d": "npm:once@1.4.0"`), so
+more than 80 packages fewer are in each image of Studio.
+
+Who shows screens names what they are made of. `@nexgile/ui` is also in the images of Studio, for a few modules that have no screen (the pictures
+and the export of an artifact), so it names React, its editors and the rest of its screens under `devDependencies`, and `@nexgile/app-ui`, the web app
+and the desktop app name them as `dependencies`. bun installs what stands under `peerDependencies` too, even when it is optional, so that is no place
+for them. The root `package.json` names only what programs on a server load as well. `infra/__tests__/images-without-screens.test.ts` fails when a
+part of a screen gets into one of the images.
+
 ### The web app, the images and the site (OPS-14)
 
 | Deployable | Notices | The list's packages |
@@ -1530,8 +1540,8 @@ Each list follows the policy above. `bun run licenses:check` (Cloud CI's `licens
 installed dependency trees of the six cloud entries and the kit for Python in a few seconds, without a build, so a refused
 licence fails before any image or bundle holds it. The images also carry the OCI labels `licenses`
 (`Apache-2.0`), `vendor` (`Nexgile Technologies Pvt Ltd`), `source` and `title`
-(`infra/tests/image-notices.test.ts`). Terms that go beyond a licence (the Agent SDK's, the
-Copilot CLI's) are in `docs/legal/third-party-terms.md`.
+(`infra/tests/image-notices.test.ts`). Terms that go beyond a licence (the Agent SDK's) are
+in `docs/legal/third-party-terms.md`.
 
 ```bash
 bun run licenses:check

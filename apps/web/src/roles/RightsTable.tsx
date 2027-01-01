@@ -16,6 +16,8 @@ export interface RightsTableProps {
   /** What the role had when it was saved last, and the rights that came since. */
   saved: readonly string[]
   newRights: readonly string[]
+  /** Rights that nobody can use here now, and that the table does not name. */
+  unseen: ReadonlySet<RightId>
   /** The rights of the person who looks. */
   mine: readonly string[]
   busy: boolean
@@ -23,13 +25,14 @@ export interface RightsTableProps {
   onChange: ((rights: readonly RightId[]) => void) | null
 }
 
-export function RightsTable({ rights, saved, newRights, mine, busy, onChange }: RightsTableProps) {
+export function RightsTable({ rights, saved, newRights, unseen, mine, busy, onChange }: RightsTableProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const id = useId()
   const [search, setSearch] = useState('')
   const [said, setSaid] = useState('')
-  const groups = RIGHTS_BY_GROUP
+  const everyRight = RIGHTS_BY_GROUP.map(({ group, rights: all }) => ({ group, rights: all.filter(right => !unseen.has(right)) }))
+  const groups = everyRight
     .map(({ group, rights: all }) => ({ group, all, shown: all.filter(right => search.trim() === '' || matches(t(`web.roles.right.${right}.name`), search) || matches(t(`web.roles.right.${right}.opens`), search) || matches(t(GROUP_WORDS[group]), search)) }))
     .filter(({ shown }) => shown.length > 0)
 
@@ -43,7 +46,7 @@ export function RightsTable({ rights, saved, newRights, mine, busy, onChange }: 
   return (
     <div className="flex min-w-0 flex-col gap-3" data-role-rights={rights.length}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-label font-semibold">{t('web.roles.rights.title')} <span className="text-label-sm font-normal tabular-nums text-secondary">{t('web.roles.person.some', { has: formatNumber(rights.length, { locale }), all: formatNumber(RIGHTS_BY_GROUP.reduce((sum, { rights: all }) => sum + all.length, 0), { locale }) })}</span></h3>
+        <h3 className="text-label font-semibold">{t('web.roles.rights.title')} <span className="text-label-sm font-normal tabular-nums text-secondary">{t('web.roles.person.some', { has: formatNumber(rights.filter(right => !unseen.has(right)).length, { locale }), all: formatNumber(everyRight.reduce((sum, { rights: all }) => sum + all.length, 0), { locale }) })}</span></h3>
         <ListSearch label={t('web.roles.rights.search')} value={search} onChange={setSearch} />
       </div>
       <p role="status" data-press-result="" className="text-label-sm text-secondary empty:hidden" data-role-along="">{said}</p>

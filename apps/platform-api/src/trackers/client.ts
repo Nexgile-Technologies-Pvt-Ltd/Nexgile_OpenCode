@@ -13,6 +13,7 @@
  */
 import { LINEAR_HOST } from './linear/host.ts'
 import { commentAnchorOf } from './linear/fields.ts'
+import type { LabelsPutOn } from './sync/labeled.ts'
 import type { TrackerCategory, TrackerChange, TrackerFieldKind, TrackerFieldRef, TrackerLevel, TrackerLink, TrackerStatusTarget, TrackerTypeTarget, WorkItemPriority } from '@nexgile/platform-client'
 
 export interface TrackerProjectRef {
@@ -175,6 +176,8 @@ export interface TrackerClient {
   ids(project: string, after: string | null, outside?: readonly string[]): Promise<{ ids: string[]; next: string | null }>
   /** These tickets of the project; one that is not there is left out. */
   some(ids: readonly string[], query: Pick<TicketQuery, 'project' | 'fields' | 'epicField' | 'sprintField' | 'comments'>): Promise<ReadTicket[]>
+  /** Who put labels on a ticket of the project, by its history and oldest first, where no message can be believed about that (sync/labeled.ts). */
+  labelsPut?(project: string, ticket: string): Promise<LabelsPutOn[]>
   /** The bytes of a file attached to the ticket with this key; null: it is not there, or not for this account. */
   file(file: Pick<ReadFile, 'externalId' | 'name'> & { ticket: string }, maxBytes: number): Promise<Uint8Array | null>
 }

@@ -266,8 +266,6 @@ export const OAuthConsentRequest = z.strictObject({
     askedAt: Timestamp,
     program: z.string().max(200).nullable(),
   }).optional(),
-  /** A first-party client whose live grant covers the request: the page allows it without asking. */
-  covered: z.boolean(),
   expiresAt: Timestamp,
 })
 export type OAuthConsentRequest = z.infer<typeof OAuthConsentRequest>

@@ -10,7 +10,7 @@ import {
   readdirSync,
   rmSync,
   statSync,
-} from 'fs';
+} from '../utils/guarded-fs.ts';
 import { homedir } from 'os';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { resolveConfigDir } from '../config/paths.ts';

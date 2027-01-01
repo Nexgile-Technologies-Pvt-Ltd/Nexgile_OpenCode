@@ -27,7 +27,7 @@ import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
 import { AI_FEATURES_FLAG } from '../tests/ai/test-sets'
 import { NotRead, useChoices } from './choices'
-import { SpecsProblemNotice } from './parts'
+import { SkeletonRows, SpecsProblemNotice } from './parts'
 
 export interface NewSpecDialogProps {
   orgId: string
@@ -297,6 +297,8 @@ export function NewSpecDialog({ orgId, projectId, client, folders = [], folderId
         descriptionError={descriptionError}
         busy={busy}
       />
+      {/* their list is long: the dialog has its height before it comes */}
+      {features.isReading && <SkeletonRows rows={4} />}
       <NotRead choices={repositories} />
       <NotRead choices={features} />
       <SpecReadersNote client={client} orgId={orgId} projectId={projectId} current={null} selected={values.features} />

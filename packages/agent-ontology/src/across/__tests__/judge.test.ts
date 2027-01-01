@@ -13,7 +13,7 @@ const profile = (name: string, key: string, more: Partial<TableDescription> = {}
 const side = (found: number, more: object = {}) => ({ rows: 1_000, keys: 1_000, looked: 1_000, one: found, several: 0, none: 1_000 - found, ...more })
 const met = ({ found = 900, byChance = 0, lead = {}, other = {} }: { found?: number; byChance?: number; lead?: object; other?: object } = {}): MetKeys =>
   ({ ok: true, byChance, proof: { lead: side(found, lead), other: side(found, other) } }) as unknown as MetKeys
-const field = (lead: string, other: string, same = 90): FieldPair => ({ lead, other, rows: 100, same, byChance: 0.2, how: 'same' })
+const field = (lead: string, other: string, same = 90): FieldPair => ({ lead, other, rows: 100, same, nearly: 0, byChance: 0.2, how: 'same' })
 const rows = (more: Partial<SameRows> = {}): SameRows => ({ rows: 100, fields: [field('city', 'ORT01')], differ: [], compared: 'same_names', ...more })
 const nothing = { row: null, change: null }
 

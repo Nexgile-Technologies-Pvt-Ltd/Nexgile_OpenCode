@@ -2,6 +2,7 @@
  * "Add CSV, Excel or JSON" (DAT-6, docs/agents/questions.md, "Tables from files"): a person chooses a file, sees what was found in each of its sheets, says who sees the
  * rows and which agents may be asked, and adds the tables as one new version of the project. The file itself goes nowhere.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FileUp } from 'lucide-react'
@@ -146,7 +147,7 @@ export function AddTables({ client, params, read, version, agent, role, onClose,
         setProblem(t('studio.ownTables.tooLarge', { size: formatBytes(size), max: formatBytes(PACKAGE_LIMITS.packageBytes) }))
         return setBusy(false)
       }
-      const body = { base: version, message: t('studio.ownTables.message', { file: file.name }).slice(0, 200), files, deleted }
+      const body = { base: version, message: startOf(t('studio.ownTables.message', { file: file.name }), 200), files, deleted }
       await once(body, (idempotencyKey) => client.call('studio.versions.save', { params, body }, { idempotencyKey }))
       await onAdded(made.tables.length)
     } catch (caught) {

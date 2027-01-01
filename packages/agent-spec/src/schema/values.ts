@@ -5,6 +5,7 @@
  * comes back as `5000`. An expression is only a text with a length here; packages/agent-spec/src/expr gives it its meaning (PKG-3).
  */
 import { z } from 'zod'
+import { startOf } from '../cut/index.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { DECIMAL_PATTERN, TIME_PATTERN } from './patterns.ts'
 import { textProblem } from './text.ts'
@@ -176,7 +177,7 @@ export function isTimeZone(value: string): boolean {
 export const TimeZoneSchema = z
   .string()
   .superRefine((value, ctx) => {
-    if (!isTimeZone(value)) ctx.addIssue({ code: 'custom', message: `"${value.slice(0, 60)}" is not a known time zone. Write its place, for example "Europe/Berlin", or "UTC".` })
+    if (!isTimeZone(value)) ctx.addIssue({ code: 'custom', message: `"${startOf(value, 60)}" is not a known time zone. Write its place, for example "Europe/Berlin", or "UTC".` })
   })
   .describe('The time zone, by its place: Europe/Berlin.')
 

@@ -1,4 +1,5 @@
 /** What the page of the company map shows, as it stands in the address (CMP-4). Nothing of what somebody writes is ever in it. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { COMPANY_MAP_KINDS, type CompanyMapKind } from '@nexgile/platform-client'
 import type { MapKey } from '../studio/ontology/map-entry'
 import { filterCount, keyText, NO_FILTERS, placeOf as placeInProject, type MapFilters } from '../studio/ontology/place'
@@ -45,7 +46,7 @@ export function placeOf(search: string): EntriesPlace {
   const draft = RUN.test(query.get('draft') ?? '') ? query.get('draft') : null
   const isBegun = shown === 'new' && make === 'object' && source !== '' && table !== '' && source.length <= NAME && table.length <= 2 * NAME
   return {
-    filters: { ...filters, state: filters.state === state ? filters.state : 'all', kind: among(kind, COMPANY_MAP_KINDS) ? kind : null, area: query.get('area')?.slice(0, AREA) || null, draft, group: (draft !== null && query.get('group')?.slice(0, GROUP)) || null },
+    filters: { ...filters, state: filters.state === state ? filters.state : 'all', kind: among(kind, COMPANY_MAP_KINDS) ? kind : null, area: startOf(query.get('area'), AREA) || null, draft, group: (draft !== null && startOf(query.get('group'), GROUP)) || null },
     entry,
     page: shown,
     make: shown === 'new' && among(make, COMPANY_MAP_KINDS) ? make : null,

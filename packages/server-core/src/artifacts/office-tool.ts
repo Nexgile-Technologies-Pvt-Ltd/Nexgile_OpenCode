@@ -18,11 +18,11 @@ export async function runOfficeTool(runtime: { command: string; argsPrefix: stri
   const ended = await new Promise<{ code: number | null; output: string }>((resolve) => {
     const child = spawn(launch?.command ?? runtime.command, launch?.args ?? all, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, ...(launch ? { env: launch.env } : {}) })
     let output = ''
-    const keep = (chunk: Buffer) => {
-      output = (output + chunk.toString('utf8')).slice(-4000)
+    const keep = (text: string) => {
+      output = (output + text).slice(-4000)
     }
-    child.stdout.on('data', keep)
-    child.stderr.on('data', keep)
+    child.stdout.setEncoding('utf8').on('data', keep)
+    child.stderr.setEncoding('utf8').on('data', keep)
     const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs)
     child.on('error', (error) => {
       clearTimeout(timer)

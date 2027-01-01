@@ -84,23 +84,34 @@ function likeOf(one: Element): string {
   for (let at = 0; at < words.length && at < 400; at++) sum = (sum * 31 + words.charCodeAt(at)) | 0
   return `${one.tagName} ${sum}`
 }
+/** The part of a list that `one` belongs to and that stays at the edge while the rest scrolls, such as the choice of a page on a phone, or the head of a table. */
+function staying(list: HTMLElement, one: Element): Element | null {
+  for (let up: Element | null = one; up && up !== list; up = up.parentElement) if (/^(?:sticky|fixed)$/.test(getComputedStyle(up).position)) return up
+  return null
+}
 function spotOf(list: HTMLElement): Spot {
   const { top: edge, left, width } = list.getBoundingClientRect()
   const top = Math.round(list.scrollTop)
   const aside = list.scrollLeft === 0 ? {} : { left: Math.round(list.scrollLeft) }
-  const at = top === 0 ? null : document.elementFromPoint(left + width / 2, edge + 1)
+  // What stays says nothing about how far down the list was: the line that comes out below it does
+  let from = edge
+  const hit = () => document.elementFromPoint(left + width / 2, from + 1)
+  let at = top === 0 ? null : hit()
+  for (let stays = at && staying(list, at); stays; stays = at && staying(list, at)) {
+    const { bottom } = stays.getBoundingClientRect()
+    at = bottom > from ? (from = bottom, hit()) : null
+  }
   if (!at || at === list || !list.contains(at)) return { top, ...aside, path: [], off: 0, like: '' }
   // Between two rows the point hits what is around them: down to the smallest thing that the edge goes through, or that begins just below it
   let one = at
-  const offOf = () => one.getBoundingClientRect().top - edge
-  while (offOf() < 0) {
-    const inside = [...one.children].find((child) => child.getBoundingClientRect().bottom > edge + 1)
+  while (one.getBoundingClientRect().top < from) {
+    const inside = [...one.children].find((child) => child.getBoundingClientRect().bottom > from + 1)
     if (!inside) break
     one = inside
   }
   const path: number[] = []
   for (let up = one; up !== list; up = up.parentElement!) path.unshift([...up.parentElement!.children].indexOf(up))
-  return { top, ...aside, path, off: offOf(), like: likeOf(one) }
+  return { top, ...aside, path, off: one.getBoundingClientRect().top - edge, like: likeOf(one) }
 }
 /** How far a list still is from where it was. */
 function missing(list: HTMLElement, { top, path, off, like }: Spot): number {

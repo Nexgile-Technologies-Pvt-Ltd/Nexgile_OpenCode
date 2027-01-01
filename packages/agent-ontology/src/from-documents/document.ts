@@ -7,6 +7,8 @@
  * pages.
  */
 
+import { startOf } from '@nexgile/agent-spec/cut'
+
 export interface WrittenDocument {
   /** The name of the file. The drafts name it as their source. */
   name: string
@@ -380,7 +382,7 @@ export function placeOf(document: ReadDocument, from: number, to: number): strin
   const path = block.kind === 'heading' ? [...block.headings, block.text.replace(/^[\s#]+|(?<![\s#])[\s#]+$/g, '')] : block.headings
   // The title of the document says nothing about the place
   const named = path.length > 1 ? path.slice(1) : path
-  return named.length > 0 ? named.join(', ').replace(/\s+/g, ' ').slice(0, 300) : `paragraph ${block.id}`
+  return named.length > 0 ? startOf(named.join(', ').replace(/\s+/g, ' '), 300) : `paragraph ${block.id}`
 }
 
 /** The block that holds this place, or the next one after it. */

@@ -1,5 +1,6 @@
 /** A file of Word, Excel or PowerPoint: a zip with texts of XML that name each other. */
 import { unzipSync, zipSync, strFromU8, strToU8, type Zippable } from 'fflate'
+import { startOf } from '../cut/index.ts'
 import type { Problems } from './pieces.ts'
 import { attributeIn, elementsNamed, escapeXml, mapXml } from './xml-map.ts'
 
@@ -157,7 +158,7 @@ export function lookForDangers(file: OfficeFile, problems: Problems): void {
   for (const name of file.names.filter((one) => one.endsWith('.rels'))) {
     const part = name.replace(/_rels\/([^/]*)\.rels$/, '$1')
     for (const { kind, target, isOutside } of file.relationsOf(part)) {
-      if (isOutside && kind !== 'hyperlink') problems.add('', `This file loads something from another place when somebody opens it: ${target.slice(0, 200)}. Put the picture or the table into the file itself.`)
+      if (isOutside && kind !== 'hyperlink') problems.add('', `This file loads something from another place when somebody opens it: ${startOf(target, 200)}. Put the picture or the table into the file itself.`)
     }
   }
 }

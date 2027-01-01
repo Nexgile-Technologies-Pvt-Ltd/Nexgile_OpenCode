@@ -131,6 +131,17 @@ const dueAt = (tx: Tx, at: Date) => {
     then ${own}::timestamptz - clock_timestamp() else interval '0' end)`
 }
 
+/**
+ * Whether a waiting job's time has come: by the clock of the database, and by this program's own too, by which the job looks whether it has. A machine
+ * that is behind by part of a second began the job for 14:05 at 14:04:59.9: it found that it was not time yet, and ended for good (#2506). A clock that
+ * is wrong by more than `CLOCKS_DIFFER_SECONDS` does not count, and a job that was due when it was queued waits for no time. A program counts whole
+ * milliseconds, the database parts of them.
+ */
+const isTime = (tx: Tx) => {
+  const own = new Date()
+  return tx.fragment`(run_at <= now() and (run_at <= created_at or run_at < ${own}::timestamptz + interval '1 millisecond' or ${own}::timestamptz < now() - make_interval(secs => ${CLOCKS_DIFFER_SECONDS})))`
+}
+
 async function insertJob(tx: Tx, input: EnqueueInput, orgId: string | null): Promise<string> {
   if (input.dedupeKey === undefined || !input.seesThis) return (await insertOne(tx, input, orgId)) ?? (await jobOfKey(tx, input))
   for (let n = 1; ; n++) {
@@ -268,7 +279,7 @@ export function createJobQueue(db: Db): JobQueue {
       const rows = await db.system(
         'jobs.claim',
         (tx) => tx.sql<{ kind: string }>`
-          select kind from jobs where (status in ('queued', 'failed') and run_at <= now()) or (status = 'running' and locked_until < now()) group by kind`,
+          select kind from jobs where (status in ('queued', 'failed') and ${isTime(tx)}) or (status = 'running' and locked_until < now()) group by kind`,
         { name: 'jobs.due_kinds', isOneQuestion: true },
       )
       return new Set(rows.map((r) => r.kind))
@@ -294,7 +305,7 @@ export function createJobQueue(db: Db): JobQueue {
             ran_by_org as (select org, sum(jobs) as jobs from ran group by org),
             -- no lock yet: a sort of what is due that keeps only the first few is cheap, however many jobs wait
             due as (
-              select j.id, j.run_at + j.turn * make_interval(secs => ${TURN_SECONDS}) as run_at,
+              select j.id, j.run_at + j.turn * make_interval(secs => ${TURN_SECONDS}) as its_turn,
                 coalesce(case when j.org = ${PLATFORM}::uuid then k.jobs else o.jobs end, 0) as of_org, coalesce(k.jobs, 0) as of_kind,
                 coalesce(case when j.org = ${PLATFORM}::uuid then rk.jobs else ro.jobs end, 0) as ran_of_org, coalesce(rk.jobs, 0) as ran_of_kind
               from (select id, run_at, turn, kind, coalesce(org_id, ${PLATFORM}::uuid) as org from jobs
@@ -302,17 +313,17 @@ export function createJobQueue(db: Db): JobQueue {
                       -- CTL-9: whose own key was taken away, its work waits as it is until the key is back
                       and (not exists (select 1 from organizations where key_locked_at is not null) or kind = any(${[...evenLocked]}::text[])
                         or coalesce(org_id::text, payload->>'org_id', payload->>'orgId', '') not in (select id::text from organizations where key_locked_at is not null))
-                      and ((status in ('queued', 'failed') and run_at <= now()) or (status = 'running' and locked_until < now()))) j
+                      and ((status in ('queued', 'failed') and ${isTime(tx)}) or (status = 'running' and locked_until < now()))) j
               left join held_by_org o on o.org = j.org
               left join held k on k.org = j.org and k.kind = j.kind
               left join ran_by_org ro on ro.org = j.org
               left join ran rk on rk.org = j.org and rk.kind = j.kind
-              order by of_org, ran_of_org, of_kind, ran_of_kind, run_at, j.id
+              order by of_org, ran_of_org, of_kind, ran_of_kind, its_turn, j.id
               limit ${limit + SEEN_BY_OTHERS}),
             picked as (
               select j.id from jobs j join due on due.id = j.id
-              where (j.status in ('queued', 'failed') and j.run_at <= now()) or (j.status = 'running' and j.locked_until < now())
-              order by due.of_org, due.ran_of_org, due.of_kind, due.ran_of_kind, due.run_at, due.id
+              where (j.status in ('queued', 'failed') and ${isTime(tx)}) or (j.status = 'running' and j.locked_until < now())
+              order by due.of_org, due.ran_of_org, due.of_kind, due.ran_of_kind, due.its_turn, due.id
               limit ${limit}
               for update of j skip locked),
             claimed as (

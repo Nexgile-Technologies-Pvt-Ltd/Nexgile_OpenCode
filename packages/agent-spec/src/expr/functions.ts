@@ -2,6 +2,7 @@
  * The functions of an expression, each with its check and its work. Nothing else can be called: a name is looked up in this list and
  * nowhere else.
  */
+import { startOf } from '../cut/index.ts'
 import { whyNeverEqual, whyNotComparable, wider } from './comparable.ts'
 import { DATE_FUNCTIONS } from './date-functions.ts'
 import { minuteOf } from './dates.ts'
@@ -394,7 +395,7 @@ const isDigits = (count: number) => Number.isInteger(count) && count >= 0 && cou
 function wantNumberText(name: string, [arg]: readonly CheckedArg[], complain: Complain): void {
   if (!arg?.type || arg.type.kind === 'text' || isNumber(arg.type)) {
     if (arg?.expr.kind === 'literal' && arg.expr.type === 'text' && !parseExact(arg.expr.value)) {
-      complain('wrong_arguments', `"${arg.expr.value.slice(0, 60)}" is not written like 5000.00.`, arg)
+      complain('wrong_arguments', `"${startOf(arg.expr.value, 60)}" is not written like 5000.00.`, arg)
     }
     return
   }

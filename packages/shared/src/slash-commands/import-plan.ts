@@ -25,7 +25,7 @@
  * listed as not importable, with why.
  */
 
-import { cpSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from '../utils/guarded-fs.ts';
 import { homedir } from 'os';
 import { basename, dirname, extname, join, relative, sep } from 'path';
 import matter from '@nexgile/session-tools-core/front-matter';

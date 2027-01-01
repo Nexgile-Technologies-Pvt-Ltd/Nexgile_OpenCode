@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { createClient, createIdempotencyKey, createPlatformClient, ERROR_CODES, PlatformApiError, type PlatformClient, type RouteParts } from '@nexgile/platform-client'
+import { createClient, createIdempotencyKey, createPlatformClient, ERROR_CODES, PlatformApiError, ROUTES_NOT_LOADED, type PlatformClient, type RouteParts } from '@nexgile/platform-client'
 import { apiError, json, mockFetch, ORG, THING, TEST_ROUTES, type MockAnswer, type RecordedCall } from './helpers.ts'
 
 const BASE = 'https://api.example.test'
@@ -210,6 +210,8 @@ describe('a client that starts with a part of the routes', () => {
     const { c, calls, loads } = withOthers(() => (isOffline ? Promise.reject(new Error('offline')) : Promise.resolve({ 'things.delete': async () => ({ 'things.delete': drop }) })))
     const failed = await c.call('things.delete', { params }).then(() => null, (error: unknown) => error as PlatformApiError)
     expect([failed?.code, failed?.status, failed?.routeId]).toEqual(['network', 0, 'things.delete'])
+    // told apart from a request that got no answer: this one was never sent, and a page of an older release never can
+    expect(failed?.details).toEqual({ reason: ROUTES_NOT_LOADED })
     expect(calls).toHaveLength(0)
     isOffline = false
     await c.call('things.delete', { params })

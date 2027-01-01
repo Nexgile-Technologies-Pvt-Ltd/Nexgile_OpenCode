@@ -56,8 +56,11 @@ export interface Review<Entry extends MapEntry> {
   choose(items: readonly MapItem[], isChosen: boolean): void
   /** False: it was not taken, and the page says why. */
   decide(about: Entry, body: MapDecide): Promise<boolean>
-  /** Saves a change of the entry that is open, and approves it when the person wants that. False: it was not saved. */
-  change(content: Record<string, unknown>, approve: boolean): Promise<boolean>
+  /**
+   * Saves a change of the entry that is open, and approves it when the person wants that. False: it was not saved. `stays`: one of several small decisions about this entry, such as whose
+   * field counts. The person goes on with the next one of them, so neither another entry opens nor does the focus leave where it is.
+   */
+  change(content: Record<string, unknown>, approve: boolean, stays?: boolean): Promise<boolean>
   later(): void
   /** The page is still there. */
   isOpen(): boolean
@@ -123,30 +126,30 @@ export function useReview<Entry extends MapEntry>({ list, one, openKey, hasPage,
   /** The person may be at another entry by the time of the answer, so what is decided about is said with it. */
   const send = (about: Entry, body: MapDecide) =>
     one.decide({ kind: about.kind, id: about.id }, body, (error) => tellElsewhere(t, error, { what: about.title.trim() || about.id, to: hrefOf(about), problemOf: mapProblem }))
-  const decide = async (about: Entry, body: MapDecide, focus = focusLater()): Promise<boolean> => {
-    move(focus)
+  const decide = async (about: Entry, body: MapDecide, focus = focusLater(), stays = false): Promise<boolean> => {
+    if (!stays) move(focus)
     const decided = await send(about, body)
     if (!decided) return false
     const { entry } = decided
     const isWaiting = body.decision === 'approve' && entry.state !== 'approved'
     say({ words: t(isWaiting ? 'studio.map.done.needsMore' : `studio.map.done.${body.decision}`, { title: entry.title.trim() || entry.id }), key: { kind: entry.kind, id: entry.id } })
-    const goesOn = GOES_ON.has(body.decision) && !staysAfter?.(body.decision)
+    const goesOn = !stays && GOES_ON.has(body.decision) && !staysAfter?.(body.decision)
     if (goesOn) await goOn(entry, focus)
     took(entry, decided.version, isWaiting)
-    if (!goesOn && isAt(entry)) arrive(heading.current)
+    if (!goesOn && !stays && isAt(entry)) arrive(heading.current)
     return true
   }
-  const change = async (content: Record<string, unknown>, approve: boolean): Promise<boolean> => {
+  const change = async (content: Record<string, unknown>, approve: boolean, stays = false): Promise<boolean> => {
     const { entry } = shown
     if (!entry) return false
-    if (!approve) return decide(entry, { decision: 'change', revision: entry.revision, content })
+    if (!approve) return decide(entry, { decision: 'change', revision: entry.revision, content }, undefined, stays)
     const focus = focusLater()
-    move(focus)
+    if (!stays) move(focus)
     const changed = await send(entry, { decision: 'change', revision: entry.revision, content })
     if (!changed) return false
     const { blocks, digest, revision, title, id } = changed.entry
     if (blocks.length === 0 && digest) {
-      await decide(changed.entry, { decision: 'approve', seen: digest, revision }, focus)
+      await decide(changed.entry, { decision: 'approve', seen: digest, revision }, focus, stays)
       return true
     }
     // It is saved, and the page says what is still in the way

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, writeFileSync } from '../../utils/guarded-fs.ts';
 import { dirname, join } from 'path';
 import type { SkillProposalCard } from '@nexgile/core/types';
 import { currentSkillsPolicy } from '../policy-state.ts';

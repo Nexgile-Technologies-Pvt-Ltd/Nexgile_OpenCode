@@ -5,6 +5,7 @@ import type { Find } from '../../entry/merge.ts'
 import type { OpenPoint } from '../../entry/open.ts'
 import { NOTES_OF_LOW_RISK, sayNote, type Note } from '../../from-models/why.ts'
 import type { InMap } from '../../from-queries/index.ts'
+import { whereToday } from './back.ts'
 import type { CountingPlace } from './places.ts'
 
 /** The words of a person, or those of a model about it. */
@@ -40,8 +41,9 @@ export function numberToFind({ title, description, also, said, instead, notes, p
   // a document and a table give many numbers, and each of them is a place of its own: otherwise the second one would be taken for the first
   const placeOf = (one: NumberToPut['places'][number]): string => (by ? `${sayPlace(one)}: ${title}` : sayPlace(one))
   const source = places.slice(0, MOST_PLACES).map((one): Source => ({ kind: 'database', ref: one.place.connection, place: short(placeOf(one), 480), read_at: at, ...(found && { found_by: found }) }))
+  const ofToday = whereToday(said)
   const open: OpenPoint[] = [
-    { kind: 'guess', code: 'guessed_number', field: 'formula', risk: 'high', text: `Is this what your company means by "${title}"? ${by ? saidBy(places) : `It is counted like this in ${listed(places.slice(0, MOST_PLACES).map(sayPlace))}.`}`, value: said.where === undefined ? said.formula : `${said.formula} where ${said.where}`, reason: tried },
+    { kind: 'guess', code: 'guessed_number', field: 'formula', risk: 'high', text: `Is this what your company means by "${title}"? ${by ? saidBy(places) : `It is counted like this in ${listed(places.slice(0, MOST_PLACES).map(sayPlace))}.`}`, value: ofToday === undefined ? said.formula : `${said.formula} where ${ofToday}`, reason: tried },
     ...notes.map((note): OpenPoint => ({ kind: 'warning', code: note.code, field: 'formula', risk: NOTES_OF_LOW_RISK.has(note.code) ? 'low' : 'middle', text: ofQuery(sayNote(note)) })),
     ...(by?.answers ?? []).map(({ question, answer }): OpenPoint => ({ kind: 'warning', code: 'chosen_limit', field: 'formula', risk: 'low', text: `"${question}" A person answered: "${answer}".` })),
     ...(by?.unsaid ?? []).map((question): OpenPoint => ({ kind: 'question', code: 'open_rows', field: 'where', risk: 'middle', text: question })),

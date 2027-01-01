@@ -9,8 +9,8 @@
  * to show what the turn changed and to put back the parts the user rejects.
  */
 
-import { existsSync } from 'node:fs'
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { existsSync } from '../utils/guarded-fs.ts'
+import { mkdir, readFile, stat, writeFile } from '../utils/guarded-fs-promises.ts'
 import { homedir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
 import { getSessionPath } from '../sessions/storage.ts'

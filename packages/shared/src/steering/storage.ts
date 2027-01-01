@@ -4,7 +4,7 @@
  * folders, plus the agent-maintained folder instructions file.
  */
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from '../utils/guarded-fs.ts';
 import { basename, dirname, join, resolve, sep } from 'path';
 import { homedir } from 'os';
 import { getGlobalNexgileDir, getGlobalSteeringDir, getProjectSteeringDir } from '../nexgile-project/paths.ts';
@@ -330,7 +330,7 @@ export function updateFolderInstructions(projectRoot: string, update: FolderInst
 
   // Locate `## section` (case-insensitive) and its extent (up to the next `## ` heading)
   const lines = body.split('\n');
-  const headingRe = /^##\s+(.*?)\s*$/;
+  const headingRe = /^##\s+(?!\s)((?:\S(?:.*\S)?)?)\s*$/;
   let start = -1;
   let heading = section;
   for (let i = 0; i < lines.length; i++) {

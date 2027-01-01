@@ -30,7 +30,7 @@ const callerOf = (ctx: RequestContext): Caller => {
 }
 
 export function studioDecisionTableHandlers(deps: AppDeps): Handlers<typeof STUDIO_DECISION_TABLE_ROUTES> {
-  const env = studioEnv(deps)
+  const env = { ...studioEnv(deps), notifier: deps.notifier }
   return {
     'studio.decisionTables.list': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx) => listTables(orgScope(ctx).tx) },
     'studio.decisionTables.create': { authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { body }) => createTable(env, orgScope(ctx).tx, callerOf(ctx), body) },

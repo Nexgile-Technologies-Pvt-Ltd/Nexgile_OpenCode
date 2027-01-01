@@ -17,7 +17,10 @@ import { RUN_TOOL_SCRIPT_TOOL_NAME } from './tool-script/names.ts';
 import { homedir } from 'os';
 import { existsSync, realpathSync } from 'fs';
 import { debug } from '../utils/debug.ts';
-import { isReadOnlyMcpToolName } from './mcp-tool-names.ts';
+import { apiCallOf, leadsElsewhere, readsByMethod } from '../sources/api-call.ts';
+import { argumentsChange } from './mcp-tool-arguments.ts';
+import { isSaidToChange } from './tools-that-change.ts';
+import { isMcpToolOfWord, isReadOnlyMcpToolName, mcpToolActionName, mcpToolNameWords } from './mcp-tool-names.ts';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'path';
 import { getSessionSafeAllowedToolNames } from '@nexgile/session-tools-core';
 import { FEATURE_FLAGS } from '../feature-flags.ts';
@@ -1817,27 +1820,34 @@ export function getPathHint(targetPath: string, plansFolderPath: string, dataFol
 }
 
 /**
- * Whether an MCP tool only reads, by its whole name (`mcp__<source>__<tool>`): it runs without a question in every mode.
- * A source's page says so beside the tool.
+ * Whether an MCP tool only reads, by its whole name (`mcp__<source>__<tool>`): it runs without a question in every mode, unless
+ * its arguments tell it to change something (`input`) or the server says that it does. A source's page says so beside the tool.
  */
-export function isReadOnlyMcpToolWithConfig(toolName: string, config: Pick<ToolCheckConfig, 'readOnlyMcpPatterns' | 'readOnlyMcpVerbs'>): boolean {
-  return isReadOnlyMcpToolName(toolName, config.readOnlyMcpVerbs ?? [])
-    || config.readOnlyMcpPatterns.some(pattern => pattern.test(toolName));
+export function isReadOnlyMcpToolWithConfig(
+  toolName: string,
+  config: Pick<ToolCheckConfig, 'readOnlyMcpPatterns' | 'readOnlyMcpVerbs' | 'readOnlyMcpWords'>,
+  input?: unknown,
+): boolean {
+  // What a person wrote down for a tool holds whatever it is told
+  return config.readOnlyMcpPatterns.some(pattern => pattern.test(toolName))
+    || (config.readOnlyMcpWords ?? []).some(({ word, source }) => (source === undefined || toolName.startsWith(`mcp__${source}__`)) && isMcpToolOfWord(toolName, word))
+    || (isReadOnlyMcpToolName(toolName, config.readOnlyMcpVerbs ?? []) && !isSaidToChange(toolName) && !argumentsChange(mcpToolNameWords(mcpToolActionName(toolName)), input));
 }
 
 /**
  * Check if an API call is allowed using the given config
  * Checks fine-grained endpoint rules (method + path pattern)
  */
-function isApiCallAllowedWithConfig(method: string, path: string | undefined, config: ToolCheckConfig): boolean {
+function isApiCallAllowedWithConfig(method: string, path: string | undefined, config: ToolCheckConfig, source?: string): boolean {
   const upperMethod = method.toUpperCase();
 
   // GET is always allowed
-  if (upperMethod === 'GET') return true;
+  if (readsByMethod(upperMethod)) return true;
 
   // Check fine-grained endpoint rules (if path is available)
-  if (path && config.allowedApiEndpoints) {
+  if (path && config.allowedApiEndpoints && !leadsElsewhere(path)) {
     for (const rule of config.allowedApiEndpoints) {
+      if (rule.source !== undefined && rule.source !== source) continue;
       if (rule.method === upperMethod && rule.pathPattern.test(path)) {
         return true;
       }
@@ -1854,12 +1864,14 @@ function isApiCallAllowedWithConfig(method: string, path: string | undefined, co
  * @param method - HTTP method (GET, POST, etc.)
  * @param path - API endpoint path
  * @param permissionsContext - Context for loading custom permissions
+ * @param source - The source the call goes to; without one only the rules for every source count
  * @returns true if endpoint is allowed (GET or matches allowedApiEndpoints rules)
  */
 export function isApiEndpointAllowed(
   method: string,
   path: string | undefined,
-  permissionsContext?: PermissionsContext
+  permissionsContext?: PermissionsContext,
+  source?: string
 ): boolean {
   let config: ToolCheckConfig;
 
@@ -1871,7 +1883,7 @@ export function isApiEndpointAllowed(
     config = SAFE_MODE_CONFIG;
   }
 
-  return isApiCallAllowedWithConfig(method, path, config);
+  return isApiCallAllowedWithConfig(method, path, config, source);
 }
 
 /**
@@ -2160,6 +2172,19 @@ export function shouldAllowToolInMode(
     };
   }
 
+  // The tool of an API source (mcp__<source>__api_<source>): allow GET, block mutations unless the endpoint is whitelisted.
+  // A server's own tool that only begins with `api_` is judged by its name, as every other one.
+  const api = apiCallOf(toolName, toolInput as Record<string, unknown> | null);
+  if (api) {
+    if (isApiCallAllowedWithConfig(api.method, api.path, config, api.source)) {
+      return { allowed: true };
+    }
+    return {
+      allowed: false,
+      reason: `API ${api.method} ${api.path} is blocked in ${config.displayName}. Switch to Manual or Bypass permissions mode (${config.shortcutHint}) to make changes.`
+    };
+  }
+
   // Handle MCP tools - allow read-only, block write operations
   if (toolName.startsWith('mcp__')) {
     // Handle session-scoped tools - derive safe-mode behavior from canonical session-tools-core metadata
@@ -2213,41 +2238,12 @@ export function shouldAllowToolInMode(
       };
     }
 
-    // Handle API tools exposed via MCP (mcp__<source>__api_<name>)
-    // These need endpoint-level permission checks, not just MCP read-only patterns
-    if (toolName.includes('__api_')) {
-      const input = toolInput as Record<string, unknown> | null;
-      const method = (input?.method as string) || 'GET';
-      const path = input?.path as string | undefined;
-      if (isApiCallAllowedWithConfig(method, path, config)) {
-        return { allowed: true };
-      }
-      return {
-        allowed: false,
-        reason: `API ${method} ${path ?? ''} is blocked in ${config.displayName}. Switch to Manual or Bypass permissions mode (${config.shortcutHint}) to make changes.`
-      };
-    }
-
-    if (isReadOnlyMcpToolWithConfig(toolName, config)) {
+    if (isReadOnlyMcpToolWithConfig(toolName, config, toolInput)) {
       return { allowed: true };
     }
     return {
       allowed: false,
       reason: `MCP write operations are blocked in ${config.displayName}. Switch to Manual or Bypass permissions mode (${config.shortcutHint}) to make changes.`
-    };
-  }
-
-  // Handle API tools - allow GET, block mutations unless endpoint is whitelisted
-  if (toolName.startsWith('api_')) {
-    const input = toolInput as Record<string, unknown> | null;
-    const method = (input?.method as string) || 'GET';
-    const path = input?.path as string | undefined;
-    if (isApiCallAllowedWithConfig(method, path, config)) {
-      return { allowed: true };
-    }
-    return {
-      allowed: false,
-      reason: `API ${method} ${path ?? ''} is blocked in ${config.displayName}. Switch to Manual or Bypass permissions mode (${config.shortcutHint}) to make changes.`
     };
   }
 

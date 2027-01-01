@@ -20,7 +20,7 @@
  */
 
 import { createHash, randomBytes } from 'crypto';
-import { type Dirent, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, rmdirSync, writeFileSync } from 'fs';
+import { type Dirent, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, rmdirSync, writeFileSync } from '../../utils/guarded-fs.ts';
 import { dirname, join, resolve } from 'path';
 import { isFolderTrusted } from '../../config/trusted-folders.ts';
 import { GLOBAL_AGENT_SKILLS_DIR, PROJECT_AGENT_SKILLS_DIR, PROJECT_NEXGILE_SKILLS_DIR, globalNexgileSkillsDir, invalidateSkillsCache } from '../storage.ts';

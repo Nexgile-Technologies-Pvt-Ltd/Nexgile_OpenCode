@@ -16,6 +16,7 @@ import { ApiError } from '../../../http/errors.ts'
 import { refuseChange } from '../../branches/check.ts'
 import { createProject, holdProject, saveVersion, type StudioEnv } from '../../projects/service.ts'
 import { filesOf, findProject, projectJson, readFiles } from '../../projects/store.ts'
+import type { TellEnv } from '../../second-person.ts'
 import { packageReading } from '../../reading/index.ts'
 import { refuseFull, type Writer } from '../../texts/service.ts'
 import * as texts from '../../texts/store.ts'
@@ -44,7 +45,7 @@ function nameFrom(said: string | undefined, id: string, field: string): string {
 
 // ── into the library ─────────────────────────────────────────────────────────
 
-export async function takeIntoLibrary(env: StudioEnv, tx: OrgTx, by: Caller, readyId: string, input: z.output<typeof StudioReadyTake>): Promise<StudioSkill> {
+export async function takeIntoLibrary(env: StudioEnv & TellEnv, tx: OrgTx, by: Caller, readyId: string, input: z.output<typeof StudioReadyTake>): Promise<StudioSkill> {
   const { version, language, note } = input
   const skill = needReady(readyId)
   refuseOther(skill, version)

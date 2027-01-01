@@ -668,7 +668,7 @@ export function ThreadView(props: ThreadViewProps) {
         </SecondaryButton>
         {props.onAudience && canStatus && <AudienceButton key={thread.id} membersOnly={thread.membersOnly === true} busy={props.busy} onAudience={props.onAudience} />}
       </div>
-      <p role="status" className={props.copied === 'byHand' ? 'text-label-sm text-foreground/70' : 'sr-only'} data-comment-link-copied={props.copied ? String(props.copied) : undefined}>
+      <p role="status" data-press-result={props.copied === 'byHand' ? '' : undefined} className={props.copied === 'byHand' ? 'text-label-sm text-foreground/70' : 'sr-only'} data-comment-link-copied={props.copied ? String(props.copied) : undefined}>
         {props.copied === 'byHand' ? t('cloud.common.copyFailed') : props.copied ? t('specs.comments.thread.linkCopied') : ''}
       </p>
     </section>

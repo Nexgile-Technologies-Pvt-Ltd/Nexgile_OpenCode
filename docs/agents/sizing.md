@@ -4,6 +4,7 @@ This page helps you to choose the size of an installation: how many programs of 
 
 - [Choose a size](#choose-a-size)
 - [What a case was](#what-a-case-was)
+- [The company map](#the-company-map)
 - [Everything at once](#everything-at-once)
 - [For 100, 2,000 and 20,000 people](#for-100-2000-and-20000-people)
 - [What takes the time](#what-takes-the-time)
@@ -86,6 +87,30 @@ No run failed, and the system never had to end the program. So such runs do not 
 Programs run beside the Runtime, on machines of their own or on the same one ([sealed-box.md](sealed-box.md)). A box may take one processor, and 804 MB of memory with the usual limits: 512 MB for the program, 100 MB for its folder, and 192 MB for the box itself. So ten boxes at the same time (`most: 10`, as it comes) need at most 8 GB. A box that waits or adds up a small table takes far less.
 
 Fifty programs that used all four processors of a machine at once did not hold up a Runtime on the same machine: each request was answered within 10 ms.
+
+## The company map
+
+An agent that asks [several systems for one question](questions-across.md) needs more than one that reads a case: the Runtime asks each system, checks every row, and a [closed process](questions-across.md#what-holds-it-back) puts the rows together. We let people ask the agent of the made-up company, which has five systems: a CRM, an ERP, Support, a warehouse and Salesforce. Each person asked again 3 to 7 seconds after the answer was there, without a break, and every answer was compared with the one that they got alone. The model answered at once, so add the seconds of yours.
+
+| | 1 processor | 2 processors | 2 processors, 1,200,000 orders in the ERP |
+| --- | ---: | ---: | ---: |
+| 10 people who go on asking: answers in a minute | 85 | 105 | 82 |
+| One system, for 95 of 100 | 1.9 s | 0.4 s | 1.6 s |
+| Two systems, for 95 of 100 | 3.1 s | 1.1 s | 3.7 s |
+| Three systems, for 95 of 100 | 3.8 s | 1.4 s | 4.4 s |
+| 50 people who go on asking: answers in a minute | 95 | 251 | 116 |
+| Two systems, for 95 of 100 | 30 s | 8.3 s | 25 s |
+| 100 people who go on asking: answers in a minute | not tried | 253 | not tried |
+| Most memory of the program, and of all closed processes together | 995 and 959 MiB | 1,131 and 957 MiB | 1,501 and 1,090 MiB |
+| Wrong answers, and closed processes that were left at the end | 0 and 0 | 0 and 0 | 0 and 0 |
+
+The first two columns are the company with 60,000 orders.
+
+- **One answer costs about half a second of a processor.** So two processors give at most 250 answers in a minute, and then everybody waits. Plan with half of it. Somebody at work reads an answer and asks the next one after a minute or two, so two processors carry about 125 people who have such a conversation at the same moment.
+- **Give the Runtime 3 GiB of memory** in place of the 1 GiB of the chart (`resources.limits.memory`) when its area has the part `across`: the closed processes count with it. At most 8 of them work at the same time, and each may take [1 GB](questions-across.md#limits-of-one-question) for a question over millions of rows. Whoever asks such questions all day needs 10 GiB. When the memory is used up, a closed process is ended first, and its question says so.
+- **A large system costs more on both sides.** With 1,200,000 orders one answer took the Runtime nearly a second of a processor, and a question for the turnover of a year reads all orders of the year in the ERP. Take a copy of the database for the questions where you have one.
+- **Rules about rows need memory in the database.** A rule such as `region in (select …)` is quick in PostgreSQL as long as the list of the rule fits into `work_mem`, and without that it is read again for each row. 64 MB were enough here, the 4 MB that it comes with were not.
+- **The same in Nexgile Cloud** was measured with the platform around it: [limits under load](../cloud/limits-under-load.md#the-company-map).
 
 ## Everything at once
 
@@ -263,6 +288,8 @@ AGENTS_LOAD_PROCESSORS="0" bun infra/load/agents/beside-many.ts --flood=5000 --r
 AGENTS_LOAD_PROCESSORS="0" bun infra/load/agents/beside-many.ts --flood=4000 --rate=150 --letter=20
 # Everything at once. It needs the service of the sealed boxes
 bun run load:run --scenario A7 --env local --scale 1 --duration 300s
+# Questions over several systems: two processors, 10, 50 and 100 people, a minute each
+TEST_DATABASE_URL=$AGENTS_LOAD_DATABASE_URL COMPANY_MAP_PROCESSORS=0-1 bun infra/load/company-map/runtime.ts --people=10,50,100 --seconds=60 --size=small --out=runtime.json
 # The Monday of a company with 400 people, with the breaks. It needs Docker, 12 GB of memory and 25 GB of disk
 bun run load:run --scenario A8 --env local --scale 0.2 --duration 2h
 # What all new parts cost together: an hour and twenty minutes. It needs `shared_preload_libraries = 'pg_stat_statements'`
@@ -275,7 +302,7 @@ Every Monday the first scenario runs in our own CI, at a fifth of its size. When
 
 ## How it was measured
 
-One machine with 4 processors (Intel Xeon, 2.30 GHz) and 16 GB of memory, Linux 6.18, PostgreSQL 16.16, Bun 1.4.5, on 25 and 26 December 2026. The programs of the Runtime and PostgreSQL each had processors of their own (`taskset`), as the first table says. The made-up company, which is the model, the finance system and the person who says yes, ran on what was left of the same machine. [Everything at once](#everything-at-once) was measured on 29 December 2026 on another machine of this size (Intel Xeon, 2.10 GHz), and there nothing had a processor of its own. The [Monday of a company](#for-100-2000-and-20000-people) was measured on 31 December 2026 on a machine like the last one.
+One machine with 4 processors (Intel Xeon, 2.30 GHz) and 16 GB of memory, Linux 6.18, PostgreSQL 16.16, Bun 1.4.5, on 25 and 26 December 2026. The programs of the Runtime and PostgreSQL each had processors of their own (`taskset`), as the first table says. The made-up company, which is the model, the finance system and the person who says yes, ran on what was left of the same machine. [The company map](#the-company-map) was measured on 1 January 2027 on a machine of this size, at the commit `3076436677`: the Runtime had one or two processors, which the five systems and the people who asked could use too, and each number of people asked for a minute. [Everything at once](#everything-at-once) was measured on 29 December 2026 on another machine of this size (Intel Xeon, 2.10 GHz), and there nothing had a processor of its own. The [Monday of a company](#for-100-2000-and-20000-people) was measured on 31 December 2026 on a machine like the last one.
 
 | Result | Commit | File in [infra/load/results](../../infra/load/results) |
 | --- | --- | --- |
@@ -305,6 +332,7 @@ Beside each `.json` is a `.log` of the same name. It has the command and the way
 - **A real network between the programs and the database.** For [the distances](#how-far-away-the-database-is), a piece between the two held each answer back for the time that it says. It lost nothing and was never full.
 - **Seven days.** See [weeks](#weeks) for what was measured, and the command above for the whole week.
 - **Real models and real business systems.** The made-up ones answer after a fixed time.
+- **The company map with two programs, and with systems on machines of their own.** One program and the five systems shared one machine, so the seconds of the table are those of both.
 - **Everything at once on machines of their own.** One machine carried all of it, so the numbers of [that part](#everything-at-once) say what is safe and what is not lost, and less how quick it can be.
 - **Large documents.** The letters of the cases had a few lines. A document of many pages is kept in the object store. What it costs in memory while it is read was not measured, only that it [cannot end the Runtime](#a-package-or-a-document-that-needs-much-memory).
 - **Cases that ask the customer's own functions**, which run in [action workers](workers.md) beside the Runtime.

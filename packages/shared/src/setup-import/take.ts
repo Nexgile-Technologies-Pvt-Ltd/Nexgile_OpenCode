@@ -4,7 +4,7 @@
  * Every file is written whole or not at all (written beside it and put in its place). What is about to be written stands in the record before the first file, so
  * a program that is killed at any moment leaves files that the next look knows: nothing is lost, and nothing is there twice.
  */
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from '../utils/guarded-fs.ts';
 import { randomBytes } from 'node:crypto';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import type { PermissionsConfigFile } from '../agent/mode-types.ts';

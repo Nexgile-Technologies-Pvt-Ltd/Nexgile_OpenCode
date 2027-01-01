@@ -1,5 +1,5 @@
 /** The home folder of this computer picked up for another one, and one that was sent put into a folder for the look (CLI-9) */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from '../utils/guarded-fs.ts';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { resolveConfigDir } from '../config/paths.ts';

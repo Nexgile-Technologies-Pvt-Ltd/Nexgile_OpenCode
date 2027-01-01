@@ -441,8 +441,8 @@ function probe(file: string, args: string[], timeoutMs = 8000): Promise<{ ok: bo
       return;
     }
     const timer = setTimeout(() => { child.kill('SIGKILL'); resolve({ ok: false, output: 'timed out' }); }, timeoutMs);
-    child.stdout?.on('data', (d: Buffer) => { output += d.toString(); });
-    child.stderr?.on('data', (d: Buffer) => { output += d.toString(); });
+    child.stdout?.setEncoding('utf8').on('data', (text: string) => { output += text; });
+    child.stderr?.setEncoding('utf8').on('data', (text: string) => { output += text; });
     child.on('error', (error) => { clearTimeout(timer); resolve({ ok: false, output: error.message }); });
     child.on('exit', (code) => { clearTimeout(timer); resolve({ ok: code === 0, output: output.trim() }); });
   });

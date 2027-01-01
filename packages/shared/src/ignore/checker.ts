@@ -31,7 +31,7 @@
  * not in its places is excluded, also where no ignore file names it (scope.ts).
  */
 
-import { realpathSync, statSync } from 'node:fs';
+import { realpathSync, statSync } from '../utils/guarded-fs.ts';
 import { homedir } from 'node:os';
 import * as nodePath from 'node:path';
 import { readIgnoreFileCached } from './files.ts';

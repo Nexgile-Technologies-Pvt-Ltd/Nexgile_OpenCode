@@ -254,6 +254,15 @@ describe('a question over two systems', () => {
     expect((await ask('Which customer brings the most, and in which region?')).answer!.card).toMatchObject({ value: euros(most[0]!.cents), points: { labels: [`${accountNo(most[0]!.customer)} · ${regionOf(most[0]!.customer)}`] } })
   })
 
+  test('one row that says who it is: the card names them also when the model does not say so, and not what the question named itself', async () => {
+    const [no, region] = [INVOICES[0]!.customer, regionOf(INVOICES[0]!.customer)]
+    const points = async (columns: string) => { model.reset(first([withMap({ query: of(columns), row: 'last' })])); return (await ask(`What did this customer bring, ${columns}?`)).answer!.card!.points }
+    const of = (columns: string) => `SELECT ${columns}, turnover FROM invoice i JOIN customer c ON c.customer_no = i.customer_no WHERE c.account_no = '${accountNo(no)}' GROUP BY ${columns}`
+    expect((await points('c.account_no, c.region'))!.labels).toEqual([`${accountNo(no)} · ${region}`])
+    expect((await points('c.region'))!.labels).toEqual([region])
+    expect(await points('c.account_no')).toBeNull()
+  })
+
   test('a value of a system has the word of the map, where each of them has one', async () => {
     const query = 'SELECT t.state, count(*) AS n FROM complaint t GROUP BY t.state'
     const { content } = await w.map(w.editor, 'GET', '/entries/object/complaint')
@@ -593,10 +602,31 @@ describe('the same question again', () => {
   })
 })
 
+test('a word of several words that the map explains, and the query does not say: the model reads once more what it means', async () => {
+  await w.write('word/quiet-customer', { title: 'Quiet customer', description: 'A customer without any complaint.', language: 'en' })
+  await w.approve('word/quiet-customer')
+  const [other, right] = ["SELECT turnover FROM customer WHERE region = 'North'", 'SELECT turnover FROM customer c WHERE NOT EXISTS (SELECT 1 FROM complaint t WHERE t.account_no = c.account_no)']
+  model.reset(first([withMap({ query: other })], [withMap({ query: right })]))
+  const { answer } = await ask('What did quiet customers buy?')
+  expect(told(model.asked[1]!)).toMatch(/The question says "Quiet customer", and the company has written down what it means: .*A customer without any complaint\..* Does query count that/)
+  expect(answer!.card!.statement).toContain('complaint')
+  // once, and whoever stays with it is not asked again
+  model.reset(first([withMap({ query: other })], [withMap({ query: other })]))
+  expect((await ask('What did our quiet customers buy from us?')).answer!.result).toBe('card')
+  expect(model.asked).toHaveLength(2)
+  model.reset(first([withMap({ query: other })]))
+  expect((await ask('What did customers of the North buy?')).answer!.result).toBe('card')
+  expect(model.asked).toHaveLength(1)
+})
+
 describe('what the map does not have', () => {
   test('is counted in one source, and the card says that it is not out of the map', async () => {
-    model.reset(first([['count', { source: 'ERP', leaves_out: 'none', sql: 'select count(*) as n from sales.orders', check_sql: null, no_check: 'There is only one table.', row: 'last' }]]))
+    const past: Call = ['count', { source: 'ERP', leaves_out: 'none', sql: 'select count(*) as n from sales.orders', check_sql: null, no_check: 'There is only one table.', row: 'last' }] as Call
+    model.reset(first([past], [past]))
     const { answer } = await ask('How many orders are there?')
+    // it hears once that the company has a map of this source, before anything is counted
+    expect(told(model.asked[1]!)).toContain('The company has a map of this source, and sql goes past it')
+    expect(model.asked).toHaveLength(2)
     expect(answer).toMatchObject({ result: 'card', connection: { name: 'ERP' }, card: { outsideMap: true } })
     expect(answer!.card!.across).toBeUndefined()
     for (const none of ['counted', 'checkedNumber', 'mapAt']) expect(answer!.card).not.toHaveProperty(none)

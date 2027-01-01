@@ -6,6 +6,7 @@
  * It has the right to say that a message is there only when the service has shown it. An answer that was lost is looked for before the message goes there
  * once more, so none is there twice.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { forEachOf, type MemoryServices, type OpenService, readTalkId, ServiceProblem, type StandingMessage, talkId, type TalkService, type TalkWork, USER } from '../agent-memory/service/index.ts'
 import { withoutSigns } from '../agent-step/index.ts'
 import { withTextsOf } from '../classes/index.ts'
@@ -339,7 +340,7 @@ export class OutsideTalks implements TalkWork {
     const known = await store.inArea(areaId, (tx) => listHeardNames(tx, conversation), 'talks.known')
     const rows: HeardRow[] = []
     for (const { id, author, text, at } of others) {
-      if (!known.has(id)) rows.push({ id, at, body: await texts.closeHeard({ areaId, runId: firstRunId }, key, { by: author.slice(0, LONGEST_NAME), at: at.toISOString(), text: text.length > LONGEST_HEARD ? `${text.slice(0, LONGEST_HEARD)} […]` : text }) })
+      if (!known.has(id)) rows.push({ id, at, body: await texts.closeHeard({ areaId, runId: firstRunId }, key, { by: startOf(author, LONGEST_NAME), at: at.toISOString(), text: text.length > LONGEST_HEARD ? `${startOf(text, LONGEST_HEARD)} […]` : text }) })
     }
     if (rows.length > 0) await store.inArea(areaId, (tx) => addHeard(tx, conversation, rows), 'talks.hear')
   }

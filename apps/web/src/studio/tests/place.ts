@@ -1,3 +1,4 @@
+import { startOf } from '@nexgile/agent-spec/cut'
 import { MEASURES, SPANS, type Measure, type Span } from '../trend/values'
 
 /** What the page of a project's tests shows (EVL-4), as it stands in the address: the set of cases that is open, a page of it, and which of its cases. */
@@ -67,7 +68,7 @@ export function placeOf(search: string): TestsPlace {
   const [workflow, step] = [query.get('workflow') ?? '', query.get('step') ?? '']
   const isOfStep = page === 'scores' && set === null && NAME.test(workflow) && NAME.test(step)
   return {
-    set, page: page !== null && (page === 'saved' || WITHOUT_SET.includes(page) === (set === null)) ? page : null, list: set === null ? null : among(query.get('cases'), CASE_LISTS), search: set === null ? '' : (query.get('search')?.slice(0, 200) ?? ''),
+    set, page: page !== null && (page === 'saved' || WITHOUT_SET.includes(page) === (set === null)) ? page : null, list: set === null ? null : among(query.get('cases'), CASE_LISTS), search: set === null ? '' : (startOf(query.get('search'), 200) ?? ''),
     judge, file: judge === null ? named('file') : null, isProject: isJudges && query.get('of') === 'project', isSeverity: isJudges && query.get('change') === 'severity',
     proposal: page === 'proposed' && set === null && UUID.test(query.get('proposal') ?? '') ? query.get('proposal')!.toLowerCase() : null,
     report: page === 'report' && set === null && UUID.test(query.get('report') ?? '') ? query.get('report')!.toLowerCase() : null,

@@ -59,19 +59,20 @@ export function costWords(t: TFunction, { model, usd, mostUsd }: Pick<CompanyMap
 }
 
 type Do = CompanyMapDraftStep['do']
-export interface StepLine { do: Do; is: 'done' | 'now' | 'later'; text: string }
+/** `not`: it is over, and nothing of it was done. */
+export interface StepLine { do: Do; is: 'done' | 'now' | 'later' | 'not'; text: string }
 const ORDER: readonly Do[] = ['papers', 'read', 'found', 'tried', 'named', 'numbers', 'rest']
 type Steps = Pick<CompanyMapDraftRun, 'steps' | 'state' | 'why' | 'model' | 'sources' | 'paperCount' | 'person'>
 /** What a draft of this kind does: one without documents reads none, and one without a source has nothing to look for. */
 const stepsOf = ({ sources, paperCount, model }: Steps): Do[] => ORDER.filter((what) => (what === 'papers' ? paperCount > 0 : what === 'rest' ? true : sources.length > 0 && (what !== 'named' || model !== null)))
 /** Every step that it takes, also those that are still to come. After its end only what it did. */
 export function stepLines(t: TFunction, run: Steps): StepLine[] {
-  // one that ended early read no document, or looked for nothing that stays open: that is no step that it did
-  const there = new Map(run.steps.filter((step) => run.why === null || !((step.do === 'papers' && step.papers === 0) || (step.do === 'rest' && step.points === 0))).map((step) => [step.do, step]))
+  // whoever ended early does not know that nothing stays open
+  const there = new Map(run.steps.filter((step) => run.why === null || !(step.do === 'rest' && step.points === 0)).map((step) => [step.do, step]))
   const own = stepsOf(run)
   return ORDER.filter((what) => there.has(what) || (isActive(run) && own.includes(what))).map((what) => {
     const step = there.get(what)
-    const is = step?.isDone ? 'done' : step && isActive(run) ? 'now' : 'later'
+    const is = step?.isDone ? (step.do === 'papers' && step.papers === 0 ? 'not' : 'done') : step && isActive(run) ? 'now' : 'later'
     return { do: what, is, text: step ? stepWords(t, step, run.sources.length, is, run.person?.name ?? t('companyMap.agent.somebody')) : t(`companyMap.agent.step.${what}.later`) }
   })
 }
@@ -96,6 +97,7 @@ function stepWords(t: TFunction, step: CompanyMapDraftStep, sources: number, is:
       return step.isDone ? t('companyMap.agent.step.numbers.done', { places, count: step.found, found: formatNumber(step.found), proposed: formatNumber(step.proposed) }) : t('companyMap.agent.step.numbers.now', { places })
     }
     case 'papers': {
+      if (is === 'not') return t('companyMap.agent.step.papers.none')
       if (is === 'later') return t('companyMap.agent.step.papers.later')
       if (!step.isDone) return t('companyMap.agent.step.papers.now', { done: formatNumber(step.papers), all: formatNumber(step.of) })
       const values = { papers: of('papers', step.papers), sentences: of('sentences', step.sentences), dropped: formatNumber(step.dropped) }

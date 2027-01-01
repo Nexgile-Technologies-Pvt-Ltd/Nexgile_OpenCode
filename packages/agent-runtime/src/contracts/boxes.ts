@@ -124,8 +124,10 @@ export interface BoxState {
 }
 /** The service as whoever runs a program there asks it. */
 export type AskedBoxes = Boxes & {
-  /** Null: the service does not answer. */
+  /** Null: nobody can say how the service is. */
   state(): Promise<BoxState | null>
+  /** The same question, and why there is no state. `why` is null when the service does not answer at all. */
+  look?(): Promise<{ state: BoxState } | { state: null; why: string | null }>
 }
 /** The same of the boxes with a browser, of the computers that stay open, of the workbenches and of the browsers that read pages, where the service makes them. Null: it makes none. */
 export type ServiceState = BoxState & { browser: BoxState | null; computers: BoxState | null; benches: BenchesState | null; readers: BoxState | null }

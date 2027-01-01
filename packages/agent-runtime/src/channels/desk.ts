@@ -12,6 +12,7 @@
  *
  * Any number of programs may do this at the same time, and one that is stopped in the middle leaves nothing behind that the next one does not find.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { nameOfSign, withoutStrange } from '@nexgile/agent-spec/signs'
 import { pause } from '../clock/index.ts'
 import { inboxLink } from '../people/index.ts'
@@ -210,7 +211,7 @@ export class ChannelDesk {
     const isKnown = await this.write(areaId, async (tx) => {
       // the record of the area says who was linked, and who changes the settings of a channel holds the area first too
       await holdArea(tx)
-      const { id } = await seeChannelPerson(tx, { id: Bun.randomUUIDv7(), kind, outsideId: outside.id, name: outside.name.slice(0, 500), privatePlace: place.isPrivate ? place.within ?? place.id : null, language, at: this.deps.clock.now() })
+      const { id } = await seeChannelPerson(tx, { id: Bun.randomUUIDv7(), kind, outsideId: outside.id, name: startOf(outside.name, 500), privatePlace: place.isPrivate ? place.within ?? place.id : null, language, at: this.deps.clock.now() })
       const person = (await getChannelPerson(tx, id, { hold: true }))!
       // each program of a person, such as the one on the phone, says it for itself
       if (person.personId !== null) return true
@@ -491,7 +492,7 @@ export class ChannelDesk {
     if (event.kind === 'added' || event.kind === 'removed' || event.person === null) return void (await end(event.kind))
     const { person: outside, place } = event
     const known = row.channelPersonId
-    const person = known !== null ? (await store.inArea(areaId, (tx) => getChannelPerson(tx, known), 'channels.who'))! : await store.inArea(areaId, (tx) => seeChannelPerson(tx, { id: Bun.randomUUIDv7(), kind: row.kind, outsideId: outside.id, name: outside.name.slice(0, 500), privatePlace: place.isPrivate ? place.within ?? place.id : null, language: event.language, at: row.receivedAt }), 'channels.see')
+    const person = known !== null ? (await store.inArea(areaId, (tx) => getChannelPerson(tx, known), 'channels.who'))! : await store.inArea(areaId, (tx) => seeChannelPerson(tx, { id: Bun.randomUUIDv7(), kind: row.kind, outsideId: outside.id, name: startOf(outside.name, 500), privatePlace: place.isPrivate ? place.within ?? place.id : null, language: event.language, at: row.receivedAt }), 'channels.see')
     const at: AtWork = { row, event, of, person }
     if (row.state === 'asked') return row.turn === null || row.conversation === null ? void (await end(person.personId === null ? 'not_linked' : 'no_choice')) : this.lookForAnswer(areaId, at, { conversation: row.conversation, turn: row.turn })
     if (event.kind === 'home') return this.showHome(areaId, at)
@@ -974,7 +975,7 @@ export class ChannelDesk {
   }
 
   private sealEvent(areaId: string, id: string, event: ChannelEvent): SealedSecret {
-    return sealSecret(this.deps.keys, ['channel_event', areaId, id], JSON.stringify({ ...event, text: event.text.slice(0, LONGEST_TEXT) } satisfies ChannelEvent))
+    return sealSecret(this.deps.keys, ['channel_event', areaId, id], JSON.stringify({ ...event, text: startOf(event.text, LONGEST_TEXT) } satisfies ChannelEvent))
   }
 
   // ── from the Console ───────────────────────────────────────────────────────

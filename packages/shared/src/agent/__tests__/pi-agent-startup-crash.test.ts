@@ -54,7 +54,7 @@ describe('Pi subprocess crashing at startup', () => {
 })
 
 describe('Pi subprocess that ends while it is asked something', () => {
-  const READY = `process.stdout.write(JSON.stringify({ type: 'ready', callbackPort: 0 }) + '\\n')\n`
+  const READY = `process.stdout.write(JSON.stringify({ type: 'ready' }) + '\\n')\n`
   /** Answers what every start asks, and nothing else. */
   const LISTENS = `${READY}require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
     const { type, id } = JSON.parse(line)

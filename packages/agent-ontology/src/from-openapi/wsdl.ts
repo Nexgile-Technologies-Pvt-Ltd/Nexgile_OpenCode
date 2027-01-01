@@ -7,6 +7,7 @@
  * https://www.w3.org/TR/wsdl.html (1.1), its form for SOAP 1.2 https://www.w3.org/Submission/wsdl11soap12/ and the rules by which programs
  * agree on both, http://ws-i.org/profiles/BasicProfile-1.2-2010-11-09.html. Read on 28 December 2026.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { attributeOf, childrenOf, qualifiedName, readXml, type XmlElement } from '@nexgile/agent-spec/xml'
 import type { Fields, FileRefusal } from './file.ts'
 import { holdsSecret, isSecretName } from './keep-out.ts'
@@ -68,7 +69,7 @@ export function readWsdl(text: string): ({ ok: true } & Wsdl) | { ok: false; cod
   const { root } = read
   if (root.space === WSDL_2) return refuse('other_version', 'This file is written in version 2.0 of WSDL. Version 1.1 can be read, and most systems give it too.')
   if (root.space === XSD && root.name === 'schema') return refuse('only_types', 'This file has only types and no operation. The WSDL file of the service names it: put its types into that file.')
-  if (root.space !== WSDL || root.name !== 'definitions') return refuse('not_openapi', `This file is XML and does not describe a service: a WSDL file begins with "definitions", and this one with "${root.name.slice(0, 100)}".`)
+  if (root.space !== WSDL || root.name !== 'definitions') return refuse('not_openapi', `This file is XML and does not describe a service: a WSDL file begins with "definitions", and this one with "${startOf(root.name, 100)}".`)
   try {
     return { ok: true, ...new Definitions(root).read() }
   } catch (error) {
@@ -207,7 +208,7 @@ class Definitions {
     if (!what) return isAnswer ? { field: null } : { cannot: 'The file does not say what it takes.' }
     const name = local(what, attributeOf(what, 'message'))
     const message = name === null ? undefined : this.messages.get(name.name)
-    if (!message) return { cannot: `Its message "${(name?.name ?? '').slice(0, 200)}" is not described in this file.` }
+    if (!message) return { cannot: `Its message "${startOf(name?.name ?? '', 200)}" is not described in this file.` }
     // an answer with a file beside it has its body one level deeper
     const body = how && firstIn(how, (one) => one.name === 'body' && VERSIONS.has(one.space))
     if (body && attributeOf(body, 'use') === 'encoded') return { cannot: 'It wants an old form of SOAP that writes the type of each value into the message ("encoded"). Only the form "literal" can be sent and read.' }
@@ -225,7 +226,7 @@ class Definitions {
     const element = local(parts[0]!, attributeOf(parts[0]!, 'element'))
     if (element === null) return { cannot: 'The file names no element for what it takes, only a type.' }
     const field = this.types.element(element)
-    return field ? { field } : { cannot: `"${element.name.slice(0, 200)}" is not described in this file (${this.types.missing(element).slice(0, 200)}). Put all types into one file. Many systems give it at an address that ends in "?singleWsdl".` }
+    return field ? { field } : { cannot: `"${startOf(element.name, 200)}" is not described in this file (${startOf(this.types.missing(element), 200)}). Put all types into one file. Many systems give it at an address that ends in "?singleWsdl".` }
   }
 
   private headersOf(how: XmlElement | undefined): string[] {

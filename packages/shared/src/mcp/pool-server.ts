@@ -20,6 +20,7 @@
  *   Linear / GitHub / Notion / etc.
  */
 
+import { randomBytes } from 'node:crypto';
 import { createServer, type Server as HttpServer } from 'node:http';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
@@ -36,6 +37,8 @@ export class McpPoolServer {
   private transport: StreamableHTTPServerTransport | null = null;
   private debugFn: ((msg: string) => void) | undefined;
   private _port = 0;
+  /** Only who got `url` from us may call the sources: every program and every web page on this computer can open the port */
+  private readonly path = `/mcp/${randomBytes(32).toString('base64url')}`;
 
   constructor(pool: McpClientPool, options?: { debug?: (msg: string) => void }) {
     this.pool = pool;
@@ -51,7 +54,7 @@ export class McpPoolServer {
   }
 
   get url(): string {
-    return `http://127.0.0.1:${this._port}/mcp`;
+    return `http://127.0.0.1:${this._port}${this.path}`;
   }
 
   /**
@@ -72,7 +75,7 @@ export class McpPoolServer {
 
     this.httpServer = createServer(async (req, res) => {
       const url = new URL(req.url || '/', `http://127.0.0.1`);
-      if (url.pathname !== '/mcp') {
+      if (url.pathname !== this.path) {
         res.writeHead(404);
         res.end('Not Found');
         return;

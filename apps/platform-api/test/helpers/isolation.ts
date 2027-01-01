@@ -316,7 +316,7 @@ function has(text: string, value: string): boolean {
   return false
 }
 
-function leaked(answer: Answer, values: readonly string[]): string[] {
+export function leaked(answer: Answer, values: readonly string[]): string[] {
   // A redirect's target is part of the answer too (the install callback, PLT-05).
   const text = `${answer.text}\n${answer.headers.get('location') ?? ''}`.toLowerCase()
   return values.filter((v) => has(text, v))
@@ -627,6 +627,31 @@ export async function outsideValuesOfA(ctx: TwoOrgContext, supplierId: string | 
   const rows = (await admin.unsafe(`select distinct lower(v) as v from (${parts.join(' union all ')}) x where v is not null and length(v) >= 8`)) as Array<{ v: string }>
   // "Requirements" is what most such documents are called, and a kind of document besides
   return rows.map((r) => r.v).filter((v) => !own.has(v) && !(SpecDocumentKindSchema.options as readonly string[]).includes(v))
+}
+
+export interface TouchedRow {
+  table: string
+  projectId: string
+  /** The row as it was before or after the change, as JSON in lower case. */
+  row: string
+}
+
+/** From now on, each row with a `project_id` that anybody writes, changes or deletes is written down; the answer reads those that came since it was last asked. */
+export async function watchProjects(ctx: TwoOrgContext): Promise<() => Promise<TouchedRow[]>> {
+  const { admin } = ctx.world.t
+  await admin.unsafe(`
+    create table test_touched (n bigserial primary key, at_table text not null, project_id uuid, row text not null);
+    create function test_touch() returns trigger language plpgsql security definer as $$ begin
+      if tg_op <> 'INSERT' then insert into test_touched (at_table, project_id, row) values (tg_table_name, old.project_id, lower(to_jsonb(old)::text)); end if;
+      if tg_op <> 'DELETE' then insert into test_touched (at_table, project_id, row) values (tg_table_name, new.project_id, lower(to_jsonb(new)::text)); end if;
+      return null;
+    end $$;
+    do $$ declare t regclass; begin
+      for t in select c.oid from pg_class c join pg_attribute a on a.attrelid = c.oid and a.attname = 'project_id' and a.atttypid = 'uuid'::regtype
+        where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and not c.relispartition and c.relname <> 'test_touched'
+      loop execute format('create trigger test_touch after insert or update or delete on %s for each row execute function test_touch()', t); end loop;
+    end $$`)
+  return async () => (await admin`with taken as (delete from test_touched returning n, at_table, project_id, row) select at_table as "table", project_id as "projectId", row from taken where project_id is not null order by n`) as TouchedRow[]
 }
 
 /** Rows of an organisation that are no trace of it for a guest who works in its projects: what is theirs, and what every project's pages say. */

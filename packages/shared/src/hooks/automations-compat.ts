@@ -15,7 +15,7 @@
  *   enabled          → enabled
  */
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from '../utils/guarded-fs.ts';
 import { join } from 'node:path';
 import { AutomationMatcherSchema } from '../automations/schemas.ts';
 import { AUTOMATIONS_CONFIG_FILE } from '../automations/constants.ts';
