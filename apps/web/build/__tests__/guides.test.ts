@@ -106,7 +106,7 @@ describe("the guides' plugin", () => {
     const plugged = run('serve')
     plugged.start()
     expect(plugged.warnings).toHaveLength(1)
-    expect(Object.keys(plugged.load())).toEqual(['connect-sharepoint', 'connect-google-drive', 'connect-notion', 'connect-relay', 'connect-jira', 'connect-azure-boards', 'connect-github-issues', 'connect-gitlab-issues', 'connect-linear', 'connect-figma', 'connect-slack', 'connect-teams', 'connect-mcp', 'connect-teams-meetings', 'connect-zoom', 'connect-google-meet', 'meetings-arrive', 'connect-azure-devops', 'connect-bitbucket', 'connect-bitbucket-server', 'connect-gitlab', 'connect-git-server', 'connect-git-relay', 'signed-commits', 'repository-rights', 'inner-systems', 'workspace-machines', 'allowed-addresses', 'message-rules', 'plugin-rules', 'cloud-sign-in', 'customer-keys', 'benefit', 'knowledge', 'phone-voice-languages', 'weak-code', 'api-threads', 'settings-api', 'terminal-cloud', 'workspace-ssh', 'settings-as-code', 'cowork-slack', 'cowork-teams', 'show-others', 'automations', 'company-control', 'ticket-agents', 'comment-commands', 'threads-from-tools', 'api-logs',GUIDES.filter(id => id !== 'connect-confluence'))
+    expect(Object.keys(plugged.load())).toEqual(GUIDES.filter(id => id !== 'connect-confluence'))
   })
 
   test('a picture that is missing, is no WebP file or is too large is named; the development server shows the text without it', () => {
