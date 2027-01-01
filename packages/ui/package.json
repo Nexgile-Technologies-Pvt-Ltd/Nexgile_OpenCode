@@ -78,6 +78,7 @@
     "./number-wheel": "./src/lib/number-wheel.ts",
     "./second-click": "./src/lib/second-click.ts",
     "./server-clock": "./src/lib/server-clock.ts",
+    "./older-browsers": "./src/lib/older-browsers.ts",
     "./paste-instead": "./src/lib/paste-instead.ts",
     "./from-right": "./src/lib/from-right.ts",
     "./plain-copy": "./src/lib/plain-copy.ts",

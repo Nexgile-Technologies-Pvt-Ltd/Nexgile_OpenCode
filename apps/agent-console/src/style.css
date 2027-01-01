@@ -269,3 +269,25 @@
     break-after: avoid;
   }
 }
+
+/* What stands in the document until the page begins. Only what every browser knows, also one that is too old for all else here */
+.not-begun {
+  max-width: 40em;
+  margin: 0 auto;
+  padding: 1.5em;
+  background: Canvas;
+  color: CanvasText;
+  font: 1em/1.5 system-ui, sans-serif;
+  visibility: hidden;
+  animation: not-begun 0s 15s forwards;
+}
+
+.not-begun p {
+  margin: 0 0 1em;
+}
+
+@keyframes not-begun {
+  to {
+    visibility: visible;
+  }
+}

@@ -47,6 +47,23 @@ TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:<port>/postgres bun run test:e2e 
 
 The address says which area and which page are open, `<address>/areas/<area>/<page>`, so each tab can have another area. The title of the tab names what is open first: a page gives `Page` the name as `open`, also the name of its part when it has several. Only the language and the last area are kept in the browser. A language that somebody has chosen also stands in the cookie `nexgile_console_language`, so that the few pages of the Runtime itself, such as the one on which an account is connected, speak it too. The page shows what a person's roles allow; what they may do, the Runtime decides with each request.
 
+### Browsers
+
+| Who | Browser |
+| --- | --- |
+| Employees and administrators, on the pages of the Console | Chrome or Edge 113, Firefox 125, Safari 16.4, or a newer version. Each of these was tried with every page |
+| People without an account, in [the window on a website](public-agents.md#on-your-website) and on the page with a link | Chrome or Edge 113, Firefox 112, Safari 16.4, or a newer version |
+
+- **Whoever has an older one reads so**, in English and German, and no empty page: at once when the browser runs our code (`src/older-browser.ts` says what it has to know; only a browser of before the summer of 2024 loads it), and after 15 seconds when it does not even understand it. The same sentence comes when the files do not arrive.
+- **On a website** an older browser shows no button, and its console says why. The website itself stays as it is.
+- **What is only a small function** of a newer browser, such as `Map.groupBy`, is filled in by `@nexgile/ui/older-browsers`. When a page needs another one, add it there. When it needs more than that, such as a new kind of style, the page has to work without it, or the table above changes, with the two documents (`src/index.html`, `src/talk.html`) and `src/older-browser.ts`.
+- **To try an older one:** every browser test also runs in an older Chromium. Each image of Playwright holds the one of its time, and version 1.33 has Chromium 113:
+
+  ```sh
+  id=$(docker create mcr.microsoft.com/playwright:v1.33.0-jammy) && docker cp $id:/ms-playwright/chromium-1060 /tmp/ && docker rm $id
+  NEXGILE_E2E_CHROMIUM=/tmp/chromium-1060/chrome-linux/chrome bun run test:e2e --project=chromium
+  ```
+
 ### Short tours
 
 The first time somebody opens Knowledge bases, Cost, Quality or the pages for employees, a card offers to show the page in a few steps. It comes once, and stands under **Help** at the top of the page afterwards ([Short tours](tours.md)). An area has them with the switch `tours`.

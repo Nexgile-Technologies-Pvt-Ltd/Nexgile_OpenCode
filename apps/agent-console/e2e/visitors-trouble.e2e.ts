@@ -62,6 +62,27 @@ test('a filter of the visitor\'s network answers with a page of its own: nothing
   await expect(page.locator('.said')).toHaveCount(0)
 })
 
+test('something on the way keeps the stream to itself: the page asks instead, and the answer is there', async ({ page, bench }) => {
+  // no head and no word of it comes, as behind a server that waits until an answer has ended
+  await page.route('**/events?*', () => {})
+  await page.goto(`${bench.address}/talk/finance/help`)
+  await write(page, 'slowly')
+  await expect(answer(page)).toHaveText('You said: slowly')
+  await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false')
+  await expect(page.getByText('There is no connection at the moment.')).toHaveCount(0)
+})
+
+test('a browser that does not understand the page, or gets no file, reads after 15 seconds what to do', async ({ page, bench }) => {
+  await page.route('**/assets/*.js', (route) => route.abort())
+  await page.goto(`${bench.address}/talk/finance/help`)
+  const slow = page.getByText('This page is taking long to start. Load it again.')
+  await expect(slow).toBeAttached()
+  await expect(slow).toBeHidden()
+  await page.evaluate(() => document.getAnimations().forEach((one) => one.finish()))
+  await expect(slow).toBeVisible()
+  await expect(page.getByText('Diese Seite braucht lange zum Starten.')).toBeVisible()
+})
+
 test('the model is away: the turn says so, and the same goes once more', async ({ page, bench }) => {
   await page.goto(`${bench.address}/talk/finance/help`)
   await bench.tell('model', { isDown: true })
