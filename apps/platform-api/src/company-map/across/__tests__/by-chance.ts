@@ -9,7 +9,7 @@ import { QUESTION_SQL } from '@nexgile/agent-ontology/questions'
 import { askableOf, checkQuestion, type CheckedQuestion, type MapEntries } from '@nexgile/agent-spec/asked'
 import { askThree, inOneDatabase, namingMap, THREE_ACROSS, THREE_MAP, THREE_MOVED_MAP, threeSources, withMoves } from '@nexgile/data-across/bench'
 import { putTogether } from '@nexgile/data-across/join'
-import type { DataConnectionBody, DataSystem } from '@nexgile/platform-client'
+import type { DataConnection, DataConnectionBody, DataSystem } from '@nexgile/platform-client'
 import { columnIn, tableStatements } from '../../../../../../packages/agent-runtime/src/testing/figures.ts'
 import { openShop } from '../../../data-connections/__tests__/data-world.ts'
 import { type AnyShop, bodyOf } from '../../../data-connections/__tests__/systems-tests.ts'
@@ -26,25 +26,53 @@ const LINES = 999
 /** The sources sign people in by their own clocks, so the one of the test is right too. That their days begin at other hours is no matter here: each question names the day. */
 const TODAY = new Date().toISOString().slice(0, 10)
 
-/** A database with a schema `sales` that the connection may read. */
+type Fields = MapEntries['objects'][string]['fields']
+type Rows = Array<Array<string | null>>
+/** A source in which the tables of the company are made, and which is then connected. */
 export interface ChanceShop {
+  /** Whether `Open` and `open` are one state is a matter of the source, and a key counts each letter. So no two names may differ in capitals alone there. */
+  ignoresCase: boolean
+  /** The rows as the source can have them: one that gives its records a number of its own, or that has no word for "nothing". */
+  held?(id: string, fields: Fields, rows: Rows): Rows
+  make(id: string, fields: Fields, rows: Rows): Promise<unknown>
+  /** What the map says about a table, and about a field whose column has another name. */
+  lies(id: string, field?: string): string | undefined
+  connect(a: AcrossWorld, name: string): Promise<DataConnection>
+  close(): Promise<unknown>
+}
+interface SqlShop {
   system: Extract<DataSystem, SqlEngine>
   run(statement: string): Promise<unknown>
   body(name: string): DataConnectionBody
   grant(table: string): Promise<unknown>
   close(): Promise<unknown>
 }
+const quotedIn = (system: SqlShop['system'], name: string): string => QUESTION_SQL[system].quoted(columnIn(system, name))
+const placeIn = (system: SqlShop['system'], table: string): string => table.split('.').map((name) => quotedIn(system, name)).join('.')
+const placeOf = (id: string): string => `sales.chance_${id.replace('-', '_')}`
+
+/** A database with a schema `sales` that the connection may read. */
+const ofSql = (shop: SqlShop): ChanceShop => ({
+  ignoresCase: shop.system === 'sqlserver',
+  async make(id, fields, rows) {
+    const names = Object.entries(fields)
+    const all = rows.map((row) => Object.fromEntries(names.map(([name, { type }], at) => [name, type === 'boolean' && row[at] !== null ? row[at] === 'true' : row[at]!])))
+    for (const statement of tableStatements(shop.system, fields, all, placeIn(shop.system, placeOf(id)), QUESTION_SQL[shop.system].quoted)) await shop.run(statement)
+    await shop.grant(placeOf(id))
+  },
+  lies: (id, field) => (field === undefined ? placeOf(id) : undefined),
+  connect: (a, name) => a.x.connected(shop.body(name), { seen: { schemas: [columnIn(shop.system, 'sales')], tables: [] } }),
+  close: () => shop.close(),
+})
 export async function postgresShop(): Promise<ChanceShop> {
   const shop = await openShop()
-  return { system: 'postgresql', run: (text) => shop.admin.query(text), body: (name) => shop.body({ name }), grant: (table) => shop.admin.query(`grant select on ${placeIn('postgresql', table)} to ${shop.reader}`), close: () => shop.close() }
+  return ofSql({ system: 'postgresql', run: (text) => shop.admin.query(text), body: (name) => shop.body({ name }), grant: (table) => shop.admin.query(`grant select on ${placeIn('postgresql', table)} to ${shop.reader}`), close: () => shop.close() })
 }
 /** One of the other kinds, as its own tests open it. */
-export async function shopOf(system: ChanceShop['system'], shop: AnyShop): Promise<ChanceShop> {
+export async function shopOf(system: SqlShop['system'], shop: AnyShop): Promise<ChanceShop> {
   await shop.makeSchema(columnIn(system, 'sales'))
-  return { system, run: (text) => shop.run(text), body: (name) => bodyOf(shop.connections.warehouse!, name), grant: (table) => shop.grant(columnIn(system, table)), close: () => shop.close() }
+  return ofSql({ system, run: (text) => shop.run(text), body: (name) => bodyOf(shop.connections.warehouse!, name), grant: (table) => shop.grant(columnIn(system, table)), close: () => shop.close() })
 }
-const quotedIn = (system: ChanceShop['system'], name: string): string => QUESTION_SQL[system].quoted(columnIn(system, name))
-const placeIn = (system: ChanceShop['system'], table: string): string => table.split('.').map((name) => quotedIn(system, name)).join('.')
 
 /** What the company calls its three sources here: the world has a CRM and an ERP of its own. */
 const NAMES: Readonly<Record<string, string>> = { crm: 'Club', erp: 'Books', support: 'Desk' }
@@ -53,15 +81,17 @@ const keyOf = (connection: string): string => NAMES[connection]!.toLowerCase()
 export type ChanceKind = 'plain' | 'moved' | 'names'
 /** The same map with these names, and with ids as the company map has them. */
 const ownMap = (kind: ChanceKind): MapEntries => JSON.parse(JSON.stringify(kind === 'plain' ? THREE_MAP : kind === 'moved' ? THREE_MOVED_MAP : namingMap('crm')).replaceAll('"invoice_line"', '"invoice-line"').replaceAll(/"(crm|erp|support)"/g, (_, name: string) => `"${keyOf(name)}"`)) as MapEntries
-const placeOf = (id: string): string => `sales.chance_${id.replace('-', '_')}`
 
 /** As people write it on the page: what counts is approved there. Who sees which rows is said at the connection, and here it is everybody (ways-around.integration.ts tries the others). */
-function entriesOf(own: MapEntries): Record<string, Record<string, unknown>> {
+function entriesOf(own: MapEntries, shops: Readonly<Record<string, ChanceShop>>): Record<string, Record<string, unknown>> {
   const plain = (entry: object) => { const { id: _id, state: _state, approved: _approved, source: _source, owner: _owner, valid: _valid, ...kept } = entry as Record<string, unknown>; return kept }
-  const described = (fields: object) => Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, { ...field, description: 'Made up.' }]))
+  const described = (id: string, fields: object, shop: ChanceShop) => Object.fromEntries(Object.entries(fields).map(([name, field]) => { const column = shop.lies(id, name); return [name, { ...field, description: 'Made up.', ...(column !== undefined && { column }) }] }))
   const missing = { beside: 100, no_number: 100 }
   return {
-    ...Object.fromEntries(Object.entries(own.objects).map(([id, object]) => [`object/${id}`, { ...plain(object), table: placeOf(id), fields: described(object.fields), questions: { ...object.questions!, rows: [{ who: 'role:sales', all: true }] } }])),
+    ...Object.fromEntries(Object.entries(own.objects).map(([id, object]) => {
+      const shop = shops[object.questions!.connection]!
+      return [`object/${id}`, { ...plain(object), table: shop.lies(id), fields: described(id, object.fields, shop), questions: { ...object.questions!, rows: [{ who: 'role:sales', all: true }] } }]
+    })),
     ...Object.fromEntries(Object.entries(own.things!).map(([id, thing]) => { const kept = plain(thing); return [`thing/${id}`, { ...kept, in: Object.fromEntries(Object.entries(kept.in as object).map(([part, one]) => [part, { ...one, missing }])) }] })),
     ...Object.fromEntries(Object.entries(own.links).map(([id, link]) => [`link/${id}`, { ...plain(link), missing }])),
     ...Object.fromEntries(Object.entries(own.numbers).map(([id, number]) => [`number/${id}`, plain(number)])),
@@ -85,36 +115,31 @@ export function chanceTests(title: string, open: () => Promise<{ crm: ChanceShop
   describe(`questions by chance over ${title}`, () => {
     let a: AcrossWorld
     let end: () => Promise<unknown>
-    /** Whether `Open` and `open` are one state is a matter of the source, and a key counts each letter. So no two names may differ in capitals alone there. */
     let isAny = false
-    let rows: Record<string, Array<Array<string | null>>>
+    let anyCapitals: string[] = []
+    let rows: Record<string, Rows>
 
     beforeAll(async () => {
       const [world, { crm, support, close }, erp] = await Promise.all([acrossWorld(undefined, undefined, { entries: {} }), open(), postgresShop()])
       a = world
       end = async () => { await a.close(); await erp.close(); await crm.close(); await support.close(); await close() }
-      isAny = crm.system === 'sqlserver'
+      anyCapitals = [...(crm.ignoresCase ? [keyOf('crm')] : []), ...(support.ignoresCase ? [keyOf('support')] : [])]
+      isAny = anyCapitals.length > 0
       const plain = threeSources(SEED + 4, 80)
       const moved = kind === 'plain' ? plain : withMoves(plain, SEED)
       const { contact, ...others } = moved
       const given = kind === 'names' ? { ...others, person: contact! } : moved
-      const made = Object.entries(given).map(([id, all]) => [id.replace('_', '-'), all.map((row) => row.map((value) => (isAny && value === 'kern' ? 'Kernig' : value)))] as const)
-      rows = Object.fromEntries(made)
       const shops: Readonly<Record<string, ChanceShop>> = { [keyOf('crm')]: crm, [keyOf('erp')]: erp, [keyOf('support')]: support }
+      rows = {}
       for (const [id, { fields, questions: asked }] of Object.entries(own.objects)) {
         const shop = shops[asked!.connection]!
-        const names = Object.entries(fields)
-        const all = rows[id]!.map((row) => Object.fromEntries(names.map(([name, { type }], at) => [name, type === 'boolean' && row[at] !== null ? row[at] === 'true' : row[at]!])))
-        const { quoted } = QUESTION_SQL[shop.system]
-        for (const statement of tableStatements(shop.system, fields, all, placeIn(shop.system, placeOf(id)), quoted)) await shop.run(statement)
-        await shop.grant(placeOf(id))
+        const all = given[id.replace('-', '_')]!.map((row) => row.map((value) => (isAny && value === 'kern' ? 'Kernig' : value)))
+        rows[id] = shop.held?.(id, fields, all) ?? all
+        await shop.make(id, fields, rows[id]!)
       }
-      for (const [name, shop] of Object.entries(shops)) {
-        const connection = await a.x.connected(shop.body(name[0]!.toUpperCase() + name.slice(1)), { seen: { schemas: [columnIn(shop.system, 'sales')], tables: [] } })
-        await a.limits(connection, { rows: LINES + 1 } as never)
-      }
+      for (const [name, shop] of Object.entries(shops)) await a.limits(await shop.connect(a, name[0]!.toUpperCase() + name.slice(1)), { rows: LINES + 1 } as never)
       await takeInWhatIsNew(sourcesEnv(a.deps))
-      for (const [key, content] of Object.entries(entriesOf(own))) { await a.write(key, content); await a.approve(key) }
+      for (const [key, content] of Object.entries(entriesOf(own, shops))) { await a.write(key, content); await a.approve(key) }
     }, 240_000)
     afterAll(() => end?.(), 60_000)
 
@@ -127,7 +152,7 @@ export function chanceTests(title: string, open: () => Promise<{ crm: ChanceShop
         const checked = checkQuestion(text, askable, { today: TODAY, limit: LINES })
         if (checked.ok) found.push({ text, question: checked.question })
       }
-      const right = await putTogether(inOneDatabase(found.map(({ question }) => question), askable.tables, rows, 'boss', isAny ? [keyOf('crm'), keyOf('support')] : []))
+      const right = await putTogether(inOneDatabase(found.map(({ question }) => question), askable.tables, rows, 'boss', anyCapitals))
       if (!right.ok) throw new Error(right.message)
       const wrong: unknown[] = []
       const refused = new Map<string, number>()

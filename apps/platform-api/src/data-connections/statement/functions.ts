@@ -124,9 +124,12 @@ const SQLSERVER = words(`
   bit_count get_bit left_shift right_shift generate_series
 `)
 
-/** What the closed engine knows that puts the answers of Salesforce, SAP, ServiceNow and Dynamics together (ACR-8). It reaches no file, no address and no setting, whatever is called. */
+/**
+ * What the closed engine knows that puts the answers of Salesforce, SAP, ServiceNow and Dynamics together (ACR-8). It reaches no file, no address and no setting, whatever is called. `quotient` is
+ * our own (packages/data-across/src/join/quotient.ts): what the product writes divides with it, because the engine itself keeps only 15 digits.
+ */
 const DUCKDB = words(`
-  rollup cube
+  rollup cube quotient
   approx_count_distinct approx_quantile arbitrary arg_max arg_min max_by min_by array_agg list string_agg listagg group_concat bit_and bit_or bit_xor bool_and bool_or count_if countif count_star entropy favg fsum first last geomean geometric_mean histogram kurtosis mad mean median mode
   product quantile quantile_cont quantile_disc regr_avgx regr_avgy regr_count regr_intercept regr_r2 regr_slope regr_sxx regr_sxy regr_syy sem skewness wavg weighted_avg
   if ifnull acosh asinh atanh even factorial fdiv fmod gcd lcm isfinite isinf isnan lgamma gamma round_even signbit divide bit_count
