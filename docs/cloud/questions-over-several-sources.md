@@ -65,6 +65,12 @@ A card over several sources cannot be kept as a page and asked again yet (USE-3)
 A runner that is older than the platform knows none of these tools and goes on with the single databases, and a newer runner at an older platform has no map. An agent that somebody started
 before the switch was turned on gets the tools with its next message.
 
+## In Ask
+
+[Ask](company-map-ask.md#with-the-company-map-over-several-sources) needs no workspace: the page, Home, the chat without a workspace, chat programs, and the questions of the page
+[Quality](company-map-quality.md). Its model writes the question with the names of the map, twice where it knows a second way, and everything on this page holds for both. What was counted so is
+counted again the same way, without a model, as long as the map says the same and nobody changed a note.
+
 ## How it was worked out
 
 The view **Data** beside a chat shows the plan of the last answer over several sources, and the button **How it was worked out** at a card shows the plan of that answer. The plan has one

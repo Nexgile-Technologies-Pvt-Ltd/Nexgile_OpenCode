@@ -60,12 +60,13 @@ export const noAnswerNow = (note: KeptNote | undefined): DataNoAnswer | null =>
  * The notes that an answer went by, in the words and with the writers of today. One that is gone, or that is about a table that may not be seen any more, is left out. `stopped` (CMP-8): why one of
  * them gives no answer now, such as a number of the company map whose column is gone. Then there is no number to show.
  */
-export async function notesNow(tx: OrgTx, env: Pick<DataEnv, 'mapIsOn' | 'now'>, { connectionId, userId, readers }: { connectionId: string; userId: string; readers?: readonly string[] | undefined }, ids: readonly string[]): Promise<{ notes: Array<AnswerNote & { id: string }>; stopped: DataNoAnswer | null }> {
+export async function notesNow(tx: OrgTx, env: Pick<DataEnv, 'mapIsOn' | 'now'>, { connectionId, userId, readers }: { /** Of an answer over several sources all that this person may ask. */ connectionId: string | readonly string[]; userId: string; readers?: readonly string[] | undefined }, ids: readonly string[]): Promise<{ notes: Array<AnswerNote & { id: string }>; stopped: DataNoAnswer | null }> {
   if (ids.length === 0) return { notes: [], stopped: null }
   // CMP-6: what stands in the company map is said as it stands there, also where the answer went by the note that became it
-  const said = await meaningsOn(tx, await mapFor(tx, env.mapIsOn(tx.orgId), userId, env.now(), readers), connectionId)
+  const map = await mapFor(tx, env.mapIsOn(tx.orgId), userId, env.now(), readers)
+  const said = (await Promise.all([connectionId].flat().map((id) => meaningsOn(tx, map, id)))).flat()
   const now = new Map(said.flatMap((note) => [note.id, ...(note.of ?? [])].map((id) => [id, note] as const)))
-  const notes = [...new Set(ids.flatMap((id) => now.get(id) ?? []))]
+  const notes = [...new Map(ids.flatMap((id) => now.get(id) ?? []).map((note) => [note.id, note])).values()]
   return {
     notes: notes.map(({ id, term, schema, table, note, person, entry }) => ({ id, about: term ?? `${schema}.${table}`, note, by: person, ...(entry !== undefined && { entry }) })),
     stopped: noAnswerNow(notes.find((note) => note.stopped !== undefined)),

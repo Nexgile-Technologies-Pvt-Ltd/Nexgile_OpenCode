@@ -2819,6 +2819,8 @@ The base tables:
 - `0817_company_map_key_counts.sql` (CMP-8, [when a source changes](company-map-changes.md#when-keys-find-no-partner-any-more)) adds `company_map_key_counts`, on the tenant convention with
   `guest_limit`: how many keys of a thing, of a link to a thing or of a match found their partner in another source when they were counted last, and when they are counted again. Gone with the
   entry. `company_map_watched` gets `partners`, the best share since the entry was right last. Numbers and names of tables, never a key. Expand only: a new table, and a column that is null.
+- `0820_company_map_asked_with_map.sql` (PRV-2, [Ask with the company map](company-map-ask.md#with-the-company-map-over-several-sources)) lets `company_map_asked` and `company_map_measured` keep a question that was
+  counted with the names of the map. It names no source, because it can need several. Expand only: two checks that allow more.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

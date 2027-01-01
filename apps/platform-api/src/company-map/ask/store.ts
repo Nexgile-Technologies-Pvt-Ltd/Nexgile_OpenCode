@@ -11,6 +11,10 @@ export interface Plan {
   checkStatement: string | null
   look: DataAnswerLook
   noteIds: string[]
+  /** The statement is one SELECT over the names of the company map, and goes to as many sources as it needs: the question has no connection of its own. */
+  isMap?: true
+  /** With `isMap`: the days that the words of its time stood for ("last month"), as the program took them. What was said about the time holds only for these. */
+  days?: string
 }
 export interface AskedRow {
   id: string
@@ -86,7 +90,8 @@ export async function reopen(tx: OrgTx, id: string, by: string, until: Date): Pr
 }
 
 export interface PlanOf {
-  connectionId: string
+  /** Null: it is one of the map. */
+  connectionId: string | null
   plan: Plan
   notes: string
 }

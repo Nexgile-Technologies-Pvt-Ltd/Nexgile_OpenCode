@@ -58,6 +58,9 @@ describe('an answer as the text of a chat', () => {
     expect(text).toContain('\\*\\*x\\*\\*, a\\*b\\*')
     expect(text).toContain('````sql\nselect 1 -- ```\n# now\n````')
   })
+  test('out of several sources, each is named, as the card names them', () => {
+    expect(answerText({ card: card({ connection: 'CRM, ERP', across: { id: ID }, tables: [] }), connection: null }, t)).toContain('CRM, ERP · ')
+  })
   test('the rows of a chart, and no more than twenty', () => {
     const labels = Array.from({ length: 30 }, (_, at) => `C${at}`)
     const text = answerText({ card: card({ kind: 'rows' as Card['kind'], value: null, points: { labels, series: [{ name: '', values: labels.map((_, at) => String(at)) }] } as Card['points'] }), connection }, t)

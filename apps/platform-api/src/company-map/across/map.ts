@@ -54,9 +54,9 @@ function readOf({ kind, digest, content, more }: Pick<CountingEntry, 'kind' | 'd
   return read
 }
 
-/** Everything that this person may ask about now. */
-export async function openMap(tx: OrgTx, viewer: Viewer, now: number | Date): Promise<OpenMap> {
-  const { version, entries } = await countingEntries(tx, viewer, { now, kinds: ASKED_KINDS })
+/** Everything that this person may ask about now. `mapAt`: with the map of that moment, for a measurement of a version that does not count yet (PRV-2, quality/gate.ts). */
+export async function openMap(tx: OrgTx, viewer: Viewer, now: number | Date, mapAt?: string): Promise<OpenMap> {
+  const { version, entries } = await countingEntries(tx, viewer, { now, kinds: ASKED_KINDS, ...(mapAt !== undefined && { at: mapAt }) })
   return { ...askableFrom(entries), counting: entries, version, isCut: mayWrite(viewer) && entries.some(({ more }) => more) }
 }
 
@@ -136,9 +136,9 @@ export function restsOn({ askable, entries }: Pick<OpenMap, 'askable' | 'entries
 }
 
 /** Whether they say today what they said when the question began, for this person. */
-export async function stillSay(tx: OrgTx, viewer: Viewer, now: number | Date, rests: readonly Rests[]): Promise<boolean> {
+export async function stillSay(tx: OrgTx, viewer: Viewer, now: number | Date, rests: readonly Rests[], mapAt?: string): Promise<boolean> {
   if (rests.length === 0) return true
-  const { entries } = await countingEntries(tx, viewer, { now, keys: rests.map(({ kind, id }) => ({ kind, id })) })
+  const { entries } = await countingEntries(tx, viewer, { now, keys: rests.map(({ kind, id }) => ({ kind, id })), ...(mapAt !== undefined && { at: mapAt }) })
   const today = new Map(entries.map((entry) => [nameOf(entry), entry]))
   return rests.every((one) => { const entry = today.get(nameOf(one)); return entry?.digest === one.digest && entry.missing.length === 0 })
 }

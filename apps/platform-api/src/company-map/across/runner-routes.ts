@@ -84,7 +84,7 @@ export function acrossRunnerHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)
 const KINDS: Readonly<Partial<Record<CheckedColumn['kind'], string>>> = { number: 'decimal', whole: 'integer', flag: 'boolean', time: 'moment', day: 'date', quarter_of_year: 'integer', month_of_year: 'integer', weekday: 'integer', day_of_month: 'integer' }
 
 /** The answer without what was sent to a source, and with the sums of each part as the person sees them on the page. */
-function answerFor({ question, answer }: AskedAcross, { userId, manages }: { userId: string; manages: boolean }): Extract<RunnerDataAcrossLine, { line: 'answer' }>['answer'] {
+export function answerFor({ question, answer }: AskedAcross, { userId, manages }: { userId: string; manages: boolean }): Extract<RunnerDataAcrossLine, { line: 'answer' }>['answer'] {
   const { id, state, reason, message, ms, at, parts, map } = acrossView(question, { userId, manages, open: new Set(question.parts.map(({ connectionId }) => connectionId)) })
   return {
     id, state, reason, message, ms, at, mapAt: map.version?.at ?? null, uses: map.uses.slice(0, DATA_ACROSS_LIMITS.uses),

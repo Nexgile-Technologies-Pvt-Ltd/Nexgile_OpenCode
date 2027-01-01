@@ -44,6 +44,22 @@ The question stands in the address as a number that means nothing outside (`?que
 | Money | The budgets of a person, a group and the organisation ([budgets](budgets.md)). Each question to the model is held and counted by itself, in the use of AI under `company_map`. |
 | Rules for messages | They hold for the question, for what stands in a source, and for rows ([rules for messages](message-rules.md)). The model sees a sign where a value was hidden; the source gets the value. |
 
+## With the company map, over several sources
+
+When there is a [company map](company-map.md) that this person may ask something of, it comes first. "How much turnover do we make with customers that have an open complaint?" needs the
+ERP and Support, and gets one number out of both.
+
+- **The model gets what counts in the map for this person today**: the things, the numbers and the links that fit the question, in full, and the names of the others. A draft, an entry
+  that is over, and what rests on a source that they may not ask are not there. It reads more with `read_map`, and looks at rows with `look_with_map`.
+- **It ends with one question with the names of the map** (`count_with_map`), and a second way where there is one. A number that people approved is used as it is, and not written anew. A
+  program makes the plan and asks the sources, as [One question over several sources](questions-over-several-sources.md) says: all or nothing, in the name of this person, with one line in the
+  record for the whole question.
+- **The card names the sources** and has the question with the names of the map in place of the statement. Which parts were asked can be read under [Questions](questions-over-several-sources.md#how-it-was-worked-out).
+- **What the map does not know** is asked of one source with its own statement, as before. The card then says that it is not out of the company map.
+- **An entry that changed in between** asks anew: what was counted with the map is counted again the same way only while the map says what it said.
+
+A card over several sources cannot be kept as a page yet (USE-3), and **This is wrong** is not on it yet (DRF-5). An organisation without a map notices nothing of all this.
+
 ## How a question is answered
 
 1. The question is looked at by the rules for messages. Nothing is kept or asked before.
@@ -51,7 +67,8 @@ The question stands in the address as a number that means nothing outside (`?que
    nobody changed a note of that database since. So the same question does not get two numbers, and the second time takes as long as the database does. A statement that has the
    days of then ("last week" as two dates) is not used on another day.
 3. Otherwise a model works it out (`company-map/ask/answer.ts`). It gets the sources that the person may ask, with their notes, tables and columns, and tools that only read: find
-   tables, read columns, look at some rows. It ends with one of three tools: **count**, **cannot answer** or **ask back**. What it writes beside them is read by nobody.
+   tables, read columns, look at some rows. It ends with one of three tools: **count**, **cannot answer** or **ask back**. With a map it has three more, which
+   [the part above](#with-the-company-map-over-several-sources) names. What it writes beside them is read by nobody.
 4. **Count** takes two statements. Both go to the database at the same moment. When they do not give the same, there is no number: the model is told and tries again, and at the
    end the person reads that two ways of counting did not agree.
 5. The card is made from the rows. What the model says beside the number (the unit, the time, how the second way counts) is shown only when it has no number, name or address that
@@ -97,7 +114,8 @@ ends, what was typed and what was on its way is there again after signing in.
 
 ## What is kept
 
-`company_map_asked` holds the words of a question, which question it went on from, how it ended, and how it was counted (two statements, and which column says what). It holds no
+`company_map_asked` holds the words of a question, which question it went on from, how it ended, and how it was counted (two statements, and which column says what; with the map, the
+question with its names in place of a source). It holds no
 number, no row and nothing that the model said about them: an answer that is opened again is counted again, with the rights of that moment. Rows go after 90 days
 (`data.due`), with the person, with the source, and when the person wants it. A person's own export has them in `map-questions.json`. The organisation's export says who asked when
 and how it ended, without the words.

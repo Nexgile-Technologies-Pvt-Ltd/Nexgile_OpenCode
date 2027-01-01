@@ -78,7 +78,7 @@ export function qualityHandlers(deps: AppDeps, env: QualityEnv = qualityEnv(deps
         }, { userId: viewer.userId, name: 'map_quality.now' })
         if (!last) throw view.notThere()
         const counted = await countAgain(env, { orgId, userId: viewer.userId, manages: memberAllows(viewer.standing, 'data.manage') }, last, ctx.signal)
-        const connection = { id: last.connectionId, name: last.connection }
+        const connection = last.connectionId === null ? null : { id: last.connectionId, name: last.connection ?? '' }
         return 'card' in counted ? { result: 'card' as const, card: counted.card, connection, no: null } : { result: 'no' as const, card: null, connection, no: counted.no }
       },
     },

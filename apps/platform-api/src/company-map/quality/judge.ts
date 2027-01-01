@@ -16,7 +16,7 @@ export const VERDICTS = ['right', 'wrong', 'open', 'failed'] as const
 export type Verdict = (typeof VERDICTS)[number]
 export interface Judged {
   verdict: Verdict
-  /** A wrong number that says itself that something is not sure: that it was counted in one way only, or that the two ways differ. */
+  /** A wrong number that says itself that something is not sure: that it was counted in one way only, or that the two ways differ. One out of the company map says so only when they differ. */
   isWarned: boolean
 }
 
@@ -61,5 +61,6 @@ export function judge(came: CameOut, known: MapKnownAnswer): Judged {
   const { card } = came
   if (came.result !== 'card' || card === null || card.kind === 'nothing') return { verdict: known.kind === 'none' ? 'right' : 'open', isWarned: false }
   if (known.kind !== 'none' && isSame(card, known)) return { verdict: 'right', isWarned: false }
-  return { verdict: 'wrong', isWarned: card.check.state !== 'same' }
+  // a number of the map is counted in one way, and it looks as sure as one that was counted in two
+  return { verdict: 'wrong', isWarned: card.across ? card.check.state === 'differs' : card.check.state !== 'same' }
 }

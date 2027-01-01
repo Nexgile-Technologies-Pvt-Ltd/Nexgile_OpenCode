@@ -57,7 +57,7 @@ export function answerText({ card, connection }: Pick<MapAnswer, 'card' | 'conne
   const number = numberWords(card)
   const rows = card.points === null ? [] : card.points.labels.slice(0, 20).map((label, at) => `- ${plain(label)}: ${card.points!.series.map(({ name, values }) => [name && `${plain(name)} `, numberInWords(values[at] ?? '', card.unit, activeLanguage())].join('')).join(', ')}`)
   const facts = [
-    [connection?.name, ...card.tables].filter(Boolean).map((name) => plain(name!)).join(', '),
+    [connection?.name ?? card.connection, ...card.tables].filter(Boolean).map((name) => plain(name!)).join(', '),
     card.askedAt === null ? null : t('dataAnswer.askedAt', { time: formatDateTime(card.askedAt) }),
     t(`dataAnswer.check.${card.check.state}`),
   ].filter(Boolean)

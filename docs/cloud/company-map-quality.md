@@ -41,7 +41,7 @@ There can be 1,000 questions in an organisation.
 
 ## Measure
 
-**Measure now** asks every question that the person sees, in the same way as [Ask](company-map-ask.md), with their rights and out of their money. It goes on when the page is closed. What was found
+**Measure now** asks every question that the person sees, in the same way as [Ask](company-map-ask.md), with their rights and out of their money. A question over several sources is answered with the company map, and its second way is another question with the names of the map. It goes on when the page is closed. What was found
 stands on the page at once, and **Stop measuring** keeps what there is.
 
 | What happens | What the page says |

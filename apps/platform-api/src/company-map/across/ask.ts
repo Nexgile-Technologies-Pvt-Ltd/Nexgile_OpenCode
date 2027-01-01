@@ -55,6 +55,8 @@ export interface AskingAcross {
   readers?: readonly string[] | undefined
   /** The most lines of the answer. */
   lines?: number
+  /** PRV-2: with the map of this moment, for a measurement of a version that does not count yet. Undefined: what counts now. */
+  mapAt?: string | undefined
 }
 export interface AcrossAnswer {
   columns: CheckedColumn[]
@@ -83,7 +85,8 @@ const AWAY_MS = 45_000
 const NO_KEY = '0'
 
 const NO_RIGHT = 'You may not ask one of the sources of this question any more, so there is no answer.'
-const SAY_SO = 'So there is no number: say this, and do not work it out in another way.'
+/** At the end of why something of the map gives no answer now, for a model that answers in its own words. */
+export const SAY_SO = ' So there is no number: say this, and do not work it out in another way.'
 const CHANGED = 'The company map, or what may be seen of a source, was changed while the question ran, so its answer is not given. Ask again.'
 
 /** There is no answer. */
@@ -139,7 +142,7 @@ async function asked(env: DataEnv, asking: AskingAcross, outside: AbortSignal): 
     const before = await acrossById(tx, id)
     if (before) return { before }
     const who = await askerNow(tx, asking)
-    return who && { who, map: await openMap(tx, who, at) }
+    return who && { who, map: await openMap(tx, who, at, asking.mapAt) }
   }, { name: 'data_across.begin' })
   if (begin === null) throw new ApiError('forbidden')
   if ('before' in begin) return same(begin.before!)
@@ -342,7 +345,7 @@ async function asked(env: DataEnv, asking: AskingAcross, outside: AbortSignal): 
       if (!isThere(env, orgId, row) || !(await mayStillAsk(tx, row, userId))) return new No('stopped', 'map_changed', CHANGED)
     }
     for (const { row, of, now: before } of given) if (before !== (await givenHere(tx, row, of, now.manages))) return new No('stopped', 'map_changed', CHANGED)
-    return (await stillSay(tx, now, env.now(), rests)) ? null : new No('stopped', 'map_changed', CHANGED)
+    return (await stillSay(tx, now, env.now(), rests, asking.mapAt)) ? null : new No('stopped', 'map_changed', CHANGED)
   }
   function same(question: AcrossRow): AskedAcross {
     if (question.person.id !== userId) throw new ApiError('conflict', 'Another question has this id.')
@@ -372,7 +375,7 @@ async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userI
     const stop = await env.db.withOrg(orgId, (tx) => stoppedIn(tx, who, map), { name: 'data_across.stopped' })
     const meant = stop && checkQuestion(asking.question, stop.askable, how)
     const why = meant?.ok ? whyStopped(meant.question, stop!) : null
-    if (why !== null) throw new No('refused', 'not_possible', `${why} ${SAY_SO}`)
+    if (why !== null) throw new No('refused', 'not_possible', `${why}${SAY_SO}`)
     const cut = map.isCut ? ' Parts of the company map are about sources that you may not ask, so they are not here.' : ''
     throw new No('refused', 'not_understood', `${checked.problems.map(({ message }) => message).join(' ')}${cut}`)
   }

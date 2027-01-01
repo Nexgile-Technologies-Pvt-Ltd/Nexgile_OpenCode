@@ -65,6 +65,10 @@ export const DataAnswerCard = z.strictObject({
   notes: z.array(z.strictObject({ id: Id.optional(), about: Text, note: Text, by: z.string().max(200).nullable(), entry: z.string().max(200).optional() })).max(20), asked: Id.nullable(), checked: Id.nullable(), look: DataAnswerLook.nullable(),
   /** There can be rows that this person may not see, and nothing here counts them (ACR-5). */
   ownRows: z.literal(true).optional(),
+  /** ACR-3: it was asked with the names of the company map, over the sources that `connection` names. `id`: the whole question, whose plan can be opened. */
+  across: z.strictObject({ id: Id }).optional(),
+  /** There is a company map, and this statement is not out of it. */
+  outsideMap: z.literal(true).optional(),
 })
 export type DataAnswerCard = z.infer<typeof DataAnswerCard>
 

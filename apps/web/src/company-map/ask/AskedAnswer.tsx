@@ -113,11 +113,13 @@ function Answer({ book, asked: { id }, answer, place, onAsk, onWrong, onWritten 
   const [isWrong, setWrong] = useState(false)
   const { card, connection, result, reasons, closest, which, no } = answer
   if (result === 'card' && card) {
+    const from = connection?.name ?? card.connection
     return (
       <div className="flex min-w-0 flex-col gap-1.5" data-asked-answer="">
         <DataAnswerCard
           card={card} hasTitle isStatementClosed
-          said={connection && <span className="max-w-60 truncate rounded-full bg-fill-selected px-2.5 py-0.5 text-caption font-medium text-secondary" title={connection.name} data-asked-source="">{connection.name}</span>}
+          // with the company map it can be out of several sources, which the card names
+          said={from !== '' && <span dir="auto" className="max-w-60 truncate rounded-full bg-fill-selected px-2.5 py-0.5 text-caption font-medium text-secondary" title={from} data-asked-source="">{from}</span>}
           actions={
             <>
               <Suspense fallback={null}><AnswerActions place={{ client: platform, orgId: place.orgId, slug: place.slug, workspaceId: null }} card={card} first={card} chat={null} onCard={() => {}} onKept={null} onWorkedOut={null} onlyKeep={t('companyMap.ask.keep')} /></Suspense>

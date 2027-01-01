@@ -167,7 +167,7 @@ export async function insertMeasured(tx: OrgTx, measureId: string, open: OpenSou
   return rows.length
 }
 
-export interface ToAsk { questionId: string; askId: string; question: string; known: KeptKnown; pageId: string | null; needs: string[]; revision: number; /** 1: it was right before, and is asked once more. 2: once more with what counted before. */ again: 0 | 1 | 2; before: { connectionId: string; plan: Plan } | null }
+export interface ToAsk { questionId: string; askId: string; question: string; known: KeptKnown; pageId: string | null; needs: string[]; revision: number; /** 1: it was right before, and is asked once more. 2: once more with what counted before. */ again: 0 | 1 | 2; before: { connectionId: string | null; plan: Plan } | null }
 /** What is still to be asked, the oldest question first. `before`: how it was counted the last time. */
 export async function stillToAsk(tx: OrgTx, measureId: string): Promise<ToAsk[]> {
   const rows = await tx.named('map_quality.to_ask')<ToAsk>`
@@ -202,7 +202,7 @@ export async function endMeasure(tx: OrgTx, id: string, by: string | null, to: {
   return true
 }
 
-export interface NewResult extends Judged { why: MapVerdictWhy | null; /** As it was asked. Without it: how it was counted is the one of `before`. */ plan: 'asked' | { connectionId: string; plan: Plan } | null; revision: number; at: Date }
+export interface NewResult extends Judged { why: MapVerdictWhy | null; /** As it was asked. Without it: how it was counted is the one of `before`. */ plan: 'asked' | { connectionId: string | null; plan: Plan } | null; revision: number; at: Date }
 /**
  * Writes what came out, and takes the question out of `company_map_asked`, in one transaction. False: this worker does not have the measurement any more, or the question is gone.
  * `again` 1: the question was right before, and this is the second look at it: when it is not right now either, it is asked with what counted before. 2: with what counted before. When that is right, or
@@ -229,8 +229,8 @@ export async function putResult(tx: OrgTx, { measureId, by, questionId, askId, a
 }
 
 /** How a question was counted the last time, for `now`. Null: it had no number, or the question is not for them. */
-export async function lastPlan(tx: OrgTx, questionId: string, open: OpenSources): Promise<{ connectionId: string; connection: string; plan: Plan } | null> {
-  const [row] = await tx.named('map_quality.last_plan')<{ connectionId: string; connection: string; plan: Plan }>`
+export async function lastPlan(tx: OrgTx, questionId: string, open: OpenSources): Promise<{ connectionId: string | null; connection: string | null; plan: Plan } | null> {
+  const [row] = await tx.named('map_quality.last_plan')<{ connectionId: string | null; connection: string | null; plan: Plan }>`
     select l.connection_id as "connectionId", (select c.name from data_connections c where c.org_id = q.org_id and c.id = l.connection_id) as connection, l.plan
     from company_map_questions q ${lastOf(tx)} where q.org_id = ${tx.orgId} and q.id = ${questionId} and ${isSeen(tx, open)} and l.plan is not null`
   return row ? { ...row } : null

@@ -40,9 +40,9 @@ export interface ToldMap {
 const connectionsOf = ({ connection, thing }: AskableTable): string[] => [...new Set(thing ? thing.parts.map(({ table }) => table.connection) : [connection])]
 const partsOf = (table: AskableTable): readonly AskableTable[] => table.thing?.parts.map((part) => part.table) ?? [table]
 
-/** Null: there is nothing for them to ask about. */
-export async function tellMap(env: DataEnv, tx: OrgTx, who: Viewer & { userId: string; manages: boolean }, looksFor: LooksFor): Promise<ToldMap | null> {
-  const map = await openMap(tx, who, env.now())
+/** Null: there is nothing for them to ask about. `mapAt`: with the map of that moment, as `askAcross` takes it. */
+export async function tellMap(env: DataEnv, tx: OrgTx, who: Viewer & { userId: string; manages: boolean }, looksFor: LooksFor, mapAt?: string): Promise<ToldMap | null> {
+  const map = await openMap(tx, who, env.now(), mapAt)
   const { askable } = map
   const stopped = await stoppedFor(tx, who, map, looksFor)
   if (askable.tables.length === 0) return stopped.length === 0 ? null : { tables: 0, rules: '', text: '', unknown: [], notes: { items: [], isMore: false }, away: whyEach(stopped) }
@@ -56,7 +56,7 @@ export async function tellMap(env: DataEnv, tx: OrgTx, who: Viewer & { userId: s
   const isStopped = new Set(stopped.map(({ name }) => name))
   return {
     tables: askable.tables.length, rules: told.rules, text: told.text, unknown: told.unknown.filter((name) => !isStopped.has(name.trim())),
-    notes: await notesFor(env, tx, who, tables, places, 'words' in looksFor ? looksFor.words : ''),
+    notes: await notesFor(env, tx, who, tables, places, 'words' in looksFor ? looksFor.words : '', mapAt),
     away: [...whyEach(stopped), ...[...away].map(([why, all]) => ({ tables: all.map(({ table }) => table), why }))],
   }
 }
@@ -86,8 +86,8 @@ async function stoppedFor(tx: OrgTx, who: Viewer, map: OpenMap, looksFor: LooksF
 const saysMore = ({ isDisputed, stopped, scope }: KeptNote): number => (isDisputed || stopped !== undefined ? 2 : scope === undefined ? 1 : 0)
 
 /** What people say about these tables, each by the name that it has in a question, and about the words. */
-async function notesFor(env: DataEnv, tx: OrgTx, { userId, readers }: Viewer & { userId: string }, tables: readonly AskableTable[], places: ReadonlyMap<string, { row: ConnectionRow | null }>, words: string): Promise<ToldMap['notes']> {
-  const map = await mapFor(tx, env.mapIsOn(tx.orgId), userId, env.now(), readers)
+async function notesFor(env: DataEnv, tx: OrgTx, { userId, readers }: Viewer & { userId: string }, tables: readonly AskableTable[], places: ReadonlyMap<string, { row: ConnectionRow | null }>, words: string, mapAt?: string): Promise<ToldMap['notes']> {
+  const map = await mapFor(tx, env.mapIsOn(tx.orgId), userId, env.now(), readers, mapAt)
   const said = wordsOf(words)
   const found = new Map<string, KeptNote>()
   for (const [key, { row }] of places) {
