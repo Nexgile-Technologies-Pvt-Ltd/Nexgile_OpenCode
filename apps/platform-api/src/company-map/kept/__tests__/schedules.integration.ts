@@ -1,7 +1,9 @@
 /** USE-3 (#2467): "each Monday at 8" over several sources. It waits for a source that does not answer, goes out whole or not at all, and once. A change of the company map is said in one message. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { DataPage } from '@nexgile/platform-client'
+import { plant, plantedIn, plantedInDatabase } from '../../../../test/helpers/planted.ts'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
+import { accountNo, debtorNo } from '../../across/__tests__/across-world.ts'
 import { COMPANY_MAP_FLAG } from '../../sources/env.ts'
 import { BY_MONTH, type KeptWorld, keptWorld, MONDAY, NEXT_MONDAY, turnoverOf } from './kept-world.ts'
 
@@ -256,6 +258,30 @@ describe('the map changed', () => {
       await k.changeAt('2027-01-12T09:00:00.000Z', 'number/turnover', { formula: 'sum(amount)' })
     }
   })
+
+  // the numbers that came out stand with the page, as of every kept answer: here it is about the rows that they are made of
+  test('of the rows that were put together nothing stays: not in a table, a mail, a chat, the log of changes or a line of the logs', async () => {
+    const [title, name, other] = [plant('Title'), plant(), plant('Sued')]
+    const keys = [212, 213].flatMap((n) => [accountNo(n), debtorNo(n)])
+    await k.a.crmShop.admin.query('update sales.accounts set name = case account_no when $1 then $2 else $3 end where account_no in ($1, $4)', [accountNo(212), name, other, accountNo(213)])
+    try {
+      const one = await k.keep({ title })
+      await k.order(one, {}, colleague)
+      await k.order(one, { goesTo: { to: 'channel', roomId: room } })
+      await k.open(one.id)
+      await k.to(MONDAY)
+      await k.work(k.away(k.a.crm))
+      await k.to(MONDAY, HOUR)
+      expect(await k.work()).toBe(2)
+      expect((await k.told()).map(({ type }) => type).toSorted()).toEqual(['data.answer', 'data.answer_missing'])
+      // whoever looks there finds what does stand there
+      expect(await plantedInDatabase(k.a.x.w.t.admin, [title])).toEqual(expect.arrayContaining([`data_pages.title: ${title} as it is`, `cowork_chat_messages.content: ${title} as it is`]))
+      expect(await plantedInDatabase(k.a.x.w.t.admin, [name, other, ...keys])).toEqual([])
+      expect(plantedIn('logs', [...k.a.x.w.logs(), ...k.a.x.api.logs()].map((line) => JSON.stringify(line)).join('\n'), [name, other, ...keys])).toEqual([])
+    } finally {
+      await k.a.crmShop.admin.query("update sales.accounts set name = 'Customer ' || right(account_no, 3) where account_no = any ($1)", [[accountNo(212), accountNo(213)]])
+    }
+  }, 60_000)
 
   test('a number that was stopped gives no answer, and it is said why', async () => {
     await k.order(page)
