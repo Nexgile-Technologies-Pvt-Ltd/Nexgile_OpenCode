@@ -624,7 +624,7 @@ async function pressed(page: Page, org: TestOrg, shown: string, count: number): 
   return times
 }
 
-test('1,000 repositories can be searched, and open in under a second', async ({ page, org }) => {
+test('@speed 1,000 repositories can be searched, and open in under a second', async ({ page, org }) => {
   test.setTimeout(200_000)
   await benefitOn(org)
   await seedPast(org, manyPast(1_000))
@@ -650,7 +650,7 @@ test('1,000 repositories can be searched, and open in under a second', async ({ 
   if (await budgetCounts(page)) expect(percentile(many, 0.95)).toBeLessThan(1_000)
 })
 
-test('a year of 300 people opens in under a second and a half', async ({ page, org }) => {
+test('@speed a year of 300 people opens in under a second and a half', async ({ page, org }) => {
   test.setTimeout(200_000)
   await benefitOn(org)
   await seedPast(org, yearPast(300))

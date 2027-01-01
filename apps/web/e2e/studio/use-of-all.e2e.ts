@@ -387,7 +387,7 @@ test('slow answers, an error, a lost line, and a file that cannot be made: one s
   await expect(page.locator('.web-request-error')).toHaveCount(0)
 })
 
-test('1,000 lines: the report is there within a second, is searched at once, and shows more on demand', async ({ page, org }) => {
+test('@speed 1,000 lines: the report is there within a second, is searched at once, and shows more on demand', async ({ page, org }) => {
   test.slow()
   const berlin = await connect(page.request, org, 'Berlin', { finance: 'numbers' })
   await berlin.tells([dayWith(dayBefore(1), 'finance', Array.from({ length: 1_000 }, (_, at) => ({ agent: `agent-${at}`, centre: `centre-${at % 10}`, runs: 1 + (at % 7), cents: 1 + (at % 90) })))])

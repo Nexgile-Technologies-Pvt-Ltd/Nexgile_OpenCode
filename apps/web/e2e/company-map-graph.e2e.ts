@@ -9,6 +9,7 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test } from './support/fixtures.ts'
 import { englishLeft, said } from './support/languages.ts'
 import { layoutProblems, withLongerTexts } from './support/layout.ts'
+import { budgetCounts } from './support/perf.ts'
 import { stack } from './support/stack.ts'
 import { steady } from './support/waits.ts'
 
@@ -410,7 +411,7 @@ test('who wants less movement is there at once, and with colours of their own ev
   await expectNoSeriousViolations(page)
 })
 
-test('500 entries are drawn within a second and move smoothly, and the list of 1,000 is there within a second', async ({ page, browserName }) => {
+test('@speed 500 entries are drawn within a second and move smoothly, and the list of 1,000 is there within a second', async ({ page, browserName }) => {
   // the numbers count for one browser that has the machine to itself; the others say that it works at all
   const counts = browserName === 'chromium' && test.info().config.workers === 1
   // from the answer until what it brought has been on the screen for one picture
@@ -447,7 +448,7 @@ test('500 entries are drawn within a second and move smoothly, and the list of 1
   const p95 = firsts[Math.min(firsts.length - 1, Math.floor(firsts.length * 0.95))]!
   console.log(`[company map] 500 entries: first picture p95 ${p95} ms of ${firsts.length}, ${perSecond} pictures a second while it moves; list of 1,000: ${list} ms`)
   if (!counts) return
-  expect(p95).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(p95).toBeLessThan(1_000)
   expect(perSecond).toBeGreaterThanOrEqual(50)
   expect(list).toBeLessThan(1_000)
 })

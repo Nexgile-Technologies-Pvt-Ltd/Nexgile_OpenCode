@@ -309,17 +309,6 @@ jobs:
           NEXGILE_E2E_STEP: security
         run: bun run test:e2e:web -- --grep @security --grep-invert "@nightly|@quarantine"
 
-      # Runtime budgets (@perf, and @speed: tests that also run on the stack jobs, where their budget does not
-      # count) on the built app people get, in Chromium. The stack jobs run the development version
-      # of the app, which is not what a budget is for (WEB-18's audit paging, #469). One test at a
-      # time: a budget is the page's alone on the runner's 4 CPUs (SPC-03's typing target, 20 remote carets, went
-      # from p95 22-33 ms alone to 57 ms beside a second such test, #430).
-      - name: Performance budgets on the built app (@perf, @speed)
-        env:
-          NEXGILE_E2E_REUSE_STACK: "1"
-          NEXGILE_E2E_STEP: perf
-        run: bun run test:e2e:web -- --project=chromium --grep "@perf|@speed" --grep-invert "@nightly|@quarantine" --workers=1
-
       # The baseline scan (passive rules only) of the sign-in page and what it links to. zap-baseline.py
       # exits 1 or 2 when it has alerts at all; check-zap.ts decides on them (Medium or High fails unless
       # accepted). The image is pinned by digest (2.17.1).
@@ -359,6 +348,104 @@ jobs:
           name: web-security-${{ github.run_attempt }}
           path: |
             zap/
+            apps/web/e2e/playwright-report/
+            apps/web/e2e/test-results/
+            infra/.data/logs/
+          if-no-files-found: warn
+          retention-days: 30
+
+  # Budgets of time (@perf, and @speed: tests that also run on the stack jobs, where their budget does not count) on the
+  # built app people get, in Chromium. The stack jobs run the development version of the app, which is not what a budget
+  # is for (WEB-18's audit paging, #469). One test at a time: a budget is the page's alone on the runner's 4 CPUs (SPC-03's
+  # typing target, 20 remote carets, went from p95 22-33 ms alone to 57 ms beside a second such test, #430). Jobs of their
+  # own: in `security` nobody saw a budget while a test before them was red.
+  speed:
+    name: Web budgets of time (built app, ${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      # The spreadsheet and Word tools run with uv, as on the desktop and the cloud runner
+      # (files.e2e.ts compares a creation's XLSX export from the browser with the folder export)
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Cache Bun packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-web-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+
+      - name: Build the Pi agent server
+        run: bun run server:build:subprocess
+
+      # A trial of Studio starts a real Runtime and opens its pages, the Console (apps/web/e2e/studio/hosted.e2e.ts)
+      - name: Build the Console
+        run: bun run --cwd apps/agent-console build
+
+      # `--web=dist` builds the app (`web:build`) and serves it with `web:serve`, which sends the headers
+      # of dist/_headers.json: the production policy, one script hash, immutable hashed files.
+      - name: Start the local stack with the built app
+        run: bun run cloud:dev --detach --web=dist
+
+      - name: Budgets of time (@perf, @speed)
+        env:
+          NEXGILE_E2E_REUSE_STACK: "1"
+          NEXGILE_E2E_STEP: perf
+        run: bun run test:e2e:web -- --project=chromium --grep "@perf|@speed" --grep-invert "@nightly|@quarantine" --workers=1 --shard=${{ matrix.shard }}/3
+
+      - name: Stop the local stack
+        if: always()
+        run: bun run cloud:down || true
+
+      - name: Scan the logs, traces and reports for secrets
+        id: secret-scan
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          bun apps/web/e2e/scripts/scan-logs-for-secrets.ts
+          --env GITHUB_TOKEN
+          --env-file infra/.env.local --public-from infra/.env.example
+          apps/web/e2e/playwright-report apps/web/e2e/test-results infra/.data/logs
+
+      - name: Upload the test results and stack logs
+        if: always() && steps.secret-scan.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-speed-${{ matrix.shard }}-${{ github.run_attempt }}
+          path: |
             apps/web/e2e/playwright-report/
             apps/web/e2e/test-results/
             infra/.data/logs/

@@ -237,7 +237,8 @@ Put tags in the test's title (`test('… @slow', …)`) or its `tag` option.
 | `@slow` | Allowed to take more than 60 s. |
 | `@phase4` | SPC-18's Phase 4 acceptance journey (`specs/phase4-journey.e2e.ts`, [docs/specs/phase-4-acceptance.md](../../../docs/specs/phase-4-acceptance.md)): needs runner containers (the runner image and `NEXGILE_DEV_RUNNERS=provider`) and skips without them, saying so; not nightly. Its own CI job waits for a workflow change (see that page). |
 | `@quarantine` | Flaky; kept out of both jobs until fixed (see below), always with the issue link in the title. |
-| `@perf` | A runtime budget measured in the page (for example WEB-18's audit paging: each page within 300 ms of its answer; SPC-03's editor targets in `specs/specs-editor-perf.e2e.ts`, SPC-16's 500-spec project home and SPC-11's roadmap scroll, whose journeys also run in the stack jobs and only log their numbers there). CI runs them in Chromium in the security job, against the same built app (`--web=dist`), and keeps them out of the stack jobs, which open the development version of the app. Locally, run them against `cloud:dev --web=dist`. |
+| `@perf` | A runtime budget measured in the page (for example WEB-18's audit paging: each page within 300 ms of its answer; SPC-03's editor targets in `specs/specs-editor-perf.e2e.ts`, SPC-16's 500-spec project home and SPC-11's roadmap scroll, whose journeys also run in the stack jobs and only log their numbers there). CI runs them in Chromium in the `speed` jobs, one at a time against the built app (`--web=dist`), and keeps them out of the stack jobs, which open the development version of the app. Locally, run them against `cloud:dev --web=dist`. |
+| `@speed` | A test that also holds the page to a time ("1,000 entries are there within a second"). It runs in the stack jobs with all others, where three tests share the machine and the budget does not count, and once more in the `speed` jobs, where it does. Write the budget as `if (await budgetCounts(page)) expect(p95).toBeLessThan(1_000)` (`support/perf.ts`) and the numbers into an annotation. `scripts/__tests__/speed-tests.test.ts` fails for a test with such a budget and without the tag: its budget would count nowhere. |
 | `@security` | WEB-10's browser checks (`security/`): the headers and fonts, the session cookie, browser storage and sign-out, and the attacker page (`security/attacker-server.ts`, another origin of the same site) trying a form post, a `no-cors` fetch, a WebSocket, a read and a frame. CI runs them in their own job against the built app (`--web=dist`), not in the main stack step. |
 
 ## Flake policy
@@ -278,6 +279,9 @@ ZAP's baseline scan of the sign-in page (`ghcr.io/zaproxy/zaproxy:2.17.1`, pinne
 `apps/web/security/check-zap.ts`, which fails on a Medium or High alert that
 `apps/web/security/zap-accepted.json` does not accept (each accepted alert has a reason and a date at
 most 90 days ahead). The ZAP report is uploaded with the job's results, kept 30 days.
+
+The three `speed` jobs run the budgets of time (`@perf` and `@speed`) in Chromium on the built app, one test at a time.
+Until 1 January 2027 they were a step of `security`, behind its tests, so nobody saw a budget while one of those was red.
 
 ### Nightly run
 

@@ -16,6 +16,7 @@ import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, test } from '../support/fixtures.ts'
 import { signedInRequestContext, STAGING_DIR } from '../support/people.ts'
+import { budgetCounts } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
@@ -264,7 +265,7 @@ test('with the keyboard, each way between the versions leads to the heading of w
   await expect(versions).toBeFocused()
 })
 
-test('30 changes: the raised limit is there without scrolling. 200 files open in under 2 seconds', async ({ page, org }) => {
+test('@speed 30 changes: the raised limit is there without scrolling. 200 files open in under 2 seconds', async ({ page, org }) => {
   const project = await makeProject(page.request, org, '30 changes', list(refund()))
   await save(page.request, org, project, 1, refund(), thirtyChanges(refund()))
   await page.goto(versionsPath(org, project))
@@ -293,7 +294,7 @@ test('30 changes: the raised limit is there without scrolling. 200 files open in
   })
   test.info().annotations.push({ type: 'opening 200 files', description: `${times.map(Math.round).join(', ')} ms` })
   console.log(`opening a comparison of ${Object.keys(files.after).length} files: ${times.map(Math.round).join(', ')} ms`)
-  expect(Math.min(...times)).toBeLessThan(2_000)
+  if (await budgetCounts(page)) expect(Math.min(...times)).toBeLessThan(2_000)
 })
 
 test('500 changes and a text of 20,000 characters', async ({ page, org }) => {

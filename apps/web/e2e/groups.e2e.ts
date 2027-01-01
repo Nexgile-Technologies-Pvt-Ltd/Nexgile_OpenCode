@@ -362,7 +362,7 @@ test('an answer that fails can be asked again; a line that is cut and a sign-in 
   await expect(page.locator('[data-kept-typing] [data-kept-words]')).toHaveText([words])
 })
 
-test('names of every kind, 500 groups and 1,000 people in one of them', async ({ page, org, consoleGuard }) => {
+test('@speed names of every kind, 500 groups and 1,000 people in one of them', async ({ page, org, consoleGuard }) => {
   test.setTimeout(240_000)
   // one group more than an organisation may have
   consoleGuard.allow(/status of 422/)

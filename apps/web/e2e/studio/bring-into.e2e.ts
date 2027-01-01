@@ -13,7 +13,7 @@ import { FILES, inRounds } from '../../src/studio/promotions/__tests__/conflicts
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInEnds, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
-import { pressToShown } from '../support/perf.ts'
+import { budgetCounts, pressToShown } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { example, makeProject, projectPath, type TextFile } from './support/projects.ts'
@@ -429,7 +429,7 @@ test('slow answers, errors, a lost line, another window and a sign-in that ends:
   expect((await filesOf(page.request, org, main))[RULE]).toBe(percent(70).content)
 })
 
-test('200 changed files in two seconds, 1,000 entries in one, names of 200 letters, and a phone', async ({ page, org }) => {
+test('@speed 200 changed files in two seconds, 1,000 entries in one, names of 200 letters, and a phone', async ({ page, org }) => {
   test.setTimeout(240_000)
   const letter = (at: number, text: string): TextFile => ({ path: `documents/letter-${at}.md`, content: `---\nid: letter-${at}\ntitle: Letter ${at}\n---\n${`${text} ${at}. `.repeat(40)}\n` })
   const letters = (text: string) => Array.from({ length: 200 }, (_, at) => letter(at, text))
@@ -448,7 +448,7 @@ test('200 changed files in two seconds, 1,000 entries in one, names of 200 lette
     took.push(Date.now() - from)
   }
   test.info().annotations.push({ type: 'what changes for 200 files, ms', description: took.join(', ') })
-  expect(took.toSorted((a, b) => a - b)[4]!).toBeLessThan(2_000)
+  if (await budgetCounts(page)) expect(took.toSorted((a, b) => a - b)[4]!).toBeLessThan(2_000)
   for (const width of [1440, 640, 390, 320]) {
     await page.setViewportSize({ width, height: 900 })
     await expectNoSidewaysScroll(page, `what comes, in ${width} px`)
@@ -476,7 +476,7 @@ test('200 changed files in two seconds, 1,000 entries in one, names of 200 lette
   }
   test.info().annotations.push({ type: 'the page with 1,000 entries, ms', description: opened.join(', ') })
   console.log(`bring-into: 200 files ${took.join(', ')} ms, 1,000 entries ${opened.join(', ')} ms`)
-  expect(opened.toSorted((a, b) => a - b)[8]!).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(opened.toSorted((a, b) => a - b)[8]!).toBeLessThan(1_000)
   await page.locator('[data-more-promotions]').click()
   await expect(page.locator('[data-promotion]')).toHaveCount(100)
   await page.setViewportSize({ width: 320, height: 900 })

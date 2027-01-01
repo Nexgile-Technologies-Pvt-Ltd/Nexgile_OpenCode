@@ -527,7 +527,7 @@ test('alone in a new organisation, an error, a slow answer, no numbers, and a si
   await counted(page, 1)
 })
 
-test('1,000 members are there within a second, and are found', async ({ page, org }) => {
+test('@speed 1,000 members are there within a second, and are found', async ({ page, org }) => {
   test.slow()
   await played(org, 1_000)
   const counts = await budgetCounts(page)

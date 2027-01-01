@@ -150,7 +150,7 @@ export function EverywhereView(props: EverywhereViewProps) {
           </div>
         </form>
         <div className="flex min-w-0 flex-col gap-2 xl:flex-row xl:items-center xl:justify-between xl:gap-4">
-          <Tabs tabs={offered} open={tab} counts={counts} missing={state.page?.missing ?? []} id={id} onOpen={(next, byKey) => onChange({ tab: next }, byKey)} />
+          <Tabs tabs={offered} open={tab} counts={counts} missing={state.page?.missing ?? []} isCounting={!state.page && state.status !== 'error' && query !== ''} id={id} onOpen={(next, byKey) => onChange({ tab: next }, byKey)} />
           <div className="flex min-w-0 flex-wrap items-center gap-2 xl:shrink-0">
             <Choice label={t('specs.search.all.project')} value={address.project ?? ''} onChange={(key) => onChange({ project: key || null })} data="project">
               <option value="">{t('specs.search.all.anyProject')}</option>

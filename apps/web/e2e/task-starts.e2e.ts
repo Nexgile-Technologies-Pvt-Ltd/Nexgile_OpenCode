@@ -286,7 +286,7 @@ function madeUp(n: number): TaskMessage {
 }
 
 for (const look of [{ colorScheme: 'light', width: 1280 }, { colorScheme: 'dark', width: 1440 }, { colorScheme: 'light', width: 390 }, { colorScheme: 'dark', width: 360 }] as const) {
-  test(`a thousand messages, ${look.colorScheme}, ${look.width} pixels wide: at once there, found by a search, nothing cut and nothing sideways`, async ({ page, startsWorkspace: ws }) => {
+  test(`@speed a thousand messages, ${look.colorScheme}, ${look.width} pixels wide: at once there, found by a search, nothing cut and nothing sideways`, async ({ page, startsWorkspace: ws }) => {
     const id = await makeTask(page, ws, `Many ${hex()}`, 'Look into {{event.title}} and {{event.alert.labels.severity}}.')
     await addressByApi(ws, id)
     const all = Array.from({ length: 1_000 }, (_, i) => madeUp(1_000 - i))

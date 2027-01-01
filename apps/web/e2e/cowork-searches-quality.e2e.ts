@@ -16,6 +16,7 @@ import { connectRepositories, sarifOf, SQL, takeIn } from './support/code-findin
 import { DISCOUNT, LINES_IN_LOOP, OLD_PRICE, PAY, QUALITY_SHOP, searchAgents, setSearches, SLOW, VOUCHER } from './support/code-searches.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { STAGING_DIR } from './support/people.ts'
+import { budgetCounts } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { landingPush, SHOW_BRANCH, threadBranchIn } from './support/scripted.ts'
@@ -315,7 +316,7 @@ test('each view has its own numbers, and what is slow is no weakness', async ({ 
   expect(await startAnswer(page, org, web!, 'slow_places')).toMatchObject({ code: 'forbidden' })
 })
 
-test('a thousand of them, on a phone and with the keyboard', async ({ page, org }) => {
+test('@speed a thousand of them, on a phone and with the keyboard', async ({ page, org }) => {
   const { ids: [web] } = await connectRepositories(page.request, org, ['web'])
   await takeIn(page.request, org, web!, ourFile('unused', Array.from({ length: 1_000 }, (_, n) => ({ kind: 'unused_code', title: `Nobody uses made-up piece ${n + 1}`, path: `src/part-${n % 37}/file-${n}.ts`, line: n + 1, counted: { value: n + 1, unit: 'lines', of: null } }))))
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -330,7 +331,7 @@ test('a thousand of them, on a phone and with the keyboard', async ({ page, org 
     times.push(Date.now() - from)
   }
   test.info().annotations.push({ type: 'view of 1,000', description: times.join(', ') })
-  expect(times.sort((a, b) => a - b)[2]).toBeLessThan(1_500)
+  if (await budgetCounts(page)) expect(times.sort((a, b) => a - b)[2]).toBeLessThan(1_500)
   await expect(page.locator('[data-found="1000"]')).toBeVisible()
   await page.locator('[data-find]').fill('piece 777')
   await expect(rows(page)).toHaveCount(1)

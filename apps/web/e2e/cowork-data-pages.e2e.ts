@@ -17,6 +17,7 @@ import { bodyOf, change, closeShop, connect, inShop, keep, keepMore, openShop, s
 import { dialog, inBothThemes, pathOf, shot, WIDE, words } from './support/databases-page.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { STAGING_DIR } from './support/people.ts'
+import { budgetCounts } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { expectNoSidewaysScroll } from './studio/support/studio.ts'
@@ -319,7 +320,7 @@ test('notes on a table and on a word are written, changed and deleted, also by t
   await expect(note).toHaveCount(2)
 })
 
-test('1,000 kept answers stand within a second and are found; the longest title, 200 % and a narrow phone', async ({ page, org }) => {
+test('@speed 1,000 kept answers stand within a second and are found; the longest title, 200 % and a narrow phone', async ({ page, org }) => {
   test.setTimeout(240_000)
   await page.setViewportSize(WIDE)
   const connectionId = await salesOf(page, org)
@@ -348,7 +349,7 @@ test('1,000 kept answers stand within a second and are found; the longest title,
   const p95 = Object.fromEntries(Object.entries(times).map(([kind, all]) => [kind, Math.round(all.sort((a, b) => a - b)[Math.ceil(all.length * 0.95) - 1]!)]))
   test.info().annotations.push({ type: 'p95 in ms', description: JSON.stringify(p95) })
   console.log('p95 in ms', JSON.stringify(p95))
-  for (const ms of Object.values(p95)) expect(ms).toBeLessThan(1_000)
+  if (await budgetCounts(page)) for (const ms of Object.values(p95)) expect(ms).toBeLessThan(1_000)
   await page.locator('[data-more]').click()
   await expect(page.locator('[data-page]')).toHaveCount(100)
 

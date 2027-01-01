@@ -396,7 +396,7 @@ test('with the keyboard alone', async ({ page, org }) => {
   await expect.poll(focused).not.toBe('nothing')
 })
 
-test('thirty rules with a hundred texts each, all standards and two hundred areas are there at once', async ({ page, org }) => {
+test('@speed thirty rules with a hundred texts each, all standards and two hundred areas are there at once', async ({ page, org }) => {
   test.slow()
   await makeProject(page.request, org, 'Refunds', PACKAGE)
   const own = Array.from({ length: 30 }, (_, n) => ({

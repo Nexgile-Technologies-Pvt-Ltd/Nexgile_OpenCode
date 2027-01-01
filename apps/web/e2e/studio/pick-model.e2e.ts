@@ -12,6 +12,7 @@ import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signedInRequestContext, signInAs, signInEnds, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
+import { budgetCounts } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { serverAway } from './support/lost-answers.ts'
 import { AGENT, card, desk, factsOf, isShown, modelPath, MODELS, ModelRuntime, picked, press, rowOf } from './support/models.ts'
@@ -447,7 +448,7 @@ test('the keyboard, strange names, and phones of 390 and 320 px: nothing is cut,
   expect((await runtime.news()).orders).toEqual([])
 })
 
-test('100 models and a project with 1,000 tests are on the page within a second', async ({ page, org }) => {
+test('@speed 100 models and a project with 1,000 tests are on the page within a second', async ({ page, org }) => {
   test.slow()
   const project = await makeProject(page.request, org, 'A large project', desk(1_000))
   const models = Array.from({ length: 100 }, (_, at) => ({ role: at === 0 ? 'main' : `role-${at}`, model: `made-up-${at}`, facts: factsOf((0.1 + at / 10).toFixed(2), (0.4 + at / 3).toFixed(2), { firstWordMs: 300 + at * 20, line: at % 4 }) }))
@@ -468,6 +469,6 @@ test('100 models and a project with 1,000 tests are on the page within a second'
   })
   const p95 = times.toSorted((a, b) => a - b)[18]!
   test.info().annotations.push({ type: 'p95', description: `${p95} ms` })
-  expect(p95).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(p95).toBeLessThan(1_000)
   await expect(page.locator('[data-condition="writes"] td')).toHaveText('100 of 100 models')
 })

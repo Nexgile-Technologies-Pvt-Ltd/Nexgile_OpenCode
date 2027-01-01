@@ -12,7 +12,7 @@ import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signedInRequestContext, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
-import { pressToShown } from '../support/perf.ts'
+import { budgetCounts, pressToShown } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { stack } from '../support/stack.ts'
 import { loseAnswers, serverAway } from './support/lost-answers.ts'
@@ -334,7 +334,7 @@ test('nobody else finds the set, and with the switch off the page is as before',
   await expect(page.locator('[data-test-set], [data-take-in]')).toHaveCount(0)
 })
 
-test('500 runs: on the page within a second, with the keyboard alone, on a phone and at double size', async ({ page, org }) => {
+test('@speed 500 runs: on the page within a second, with the keyboard alone, on a phone and at double size', async ({ page, org }) => {
   test.slow()
   const long = `${'Sehr lange Beschreibung '.repeat(8)}Donaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenverordnung 🏭 عربي <b>x</b>`
   const { project, path } = await withSet(page.request, org, Array.from({ length: 500 }, (_, at) => row(at + 1, 'open', at === 0 ? { letter: long } : {})), { name: long.slice(0, 200) })
@@ -349,7 +349,7 @@ test('500 runs: on the page within a second, with the keyboard alone, on a phone
   })
   const p95 = times.toSorted((a, b) => a - b)[18]!
   console.log(`a set of 500 runs: p95 ${p95} ms`)
-  expect(p95).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(p95).toBeLessThan(1_000)
   await expect(page.locator('[data-run]')).toHaveCount(50)
   // the keys go on over the end of the page, and none is lost that comes before the next page does
   await page.route(({ pathname, searchParams }) => pathname.endsWith('/cases') && searchParams.has('after'), async (route) => {

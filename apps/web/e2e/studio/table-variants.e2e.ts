@@ -14,6 +14,7 @@ import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test, type TestOrg } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
+import { budgetCounts } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
 import { colleagueSaves, filesOf } from './support/code.ts'
 import { makeProject, type TextFile } from './support/projects.ts'
@@ -380,7 +381,7 @@ test('who may only read, the switch, a phone, both themes, and names in Arabic a
   await expect(page.locator('[data-take-back]')).toHaveCount(0)
 })
 
-test('200 variants with 200 rows open in less than a second, and one of them is found by its name', async ({ page, org }) => {
+test('@speed 200 variants with 200 rows open in less than a second, and one of them is found by its name', async ({ page, org }) => {
   const lines = Array.from({ length: 200 }, (_, index) => `{ id: r${index}, when: { amount: { at_least: "${index * 10}.00", less: "${index * 10 + 10}.00" } }, then: { result: pay } }`)
   const variants = Array.from({ length: 200 }, (_, index) => `      - { id: v${index}, title: "Country ${index}", values: [C${index}], cells: { ${Array.from({ length: 5 }, (_, at) => `r${(index * 7 + at * 31) % 200}: { then: { result: ask }, basis: { then: { result: pay } } }`).join(', ')} }, state: draft }`)
   const project = await makeProject(page.request, org, 'Refunds', [
@@ -403,7 +404,7 @@ test('200 variants with 200 rows open in less than a second, and one of them is 
     return times
   })
   console.log(`200 variants with 200 rows are there after ${took.join(', ')} ms`)
-  expect(Math.min(...took)).toBeLessThan(1000)
+  if (await budgetCounts(page)) expect(Math.min(...took)).toBeLessThan(1000)
   await page.locator('[data-find-variant]').fill('country 137')
   await expect(page.locator('[data-variant]')).toHaveCount(1)
   const began = Date.now()

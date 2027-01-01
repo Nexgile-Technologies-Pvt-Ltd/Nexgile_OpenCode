@@ -15,12 +15,14 @@ export interface TabsProps {
   /** null while nothing was counted; of a kind that is missing or never counted there is none. */
   counts: ReadonlyMap<PageTab, number> | null
   missing: readonly SearchTab[]
+  /** The first numbers are on their way: each tab keeps the room of one, so that none moves away from under the pointer when they come. */
+  isCounting: boolean
   id: string
   /** `byKey`: moved to with an arrow key, which is no step to go back to. */
   onOpen(tab: PageTab, byKey: boolean): void
 }
 
-export function Tabs({ tabs, open, counts, missing, id, onOpen }: TabsProps) {
+export function Tabs({ tabs, open, counts, missing, isCounting, id, onOpen }: TabsProps) {
   const { t } = useTranslation()
   const buttons = useRef(new Map<PageTab, HTMLButtonElement>())
   useEffect(() => {
@@ -62,6 +64,9 @@ export function Tabs({ tabs, open, counts, missing, id, onOpen }: TabsProps) {
                 <span aria-hidden="true">{formatNumber(count)}</span>
                 <span className="sr-only"> {t('specs.search.page.results', { count })}</span>
               </span>
+            )}
+            {isCounting && count === undefined && tab !== 'code' && (
+              <span className="invisible rounded-full px-1.5 text-caption font-medium tabular-nums" aria-hidden="true" data-search-tab-room="">{formatNumber(0)}</span>
             )}
           </button>
         )

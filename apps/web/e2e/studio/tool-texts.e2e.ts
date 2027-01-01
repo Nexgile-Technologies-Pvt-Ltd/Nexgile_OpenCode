@@ -330,7 +330,7 @@ test.describe('when something fails, and with others', () => {
   })
 })
 
-test('1,000 calls and a name with everything in it: 20 at a time, found by a word, open within a second, and nothing breaks out', async ({ page, org }) => {
+test('@speed 1,000 calls and a name with everything in it: 20 at a time, found by a word, open within a second, and nothing breaks out', async ({ page, org }) => {
   test.slow()
   const file = largeFile(1_000)
   const strange = 'Größe 🙂 مرحبا <b>bold</b> ' + 'x'.repeat(170)

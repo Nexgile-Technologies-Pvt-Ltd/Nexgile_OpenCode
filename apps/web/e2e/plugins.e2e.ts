@@ -16,7 +16,7 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 import { pressUntilFocused } from './support/keys.ts'
 import { gotoReady } from './support/load.ts'
 import { signInAs, signInEnds } from './support/people.ts'
-import { percentile } from './support/perf.ts'
+import { budgetCounts, percentile } from './support/perf.ts'
 import { onPhone } from './support/phone.ts'
 import { hookFiles, manyPlugins, pluginFile, pluginFiles, pluginRulesOn, putPlugin, sendPlugin } from './support/plugins.ts'
 import { makeSet, ruleSetsOn } from './support/rule-sets.ts'
@@ -386,7 +386,7 @@ test.describe('on a phone', () => {
   })
 })
 
-test('a thousand plugins: found within a second, and the next page comes', async ({ page, browser, specsTeam }) => {
+test('@speed a thousand plugins: found within a second, and the next page comes', async ({ page, browser, specsTeam }) => {
   test.setTimeout(150_000)
   const team = await specsTeam(browser, [])
   await on(team)
@@ -407,7 +407,7 @@ test('a thousand plugins: found within a second, and the next page comes', async
     await expect(card(page).locator('[data-plugin]')).toHaveCount(1)
     took.push(performance.now() - from)
   }
-  expect(percentile(took, 95)).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(percentile(took, 95)).toBeLessThan(1_000)
   await card(page).getByRole('searchbox').fill('')
   await expect(card(page).locator('[data-plugin]')).toHaveCount(50)
   await card(page).locator('[data-plugins-more]').click()
