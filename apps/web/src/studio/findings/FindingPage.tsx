@@ -98,7 +98,7 @@ function OpenFinding({ client, projectId, findingId }: FindingProps) {
   const [dialog, setDialog] = useState<'repaired' | 'dismissed' | null>(null)
   const saying = useStep(again, findingsProblem)
   // somebody else may say how far it is while the person writes why: looking at it changes nothing that they could write over
-  const [seen, orTold] = useSeen(finding, (one) => (one?.state === 'new' ? 'seen' : one?.state), dialog !== null)
+  const [seen, orTold] = useSeen(finding ?? undefined, (one) => (one?.state === 'new' ? 'seen' : one?.state), dialog !== null)
   const say = useCallback(async (one: StudioAgentFinding, what: Said) => {
     await client.call('studio.findings.state', { params: { ...params, findingId: one.id }, body: { ...what, version: one.version } })
     again()

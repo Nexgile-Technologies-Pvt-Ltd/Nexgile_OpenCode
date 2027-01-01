@@ -142,7 +142,7 @@ export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, hea
     })
   }
   // the form holds what the person saw when they opened it: somebody else may save another order of the same judges meanwhile
-  const [seen, orTold] = useSeen(ofProject.value, (one) => JSON.stringify(one?.judges.map(({ name, severity }) => [name, severity.own])), place.isSeverity === true)
+  const [seen, orTold] = useSeen(ofProject.value ?? undefined, (one) => JSON.stringify(one?.judges.map(({ name, severity }) => [name, severity.own])), place.isSeverity === true)
   const saveSeverity = async (changes: ReadonlyArray<{ name: string; severity: JudgeSeverity }>): Promise<boolean> => {
     setSaid(null)
     let isSaved = false
