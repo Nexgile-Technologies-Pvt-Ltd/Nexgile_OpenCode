@@ -50,6 +50,13 @@ describe('the card', () => {
     expect(markup).toContain('aria-label="Decide: Person in charge"')
     expect(markup).toContain('aria-label="Change: Name"')
   })
+  test('one record is one record', () => {
+    const [name] = FIELDS
+    const numbers = { ...name!.numbers!, compared: 1, differ: 1, empty: 1 }
+    const markup = card(view({ fields: [{ ...name!, numbers }], counted: { at: '2027-01-01T09:00:00.000Z', things: 1, part: null } }))
+    expect(row(markup, 'name')).toContain('1 has none in CRM')
+    expect(textOf(markup)).toMatch(/in 1 record\./)
+  })
   test('whoever may only read gets no button, and somebody who is not told a number no promise of one', () => {
     const markup = card(view({ may: { decide: false, count: false, list: false }, counted: null, fields: FIELDS.map((one) => ({ ...one, numbers: null, proposal: null })) }))
     expect(markup).not.toContain('<button')

@@ -46,7 +46,7 @@ export function numberWords(t: TFunction, { numbers, state, parts }: Pick<MapThi
     more: [
       ...(spelling > 0 ? [t('companyMap.leading.spelling', { number: formatNumber(spelling) })] : []),
       ...(apart > 0 ? [t('companyMap.leading.apart', { number: formatNumber(apart) })] : []),
-      ...(empty > 0 && state === 'decided' ? [t('companyMap.leading.empty', { number: formatNumber(empty), system: nameIn(systems, parts[0]!) })] : []),
+      ...(empty > 0 && state === 'decided' ? [t('companyMap.leading.empty', { count: empty, number: formatNumber(empty), system: nameIn(systems, parts[0]!) })] : []),
     ],
   }
 }

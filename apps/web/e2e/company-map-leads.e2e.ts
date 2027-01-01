@@ -49,7 +49,7 @@ test('the fields with their numbers, the records and their file, a decision that
   await expect(row(page, 'name')).toContainText(words('spelling', { number: P.spelling }))
   await expect(row(page, 'name')).toContainText(words('counts.two', { system: 'CRM' }))
   await expect(row(page, 'country')).toContainText(of(P.country, IN_BOTH - P.countryEmpty))
-  await expect(row(page, 'country')).toContainText(words('empty', { number: P.countryEmpty + P.onlyInCrm, system: 'ERP' }))
+  await expect(row(page, 'country')).toContainText(words('empty_other', { number: P.countryEmpty + P.onlyInCrm, system: 'ERP' }))
   await expect(row(page, 'credit')).toContainText(words('only', { system: 'ERP' }))
   await expect(row(page, 'in_charge')).toContainText(words('nobody'))
   await expect(row(page, 'in_charge')).toContainText(of(P.inCharge))

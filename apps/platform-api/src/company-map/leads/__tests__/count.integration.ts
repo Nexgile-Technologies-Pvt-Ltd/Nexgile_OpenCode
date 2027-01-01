@@ -131,3 +131,18 @@ describe('nobody and nothing to count with', () => {
     expect(await w.count()).toBe('counted')
   }, 60_000)
 })
+
+describe('a system with one record, and with none', () => {
+  const leave = async (crm: string, erp: string) => {
+    await w.a.crmShop.admin.query(`delete from sales.clients where ${crm}`)
+    await w.a.erpShop.admin.query(`delete from sales.debtors_of_clients where ${erp}`)
+    await w.ask()
+    expect(await w.count()).toBe('counted')
+    return [(await w.row())!.fields.things, (await fieldsOf()).name] as const
+  }
+  test('the numbers are about what is there', async () => {
+    expect(await leave(`no is distinct from 'K-00001'`, `kunnr <> '0000000001'`)).toMatchObject([1, { compared: 1, differ: 1, spelling: 0 }])
+    expect(await leave('false', 'true')).toMatchObject([1, { compared: 0, differ: 0, parts: { erp: { there: 0, filled: 0, missing: 1 } } }])
+    expect(await leave('true', 'true')).toMatchObject([0, { compared: 0, differ: 0 }])
+  }, 60_000)
+})

@@ -44,7 +44,7 @@ function About({ fields: { counts, counted, isCounting, why, responsible } }: { 
     <div className="flex min-w-0 flex-col gap-1 text-label-sm text-secondary">
       <p role="status" className="wrap-anywhere" data-leading-state={isCounting ? 'counting' : counted ? 'counted' : 'none'}>
         {!counts ? t('companyMap.leading.draft') : [
-          counted && t(isPart ? 'companyMap.leading.countedPart' : 'companyMap.leading.counted', { time: formatDateTime(counted.at), number: formatNumber(isPart ? counted.part! : counted.things) }),
+          counted && (isPart ? t('companyMap.leading.countedPart', { time: formatDateTime(counted.at), number: formatNumber(counted.part!) }) : t('companyMap.leading.counted', { time: formatDateTime(counted.at), count: counted.things, number: formatNumber(counted.things) })),
           isCounting ? t(counted ? 'companyMap.leading.isCounting' : 'companyMap.leading.isCountingFirst') : why !== null ? t(`companyMap.leading.why.${why}`) : counted === null && t('companyMap.leading.notCounted'),
         ].filter(Boolean).join(' ')}
       </p>

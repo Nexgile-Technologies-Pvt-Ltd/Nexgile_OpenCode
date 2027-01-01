@@ -183,6 +183,11 @@ describe('an answer that is not about single records', () => {
     ])
     expect(sayCounted({ used: country!.one, numbers: { ...numbers, differ: 0 }, ...counted }, TELLING)).toEqual([])
     expect(sayCounted({ used: country!.one, numbers: null, ...counted }, TELLING)).toEqual([])
+    const single = { ...numbers, compared: 1, differ: 1, parts: { ...numbers.parts, erp: { ...numbers.parts['erp']!, missing: 1 } } }
+    expect(sayCounted({ used: country!.one, numbers: single, ...counted, things: 2 }, TELLING)).toEqual([
+      'Country: the systems say two different things about 1 of 1 record of "Customer". ERP counts. Counted on 2026-12-31.',
+      'Country: 1 of 2 records of "Customer" has none in ERP and one in another system. That one is not in this answer, because ERP counts.',
+    ])
   })
   test('another system leads since they were counted: what is missing is what that one does not have', async () => {
     const [, { one }] = await used('select country, sum(credit_limit) from customer group by 1') as [unknown, { one: UsedField }]
