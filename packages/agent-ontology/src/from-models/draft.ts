@@ -1,0 +1,381 @@
+/**
+ * From a model to the finds that the map takes in. A table is looked for in the connected sources, and its columns come from there. Where no source has
+ * it, the draft says what the file and its formulas say. Each formula is checked against its table, and what does not fit is listed and never bent.
+ */
+import { checkNumber } from '@nexgile/agent-spec/meanings'
+import { MAX_EXPRESSION_LENGTH, type Expr } from '@nexgile/agent-spec/expr'
+import { PACKAGE_LIMITS, textProblem, type Source } from '@nexgile/agent-spec/schema'
+import { withoutStrange } from '@nexgile/agent-spec/signs'
+import type { EntryContent } from '../entry/entry.ts'
+import { idFrom } from '../entry/map.ts'
+import type { Find } from '../entry/merge.ts'
+import type { OpenPoint } from '../entry/open.ts'
+import { placeOf, type ColumnDescription, type ColumnKind, type TableDescription } from '../from-sql/describe.ts'
+import { descriptionFrom, isOrder, type FieldDraft } from '../from-sql/fields.ts'
+import { Names, titleFrom, wordsOf } from '../from-sql/names.ts'
+import { fieldForColumn, objectDraft } from '../from-sql/objects.ts'
+import { functionsIn, withWhere } from './formula.ts'
+import { FORMAT_NAMES, type Left, type Lies, type Place, type Said, type TheirField, type TheirModel, type TheirNumber, type TheirTable } from './model.ts'
+import { Notes, type Columns } from './scope.ts'
+import { columnsOf, tablesOf, write, type ColumnName } from './tree.ts'
+import { sayNote, Untold, type Note, type WhyCode } from './why.ts'
+
+/** A table of a source that is connected, as the product knows it already. */
+export interface KnownTable {
+  /** The source, by the name that the map has for it. */
+  source: string
+  /** The database, catalogue or project in which it lies, when the source has several. */
+  database?: string
+  table: TableDescription
+  /** The object that the map has for it. */
+  object?: EntryContent
+}
+
+export interface FromModel {
+  model: TheirModel
+  /** What the map calls the model: each entry names it as its source, so a newer file with the same name finds them again. */
+  ref: string
+  readAt: string
+  tables?: readonly KnownTable[]
+}
+
+/** A number that came in, with everything that a person compares before it is taken. */
+export interface NumberFound {
+  /** Its place in `finds`. */
+  find: number
+  name: string
+  place: Place
+  said: string
+  /** What it does not say of itself. */
+  notes: Note[]
+  /** Where its table lies. Null: the table is not connected here. */
+  source: string | null
+}
+
+export interface Counted {
+  /** So many the file has. */
+  there: number
+  /** So many are in an entry. */
+  taken: number
+  /** So many are in `left`. */
+  left: number
+}
+
+export interface ModelDrafts {
+  finds: Find[]
+  numbers: NumberFound[]
+  left: Left[]
+  /** Tables of the model that no connected source has, or that more than one has. */
+  unmatched: { table: string; lies: string; in: string[] }[]
+  counts: { tables: Counted; fields: Counted; links: Counted; numbers: Counted }
+}
+
+const upTo = (text: string, max: number): string => ([...text].length <= max ? text : `${[...text].slice(0, max - 1).join('')}…`)
+/** A name of the file as one line that an entry may hold. Names are data: nothing that hides or turns a text comes along. */
+export const lineFrom = (text: string | undefined, max: number = PACKAGE_LIMITS.title): string | undefined => {
+  const line = text === undefined ? '' : withoutStrange(text.toWellFormed()).replace(/\s+/gu, ' ').trim()
+  return line === '' || textProblem(upTo(line, max), 'one') !== null ? undefined : upTo(line, max)
+}
+const titleOfName = (name: string): string => lineFrom(/[\s\p{Lu}]/u.test(name.slice(1)) && !/_/.test(name) ? name : titleFrom(wordsOf(name), name)) ?? 'No name'
+const titleOf = (said: Said, name: string): string => lineFrom(said.title) ?? titleOfName(name)
+
+/** Other words that are no order to a model, each once, and never the title again. */
+function otherWords(words: readonly (string | undefined)[], title: string): string[] {
+  const seen = new Set([plain(title)])
+  const kept: string[] = []
+  for (const word of words) {
+    const line = lineFrom(word)
+    if (line === undefined || isOrder(line) || seen.has(plain(line))) continue
+    seen.add(plain(line))
+    kept.push(line)
+  }
+  return kept.slice(0, PACKAGE_LIMITS.otherNames)
+}
+const plain = (text: string): string => text.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLowerCase()
+
+const sameLetters = (left: string, right: string): boolean => left.toLowerCase() === right.toLowerCase()
+
+/** The tables of the sources that this can be. A file often leaves the database or the schema out, and its capitals are seldom those of the database. */
+function fitting(lies: Lies, known: readonly KnownTable[]): KnownTable[] {
+  const fits = known.filter(({ table, database }) => sameLetters(table.name, lies.name) && (lies.schema === undefined || sameLetters(table.schema, lies.schema)) && (lies.database === undefined || database === undefined || sameLetters(database, lies.database)))
+  const exact = fits.filter(({ table }) => table.name === lies.name && (lies.schema === undefined || table.schema === lies.schema))
+  return exact.length > 0 && exact.length < fits.length ? exact : fits
+}
+
+/** One table of the map, which several tables of a model can be: the customers of an order, and those of a delivery. */
+interface Table {
+  theirs: TheirTable[]
+  known: KnownTable | null
+  /** What the source says, or what the file and its formulas say. */
+  described: TableDescription
+  /** The object of the map, or the draft of it. */
+  content: EntryContent
+  find: Find | null
+}
+
+const liesAs = (lies: Lies | null): string => (lies === null ? '' : [lies.database, lies.schema, lies.name].filter((part) => part !== undefined).join('.'))
+
+/** Words in the name of a column that say what it holds, for a file that does not. */
+const kindByName = (column: string): ColumnKind => {
+  const words = wordsOf(column)
+  return /^(?:is|has)$/.test(words[0] ?? '') ? 'boolean' : words.some((word) => /^(?:date|day|datum|tag)$/.test(word)) ? 'date' : words.some((word) => /^(?:at|time|timestamp|ts)$/.test(word)) ? 'moment' : 'text'
+}
+
+/** What is known about the columns of all tables. Of a table that no source has, the formulas tell more with each number. */
+class Known implements Columns {
+  private readonly learned = new Map<string, ColumnKind>()
+  private readonly described = new Map<string, Map<string, ColumnDescription>>()
+  private readonly said = new Map<string, Map<string, TheirField>>()
+
+  constructor(model: TheirModel, known: ReadonlyMap<string, KnownTable | null>) {
+    for (const { id, fields } of model.tables) {
+      const table = known.get(id)
+      if (table) this.described.set(id, new Map(table.table.columns.flatMap((column) => [[column.name, column], [column.name.toLowerCase(), column]])))
+      this.said.set(id, new Map(fields.map((field) => [field.column, field])))
+    }
+  }
+  column({ table, field }: ColumnName): ColumnDescription | undefined { const columns = this.described.get(table); return columns?.get(field) ?? columns?.get(field.toLowerCase()) }
+  private static key({ table, field }: ColumnName): string { return JSON.stringify([table, field]) }
+  kindOf(name: ColumnName): ColumnKind | undefined {
+    if (this.described.has(name.table)) return this.column(name)?.kind
+    return this.said.get(name.table)?.get(name.field)?.kind ?? this.learned.get(Known.key(name))
+  }
+  canBeMissing(name: ColumnName): boolean { return this.column(name)?.nullable ?? true }
+  learn(name: ColumnName, kind: ColumnKind): void { if (!this.described.has(name.table)) this.learned.set(Known.key(name), kind) }
+  learnedIn(table: string): [string, ColumnKind][] { return [...this.learned].flatMap(([key, kind]) => { const [own, field] = JSON.parse(key) as [string, string]; return own === table ? [[field, kind] as [string, ColumnKind]] : [] }) }
+}
+
+export function draftFromModel({ model, ref, readAt, tables: known = [] }: FromModel): ModelDrafts {
+  const left: Left[] = [...model.left]
+  const format = FORMAT_NAMES[model.format]
+  const sourceIn = (place: Place, said?: string): Source => {
+    const quote = said === undefined ? undefined : withoutStrange(said.toWellFormed().replace(/\r\n?/g, '\n')).trim()
+    return {
+      kind: 'code', ref: lineFrom(ref, PACKAGE_LIMITS.value)!, place: upTo(lineFrom(place.at, PACKAGE_LIMITS.value) ?? 'model', PACKAGE_LIMITS.value), read_at: readAt,
+      ...(quote ? { quote: upTo(quote, PACKAGE_LIMITS.quote) } : {}), found_by: { method: 'description' },
+    }
+  }
+
+  // which table of which source each one is
+  const matches = new Map<string, KnownTable | null>()
+  const unmatched: ModelDrafts['unmatched'] = []
+  for (const table of model.tables) {
+    const fits = table.lies === null ? [] : fitting(table.lies, known)
+    matches.set(table.id, fits.length === 1 ? fits[0]! : null)
+    if (fits.length !== 1) unmatched.push({ table: titleOf(table, table.name), lies: liesAs(table.lies), in: fits.map(({ source }) => source) })
+  }
+  const columns = new Known(model, matches)
+
+  // the numbers first: they tell what a column holds when nobody else does
+  const translated = model.numbers.map((number) => {
+    const notes = new Notes()
+    try { return { number, notes, ...number.translate(columns, notes) } } catch (error) {
+      if (!(error instanceof Untold)) throw error
+      left.push({ kind: 'number', name: number.title ?? number.name, place: number.place, why: error.why, said: number.said })
+      return null
+    }
+  }).filter((one) => one !== null)
+
+  // the objects
+  const joined = new Map<string, Set<string>>()
+  for (const { from, to } of model.links) for (const end of [from, to]) for (const column of end.columns) joined.set(end.table, (joined.get(end.table) ?? new Set()).add(column))
+  const byPlace = new Map<string, TheirTable[]>()
+  for (const table of model.tables) {
+    const match = matches.get(table.id)
+    const place = match ? JSON.stringify(['known', match.source, match.database ?? '', match.table.schema, match.table.name]) : table.lies === null ? JSON.stringify(['made', table.id]) : JSON.stringify(['said', liesAs(table.lies).toLowerCase()])
+    byPlace.set(place, [...(byPlace.get(place) ?? []), table])
+  }
+  const finds: Find[] = []
+  const tables = new Map<string, Table>()
+  const names = new Names(model.tables.map(({ id, lies }) => ({ schema: matches.get(id)?.table.schema ?? lies?.schema ?? '', name: lies?.name ?? id })))
+  const ids = new Set<string>()
+  const idOf = (title: string, kind: Find['kind']): string => {
+    const wish = idFrom(title, kind)
+    let id = wish
+    for (let at = 2; ids.has(`${kind}/${id}`); at++) id = `${wish.slice(0, 55)}-${at}`
+    ids.add(`${kind}/${id}`)
+    return id
+  }
+  for (const theirs of byPlace.values()) {
+    const [first] = theirs as [TheirTable]
+    const match = matches.get(first.id) ?? null
+    const described = match?.table ?? describedBy(theirs, columns, joined, translated.flatMap(({ formula, day }) => [...columnsOf(formula), ...(day ? [day] : [])]))
+    const table: Table = { theirs, known: match, described, content: { id: '', title: '' }, find: null }
+    if (match?.object) table.content = match.object
+    else {
+      const find = objectOf(table, names, { readAt, format, source: match?.source ?? null, linked: new Set(theirs.flatMap(({ id }) => [...(joined.get(id) ?? [])])), sourceIn })
+      find.content.id = idOf(find.content.title, 'object')
+      table.find = find
+      table.content = find.content as EntryContent
+      finds.push(find)
+    }
+    for (const { id, fields } of theirs) {
+      tables.set(id, table)
+      for (const field of fields) if (fieldForColumn(table.content, columnIn(described, field.column)) === null) left.push({ kind: 'field', name: `${first.name}.${field.column}`, place: field.place, why: described.columns.length > PACKAGE_LIMITS.fields ? { code: 'too_many_fields' } : { code: 'does_not_fit', name: `its table has no column "${field.column}"` } })
+    }
+  }
+
+  // the links
+  let linksTaken = 0
+  for (const link of model.links) {
+    const [from, to] = [tables.get(link.from.table), tables.get(link.to.table)]
+    const stays = (code: WhyCode, name?: string) => left.push({ kind: 'link', name: link.title ?? link.name, place: link.place, why: name === undefined ? { code } : { code, name } })
+    if (!from || !to) { stays('link_without_end'); continue }
+    const [fromFields, toFields] = [[from, link.from.columns], [to, link.to.columns]].map(([table, list]) => (list as string[]).map((column) => fieldForColumn((table as Table).content, columnIn((table as Table).described, column))))
+    const gone = [...fromFields!.flatMap((name, at) => (name === null ? [link.from.columns[at]!] : [])), ...toFields!.flatMap((name, at) => (name === null ? [link.to.columns[at]!] : []))]
+    if (gone.length > 0) { stays('does_not_fit', `there is no column ${gone.map((name) => `"${name}"`).join(', ')}`); continue }
+    if (fromFields!.length > PACKAGE_LIMITS.keyParts) { stays('link_by_formula'); continue }
+    const role = lineFrom(link.role)
+    linksTaken++
+    finds.push({
+      kind: 'link',
+      content: {
+        id: idOf(`${from.content.id} ${role ?? ''} ${to.content.id}`, 'link'),
+        title: upTo(lineFrom(link.title) ?? `${from.content.title} → ${to.content.title}${role ? ` (${role})` : ''}`, PACKAGE_LIMITS.title),
+        ...descriptionFrom(link.description),
+        from: { object: from.content.id, fields: fromFields }, to: { object: to.content.id, fields: toFields }, many: link.many,
+        source: sourceIn(link.place),
+      },
+      open: [{ kind: 'guess', code: 'link_of_model', risk: 'middle', text: `The model of ${format} says that these belong together. Nobody has looked yet whether the values of both sides fit.` }],
+    })
+  }
+
+  // the numbers
+  const numbers: NumberFound[] = []
+  const names_ = Map.groupBy(translated, ({ number }) => plain(titleOf(number, number.name)))
+  for (const { number, notes, formula: whole, day } of translated) {
+    const stays = (code: WhyCode, name?: string) => left.push({ kind: 'number', name: number.title ?? number.name, place: number.place, why: name === undefined ? { code } : { code, name: upTo(name, 200) }, said: number.said })
+    const used = columnsOf(whole)
+    const over = [...new Set(tablesOf(whole).map((table) => tables.get(table)))]
+    if (over.length !== 1 || !over[0]) {
+      if (over.length > 1) stays('several_tables', over.map((table) => table?.content.title ?? '').join(', '))
+      else stays('no_number')
+      continue
+    }
+    const [table] = over as [Table]
+    if (table.known === null && table.theirs.every(({ lies }) => lies === null)) { stays('made_table'); continue }
+    const gone = used.filter((name) => fieldForColumn(table.content, columnIn(table.described, name.field)) === null)
+    if (gone.length > 0) { stays('does_not_fit', `its table has no column ${[...new Set(gone.map(({ field }) => `"${field}"`))].join(', ')}`); continue }
+    const fieldOf = ({ field }: ColumnName): string => fieldForColumn(table.content, columnIn(table.described, field))!
+    const { formula, where } = withWhere(whole)
+    const [formulaText, whereText] = [write(formula, fieldOf), where && write(where, fieldOf)]
+    if (Math.max(formulaText.length, whereText?.length ?? 0) > MAX_EXPRESSION_LENGTH) { stays('too_large'); continue }
+    const dayField = day && tables.get(day.table) === table ? fieldForColumn(table.content, columnIn(table.described, day.field)) : null
+    const unit = lineFrom(number.unit, PACKAGE_LIMITS.unit)
+    const draft = { formula: formulaText, ...(whereText === null ? {} : { where: whereText }), ...(unit === undefined ? {} : { unit }), ...(dayField === null || !holdsDay(table.content, dayField) ? {} : { day: dayField }) }
+    // whether agents may use a column is decided by people later. Here only counts whether the formula means something
+    const [problem] = checkNumber(draft, { fields: withAllRights(table.content) }).problems.filter(({ severity }) => severity === 'error')
+    if (problem) { stays('does_not_fit', problem.message); continue }
+    const title = titleOf(number, number.name)
+    const twins = names_.get(plain(title))!.filter((other) => other.number !== number)
+    for (const { number: twin } of twins) notes.add('same_name', `${twin.place.file} ${twin.place.at}`)
+    const also = otherWords([...(number.also ?? []), number.title === undefined ? undefined : titleOfName(number.name)], title)
+    giveRights(table, formula, where, draft.day)
+    numbers.push({ find: finds.length, name: title, place: number.place, said: number.said, notes: notes.all, source: table.known?.source ?? null })
+    finds.push({
+      kind: 'number',
+      content: { id: idOf(title, 'number'), title, ...descriptionFrom(number.description), object: table.content.id, ...draft, ...(also.length > 0 ? { also } : {}), source: sourceIn(number.place, number.said) },
+      open: openOf(notes.all, { format, isConnected: table.known !== null, orders: isOrder(number.description) }),
+    })
+  }
+
+  const countOf = (kind: Left['kind'], taken: number): Counted => { const stayed = left.filter((one) => one.kind === kind).length; return { there: taken + stayed, taken, left: stayed } }
+  const fields = model.tables.reduce((sum, table) => sum + table.fields.length, 0)
+  const fieldsGone = left.filter(({ kind, why: { code } }) => kind === 'field' && (code === 'too_many_fields' || code === 'does_not_fit')).length
+  return { finds, numbers, left, unmatched, counts: { tables: countOf('table', model.tables.length), fields: countOf('field', fields - fieldsGone), links: countOf('link', linksTaken), numbers: countOf('number', numbers.length) } }
+}
+
+/** The column as the source writes it, when a file writes its letters in another way. */
+function columnIn({ columns }: TableDescription, name: string): string {
+  return (columns.find((column) => column.name === name) ?? columns.find((column) => sameLetters(column.name, name)))?.name ?? name
+}
+
+/** A table that no source has, as its file and the formulas over it tell about it. */
+function describedBy(theirs: readonly TheirTable[], columns: Known, joined: ReadonlyMap<string, ReadonlySet<string>>, used: readonly ColumnName[]): TableDescription {
+  const [first] = theirs as [TheirTable]
+  const found = new Map<string, ColumnDescription>()
+  const add = (name: string, kind: ColumnKind | undefined, comment?: string) => { const before = found.get(name); if (!before) found.set(name, { name, kind: kind ?? kindByName(name), type: kind ?? '', nullable: true, ...(comment === undefined ? {} : { comment }) }) }
+  for (const { id, fields, key } of theirs) {
+    const learned = new Map(columns.learnedIn(id))
+    for (const field of fields) add(field.column, field.kind ?? learned.get(field.column), field.description)
+    for (const name of [...key, ...(joined.get(id) ?? [])]) add(name, learned.get(name) ?? 'text')
+    for (const [name, kind] of learned) add(name, kind)
+    for (const { table, field } of used) if (table === id) add(field, columns.kindOf({ table, field }))
+  }
+  return { schema: first.lies?.schema ?? '', name: first.lies?.name ?? first.name, kind: 'table', columns: [...found.values()], primaryKey: first.key.length > 0 ? first.key : null, uniqueKeys: [], foreignKeys: [], rows: { count: null, how: 'unknown' }, readable: false }
+}
+
+/** The draft of the object, with the titles and the words of the model. */
+function objectOf(table: Table, names: Names, { readAt, format, source, linked, sourceIn }: { readAt: string; format: string; source: string | null; linked: ReadonlySet<string>; sourceIn(place: Place): Source }): Find {
+  const { theirs, described } = table
+  const [first] = theirs as [TheirTable]
+  const given = theirs.find(({ key }) => key.length > 0)?.key.map((column) => columnIn(described, column))
+  const isOne = (columns: readonly string[]) => given !== undefined && given.length === columns.length && given.every((column) => columns.includes(column))
+  const key = described.primaryKey ? { columns: described.primaryKey, by: 'key' as const } : given ? { columns: given, by: 'key' as const } : null
+  const title = titleOf(first, first.name)
+  const meaning = new Map<string, { title?: string; also?: string[] }>()
+  for (const { fields } of theirs) for (const field of fields) {
+    const own = lineFrom(field.title)
+    const also = otherWords(field.also ?? [], own ?? field.column)
+    const column = columnIn(described, field.column)
+    if (!meaning.has(column) && (own !== undefined || also.length > 0)) meaning.set(column, { ...(own === undefined ? {} : { title: own }), ...(also.length > 0 ? { also } : {}) })
+  }
+  const withWords: TableDescription = { ...described, columns: described.columns.map((column) => { const said = theirs.flatMap(({ fields }) => fields).find((field) => columnIn(described, field.column) === column.name)?.description; return said === undefined || column.comment !== undefined ? column : { ...column, comment: said } }) }
+  const draft = objectDraft({ name: source ?? format }, names, withWords, { key, linked, at: readAt, ask: source ?? 'not-connected' })
+  const content = draft.content as EntryContent & { fields: Record<string, FieldDraft>; questions?: { connection?: string; also?: string[] } }
+  for (const [column, said] of meaning) {
+    const field = content.fields[fieldForColumn(content, column) ?? '']
+    if (!field) continue
+    if (said.title !== undefined) field.title = said.title
+    if (said.also) field.also = said.also
+  }
+  const also = otherWords([...(first.also ?? []), ...theirs.slice(1).flatMap((other) => [titleOf(other, other.name), ...(other.also ?? [])])], title)
+  if (content.questions && also.length > 0) content.questions.also = also
+  const open = (draft.open ?? []).filter(({ code }) => code !== 'rows_of_roles')
+  if (source === null) {
+    delete content.questions
+    content.table = liesAs(first.lies) || first.name
+    open.unshift({ kind: 'question', code: 'not_connected', field: 'table', risk: 'high', text: `No connected source has the table "${liesAs(first.lies) || first.name}". Connect the source, or say which table it is. Until then, nobody gets an answer out of it, and its numbers are not tried.` })
+  } else if (given && described.primaryKey && !isOne(described.primaryKey)) open.push({ kind: 'warning', code: 'other_key', field: 'key', risk: 'middle', text: `The model of ${format} takes ${given.map((name) => `"${name}"`).join(' and ')} as the key. The database declares ${described.primaryKey.map((name) => `"${name}"`).join(' and ')}.` })
+  if (theirs.some((one) => isOrder(one.description))) open.push(ORDER)
+  const { description: inDatabase, ...rest } = content
+  const description = descriptionFrom(first.description).description ?? inDatabase
+  const ofModel = sourceIn(first.place)
+  return {
+    kind: 'object',
+    content: { ...rest, title, ...(description === undefined ? {} : { description: description as string }), source: source === null ? ofModel : [{ kind: 'database', ref: source, place: placeOf(described), read_at: readAt, found_by: { method: 'key' } }, ofModel] },
+    ...(open.length > 0 ? { open } : {}),
+  }
+}
+
+const ORDER: OpenPoint = { kind: 'warning', code: 'orders', field: 'description', risk: 'high', text: 'A description in the model speaks to a program and not to people, so it was left out. Say yourself what is meant, and ask who wrote it.' }
+
+type Fields = Record<string, FieldDraft>
+const fieldsIn = (content: EntryContent): Fields => (content.fields ?? {}) as Fields
+const withAllRights = (content: EntryContent) => Object.fromEntries(Object.entries(fieldsIn(content)).map(([name, field]) => [name, { ...field, agents_may: ['show', 'group', 'add_up', 'join'] }])) as unknown as Parameters<typeof checkNumber>[1]['fields']
+const holdsDay = (content: EntryContent, name: string): boolean => { const field = fieldsIn(content)[name]; return field?.type === 'string' && (field.format === 'date' || field.format === 'date-time') }
+
+/** The company adds this column up already, so its draft says that agents may. What is about a person stays "never", and a person decides. */
+function giveRights({ find, content }: Table, formula: Expr, where: Expr | null, day: string | undefined): void {
+  // what a person wrote in the map stays as it is
+  if (!find) return
+  const fields = fieldsIn(content)
+  const give = (name: string, right: 'show' | 'group' | 'add_up') => {
+    const field = fields[name]
+    if (!field || field.agents_may === 'never') return
+    field.agents_may = [...new Set([...(field.agents_may ?? ['show' as const]), right])]
+  }
+  const nameOf = ({ field }: ColumnName) => fieldForColumn(content, field) ?? field
+  for (const one of functionsIn(formula)) if ((one.name === 'sum' || one.name === 'average') && one.args[0]) for (const column of columnsOf(one.args[0])) { const name = nameOf(column); const field = fields[name]; if (field?.type === 'integer' || (field?.type === 'string' && field.format === 'decimal')) give(name, 'add_up') }
+  for (const column of columnsOf(formula, where)) give(nameOf(column), 'show')
+  if (day !== undefined) give(day, 'group')
+}
+
+function openOf(notes: readonly Note[], { format, isConnected, orders }: { format: string; isConnected: boolean; orders: boolean }): OpenPoint[] {
+  return [
+    ...notes.map((note): OpenPoint => ({ kind: 'warning', code: note.code, field: note.code === 'several_days' ? 'day' : 'formula', risk: LOW.has(note.code) ? 'low' : 'middle', text: sayNote(note) })),
+    ...(orders ? [ORDER] : []),
+    { kind: 'question', code: 'not_tried', field: 'known', risk: 'middle', text: isConnected ? `This number was translated from ${format}, and nobody has compared it yet. Write down one answer that you know from there, and the check compares it.` : `This number was translated from ${format}. Its table is not connected here, so it was not tried.` },
+  ]
+}
+const LOW: ReadonlySet<string> = new Set(['zero_instead', 'rounded', 'blank_text', 'empty_is_zero', 'same_name', 'replaces_filter'])

@@ -1,0 +1,108 @@
+/**
+ * Why a part of a model stays out, as a code with its words. The page has a sentence for each code in the language of the person; the one here is for
+ * the command line, for a log and for whoever reads the answer of the API.
+ */
+
+/** What a person can do instead: write it here, ask it as a question, bring in another file, connect the source, look at it in its own program, or nothing. */
+export const INSTEAD = ['write', 'ask', 'other_file', 'connect', 'view', 'nothing'] as const
+export type Instead = (typeof INSTEAD)[number]
+
+interface Reason {
+  text: string
+  instead: Instead
+}
+
+/** `{name}` stands for what the file calls it. */
+export const REASONS = {
+  // numbers
+  over_time: { text: 'Counts up to the day of the question, or compares with an earlier time', instead: 'write' },
+  list: { text: 'A list, not a number', instead: 'ask' },
+  chosen_filter: { text: 'Depends on a filter that somebody chooses on a page', instead: 'write' },
+  share_of_all: { text: 'Takes a filter away again, such as the share of a whole', instead: 'ask' },
+  several_tables: { text: 'Made of fields of several tables: {name}', instead: 'write' },
+  function: { text: 'Uses "{name}", and the formulas of the map have sum, average, smallest, largest and count', instead: 'ask' },
+  macro: { text: 'Uses a macro or a variable that stands outside of this file: {name}', instead: 'other_file' },
+  not_over_days: { text: 'May not be added up over days, such as the balance of an account', instead: 'ask' },
+  conversion: { text: 'Counts who did one thing after another one', instead: 'ask' },
+  changed_table: { text: 'Its table is changed by steps before it is counted: {name}', instead: 'view' },
+  made_table: { text: 'Its table is made by a formula or a query, and no source has it', instead: 'view' },
+  query_inside: { text: 'Has a query of its own inside', instead: 'ask' },
+  over_rows: { text: 'Looks at the rows before or after, such as a rank or a running total', instead: 'ask' },
+  no_number: { text: 'Gives a text or a day, not a number', instead: 'ask' },
+  own_result: { text: 'Decides by its own result what it shows', instead: 'write' },
+  changes_values: { text: 'Changes each value before it is counted: {name}', instead: 'view' },
+  any_case: { text: 'Takes big and small letters for the same', instead: 'write' },
+  time_of_day: { text: 'Compares with a time of the day, and the map counts whole days', instead: 'write' },
+  other_link: { text: 'Goes over another link than usual', instead: 'ask' },
+  not_in_file: { text: 'Names something that is not in this file: {name}', instead: 'other_file' },
+  twice: { text: 'Names something that is there twice: {name}', instead: 'write' },
+  circle: { text: 'Is made of itself: {name}', instead: 'nothing' },
+  not_readable: { text: 'This formula cannot be read: {name}', instead: 'write' },
+  does_not_fit: { text: 'Does not fit the table as it is here: {name}', instead: 'write' },
+  too_large: { text: 'Is longer than a formula of the map can be', instead: 'view' },
+  parameter: { text: 'Depends on a value that is given with each question: {name}', instead: 'write' },
+  switched_off: { text: 'Is switched off in the file', instead: 'nothing' },
+  // what is no number
+  made_field: { text: 'A field that is made by a formula. Numbers that use it have the formula in them', instead: 'view' },
+  unreadable_field: { text: 'A field whose formula the map cannot say', instead: 'view' },
+  too_many_fields: { text: 'An object has at most 200 fields', instead: 'nothing' },
+  link_by_formula: { text: 'This link holds by a condition, and a link of the map joins equal keys', instead: 'write' },
+  link_without_end: { text: 'No table of this file has the other end of this link', instead: 'other_file' },
+  link_not_used: { text: 'This link is switched off in the model', instead: 'write' },
+  question: { text: 'A question with its query. Ask it here, and keep the answer that is right', instead: 'ask' },
+  rights: { text: 'Who sees which rows is decided here, and not by a file', instead: 'nothing' },
+  orders: { text: 'Instructions for another program are not taken over', instead: 'nothing' },
+  display: { text: 'How something is shown, sorted or folded', instead: 'nothing' },
+  speed: { text: 'How the other program makes it fast', instead: 'nothing' },
+  another_file: { text: 'Stands in another file: {name}', instead: 'other_file' },
+  filter_alone: { text: 'A filter with a name. A number of the map has its filter in it', instead: 'write' },
+  test: { text: 'Checks the data, and says nothing about its meaning', instead: 'nothing' },
+  in_manifest: { text: 'Is read from {name}, where dbt itself has put in what its macros and variables say', instead: 'nothing' },
+  only_described: { text: 'Is described in the file, and no number, field or link of the semantic layer stands on it', instead: 'nothing' },
+  settings: { text: 'Settings of the other program', instead: 'nothing' },
+  unknown: { text: 'This part of the format is not known here: {name}', instead: 'nothing' },
+} as const satisfies Record<string, Reason>
+export type WhyCode = keyof typeof REASONS
+
+export interface Why {
+  code: WhyCode
+  /** What the file calls it, or what the check says. */
+  name?: string
+}
+
+export const sayWhy = ({ code, name }: Why): string => `${REASONS[code].text.replace('{name}', () => name ?? '')}.`
+
+/** What a translation says that is true and that nobody sees in the formula. It comes with the number as a point that is open. */
+export const NOTES = {
+  zero_instead: 'The model shows 0 when nothing can be divided. Here there is no number then.',
+  rounded: 'The model rounds this number to {name}. Here it has all its digits.',
+  blank_counts: 'The model counts "nothing filled in" as one more different value of {name}. Here it does not count.',
+  blank_text: 'A text without a letter in {name} counts as missing here. In the model it may count as a text.',
+  big_and_small: 'The model takes big and small letters of {name} for the same. Here only the text as it is written counts.',
+  replaces_filter: 'When somebody asks for single values of {name}, the model shows the same number for each of them. Here each one has its own.',
+  several_days: 'The parts of this number count by different days ({name}), so it cannot be asked for a time. Say which day counts.',
+  whole_division: 'Some databases leave out what is behind the point when two whole numbers are divided. Here nothing is left out.',
+  from_midnight: '{name} holds a time. The model compares it with the first moment of a day, and so does this formula: a whole day is in it or not.',
+  day_unknown: 'Nobody knows here whether {name} holds a day or a time. With a time, the last day may count differently.',
+  empty_is: 'The model shows {name} where there are no rows. Here it shows that there is nothing.',
+  empty_is_zero: 'The model shows 0 where there are no rows. Here it shows that there is nothing.',
+  same_name: 'This file has another number with the same name: {name}.',
+} as const
+export type NoteCode = keyof typeof NOTES
+
+export interface Note {
+  code: NoteCode
+  name?: string
+}
+export const sayNote = ({ code, name }: Note): string => NOTES[code].replace('{name}', () => name ?? '')
+
+/** Something that the map cannot say. It ends the translation of one number, and never the reading of the file. */
+export class Untold extends Error {
+  override name = 'Untold'
+  readonly why: Why
+
+  constructor(code: WhyCode, name?: string) {
+    super(name === undefined ? code : `${code}: ${name}`)
+    this.why = name === undefined ? { code } : { code, name: name.length > 200 ? `${name.slice(0, 199)}…` : name }
+  }
+}
