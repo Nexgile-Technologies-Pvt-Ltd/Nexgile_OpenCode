@@ -212,6 +212,7 @@ test.describe('the workspace\'s screen (MCH-7)', () => {
         await expect(picture(member.page)).toHaveAttribute('data-live-state', 'live', { timeout: 30_000 })
       }
       await button(mia.page, 'cloud.screen.takeOver').click()
+      await expect(picture(mia.page)).toHaveAttribute('data-interactive', '')
       const text = await placeOf(page, folder, 'text')
       await click(mia.page, text)
       await mia.page.keyboard.type('Tea')

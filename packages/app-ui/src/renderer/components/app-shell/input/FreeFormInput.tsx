@@ -75,7 +75,7 @@ import { RichTextInput, type RichTextInputHandle } from '@/components/ui/rich-te
 import { useInputAvailableHeight } from '@/hooks/useInputAvailableHeight'
 import { useTransportConnectionState } from '@/hooks/useTransportConnectionState'
 import { createAttachmentSync } from './attachment-sync'
-import { composerFitsNotices, getComposerMaxHeight } from './composer-height'
+import { composerFitsNotices, composerOnPageMaxHeight, getComposerMaxHeight } from './composer-height'
 import { getContextDisplay, getContextDisplayLabels, type ContextStatus } from './context-display'
 import { createPendingPlanDispatcher } from './pending-plan-dispatch'
 import { scrollFocusedCaretIntoView } from '@/lib/scroll-focused-caret'
@@ -632,7 +632,8 @@ export function FreeFormInput({
   const containerRef = React.useRef<HTMLDivElement>(null)
   const contentScrollRef = React.useRef<HTMLDivElement>(null)
   const availableHeight = useInputAvailableHeight(containerRef, maxHeight === undefined)
-  const composerMaxHeight = maxHeight ?? getComposerMaxHeight(availableHeight, 'freeform')
+  const shareOfPane = getComposerMaxHeight(availableHeight, 'freeform')
+  const composerMaxHeight = maxHeight ?? (hostComposer ? composerOnPageMaxHeight(shareOfPane) : shareOfPane)
   const showsFolderNotices = composerFitsNotices(composerMaxHeight)
   const sourceButtonRef = React.useRef<HTMLButtonElement>(null)
   const fileInputRef = React.useRef<HTMLInputElement>(null)
