@@ -3,7 +3,7 @@
 // by mountApp, so it stays in the startup bundle (bun run perf:bundle measures it) and mountApp's
 // import('./AppRoot') resolves to the module already loaded.
 import './AppRoot'
-import { installFocusAfterLock } from '@nexgile/ui/focus-soon'
+import { installFocusAfterLock, installFocusWhileTyping } from '@nexgile/ui/focus-soon'
 import { installInputMethodKeys } from '@nexgile/ui/input-method'
 import { silenceBehind } from '@nexgile/ui/silence-behind'
 import { mountApp } from './mount'
@@ -11,6 +11,8 @@ import { createDesktopHost } from './host/desktop'
 
 // A button is locked while its press is answered; who works with the keyboard goes on from it afterwards
 installFocusAfterLock()
+// Who types on while it is on its way stays in the field when it comes
+installFocusWhileTyping()
 // The Enter that picks a Japanese, Chinese or Korean word is not the one that saves a field
 installInputMethodKeys()
 // What the window had said, such as an error, is not read out again each time a dialog or a menu closes

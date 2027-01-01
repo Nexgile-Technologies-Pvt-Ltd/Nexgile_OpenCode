@@ -10,7 +10,7 @@ import './no-eval'
 import './shell/mend-address'
 import ReactDOM from 'react-dom/client'
 import { setupI18n } from '@nexgile/shared/i18n'
-import { installFocusAfterLock } from '@nexgile/ui/focus-soon'
+import { installFocusAfterLock, installFocusWhileTyping } from '@nexgile/ui/focus-soon'
 import { setHostClock } from '@nexgile/ui/host-clock'
 import { isInEnglish } from './languages/AppLanguage'
 import { startLanguage } from './languages/app-language'
@@ -77,6 +77,7 @@ const root = document.getElementById('root')!
 const cleanupViewport = installViewportRoot(root)
 const cleanupDialogs = installDialogDismissal()
 const cleanupFocus = installFocusAfterLock()
+const cleanupTyping = installFocusWhileTyping()
 const cleanupSilence = silenceBehind()
 const cleanupCutPaste = installCutPasteNotice(
   (cut, max) => i18n.t('web.pasteCut', { count: cut, cut: formatNumber(cut), max: formatNumber(max) }),
@@ -100,6 +101,7 @@ const cleanupSeldomStyles = installSeldomStyles()
 if (import.meta.hot) import.meta.hot.dispose(cleanupViewport)
 if (import.meta.hot) import.meta.hot.dispose(cleanupDialogs)
 if (import.meta.hot) import.meta.hot.dispose(cleanupFocus)
+if (import.meta.hot) import.meta.hot.dispose(cleanupTyping)
 if (import.meta.hot) import.meta.hot.dispose(cleanupSilence)
 if (import.meta.hot) import.meta.hot.dispose(cleanupCutPaste)
 if (import.meta.hot) import.meta.hot.dispose(cleanupOneLinePaste)
