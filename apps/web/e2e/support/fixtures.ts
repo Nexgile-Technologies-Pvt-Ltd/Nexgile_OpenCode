@@ -609,7 +609,18 @@ export const test = base.extend<Fixtures, { browser: Browser }>({
         contexts.push(own.request)
         inviter = platformClient(own.request)
       }
-      const { acceptUrl } = await inviter.call('orgs.invitations.create', { params: { orgId: org.id }, body: { email, role } })
+      const invitation = await inviter.call('orgs.invitations.create', { params: { orgId: org.id }, body: { email, role } }).catch((error: unknown) => {
+        if (isPlatformApiError(error) && (error.details as { reason?: unknown } | undefined)?.reason === 'already_member') return null
+        throw error
+      })
+      // An organisation that several files of one worker share: the person came in with a test before this one
+      if (!invitation) {
+        const known = await signedInRequestContext(email)
+        contexts.push(known.request)
+        await inviter.call('orgs.members.update', { params: { orgId: org.id, userId: known.user.id }, body: { role } })
+        return known.user.id
+      }
+      const { acceptUrl } = invitation
       const token = new URL(acceptUrl).hash.match(/token=([A-Za-z0-9_-]+)/)?.[1]
       if (!token) throw new Error(`the invitation link has no #token=: ${acceptUrl.replace(/token=[^&]+/, 'token=…')}`)
       const invited = await signedInRequestContext(email)
