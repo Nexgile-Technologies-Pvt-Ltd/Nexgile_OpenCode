@@ -238,6 +238,8 @@ test('@speed 1,000 chats and threads: the page is there at once, and the answer 
   for (let i = 0; i < 20; i++) {
     await page.goto(`/o/${org.slug}/agents/work`)
     await page.locator('[data-talk-link]').waitFor()
+    // Once the list is there: before that the app itself still starts, half a second here and more in Firefox, and a press would count that
+    await page.locator('[data-work-row]').first().waitFor()
     took.push(await page.evaluate(async () => {
       const from = performance.now()
       document.querySelector<HTMLElement>('[data-talk-link]')!.click()
