@@ -306,7 +306,7 @@ export function localApiEnv(stack: Readonly<Record<string, string>>, paths: Pick
   const env: Record<string, string> = {}
   for (const [key, value] of Object.entries(stack)) {
     if (key.startsWith('OBJECT_STORAGE_') || key.startsWith('GITHUB_') || key.startsWith('GITLAB_') || key.startsWith('RUNNER_') || key.startsWith('OTEL_')) continue
-    if (key === 'PLATFORM_SMTP_URL' || key === 'PLATFORM_SMTP_URL_FILE') continue
+    if (key.startsWith('PLATFORM_SMTP_')) continue
     env[key] = value
   }
   env.NEXGILE_ENV = 'development'
@@ -333,6 +333,11 @@ export function stagingApiEnv(stack: Readonly<Record<string, string>>, staging: 
     env.PLATFORM_EMAIL_PROVIDER = 'smtp'
     env.PLATFORM_SMTP_URL_FILE = resolve(paths.repoRoot, smtpUrlFile)
     env.PLATFORM_EMAIL_FROM = 'notifications@nxgyle.ai'
+    // the application that signs in to the mailbox, where its server takes no password
+    for (const name of ['TENANT', 'CLIENT_ID', 'CLIENT_SECRET_FILE']) {
+      const value = stack[`NEXGILE_DEV_SMTP_MICROSOFT_${name}`]
+      if (value) env[`PLATFORM_SMTP_MICROSOFT_${name}`] = name === 'CLIENT_SECRET_FILE' ? resolve(paths.repoRoot, value) : value
+    }
   }
   // The made-up document systems, Azure DevOps, Bitbucket, open Git hosts, chat programs, clouds and the made-up database of weaknesses run with a database of the machine only: what is entered here goes to
   // the real ones

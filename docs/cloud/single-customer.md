@@ -259,6 +259,7 @@ It leaves alone what has a value, prints none, and may run at any time. To chang
   to the communication service ([Microsoft's steps](https://learn.microsoft.com/en-us/azure/communication-services/quickstarts/email/send-email-smtp/smtp-authentication)).
   The value is `smtp://<user name>:<secret of the application>@smtp.azurecomm.net:587?requireTLS=true`.
 - *A mail server of yours* (`mail = { service = "own" }`): `smtps://<user>:<password>@<host>:465`.
+- *A mailbox of Microsoft 365*, which takes no password any more: [an application signs in](notifications.md#a-mailbox-of-microsoft-365).
 - *None* (`mail = { service = "none" }`): the secret does not exist. [Without a mail server](#without-a-mail-server) says what
   changes.
 
@@ -503,7 +504,7 @@ and the page **Settings, Sign-in and data** read the same list (`apps/platform-a
 | Our error reports | The place in our program where it failed, without texts and names of people | the platform | `SENTRY_DSN` | **off** | `error_reports` |
 | Your sign-in | That somebody signs in, and the question who they are | the platform, a person's browser | `PLATFORM_OIDC_ISSUER` | always on |  |
 | Your own cloud | Files, keys, and the machines of the workspaces | the platform, a person's browser | `OBJECT_STORAGE_ENDPOINT`, `PLATFORM_KMS_ENDPOINT`, `RUNNER_PROVIDER` | always on |  |
-| Your mail server | Invitations, codes and messages, with their text | the platform | `PLATFORM_SMTP_URL` | on | `mail` |
+| Your mail server | Invitations, codes and messages, with their text | the platform | `PLATFORM_SMTP_URL`, `PLATFORM_SMTP_MICROSOFT_TENANT` | on | `mail` |
 | The services of phones and browsers for messages | That something waits. Only the device of the person can read what | the platform | the maker of each device and browser | on | `push` |
 | Chat programs that you connect | Answers and questions of the agent, messages about work | the platform | Settings, Chat programs | on | `chat` |
 | Programs that your people connect | Questions for documents, tickets, designs, data and findings, with the sign-in of whoever connected them | the platform, a workspace | whoever connects one, `PLATFORM_ALLOW_PRIVATE_DATA_HOSTS` | on | `sources` |

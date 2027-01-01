@@ -50,6 +50,10 @@ To deliver localhost sign-in codes to an inbox while using the shared staging da
 1. Save the approved SMTP connection URL as a single line in a private file outside the repository.
    The [environment template](../../infra/.env.example) includes the Microsoft 365 URL format for
    `notifications@nxgyle.ai`, using `smtp.office365.com` on port 587 with STARTTLS required.
+   Microsoft 365 takes a password only until the end of January 2027, or longer where an administrator allows it. For
+   [the sign-in without one](notifications.md#a-mailbox-of-microsoft-365), leave the password out of the URL and set
+   `NEXGILE_DEV_SMTP_MICROSOFT_TENANT`, `NEXGILE_DEV_SMTP_MICROSOFT_CLIENT_ID` and
+   `NEXGILE_DEV_SMTP_MICROSOFT_CLIENT_SECRET_FILE` (the path of a file with the secret).
 2. Set `NEXGILE_DEV_SMTP_URL_FILE` in `infra/.env.local` or your shell to the absolute path of that file.
 3. Restart `bun run local:dev` and request a fresh sign-in code from localhost.
 
